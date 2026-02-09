@@ -1,7 +1,16 @@
+@extends('layouts.app')
 
+@section('title', 'Transactions')
 
-    <!-- tailwind cdn -->
-    <script src="https://cdn.tailwindcss.com"></script>
+@section('content')
+
+<!-- tailwind cdn -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- bootstrap pooper -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
 
 
 <div class="w-full h-full p-4 gap-3
@@ -111,7 +120,7 @@ flex flex-col items-center">
                                 <th class="px-3 py-1 fw-normal text-leftw w-[20%]">Action</th>
                             </tr>
                         </thead>
-                        <tbody class="overflow-y-auto bg-gray-50 text-gray-700">
+                        <tbody class="overflow-y-auto bg-gray-50 text-gray-700 min-h-[10rem]">
 
                             <tr class="hover:bg-gray-100">
                                 <td class="px-2 py-1 text-left border">1</td>
@@ -122,9 +131,64 @@ flex flex-col items-center">
                                     <button class="bg-orange-600 px-2 py-1 rounded-lg
                                     text-white text-md font-lg
                                     hover:bg-orange-800 hover:scale-110
-                                    duration-300 transition">Schedule</button>
+                                    duration-300 transition"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#kiuyriwerihxm"
+                                    >Schedule</button>
+                                    <!-- modal -->
+                                    <div class="modal fade z-[9999]" id="kiuyriwerihxm" tabindex="-1">
+                                        <div class="modal-dialog modal-dialog-centered modal-xl">
+                                            <div class="modal-content rounded-4 shadow-lg">
+                                                <div class="w-full p-4
+                                                flex flex-col item-center">
+                                                    <h2 class="w-full p-2
+                                                    text-center text-2xl font-lg
+                                                    text-black">Monthly Schedule</h2>
 
-                                    <button class="bg-red-600 px-2 py-1 rounded-lg
+                                                    <p class="w-full"> Name: Harper Harper</p>
+
+                                                    <div class="w-full flex flex-1 overflow-hidden">
+                                                        <div class="w-full h-full border border-black rounded-lg shadow-md flex flex-col">
+                                                            <div class="flex-1 overflow-auto">
+                                                                <table class="min-w-full border-collapse">
+                                                                    <thead class="bg-white text-black sticky top-0 z-10
+                                                                    text-center">
+                                                                        <tr>
+                                                                            <th rowspan="2" class="border p-2 font-normal text-lg">Day</th>
+                                                                            <th colspan="2" class="border p-2 font-normal text-lg">AM</th>
+                                                                            <th colspan="2" class="border p-2 font-normal text-lg">PM</th>
+                                                                        </tr>
+                                                                        <tr>
+                                                                            <th class="border p-2 font-normal text-lg">IN</th>
+                                                                            <th class="border p-2 font-normal text-lg">OUT</th>
+                                                                            <th class="border p-2 font-normal text-lg">IN</th>
+                                                                            <th class="border p-2 font-normal text-lg">OUT</th>
+                                                                        </tr>
+                                                                    </thead>
+                                                                    <tbody class="overflow-y-auto bg-gray-50 text-gray-700">
+
+                                                                        <tr class="hover:bg-gray-100">
+                                                                            <td class="px-2 py-1 text-left border">Harper</td>
+                                                                            <td class="px-2 py-1 text-left border">Harper</td>
+                                                                            <td class="px-2 py-1 text-left border">Harper</td>
+                                                                            <td class="px-2 py-1 text-left border">Harper</td>
+                                                                            <td class="px-2 py-1 text-left border">Harper</td>
+                                                                        </tr>
+                                                                    
+                                                                    </tbody>
+                                                                </table>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                </div>
+
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- /modal -->
+
+                                   <button class="bg-red-600 px-2 py-1 rounded-lg
                                     text-white text-md font-lg
                                     hover:bg-red-800 hover:scale-110
                                     duration-300 transition">Delete</button>
@@ -176,7 +240,8 @@ flex flex-col items-center">
             </div>
         </div>
 
-
     </div>
 
 </div>
+
+@endsection

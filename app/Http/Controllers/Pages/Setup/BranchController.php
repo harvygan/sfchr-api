@@ -16,14 +16,18 @@ class BranchController extends Controller
             return view('pages.setup.branch');
         }
 
+     public function loadBranch(): JsonResponse
+    {
 
-     public function getBranches(): JsonResponse
-        {
-    return response()->json([
-        'status' => 200,
-        'message' => 'Branch List',
-        'data' => ComBranch::all(),
-    ]);
-            }
+        $branches = ComBranch::with('head')->get();
+
+        return response()->json([
+            'status' => true,
+            'code'   => 200,
+            'data'   => [
+            'branches' => $branches
+            ]
+        ]);
+    }
 
 }

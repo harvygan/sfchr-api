@@ -22,9 +22,8 @@ Route::get('/dashboard', [DashboardController::class, 'index'])
 
 // routes/web.php
 
-Route::get('/branches', [BranchController::class, 'index'])
-    ->name('branches');
-
+Route::get('load-branch', [BranchController::class, 'loadBranch'])->name('load-branch');
+    
 
 
 Route::controller(LoginController::class)
@@ -34,17 +33,18 @@ Route::controller(LoginController::class)
     Route::get('/','login')->name('auth.login');
 });
 
-Route::prefix('transactions')
+Route::prefix('transaction')
 ->name('transactions.')
 ->group(function () {
 
-    Route::prefix('schedules')
+    Route::prefix('schedule')
     ->name('schedules.')
     ->group(function () {
 
-        Route::resource('dtr-monthly-schedule', DtrMonthlyScheduleController::class);
-        Route::resource('schedule-of-benefits', ScheduleOfBenefits::class);
-        Route::resource('schedule-of-deductions', ScheduleOfBenefits::class);
+        // url: transaction/schedule/???
+        Route::resource('dtr_monthly_schedule', DtrMonthlyScheduleController::class);
+        Route::resource('schedule_of_benefits', ScheduleOfBenefits::class);
+        Route::resource('schedule_of_deductions', ScheduleOfDeductions::class);
 
     });
 

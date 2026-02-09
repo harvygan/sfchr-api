@@ -1,356 +1,333 @@
+/* =========================================================
+   ROOT VARIABLES (CHANGE COLORS & SIZES HERE)
+========================================================= */
 :root{
-  /* Darker green palette */
-  --g0:#052e1b;   /* deepest */
-  --g1:#064e3b;   /* dark */
-  --g2:#0b7662;   /* accent */
+  /* ===== Ribbon Backgrounds ===== */
+  --topBlue:  #0d3c8a;
+  --ribbonBlue: #114aa6;
 
-  --card:#ffffff;
-  --text:#0f172a;
-  --muted:#64748b;
+  /* ===== Page Colors ===== */
+  --ink: #0b1220;
+  --bg: #f6f8fc;
 
-  --line:rgba(15, 23, 42, .10);
-  --shadow: 0 14px 30px rgba(0,0,0,.18);
-  --shadow2: 0 10px 24px rgba(2, 44, 34, .20);
+  /* ===== Text Colors ===== */
+  --topTabText: rgba(255,255,255,.92);
+  --topTabTextActive: #ffffff;
+
+  --subGroupTitleText: rgba(255,255,255,.90);
+
+  --subTileText: #ffffff;
+  --subTileTextActive: #0b1220;
+
+  /* ===== Ribbon Heights ===== */
+  --topH: 50px;
+  --subH: 150px;
+  --rb-fixed-h: calc(var(--topH) + var(--subH));
+
+  /* ===== Tile Sizing ===== */
+  --tileH: 27px;
+  --tilePadX: 10px;
+  --tilePadY: 6px;
+  --tileFont: 11px;
+  --tileIcon: 16px;
+
+  /* ===== Layout Spacing ===== */
+  --gap: 10px;
+  --groupGap: 14px;
+  --groupPad: 12px;
+
+  /* ===== Group Columns ===== */
+  --colW: 165px;
 }
 
-*{ box-sizing:border-box; }
-html,body{ height:100%; }
+/* =========================================================
+   BASE SAFETY
+========================================================= */
+.rb, .rb *{ box-sizing: border-box; }
+.rb a{ text-decoration:none; color:inherit; }
+.rb button{ font:inherit; color:inherit; border:0; background:none; cursor:pointer; }
 
-body{
-  margin:0;
-  font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
-  background: #f3faf7;
-  color: var(--text);
-}
-
-/* ===== Shell ===== */
-.app-shell{
-  height: 100vh;
+/* =========================================================
+   FIXED RIBBON CONTAINER
+========================================================= */
+.rb{
+  position: fixed;
+  top:0; left:0; right:0;
+  z-index: 9999;
   display: grid;
-  grid-template-columns: 290px 1fr;
-  grid-template-rows: 72px 1fr;
-  grid-template-areas:
-    "sidebar header"
-    "sidebar main";
+  grid-template-rows: var(--topH) auto;
+  overflow: visible; /* IMPORTANT for dropdown */
 }
 
-/* ===== Sidebar ===== */
-.app-sidebar{
-  grid-area: sidebar;
-  background: linear-gradient(180deg, var(--g1), var(--g0));
-  padding: 18px 14px;
+/* =========================================================
+   TOP RIBBON BAR
+========================================================= */
+.rb-top{
+  height: var(--topH);
   display:flex;
-  flex-direction:column;
-  gap: 14px;
-  box-shadow: 8px 0 28px rgba(0,0,0,.18);
-  overflow: hidden; /* keep inner scroll clean */
+  align-items:center;
+  gap: 12px;
+  padding: 0 14px;
+  background: var(--topBlue);
+  color: var(--topTabTextActive);
+  overflow: visible; /* IMPORTANT for dropdown */
 }
 
-/* brand */
-.brand{
-  padding: 14px 14px 12px;
-  border-radius: 18px;
-  background: rgba(255,255,255,.06);
-  border: 1px solid rgba(255,255,255,.10);
-}
-.brand .title{
-  color:#fff;
+/* Brand */
+.rb-brand{
+  display:inline-flex;
+  align-items:center;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: rgba(255,255,255,.10);
   font-weight: 900;
-  letter-spacing: .4px;
-  font-size: 18px;
-  margin: 0;
-}
-.brand .sub{
-  margin: 2px 0 0;
-  color: rgba(255,255,255,.70);
-  font-size: 12px;
+  letter-spacing: .3px;
 }
 
-/* nav container */
-.nav{
+/* Tabs */
+.rb-tabs{
   display:flex;
-  flex-direction:column;
+  align-items:stretch;
   gap: 6px;
-  padding: 6px 4px;
-
-  /* allow lots of menus */
-  overflow: auto;
-  padding-bottom: 14px;
+  flex: 1;
 }
 
-/* nicer sidebar scrollbar (optional) */
-.nav::-webkit-scrollbar{ width: 8px; }
-.nav::-webkit-scrollbar-thumb{
+.rb-tab{
+  display:inline-flex;
+  align-items:center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-weight: 900;
+  color: var(--topTabText);
+  position: relative;
+}
+
+.rb-tab:hover{ background: rgba(255,255,255,.10); }
+
+.rb-tab.is-active{
+  background: var(--ribbonBlue);
+  color: var(--topTabTextActive);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  z-index: 5;
+}
+
+.rb-tab.is-active::after{
+  content:"";
+  position:absolute;
+  left:0; right:0;
+  bottom:-10px;
+  height: 10px;
+  background: var(--ribbonBlue);
+}
+
+/* =========================================================
+   RIGHT SIDE (ICONS + USER)
+========================================================= */
+.rb-right{
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+
+.rb-icon{
+  width: 38px;
+  height: 38px;
+  display:grid;
+  place-items:center;
+  border-radius: 8px;
+  background: rgba(255,255,255,.10);
+}
+
+.rb-icon:hover{
+  background: rgba(255,255,255,.16);
+}
+
+/* =========================================================
+   USER DROPDOWN (FIXED)
+========================================================= */
+.rb-user{
+  position: relative;
+}
+
+.rb-userbtn{
+  display:inline-flex;
+  align-items:center;
+  gap: 8px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.10);
+  font-weight: 900;
+}
+
+.rb-userbtn:hover{
+  background: rgba(255,255,255,.16);
+}
+
+.rb-avatar{
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
   background: rgba(255,255,255,.18);
-  border-radius: 10px;
-}
-.nav::-webkit-scrollbar-track{ background: transparent; }
-
-/* base links */
-.nav a{
-  display:flex;
-  align-items:center;
-  gap: 12px;
-  padding: 12px 12px;
-  border-radius: 14px;
-  text-decoration:none;
-  color: rgba(255,255,255,.86);
-  border: 1px solid transparent;
-  transition: .18s ease;
-  font-size: 14px;
+  display:grid;
+  place-items:center;
+  font-weight:900;
 }
 
-.nav a i{ font-size: 18px; opacity:.95; }
+/* Dropdown Menu */
+.rb-menu{
+  position:absolute;
+  right:0;
+  top: 46px;
+  min-width: 210px;
 
-.nav a:hover{
-  background: rgba(255,255,255,.10);
-  transform: translateX(3px);
-}
+  background:#ffffff;
+  color: var(--ink);
 
-.nav a.active{
-  background: linear-gradient(90deg, rgba(11,118,98,.35), rgba(255,255,255,.10));
-  border-color: rgba(255,255,255,.14);
-  color:#fff;
-  font-weight: 700;
-}
+  border:1px solid rgba(0,0,0,.12);
+  border-radius: 12px;
+  padding: 8px;
 
-/* ===== Dropdown groups (NEW) ===== */
-.nav-group{
-  display:flex;
-  flex-direction:column;
-  gap: 6px;
-}
+  box-shadow: 0 16px 40px rgba(0,0,0,.18);
+  z-index: 10001;
 
-/* IMPORTANT: button reset so it doesn't look like white select */
-.nav-toggle{
-  appearance: none;
-  -webkit-appearance: none;
-  background: transparent;
-  border: 1px solid transparent;
-  color: rgba(255,255,255,.86);
-  font: inherit;
-
-  width: 100%;
-  display:flex;
-  align-items:center;
-  gap: 12px;
-
-  padding: 12px 12px;
-  border-radius: 14px;
-  cursor: pointer;
-
-  transition: .18s ease;
-  text-align: left;
-}
-
-.nav-toggle i{
-  font-size: 18px;
-  opacity: .95;
-}
-
-.nav-toggle:hover{
-  background: rgba(255,255,255,.10);
-  transform: translateX(3px);
-}
-
-/* chevron */
-.nav-toggle .chev{
-  margin-left: auto;
-  font-size: 14px;
-  opacity: .85;
-  transition: transform .18s ease;
-}
-
-/* dropdown container */
-.nav-sub{
   display:none;
-  flex-direction:column;
-  gap: 4px;
-
-  margin-left: 12px;
-  padding-left: 12px;
-  border-left: 1px solid rgba(255,255,255,.18);
 }
 
-/* open state - REQUIRED */
-.nav-group.open > .nav-sub{
-  display:flex;
-}
+.rb-menu.open{ display:block; }
 
-/* ALSO REQUIRED for nested dropdowns */
-.nav-sub .nav-group.open > .nav-sub{
-  display:flex;
-}
-
-
-.nav-group.open > .nav-toggle .chev{
-  transform: rotate(180deg);
-}
-
-/* links inside dropdown */
-.nav-sub > a{
-  padding: 9px 10px;
-  border-radius: 12px;
-  font-size: 13px;
-  color: rgba(255,255,255,.78);
-  transform: none;
-}
-
-.nav-sub > a:hover{
-  background: rgba(255,255,255,.12);
-  color:#fff;
-  transform: none;
-}
-
-/* Nested dropdowns (Reports -> DTR -> DTR Filling etc.) */
-.nav-sub .nav-group{
-  gap: 4px;
-}
-
-.nav-toggle.sub{
-  padding: 9px 10px;
-  border-radius: 12px;
-  font-size: 13px;
-  opacity: .92;
-  transform: none;
-}
-
-.nav-toggle.sub:hover{
-  background: rgba(255,255,255,.10);
-  transform: none;
-}
-
-/* nested sub container indentation */
-.nav-sub .nav-sub{
-  margin-left: 10px;
-  padding-left: 10px;
-  border-left: 1px dashed rgba(255,255,255,.22);
-}
-
-/* ===== Header (your existing) ===== */
-.app-header{
-  grid-area: header;
+.rb-menu a{
   display:flex;
   align-items:center;
-  justify-content:space-between;
-  padding: 0 18px;
-  background: rgba(255,255,255,.85);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(15, 23, 42, .08);
-}
-
-.header-left{
-  display:flex;
-  align-items:center;
-  gap: 14px;
-}
-
-.page-title{
-  display:flex;
-  flex-direction:column;
-  line-height: 1.1;
-}
-.page-title .top{
+  gap:10px;
+  padding: 10px;
+  border-radius: 10px;
   font-weight: 800;
-  font-size: 16px;
-  letter-spacing: .2px;
+  color: var(--ink);
 }
-.page-title .sub{
+
+.rb-menu a:hover{
+  background:#f2f5fb;
+}
+
+.rb-sep{
+  height:1px;
+  background: rgba(0,0,0,.10);
+  margin:6px 0;
+}
+
+/* =========================================================
+   SUB RIBBON BAR
+========================================================= */
+.rb-ribbon{
+  background: var(--ribbonBlue);
+  padding: 12px 14px;
+  height: var(--subH);
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  border-bottom: 1px solid rgba(0,0,0,.12);
+}
+
+/* Scrollbar */
+.rb-ribbon::-webkit-scrollbar{ height: 10px; }
+.rb-ribbon::-webkit-scrollbar-thumb{
+  background: rgba(255,255,255,.22);
+  border-radius: 999px;
+}
+.rb-ribbon::-webkit-scrollbar-track{
+  background: rgba(255,255,255,.08);
+}
+
+/* Pages */
+.rb-page{ display:none; }
+
+.rb-page.is-active{
+  display:flex;
+  gap: var(--groupGap);
+  min-width: max-content;
+}
+
+/* =========================================================
+   GROUPS
+========================================================= */
+.rb-group{
+  flex: 0 0 auto;
+  padding: var(--groupPad);
+  border-radius: 14px;
+  background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.12);
+  width: fit-content;
+}
+
+.rb-group-title{
   font-size: 12px;
-  color: var(--muted);
-  margin-top: 2px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  color: var(--subGroupTitleText);
+  margin-bottom: 10px;
 }
 
-.search{
-  width: 420px;
-  max-width: 46vw;
+/* =========================================================
+   TILES
+========================================================= */
+.rb-group-items{
+  display:grid;
+  grid-template-rows: repeat(2, var(--tileH));
+  grid-auto-flow: column;
+  grid-auto-columns: var(--colW);
+  gap: var(--gap);
+}
+
+.rb-tile{
+  height: var(--tileH);
   display:flex;
   align-items:center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  border: 1px solid rgba(15, 23, 42, .10);
-  background: #fff;
-  box-shadow: 0 10px 20px rgba(2,44,34,.07);
-}
-
-.search i{ color: #0b7662; font-size: 16px; }
-.search input{
-  border:0;
-  outline:0;
-  width:100%;
-  font-size: 13.5px;
-  background: transparent;
-}
-
-.header-actions{
-  display:flex;
-  align-items:center;
-  gap: 10px;
-}
-
-.icon-btn{
-  width: 42px;
-  height: 42px;
-  border-radius: 14px;
-  display:grid;
-  place-items:center;
-  cursor:pointer;
-  border: 1px solid rgba(15, 23, 42, .10);
-  background: #fff;
-  transition: .18s ease;
-  box-shadow: 0 10px 18px rgba(2, 44, 34, .08);
-}
-
-.icon-btn i{
-  font-size: 18px;
-  color: #064e3b;
-}
-
-.icon-btn:hover{
-  transform: translateY(-1px);
-  box-shadow: 0 14px 26px rgba(2, 44, 34, .14);
-}
-
-/* avatar */
-.avatar{
-  width: 42px;
-  height: 42px;
-  border-radius: 14px;
-  display:grid;
-  place-items:center;
-  background: linear-gradient(135deg, var(--g2), var(--g1));
-  color: #fff;
+  gap: 8px;
+  padding: var(--tilePadY) var(--tilePadX);
+  border-radius: 12px;
   font-weight: 800;
-  border: 1px solid rgba(255,255,255,.18);
-  box-shadow: var(--shadow2);
+  font-size: var(--tileFont);
+  color: var(--subTileText);
+  background: rgba(255,255,255,.10);
+  border: 1px solid rgba(255,255,255,.14);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* ===== Main ===== */
-.app-main{
-  grid-area: main;
-  padding: 20px;
-  overflow:auto;
+.rb-tile:hover{
+  background: rgba(255,255,255,.16);
 }
 
-.page-card{
-  background: var(--card);
-  border: 1px solid rgba(15, 23, 42, .08);
-  border-radius: 20px;
-  box-shadow: var(--shadow);
+.rb-tile.is-active{
+  background: rgba(255,255,255,.22);
+  border-color: rgba(255,255,255,.30);
+  color: var(--subTileTextActive);
+}
+
+.rb-tile i{
+  font-size: var(--tileIcon);
+}
+
+/* =========================================================
+   MAIN CONTENT OFFSET (CRITICAL)
+========================================================= */
+.rb-main{
+  background: var(--bg);
+  min-height: 100vh;
   padding: 18px;
-  min-height: calc(100vh - 72px - 40px);
+  padding-top: calc(var(--rb-fixed-h) + 18px);
 }
 
-/* Responsive */
-@media (max-width: 900px){
-  .app-shell{
-    grid-template-columns: 1fr;
-    grid-template-rows: 72px auto 1fr;
-    grid-template-areas:
-      "header"
-      "sidebar"
-      "main";
+/* =========================================================
+   RESPONSIVE
+========================================================= */
+@media (max-width: 620px){
+  :root{
+    --colW: 190px;
   }
-  .search{ width: 100%; max-width: 100%; }
 }
