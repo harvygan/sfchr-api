@@ -28,8 +28,8 @@
   --tileH: 27px;
   --tilePadX: 10px;
   --tilePadY: 6px;
-  --tileFont: 11px;
-  --tileIcon: 16px;
+  --tileFont: 13px;
+  --tileIcon: 19px;
 
   /* ===== Layout Spacing ===== */
   --gap: 10px;
@@ -37,7 +37,7 @@
   --groupPad: 12px;
 
   /* ===== Group Columns ===== */
-  --colW: 165px;
+  --colW: 190px;
 }
 
 /* =========================================================
@@ -331,3 +331,44 @@
     --colW: 190px;
   }
 }
+/* ===== PAGE WRAPPER (below ribbon) ===== */
+.wrapper{
+  max-height: 90vh;
+  padding: 18px;
+  padding-top: 10px;
+
+  /* pushes content below fixed ribbon */
+
+
+  background: var(--bg);
+}
+
+/* optional: make inner content area look clean */
+.content{
+  max-width: 1700px;
+  margin: 0 auto;
+  background: #fff;
+  border: 1px solid rgba(0,0,0,.08);
+  border-radius: 14px;
+  box-shadow: 0 10px 24px rgba(0,0,0,.06);
+  padding: 18px;
+}
+
+/* allow modals / dropdowns to overflow */
+.wrapper,
+.content{
+  overflow: visible !important;
+}
+
+.modal{
+  z-index: 20000 !important;
+}
+.modal-backdrop{
+  z-index: 19999 !important;
+}
+
+
+body{
+  padding-top: var(--rb-fixed-h);
+}
+

@@ -1,6 +1,8 @@
+
+
 @extends('layouts.app')
 
-@section('title', 'Transactions')
+@section('title', 'Transaction')
 
 @section('content')
 
@@ -11,9 +13,7 @@
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
-
-
-<div class="w-full h-full p-4 gap-3
+<div class="w-full h-full p-4 gap-3 
 flex flex-col items-center">
 
     <div class="w-full p-4 rounded-md gap-3
@@ -93,23 +93,94 @@ flex flex-col items-center">
             flex justify-start">
                 <button type="submit"
                 class="bg-blue-600 px-6 py-2 rounded-lg
-                text-white font-lg hover:bg-blue-800
-                hover:scale-110 duration-300 transition">New</button>
+                text-white font-lg hover:bg-blue-800"
+                data-bs-toggle="modal"
+                data-bs-target="#peirosihfkjds"
+                >New</button>
+
+                <!-- modal -->
+                <div class="modal fade z-[999]" id="peirosihfkjds" tabindex="-1">
+                    <div class="modal-dialog modal-xl">
+                        <div class="modal-content rounded-4 shadow-lg">
+                            <div class="w-full p-4 rounded-lg gap-3
+                            flex flex-col
+                            bg-gray-100
+                            border border-gray-400">
+
+                                <h3 class="w-full
+                                text-2xl font-medium
+                                flex justify-center">Employee List</h3>
+
+                                <div class="w-full
+                                flex justify-end">
+                                    <div class="w-[20rem] rounded-lg gap-2
+                                    flex flex-row">
+                                        <label for="" class="
+                                        flex items-center">Search: </label>
+                                        <input type="text" name="search" id="" placeholder="Enter here.."
+                                        class="text-md outline-none px-2 py-1 rounded-lg 
+                                        flex flex-1
+                                        border border-black">
+                                    </div>
+                                </div>
+
+                                <div class="w-full h-[500px] flex flex-col border border-gray-400 rounded-lg shadow-md overflow-hidden">
+                                    <div class="flex-1 overflow-auto">
+                                        <table class="min-w-full border-collapse text-sm">
+                                            <thead class="bg-green-600 text-white sticky top-0 z-10">
+                                                <tr>
+                                                    <th class="px-3 py-2 text-left w-[5%]">No.</th>
+                                                    <th class="px-3 py-2 text-left">Code</th>
+                                                    <th class="px-3 py-2 text-left">Name</th>
+                                                    <th class="px-3 py-2 text-left">Designation</th>
+                                                    <th class="px-3 py-2 text-left">Department</th>
+                                                    <th class="px-3 py-2 text-left">Branch</th>
+                                                    <th class="px-3 py-2 text-center w-[10%]">Action</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="bg-gray-50 text-gray-700">
+
+                                                <tr class="hover:bg-gray-100 transition">
+                                                    <td class="px-3 py-2 border">1</td>
+                                                    <td class="px-3 py-2 border">EMP001</td>
+                                                    <td class="px-3 py-2 border">Harper</td>
+                                                    <td class="px-3 py-2 border">Manager</td>
+                                                    <td class="px-3 py-2 border">HR</td>
+                                                    <td class="px-3 py-2 border">Main</td>
+                                                    <td class="px-3 py-2 border text-center">
+                                                        <button
+                                                            class="bg-blue-600 px-3 py-1 rounded-md text-white hover:bg-blue-800 hover:scale-105 transition">
+                                                            Add
+                                                        </button>
+                                                    </td>
+                                                </tr>
+
+                                            </tbody>
+                                        </table>
+
+                                    </div>
+                                </div>
+
+
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <!-- /modal -->
             </div>
 
             <div class="w-full rounded-lg gap-2
             flex flex-row">
-                <input type="text" name="search" id="" placeholder="Search"
+                <label for="" class="
+                flex items-center">Search: </label>
+                <input type="text" name="search" id="" placeholder="Enter here.."
                 class="text-md outline-none px-2 py-1 rounded-lg 
                 flex flex-1
                 border border-black">
-
             </div>
         </div>
 
-        
-
-        <div class="w-full flex flex-1 overflow-hidden">
+        <div class="w-full min-h-[20rem] flex flex-1 overflow-hidden">
             <div class="w-full h-full border border-black rounded-lg shadow-md flex flex-col">
                 <div class="flex-1 overflow-auto">
                     <table class="min-w-full border-collapse text-lg">
@@ -137,7 +208,7 @@ flex flex-col items-center">
                                     >Schedule</button>
                                     <!-- modal -->
                                     <div class="modal fade z-[9999]" id="kiuyriwerihxm" tabindex="-1">
-                                        <div class="modal-dialog modal-dialog-centered modal-xl">
+                                        <div class="modal-dialog modal-dialog-centered modal-lg">
                                             <div class="modal-content rounded-4 shadow-lg">
                                                 <div class="w-full p-4
                                                 flex flex-col item-center">

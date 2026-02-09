@@ -223,7 +223,7 @@
 
     <div class="rb-group-items">
 
-      <a class="rb-tile" href="{{ url('/setup/attendance') }}">
+      <a class="rb-tile" href="{{ url('/setup/attendance/index') }}">
         <i class="bi bi-calendar2-check"></i>
         <span>Attendance</span>
       </a>
@@ -248,7 +248,7 @@
         <span>Department</span>
       </a>
 
-      <a class="rb-tile" href="{{ url('/setup/employeeInformation') }}">
+      <a class="rb-tile" href="{{ url('/setup/employee/index') }}">
         <i class="bi bi-person-vcard"></i>
         <span>Employee Info</span>
       </a>
