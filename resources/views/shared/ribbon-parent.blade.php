@@ -19,22 +19,29 @@
     </nav>
 
     <div class="rb-right">
-      <a class="rb-icon" href="#" title="Settings" aria-label="Settings">
-        <i class="bi bi-sliders2"></i>
-      </a>
+
 
       <div class="rb-user">
         <button class="rb-userbtn" type="button" id="rbUserBtn" aria-haspopup="true" aria-expanded="false">
           <span class="rb-avatar">A</span>
-          <span class="rb-name">Admin</span>
+          <span class="fw-semibold">{{ Auth::user()->fullname }}</span>
           <i class="bi bi-caret-down-fill"></i>
         </button>
+
+
+
+
 
         <div class="rb-menu" id="rbUserMenu">
           <a href="#"><i class="bi bi-person"></i> Profile</a>
           <a href="#"><i class="bi bi-lock"></i> Change Password</a>
           <div class="rb-sep"></div>
-          <a href="#"><i class="bi bi-box-arrow-right"></i> Logout</a>
+          <form action="{{ route('api-get-logout') }}" method="POST">
+              @csrf
+              <button type="submit" class="rb-logout-btn">
+                  <i class="bi bi-box-arrow-right"></i> Logout
+              </button>
+          </form>
         </div>
       </div>
     </div>

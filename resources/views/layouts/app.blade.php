@@ -9,15 +9,29 @@
   {{-- =========================
       STYLES (LOAD CSS FIRST)
   ========================== --}}
-  <link rel="stylesheet" href="{{ asset('assets/css/bootstrap.min.css') }}">
-  <link rel="stylesheet" href="{{ asset('assets/js/vendor/DataTables/datatables.min.css') }}">
-  <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
+  <script src="{{ asset('assets/js/jquery-3.7.1.min.js') }}"></script>
+  <script src="{{ asset('assets/js/bootstrap.bundle.min.js') }}"></script>
+  <script src="{{ asset('assets/js/custom/utils.js') }}"></script>
+  <script src="{{ asset('/assets/js/vendor/DataTables/datatables.min.js') }}"></script>
+  <script src="{{ asset('assets/js/sweetalert.min.js') }}"></script>
 
-  {{-- Icons --}}
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet">
+  <link href="{{ asset('assets/js/vendor/DataTables/datatables.min.css') }}" rel="stylesheet">
+
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <!-- DataTables CSS -->
+  <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+
+  <!-- Font Awesome & Bootstrap Icons -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
 
-  {{-- Your ribbon/app css (if you use Vite for ribbon) --}}
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+  
+  {{-- Your Vite assets --}}
   @vite(['resources/css/app.css', 'resources/js/app.js'])
 
   @stack('styles')
@@ -28,7 +42,7 @@
   {{-- Ribbon --}}
   @include('shared.ribbon-parent')
 
-  {{-- Content --}}
+  {{-- Main Content --}}
   <div class="wrapper">
     <main class="content">
       @yield('content')
@@ -38,16 +52,25 @@
   {{-- =========================
       SCRIPTS (LOAD JS LAST)
       IMPORTANT ORDER:
-      jQuery -> Bootstrap -> Plugins -> Your utils
+      1. jQuery
+      2. Bootstrap Bundle
+      3. Plugins (DataTables, SweetAlert)
+      4. Custom utils
+      5. Page-specific scripts (@stack('scripts'))
   ========================== --}}
-  <script src="{{ asset('assets/js/jquery-3.7.1.min.js') }}"></script>
-  <script src="{{ asset('assets/js/bootstrap.bundle.min.js') }}"></script>
 
-  <script src="{{ asset('assets/js/vendor/DataTables/datatables.min.js') }}"></script>
 
-  <script src="{{ asset('assets/js/sweetalert.min.js') }}"></script>
-  <script src="{{ asset('assets/js/custom/utils.js') }}"></script>
 
+  <!-- CSRF setup for AJAX -->
+  <script>
+    $.ajaxSetup({
+        headers: {
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+        }
+    });
+  </script>
+
+  {{-- Page-specific JS --}}
   @stack('scripts')
 </body>
 </html>

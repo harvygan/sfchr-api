@@ -1,23 +1,31 @@
-/* =========================================================
-   ROOT VARIABLES (CHANGE COLORS & SIZES HERE)
-========================================================= */
 :root{
+  /* =========================================================
+     MICROSOFT WORD-LIKE LIGHT THEME (RIBBON)
+  ========================================================= */
+
+  /* Accent */
+  --accent: #2b579a;               /* Word-ish blue */
+
   /* ===== Ribbon Backgrounds ===== */
-  --topBlue:  #0d3c8a;
-  --ribbonBlue: #114aa6;
+  --topBlue:  #ffffff;             /* Top bar = white */
+  --ribbonBlue: #f3f5f8;           /* Sub ribbon = very light gray */
 
   /* ===== Page Colors ===== */
-  --ink: #0b1220;
+  --ink: #111827;
   --bg: #f6f8fc;
 
   /* ===== Text Colors ===== */
-  --topTabText: rgba(255,255,255,.92);
-  --topTabTextActive: #ffffff;
+  --topTabText: #374151;
+  --topTabTextActive: #111827;
 
-  --subGroupTitleText: rgba(255,255,255,.90);
+  --subGroupTitleText: #4b5563;
 
-  --subTileText: #ffffff;
-  --subTileTextActive: #0b1220;
+  --subTileText: #111827;
+  --subTileTextActive: #111827;
+
+  /* ===== Borders / Shadows ===== */
+  --rb-border: rgba(15,23,42,.12);
+  --rb-soft: rgba(15,23,42,.06);
 
   /* ===== Ribbon Heights ===== */
   --topH: 50px;
@@ -29,7 +37,7 @@
   --tilePadX: 10px;
   --tilePadY: 6px;
   --tileFont: 13px;
-  --tileIcon: 19px;
+  --tileIcon: 18px;
 
   /* ===== Layout Spacing ===== */
   --gap: 10px;
@@ -56,7 +64,7 @@
   z-index: 9999;
   display: grid;
   grid-template-rows: var(--topH) auto;
-  overflow: visible; /* IMPORTANT for dropdown */
+  overflow: visible; /* dropdown safe */
 }
 
 /* =========================================================
@@ -70,7 +78,11 @@
   padding: 0 14px;
   background: var(--topBlue);
   color: var(--topTabTextActive);
-  overflow: visible; /* IMPORTANT for dropdown */
+
+  border-bottom: 1px solid var(--rb-border);
+  box-shadow: 0 2px 10px rgba(0,0,0,.04);
+
+  overflow: visible;
 }
 
 /* Brand */
@@ -79,10 +91,14 @@
   align-items:center;
   height: 36px;
   padding: 0 10px;
-  border-radius: 8px;
-  background: rgba(255,255,255,.10);
+  border-radius: 10px;
+
+  background: rgba(43,87,154,.10);
+  border: 1px solid rgba(43,87,154,.18);
+
   font-weight: 900;
   letter-spacing: .3px;
+  color: var(--accent);
 }
 
 /* Tabs */
@@ -98,29 +114,33 @@
   align-items:center;
   gap: 8px;
   padding: 10px 14px;
-  border-radius: 8px;
+  border-radius: 10px;
   font-weight: 900;
   color: var(--topTabText);
   position: relative;
 }
 
-.rb-tab:hover{ background: rgba(255,255,255,.10); }
+.rb-tab:hover{
+  background: rgba(15,23,42,.06);
+}
 
 .rb-tab.is-active{
-  background: var(--ribbonBlue);
+  background: #ffffff;
   color: var(--topTabTextActive);
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
+  border: 1px solid var(--rb-border);
+  box-shadow: 0 6px 16px rgba(0,0,0,.06);
   z-index: 5;
 }
 
+/* Small accent underline like Word */
 .rb-tab.is-active::after{
   content:"";
   position:absolute;
-  left:0; right:0;
-  bottom:-10px;
-  height: 10px;
-  background: var(--ribbonBlue);
+  left:10px; right:10px;
+  bottom: 6px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--accent);
 }
 
 /* =========================================================
@@ -137,20 +157,21 @@
   height: 38px;
   display:grid;
   place-items:center;
-  border-radius: 8px;
-  background: rgba(255,255,255,.10);
+  border-radius: 10px;
+
+  background: rgba(15,23,42,.05);
+  border: 1px solid rgba(15,23,42,.08);
+  color: #374151;
 }
 
 .rb-icon:hover{
-  background: rgba(255,255,255,.16);
+  background: rgba(15,23,42,.08);
 }
 
 /* =========================================================
-   USER DROPDOWN (FIXED)
+   USER DROPDOWN
 ========================================================= */
-.rb-user{
-  position: relative;
-}
+.rb-user{ position: relative; }
 
 .rb-userbtn{
   display:inline-flex;
@@ -158,22 +179,28 @@
   gap: 8px;
   padding: 6px 10px 6px 6px;
   border-radius: 999px;
-  background: rgba(255,255,255,.10);
+
+  background: rgba(15,23,42,.05);
+  border: 1px solid rgba(15,23,42,.10);
+
   font-weight: 900;
+  color: #111827;
 }
 
 .rb-userbtn:hover{
-  background: rgba(255,255,255,.16);
+  background: rgba(15,23,42,.08);
 }
 
 .rb-avatar{
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  background: rgba(255,255,255,.18);
+  background: rgba(43,87,154,.12);
+  border: 1px solid rgba(43,87,154,.20);
   display:grid;
   place-items:center;
   font-weight:900;
+  color: var(--accent);
 }
 
 /* Dropdown Menu */
@@ -195,7 +222,6 @@
 
   display:none;
 }
-
 .rb-menu.open{ display:block; }
 
 .rb-menu a{
@@ -207,10 +233,7 @@
   font-weight: 800;
   color: var(--ink);
 }
-
-.rb-menu a:hover{
-  background:#f2f5fb;
-}
+.rb-menu a:hover{ background:#f3f5f8; }
 
 .rb-sep{
   height:1px;
@@ -225,25 +248,26 @@
   background: var(--ribbonBlue);
   padding: 12px 14px;
   height: var(--subH);
+
+  border-bottom: 1px solid var(--rb-border);
+
   overflow-x: auto;
   overflow-y: hidden;
   white-space: nowrap;
-  border-bottom: 1px solid rgba(0,0,0,.12);
 }
 
 /* Scrollbar */
 .rb-ribbon::-webkit-scrollbar{ height: 10px; }
 .rb-ribbon::-webkit-scrollbar-thumb{
-  background: rgba(255,255,255,.22);
+  background: rgba(15,23,42,.18);
   border-radius: 999px;
 }
 .rb-ribbon::-webkit-scrollbar-track{
-  background: rgba(255,255,255,.08);
+  background: rgba(15,23,42,.06);
 }
 
 /* Pages */
 .rb-page{ display:none; }
-
 .rb-page.is-active{
   display:flex;
   gap: var(--groupGap);
@@ -257,8 +281,11 @@
   flex: 0 0 auto;
   padding: var(--groupPad);
   border-radius: 14px;
-  background: rgba(255,255,255,.06);
-  border: 1px solid rgba(255,255,255,.12);
+  background: #ffffff;
+
+  border: 1px solid var(--rb-border);
+  box-shadow: 0 8px 18px rgba(0,0,0,.05);
+
   width: fit-content;
 }
 
@@ -288,30 +315,32 @@
   align-items:center;
   gap: 8px;
   padding: var(--tilePadY) var(--tilePadX);
-  border-radius: 12px;
+  border-radius: 10px;
   font-weight: 800;
   font-size: var(--tileFont);
+
   color: var(--subTileText);
-  background: rgba(255,255,255,.10);
-  border: 1px solid rgba(255,255,255,.14);
+  background: #ffffff;
+
+  border: 1px solid rgba(15,23,42,.12);
+
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .rb-tile:hover{
-  background: rgba(255,255,255,.16);
+  background: rgba(43,87,154,.08);
+  border-color: rgba(43,87,154,.22);
 }
 
 .rb-tile.is-active{
-  background: rgba(255,255,255,.22);
-  border-color: rgba(255,255,255,.30);
+  background: rgba(43,87,154,.14);
+  border-color: rgba(43,87,154,.30);
   color: var(--subTileTextActive);
 }
 
-.rb-tile i{
-  font-size: var(--tileIcon);
-}
+.rb-tile i{ font-size: var(--tileIcon); color: var(--accent); }
 
 /* =========================================================
    MAIN CONTENT OFFSET (CRITICAL)
@@ -324,51 +353,62 @@
 }
 
 /* =========================================================
-   RESPONSIVE
+   LOCK PAGE SCROLL (KEEP)
 ========================================================= */
-@media (max-width: 620px){
-  :root{
-    --colW: 190px;
-  }
+html, body{
+  height: 100%;
+  overflow: hidden; /* stop scrolling outside */
 }
-/* ===== PAGE WRAPPER (below ribbon) ===== */
-.wrapper{
-  max-height: 90vh;
-  padding: 18px;
-  padding-top: 10px;
 
-  /* pushes content below fixed ribbon */
-
-
+body{
+  padding-top: var(--rb-fixed-h);
   background: var(--bg);
 }
 
-/* optional: make inner content area look clean */
+/* =========================================================
+   PAGE WRAPPER (below ribbon)
+========================================================= */
+.wrapper{
+  height: calc(100vh - var(--rb-fixed-h));
+  padding: 18px;
+  padding-top: 10px;
+  background: var(--bg);
+  overflow: hidden; /* wrapper should not scroll */
+}
+
+/* =========================================================
+   INNER CONTENT (SCROLL HERE)
+========================================================= */
 .content{
-  max-width: 1700px;
+  height: 100%;              /* fill wrapper */
+  max-width: 1600px;
   margin: 0 auto;
-  background: #fff;
+
+  background: #fff; 
   border: 1px solid rgba(0,0,0,.08);
   border-radius: 14px;
   box-shadow: 0 10px 24px rgba(0,0,0,.06);
   padding: 18px;
+
+  overflow-y: auto;          /* ✅ scroll inside content */
+  overflow-x: hidden;
 }
 
-/* allow modals / dropdowns to overflow */
-.wrapper,
-.content{
-  overflow: visible !important;
+/* Nicer scrollbar */
+.content::-webkit-scrollbar{ width: 8px; }
+.content::-webkit-scrollbar-thumb{
+  background: rgba(15,23,42,.20);
+  border-radius: 10px;
 }
+.content::-webkit-scrollbar-track{ background: transparent; }
 
-.modal{
-  z-index: 20000 !important;
+/* Keep dropdowns/modals above */
+.modal{ z-index: 20000 !important; }
+.modal-backdrop{ z-index: 19999 !important; }
+
+/* =========================================================
+   RESPONSIVE
+========================================================= */
+@media (max-width: 620px){
+  :root{ --colW: 190px; }
 }
-.modal-backdrop{
-  z-index: 19999 !important;
-}
-
-
-body{
-  padding-top: var(--rb-fixed-h);
-}
-

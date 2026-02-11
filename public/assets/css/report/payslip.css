@@ -1,0 +1,163 @@
+
+.payslip-hero{
+  padding: 16px 18px;
+  border-radius: 16px;
+  color: #fff;
+  background: linear-gradient(
+    135deg,
+    var(--topBlue) 0%,
+    var(--ribbonBlue) 60%
+  );
+  border: 1px solid rgba(255,255,255,.14);
+  box-shadow: 0 10px 26px rgba(13,60,138,.25);
+}
+
+/* ---------- Filters Card ---------- */
+.filter-card{
+  background: linear-gradient(180deg,#ffffff,#fbfcff);
+  border-radius: 14px;
+  border: 1px solid rgba(0,0,0,.07);
+  box-shadow: 0 8px 18px rgba(0,0,0,.05);
+}
+
+/* ---------- Inputs ---------- */
+.payslip-input .input-group-text{
+  background: #f1f5ff;
+  border-radius: 12px 0 0 12px;
+  border-color: rgba(0,0,0,.1);
+  color: var(--ink);
+}
+
+.payslip-input .form-select,
+.payslip-input .form-control{
+  border-radius: 0 12px 12px 0;
+  border-color: rgba(0,0,0,.1);
+}
+
+.payslip-input .form-select:focus,
+.payslip-input .form-control:focus{
+  border-color: rgba(17,74,166,.45);
+  box-shadow: 0 0 0 .2rem rgba(17,74,166,.18);
+}
+
+/* ---------- Table ---------- */
+.table thead th{
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.table td{
+  vertical-align: middle;
+}
+
+.table-hover tbody tr:hover{
+  background: rgba(17,74,166,.05);
+}
+
+/* ---------- Status Badge ---------- */
+.badge{
+  border-radius: 999px;
+  font-weight: 700;
+  padding: .4rem .7rem;
+}
+
+  /* DataTables pagination with color */
+  .dataTables_wrapper .dataTables_paginate{ margin-top: 12px !important; }
+  .dataTables_wrapper .dataTables_paginate .paginate_button{
+    border: 1px solid rgba(0,0,0,.12) !important;
+    background: #f8fafc !important;
+    color: #111827 !important;
+    border-radius: 8px !important;
+    padding: .35rem .7rem !important;
+    margin-left: 6px !important;
+  }
+  .dataTables_wrapper .dataTables_paginate .paginate_button:hover{
+    background: #eaf2ff !important;
+    border-color: rgba(43,87,154,.35) !important;
+    color: #2b579a !important;
+  }
+  .dataTables_wrapper .dataTables_paginate .paginate_button.current{
+    background: #2b579a !important;
+    border-color: #2b579a !important;
+    color: #fff !important;
+  }
+  .dataTables_wrapper .dataTables_paginate .paginate_button.disabled,
+  .dataTables_wrapper .dataTables_paginate .paginate_button.disabled:hover{
+    opacity: .55 !important;
+    background: #f1f5f9 !important;
+    color: #64748b !important;
+    border-color: rgba(0,0,0,.10) !important;
+    cursor: not-allowed !important;
+  }
+  
+   /* same height for actions like your screenshots */
+  .loan-actions .btn{
+    height: 38px;
+    padding: 0 14px;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  
+    /* table alignments */
+  .td-center{ text-align:center; }
+  .td-right{ text-align:right; }
+  
+  
+  /* table in monitoring */
+  .lc-table thead th{
+    vertical-align: middle !important;
+    text-align: center;
+    font-weight: 700;
+  }
+  .lc-title{
+    font-weight: 800;
+    letter-spacing: .5px;
+    text-transform: uppercase;
+  }
+  .lc-subtitle{
+    font-weight: 500;
+    text-transform: uppercase;
+  }
+  .lc-day{
+    width: 42px;
+    min-width: 42px;
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+  }
+  .lc-narrow{
+    width: 90px;
+    min-width: 90px;
+  }
+  .lc-name{
+    min-width: 220px;   
+    text-align: left !important;
+  }
+  .lc-no{
+    width: 70px;
+    min-width: 70px;
+  }
+  
+/* SCROLL INSIDE the existing .table-responsive (no HTML/id changes) */
+.table-responsive{
+  display: block;                 /* important */
+  max-height: 60vh;               /* adjust: 450px / 55vh etc. */
+  overflow-y: auto !important;
+  overflow-x: auto;               /* keep horizontal support */
+}
+
+/* Sticky header while body scrolls */
+.table-responsive thead th{
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #f8f9fa;            /* match .table-light */
+}
+
+/* Optional: remove extra spacing so scroll looks clean */
+.table-responsive table{
+  margin-bottom: 0;
+}
+

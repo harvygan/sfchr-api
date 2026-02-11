@@ -7,9 +7,6 @@
   <div class="rb-group">
     <div class="rb-group-title">Other</div>
     <div class="rb-group-items">
-      <a class="rb-tile" href="{{ url('/report/DTRLateSummary') }}">
-        <i class="bi bi-clock"></i><span>DTR Late Summary</span>
-      </a>
       <a class="rb-tile" href="{{ url('/report/payroll') }}">
         <i class="bi bi-receipt"></i><span>Payroll</span>
       </a>
@@ -31,30 +28,8 @@
       </a>
     </div>
   </div>
-
-  {{-- DTR Filling --}}
-  <div class="rb-group">
-    <div class="rb-group-title">DTR Filling</div>
-    <div class="rb-group-items">
-      <a class="rb-tile" href="{{ url('/report/DTRFilling/leave') }}">
-        <i class="bi bi-calendar2-check"></i><span>Leave</span>
-      </a>
-      <a class="rb-tile" href="{{ url('/report/DTRFilling/OfficialBusiness') }}">
-        <i class="bi bi-briefcase"></i><span>Official Business</span>
-      </a>
-      <a class="rb-tile" href="{{ url('/report/DTRFilling/OvertimeClaim') }}">
-        <i class="bi bi-alarm"></i><span>Overtime Claim</span>
-      </a>
-      <a class="rb-tile" href="{{ url('/report/DTRFilling/OverTimeRequest') }}">
-        <i class="bi bi-send-check"></i><span>Overtime Request</span>
-      </a>
-      <a class="rb-tile" href="{{ url('/report/DTRFilling/TravelOrder') }}">
-        <i class="bi bi-car-front"></i><span>Travel Order</span>
-      </a>
-    </div>
-  </div>
-
-  {{-- DTR Post --}}
+  
+   {{-- DTR Post --}}
   <div class="rb-group">
     <div class="rb-group-title">DTR Post</div>
     <div class="rb-group-items">
@@ -67,8 +42,34 @@
       <a class="rb-tile" href="{{ url('/report/DTRPost/OvertimeSalary') }}">
         <i class="bi bi-clock-history"></i><span>Overtime Salary</span>
       </a>
+      <a class="rb-tile" href="{{ url('/report/DTRPost/DTRLateSummary') }}">
+        <i class="bi bi-clock"></i><span>DTR Late Summary</span>
+      </a>
     </div>
   </div>
+
+  {{-- DTR Filling --}}
+  <div class="rb-group">
+    <div class="rb-group-title">DTR Filling</div>
+    <div class="rb-group-items">
+      <a class="rb-tile" href="{{ url('/report/DTRFilling/leave') }}">
+        <i class="bi bi-calendar2-check"></i><span>Leave</span>
+      </a>
+      <a class="rb-tile" href="{{ url('/report/DTRFilling/OfficialBusiness') }}">
+        <i class="bi bi-briefcase"></i><span>Official Business</span>
+      </a>
+      <a class="rb-tile" href="{{ url('/report/DTRFilling/OverTimeClaim') }}">
+        <i class="bi bi-alarm"></i><span>Overtime Claim</span>
+      </a>
+      <a class="rb-tile" href="{{ url('/report/DTRFilling/OverTimeRequest') }}">
+        <i class="bi bi-send-check"></i><span>Overtime Request</span>
+      </a>
+      <a class="rb-tile" href="{{ url('/report/DTRFilling/TravelOrder') }}">
+        <i class="bi bi-car-front"></i><span>Travel Order</span>
+      </a>
+    </div>
+  </div>
+
 
   {{-- Employee --}}
   <div class="rb-group">
@@ -211,6 +212,100 @@
 
     </div>
   </div>
+  
+  {{-- TRANSACTIONS RIBBON --}}
+<section class="rb-page" data-ribbon-page="transactions">
+
+  {{-- DAILY TIME RECORD --}}
+  <div class="rb-group">
+    <div class="rb-group-title">Daily Time Record</div>
+    <div class="rb-group-items">
+
+      <a class="rb-tile" href="{{ url('/transaction/daily_time_record/dtr_record') }}">
+        <i class="bi bi-calendar-check"></i><span>DTR Record</span>
+      </a>
+
+      <a class="rb-tile" href="{{ url('/transaction/daily_time_record/late_record') }}">
+        <i class="bi bi-clock-history"></i><span>Late Record</span>
+      </a>
+
+      <a class="rb-tile" href="{{ url('/transaction/daily_time_record/overtime') }}">
+        <i class="bi bi-alarm"></i><span>Overtime</span>
+      </a>
+
+    </div>
+  </div>
+
+  {{-- DTR FILING --}}
+  <div class="rb-group">
+    <div class="rb-group-title">DTR Filing</div>
+    <div class="rb-group-items">
+
+      <a class="rb-tile" href="{{ url('/transaction/dtr_filing/dtr_adjustment') }}">
+        <i class="bi bi-sliders"></i><span>DTR Adjustment</span>
+      </a>
+
+      <a class="rb-tile" href="{{ url('/transaction/dtr_filing/leave') }}">
+        <i class="bi bi-calendar2-week"></i><span>Leave</span>
+      </a>
+
+      <a class="rb-tile" href="{{ url('/transaction/dtr_filing/ob_time') }}">
+        <i class="bi bi-briefcase"></i><span>OB Time</span>
+      </a>
+
+      <a class="rb-tile" href="{{ url('/transaction/dtr_filing/overtime_claim') }}">
+        <i class="bi bi-hourglass-split"></i><span>Overtime Claim</span>
+      </a>
+
+      <a class="rb-tile" href="{{ url('/transaction/dtr_filing/overtime_request') }}">
+        <i class="bi bi-send-check"></i><span>Overtime Request</span>
+      </a>
+
+      <a class="rb-tile" href="{{ url('/transaction/dtr_filing/travel_order') }}">
+        <i class="bi bi-truck"></i><span>Travel Order</span>
+      </a>
+
+    </div>
+  </div>
+
+  {{-- PAYROLL --}}
+  <div class="rb-group">
+    <div class="rb-group-title">Payroll</div>
+    <div class="rb-group-items">
+
+      <a class="rb-tile" href="{{ url('/transaction/payroll/salary') }}">
+        <i class="bi bi-cash-stack"></i><span>Salary</span>
+      </a>
+
+      <a class="rb-tile" href="{{ url('/transaction/payroll/payroll_sheet') }}">
+        <i class="bi bi-receipt-cutoff"></i><span>Payroll Sheet</span>
+      </a>
+
+      <a class="rb-tile" href="{{ url('/transaction/payroll/other_benefits') }}">
+        <i class="bi bi-gift"></i><span>Other Benefits</span>
+      </a>
+
+    </div>
+  </div>
+
+  {{-- Other --}}
+  <div class="rb-group">
+    <div class="rb-group-title">Other</div>
+    <div class="rb-group-items">
+
+      <a class="rb-tile" href="{{ url('/transaction/schedule/holiday') }}">
+        <i class="bi bi-calendar-event"></i><span>Holiday</span>
+      </a>
+
+      <a class="rb-tile" href="{{ url('/transaction/schedule/loan') }}">
+        <i class="bi bi-bank"></i><span>Loan</span>
+      </a>
+
+    </div>
+  </div>
+
+</section>
+
 
 </section>
 
@@ -223,12 +318,12 @@
 
     <div class="rb-group-items">
 
-      <a class="rb-tile" href="{{ url('/setup/attendance/index') }}">
+      <a class="rb-tile" href="{{ url('/setup/attendance') }}">
         <i class="bi bi-calendar2-check"></i>
         <span>Attendance</span>
       </a>
 
-      <a class="rb-tile" href="{{ url('/setup/benefits') }}">
+      <a class="rb-tile" href="{{ url('/setup/benefits/index') }}">
         <i class="bi bi-heart-pulse"></i>
         <span>Benefits</span>
       </a>
@@ -238,12 +333,12 @@
         <span>Branch</span>
       </a>
 
-      <a class="rb-tile" href="{{ url('/setup/deduction') }}">
+      <a class="rb-tile" href="{{ url('/setup/deduction/index') }}">
         <i class="bi bi-percent"></i>
         <span>Deduction</span>
       </a>
 
-      <a class="rb-tile" href="{{ url('/setup/department') }}">
+      <a class="rb-tile" href="{{ url('setup/department') }}">
         <i class="bi bi-building"></i>
         <span>Department</span>
       </a>
@@ -253,12 +348,12 @@
         <span>Employee Info</span>
       </a>
 
-      <a class="rb-tile" href="{{ url('/setup/position') }}">
+      <a class="rb-tile" href="{{ url('/setup/positions/index') }}">
         <i class="bi bi-briefcase"></i>
         <span>Position</span>
       </a>
 
-      <a class="rb-tile" href="{{ url('/setup/salaryGrade') }}">
+      <a class="rb-tile" href="{{ url('/setup/salaryGrade/index') }}">
         <i class="bi bi-bar-chart-steps"></i>
         <span>Salary Grade</span>
       </a>
