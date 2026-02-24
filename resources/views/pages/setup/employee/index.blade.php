@@ -2,147 +2,628 @@
 
 @section('title', 'Attendance')
 
+@push('styles')
+<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<style>
+  /* ===== Match POSITION header/action sizing ===== */
+  #employee .card-header .btn{
+    height:38px;
+    padding:0 14px;
+    white-space:nowrap;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+  }
+  #employeeSearch{ height:38px; }
+
+  .action-btn{
+    width:34px; height:34px; padding:0;
+    display:inline-flex; align-items:center; justify-content:center;
+  }
+
+  /* the scroll area */
+#employee .table-scroll{
+  height: 55vh;          /* adjust */
+  overflow-y: auto;
+  overflow-x: hidden;
+  width: 100%;
+}
+
+/* stop DataTables wrapper from causing spill */
+#employee .dataTables_wrapper,
+#employee .dataTables_scroll,
+#employee .dataTables_scrollBody{
+  width: 100% !important;
+}
+
+/* important: allow scrolling container to scroll */
+#employee .dataTables_scrollBody{
+  overflow: visible !important;   /* let OUR wrapper handle scroll */
+}
+
+/* table sizing */
+#employeeTable{
+  width: 100% !important;
+  margin: 0 !important;
+  height: 90%;
+}
+#employeeTable th, #employeeTable td{
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+
+
+  /* tabs spacing (keep from your code) */
+  #employeeTab{ margin-bottom:0 !important; }
+  #employeeModal .tab-content{ margin-top:0 !important; }
+
+  /* modal sizing (keep from your code) */
+  #employeeModal .modal-dialog{ max-width:70vw; }
+  @media (max-width:1200px){ #employeeModal .modal-dialog{ max-width:95vw; } }
+  #employeeModal .modal-content{ height:90vh; }
+  #employeeModal .modal-body{ overflow-y:auto; }
+
+  /* ===== Filters block inside the main card (clean look) ===== */
+  .emp-filters{
+    background:#f8fafc;
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:12px;
+    padding:14px;
+    margin-bottom:14px;
+  }
+
+</style>
+@endpush
+
 @section('content')
 <div class="tab-pane fade show active" id="employee" role="tabpanel">
-    <h5 class="fw-semibold">Employee</h5>
-    <div class="d-flex align-items-center gap-2 mb-3">
-        <label for="filterType" class="form-label mb-0 me-1">Branch</label>
 
-        <select class="form-select" id="branch" style="width: 250px;">
-        </select>
+  <div class="card border-0 shadow-sm">
 
-        <label for="filterType" class="form-label mb-0 me-1">Department</label>
-        <select class="form-select" id="department" style="width: 250px;">
-        </select>
+    <!-- Header (same style as Position) -->
+    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h5 class="mb-0 fw-semibold">Employee</h5>
+        <small class="text-muted">Manage employee records, status, and assignments.</small>
+      </div>
 
+      <div class="d-flex align-items-center gap-2">
+        <input type="text" id="employeeSearch" class="form-control form-control-sm"
+               placeholder="Search employees..." style="width:260px;">
+
+        <button class="btn btn-primary btn-sm px-3" type="button" onclick="EmployeeModal()">
+          <i class="bi bi-person-plus"></i> New Employee
+        </button>
+      </div>
     </div>
-    <div class="d-flex align-items-center gap-2 mb-3">
-        <label for="filterType" class="form-label mb-0 me-1">Filter</label>
-        <select class="form-select" id="filterType" style="width: 250px;">
-            <option value="0"> </option>
-            <option value="1">Active</option>
-            <option value="2">In-Active</option>
-        </select>
 
-        <select class="form-select" id="employeeRemark" style="width: 250px;">
-        </select>
+    <div class="card-body p-3">
 
-        <div class="ms-auto">
-            <button class="btn btn-primary" onclick="EmployeeModal()">
-                <i class="fas fa-plus"></i> New Employee
-            </button>
+      <!-- Filters INSIDE card body (still same IDs) -->
+      <div class="emp-filters">
+        <div class="row g-3 align-items-end">
+
+          <div class="col-lg-3 col-md-6">
+            <label for="branch" class="form-label fw-semibold mb-1">Branch</label>
+            <select class="form-select" id="branch"></select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label for="department" class="form-label fw-semibold mb-1">Department</label>
+            <select class="form-select" id="department"></select>
+          </div>
+
+          <div class="col-lg-2 col-md-6">
+            <label for="filterType" class="form-label fw-semibold mb-1">Filter</label>
+            <select class="form-select" id="filterType">
+              <option value="0">All</option>
+              <option value="1">Active</option>
+              <option value="2">In-Active</option>
+            </select>
+          </div>
+
+          <div class="col-lg-4 col-md-6">
+            <label for="employeeRemark" class="form-label fw-semibold mb-1">Remarks</label>
+            <select class="form-select" id="employeeRemark"></select>
+          </div>
+
         </div>
-    </div>
+      </div>
 
-    <!-- 👥 Employee Table -->
-    <div class="table-responsive">
-        <table class="table table-hover align-middle" id="employeeTable">
-            <thead class="table-light">
+
+      <div class="table-responsive">
+      <div class="table-scroll">
+        <table class="table table-hover align-middle mb-0 w-100" id="employeeTable">
+          <thead class="table-light text-uppercase small">
             <tr>
-                <th>#</th>
-                <th>DTR ID</th>
-                <th>Em ID</th>
-                <th>Active</th>
-                <th>Name</th>
-                <th>Designation</th>
-                <th>Department</th>
-                <th>Branch</th>
-                <th>Action</th>
+              <th width="70">#</th>
+              <th width="110">DTR ID</th>
+              <th width="110">Em ID</th>
+              <th width="90" class="text-center">Active</th>
+              <th>Name</th>
+              <th>Designation</th>
+              <th>Department</th>
+              <th>Branch</th>
+              <th width="140" class="text-end">Action</th>
             </tr>
-            </thead>
-            <tbody></tbody>
+          </thead>
+          <tbody></tbody>
         </table>
+      </div>
+
     </div>
+    </div>
+  </div>
+
 </div>
 
-<!-- Modal -->
+<!-- Employee Modal -->
 <div class="modal fade" id="employeeModal" tabindex="-1" aria-labelledby="employeeModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <form id="EmployeeForm" class="modal-content border-0 shadow-lg rounded-4">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <form id="EmployeeForm" class="modal-content border-0 shadow-lg rounded-4">
+      @csrf
 
-            <!-- Modal Header -->
-            <div class="modal-header px-4 py-3">
-                <div>
-                    <h5 class="modal-title fw-semibold mb-0">
-                        <i class="fas fa-user me-2 text-primary"></i>
-                        <span id="employeeModalTitle">New Employee</span>
-                    </h5>
-                    <small class="text-muted">Manage employee information and records</small>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
+      <input type="hidden" name="id" id="employee_id">
 
-            <!-- Modal Body -->
-            <div class="modal-body px-4 py-3 bg-light">
+      <div class="modal-header px-4 py-3">
+        <div>
+          <h5 class="modal-title fw-semibold mb-0">
+            <i class="fas fa-user me-2 text-primary"></i>
+            <span id="employeeModalTitle">New Employee</span>
+          </h5>
+          <small class="text-muted">Manage employee information and records</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
 
-                <!-- Tabs Navigation -->
-                <ul class="nav nav-tabs mb-3" id="employeeTab" role="tablist">
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#emp_info" type="button">
-                            <i class="fas fa-briefcase me-1 text-primary"></i>
-                            Employment Info
-                        </button>
-                    </li>
+      <div class="modal-body px-4 py-3 bg-light">
+        <ul class="nav nav-tabs mb-0" id="employeeTab" role="tablist">
+          <li class="nav-item">
+            <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#emp_info" type="button">
+              <i class="fas fa-briefcase me-1 text-primary"></i> Employment Info
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#personal_info" type="button">
+              <i class="fas fa-user-circle me-1 text-success"></i> Personal Info
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#dependent_name" type="button">
+              <i class="fas fa-users me-1 text-info"></i> Dependent Name
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#designation" type="button">
+              <i class="fas fa-user-tie me-1 text-warning"></i> Designation
+            </button>
+          </li>
+        </ul>
 
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#personal_info" type="button">
-                            <i class="fas fa-user-circle me-1 text-success"></i>
-                            Personal Info
-                        </button>
-                    </li>
+        <div class="tab-content bg-white rounded-3 p-3 shadow-sm">
+          @include('pages.setup.employee.employee_tab.employee_information')
+        </div>
+      </div>
 
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#dependent_name" type="button">
-                            <i class="fas fa-users me-1 text-info"></i>
-                            Dependent Name
-                        </button>
-                    </li>
+      <div class="modal-footer px-4 py-3 border-top">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary px-4">
+          <i class="fas fa-save me-1"></i> Save Employee
+        </button>
+      </div>
 
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#designation" type="button">
-                            <i class="fas fa-user-tie me-1 text-warning"></i>
-                            Designation
-                        </button>
-                    </li>
-                </ul>
-
-                <!-- Tab Contents -->
-                <div class="tab-content bg-white rounded-3 p-3 shadow-sm">
-                    @include('pages.setup.employee.employee_tab.employee_information')
-
-                    <div class="tab-pane fade" id="personal_info" role="tabpanel">
-                        <!-- future content -->
-                    </div>
-
-                    <div class="tab-pane fade" id="dependent_name" role="tabpanel">
-                        <!-- future content -->
-                    </div>
-
-                    <div class="tab-pane fade" id="designation" role="tabpanel">
-                        <!-- future content -->
-                    </div>
-                </div>
-            </div>
-
-            <!-- Modal Footer -->
-            <div class="modal-footer px-4 py-3 border-top">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
-                    Cancel
-                </button>
-                <button type="submit" class="btn btn-primary px-4">
-                    <i class="fas fa-save me-1"></i>
-                    Save Employee
-                </button>
-            </div>
-
-        </form>
-    </div>
+    </form>
+  </div>
 </div>
-
 
 <script>
-      function EmployeeModal(emp = null) {
-        $('#employeeModal').modal('show');
+  let EMPLOYEE_CACHE = [];
+
+  const employeeTable = $('#employeeTable').DataTable({
+    deferRender: true,
+    processing: true,
+    paging: true,
+    searching: true,
+    ordering: false,
+    lengthChange: true,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
+    pageLength: 10,
+    columnDefs: [
+      { targets: [3], orderable: false }, // Active
+      { targets: [8], orderable: false }, // Action
+    ]
+  });
+
+  $(document).ready(function(){
+    initPage();
+
+    $('#employeeSearch').on('keyup', function(){
+      employeeTable.search(this.value).draw();
+    });
+
+    $('#branch, #department, #filterType, #employeeRemark').on('change', function(){
+      applyEmployeeFilters();
+    });
+
+    // ✅ Save (create/update)
+    $('#EmployeeForm').on('submit', function(e){
+      e.preventDefault();
+
+      ajaxRequest({
+        method: 'POST',
+        url: "{{ route('setup.employee.store') }}",
+        data: $(this).serialize(),
+        successCallback: function(res){
+          if(res.status){
+            $('#employeeModal').modal('hide');
+
+            Swal.fire({ icon:'success', title:'Employee Saved!', timer:1500, showConfirmButton:false });
+
+            $('#EmployeeForm')[0].reset();
+            $('#employee_id').val('');
+            load_Employee();
+          }else{
+            Swal.fire('Error', res.message || 'Failed to save employee.', 'error');
+          }
+        },
+        errorCallback: function(xhr){
+          if(xhr.status === 422 && xhr.responseJSON?.errors){
+            const errs = xhr.responseJSON.errors;
+            const firstKey = Object.keys(errs)[0];
+            Swal.fire('Validation Error', errs[firstKey][0], 'warning');
+            return;
+          }
+          Swal.fire('Error', 'Failed to save employee.', 'error');
+        }
+      });
+    });
+
+    // ✅ toggle active
+    $('#employeeTable tbody').on('change', '.emp-active-toggle', function(){
+      const id = $(this).data('id');
+      const active = $(this).is(':checked') ? 1 : 0;
+
+      ajaxRequest({
+        method: 'POST',
+        url: `{{ url('setup/employee/toggle-active') }}/${id}`,
+        data: { _token: '{{ csrf_token() }}', active: active },
+        successCallback: function(res){
+          if(!res.status){
+            Swal.fire('Error', res.message || 'Failed to update.', 'error');
+            load_Employee();
+          }
+        },
+        errorCallback: function(){
+          Swal.fire('Error', 'Failed to update.', 'error');
+          load_Employee();
+        }
+      });
+    });
+  });
+
+  function initPage(){
+    Promise.all([
+      load_Branch(),
+      load_Department(),
+      load_employee_remarks(),
+      load_Position(),
+      load_Employee()
+    ]).catch(err => console.error(err));
+  }
+
+  function load_Branch() {
+    let cached = null;
+    try { cached = localStorage.getItem('branches'); } catch (e) { cached = null; }
+
+    if (cached) {
+      try {
+        populateBranchDropdown(JSON.parse(cached));
+        return Promise.resolve();
+      } catch(e) {}
     }
+
+    return new Promise((resolve, reject) => {
+      ajaxRequest({
+        method: 'GET',
+        url: '{{ route('setup.branch.load-branch') }}',
+        data: null,
+        successCallback: function (res) {
+          const branches =
+            res?.data?.branches ||
+            res?.data?.branch ||
+            res?.data?.Branch ||
+            res?.data?.Branches ||
+            res?.branches ||
+            res?.branch ||
+            [];
+
+          populateBranchDropdown(branches);
+
+          try { localStorage.setItem('branches', JSON.stringify(branches)); } catch(e) {}
+
+          resolve();
+        },
+        errorCallback: reject
+      });
+    });
+  }
+
+  function populateBranchDropdown(branches) {
+    const $filter = $('#branch');
+    $filter.empty().append('<option value="">All Branch</option>');
+    branches.forEach(b => {
+      $filter.append(`<option value="${b.id}">${b.name ?? b.title ?? ''}</option>`);
+    });
+
+    const $modal = $('#EmployeeForm select[name="branch"]');
+    if ($modal.length) {
+      $modal.empty().append('<option value="" disabled selected>Select Branch</option>');
+      branches.forEach(b => {
+        $modal.append(`<option value="${b.id}">${b.name ?? b.title ?? ''}</option>`);
+      });
+    }
+  }
+
+  function load_Department(){
+    const cached = localStorage.getItem('departments');
+    if(cached){ populateDepartmentDropdown(JSON.parse(cached)); return Promise.resolve(); }
+
+    return new Promise((resolve, reject) => {
+      ajaxRequest({
+        method:'GET',
+        url:'{{ route('setup.department.load-department') }}',
+        data:null,
+        successCallback:function(res){
+          const depts = res.data?.department || [];
+          populateDepartmentDropdown(depts);
+          localStorage.setItem('departments', JSON.stringify(depts));
+          resolve();
+        },
+        errorCallback: reject
+      });
+    });
+  }
+
+  function populateDepartmentDropdown(depts){
+    $('#department').empty().append('<option value="">All Department</option>');
+    depts.forEach(d => $('#department').append(`<option value="${d.id}">${d.name}</option>`));
+
+    const $modalDept = $('#EmployeeForm select[name="department"]');
+    if($modalDept.length){
+      $modalDept.empty().append('<option value="" disabled selected>Select Department</option>');
+      depts.forEach(d => $modalDept.append(`<option value="${d.id}">${d.name}</option>`));
+    }
+  }
+
+  function load_employee_remarks(){
+    return new Promise((resolve, reject) => {
+      ajaxRequest({
+        method:'GET',
+        url:'{{ route('setup.employee.load-employee-remark') }}',
+        data:null,
+        successCallback:function(res){
+          const remarks = res.data?.EmployeeRemark || [];
+          $('#employeeRemark').empty().append('<option value="">All Remarks</option>');
+          remarks.forEach(r => $('#employeeRemark').append(`<option value="${r.id}">${r.title}</option>`));
+          resolve();
+        },
+        errorCallback: reject
+      });
+    });
+  }
+
+  function load_Position(){
+    return new Promise((resolve) => {
+      ajaxRequest({
+        method:'GET',
+        url:'{{ route('setup.employee.load-position') }}',
+        data:null,
+        successCallback:function(res){
+          const positions = res.data?.position || res.data?.Position || res.data?.positions || [];
+          const $pos = $('#EmployeeForm select[name="empos"]');
+          if($pos.length){
+            $pos.empty().append('<option value="" disabled selected>Select Designation</option>');
+            positions.forEach(p => $pos.append(`<option value="${p.id}">${p.title}</option>`));
+          }
+          resolve();
+        },
+        errorCallback:function(){ resolve(); }
+      });
+    });
+  }
+
+  function load_Employee(){
+    return new Promise((resolve, reject) => {
+      ajaxRequest({
+        method:'GET',
+        url:'{{ route('setup.employee.load-employee') }}',
+        data:null,
+        successCallback:function(res){
+          EMPLOYEE_CACHE = res.data?.Employee || [];
+          applyEmployeeFilters();
+          resolve();
+        },
+        errorCallback: reject
+      });
+    });
+  }
+
+  function parseEmployee(res){
+    const rows = res.map(row => {
+      const fullName = `${row.lname ?? ''}, ${row.fname ?? ''} ${row.mname ?? ''}`.trim();
+
+      const activeCol = `
+        <div class="form-check d-flex justify-content-center">
+          <input class="form-check-input emp-active-toggle"
+                 type="checkbox"
+                 data-id="${row.id}"
+                 ${String(row.emrem) === '1' ? 'checked' : ''}>
+        </div>
+      `;
+
+      const actionBtns = `
+        <div class="d-flex justify-content-end gap-1">
+          <button type="button" title="View Profile" class="btn btn-sm btn-outline-primary action-btn"
+                  onclick="employeeProfile('${row.id}')">
+           <i class="fas fa-user-tie"></i>
+          </button>
+          <button type="button" title="Edit Employee" class="btn btn-sm btn-outline-success action-btn"
+                  onclick="editEmployee('${row.id}')">
+            <i class="fas fa-edit"></i>
+          </button>
+          <button type="button" title="Delete Employee" class="btn btn-sm btn-outline-danger action-btn"
+                  onclick="deleteEmployee('${row.id}')">
+            <i class="fas fa-trash"></i>
+          </button>
+        </div>
+      `;
+
+
+
+      return [
+        `${row.id ?? ''}`,
+        `${row.dtrid ?? ''}`,
+        `${row.ecode ?? ''}`,
+        activeCol,
+        fullName,
+        `${row.position?.title ?? ''}`,
+        `${row.department?.name ?? ''}`,
+        `${row.branch_detail?.name ?? row.branchDetail?.name ?? ''}`,
+        actionBtns
+      ];
+    });
+
+    employeeTable.clear().rows.add(rows).draw();
+  }
+
+  function applyEmployeeFilters(){
+    const branchId   = $('#branch').val();
+    const deptId     = $('#department').val();
+    const filterType = $('#filterType').val();
+    const remarkId   = $('#employeeRemark').val();
+
+    const filtered = EMPLOYEE_CACHE.filter(row => {
+      if(branchId && String(row.branch) !== String(branchId)) return false;
+      if(deptId && String(row.dept) !== String(deptId)) return false;
+
+      if(filterType === '1' && String(row.emrem) !== '1') return false;
+      if(filterType === '2' && String(row.emrem) !== '0') return false;
+
+      if(remarkId && String(row.emremark) !== String(remarkId)) return false;
+
+      return true;
+    });
+
+    parseEmployee(filtered);
+  }
+
+  function EmployeeModal(){
+    $('#employeeModalTitle').text('New Employee');
+    $('#EmployeeForm')[0].reset();
+    $('#employee_id').val('');
+    $('#employeeModal').modal('show');
+  }
+
+  function employeeProfile(id){
+    ajaxRequest({
+      method:'GET',
+      url:`{{ url('setup/employee/profile') }}/${id}`,
+      data:null,
+      successCallback:function(res){
+        if(!res.status) return;
+        const emp = res.data?.employee;
+
+        Swal.fire({
+          icon:'info',
+          title:'Employee Profile',
+          html: `
+            <div class="text-start">
+              <div><b>ID:</b> ${emp?.id ?? ''}</div>
+              <div><b>DTR ID:</b> ${emp?.dtrid ?? ''}</div>
+              <div><b>Employee Code:</b> ${emp?.ecode ?? ''}</div>
+              <div><b>Name:</b> ${emp?.lname ?? ''}, ${emp?.fname ?? ''} ${emp?.mname ?? ''}</div>
+              <div><b>Designation:</b> ${emp?.position?.title ?? ''}</div>
+              <div><b>Department:</b> ${emp?.department?.name ?? ''}</div>
+              <div><b>Branch:</b> ${emp?.branch_detail?.name ?? ''}</div>
+            </div>
+          `,
+          confirmButtonText:'Close'
+        });
+      },
+      errorCallback:function(){
+        Swal.fire('Error', 'Unable to load employee profile.', 'error');
+      }
+    });
+  }
+
+  function editEmployee(id){
+    ajaxRequest({
+      method:'GET',
+      url:`{{ url('setup/employee/edit') }}/${id}`,
+      data:null,
+      successCallback:function(res){
+        if(!res.status) return;
+        const emp = res.data?.employee;
+
+        $('#employeeModalTitle').text('Edit Employee');
+        $('#employee_id').val(emp.id ?? '');
+
+        $('#EmployeeForm input[name="lname"]').val(emp.lname ?? '');
+        $('#EmployeeForm input[name="fname"]').val(emp.fname ?? '');
+        $('#EmployeeForm input[name="mname"]').val(emp.mname ?? '');
+        $('#EmployeeForm input[name="empid"]').val(emp.ecode ?? '');
+        $('#EmployeeForm input[name="dtrid"]').val(emp.dtrid ?? '');
+        $('#EmployeeForm input[name="bankacc"]').val(emp.bankacc ?? '');
+
+        $('#EmployeeForm select[name="branch"]').val(emp.branch ?? '');
+        $('#EmployeeForm select[name="department"]').val(emp.dept ?? '');
+
+        $('#EmployeeForm select[name="empos"]').val(emp.empos ?? '');
+
+        $('#EmployeeForm input[name="active"]').prop('checked', String(emp.emrem) === '1');
+
+        $('#EmployeeForm #superior_id').val(emp.superid ?? 0);
+
+        $('#employeeModal').modal('show');
+      },
+      errorCallback:function(){
+        Swal.fire('Error', 'Unable to load employee details.', 'error');
+      }
+    });
+  }
+
+  function deleteEmployee(id){
+    Swal.fire({
+      icon:'warning',
+      title:'Delete Employee?',
+      text:'This action cannot be undone.',
+      showCancelButton:true,
+      confirmButtonText:'Yes, delete',
+      cancelButtonText:'Cancel'
+    }).then((result) => {
+      if(!result.isConfirmed) return;
+
+      ajaxRequest({
+        method:'DELETE',
+        url:`{{ url('setup/employee/delete') }}/${id}`,
+        data:{ _token:'{{ csrf_token() }}' },
+        successCallback:function(res){
+          if(res.status){
+            Swal.fire({ icon:'success', title:'Deleted!', timer:1200, showConfirmButton:false });
+            load_Employee();
+          }else{
+            Swal.fire('Error', res.message || 'Delete failed.', 'error');
+          }
+        },
+        errorCallback:function(){
+          Swal.fire('Error', 'Unable to delete employee.', 'error');
+        }
+      });
+    });
+  }
 </script>
 @endsection

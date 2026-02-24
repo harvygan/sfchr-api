@@ -151,7 +151,7 @@ table.dataTable thead > tr > td.sorting_asc_disabled span.dt-column-order:before
 table.dataTable thead > tr > th:active,
 table.dataTable thead > tr > td:active {
   outline: none;
-}
+} 
 
 table.dataTable thead > tr > th div.dt-column-header,
 table.dataTable thead > tr > th div.dt-column-footer,

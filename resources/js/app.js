@@ -1,51 +1,52 @@
-console.log("Ribbon (categorized) JS loaded");
-
-import "bootstrap/dist/js/bootstrap.bundle";
-import "bootstrap/dist/css/bootstrap.min.css";
+console.log("Ribbon JS loaded");
 
 document.addEventListener("DOMContentLoaded", () => {
   const rb = document.querySelector(".rb");
   const tabs = document.querySelectorAll(".rb-tab");
   const pages = document.querySelectorAll(".rb-page");
 
+  // -----------------------------
   // keep content from being blocked
+  // -----------------------------
   const setHeight = () => {
     if (!rb) return;
     document.documentElement.style.setProperty("--rb-fixed-h", rb.offsetHeight + "px");
   };
 
+  // -----------------------------
+  // activate ribbon page
+  // -----------------------------
   const activate = (key) => {
     tabs.forEach((t) => t.classList.toggle("is-active", t.dataset.ribbon === key));
     pages.forEach((p) => p.classList.toggle("is-active", p.dataset.ribbonPage === key));
 
-    // auto mark first tile active in that page (ONLY if no tile matches URL and none is active)
+    // if no tile active in this page, keep first tile active for UI
     const page = document.querySelector(`.rb-page[data-ribbon-page="${key}"]`);
     if (!page) return;
 
-    if (!page.querySelector(".rb-tile.is-active")) {
+    const hasActive = page.querySelector(".rb-tile.is-active");
+    if (!hasActive) {
       const first = page.querySelector(".rb-tile");
       if (first) first.classList.add("is-active");
     }
   };
 
-  // --------- helpers: detect active parent & tile from URL ----------
+  // -----------------------------
+  // URL helpers
+  // -----------------------------
   const path = window.location.pathname;
 
   const detectKeyFromUrl = () => {
-    // ✅ change these prefixes if your routes are different
     if (path.startsWith("/transaction")) return "transactions";
     if (path.startsWith("/setup")) return "setup";
-    if (path.startsWith("/reports")) return "reports";
+    if (path.startsWith("/report")) return "reports";
 
-    // fallback: last active tab or default
     return localStorage.getItem("rb.active") || "reports";
   };
 
   const markTileFromUrl = () => {
-    // remove active from all tiles first
     document.querySelectorAll(".rb-tile").forEach((t) => t.classList.remove("is-active"));
 
-    // find tile whose href pathname matches current pathname
     const tiles = Array.from(document.querySelectorAll(".rb-tile"));
     const activeTile = tiles.find((a) => {
       const href = a.getAttribute("href");
@@ -60,52 +61,84 @@ document.addEventListener("DOMContentLoaded", () => {
     if (activeTile) activeTile.classList.add("is-active");
   };
 
-  // click main tabs
-  tabs.forEach((btn) =>
+  // -----------------------------
+  // main tabs click
+  // -----------------------------
+  tabs.forEach((btn) => {
     btn.addEventListener("click", (e) => {
-      // if it's a button or href="#", prevent jump
-      if (btn.tagName.toLowerCase() === "a" && btn.getAttribute("href") === "#") e.preventDefault();
+      // if a tab is accidentally an <a href="#">, prevent jump
+      if (btn.tagName.toLowerCase() === "a" && btn.getAttribute("href") === "#") {
+        e.preventDefault();
+      }
 
-      localStorage.setItem("rb.active", btn.dataset.ribbon);
-      activate(btn.dataset.ribbon);
-    })
-  );
+      const key = btn.dataset.ribbon;
+      localStorage.setItem("rb.active", key);
+      activate(key);
+    });
+  });
 
-  // click tiles: active within that page + remember parent
+  // -----------------------------
+  // tiles click (set active tile + remember parent tab)
+  // -----------------------------
   document.querySelectorAll(".rb-tile").forEach((a) => {
     a.addEventListener("click", (e) => {
+      // if tile is a placeholder
       if (a.getAttribute("href") === "#") e.preventDefault();
 
       const page = a.closest(".rb-page");
       if (!page) return;
 
-      // remember parent so reload stays on the correct top tab
       localStorage.setItem("rb.active", page.dataset.ribbonPage);
 
-      // active tile UI
       page.querySelectorAll(".rb-tile.is-active").forEach((x) => x.classList.remove("is-active"));
       a.classList.add("is-active");
     });
   });
 
-  // profile dropdown
+  // -----------------------------
+  // USER DROPDOWN (FIXED)
+  // -----------------------------
   const userBtn = document.getElementById("rbUserBtn");
   const menu = document.getElementById("rbUserMenu");
 
+  const closeMenu = () => {
+    if (!menu || !userBtn) return;
+    menu.classList.remove("open");
+    userBtn.setAttribute("aria-expanded", "false");
+  };
+
+  const toggleMenu = () => {
+    if (!menu || !userBtn) return;
+    const willOpen = !menu.classList.contains("open");
+    menu.classList.toggle("open", willOpen);
+    userBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+  };
+
   if (userBtn && menu) {
+    // toggle on button click
     userBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      menu.classList.toggle("open");
-      userBtn.setAttribute("aria-expanded", menu.classList.contains("open") ? "true" : "false");
+      e.preventDefault();
+      e.stopPropagation(); // ✅ prevent document click from instantly closing
+      toggleMenu();
     });
 
-    document.addEventListener("click", () => {
-      menu.classList.remove("open");
-      userBtn.setAttribute("aria-expanded", "false");
+    // ✅ clicking inside menu should NOT close it
+    menu.addEventListener("click", (e) => {
+      e.stopPropagation();
+    });
+
+    // close when clicking outside
+    document.addEventListener("click", () => closeMenu());
+
+    // close on ESC
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeMenu();
     });
   }
 
-  // horizontal scroll using mouse wheel
+  // -----------------------------
+  // ribbon horizontal scroll with mouse wheel
+  // -----------------------------
   const ribbon = document.querySelector(".rb-ribbon");
   if (ribbon) {
     ribbon.addEventListener(
@@ -120,10 +153,12 @@ document.addEventListener("DOMContentLoaded", () => {
     );
   }
 
+  // -----------------------------
+  // init
+  // -----------------------------
   setHeight();
   window.addEventListener("resize", setHeight);
 
-  // ✅ DEFAULT ON LOAD (NO MORE force reports)
   const key = detectKeyFromUrl();
   activate(key);
   markTileFromUrl();

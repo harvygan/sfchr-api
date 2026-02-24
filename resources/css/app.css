@@ -1,203 +1,303 @@
 /* =========================================================
-   ROOT VARIABLES (CHANGE COLORS & SIZES HERE)
+   HRMIS RIBBON NAV — WORD-STYLE BLUE TOP BAR (FIXED + POLISHED)
+   ✅ Dropdown visible + clickable
+   ✅ Only ribbon scrolls horizontally
+   ✅ Scrollbar colored to match theme
+========================================================= */
+
+/* =========================================================
+   1) THEME + SIZING CONTROLS
 ========================================================= */
 :root{
-  /* ===== Ribbon Backgrounds ===== */
-  --topBlue:  #0d3c8a;
-  --ribbonBlue: #114aa6;
 
-  /* ===== Page Colors ===== */
-  --ink: #0b1220;
+  /* ---------------- WORD-LIKE COLORS ---------------- */
+  --accent: #2b579a;                  /* Word blue */
+  --accent2: #1e4f8f;                 /* darker accent */
+  --accentSoft: rgba(255,255,255,.18);
+  --accentSoft2: rgba(255,255,255,.28);
+
+  --topBlue: linear-gradient(180deg, #2b579a, #1e4f8f); /* BLUEISH TOP BAR */
+  --ribbonBlue: #f3f5f8;
+  --panel: #ffffff;
+
+  --ink: #111827;
   --bg: #f6f8fc;
 
-  /* ===== Text Colors ===== */
-  --topTabText: rgba(255,255,255,.92);
+  --topTabText: rgba(255,255,255,.88);
   --topTabTextActive: #ffffff;
 
-  --subGroupTitleText: rgba(255,255,255,.90);
+  --subGroupTitleText: #4b5563;
+  --subTileText: #111827;
+  --subTileTextActive: #111827;
 
-  --subTileText: #ffffff;
-  --subTileTextActive: #0b1220;
+  --rb-border: rgba(15,23,42,.12);
+  --rb-soft: rgba(15,23,42,.06);
 
-  /* ===== Ribbon Heights ===== */
-  --topH: 50px;
-  --subH: 150px;
+  /* ---------------- EFFECTS ---------------- */
+  --shadow1: 0 2px 10px rgba(0,0,0,.10);
+  --shadow2: 0 8px 22px rgba(15,23,42,.10);
+  --shadow3: 0 12px 30px rgba(15,23,42,.18);
+
+  --ease: cubic-bezier(.2,.8,.2,1);
+  --dur: 160ms;
+
+  /* ---------------- HEIGHTS ---------------- */
+  --topH: 40px;
+  --subH: 112px;
   --rb-fixed-h: calc(var(--topH) + var(--subH));
 
-  /* ===== Tile Sizing ===== */
-  --tileH: 27px;
-  --tilePadX: 10px;
-  --tilePadY: 6px;
-  --tileFont: 13px;
-  --tileIcon: 19px;
+  /* ---------------- TOP BAR SIZING ---------------- */
+  --brandH: 28px;
+  --brandPadX: 10px;
+  --brandRadius: 8px;
+  --brandFont: 12px;
+  --brandMark: 22px;
 
-  /* ===== Layout Spacing ===== */
-  --gap: 10px;
-  --groupGap: 14px;
-  --groupPad: 12px;
+  --tabH: 28px;
+  --tabPadX: 10px;
+  --tabRadius: 8px;
+  --tabFont: 11px;
+  --tabGap: 6px;
+  --tabUnderlineH: 2px;
 
-  /* ===== Group Columns ===== */
-  --colW: 190px;
+  --userH: 28px;
+  --avatar: 22px;
+  --userFont: 12px;
+  --usernameMax: 160px;
+
+  /* ---------------- RIBBON SIZING ---------------- */
+  --groupPadX: 10px;
+  --groupPadY: 6px;
+  --groupGap: 10px;
+  --groupRadius: 10px;
+
+  --groupTitleFont: 12px;
+  --groupTitleGap: 6px;
+
+  --tileH: 24px;
+  --tilePadX: 8px;
+  --tilePadY: 4px;
+  --tileFont: 11px;
+  --tileIcon: 15px;
+  --tileRadius: 8px;
+
+  --colW: 160px;
+  --gap: 8px;
+
+  --pagePad: 18px;
+  --contentRadius: 14px;
+
+  /* ---------------- SCROLLBAR COLORS ---------------- */
+  --scrollTrack: rgba(255,255,255,.18);  /* topbar track */
+  --scrollThumb: rgba(255,255,255,.38);  /* topbar thumb */
+  --scrollThumbHover: rgba(255,255,255,.55);
+
+  --scrollTrack2: rgba(15,23,42,.06);    /* ribbon track */
+  --scrollThumb2: rgba(43,87,154,.35);   /* ribbon thumb */
+  --scrollThumb2Hover: rgba(43,87,154,.55);
 }
 
 /* =========================================================
-   BASE SAFETY
+   2) BASE RESET
 ========================================================= */
-.rb, .rb *{ box-sizing: border-box; }
+.rb, .rb *{ box-sizing:border-box; }
 .rb a{ text-decoration:none; color:inherit; }
 .rb button{ font:inherit; color:inherit; border:0; background:none; cursor:pointer; }
 
+.rb :where(a,button){ outline:none; }
+.rb :where(a,button):focus-visible{
+  box-shadow: 0 0 0 3px rgba(43,87,154,.35);
+  border-radius: 10px;
+}
+
+/* ✅ Prevent PAGE horizontal scroll (only ribbon scrolls) */
+html, body{
+  height: 100%;
+  overflow-x: hidden;   /* ✅ only ribbon scrolls sideways */
+  overflow-y: hidden;   /* keep your locked page scroll behavior */
+  width: 100%;
+}
+
 /* =========================================================
-   FIXED RIBBON CONTAINER
+   3) FIXED RIBBON CONTAINER
 ========================================================= */
 .rb{
   position: fixed;
   top:0; left:0; right:0;
   z-index: 9999;
-  display: grid;
-  grid-template-rows: var(--topH) auto;
-  overflow: visible; /* IMPORTANT for dropdown */
+  display:grid;
+  grid-template-rows: var(--topH) var(--subH);
+  overflow: visible;
 }
 
 /* =========================================================
-   TOP RIBBON BAR
+   4) TOP BAR (BLUEISH)
 ========================================================= */
 .rb-top{
   height: var(--topH);
   display:flex;
   align-items:center;
-  gap: 12px;
-  padding: 0 14px;
+  gap: 10px;
+  padding: 0 10px;
+
   background: var(--topBlue);
   color: var(--topTabTextActive);
-  overflow: visible; /* IMPORTANT for dropdown */
+
+  border-bottom: 1px solid rgba(0,0,0,.18);
+  box-shadow: var(--shadow1);
+
+  overflow: visible;
 }
 
 /* Brand */
 .rb-brand{
   display:inline-flex;
   align-items:center;
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 8px;
-  background: rgba(255,255,255,.10);
+  gap: 8px;
+  height: var(--brandH);
+  padding: 0 var(--brandPadX);
+  border-radius: var(--brandRadius);
+
+  background: rgba(255,255,255,.12);
+  border: 1px solid rgba(255,255,255,.22);
+
   font-weight: 900;
-  letter-spacing: .3px;
+  font-size: var(--brandFont);
+  color: #ffffff;
+
+  transition: background var(--dur) var(--ease);
+}
+.rb-brand:hover{ background: rgba(255,255,255,.22); }
+
+/* Brand mark */
+.rb-brand-mark{
+  width: var(--brandMark);
+  height: var(--brandMark);
+  border-radius: 6px;
+  display:grid;
+  place-items:center;
+  background: rgba(255,255,255,.18);
 }
 
 /* Tabs */
 .rb-tabs{
   display:flex;
-  align-items:stretch;
-  gap: 6px;
+  align-items:center;
+  gap: 4px;
   flex: 1;
+
+  overflow:auto;              /* ✅ tabs can scroll if needed */
+  scrollbar-width: thin;
+}
+
+/* ✅ Tabs scrollbar (blue topbar style) */
+.rb-tabs::-webkit-scrollbar{ height: 8px; }
+.rb-tabs::-webkit-scrollbar-track{
+  background: var(--scrollTrack);
+  border-radius: 999px;
+}
+.rb-tabs::-webkit-scrollbar-thumb{
+  background: var(--scrollThumb);
+  border-radius: 999px;
+}
+.rb-tabs::-webkit-scrollbar-thumb:hover{
+  background: var(--scrollThumbHover);
 }
 
 .rb-tab{
   display:inline-flex;
   align-items:center;
-  gap: 8px;
-  padding: 10px 14px;
-  border-radius: 8px;
+  gap: var(--tabGap);
+  height: var(--tabH);
+  padding: 0 var(--tabPadX);
+  border-radius: var(--tabRadius);
+
   font-weight: 900;
+  font-size: var(--tabFont);
   color: var(--topTabText);
-  position: relative;
+
+  border: 1px solid transparent;
+  transition: background var(--dur) var(--ease),
+              border-color var(--dur) var(--ease),
+              color var(--dur) var(--ease);
 }
 
-.rb-tab:hover{ background: rgba(255,255,255,.10); }
-
-.rb-tab.is-active{
-  background: var(--ribbonBlue);
-  color: var(--topTabTextActive);
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-  z-index: 5;
-}
-
-.rb-tab.is-active::after{
-  content:"";
-  position:absolute;
-  left:0; right:0;
-  bottom:-10px;
-  height: 10px;
-  background: var(--ribbonBlue);
-}
-
-/* =========================================================
-   RIGHT SIDE (ICONS + USER)
-========================================================= */
-.rb-right{
-  display:flex;
-  align-items:center;
-  gap:10px;
-}
-
-.rb-icon{
-  width: 38px;
-  height: 38px;
-  display:grid;
-  place-items:center;
-  border-radius: 8px;
+.rb-tab:hover{
   background: rgba(255,255,255,.10);
+  border-color: rgba(255,255,255,.22);
+  color: #ffffff;
 }
 
-.rb-icon:hover{
-  background: rgba(255,255,255,.16);
+/* ACTIVE TAB (clean Word-like) */
+.rb-tab.is-active{
+  background: rgba(255,255,255,.18);
+  border-color: rgba(255,255,255,.34);
+  color: var(--topTabTextActive);
+  box-shadow: inset 0 -2px 0 #ffffff;
 }
 
 /* =========================================================
-   USER DROPDOWN (FIXED)
+   USER AREA (DROPDOWN FIXED)
 ========================================================= */
-.rb-user{
-  position: relative;
-}
+.rb-right{ display:flex; align-items:center; gap:10px; }
+.rb-user{ position: relative; } /* ✅ required */
 
 .rb-userbtn{
   display:inline-flex;
   align-items:center;
-  gap: 8px;
-  padding: 6px 10px 6px 6px;
+  gap: 6px;
+  height: var(--userH);
+  padding: 0 8px 0 5px;
   border-radius: 999px;
-  background: rgba(255,255,255,.10);
-  font-weight: 900;
-}
 
-.rb-userbtn:hover{
-  background: rgba(255,255,255,.16);
+  background: rgba(255,255,255,.12);
+  border: 1px solid rgba(255,255,255,.24);
+
+  font-weight: 900;
+  font-size: var(--userFont);
+  color: #ffffff;
+
+  transition: background var(--dur) var(--ease);
 }
+.rb-userbtn:hover{ background: rgba(255,255,255,.22); }
 
 .rb-avatar{
-  width: 28px;
-  height: 28px;
+  width: var(--avatar);
+  height: var(--avatar);
   border-radius: 999px;
-  background: rgba(255,255,255,.18);
+  background: rgba(255,255,255,.22);
   display:grid;
   place-items:center;
   font-weight:900;
+  color: var(--accent);
+}
+.rb-username{
+  max-width: var(--usernameMax);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
 }
 
-/* Dropdown Menu */
+/* ✅ Dropdown Menu (works with .open class) */
 .rb-menu{
   position:absolute;
   right:0;
-  top: 46px;
+  top: calc(var(--userH) + 8px);
   min-width: 210px;
 
   background:#ffffff;
-  color: var(--ink);
-
-  border:1px solid rgba(0,0,0,.12);
   border-radius: 12px;
   padding: 8px;
 
-  box-shadow: 0 16px 40px rgba(0,0,0,.18);
-  z-index: 10001;
+  border: 1px solid rgba(15,23,42,.12);
+  box-shadow: var(--shadow3);
 
+  z-index: 20050;          /* ✅ above ribbon */
   display:none;
 }
-
 .rb-menu.open{ display:block; }
 
+/* dropdown links */
 .rb-menu a{
   display:flex;
   align-items:center;
@@ -207,43 +307,71 @@
   font-weight: 800;
   color: var(--ink);
 }
-
 .rb-menu a:hover{
-  background:#f2f5fb;
+  background: rgba(43,87,154,.08);
 }
 
 .rb-sep{
   height:1px;
-  background: rgba(0,0,0,.10);
+  background: rgba(15,23,42,.10);
   margin:6px 0;
 }
 
-/* =========================================================
-   SUB RIBBON BAR
-========================================================= */
-.rb-ribbon{
-  background: var(--ribbonBlue);
-  padding: 12px 14px;
-  height: var(--subH);
-  overflow-x: auto;
-  overflow-y: hidden;
-  white-space: nowrap;
-  border-bottom: 1px solid rgba(0,0,0,.12);
+.rb-logout-btn{
+  width:100%;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding: 10px;
+  border-radius: 10px;
+  font-weight: 900;
+
+  background: #fff;
+  border: 1px solid rgba(15,23,42,.10);
+}
+.rb-logout-btn:hover{
+  background: rgba(43,87,154,.08);
 }
 
-/* Scrollbar */
+/* =========================================================
+   5) SUB RIBBON (SCROLL SAFE + COLORED SCROLLBAR)
+========================================================= */
+.rb-ribbon{
+  height: var(--subH);
+
+  /* ✅ texture is on the element (so it stays while scrolling) */
+  background-color: var(--ribbonBlue);
+  background-image:
+    radial-gradient(circle at 10% 0%, rgba(43,87,154,.05), transparent 40%),
+    radial-gradient(circle at 90% 0%, rgba(43,87,154,.04), transparent 44%),
+    linear-gradient(180deg, var(--ribbonBlue), #eef2f7);
+
+  border-bottom: 1px solid var(--rb-border);
+
+  overflow-x: auto;     /* ✅ only bottom scrolls */
+  overflow-y: hidden;
+  white-space:nowrap;
+  padding: 8px 10px;
+
+  scrollbar-width: thin;
+}
+
+/* ✅ Ribbon scrollbar (matches design) */
 .rb-ribbon::-webkit-scrollbar{ height: 10px; }
-.rb-ribbon::-webkit-scrollbar-thumb{
-  background: rgba(255,255,255,.22);
+.rb-ribbon::-webkit-scrollbar-track{
+  background: var(--scrollTrack2);
   border-radius: 999px;
 }
-.rb-ribbon::-webkit-scrollbar-track{
-  background: rgba(255,255,255,.08);
+.rb-ribbon::-webkit-scrollbar-thumb{
+  background: var(--scrollThumb2);
+  border-radius: 999px;
+}
+.rb-ribbon::-webkit-scrollbar-thumb:hover{
+  background: var(--scrollThumb2Hover);
 }
 
 /* Pages */
 .rb-page{ display:none; }
-
 .rb-page.is-active{
   display:flex;
   gap: var(--groupGap);
@@ -251,28 +379,33 @@
 }
 
 /* =========================================================
-   GROUPS
+   6) GROUPS
 ========================================================= */
 .rb-group{
-  flex: 0 0 auto;
-  padding: var(--groupPad);
-  border-radius: 14px;
-  background: rgba(255,255,255,.06);
-  border: 1px solid rgba(255,255,255,.12);
-  width: fit-content;
+  padding: var(--groupPadY) var(--groupPadX);
+  position: relative;
+}
+
+/* separators */
+.rb-group + .rb-group::before{
+  content:"";
+  position:absolute;
+  left: -6px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: rgba(15,23,42,.12);
 }
 
 .rb-group-title{
-  font-size: 12px;
+  font-size: var(--groupTitleFont);
   font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: .4px;
   color: var(--subGroupTitleText);
-  margin-bottom: 10px;
+  margin-bottom: var(--groupTitleGap);
 }
 
 /* =========================================================
-   TILES
+   7) TILES
 ========================================================= */
 .rb-group-items{
   display:grid;
@@ -283,34 +416,41 @@
 }
 
 .rb-tile{
-  height: var(--tileH);
   display:flex;
   align-items:center;
-  gap: 8px;
+  gap:8px;
+  height: var(--tileH);
   padding: var(--tilePadY) var(--tilePadX);
-  border-radius: 12px;
-  font-weight: 800;
+  border-radius: var(--tileRadius);
+
   font-size: var(--tileFont);
+  font-weight: 800;
   color: var(--subTileText);
-  background: rgba(255,255,255,.10);
-  border: 1px solid rgba(255,255,255,.14);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+
+  background: var(--panel);
+  border: 1px solid rgba(15,23,42,.12);
+
+  transition: background var(--dur) var(--ease),
+              border-color var(--dur) var(--ease),
+              box-shadow var(--dur) var(--ease);
 }
 
 .rb-tile:hover{
-  background: rgba(255,255,255,.16);
+  background: rgba(43,87,154,.06);
+  border-color: rgba(43,87,154,.24);
 }
 
+/* ACTIVE TILE (matches top tab logic) */
 .rb-tile.is-active{
-  background: rgba(255,255,255,.22);
-  border-color: rgba(255,255,255,.30);
+  background: rgba(43,87,154,.10);
+  border-color: rgba(43,87,154,.34);
+  box-shadow: inset 0 -2px 0 var(--accent);
   color: var(--subTileTextActive);
 }
 
 .rb-tile i{
   font-size: var(--tileIcon);
+  color: var(--accent);
 }
 
 /* =========================================================
@@ -323,52 +463,89 @@
   padding-top: calc(var(--rb-fixed-h) + 18px);
 }
 
-/* =========================================================
-   RESPONSIVE
-========================================================= */
-@media (max-width: 620px){
-  :root{
-    --colW: 190px;
-  }
-}
-/* ===== PAGE WRAPPER (below ribbon) ===== */
-.wrapper{
-  max-height: 90vh;
-  padding: 18px;
-  padding-top: 10px;
-
-  /* pushes content below fixed ribbon */
-
-
+body{
+  padding-top: var(--rb-fixed-h);
   background: var(--bg);
 }
 
-/* optional: make inner content area look clean */
+/* =========================================================
+   PAGE WRAPPER (below ribbon)
+========================================================= */
+.wrapper{
+  height: calc(100vh - var(--rb-fixed-h));
+  padding: 18px;
+  padding-top: 10px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+/* =========================================================
+   CONTENT
+========================================================= */
 .content{
-  max-width: 1700px;
+  max-width: 97%;
+  height: 100%;              /* ✅ FIXED (was max-height) */
   margin: 0 auto;
+
   background: #fff;
   border: 1px solid rgba(0,0,0,.08);
   border-radius: 14px;
   box-shadow: 0 10px 24px rgba(0,0,0,.06);
   padding: 18px;
+
+  display: flex;             /* ✅ enables responsive children */
+  flex-direction: column;
+  min-height: 0;
+
+  overflow: hidden;
 }
 
-/* allow modals / dropdowns to overflow */
-.wrapper,
-.content{
-  overflow: visible !important;
+/* =========================================================
+   TABLE SCROLL AREA
+========================================================= */
+.table-responsive{
+  flex: 1 1 auto;            /* ✅ responsive height */
+  min-height: 0;
+  max-height: 65vh;
+  overflow-y: auto;
+  overflow-x: auto;
+  border-radius: 10px;
 }
 
-.modal{
-  z-index: 20000 !important;
-}
-.modal-backdrop{
-  z-index: 19999 !important;
-}
-
-
-body{
-  padding-top: var(--rb-fixed-h);
+/* =========================================================
+   STICKY HEADER
+========================================================= */
+.table-responsive thead th{
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: #f8f9fa;
 }
 
+.table-responsive table{
+  margin-bottom: 0;
+}
+/* Keep dropdowns/modals above */
+.modal{ z-index: 20000 !important; }
+.modal-backdrop{ z-index: 19999 !important; }
+
+/* FULL COVER BACKDROP (SweetAlert2 v11) */
+div:where(.swal2-container){
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  z-index: 999999 !important;
+}
+div:where(.swal2-container).swal2-backdrop-show{
+  background: rgba(0,0,0,.65) !important;
+}
+
+/* =========================================================
+   RESPONSIVE
+========================================================= */
+@media (max-width: 620px){
+  :root{ --colW: 190px; --usernameMax: 120px; }
+}

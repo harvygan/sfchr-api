@@ -2,31 +2,35 @@
 
   {{-- TOP BAR --}}
   <div class="rb-top">
-    <a class="rb-brand" href="{{ url('/dashboard') }}">HRMIS PAYROLL SYSTEM</a>
+    {{-- LEFT: brand --}}
+    <a class="rb-brand" href="{{ url('/dashboard') }}">
+      <span class="rb-brand-mark"><i class="bi bi-grid-1x2-fill"></i></span>
+      <span class="rb-brand-text">HRMIS PAYROLL SYSTEM</span>
+    </a>
 
-    <nav class="rb-tabs">
-       <button class="rb-tab" type="button" data-ribbon="setup">
+    {{-- CENTER: tabs --}}
+    <nav class="rb-tabs" role="tablist" aria-label="Ribbon Tabs">
+      <button class="rb-tab" type="button" data-ribbon="setup" role="tab">
         <i class="bi bi-gear"></i><span>Setup</span>
       </button>
     
-      <button class="rb-tab is-active" type="button" data-ribbon="reports">
+      <button class="rb-tab is-active" type="button" data-ribbon="reports" role="tab">
         <i class="bi bi-bar-chart"></i><span>Reports</span>
       </button>
 
-      <button class="rb-tab" type="button" data-ribbon="transactions">
+      <button class="rb-tab" type="button" data-ribbon="transactions" role="tab">
         <i class="bi bi-credit-card"></i><span>Transactions</span>
       </button>
     </nav>
 
+    {{-- RIGHT: user --}}
     <div class="rb-right">
-      <a class="rb-icon" href="#" title="Settings" aria-label="Settings">
-        <i class="bi bi-sliders2"></i>
-      </a>
-
       <div class="rb-user">
         <button class="rb-userbtn" type="button" id="rbUserBtn" aria-haspopup="true" aria-expanded="false">
-          <span class="rb-avatar">A</span>
-          <span class="rb-name">Admin</span>
+          <span class="rb-avatar">
+            {{ strtoupper(substr(Auth::user()->fullname ?? 'A', 0, 1)) }}
+          </span>
+          <span class="rb-username">{{ Auth::user()->fullname }}</span>
           <i class="bi bi-caret-down-fill"></i>
         </button>
 
@@ -34,13 +38,17 @@
           <a href="#"><i class="bi bi-person"></i> Profile</a>
           <a href="#"><i class="bi bi-lock"></i> Change Password</a>
           <div class="rb-sep"></div>
-          <a href="#"><i class="bi bi-box-arrow-right"></i> Logout</a>
+          <form action="{{ route('api-get-logout') }}" method="POST" class="m-0">
+            @csrf
+            <button type="submit" class="rb-logout-btn">
+              <i class="bi bi-box-arrow-right"></i> Logout
+            </button>
+          </form>
         </div>
       </div>
     </div>
   </div>
 
-  {{-- RIBBON (SUB) --}}
-  @include('shared.ribbon-sub')
-
+  {{-- SUB RIBBON --}}
+  @include('shared.ribbon-sub') 
 </header>

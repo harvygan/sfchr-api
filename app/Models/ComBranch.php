@@ -3,14 +3,18 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\UserManagement\UserModel;
+
 
 class ComBranch extends Model
 {
+
+
     protected $table = 'combranch';
     protected $primaryKey = 'id';
-    public $incrementing = True;
+
     //protected $keyType = 'string';
-    public $timestamps = false;
+    
     protected $fillable = [
         'id',
         'code',
@@ -19,4 +23,12 @@ class ComBranch extends Model
         'telno',
         'headid'
     ];
+
+    public $timestamps = false;
+
+    public function head()
+    {
+        // branch.headid references users.id
+        return $this->belongsTo(UserModel::class, 'headid', 'id');
+    }
 }
