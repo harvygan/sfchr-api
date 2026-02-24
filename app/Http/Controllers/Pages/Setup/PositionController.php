@@ -1,0 +1,185 @@
+<?php
+
+namespace App\Http\Controllers\Pages\Setup;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use App\Models\setup\organization\DepartmentModel;
+use App\Models\PositionModel;
+use App\Models\System\LogHistory;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Validation\ValidationException;
+
+class PositionController extends Controller
+{
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
+    public function index()
+    {
+        // Return the Blade view for the Branch page
+        return view('pages.setup.positions.index');
+    }
+
+    public function loadPosition(): JsonResponse
+    {
+        LogHistory::create([
+            'uid'      => auth()->id(),
+            'activity' => "Get Data Position",
+            'logdate'  => now(),
+            'actionType' => "View"
+        ]);
+
+        return response()->json([
+            'status' => true,
+            'code'   => 200,
+            'data'   => [
+                'position' => PositionModel::all(),
+            ]
+        ]);
+    }
+
+    public function createPosition(Request $request) : JsonResponse
+    {
+        try {
+
+            $validated = $request->validate([
+                'title'    => 'required|string',
+            ]);
+
+            if (PositionModel::where('title', $validated['title'])->exists()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Position title already exists.',
+                    'errors'  => ['title' => ['This Position title is already taken.']]
+                ], 200);
+            }
+
+            $position = PositionModel::create($validated);
+
+            LogHistory::create([
+                'uid'      => auth()->id(),
+                'activity' => "Created Position: Title={$position->title}",
+                'logdate'  => now(),
+                'actionType' => "Create"
+            ]);
+
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Position created successfully!',
+                'data'    => $position
+            ], 201);
+
+        } catch (ValidationException $e) {
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation failed',
+                'errors'  => $e->errors()
+            ], 422);
+
+        } catch (\Exception $e) {
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Something went wrong!',
+                'error'   => $e->getMessage()
+            ], 500);
+        }
+    }
+
+    public function updatePosition(Request $request) : JsonResponse
+    {
+        try {
+            $validated = $request->validate([
+                'id'      => 'required|integer|exists:emposition,id',
+                'title'    => 'required|string',
+            ]);
+
+            // Check duplicate code (excluding current branch)
+            if (PositionModel::where('title', $validated['title'])
+                ->where('id', '!=', $validated['id'])->exists()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Position code already exists.'
+                ], 409);
+            }
+
+            $position = PositionModel::find($validated['id']);
+            $old    = $position->getOriginal();
+
+            $position->update($validated);
+
+
+            LogHistory::create([
+                'uid'      => auth()->id(),
+                'activity' => "Updated Position: ID={$position->id}, Old=" . json_encode($old) . ", New=" . json_encode($position->getAttributes()),
+                'logdate'  => now(),
+                'actionType' => "Update"
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Position updated successfully!',
+                'data' => $position
+            ], 200);
+
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation failed',
+                'errors' => $e->errors()
+            ], 422);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Something went wrong!',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+    
+    public function deletePosition(Request $request): JsonResponse
+{
+    try {
+        $validated = $request->validate([
+            'id' => 'required|integer|exists:emposition,id',
+        ]);
+
+        $position = PositionModel::findOrFail($validated['id']);
+        $old = $position->getOriginal();
+
+        $position->delete();
+
+        LogHistory::create([
+            'uid'        => auth()->id(),
+            'activity'   => "Deleted Position: ID={$validated['id']}, Data=" . json_encode($old),
+            'logdate'    => now(),
+            'actionType' => "Delete"
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Position deleted successfully!'
+        ], 200);
+
+    } catch (ValidationException $e) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Validation failed',
+            'errors'  => $e->errors()
+        ], 422);
+
+    } catch (\Exception $e) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Something went wrong!',
+            'error'   => $e->getMessage()
+        ], 500);
+    }
+}
+
+}
