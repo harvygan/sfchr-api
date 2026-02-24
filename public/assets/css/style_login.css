@@ -1,5 +1,5 @@
 :root{
- 
+  /* ===== MICROSOFT WORD BLUE THEME ===== */
 
   --teal-1:#2B579A;   /* Word Primary Blue */
   --teal-2:#4472C4;   /* Word Lighter Blue */
@@ -25,91 +25,32 @@ body{
   overflow-x:hidden;
 }
 
+/* soft background blobs */
 .auth-bg{
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
+  position:fixed;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
 }
-
 .blob{
   position:absolute;
-  border-radius: 50%;
-  opacity:.50;
-  filter: blur(2px);
-  will-change: transform;
-  transition: transform 0.35s ease-out;
+  border-radius:999px;
+  opacity:.55;
 }
-
-/* ===== BIG BLOBS ===== */
-
 .blob-a{
   width:520px; height:520px;
   left:-120px; top:-140px;
-  background: radial-gradient(circle at 30% 30%,
-    rgba(68,114,196,.45),
-    rgba(43,87,154,.10));
+  background: radial-gradient(circle at 30% 30%, rgba(68,114,196,.45), rgba(43,87,154,.10));
 }
-
 .blob-b{
   width:640px; height:640px;
   right:-220px; top:-220px;
-  background: radial-gradient(circle at 30% 30%,
-    rgba(43,87,154,.45),
-    rgba(43,87,154,.08));
+  background: radial-gradient(circle at 30% 30%, rgba(43,87,154,.45), rgba(43,87,154,.08));
 }
-
 .blob-c{
   width:520px; height:520px;
   right:-160px; bottom:-200px;
-  background: radial-gradient(circle at 30% 30%,
-    rgba(68,114,196,.35),
-    rgba(43,87,154,.06));
-}
-
-/* ===== MEDIUM BLOBS ===== */
-
-.blob-d{
-  width:420px; height:420px;
-  left:45%; top:-180px;
-  background: radial-gradient(circle at 30% 30%,
-    rgba(24,90,189,.35),
-    rgba(43,87,154,.05));
-}
-
-.blob-e{
-  width:360px; height:360px;
-  left:-140px; bottom:-120px;
-  background: radial-gradient(circle at 30% 30%,
-    rgba(65,165,238,.40),
-    rgba(43,87,154,.05));
-}
-
-/* ===== SMALL BLOBS ===== */
-
-.blob-f{
-  width:180px; height:180px;
-  left:60%; top:65%;
-  background: radial-gradient(circle,
-    rgba(68,114,196,.35),
-    rgba(43,87,154,.05));
-}
-
-.blob-g{
-  width:140px; height:140px;
-  left:20%; top:70%;
-  background: radial-gradient(circle,
-    rgba(24,90,189,.35),
-    rgba(43,87,154,.04));
-}
-
-.blob-h{
-  width:120px; height:120px;
-  left:75%; top:30%;
-  background: radial-gradient(circle,
-    rgba(65,165,238,.40),
-    rgba(43,87,154,.04));
+  background: radial-gradient(circle at 30% 30%, rgba(68,114,196,.35), rgba(43,87,154,.06));
 }
 
 /* page shell */
@@ -183,12 +124,7 @@ body{
   grid-template-columns: 1.05fr .95fr;
   overflow:hidden;
   height: 460px;
-  width: 800px;
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-} 
+}
 
 /* left side */
 .auth-left{
@@ -310,7 +246,7 @@ body{
 .auth-btn:hover{ filter: brightness(1.02); }
 
 .auth-footnote{
-  margin-top: 55px;
+  margin-top: 14px;
   font-size: 12px;
   color: rgba(31,60,110,.45);
 }
@@ -353,20 +289,6 @@ body{
   width: 100%;
   max-width: 420px;
   height: auto;
-}
-
-/* Keep content above bubbles */
-.auth-left > *:not(.auth-bubbles){
-  position: relative;
-  z-index: 1;
-}
-
-.password-field{
-  position: relative;
-}
-
-.password-field .form-control{
-  padding-right: 42px; /* space for eye */
 }
 
 /* responsive */

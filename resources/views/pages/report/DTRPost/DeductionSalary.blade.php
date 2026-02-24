@@ -3,14 +3,14 @@
 @section('title', 'DTR Post - Salary Deduction')
 
 @push('styles')
-
+{{-- Reuse the same report styles --}}
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 @endpush
 
 @section('content')
 <div class="tab-pane fade show active" id="dtr_salary_deduction" role="tabpanel">
 
-        {{-- HEADER --}}
+         {{-- HEADER --}}
         <div class="payslip-header mb-3">
           <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
         
@@ -72,14 +72,13 @@
 
         {{-- Year --}}
         <div class="col-lg-2 col-md-2">
-            @php
-                $currentYear = now()->year;
-            @endphp
-            <select class="form-select" id="filterYear" name="year">
-                @for($year = $currentYear; $year >= $currentYear - 10; $year--)
-                    <option value="{{ $year }}">{{ $year }}</option>
-                @endfor
-            </select>
+          <select class="form-select" id="filterYear">
+            <option value="2026">2026</option>
+            <option value="2025">2025</option>
+            <option value="2024">2024</option>
+            <option value="2023">2023</option>
+            <option value="2022">2022</option>
+          </select>
         </div>
 
         {{-- Cutoff --}}
@@ -145,15 +144,7 @@ $(document).ready(function () {
 
   $('#btnView').on('click', loadDeductions);
   $('#btnPrint').on('click', () => window.print());
-
-  $('#btnDownload').on('click', function(){
-    window.location = '/report/dtr-post-deduction-salary/download?' + $.param({
-      month: $('#filterMonth').val(),
-      year: $('#filterYear').val(),
-      cutoff: $('#filterCutoff').val()
-    });
-  });
-
+  $('#btnDownload').on('click', () => alert('Connect download/export route here'));
 
   // initial load
   loadDeductions();
@@ -164,18 +155,18 @@ $(document).ready(function () {
   }
 
   function loadDeductions(){
-    $.ajax({
-      url: '/report/dtr-post-deduction-salary/list',
-      type: 'GET',
+    ajaxRequest({
+      method: 'GET',
+      url: '/transaction/dtr/deduction/list',
       data: {
         month: $('#filterMonth').val(),
         year: $('#filterYear').val(),
         cutoff: $('#filterCutoff').val(),
       },
-      success: function(res){
+      successCallback: function(res){
         renderTable(res.data || []);
       },
-      error: function(){
+      errorCallback: function(){
         renderTable([]);
       }
     });

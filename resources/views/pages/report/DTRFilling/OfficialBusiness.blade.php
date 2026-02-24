@@ -4,27 +4,6 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}"> 
-<style>
-  .deduction-actions .btn{
-    height: 38px;
-    padding: 0 14px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .dataTables_wrapper .dataTables_paginate .paginate_button{
-    padding: .25rem .6rem !important;
-    margin-left: .15rem !important;
-    border-radius: .4rem !important;
-  }
-
-  .dataTables_wrapper .dataTables_paginate .paginate_button.current{
-    background: #0d6efd !important;
-    color: #fff !important;
-    border: 1px solid #0d6efd !important;
-  }
-</style>
 @endpush
 
 @section('content')
@@ -38,6 +17,7 @@
         <small class="text-muted">Filter by date range, branch, department, and employee then print.</small>
       </div>
 
+      {{-- button should be at header (right side) --}}
       <div class="d-flex gap-2 deduction-actions">
         <button class="btn btn-primary" id="btnSearch" type="button">
           <i class="bi bi-search"></i> Search
@@ -50,7 +30,7 @@
     </div>
   </div>
 
-  {{-- FILTER BAR --}}
+  {{-- FILTER BAR (like screenshot) --}}
   <div class="card shadow-sm filter-card mb-3">
     <div class="card-body">
       <div class="row g-3 align-items-end">
@@ -58,13 +38,19 @@
         {{-- From --}}
         <div class="col-lg-2 col-md-3">
           <label class="form-label fw-semibold">From</label>
-          <input type="date" class="form-control" id="filterFrom">
+          <div class="input-group">
+            <input type="date" class="form-control" id="filterFrom">
+            <span class="input-group-text"><i class="bi bi-calendar-event"></i></span>
+          </div>
         </div>
 
         {{-- To --}}
         <div class="col-lg-2 col-md-3">
           <label class="form-label fw-semibold">To</label>
-          <input type="date" class="form-control" id="filterTo">
+          <div class="input-group">
+            <input type="date" class="form-control" id="filterTo">
+            <span class="input-group-text"><i class="bi bi-calendar-event"></i></span>
+          </div>
         </div>
 
         {{-- Branch --}}
@@ -72,9 +58,26 @@
           <label class="form-label fw-semibold">Branch</label>
           <select class="form-select" id="filterBranch">
             <option value="">All Branch</option>
-            @foreach($branches as $branch)
-              <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-            @endforeach
+            <option>Alicia Branch</option>
+            <option>Bambang Branch</option>
+            <option>Cabagan Branch</option>
+            <option>Cabatuan Branch</option>
+            <option>Camalaniugan Branch</option>
+            <option>Cauayan Branch</option>
+            <option>Cordon Branch</option>
+            <option>Corporate Office</option>
+            <option>Echague Branch</option>
+            <option>Ilagan Branch</option>
+            <option>Luna Branch Lite</option>
+            <option>Ramon Branch</option>
+            <option>Reina Mercedes Branch Lite</option>
+            <option>Roxas Branch</option>
+            <option>San Manuel Branch</option>
+            <option>San Mateo Branch</option>
+            <option>Santiago Branch</option>
+            <option>Solano Branch</option>
+            <option>Tuguegarao Branch</option>
+            <option>Tumauini Branch</option>
           </select>
         </div>
 
@@ -83,18 +86,16 @@
           <label class="form-label fw-semibold">Department</label>
           <select class="form-select" id="filterDepartment">
             <option value="">All Department</option>
-            @foreach($departments as $department)
-              <option value="{{ $department->id }}">{{ $department->name }}</option>
-            @endforeach
+            {{-- load via ajax if needed --}}
           </select>
         </div>
 
-        {{-- Employee --}}
+        {{-- Search (Employee Name) + icon --}}
         <div class="col-lg-4 col-md-12">
-          <label class="form-label fw-semibold">Employee</label>
+          <label class="form-label fw-semibold">Search</label>
           <div class="input-group">
-            <input type="text" class="form-control" id="filterEmployee" placeholder="Type name">
-            <button class="btn btn-outline-secondary" type="button" id="btnEmployeeSearch">
+            <input type="text" class="form-control" id="filterEmployee" placeholder="Employee Name">
+            <button class="btn btn-outline-secondary" type="button" id="btnEmployeeSearch" title="Search employee">
               <i class="bi bi-search"></i>
             </button>
           </div>
@@ -107,6 +108,7 @@
   {{-- TABLE --}}
   <div class="card shadow-sm">
     <div class="card-body">
+
       <div class="d-flex justify-content-between align-items-center mb-2">
         <h6 class="fw-semibold mb-0">Official Business List</h6>
       </div>
@@ -115,14 +117,16 @@
         <table class="table table-hover align-middle w-100" id="obTable">
           <thead class="table-light">
             <tr>
-              <th rowspan="2" width="70">No.</th>
-              <th rowspan="2" width="240">Name</th>
-              <th rowspan="2" width="140">Date Filed</th>
-              <th rowspan="2" width="260">Purpose</th>
-              <th rowspan="2" width="140">Effectivity</th>
+              <th rowspan="2" style="vertical-align: bottom;" width="70">No.</th>
+              <th rowspan="2" style="vertical-align: bottom;" width="240">Name</th>
+              <th rowspan="2" style="vertical-align: bottom;" width="140">Date Filed</th>
+              <th rowspan="2" style="vertical-align: bottom;" width="260">Purpose</th>
+              <th rowspan="2" style="vertical-align: bottom;" width="140">Effectivity</th>
+
               <th colspan="2" class="text-center" width="200">AM</th>
               <th colspan="2" class="text-center" width="200">PM</th>
-              <th rowspan="2" width="220">Superior</th>
+
+              <th rowspan="2" style="vertical-align: bottom;" width="220">Superior</th>
             </tr>
             <tr>
               <th class="text-center">IN</th>
@@ -148,7 +152,7 @@ $(document).ready(function () {
   const table = $('#obTable').DataTable({
     processing: true,
     paging: true,
-    searching: false,
+    searching: true,
     ordering: false,
     lengthChange: true,
     columnDefs: [
@@ -156,32 +160,51 @@ $(document).ready(function () {
     ]
   });
 
-  const today = new Date().toISOString().split('T')[0];
-  $('#filterFrom').val(today);
-  $('#filterTo').val(today);
+  // default dates (today)
+  try {
+    const d = new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth()+1).padStart(2,'0');
+    const dd = String(d.getDate()).padStart(2,'0');
+    const today = `${yyyy}-${mm}-${dd}`;
+    $('#filterFrom').val(today);
+    $('#filterTo').val(today);
+  } catch(e){}
+
+  // actions
+  $('#btnSearch').on('click', loadOB);
+  $('#btnEmployeeSearch').on('click', loadOB);
+
+  $('#btnPrint').on('click', function(){
+    window.print();
+  });
+
+  // initial load
+  loadOB();
 
   function loadOB(){
     ajaxRequest({
       method: 'GET',
-      url: '{{ route("report.dtr-filling-official-business.list") }}',
+      url: '/transaction/dtr/official-business/list', // <-- create this route
       data: {
         date_from: $('#filterFrom').val(),
         date_to: $('#filterTo').val(),
         branch: $('#filterBranch').val(),
         department: $('#filterDepartment').val(),
-        employee: $('#filterEmployee').val()
+        employee: $('#filterEmployee').val(),
       },
       successCallback: function(res){
-        renderTable(res.data || []);
+        render(res.data || []);
       },
       errorCallback: function(){
-        renderTable([]);
+        render([]);
       }
     });
   }
 
-  function renderTable(rows){
+  function render(rows){
     table.clear();
+
     rows.forEach((r, i) => {
       table.row.add([
         i + 1,
@@ -196,19 +219,9 @@ $(document).ready(function () {
         r.superior ?? ''
       ]);
     });
+
     table.draw();
   }
-
-  // Event bindings
-  $('#btnSearch, #btnEmployeeSearch').on('click', loadOB);
-  $('#filterEmployee').on('keypress', function(e){
-    if(e.which === 13) loadOB();
-  });
-
-  $('#btnPrint').on('click', () => window.print());
-
-  // Initial load
-  loadOB();
 
 });
 </script>

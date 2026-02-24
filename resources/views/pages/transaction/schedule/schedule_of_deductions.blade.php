@@ -1,457 +1,219 @@
+
 @extends('layouts.app')
 
-@section('title', 'Schedule of Deductions')
-
-@push('styles')
-    <style>
-        /* ===== Match EMPLOYEE header/action sizing ===== */
-        #schedductions .card-header .btn{
-            height:38px;
-            padding:0 14px;
-            white-space:nowrap;
-            display:inline-flex;
-            align-items:center;
-            gap:6px;
-        }
-        #sodSearch{ height:38px; }
-
-        .action-btn{
-            height:34px;
-            padding:0 12px;
-            display:inline-flex;
-            align-items:center;
-            gap:6px;
-        }
-
-        /* filters block */
-        .sod-filters{
-            background:#f8fafc;
-            border:1px solid rgba(15,23,42,.08);
-            border-radius:12px;
-            padding:14px;
-            margin-bottom:14px;
-        }
-
-        /* scroll area */
-        #schedductions .table-scroll{
-            height:55vh;
-            overflow-y:auto;
-            overflow-x:auto;
-            width:100%;
-            border-radius:12px;
-        }
-
-        /* stop DataTables wrapper from causing spill */
-        #schedductions .dataTables_wrapper,
-        #schedductions .dataTables_scroll,
-        #schedductions .dataTables_scrollBody{
-            width:100% !important;
-        }
-        #schedductions .dataTables_scrollBody{
-            overflow: visible !important; /* let OUR wrapper handle scroll */
-        }
-
-        /* table sizing */
-        #sodTable{
-            width:100% !important;
-            margin:0 !important;
-        }
-        #sodTable th, #sodTable td{
-            white-space:nowrap;
-            vertical-align:middle;
-        }
-
-        /* contribution select */
-        .contri-select{
-            height:34px;
-            border-radius:8px;
-            padding:0 10px;
-            min-width:140px;
-        }
-
-        /* ===== Modal (Add New) table ===== */
-        #sodModal .modal-content{ border-radius:16px; }
-        #sodModal .table-responsive{ max-height:65vh; overflow:auto; }
-        #sodPickTable{
-            width:100% !important;
-            margin:0 !important;
-        }
-        #sodPickTable th, #sodPickTable td{
-            white-space:nowrap;
-            vertical-align:middle;
-        }
-        .pick-btn{
-            height:30px;
-            padding:0 12px;
-            display:inline-flex;
-            align-items:center;
-            gap:6px;
-        }
-    </style>
-@endpush
+@section('title', 'Transactions')
 
 @section('content')
-    <div class="tab-pane fade show active" id="schedductions" role="tabpanel">
 
-        <div class="card border-0 shadow-sm">
+<!-- tailwind cdn -->
+<script src="https://cdn.tailwindcss.com"></script>
 
-            <!-- Header -->
-            <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div>
-                    <h5 class="mb-0 fw-semibold">Schedule of Deductions</h5>
-                    <small class="text-muted">Manage monthly scheduled deductions and contribution rates.</small>
-                </div>
+<!-- bootstrap pooper -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
-                <div class="d-flex align-items-center gap-2">
-                    <input type="text" id="sodSearch" class="form-control form-control-sm"
-                           placeholder="Search..." style="width:260px;">
 
-                    <button class="btn btn-primary btn-sm px-3" type="button" onclick="openSodModal()">
-                        <i class="bi bi-plus-lg"></i> Add New
-                    </button>
-                </div>
+<div class="w-full h-full p-3 gap-3
+flex flex-col">
+
+    <!-- head -->
+    <div class="w-full shrink-0">
+        <div class="w-full p-4 gap-2 rounded-lg
+        flex fles-row
+        bg-gray-100 shadow-md
+        border border-gary-400">
+            
+            <h4 class="text-lg font-ligth whitespace-nowrap
+            flex items-center">Monthly Period: </h4>
+            <div class="w-full flex flex-col gap-1">
+                <select name="type"
+                class="w-[15rem] px-2 py-1 border border-black rounded-md outline-none
+                focus:border-red-600 focus:ring-1 focus:ring-red-600">
+                    <option value="">15th of the Month</option>
+                    <option value="">30th of the Month</option>
+                    <option value="">15th & 30th of the Month</option>
+                </select>
             </div>
 
-            <div class="card-body p-3">
 
-                <!-- Filters -->
-                <div class="sod-filters">
-                    <div class="row g-3 align-items-end">
-                        <div class="col-lg-4 col-md-6">
-                            <label class="form-label fw-semibold mb-1">Monthly Period</label>
-                            <select class="form-select" id="monthlyPeriod">
-                                <option value="15" selected>15th of the Month</option>
-                                <option value="30">30th of the Month</option>
-                                <option value="1">1st of the Month</option>
-                            </select>
+        </div>
+    </div>
+
+    <!-- body -->
+    <div class="w-full flex-1 overflow-y-auto gap-2 p-2
+    flex flex-col">    
+        <div class="w-full p-4 gap-3 rounded-lg
+        flex flex-1 flex-col
+        border border-gray-400">
+
+            <div class="w-full gap-3
+            flex flex-1 flex-col items-end">
+
+                <div class="w-full
+                grid grid-cols-2 place items-center">
+                    <div class="flex justify-start px-2">
+                        <button class="bg-blue-600 px-3 py-2 rounded-lg
+                        text-white text-md fw-semibold
+                        hover:bg-blue-800 hover:scale-110
+                        duration-300 transition"
+                        data-bs-toggle="modal"
+                        data-bs-target="#gdrsdkjfoif"
+                        >New</button>
+
+                        <!-- modal -->
+                        <div class="modal fade z-[9999]" id="gdrsdkjfoif" tabindex="-1">
+                            <div class="modal-dialog modal-xl modal-dialog-centered">
+                                <div class="modal-content h-[85vh] flex flex-col overflow-hidden rounded-lg shadow-lg">
+
+                                    <!-- modal header-->
+                                    <div class="p-4 border-b bg-white shrink-0">
+                                        <h4 class="w-full 
+                                        text-2xl font-medium text-center"
+                                        >Add New</h4>
+                                    </div>
+
+                                    <!-- modal body -->
+                                    <div class="flex-1 overflow-y-auto p-2 gap-2 
+                                    flex flex-col">
+
+                                        <div class="w-full px-3
+                                        grid grid-cols-2 place items-center">
+
+                                            <button class="w-[7rem] bg-green-600 px-3 py-2 rounded-lg
+                                            text-white text-md fw-semibold whitespace-nowrap
+                                            hover:bg-green-800 hover:scale-110
+                                            duration-300 transition">Add New</button>
+
+                                            <div class="w-full rounded-lg gap-2
+                                            flex flex-row">
+                                                <label for="" class="
+                                                flex items-center">Search: </label>
+                                                <input type="text" name="search" id="" placeholder="Search"
+                                                class="text-md outline-none px-2 py-1 rounded-lg 
+                                                flex flex-1
+                                                border border-black">
+                                            </div>
+
+                                        </div>
+
+                                        <div class="w-full flex flex-1 overflow-hidden">
+                                            <div class="w-full h-full border border-gray-200 rounded-lg shadow-md flex flex-col">
+
+                                                <div class="flex-1 overflow-y-auto">
+
+                                                    <table class="min-w-full border-collapse text-md">
+                                                        <thead class="bg-gray-200 text-black sticky top-0 z-10">
+                                                            <tr>
+                                                                <th class="px-3 py-2 text-left w-[5%]">No.</th>
+                                                                <th class="px-3 py-2 text-left ">Code</th>
+                                                                <th class="px-3 py-2 text-left">Deduction</th>
+                                                                <th class="px-3 py-2 text-left ">Action</th>
+                                                            </tr>
+                                                        </thead>
+
+                                                        <tbody class="bg-gray-50 text-gray-700">
+                                                            <tr class="hover:bg-gray-100">
+                                                                <td class="px-2 py-1 border ">1</td>
+                                                                <td class="px-2 py-1 border">gfdgdfgdf</td>
+                                                                <td class="px-2 py-1 border ">fdgfgdfg</td>
+                                                                <td class="px-2 py-1 border">2dfdfsd0</td>
+                                                            </tr>
+                                                        </tbody>
+                                                    </table>
+
+                                                </div>
+                                            </div>
+                                        </div>
+                                        
+                                    </div>
+
+                                </div>
+                            </div>
+                        </div>
+                        <!-- /modal -->
+
+                    </div>
+                    <div class="rounded-lg gap-2
+                    flex flex-row">
+                        <label for="" class="
+                        flex items-center">Search: </label>
+                        <input type="text" name="search" id="" placeholder="Enter here..."
+                        class="px-2 py-1 rounded-lg 
+                        text-md outline-none    
+                        flex flex-1
+                        border border-black">
+                    </div>
+                </div>
+
+                <div class="w-full min-h-[20rem]
+                flex flex-1 rounded-lg
+                border border-gary-400">
+                    <div class="w-full h-full border border-gray-400 rounded-lg shadow-md flex flex-col">
+                        <div class="flex-1 overflow-auto">
+                            <table class="min-w-full border-collapse">
+                                <thead class="bg-gray-200 text-black sticky top-0 z-10 rounded-lg">
+                                    <tr>
+                                        <th class="px-3 py-1 fw-normal text-left">No.</th>
+                                        <th class="px-3 py-1 fw-normal text-left">Contri Eme</th>
+                                        <th class="px-3 py-1 fw-normal text-left">Contri Emr</th>
+                                        <th class="px-3 py-1 fw-normal text-left">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="overflow-y-auto bg-gray-50 text-gray-700">
+
+                                    <tr class="hover:bg-gray-100">
+                                        <td class="px-2 py-1 text-left border">Harper</td>
+                                        <td class="px-2 py-1 text-left border">Harper</td>
+                                        <td class="px-2 py-1 text-left border">Harper</td>
+                                        <td class="px-2 py-1 text-left border
+                                        flex justify-center">
+                                            <button class="bg-red-600 px-3 py-2 rounded-lg
+                                            text-white text-md fw-semibold
+                                            hover:bg-red-800 hover:scale-110
+                                            duration-300 transition">Delete</button>
+                                        </td>
+                                    </tr>
+
+                                    <tr class="hover:bg-gray-100">
+                                        <td class="px-2 py-1 text-left border">Harper</td>
+                                        <td class="px-2 py-1 text-left border">Harper</td>
+                                        <td class="px-2 py-1 text-left border">Harper</td>
+                                        <td class="px-2 py-1 text-left border
+                                        flex justify-center">
+                                            <button class="bg-red-600 px-3 py-2 rounded-lg
+                                            text-white text-md fw-semibold
+                                            hover:bg-red-800 hover:scale-110
+                                            duration-300 transition">Delete</button>
+                                        </td>
+                                    </tr>
+
+                                    <tr class="hover:bg-gray-100">
+                                        <td class="px-2 py-1 text-left border">Harper</td>
+                                        <td class="px-2 py-1 text-left border">Harper</td>
+                                        <td class="px-2 py-1 text-left border">Harper</td>
+                                        <td class="px-2 py-1 text-left border
+                                        flex justify-center">
+                                            <button class="bg-red-600 px-3 py-2 rounded-lg
+                                            text-white text-md fw-semibold
+                                            hover:bg-red-800 hover:scale-110
+                                            duration-300 transition">Delete</button>
+                                        </td>
+                                    </tr>
+                                
+                                </tbody>
+                            </table>
                         </div>
                     </div>
                 </div>
 
-                <!-- Table -->
-                <div class="table-responsive">
-                    <div class="table-scroll">
-                        <table class="table table-hover align-middle mb-0 w-100" id="sodTable">
-                            <thead class="table-light text-uppercase small">
-                            <tr>
-                                <th width="80">No.</th>
-                                <th>Deduction</th>
-                                <th width="220">Contribution Eme</th>
-                                <th width="220">Contribution Emr</th>
-                                <th width="160" class="text-end">Action</th>
-                            </tr>
-                            </thead>
-                            <tbody></tbody>
-                        </table>
-                    </div>
-                </div>
 
             </div>
-        </div>
 
-    </div>
-
-    <!-- ========== Add New Modal ========== -->
-    <div class="modal fade" id="sodModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-            <form id="sodAddForm" class="modal-content border-0 shadow-lg">
-                @csrf
-
-                <input type="hidden" name="period" id="sod_period_hidden">
-
-                <div class="modal-header px-4 py-3">
-                    <div>
-                        <h5 class="modal-title fw-semibold mb-0">Add New</h5>
-                        <small class="text-muted">Select deduction to add into schedule</small>
-                    </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-
-                <div class="modal-body px-4 py-3 bg-light">
-                    <div class="table-responsive bg-white rounded-3 shadow-sm p-2">
-                        <table class="table table-hover align-middle mb-0 w-100" id="sodPickTable">
-                            <thead class="table-light text-uppercase small">
-                            <tr>
-                                <th width="70">No.</th>
-                                <th width="160">Code</th>
-                                <th>Deduction</th>
-                                <th width="140" class="text-end">Action</th>
-                            </tr>
-                            </thead>
-                            <tbody></tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <div class="modal-footer px-4 py-3 border-top">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-                </div>
-
-            </form>
+        
         </div>
     </div>
 
-    <script>
-        // ===== Main table =====
-        var sodTable = $('#sodTable').DataTable({
-            deferRender:true,
-            processing:true,
-            paging:true,
-            searching:true,
-            ordering:false,
-            lengthChange:true,
-            autoWidth:false,
-            responsive:false,
-            scrollX:false,
-            dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
-            pageLength: 10,
-            columnDefs: [{ targets:[2,3,4], orderable:false }]
-        });
 
-        // ===== Modal pick table =====
-        var sodPickTable = $('#sodPickTable').DataTable({
-            deferRender:true,
-            processing:true,
-            paging:true,
-            searching:true,
-            ordering:false,
-            lengthChange:true,
-            autoWidth:false,
-            responsive:false,
-            scrollX:false,
-            pageLength: 10,
-            columnDefs: [{ targets:[3], orderable:false }]
-        });
+</div>
 
-        $(document).ready(function(){
-
-            // custom search
-            $('#sodSearch').on('keyup', function(){
-                sodTable.search(this.value).draw();
-            });
-
-            // reload list on period change
-            $('#monthlyPeriod').on('change', function(){
-                loadScheduleDeductions();
-            });
-
-            // initial load
-            loadScheduleDeductions();
-
-            // contribution change (delegate)
-            $('#sodTable tbody').on('change', '.eme-select, .emr-select', function(){
-                var schedId = $(this).data('id');
-                saveDeductionRate(schedId);
-            });
-
-        });
-
-        function getPeriod(){
-            return $('#monthlyPeriod').val();
-        }
-
-        function loadScheduleDeductions(){
-            var period = getPeriod();
-
-            ajaxRequest({
-                method:'GET',
-                url: "{{ route('transaction.schedule.schedule_of_deductions.load') }}",
-                data:{ period: period },
-                successCallback:function(res){
-                    var list = (res.data && (res.data.list || res.data.rows)) ? (res.data.list || res.data.rows) : (res.list || []);
-
-                    var rows = (list || []).map(function(r, idx){
-                        var schedId = r.id || r.sched_id || '';
-                        var name = r.name || r.deduction || r.title || '';
-
-                        var emeVal = (r.eme_rate ?? r.eme ?? r.contri_eme ?? '100');
-                        var emrVal = (r.emr_rate ?? r.emr ?? r.contri_emr ?? '100');
-
-                        var emeSelect = `
-            <select class="form-select form-select-sm contri-select eme-select" data-id="${schedId}">
-              <option value="0"   ${String(emeVal)==='0'?'selected':''}>0%</option>
-              <option value="50"  ${String(emeVal)==='50'?'selected':''}>50%</option>
-              <option value="75"  ${String(emeVal)==='75'?'selected':''}>75%</option>
-              <option value="100" ${String(emeVal)==='100'?'selected':''}>100%</option>
-            </select>
-          `;
-
-                        var emrSelect = `
-            <select class="form-select form-select-sm contri-select emr-select" data-id="${schedId}">
-              <option value="0"   ${String(emrVal)==='0'?'selected':''}>0%</option>
-              <option value="50"  ${String(emrVal)==='50'?'selected':''}>50%</option>
-              <option value="75"  ${String(emrVal)==='75'?'selected':''}>75%</option>
-              <option value="100" ${String(emrVal)==='100'?'selected':''}>100%</option>
-            </select>
-          `;
-
-                        var actions = `
-            <div class="d-flex justify-content-end">
-              <button type="button" class="btn btn-danger btn-sm action-btn"
-                onclick="deleteScheduleDeduction('${schedId}')">
-                <i class="bi bi-trash"></i> Delete
-              </button>
-            </div>
-          `;
-
-                        return [
-                            (idx+1),
-                            escapeHtml(name),
-                            emeSelect,
-                            emrSelect,
-                            actions
-                        ];
-                    });
-
-                    sodTable.clear().rows.add(rows).draw();
-                },
-                errorCallback:function(){
-                    Swal.fire('Error','Unable to load schedule of deductions.','error');
-                }
-            });
-        }
-
-        function openSodModal(){
-            var period = getPeriod();
-            $('#sod_period_hidden').val(period);
-
-            // ✅ show modal FIRST (opens even if backend fails)
-            $('#sodModal').modal('show');
-
-            ajaxRequest({
-                method:'GET',
-                url: "{{ route('transaction.schedule.schedule_of_deductions.options') }}",
-                data:{ period: period },
-                successCallback:function(res){
-                    var opts = (res.data && (res.data.deductions || res.data.list)) ? (res.data.deductions || res.data.list) : (res.deductions || []);
-
-                    var rows = (opts || []).map(function(d, idx){
-                        var id = d.id || '';
-                        var code = d.code || '';
-                        var name = d.name || d.title || d.deduction || '';
-
-                        var btn = `
-            <button type="button" class="btn btn-success btn-sm pick-btn"
-              onclick="selectDeduction('${id}')">
-              <i class="bi bi-check2"></i> Select
-            </button>
-          `;
-
-                        return [
-                            (idx+1),
-                            escapeHtml(code),
-                            escapeHtml(name),
-                            `<div class="text-end">${btn}</div>`
-                        ];
-                    });
-
-                    sodPickTable.clear().rows.add(rows).draw();
-                },
-                errorCallback:function(){
-                    // keep modal open; show placeholder row
-                    sodPickTable.clear().rows.add([
-                        ['-', '-', 'Unable to load deductions list (backend not ready).', '']
-                    ]).draw();
-                }
-            });
-        }
-
-        function selectDeduction(deductionId){
-            var period = getPeriod();
-
-            ajaxRequest({
-                method:'POST',
-                url: "{{ route('transaction.schedule.schedule_of_deductions.add') }}",
-                data:{
-                    _token: "{{ csrf_token() }}",
-                    period: period,
-                    deduction_id: deductionId
-                },
-                successCallback:function(res){
-                    if(res.status){
-                        Swal.fire({icon:'success', title:'Added!', timer:1000, showConfirmButton:false});
-                        $('#sodModal').modal('hide');
-                        loadScheduleDeductions();
-                    }else{
-                        Swal.fire('Error', res.message || 'Failed to add deduction.', 'error');
-                    }
-                },
-                errorCallback:function(){
-                    Swal.fire('Error','Failed to add deduction.','error');
-                }
-            });
-        }
-
-        function saveDeductionRate(schedId){
-            var $eme = $('.eme-select[data-id="'+schedId+'"]');
-            var $emr = $('.emr-select[data-id="'+schedId+'"]');
-
-            var eme = $eme.val();
-            var emr = $emr.val();
-
-            ajaxRequest({
-                method:'POST',
-                url: "{{ route('transaction.schedule.schedule_of_deductions.save-rate') }}",
-                data:{
-                    _token: "{{ csrf_token() }}",
-                    id: schedId,
-                    period: getPeriod(),
-                    eme: eme,
-                    emr: emr
-                },
-                successCallback:function(res){
-                    if(!res.status){
-                        Swal.fire('Error', res.message || 'Failed to save rate.', 'error');
-                        loadScheduleDeductions();
-                    }
-                },
-                errorCallback:function(){
-                    Swal.fire('Error','Failed to save rate.','error');
-                    loadScheduleDeductions();
-                }
-            });
-        }
-
-        function deleteScheduleDeduction(id){
-            Swal.fire({
-                icon:'warning',
-                title:'Delete this deduction?',
-                text:'This will remove it from the schedule.',
-                showCancelButton:true,
-                confirmButtonText:'Yes, delete',
-                cancelButtonText:'Cancel'
-            }).then(function(r){
-                if(!r.isConfirmed) return;
-
-                ajaxRequest({
-                    method:'DELETE',
-                    url:`{{ url('transaction/schedule/schedule_of_deductions/delete') }}/${id}`,
-                    data:{
-                        _token: "{{ csrf_token() }}",
-                        period: getPeriod()
-                    },
-                    successCallback:function(res){
-                        if(res.status){
-                            Swal.fire({icon:'success', title:'Deleted!', timer:900, showConfirmButton:false});
-                            loadScheduleDeductions();
-                        }else{
-                            Swal.fire('Error', res.message || 'Delete failed.', 'error');
-                        }
-                    },
-                    errorCallback:function(){
-                        Swal.fire('Error','Delete failed.','error');
-                    }
-                });
-            });
-        }
-
-        function escapeHtml(str){
-            return String(str ?? '')
-                .replaceAll('&','&amp;')
-                .replaceAll('<','&lt;')
-                .replaceAll('>','&gt;')
-                .replaceAll('"','&quot;')
-                .replaceAll("'","&#039;");
-        }
-    </script>
 @endsection

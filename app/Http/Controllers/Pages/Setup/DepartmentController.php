@@ -149,39 +149,5 @@ class DepartmentController extends Controller
             ], 500);
         }
     }
-    
-    public function deleteDepartment(Request $request): JsonResponse
-{
-    try {
-        $validated = $request->validate([
-            'id' => 'required|integer|exists:comoffice,id',
-        ]);
-
-        $department = DepartmentModel::findOrFail($validated['id']);
-        $old = $department->getOriginal();
-
-        $department->delete();
-
-        LogHistory::create([
-            'uid'        => auth()->id(),
-            'activity'   => "Deleted Department: ID={$validated['id']}, Data=" . json_encode($old),
-            'logdate'    => now(),
-            'actionType' => "Delete"
-        ]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Department deleted successfully!'
-        ]);
-
-    } catch (\Exception $e) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Delete failed!',
-            'error'   => $e->getMessage()
-        ], 500);
-    }
-}
-
 
 }

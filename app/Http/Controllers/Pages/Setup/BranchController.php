@@ -165,47 +165,4 @@ class BranchController extends Controller
             ], 500);
         }
     }
-    
-    
-public function deleteBranch(Request $request): JsonResponse
-{
-    try {
-        $validated = $request->validate([
-            'id' => 'required|integer|exists:combranch,id',
-        ]);
-
-        $branch = ComBranch::findOrFail($validated['id']);
-        $old = $branch->getOriginal();
-
-        $branch->delete();
-
-        LogHistory::create([
-            'uid'        => auth()->id(),
-            'activity'   => "Deleted Branch: ID={$branch->id}, Data=" . json_encode($old),
-            'logdate'    => now(),
-            'actionType' => "Delete"
-        ]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Branch deleted successfully.'
-        ], 200);
-
-    } catch (\Illuminate\Validation\ValidationException $e) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Validation failed',
-            'errors'  => $e->errors()
-        ], 422);
-
-    } catch (\Exception $e) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Failed to delete branch.',
-            'error'   => $e->getMessage()
-        ], 500);
-    }
-}
-
-
 }

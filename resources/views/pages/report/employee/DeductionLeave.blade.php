@@ -4,27 +4,6 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<style>
-  .leave-actions .btn{
-    height: 38px;
-    padding: 0 14px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .dataTables_wrapper .dataTables_paginate .paginate_button{
-    padding: .25rem .6rem !important;
-    margin-left: .15rem !important;
-    border-radius: .4rem !important;
-  }
-
-  .dataTables_wrapper .dataTables_paginate .paginate_button.current{
-    background: #0d6efd !important;
-    color: #fff !important;
-    border: 1px solid #0d6efd !important;
-  }
-</style>
 @endpush
 
 @section('content')
@@ -33,15 +12,14 @@
   {{-- HEADER --}}
   <div class="payslip-header mb-3">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-
       <div>
         <h4 class="fw-bold mb-1 text-uppercase">Employees Deduction (Leave)</h4>
-        <small class="text-muted">Filter by post period and then search.</small>
       </div>
 
+      {{-- Buttons at the TOP RIGHT --}}
       <div class="d-flex gap-2 leave-actions">
-        <button class="btn btn-primary" id="btnSearch" type="button">
-          <i class="bi bi-search"></i> Search
+        <button class="btn btn-primary" id="btnView" type="button">
+          <i class="bi bi-search"></i> View
         </button>
         <button class="btn btn-warning fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
@@ -50,7 +28,6 @@
           <i class="bi bi-printer"></i> Print
         </button>
       </div>
-
     </div>
   </div>
 
@@ -59,12 +36,15 @@
     <div class="card-body">
       <div class="row g-3 align-items-center">
 
+        <div class="col-lg-2 col-md-3">
+          <label class="form-label fw-semibold mb-0">Post Period</label>
+        </div>
+
         {{-- Month --}}
         <div class="col-lg-2 col-md-3">
-          <label class="form-label fw-semibold mb-1">Month</label>
           <select class="form-select" id="filterMonth">
             <option value="01">January</option>
-            <option value="02">February</option>
+            <option value="02" selected>February</option>
             <option value="03">March</option>
             <option value="04">April</option>
             <option value="05">May</option>
@@ -80,17 +60,21 @@
 
         {{-- Year --}}
         <div class="col-lg-2 col-md-2">
-          <label class="form-label fw-semibold mb-1">Year</label>
           <select class="form-select" id="filterYear">
-            @for($y = 2018; $y <= 2026; $y++)
-              <option value="{{ $y }}" {{ $y==2023 ? 'selected' : '' }}>{{ $y }}</option>
-            @endfor
+            <option value="2026">2026</option>
+            <option value="2025">2025</option>
+            <option value="2024">2024</option>
+            <option value="2023" selected>2023</option>
+            <option value="2022">2022</option>
+            <option value="2021">2021</option>
+            <option value="2020">2020</option>
+            <option value="2019">2019</option>
+            <option value="2018">2018</option>
           </select>
         </div>
 
         {{-- Cutoff --}}
-        <div class="col-lg-2 col-md-3">
-          <label class="form-label fw-semibold mb-1">Cutoff</label>
+        <div class="col-lg-4 col-md-4">
           <select class="form-select" id="filterCutoff">
             <option value="1">1st of the Month</option>
             <option value="15" selected>15th of the Month</option>
@@ -98,15 +82,11 @@
           </select>
         </div>
 
-        {{-- Employee --}}
-        <div class="col-lg-6 col-md-4">
-          <label class="form-label fw-semibold mb-1">Employee</label>
-          <div class="input-group">
-            <input type="text" class="form-control" id="filterEmployee" placeholder="Type name">
-            <button class="btn btn-outline-secondary" type="button" id="btnEmployeeSearch">
-              <i class="bi bi-search"></i>
-            </button>
-          </div>
+        {{-- Reset --}}
+        <div class="col-lg-2 col-md-12 d-flex justify-content-lg-end">
+          <button class="btn btn-sm btn-outline-secondary" id="btnReset" type="button">
+            <i class="bi bi-arrow-counterclockwise"></i> Reset
+          </button>
         </div>
 
       </div>
@@ -145,7 +125,7 @@ $(document).ready(function () {
   const table = $('#leaveDeductionTable').DataTable({
     processing: true,
     paging: true,
-    searching: false, // handled via inputs
+    searching: true,
     ordering: false,
     lengthChange: true,
     scrollX: true,
@@ -154,40 +134,41 @@ $(document).ready(function () {
     ]
   });
 
-  // Initial load
-  loadLeaveDeductions();
-
-  // Event bindings
-  $('#btnSearch, #btnEmployeeSearch').on('click', loadLeaveDeductions);
-  $('#filterMonth, #filterYear, #filterCutoff').on('change', loadLeaveDeductions);
-  $('#filterEmployee').on('keypress', function(e){
-    if(e.which === 13) loadLeaveDeductions();
-  });
-
+  $('#btnView').on('click', loadLeaveDeductions);
   $('#btnPrint').on('click', () => window.print());
   $('#btnDownload').on('click', () => alert('Connect Leave Deduction export route here'));
+
+  $('#btnReset').on('click', function () {
+    $('#filterMonth').val('02');
+    $('#filterYear').val('2023');
+    $('#filterCutoff').val('15');
+    loadLeaveDeductions();
+  });
+
+  // initial
+  loadLeaveDeductions();
 
   function loadLeaveDeductions(){
     ajaxRequest({
       method: 'GET',
-      url: '/transaction/dtr/leave-deduction/list', // verify your backend route
+      url: '/transaction/dtr/leave-deduction/list', // <-- change to your real route
       data: {
         month: $('#filterMonth').val(),
         year: $('#filterYear').val(),
         cutoff: $('#filterCutoff').val(),
-        employee: $('#filterEmployee').val()
       },
       successCallback: function(res){
-        renderTable(res.data || []);
+        render(res.data || []);
       },
       errorCallback: function(){
-        renderTable([]);
+        render([]);
       }
     });
   }
 
-  function renderTable(rows){
+  function render(rows){
     table.clear();
+
     rows.forEach((r, i) => {
       table.row.add([
         i + 1,
@@ -197,6 +178,7 @@ $(document).ready(function () {
         r.computation ?? ''
       ]);
     });
+
     table.draw();
   }
 

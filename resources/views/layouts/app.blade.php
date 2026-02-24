@@ -30,7 +30,7 @@
   <!-- Custom CSS -->
   <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
   <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-
+  
   {{-- Your Vite assets --}}
   @vite(['resources/css/app.css', 'resources/js/app.js'])
 
@@ -49,6 +49,15 @@
     </main>
   </div>
 
+  {{-- =========================
+      SCRIPTS (LOAD JS LAST)
+      IMPORTANT ORDER:
+      1. jQuery
+      2. Bootstrap Bundle
+      3. Plugins (DataTables, SweetAlert)
+      4. Custom utils
+      5. Page-specific scripts (@stack('scripts'))
+  ========================== --}}
 
 
 

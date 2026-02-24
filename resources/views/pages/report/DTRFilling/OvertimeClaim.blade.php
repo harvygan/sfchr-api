@@ -6,17 +6,21 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 
 <style>
-  /* Header buttons */
+  /* ===== Header buttons ===== */
   .header-actions .btn{
     height: 38px;
     padding: 0 14px;
+    white-space: nowrap;
     display: inline-flex;
     align-items: center;
     gap: 6px;
   }
 
-  /* Date input styling */
+  /* ===== Date input styling ===== */
   .date-group .form-control{
+    height: 38px;
+  }
+  .date-group .input-group-text{
     height: 38px;
   }
 </style>
@@ -28,45 +32,58 @@
   {{-- HEADER --}}
   <div class="payslip-header mb-3">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+
       <div>
-        <h4 class="fw-bold mb-1">List of Approved Overtime Claims</h4>
-        <small class="text-muted">Filter by filing date or employee name then print.</small>
+        <h4 class="fw-bold mb-1">List of Overtime Claim Approved</h4>
+        <small class="text-muted">
+          Filter by filling date to view approved overtime claims.
+        </small>
       </div>
 
-      {{-- Header buttons --}}
+      {{-- BUTTONS IN HEADER --}}
       <div class="d-flex gap-2 header-actions">
-        <button class="btn btn-primary" id="btnSearch" type="button">
-          <i class="bi bi-search"></i> Search
-        </button>
-        <button class="btn btn-success fw-semibold" id="btnPrint" type="button">
-          <i class="bi bi-printer"></i> Print
+        <button class="btn btn-primary" id="btnView" type="button">
+          <i class="bi bi-search"></i> View
         </button>
       </div>
+
     </div>
   </div>
 
   {{-- FILTER CARD --}}
   <div class="card shadow-sm filter-card mb-3">
     <div class="card-body">
+
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="fw-semibold">
+          Filter
+          <span class="text-muted small ms-1">Choose filling date range</span>
+        </div>
+
+        <button class="btn btn-sm btn-outline-secondary" id="btnReset" type="button">
+          <i class="bi bi-arrow-counterclockwise"></i> Reset
+        </button>
+      </div>
+
       <div class="row g-3 align-items-end">
 
         <div class="col-lg-2 col-md-3">
-          <label class="form-label fw-semibold mb-1">Filing Date From</label>
-          <input type="date" class="form-control" id="filterFrom">
+          <label class="form-label fw-semibold mb-1">Filling Date</label>
         </div>
 
-        <div class="col-lg-2 col-md-3">
-          <label class="form-label fw-semibold mb-1">To</label>
-          <input type="date" class="form-control" id="filterTo">
+        {{-- FROM --}}
+        <div class="col-lg-4 col-md-5">
+          <label class="form-label fw-semibold">From</label>
+          <div class="input-group date-group">
+            <input type="date" class="form-control" id="filterFrom">
+          </div>
         </div>
 
-        <div class="col-lg-4 col-md-6">
-          <label class="form-label fw-semibold mb-1">Employee Name</label>
-          <div class="input-group">
-            <input type="text" class="form-control" id="filterEmployee" placeholder="Employee Name">
-            <button class="btn btn-outline-secondary" type="button" id="btnEmployeeSearch">
-              <i class="bi bi-search"></i>
-            </button>
+        {{-- TO --}}
+        <div class="col-lg-4 col-md-5">
+          <label class="form-label fw-semibold">To</label>
+          <div class="input-group date-group">
+            <input type="date" class="form-control" id="filterTo">
           </div>
         </div>
 
@@ -77,9 +94,10 @@
   {{-- TABLE --}}
   <div class="card shadow-sm">
     <div class="card-body">
+
       <div class="d-flex justify-content-between align-items-center mb-2">
         <h6 class="fw-semibold mb-0">Approved Overtime Claims</h6>
-        <span class="text-muted small">Use filters above to control table results</span>
+        <span class="text-muted small">Use search to find records</span>
       </div>
 
       <div class="table-responsive">
@@ -110,38 +128,52 @@ $(document).ready(function () {
   const table = $('#overtimeTable').DataTable({
     processing: true,
     paging: true,
-    searching: false, // disable default search
+    searching: true,
     ordering: false,
     lengthChange: true
   });
 
-  const d = new Date();
-  const pad = (n)=>String(n).padStart(2,'0');
-  const today = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-  $('#filterTo').val(today);
+  // Optional default "To" date = today
+  try{
+    const d = new Date();
+    const pad = (n)=>String(n).padStart(2,'0');
+    const today = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+    $('#filterTo').val(today);
+  }catch(e){}
 
-  // Load data
-  function loadOvertime() {
-      $.ajax({
-          url: "{{ url('report/dtr-filling-overtime-claim/list') }}",
-          method: 'GET',
-          data: {
-              from: $('#filterFrom').val(),
-              to: $('#filterTo').val(),
-              employee: $('#filterEmployee').val()
-          },
-          success: function(res) {
-              renderTable(res.data || []);
-          },
-          error: function() {
-              renderTable([]);
-          }
-      });
-  }
+  $('#btnView').on('click', loadOvertime);
+  $('#btnPrint').on('click', () => window.print());
+  $('#btnDownload').on('click', () => alert('Connect download/export route here'));
+
+  $('#btnReset').on('click', function(){
+    $('#filterFrom').val('');
+    $('#filterTo').val('');
+    loadOvertime();
+  });
+
+  // Initial load
+  loadOvertime();
+
+  function loadOvertime(){
+    ajaxRequest({
+      method: 'GET',
+      url: '/transaction/dtr/overtime/approved/list', // <-- your route
+      data: {
+        from: $('#filterFrom').val(),
+        to: $('#filterTo').val(),
+      },
+      successCallback: function(res){
+        renderTable(res.data || []);
+      },
+      errorCallback: function(){
+        renderTable([]);
+      }
+    });
   }
 
   function renderTable(rows){
     table.clear();
+
     rows.forEach((row, i) => {
       table.row.add([
         i + 1,
@@ -151,19 +183,9 @@ $(document).ready(function () {
         row.accomplishment ?? ''
       ]);
     });
+
     table.draw();
   }
-
-  // Button & input bindings
-  $('#btnSearch, #btnEmployeeSearch').on('click', loadOvertime);
-  $('#filterEmployee').on('keypress', function(e){
-    if(e.which === 13) loadOvertime(); // Enter key triggers search
-  });
-
-  $('#btnPrint').on('click', () => window.print());
-
-  // Initial load
-  loadOvertime();
 
 });
 </script>

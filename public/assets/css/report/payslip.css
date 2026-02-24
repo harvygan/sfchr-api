@@ -140,3 +140,24 @@
     min-width: 70px;
   }
   
+/* SCROLL INSIDE the existing .table-responsive (no HTML/id changes) */
+.table-responsive{
+  display: block;                 /* important */
+  max-height: 60vh;               /* adjust: 450px / 55vh etc. */
+  overflow-y: auto !important;
+  overflow-x: auto;               /* keep horizontal support */
+}
+
+/* Sticky header while body scrolls */
+.table-responsive thead th{
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #f8f9fa;            /* match .table-light */
+}
+
+/* Optional: remove extra spacing so scroll looks clean */
+.table-responsive table{
+  margin-bottom: 0;
+}
+

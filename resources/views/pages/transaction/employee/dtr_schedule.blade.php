@@ -1,565 +1,433 @@
+
 @extends('layouts.app')
 
-@section('title', 'DTR Schedule')
-
-@push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-
-<style>
-  /* same control height vibe */
-  .ds-controls .form-select,
-  .ds-controls .form-control,
-  .ds-controls .btn{ height: 38px; }
-
-  .ds-controls .btn{
-    padding: 0 14px;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  table.dataTable thead th{ font-weight: 800; vertical-align: middle; }
-  .btn-dtr{
-    background:#45b049 !important;
-    border-color:#45b049 !important;
-    color:#fff !important;
-    font-weight:700;
-    padding: 8px 14px;
-    border-radius: 6px;
-    display:inline-flex;
-    align-items:center;
-    gap:8px;
-    white-space:nowrap;
-  }
-
-  /* schedule modal table */
-  .sched-table th{ font-weight:800; text-align:center; }
-  .sched-table td{ vertical-align: middle; }
-  .sched-input{
-    height: 36px;
-    border-radius: 6px;
-    text-align: center;
-    background: #fff;
-  }
-
-  /* employee list modal */
-  .emp-controls .form-select{ height: 38px; }
-</style>
-@endpush
+@section('title', 'Transactions')
 
 @section('content')
-<div class="tab-pane fade show active" id="dtr_schedule" role="tabpanel">
 
-  {{-- HEADER (same layout) --}}
-  <div class="payslip-header mb-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div>
-        <h4 class="fw-bold mb-1">DTR Schedule</h4>
-        <small class="text-muted">Filter employees, then open DTR Schedule to view/assign schedules.</small>
-      </div>
+<!-- tailwind cdn -->
+<script src="https://cdn.tailwindcss.com"></script>
 
-      <div class="d-flex gap-2">
-        <button class="btn btn-primary fw-semibold" id="btnView" type="button">
-          <i class="bi bi-search"></i> View
-        </button>
-      </div>
+<!-- bootstrap pooper -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<div class="w-full h-full p-1 gap-2 
+flex flex-col items-center">
+    <!-- head -->
+    <div class="w-full shrink-0">
+        <div class="w-full p-3 rounded-md gap-3 sticky top-1
+        grid grid-cols-2 justify-center items-center
+        bg-gray-100 shadow-mde
+        border border-gray-400">
+            <h3 class="text-xl font-medium">DTR Schedule</h3>
+
+            <!-- head toll -->
+            <div class="gap-2
+            flex flex-1 flex-row items-center justify-end">
+
+                <div class="w-full gap-1 flex flex-row">
+                    <label class="font-medium text-black
+                    flex items-center">Branch:</label>
+                    <select
+                        name=""
+                        class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600 bg-white">
+                        <option value=""></option>
+                        <option value="">Harper</option>
+                        <option value="">Harper</option>
+                        <option value="">Harper</option>
+                    </select>
+                </div>
+                
+                <div class="w-full gap-1 flex flex-row">
+                    <label class="font-medium text-black
+                    flex items-center">Department:</label>
+                    <select
+                        name=""
+                        class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600 bg-white">
+                        <option value=""></option>
+                        <option value="">Harper</option>
+                        <option value="">Harper</option>
+                        <option value="">Harper</option>
+                    </select>
+                </div>
+
+            </div>
+            <!-- /head toll -->
+
+        </div>
     </div>
-  </div>
 
-  {{-- TOP FILTER BAR (Branch + Department like screenshot) --}}
-  <div class="card shadow-sm filter-card mb-3">
-    <div class="card-body ds-controls">
-      <div class="row g-3 align-items-end">
+    <!-- body -->
+    <div class="w-full flex-1 overflow-y-auto gap-2 p-2
+    flex flex-col">
+        <div class="w-full p-0 gap-3 rounded-md
+        flex flex-1 flex-col items-center">
+            <!-- body tool -->
+            <div class="w-full p-2 gap-3
+            grid grid-cols-2 items-center justify-center">
+                <div class=""></div>
 
-        <div class="col-lg-3 col-md-4">
-          <label class="form-label fw-semibold mb-1">Branch</label>
-          <select class="form-select" id="filterBranch">
-            <option value="">-- All Branch --</option>
-          </select>
+                <!-- modal -->
+                <div class="modal fade z-[9999]" id="oeheigbf" tabindex="-1">
+                    <div class="modal-dialog modal-xl modal-dialog-centered">
+                        <div class="modal-content h-[85vh] flex flex-col overflow-hidden rounded-lg shadow-lg">
+
+                            <!-- modal header-->
+                            <div class="p-4 border-b bg-white shrink-0">
+                                <h3 class="w-full
+                                text-2xl font-medium
+                                flex justify-center">Harper</h3>
+                            </div>
+
+                            <!-- modal body -->
+                            <div class="flex-1 overflow-y-auto p-2 gap-2 
+                            flex flex-col">
+                                <!-- modal tool -->
+                                <div class="w-full p-2 gap-3
+                                grid grid-cols-2 items-center justify-center">
+
+                                    <button class="w-[6rem] bg-blue-600 px-3 py-2 rounded-lg
+                                    text-white text-md font-normal whitespace-nowrap
+                                    hover:bg-blue-800 hover:scale-110
+                                    duration-300 transition"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#fjaw883troi"
+                                    >Add New</button>
+
+                                    <div class="rounded-lg gap-2
+                                    flex flex-row">
+                                        <label for="" class="
+                                        flex items-center">Search: </label>
+                                        <input type="text" name="search" id="" placeholder="Enter here.."
+                                        class="text-md outline-none px-2 py-1 rounded-lg 
+                                        flex flex-1
+                                        border border-black">
+                                    </div>
+                                </div>
+                                <!-- /modal tool -->
+
+                                <!-- modal table -->
+                                <div class="w-full flex flex-1 overflow-hidden">
+                                    <div class="w-full h-full border border-gray-200 rounded-lg shadow-md flex flex-col">
+
+                                        <div class="flex-1 overflow-y-auto">
+
+                                            <table class="min-w-full border-collapse text-md">
+                                                <thead class="bg-gray-200 text-black sticky top-0 z-10">
+                                                    <tr>
+                                                        <th class="px-3 py-2 text-left w-[5%]">No</th>
+                                                        <th class="px-3 py-2 text-left">Code</th>
+                                                        <th class="px-3 py-2 text-left">Name</th>
+                                                        <th class="px-3 py-2 text-left">Branch</th>
+                                                        <th class="px-3 py-2 text-left w-[15%]">Action</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody class="bg-gray-50 text-gray-700">
+                                                    <tr class="hover:bg-gray-100">
+                                                        <td class="px-2 py-1 border">1</td>
+                                                        <td class="px-2 py-1 border">Harper</td>
+                                                        <td class="px-2 py-1 border">Harper</td>
+                                                        <td class="px-2 py-1 border">Harper</td>
+                                                        <td class="px-2 py-1 border
+                                                        flex items-center justify-center">
+                                                            <button class="bg-orange-600 px-3 py-2 rounded-lg
+                                                            text-white text-md fw-semibold whitespace-nowrap
+                                                            hover:bg-orange-800 hover:scale-110
+                                                            duration-300 transition"
+                                                            >Select</button>
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+
+                                        </div>
+                                    </div>
+                                </div>
+                                <!-- /modal table -->
+
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+                <!-- /modal -->
+
+                <div class="w-full rounded-lg gap-2
+                flex flex-row">
+                    <label for="" class="
+                    flex items-center">Search: </label>
+                    <input type="text" name="search" id="" placeholder="Enter here.."
+                    class="text-md outline-none px-2 py-1 rounded-lg 
+                    flex flex-1
+                    border border-black">
+                </div>
+            </div>
+            <!-- /body tool -->
+
+            <!-- content -->
+            <div class="w-full flex flex-1 overflow-hidden">
+                <div class="w-full h-full border border-gray-200 rounded-lg shadow-md flex flex-col">
+
+                    <div class="flex-1 overflow-y-auto">
+
+                        <table class="min-w-full border-collapse text-md">
+                            <thead class="bg-gray-200 text-black sticky top-0 z-10">
+                                <tr>
+                                    <th class="px-3 py-2 text-left w-[5%]">No</th>
+                                    <th class="px-3 py-2 text-left">DTR ID</th>
+                                    <th class="px-3 py-2 text-left">Code</th>
+                                    <th class="px-3 py-2 text-left">Name</th>
+                                    <th class="px-3 py-2 text-left">Designation</th>
+                                    <th class="px-3 py-2 text-left">Department</th>
+                                    <th class="px-3 py-2 text-left">Branch</th>
+                                    <th class="px-3 py-2 text-left">Action</th>
+                                </tr>
+                                </tr>
+                            </thead>
+
+                            <tbody class="bg-gray-50 text-gray-700">
+                                <tr class="hover:bg-gray-100">
+                                    <td class="px-2 py-1 border">1</td>
+                                    <td class="px-2 py-1 border">123</td>
+                                    <td class="px-2 py-1 border">456</td>
+                                    <td class="px-2 py-1 border">Harper</td>
+                                    <td class="px-2 py-1 border">Harper</td>
+                                    <td class="px-2 py-1 border">Harper</td>
+                                    <td class="px-2 py-1 border">Harper</td>
+                                    <td class="px-2 py-1 border
+                                    flex items-center justify-center">
+
+                                        <button type="submit"
+                                        class="bg-blue-600 px-6 py-2 rounded-lg whitespace-nowrap
+                                        text-white font-lg hover:bg-blue-800 hover:scale-105 transition duration-200"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#firstModal"
+                                        >DTR Schedule</button>
+
+                                        <!-- 1st modal -->
+                                        <div class="modal fade" id="firstModal" tabindex="-1">
+                                            <div class="modal-dialog modal-lg">
+                                                <div class="modal-content p-4">
+
+                                                    <!-- modal header-->
+                                                    <div class="p-3 border-b bg-white shrink-0">
+                                                        <h3 class="w-full
+                                                        text-2xl font-medium
+                                                        flex justify-center">DTR Regular Schedule</h3>
+                                                    </div>
+
+                                                    <!-- modal body -->
+                                                    <div class="flex-1 overflow-y-auto p-3 gap-3 
+                                                    flex flex-col items-center">
+
+                                                        <div class="w-full flex flex-1 overflow-hidden">
+                                                            <div class="w-full h-full border border-gray-200 rounded-lg shadow-md flex flex-col">
+                                                                <div class="flex-1 overflow-auto">
+                                                                    <table class="min-w-full border-collapse">
+                                                                        <thead class="bg-gray-200 text-black sticky top-0 z-10
+                                                                        text-center">
+                                                                            <tr>
+                                                                                <th rowspan="2" class="border border-black p-2 font-normal text-lg">Day</th>
+                                                                                <th colspan="2" class="border border-black p-2 font-normal text-lg">AM</th>
+                                                                                <th colspan="2" class="border border-black p-2 font-normal text-lg">PM</th>
+                                                                            </tr>
+                                                                            <tr>
+                                                                                <th class="border border-black p-2 font-normal text-lg">IN</th>
+                                                                                <th class="border border-black p-2 font-normal text-lg">OUT</th>
+                                                                                <th class="border border-black p-2 font-normal text-lg">IN</th>
+                                                                                <th class="border border-black p-2 font-normal text-lg">OUT</th>
+                                                                            </tr>
+                                                                        </thead>
+                                                                        <tbody class="overflow-y-auto bg-gray-50 text-gray-700">
+
+                                                                            <tr class="hover:bg-gray-100">
+                                                                                <td class="px-2 py-1 text-left border">Harper</td>
+                                                                                <td class="px-2 py-1 text-left border">Harper</td>
+                                                                                <td class="px-2 py-1 text-left border">Harper</td>
+                                                                                <td class="px-2 py-1 text-left border">Harper</td>
+                                                                                <td class="px-2 py-1 text-left border">Harper</td>
+                                                                            </tr>
+                                                                        
+                                                                        </tbody>
+                                                                    </table>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    
+                                                        <button id="openSecond" class="w-[10rem] bg-orange-600 px-2 py-1 rounded-lg 
+                                                        text-white text-lg font-normal whitespace-nowrap
+                                                        hover:bg-orange-800 hover:scale-110
+                                                        duration-300 transition">Assign to Other</button>
+
+                                                    </div>
+
+
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <!-- /1st modal -->
+
+                                        <!-- 2nd modal -->
+                                        <div class="modal fade z-[9999]" id="secondModal" tabindex="-1">
+                                            <div class="modal-dialog modal-lg modal-dialog-centered">
+                                                <div class="modal-content h-[85vh] flex flex-col overflow-hidden rounded-lg shadow-lg">
+
+                                                    <!-- modal header-->
+                                                    <div class="p-4 border-b bg-white shrink-0">
+                                                        <h3 class="w-full
+                                                        text-2xl font-medium
+                                                        flex justify-center">Employee list</h3>
+                                                    </div>
+
+                                                    <!-- modal body -->
+                                                    <div class="flex-1 overflow-y-auto p-2 gap-2 
+                                                    flex flex-col">
+                                                        <!-- modal tool -->
+
+                                                        <div class="w-full p-3 gap-3
+                                                        flex flex-row items-center justify-start">
+
+                                                            <div class="w-full gap-1 
+                                                            flex flex-row items-center">
+                                                                <label class="font-medium text-black
+                                                                flex items-center">Branch:</label>
+                                                                <select
+                                                                    name=""
+                                                                    class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600 bg-white">
+                                                                    <option value="">Harper</option>
+                                                                    <option value="">Harper</option>
+                                                                    <option value="">Harper</option>
+                                                                    <option value="">Harper</option>
+                                                                </select>
+                                                            </div>
+
+                                                            <div class="w-full gap-1 
+                                                            flex flex-row items-center">
+                                                                <label class="font-medium text-black
+                                                                flex items-center">Department:</label>
+                                                                <select
+                                                                    name=""
+                                                                    class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600 bg-white">
+                                                                    <option value="">Harper</option>
+                                                                    <option value="">Harper</option>
+                                                                    <option value="">Harper</option>
+                                                                    <option value="">Harper</option>
+                                                                </select>
+                                                            </div>
+
+                                                        </div>
+
+                                                        <div class="w-full p-2 gap-3
+                                                        grid grid-cols-2 items-center justify-center">
+
+                                                            <div class=""></div>
+
+                                                            <div class="rounded-lg gap-2
+                                                            flex flex-row">
+                                                                <label for="" class="
+                                                                flex items-center">Search: </label>
+                                                                <input type="text" name="search" id="" placeholder="Enter here.."
+                                                                class="text-md outline-none px-2 py-1 rounded-lg 
+                                                                flex flex-1
+                                                                border border-black">
+                                                            </div>
+                                                        </div>
+                                                        <!-- /modal tool -->
+
+                                                        <!-- modal table -->
+                                                        <div class="w-full flex flex-1 overflow-hidden">
+                                                            <div class="w-full h-full border border-gray-200 rounded-lg shadow-md flex flex-col">
+
+                                                                <div class="flex-1 overflow-y-auto">
+
+                                                                    <table class="min-w-full border-collapse text-md">
+                                                                        <thead class="bg-gray-200 text-black sticky top-0 z-10">
+                                                                            <tr>
+                                                                                <th class="px-3 py-2 text-left w-[5%]">No</th>
+                                                                                <th class="px-3 py-2 text-left">Code</th>
+                                                                                <th class="px-3 py-2 text-left">Name</th>
+                                                                                <th class="px-3 py-2 text-left">Designation</th>
+                                                                                <th class="px-3 py-2 text-left">Department</th>
+                                                                                <th class="px-3 py-2 text-left">Branch</th>
+                                                                            </tr>
+                                                                        </thead>
+
+                                                                        <tbody class="bg-gray-50 text-gray-700">
+                                                                            <tr class="hover:bg-gray-100">
+                                                                                <td class="px-2 py-1 border">1</td>
+                                                                                <td class="px-2 py-1 border">Harper</td>
+                                                                                <td class="px-2 py-1 border">Harper</td>
+                                                                                <td class="px-2 py-1 border">Harper</td>
+                                                                                <td class="px-2 py-1 border">Harper</td>
+                                                                                <td class="px-2 py-1 border">Harper</td>
+                                                                            </tr>
+                                                                        </tbody>
+                                                                    </table>
+
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        <!-- /modal table -->
+
+                                                        <div class="w-full gap-3
+                                                        flex flex-row justify-center items-center">
+                                                            <button class="bg-blue-600 px-3 py-2 rounded-lg
+                                                            text-white text-lg font-normal whitespace-nowrap
+                                                            hover:bg-blue-800 hover:scale-110
+                                                            duration-300 transition">Apply</button>
+                                                        </div>
+
+                                                    </div>
+                                                    <!-- /modal body -->
+
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <!-- /2nd modal -->
+
+                                        <!-- modal js suport -->
+                                        <script>
+
+                                            document.getElementById('openSecond').addEventListener('click', function () {
+                                                const firstModal = bootstrap.Modal.getInstance(
+                                                    document.getElementById('firstModal')
+                                                );
+
+                                                const secondModal = new bootstrap.Modal(
+                                                    document.getElementById('secondModal')
+                                                );
+
+                                                firstModal.hide();
+                                                secondModal.show();
+                                            });
+
+                                            // 2nd modal close -> reopen first
+                                            document.getElementById('secondModal').addEventListener('hidden.bs.modal', function () {
+                                                const firstModal = new bootstrap.Modal(
+                                                    document.getElementById('firstModal')
+                                                );
+                                                firstModal.show();
+                                            });
+                                        </script>
+                                        <!-- /modal js suport -->
+
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                    </div>
+                </div>
+            </div>
+            <!-- /content -->
+
         </div>
 
-        <div class="col-lg-4 col-md-5">
-          <label class="form-label fw-semibold mb-1">Department</label>
-          <select class="form-select" id="filterDepartment">
-            <option value="">-- All Department --</option>
-          </select>
-        </div>
-
-      </div>
     </div>
-  </div>
-
-  {{-- TABLE --}}
-  <div class="card shadow-sm">
-    <div class="card-body">
-      <div class="table-responsive">
-        <table class="table table-hover align-middle w-100" id="dtrTable">
-          <thead class="table-light">
-            <tr>
-              <th width="80" class="text-center">No.</th>
-              <th width="120">DTR ID</th>
-              <th width="120">Code</th>
-              <th>Name</th>
-              <th width="180">Designation</th>
-              <th width="260">Department</th>
-              <th width="240">Branch</th>
-              <th width="220" class="text-center"></th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </div>
-  </div>
 
 </div>
 
-{{-- ===========================
-   MODAL: REGULAR DTR SCHEDULE
-=========================== --}}
-<div class="modal fade" id="schedModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered">
-    <div class="modal-content">
 
-      <div class="modal-header">
-        <h4 class="modal-title fw-semibold mb-0">Regular DTR Schedule</h4>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-
-      <div class="modal-body">
-
-        {{-- hidden current employee --}}
-        <input type="hidden" id="schedEmployeeId">
-        <input type="hidden" id="schedDtrId">
-
-        <div class="table-responsive">
-          <table class="table table-bordered sched-table w-100">
-            <thead class="table-light">
-              <tr>
-                <th rowspan="2" style="width:170px">Day</th>
-                <th colspan="2">AM</th>
-                <th colspan="2">PM</th>
-              </tr>
-              <tr>
-                <th style="width:170px">IN</th>
-                <th style="width:170px">OUT</th>
-                <th style="width:170px">IN</th>
-                <th style="width:170px">OUT</th>
-              </tr>
-            </thead>
-            <tbody id="schedBody">
-              {{-- filled by JS --}}
-            </tbody>
-          </table>
-        </div>
-
-      </div>
-
-      <div class="modal-footer">
-        <button class="btn btn-primary fw-semibold" type="button" id="btnAssignOther">
-          <i class="bi bi-floppy"></i> Assign to Other
-        </button>
-        <button class="btn btn-warning text-white fw-semibold" type="button" data-bs-dismiss="modal">
-          <i class="bi bi-power"></i> Close
-        </button>
-      </div>
-
-    </div>
-  </div>
-</div>
-
-{{-- ===========================
-   MODAL: EMPLOYEE LIST (ASSIGN)
-=========================== --}}
-<div class="modal fade" id="empListModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered">
-    <div class="modal-content">
-
-      <div class="modal-header">
-        <h4 class="modal-title fw-semibold mb-0">Employee List</h4>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-
-      <div class="modal-body">
-
-        <div class="row g-3 align-items-end emp-controls mb-3">
-          <div class="col-lg-4 col-md-5">
-            <label class="form-label fw-semibold mb-1">Branch</label>
-            <select class="form-select" id="empFilterBranch">
-              <option value="">-- All Branch --</option>
-            </select>
-          </div>
-
-          <div class="col-lg-4 col-md-5">
-            <label class="form-label fw-semibold mb-1">Department</label>
-            <select class="form-select" id="empFilterDepartment">
-              <option value="">-- All Department --</option>
-            </select>
-          </div>
-
-          <div class="col-lg-2 col-md-2">
-            <button class="btn btn-primary fw-semibold w-100" type="button" id="btnEmpView">
-              <i class="bi bi-search"></i> View
-            </button>
-          </div>
-        </div>
-
-        <div class="table-responsive">
-          <table class="table table-hover align-middle w-100" id="empTable">
-            <thead class="table-light">
-              <tr>
-                <th width="80" class="text-center">No.</th>
-                <th width="120">DTR ID</th>
-                <th width="110">Em ID</th>
-                <th>Name</th>
-                <th width="180">Designation</th>
-                <th width="260">Department</th>
-                <th width="240">Branch</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-
-      </div>
-
-      <div class="modal-footer">
-        <button class="btn btn-primary fw-semibold" type="button" id="btnEmpApply">
-          <i class="bi bi-floppy"></i> Apply
-        </button>
-        <button class="btn btn-warning text-white fw-semibold" type="button" data-bs-dismiss="modal">
-          <i class="bi bi-power"></i> Close
-        </button>
-      </div>
-
-    </div>
-  </div>
-</div>
 @endsection
-
-@push('scripts')
-<script>
-$(document).ready(function(){
-
-  // ===========
-  // Main DT
-  // ===========
-  const dtrDT = $('#dtrTable').DataTable({
-    processing:true,
-    paging:true,
-    searching:true,
-    ordering:true,
-    lengthChange:true,
-    scrollX:true
-  });
-
-  // ===========
-  // Emp DT (Assign modal)
-  // ===========
-  let empDT = null;
-
-  // ===========
-  // Load dropdowns (change routes to yours)
-  // ===========
-  loadBranches('#filterBranch');
-  loadBranches('#empFilterBranch');
-
-  $('#filterBranch').on('change', function(){ loadDepartments('#filterDepartment', $(this).val()); });
-  $('#empFilterBranch').on('change', function(){ loadDepartments('#empFilterDepartment', $(this).val()); });
-
-  // initial dept
-  loadDepartments('#filterDepartment', $('#filterBranch').val());
-  loadDepartments('#empFilterDepartment', $('#empFilterBranch').val());
-
-  function loadBranches(selector){
-    ajaxRequest({
-      method:'GET',
-      url:'/branches/list', // ✅ change
-      data:{},
-      successCallback:function(res){
-        const rows = res.data || res || [];
-        const $s = $(selector);
-        $s.empty().append(`<option value="">-- All Branch --</option>`);
-        rows.forEach(r=>{
-          const id = r.id ?? r.branch_id ?? '';
-          const name = r.name ?? r.branch_name ?? '';
-          $s.append(`<option value="${id}">${escapeHtml(name)}</option>`);
-        });
-      }
-    });
-  }
-
-  function loadDepartments(selector, branchId){
-    ajaxRequest({
-      method:'GET',
-      url:'/departments/list', // ✅ change
-      data:{ branch_id: branchId || '' },
-      successCallback:function(res){
-        const rows = res.data || res || [];
-        const $s = $(selector);
-        $s.empty().append(`<option value="">-- All Department --</option>`);
-        rows.forEach(r=>{
-          const id = r.id ?? r.department_id ?? '';
-          const name = r.name ?? r.department_name ?? '';
-          $s.append(`<option value="${id}">${escapeHtml(name)}</option>`);
-        });
-      }
-    });
-  }
-
-  // ===========
-  // View main list
-  // ===========
-  $('#btnView').on('click', loadDTRList);
-  loadDTRList();
-
-  function loadDTRList(){
-    ajaxRequest({
-      method:'GET',
-      url:'/report/dtr-schedule/list', // ✅ change to your route
-      data:{
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-      },
-      successCallback:function(res){
-        renderDTRList(res.data || []);
-      },
-      errorCallback:function(){ renderDTRList([]); }
-    });
-  }
-
-  function renderDTRList(rows){
-    dtrDT.clear();
-
-    rows.forEach((r,i)=>{
-      const dtrId = r.dtr_id ?? r.id ?? '';
-      const empId = r.employee_id ?? '';
-      const code  = r.code ?? r.emp_code ?? r.employee_code ?? '';
-      const name  = r.name ?? r.employee_name ?? '';
-      const des   = r.designation ?? r.position ?? '';
-      const dept  = r.department ?? r.department_name ?? '';
-      const br    = r.branch ?? r.branch_name ?? '';
-
-      dtrDT.row.add([
-        `<div class="text-center">${i+1}</div>`,
-        escapeHtml(dtrId),
-        escapeHtml(code),
-        escapeHtml(name),
-        escapeHtml(des),
-        escapeHtml(dept),
-        escapeHtml(br),
-        `<div class="text-center">
-          <button class="btn-dtr btnOpenSched"
-                  data-dtr-id="${escapeHtml(dtrId)}"
-                  data-emp-id="${escapeHtml(empId)}">
-            <i class="bi bi-clock-history"></i> DTR Schedule
-          </button>
-        </div>`
-      ]);
-    });
-
-    dtrDT.draw();
-  }
-
-  // ===========
-  // Open schedule modal
-  // ===========
-  $(document).on('click', '.btnOpenSched', function(){
-    const dtrId = $(this).data('dtr-id');
-    const empId = $(this).data('emp-id');
-
-    $('#schedDtrId').val(dtrId);
-    $('#schedEmployeeId').val(empId);
-
-    $('#schedModal').modal('show');
-    loadSchedule(dtrId);
-  });
-
-  function loadSchedule(dtrId){
-    ajaxRequest({
-      method:'GET',
-      url:'/report/dtr-schedule/get', // ✅ change
-      data:{ dtr_id: dtrId },
-      successCallback:function(res){
-        const sched = res.data || res || {};
-        renderSchedule(sched);
-      },
-      errorCallback:function(){
-        renderSchedule({});
-      }
-    });
-  }
-
-  function renderSchedule(s){
-    // expected keys per day e.g. s.monday = {am_in:'08:00', am_out:'12:00', pm_in:'13:00', pm_out:'17:00'}
-    const days = [
-      {key:'monday', label:'Monday'},
-      {key:'tuesday', label:'Tuesday'},
-      {key:'wednesday', label:'Wednesday'},
-      {key:'thursday', label:'Thursday'},
-      {key:'friday', label:'Friday'},
-      {key:'saturday', label:'Saturday'},
-      {key:'sunday', label:'Sunday'},
-    ];
-
-    let html = '';
-    days.forEach(d=>{
-      const row = s[d.key] || {};
-      html += `
-        <tr>
-          <td class="fw-semibold">${d.label}</td>
-          <td><input class="form-control sched-input" type="text" readonly value="${fmtTime(row.am_in)}"></td>
-          <td><input class="form-control sched-input" type="text" readonly value="${fmtTime(row.am_out)}"></td>
-          <td><input class="form-control sched-input" type="text" readonly value="${fmtTime(row.pm_in)}"></td>
-          <td><input class="form-control sched-input" type="text" readonly value="${fmtTime(row.pm_out)}"></td>
-        </tr>
-      `;
-    });
-
-    $('#schedBody').html(html);
-  }
-
-  function fmtTime(v){
-    // accept "08:00" / "08:00:00" / already formatted "08:00 AM"
-    if(!v) return '';
-    const str = String(v);
-    if(str.toUpperCase().includes('AM') || str.toUpperCase().includes('PM')) return str;
-
-    // basic HH:mm -> to 12h
-    const parts = str.split(':');
-    let hh = parseInt(parts[0] || '0', 10);
-    let mm = parts[1] || '00';
-    const ampm = hh >= 12 ? 'PM' : 'AM';
-    hh = hh % 12; if(hh === 0) hh = 12;
-    return `${String(hh).padStart(2,'0')}:${mm} ${ampm}`;
-  }
-
-  // ===========
-  // Assign to other -> open employee list modal
-  // ===========
-  $('#btnAssignOther').on('click', function(){
-    $('#empListModal').modal('show');
-    loadEmpList(); // initial
-  });
-
-  $('#btnEmpView').on('click', loadEmpList);
-
-  function loadEmpList(){
-    ajaxRequest({
-      method:'GET',
-      url:'/report/dtr-schedule/employees', // ✅ change
-      data:{
-        branch_id: $('#empFilterBranch').val(),
-        department_id: $('#empFilterDepartment').val(),
-      },
-      successCallback:function(res){
-        renderEmpList(res.data || []);
-      },
-      errorCallback:function(){ renderEmpList([]); }
-    });
-  }
-
-  function renderEmpList(rows){
-    if(empDT){
-      empDT.clear();
-      rows.forEach((r,i)=> empDT.row.add(makeEmpRow(r,i)));
-      empDT.draw();
-      return;
-    }
-
-    empDT = $('#empTable').DataTable({
-      processing:true,
-      paging:true,
-      searching:true,
-      ordering:true,
-      lengthChange:true,
-      scrollX:true
-    });
-
-    rows.forEach((r,i)=> empDT.row.add(makeEmpRow(r,i)));
-    empDT.draw();
-  }
-
-  function makeEmpRow(r,i){
-    const dtrId = r.dtr_id ?? r.id ?? '';
-    const empId = r.employee_id ?? r.emp_id ?? '';
-    const code  = r.code ?? r.emp_code ?? r.employee_code ?? '';
-    const name  = r.name ?? r.employee_name ?? '';
-    const des   = r.designation ?? r.position ?? '';
-    const dept  = r.department ?? r.department_name ?? '';
-    const br    = r.branch ?? r.branch_name ?? '';
-
-    return [
-      `<div class="text-center">${i+1}</div>`,
-      `<div class="d-flex align-items-center gap-2">
-         <input type="checkbox" class="form-check-input empPick"
-                data-dtr-id="${escapeHtml(dtrId)}"
-                data-emp-id="${escapeHtml(empId)}">
-         <span>${escapeHtml(dtrId)}</span>
-       </div>`,
-      escapeHtml(code),
-      escapeHtml(name),
-      escapeHtml(des),
-      escapeHtml(dept),
-      escapeHtml(br),
-    ];
-  }
-
-  // Apply assignment
-  $('#btnEmpApply').on('click', function(){
-    const picked = [];
-    $('.empPick:checked').each(function(){
-      picked.push({
-        employee_id: $(this).data('emp-id'),
-        dtr_id: $(this).data('dtr-id'),
-      });
-    });
-
-    if(picked.length === 0){
-      Swal.fire({ icon:'warning', title:'No selection', text:'Please select at least one employee.' });
-      return;
-    }
-
-    ajaxRequest({
-      method:'POST',
-      url:'/report/dtr-schedule/assign', // ✅ change
-      data:{
-        source_dtr_id: $('#schedDtrId').val(),
-        source_employee_id: $('#schedEmployeeId').val(),
-        targets: picked
-      },
-      successCallback:function(res){
-        Swal.fire({
-          icon:'success',
-          title:'Assigned!',
-          text: res.message || 'Schedule assigned successfully.',
-          timer: 1500,
-          showConfirmButton:false
-        });
-
-        $('#empListModal').modal('hide');
-        $('#schedModal').modal('hide');
-        loadDTRList();
-      },
-      errorCallback:function(){
-        Swal.fire({ icon:'error', title:'Failed', text:'Unable to assign schedule. Please try again.' });
-      }
-    });
-  });
-
-  // ===========
-  // Utilities
-  // ===========
-  function escapeHtml(str){
-    return String(str ?? '')
-      .replaceAll('&','&amp;')
-      .replaceAll('<','&lt;')
-      .replaceAll('>','&gt;')
-      .replaceAll('"','&quot;')
-      .replaceAll("'","&#039;");
-  }
-
-});
-</script>
-@endpush

@@ -1,13 +1,13 @@
-<?php declare(strict_types=1);
+<?php
 
 /**
  * This file is part of the Nette Framework (https://nette.org)
  * Copyright (c) 2004 David Grudl (https://davidgrudl.com)
  */
 
-namespace Nette\Schema;
+declare(strict_types=1);
 
-use Nette;
+namespace Nette\Schema;
 
 
 /**
@@ -44,7 +44,7 @@ final class Processor
 
 	/**
 	 * Normalizes and validates and merges multiple data. Result is a clean completed data.
-	 * @param  list<mixed>  $dataset
+	 * @param  array<mixed>  $dataset
 	 * @throws ValidationException
 	 */
 	public function processMultiple(Schema $schema, array $dataset): mixed
@@ -65,7 +65,9 @@ final class Processor
 	}
 
 
-	/** @return list<string> */
+	/**
+	 * @return string[]
+	 */
 	public function getWarnings(): array
 	{
 		$res = [];
@@ -89,6 +91,8 @@ final class Processor
 	{
 		$this->context = new Context;
 		$this->context->skipDefaults = $this->skipDefaults;
-		Nette\Utils\Arrays::invoke($this->onNewContext, $this->context);
+		foreach ($this->onNewContext as $cb) {
+			$cb($this->context);
+		}
 	}
 }

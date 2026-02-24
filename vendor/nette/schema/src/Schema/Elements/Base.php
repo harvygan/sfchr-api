@@ -1,9 +1,11 @@
-<?php declare(strict_types=1);
+<?php
 
 /**
  * This file is part of the Nette Framework (https://nette.org)
  * Copyright (c) 2004 David Grudl (https://davidgrudl.com)
  */
+
+declare(strict_types=1);
 
 namespace Nette\Schema\Elements;
 
@@ -24,7 +26,7 @@ trait Base
 	/** @var ?\Closure(mixed): mixed */
 	private ?\Closure $before = null;
 
-	/** @var list<\Closure(mixed, Context): mixed> */
+	/** @var array<\Closure(mixed, Context): mixed> */
 	private array $transforms = [];
 	private ?string $deprecated = null;
 

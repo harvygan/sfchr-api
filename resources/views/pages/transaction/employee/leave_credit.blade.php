@@ -1,457 +1,175 @@
-@extends('layouts.app')
 
-@section('title', 'Leave Credit')
 
-@push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 
-<style>
-  .lc-controls .form-select,
-  .lc-controls .form-control,
-  .lc-controls .btn{ height: 38px; }
+<!-- tailwind cdn -->
+<script src="https://cdn.tailwindcss.com"></script>
 
-  .lc-controls .btn{
-    padding: 0 14px;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
+<!-- bootstrap pooper -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
-  table.dataTable thead th{ font-weight: 800; vertical-align: middle; white-space: nowrap; }
-
-  /* inputs inside table like screenshot */
-  .lc-input{
-    height: 34px;
-    padding: 6px 10px;
-    text-align: right;
-    min-width: 120px;
-  }
-
-  /* plus button inside header */
-  .btn-plus{
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 4px;
-  }
-
-  /* keep header cell content aligned */
-  .th-flex{
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    gap:8px;
-  }
-
-  /* dropdown in cell */
-  .lc-select{
-    height: 34px;
-    min-width: 140px;
-  }
-</style>
-@endpush
-
-@section('content')
-<div class="tab-pane fade show active" id="leave_credit" role="tabpanel">
-
-  {{-- HEADER --}}
-  <div class="payslip-header mb-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div>
-        <h4 class="fw-bold mb-1">Leave Credit</h4>
-        <small class="text-muted">Filter by branch/department/year, then update monthly or annual leave credits.</small>
-      </div>
-
-      <div class="d-flex gap-2">
-         <button class="btn btn-primary fw-semibold" id="btnView" type="button">
-          <i class="bi bi-search"></i> View
-        </button>
-        <button class="btn btn-success fw-semibold" id="btnRefresh" type="button">
-          <i class="bi bi-arrow-clockwise"></i> Refresh
-        </button>
-      </div>
+<div class="w-full h-full p-1 gap-2 
+flex flex-col items-center">
+    <!-- head -->
+    <div class="w-full shrink-0">
+        <div class="w-full p-3 rounded-md gap-3 sticky top-1
+        grid grid-cols-2 justify-center items-center
+        bg-gray-100 shadow-mde
+        border border-gray-400">
+            <h3 class="text-xl font-medium">Harper</h3>
+        </div>
     </div>
-  </div>
 
-  {{-- FILTER BAR (Branch, Department, Year, Mode, Refresh) --}}
-  <div class="card shadow-sm filter-card mb-3">
-    <div class="card-body lc-controls">
-      <div class="row g-3 align-items-end">
+    <!-- body -->
+    <div class="w-full flex-1 overflow-y-auto gap-2 p-2
+    flex flex-col">
+        <div class="w-full p-0 gap-3 rounded-md
+        flex flex-1 flex-col items-center">
+            <!-- body tool -->
+            <div class="w-full p-2 gap-3
+            grid grid-cols-2 items-center justify-center">
+                <button type="submit"
+                class="w-[6rem] bg-blue-600 px-6 py-2 rounded-lg whitespace-nowrap
+                text-white font-lg hover:bg-blue-800 hover:scale-105 transition duration-200"
+                data-bs-toggle="modal"
+                data-bs-target="#oeheigbf"
+                >Add</button>
 
-        <div class="col-lg-3 col-md-4">
-          <label class="form-label fw-semibold mb-1">Branch</label>
-          <select class="form-select" id="filterBranch">
-            <option value="">-- All Branch --</option>
-          </select>
-        </div>
+                <!-- modal -->
+                <div class="modal fade z-[9999]" id="oeheigbf" tabindex="-1">
+                    <div class="modal-dialog modal-xl modal-dialog-centered">
+                        <div class="modal-content h-[85vh] flex flex-col overflow-hidden rounded-lg shadow-lg">
 
-        <div class="col-lg-4 col-md-5">
-          <label class="form-label fw-semibold mb-1">Department</label>
-          <select class="form-select" id="filterDepartment">
-            <option value="">-- All Department --</option>
-          </select>
-        </div>
+                            <!-- modal header-->
+                            <div class="p-4 border-b bg-white shrink-0">
+                                <h3 class="w-full
+                                text-2xl font-medium
+                                flex justify-center">Harper</h3>
+                            </div>
 
-        <div class="col-lg-2 col-md-3">
-          <label class="form-label fw-semibold mb-1">Year</label>
-          <select class="form-select" id="filterYear">
-              @for($y = date('Y'); $y >= date('Y') - 10; $y--)
-                  <option value="{{ $y }}" {{ $y == date('Y') ? 'selected' : '' }}>
-                      {{ $y }}
-                  </option>
-              @endfor
-          </select>
-        </div>
+                            <!-- modal body -->
+                            <div class="flex-1 overflow-y-auto p-2 gap-2 
+                            flex flex-col">
+                                <!-- modal tool -->
+                                <div class="w-full p-2 gap-3
+                                grid grid-cols-2 items-center justify-center">
 
-        <div class="col-lg-2 col-md-3">
-          <label class="form-label fw-semibold mb-1">&nbsp;</label>
-          <select class="form-select" id="filterMode">
-            <option value="annually" selected>Annually</option>
-            <option value="monthly">Monthly</option>
-          </select>
-        </div>
+                                    <button class="w-[6rem] bg-blue-600 px-3 py-2 rounded-lg
+                                    text-white text-md font-normal whitespace-nowrap
+                                    hover:bg-blue-800 hover:scale-110
+                                    duration-300 transition"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#fjaw883troi"
+                                    >Add New</button>
 
-      </div>
-    </div>
-  </div>
+                                    <div class="rounded-lg gap-2
+                                    flex flex-row">
+                                        <label for="" class="
+                                        flex items-center">Search: </label>
+                                        <input type="text" name="search" id="" placeholder="Enter here.."
+                                        class="text-md outline-none px-2 py-1 rounded-lg 
+                                        flex flex-1
+                                        border border-black">
+                                    </div>
+                                </div>
+                                <!-- /modal tool -->
 
-  {{-- TABLE --}}
-  <div class="card shadow-sm">
-    <div class="card-body">
-      <div class="table-responsive">
-        <table class="table table-hover align-middle w-100" id="leaveTable">
-          <thead class="table-light">
-            <tr>
-              <th width="80" class="text-center">No.</th>
-              <th>Name</th>
+                                <!-- modal table -->
+                                <div class="w-full flex flex-1 overflow-hidden">
+                                    <div class="w-full h-full border border-gray-200 rounded-lg shadow-md flex flex-col">
 
-              <th width="140" class="text-center" id="thRemVL">2025<br>Rem. VL</th>
-              <th width="140" class="text-center" id="thRemSL">2025<br>Rem. SL</th>
+                                        <div class="flex-1 overflow-y-auto">
 
-              <th width="170" class="text-center">
-                <div class="th-flex">
-                  <span>Monthly<br>VL</span>
-                  <button class="btn btn-primary btn-sm btn-plus" type="button" id="btnMonthlyVL">
-                    <i class="bi bi-plus-lg"></i>
-                  </button>
+                                            <table class="min-w-full border-collapse text-md">
+                                                <thead class="bg-gray-200 text-black sticky top-0 z-10">
+                                                    <tr>
+                                                        <th class="px-3 py-2 text-left w-[5%]">No</th>
+                                                        <th class="px-3 py-2 text-left">Code</th>
+                                                        <th class="px-3 py-2 text-left">Name</th>
+                                                        <th class="px-3 py-2 text-left">Branch</th>
+                                                        <th class="px-3 py-2 text-left w-[15%]">Action</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody class="bg-gray-50 text-gray-700">
+                                                    <tr class="hover:bg-gray-100">
+                                                        <td class="px-2 py-1 border">1</td>
+                                                        <td class="px-2 py-1 border">Harper</td>
+                                                        <td class="px-2 py-1 border">Harper</td>
+                                                        <td class="px-2 py-1 border">Harper</td>
+                                                        <td class="px-2 py-1 border
+                                                        flex items-center justify-center">
+                                                            <button class="bg-orange-600 px-3 py-2 rounded-lg
+                                                            text-white text-md fw-semibold whitespace-nowrap
+                                                            hover:bg-orange-800 hover:scale-110
+                                                            duration-300 transition">Select</button>
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+
+                                        </div>
+                                    </div>
+                                </div>
+                                <!-- /modal table -->
+
+                            </div>
+
+                        </div>
+                    </div>
                 </div>
-              </th>
+                <!-- /modal -->
 
-              <th width="170" class="text-center">
-                <div class="th-flex">
-                  <span>Monthly<br>SL</span>
-                  <button class="btn btn-primary btn-sm btn-plus" type="button" id="btnMonthlySL">
-                    <i class="bi bi-plus-lg"></i>
-                  </button>
+                <div class="w-full rounded-lg gap-2
+                flex flex-row">
+                    <label for="" class="
+                    flex items-center">Search: </label>
+                    <input type="text" name="search" id="" placeholder="Enter here.."
+                    class="text-md outline-none px-2 py-1 rounded-lg 
+                    flex flex-1
+                    border border-black">
                 </div>
-              </th>
+            </div>
+            <!-- /body tool -->
 
-              <th width="140" class="text-center">Annually</th>
-              <th width="140" class="text-center">Total</th>
+            <!-- body content -->
+            <div class="w-full flex flex-1 overflow-hidden">
+                <div class="w-full h-full border border-gray-200 rounded-lg shadow-md flex flex-col">
 
-              <th width="170" class="text-center">Effectivity</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
+                    <div class="flex-1 overflow-y-auto">
+
+                        <table class="min-w-full border-collapse text-md">
+                            <thead class="bg-gray-200 text-black sticky top-0 z-10">
+                                <tr>
+                                    <th class="px-3 py-2 text-left w-[5%]">No</th>
+                                    <th class="px-3 py-2 text-left">Name</th>
+                                    <th class="px-3 py-2 text-left w-[15%]">Action</th>
+                                </tr>
+                            </thead>
+
+                            <tbody class="bg-gray-50 text-gray-700">
+                                <tr class="hover:bg-gray-100">
+                                    <td class="px-2 py-1 border">1</td>
+                                    <td class="px-2 py-1 border">Harper</td>
+                                    <td class="px-2 py-1 border
+                                    flex items-center justify-center">
+                                        <button class="bg-red-600 px-3 py-2 rounded-lg
+                                        text-white text-md fw-semibold whitespace-nowrap
+                                        hover:bg-red-800 hover:scale-110
+                                        duration-300 transition">Delete</button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                    </div>
+                </div>
+            </div>
+            <!-- /body content -->
+
+        </div>
+
     </div>
-  </div>
 
 </div>
 
-{{-- ==========================
-   MONTHLY LEAVE MODAL
-========================== --}}
-<div class="modal fade" id="monthlyLeaveModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-md modal-dialog-centered">
-    <div class="modal-content">
-
-      <div class="modal-header">
-        <h4 class="modal-title fw-semibold mb-0">Monthly Leave</h4>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-
-      <div class="modal-body">
-        <input type="hidden" id="mlTargetField" value="vl"> {{-- vl or sl --}}
-        <div class="row g-3">
-
-          <div class="col-12">
-            <div class="row align-items-center">
-              <label class="col-md-5 col-form-label">Vacation Leave</label>
-              <div class="col-md-7">
-                <input type="number" step="0.01" min="0" class="form-control" id="mlVacation">
-              </div>
-            </div>
-          </div>
-
-          <div class="col-12">
-            <div class="row align-items-center">
-              <label class="col-md-5 col-form-label">Sick Leave</label>
-              <div class="col-md-7">
-                <input type="number" step="0.01" min="0" class="form-control" id="mlSick">
-              </div>
-            </div>
-          </div>
-
-        </div>
-      </div>
-
-      <div class="modal-footer">
-        <button class="btn btn-primary fw-semibold" type="button" id="btnMlOk">
-          <i class="bi bi-check2-square"></i> OK
-        </button>
-        <button class="btn btn-danger fw-semibold" type="button" data-bs-dismiss="modal">
-          <i class="bi bi-x-lg"></i> Close
-        </button>
-      </div>
-
-    </div>
-  </div>
-</div>
-@endsection
-
-@push('scripts')
-<script>
-$(document).ready(function(){
-
-  // ====== helpers
-  const money = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
-    const val = isNaN(n) ? 0 : n;
-    return val.toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2});
-  };
-  const toNumber = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
-    return isNaN(n) ? 0 : n;
-  };
-  function escapeHtml(str){
-    return String(str ?? '')
-      .replaceAll('&','&amp;')
-      .replaceAll('<','&lt;')
-      .replaceAll('>','&gt;')
-      .replaceAll('"','&quot;')
-      .replaceAll("'","&#039;");
-  }
-
-  // ====== datatable
-  const leaveDT = $('#leaveTable').DataTable({
-    processing:true,
-    paging:true,
-    searching:true,
-    ordering:true,
-    lengthChange:true,
-    scrollX:true,
-    columnDefs:[
-      { targets:[2,3,4,5,6,7], className:'text-end' }
-    ]
-  });
-
-  // ====== dropdowns (change to your real routes)
-  loadBranches();
-  $('#filterBranch').on('change', function(){ loadDepartments($(this).val()); });
-
-  function loadBranches(){
-    ajaxRequest({
-      method:'GET',
-      url:'/branches/list', // ✅ change
-      data:{},
-      successCallback:function(res){
-        const rows = res.data || res || [];
-        const $b = $('#filterBranch');
-        $b.empty().append('<option value="">-- All Branch --</option>');
-        rows.forEach(r=>{
-          const id = r.id ?? r.branch_id ?? '';
-          const name = r.name ?? r.branch_name ?? '';
-          $b.append(`<option value="${id}">${escapeHtml(name)}</option>`);
-        });
-        loadDepartments($b.val());
-      }
-    });
-  }
-
-  function loadDepartments(branchId){
-    ajaxRequest({
-      method:'GET',
-      url:'/departments/list', // ✅ change
-      data:{ branch_id: branchId || '' },
-      successCallback:function(res){
-        const rows = res.data || res || [];
-        const $d = $('#filterDepartment');
-        $d.empty().append('<option value="">-- All Department --</option>');
-        rows.forEach(r=>{
-          const id = r.id ?? r.department_id ?? '';
-          const name = r.name ?? r.department_name ?? '';
-          $d.append(`<option value="${id}">${escapeHtml(name)}</option>`);
-        });
-      }
-    });
-  }
-
-  // ====== load table
-  $('#btnView,#btnRefresh').on('click', loadLeaveCredits);
-  loadLeaveCredits();
-
-  function loadLeaveCredits(){
-    const year = $('#filterYear').val();
-    $('#thRemVL').html(`${year-1}<br>Rem. VL`);
-    $('#thRemSL').html(`${year-1}<br>Rem. SL`);
-
-    ajaxRequest({
-      method:'GET',
-      url:'/report/leave-credit/list', // ✅ change
-      data:{
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-        year: $('#filterYear').val(),
-        mode: $('#filterMode').val()
-      },
-      successCallback:function(res){
-        renderLeave(res.data || []);
-      },
-      errorCallback:function(){ renderLeave([]); }
-    });
-  }
-
-  function makeInput(empId, field, value){
-    const v = toNumber(value);
-    return `<input type="number" step="0.01" min="0"
-                  class="form-control form-control-sm lc-input lc-field"
-                  data-emp-id="${empId}" data-field="${field}"
-                  value="${v}">`;
-  }
-
-  function makeEffectivity(empId, value){
-    const months = [
-      'January','February','March','April','May','June',
-      'July','August','September','October','November','December'
-    ];
-    const sel = (m)=> (String(value||'').toLowerCase() === m.toLowerCase() ? 'selected' : '');
-    return `
-      <select class="form-select form-select-sm lc-select lc-field"
-              data-emp-id="${empId}" data-field="effectivity">
-        ${months.map(m=> `<option value="${m}" ${sel(m)}>${m}</option>`).join('')}
-      </select>
-    `;
-  }
-
-  function renderLeave(rows){
-    leaveDT.clear();
-
-    rows.forEach((r,i)=>{
-      const empId = r.employee_id ?? r.id ?? '';
-
-      const rem_vl = r.rem_vl ?? r.remaining_vl ?? 0;
-      const rem_sl = r.rem_sl ?? r.remaining_sl ?? 0;
-
-      const monthly_vl = r.monthly_vl ?? 0;
-      const monthly_sl = r.monthly_sl ?? 0;
-
-      const annually = r.annually ?? r.annual ?? 0;
-      const total = r.total ?? (toNumber(annually)); // adjust if you compute
-
-      leaveDT.row.add([
-        `<div class="text-center">${i+1}</div>`,
-        escapeHtml(r.employee_name ?? r.name ?? ''),
-
-        makeInput(empId, 'rem_vl', rem_vl),
-        makeInput(empId, 'rem_sl', rem_sl),
-
-        makeInput(empId, 'monthly_vl', monthly_vl),
-        makeInput(empId, 'monthly_sl', monthly_sl),
-
-        `<div class="text-end">${money(annually)}</div>`,
-        `<div class="text-end">${money(total)}</div>`,
-
-        makeEffectivity(empId, r.effectivity ?? 'January'),
-      ]);
-    });
-
-    leaveDT.draw();
-  }
-
-  // ====== Monthly Leave modal (plus buttons)
-  $('#btnMonthlyVL').on('click', function(){
-    $('#mlTargetField').val('vl');
-    $('#mlVacation').val('');
-    $('#mlSick').val('');
-    $('#monthlyLeaveModal').modal('show');
-  });
-
-  $('#btnMonthlySL').on('click', function(){
-    $('#mlTargetField').val('sl');
-    $('#mlVacation').val('');
-    $('#mlSick').val('');
-    $('#monthlyLeaveModal').modal('show');
-  });
-
-  // Apply monthly leave values to ALL rows (like bulk set)
-  $('#btnMlOk').on('click', function(){
-    const vl = toNumber($('#mlVacation').val());
-    const sl = toNumber($('#mlSick').val());
-
-    // bulk apply: monthly_vl and monthly_sl columns
-    // if you want separate behavior based on which plus was clicked, keep this:
-    const target = $('#mlTargetField').val(); // vl or sl
-
-    if(target === 'vl'){
-      // set Monthly VL from Vacation Leave
-      $('.lc-field[data-field="monthly_vl"]').val(vl);
-    }else{
-      // set Monthly SL from Sick Leave
-      $('.lc-field[data-field="monthly_sl"]').val(sl);
-    }
-
-    $('#monthlyLeaveModal').modal('hide');
-
-    // OPTIONAL: auto save bulk here
-    // saveLeaveCredits();
-  });
-
-  // ====== OPTIONAL: autosave on change (or make a Save button)
-  $(document).on('change', '.lc-field', function(){
-    // you can auto compute total here if needed
-  });
-
-  // Example save function (hook your route)
-  function saveLeaveCredits(){
-    const payload = {};
-    $('.lc-field').each(function(){
-      const empId = $(this).data('emp-id');
-      const field = $(this).data('field');
-      let value = $(this).val();
-
-      if(field !== 'effectivity') value = toNumber(value);
-      if(!payload[empId]) payload[empId] = {};
-      payload[empId][field] = value;
-    });
-
-    ajaxRequest({
-      method:'POST',
-      url:'/report/leave-credit/save', // ✅ change
-      data:{
-        year: $('#filterYear').val(),
-        items: payload
-      },
-      successCallback:function(res){
-        Swal.fire({
-          icon:'success',
-          title:'Saved!',
-          text: res.message || 'Leave credits updated.',
-          timer: 1500,
-          showConfirmButton:false
-        });
-      },
-      errorCallback:function(){
-        Swal.fire({ icon:'error', title:'Failed', text:'Unable to save leave credits.' });
-      }
-    });
-  }
-
-});
-</script>
-@endpush

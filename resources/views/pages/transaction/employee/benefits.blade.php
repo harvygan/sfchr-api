@@ -1,327 +1,280 @@
+
 @extends('layouts.app')
 
-@section('title', 'Employee Benefits')
-
-@push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-
-<style>
-  /* keep controls aligned like your other pages */
-  .eb-controls .form-select,
-  .eb-controls .form-control,
-  .eb-controls .btn { height: 38px; }
-
-  .eb-controls .btn{
-    padding: 0 14px;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  /* datatable look like your screenshot */
-  table.dataTable thead th{
-    font-weight: 800;
-    vertical-align: bottom;
-    white-space: normal; /* allow wrap for long headers */
-  }
-
-  /* input fields inside table */
-  .benefit-input{
-    height: 34px;
-    padding: 6px 10px;
-    text-align: right;
-    min-width: 110px;
-  }
-
-  .benefit-input[readonly]{
-    background: #f8fafc;
-    cursor: not-allowed;
-  }
-
-  /* make name column wider */
-  #benefitsTable td.name-col{ white-space: nowrap; }
-</style>
-@endpush
+@section('title', 'Transactions')
 
 @section('content')
-<div class="tab-pane fade show active" id="employee_benefits" role="tabpanel">
 
-  {{-- HEADER (same layout as your other pages) --}}
-  <div class="payslip-header mb-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div>
-        <h4 class="fw-bold mb-1">Employee Benefits</h4>
-        <small class="text-muted">Filter by branch and department, then update employee benefit amounts.</small>
-      </div>
+<!-- tailwind cdn -->
+<script src="https://cdn.tailwindcss.com"></script>
 
-      <div class="d-flex gap-2">
-        <button class="btn btn-primary fw-semibold" id="btnView" type="button">
-          <i class="bi bi-search"></i> View
-        </button>
+<!-- bootstrap pooper -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
-        <button class="btn btn-success fw-semibold" id="btnSaveAll" type="button">
-          <i class="bi bi-save2"></i> Save All
-        </button>
-      </div>
+<div class="w-full h-full p-1 gap-2 
+flex flex-col items-center">
+    <!-- head -->
+    <div class="w-full shrink-0">
+        <div class="w-full p-3 rounded-md gap-3 sticky top-1
+        grid grid-cols-2 justify-center items-center
+        bg-gray-100 shadow-mde
+        border border-gray-400">
+            <h3 class="text-xl font-medium">Benefits</h3>
+
+            <!-- head toll -->
+            <div class="gap-2
+            flex flex-1 flex-row items-center justify-end">
+
+                <div class="w-full gap-1 flex flex-row">
+                    <label class="font-medium text-black
+                    flex items-center">Branch:</label>
+                    <select
+                        name=""
+                        class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600 bg-white">
+                        <option value=""></option>
+                        <option value="">Harper</option>
+                        <option value="">Harper</option>
+                        <option value="">Harper</option>
+                    </select>
+                </div>
+                
+                <div class="w-full gap-1 flex flex-row">
+                    <label class="font-medium text-black
+                    flex items-center">Department:</label>
+                    <select
+                        name=""
+                        class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600 bg-white">
+                        <option value=""></option>
+                        <option value="">Harper</option>
+                        <option value="">Harper</option>
+                        <option value="">Harper</option>
+                    </select>
+                </div>
+
+            </div>
+            <!-- /head toll -->
+
+        </div>
     </div>
-  </div>
 
-  {{-- TOP FILTER BAR --}}
-  <div class="card shadow-sm filter-card mb-3">
-    <div class="card-body eb-controls">
-      <div class="row g-3 align-items-end">
+    <!-- body -->
+    <div class="w-full flex-1 overflow-y-auto gap-2 p-2
+    flex flex-col">
+        <div class="w-full p-0 gap-3 rounded-md
+        flex flex-1 flex-col items-center">
+            <!-- body tool -->
+            <div class="w-full p-2 gap-3
+            grid grid-cols-2 items-center justify-center">
+                <div class=""></div>
 
-        {{-- Branch --}}
-        <div class="col-lg-3 col-md-4">
-          <label class="form-label fw-semibold mb-1">Branch</label>
-          <select class="form-select" id="filterBranch">
-            <option value="">-- All Branch --</option>
-            {{-- filled by ajax --}}
-          </select>
+                <!-- modal -->
+                <div class="modal fade z-[9999]" id="oeheigbf" tabindex="-1">
+                    <div class="modal-dialog modal-xl modal-dialog-centered">
+                        <div class="modal-content h-[85vh] flex flex-col overflow-hidden rounded-lg shadow-lg">
+
+                            <!-- modal header-->
+                            <div class="p-4 border-b bg-white shrink-0">
+                                <h3 class="w-full
+                                text-2xl font-medium
+                                flex justify-center">Harper</h3>
+                            </div>
+
+                            <!-- modal body -->
+                            <div class="flex-1 overflow-y-auto p-2 gap-2 
+                            flex flex-col">
+                                <!-- modal tool -->
+                                <div class="w-full p-2 gap-3
+                                grid grid-cols-2 items-center justify-center">
+
+                                    <button class="w-[6rem] bg-blue-600 px-3 py-2 rounded-lg
+                                    text-white text-md font-normal whitespace-nowrap
+                                    hover:bg-blue-800 hover:scale-110
+                                    duration-300 transition"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#fjaw883troi"
+                                    >Add New</button>
+
+                                    <div class="rounded-lg gap-2
+                                    flex flex-row">
+                                        <label for="" class="
+                                        flex items-center">Search: </label>
+                                        <input type="text" name="search" id="" placeholder="Enter here.."
+                                        class="text-md outline-none px-2 py-1 rounded-lg 
+                                        flex flex-1
+                                        border border-black">
+                                    </div>
+                                </div>
+                                <!-- /modal tool -->
+
+                                <!-- modal table -->
+                                <div class="w-full flex flex-1 overflow-hidden">
+                                    <div class="w-full h-full border border-gray-200 rounded-lg shadow-md flex flex-col">
+
+                                        <div class="flex-1 overflow-y-auto">
+
+                                            <table class="min-w-full border-collapse text-md">
+                                                <thead class="bg-gray-200 text-black sticky top-0 z-10">
+                                                    <tr>
+                                                        <th class="px-3 py-2 text-left w-[5%]">No</th>
+                                                        <th class="px-3 py-2 text-left">Code</th>
+                                                        <th class="px-3 py-2 text-left">Name</th>
+                                                        <th class="px-3 py-2 text-left">Branch</th>
+                                                        <th class="px-3 py-2 text-left w-[15%]">Action</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody class="bg-gray-50 text-gray-700">
+                                                    <tr class="hover:bg-gray-100">
+                                                        <td class="px-2 py-1 border">1</td>
+                                                        <td class="px-2 py-1 border">Harper</td>
+                                                        <td class="px-2 py-1 border">Harper</td>
+                                                        <td class="px-2 py-1 border">Harper</td>
+                                                        <td class="px-2 py-1 border
+                                                        flex items-center justify-center">
+                                                            <button class="bg-orange-600 px-3 py-2 rounded-lg
+                                                            text-white text-md fw-semibold whitespace-nowrap
+                                                            hover:bg-orange-800 hover:scale-110
+                                                            duration-300 transition">Select</button>
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+
+                                        </div>
+                                    </div>
+                                </div>
+                                <!-- /modal table -->
+
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+                <!-- /modal -->
+
+                <div class="w-full rounded-lg gap-2
+                flex flex-row">
+                    <label for="" class="
+                    flex items-center">Search: </label>
+                    <input type="text" name="search" id="" placeholder="Enter here.."
+                    class="text-md outline-none px-2 py-1 rounded-lg 
+                    flex flex-1
+                    border border-black">
+                </div>
+            </div>
+            <!-- /body tool -->
+
+            <!-- content -->
+            <div class="w-full flex flex-1 overflow-hidden">
+                <div class="w-full h-full border border-gray-200 rounded-lg shadow-md flex flex-col">
+
+                    <div class="flex-1 overflow-auto">
+
+                        <table class="min-w-[1000px] border-collapse text-md">
+                            <thead class="bg-gray-200 text-black sticky top-0 z-10">
+                                <tr>
+                                    <th class="px-3 py-2 text-left w-[5%] sticky left-0 bg-gray-200">No</th>
+                                    <th class="px-3 py-2 text-left sticky left-[3rem] bg-gray-200">Name</th>
+                                    <th class="px-3 py-2 text-left">Salary</th>
+                                    <th class="px-3 py-2 text-left">Clothing Allowance</th>
+                                    <th class="px-3 py-2 text-left">Laundry Allowance</th>
+                                    <th class="px-3 py-2 text-left">Meal Allaoance</th>
+                                    <th class="px-3 py-2 text-left">Medical Allowance to Department</th>
+                                    <th class="px-3 py-2 text-left">Medical Benefits</th>
+                                    <th class="px-3 py-2 text-left">Other Benefits</th>
+                                    <th class="px-3 py-2 text-left">Rice Subsidy</th>
+                                    <th class="px-3 py-2 text-left">Allowance Retro Effect</th>
+                                    <th class="px-3 py-2 text-left">Adjustment on 13tyh mo. Pay</th>
+                                    <th class="px-3 py-2 text-left">Refund(tax, others  )</th>
+                                    <th class="px-3 py-2 text-left">Total</th>
+                                </tr>
+                            </thead>
+
+                            <tbody class="bg-gray-50 text-gray-700">
+                                <tr class="hover:bg-gray-100">
+                                    <td class="px-2 py-1 border sticky left-0 bg-gray-200">1</td>
+                                    <td class="border sticky left-[rem] bg-gray-200">Harper</td>
+                                    <td class="border">
+                                        <div class="w-full gap-1 flex flex-col">
+                                            <input type="text" id="" name=""
+                                                class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600">
+                                        </div>
+                                    </td>
+                                    <td class="border">
+                                        <div class="w-full gap-1 flex flex-col">
+                                            <input type="text" id="" name=""
+                                                class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600">
+                                        </div>
+                                    </td>
+                                    <td class="border">
+                                        <div class="w-full gap-1 flex flex-col">
+                                            <input type="text" id="" name=""
+                                                class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600">
+                                        </div>
+                                    </td>
+                                    <td class="border">
+                                        <div class="w-full gap-1 flex flex-col">
+                                            <input type="text" id="" name=""
+                                                class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600">
+                                        </div>
+                                    </td>
+                                    <td class="border">
+                                        <div class="w-full gap-1 flex flex-col">
+                                            <input type="text" id="" name=""
+                                                class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600">
+                                        </div>
+                                    </td>
+                                    <td class="border">
+                                        <div class="w-full gap-1 flex flex-col">
+                                            <input type="text" id="" name=""
+                                                class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600">
+                                        </div>
+                                    </td>
+                                    <td class="border">
+                                        <div class="w-full gap-1 flex flex-col">
+                                            <input type="text" id="" name=""
+                                                class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600">
+                                        </div>
+                                    </td>
+                                    <td class="border">
+                                        <div class="w-full gap-1 flex flex-col">
+                                            <input type="text" id="" name=""
+                                                class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600">
+                                        </div>
+                                    </td>
+                                    <td class="border">
+                                        <div class="w-full gap-1 flex flex-col">
+                                            <input type="text" id="" name=""
+                                                class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600">
+                                        </div>
+                                    </td>
+                                    <td class="border">
+                                        <div class="w-full gap-1 flex flex-col">
+                                            <input type="text" id="" name=""
+                                                class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600">
+                                        </div>
+                                    </td>
+                                    <td class="border">
+                                        <div class="w-full gap-1 flex flex-col">
+                                            <input type="text" id="" name=""
+                                                class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600">
+                                        </div>
+                                    </td>
+                                    <td class="border">999.00</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                    </div>
+                </div>
+            </div>
+            <!-- /content -->
+
         </div>
 
-        {{-- Department --}}
-        <div class="col-lg-4 col-md-5">
-          <label class="form-label fw-semibold mb-1">Department</label>
-          <select class="form-select" id="filterDepartment">
-            <option value="">-- All Department --</option>
-            {{-- filled by ajax --}}
-          </select>
-        </div>
-
-      </div>
     </div>
-  </div>
-
-  {{-- TABLE --}}
-  <div class="card shadow-sm">
-    <div class="card-body">
-      <div class="table-responsive">
-        <table class="table table-hover align-middle w-100" id="benefitsTable">
-          <thead class="table-light">
-            <tr>
-              <th width="80">No.</th>
-              <th width="280">Name</th>
-              <th width="140" class="text-center">Salary</th>
-              <th width="180" class="text-center">Clothing<br>Allowance</th>
-              <th width="180" class="text-center">Laundry<br>Allowance</th>
-              <th width="180" class="text-center">Meal<br>Allowance</th>
-              <th width="220" class="text-center">Medical Allowance<br>to Dependent</th>
-              <th width="180" class="text-center">Medical<br>Benefits</th>
-              <th width="180" class="text-center">Other<br>Benefits</th>
-              <th width="160" class="text-center">Rice<br>Subsidy</th>
-              <th width="200" class="text-center">Allowance<br>Retro Effect</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-
-      <small class="text-muted d-block mt-2">
-        Tip: You can edit values directly in the table then click <b>Save All</b>.
-      </small>
-    </div>
-  </div>
 
 </div>
+
 @endsection
-
-@push('scripts')
-<script>
-$(document).ready(function () {
-
-  // =============================
-  // Helpers
-  // =============================
-  const money = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
-    const val = isNaN(n) ? 0 : n;
-    return val.toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2});
-  };
-
-  const toNumber = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
-    return isNaN(n) ? 0 : n;
-  };
-
-  function escapeHtml(str){
-    return String(str ?? '')
-      .replaceAll('&','&amp;')
-      .replaceAll('<','&lt;')
-      .replaceAll('>','&gt;')
-      .replaceAll('"','&quot;')
-      .replaceAll("'","&#039;");
-  }
-
-  // =============================
-  // DataTable
-  // =============================
-  const benefitsDT = $('#benefitsTable').DataTable({
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    scrollX: true,
-    // optional: add vertical scroll like screenshot
-    scrollY: '420px',
-    scrollCollapse: true,
-    columnDefs: [
-      { targets: [2], className: 'text-end', render: d => money(d) },
-      { targets: [0], className: 'text-center' },
-    ]
-  });
-
-  // =============================
-  // Load dropdowns
-  // =============================
-  loadBranches();
-
-  function loadBranches(){
-    ajaxRequest({
-      method: 'GET',
-      url: '/branches/list', // ✅ change to your branch route
-      data: {},
-      successCallback: function(res){
-        const rows = res.data || res || [];
-        const $b = $('#filterBranch');
-        $b.empty().append(`<option value="">-- All Branch --</option>`);
-        rows.forEach(r=>{
-          const id = r.id ?? r.branch_id ?? '';
-          const name = r.name ?? r.branch_name ?? '';
-          $b.append(`<option value="${id}">${escapeHtml(name)}</option>`);
-        });
-        loadDepartments(); // initial
-      },
-      errorCallback: function(){ /* ignore */ }
-    });
-  }
-
-  // if your departments depend on branch, keep this
-  $('#filterBranch').on('change', function(){
-    loadDepartments();
-  });
-
-  function loadDepartments(){
-    ajaxRequest({
-      method: 'GET',
-      url: '/departments/list', // ✅ change to your department route
-      data: { branch_id: $('#filterBranch').val() },
-      successCallback: function(res){
-        const rows = res.data || res || [];
-        const $d = $('#filterDepartment');
-        $d.empty().append(`<option value="">-- All Department --</option>`);
-        rows.forEach(r=>{
-          const id = r.id ?? r.department_id ?? '';
-          const name = r.name ?? r.department_name ?? '';
-          $d.append(`<option value="${id}">${escapeHtml(name)}</option>`);
-        });
-      },
-      errorCallback: function(){ /* ignore */ }
-    });
-  }
-
-  // =============================
-  // View (load table)
-  // =============================
-  $('#btnView').on('click', loadBenefits);
-  loadBenefits();
-
-  function loadBenefits(){
-    ajaxRequest({
-      method: 'GET',
-      url: '/reports/employee-benefits/list', // ✅ change to your route
-      data: {
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-      },
-      successCallback: function(res){
-        renderBenefits(res.data || []);
-      },
-      errorCallback: function(){
-        renderBenefits([]);
-      }
-    });
-  }
-
-  function makeInput(employeeId, field, value){
-    const v = toNumber(value);
-    return `
-      <input type="number"
-             class="form-control form-control-sm benefit-input benefit-field"
-             step="0.01" min="0"
-             value="${v}"
-             data-employee-id="${employeeId}"
-             data-field="${field}">
-    `;
-  }
-
-  function renderBenefits(rows){
-    benefitsDT.clear();
-
-    rows.forEach((r,i)=>{
-      const empId = r.employee_id ?? r.id ?? '';
-
-      benefitsDT.row.add([
-        i+1,
-        `<span class="name-col">${escapeHtml(r.employee_name ?? r.name ?? '')}</span>`,
-        r.salary ?? 0,
-
-        makeInput(empId, 'clothing_allowance', r.clothing_allowance ?? 0),
-        makeInput(empId, 'laundry_allowance', r.laundry_allowance ?? 0),
-        makeInput(empId, 'meal_allowance', r.meal_allowance ?? 0),
-        makeInput(empId, 'medical_allowance_dependent', r.medical_allowance_dependent ?? 0),
-        makeInput(empId, 'medical_benefits', r.medical_benefits ?? 0),
-        makeInput(empId, 'other_benefits', r.other_benefits ?? 0),
-        makeInput(empId, 'rice_subsidy', r.rice_subsidy ?? 0),
-        makeInput(empId, 'allowance_retro_effect', r.allowance_retro_effect ?? 0),
-      ]);
-    });
-
-    benefitsDT.draw();
-  }
-
-  // =============================
-  // Save All (collect edited values)
-  // =============================
-  $('#btnSaveAll').on('click', function(){
-    const payload = {}; // { employeeId: {field:value,...}, ... }
-
-    $('.benefit-field').each(function(){
-      const empId = $(this).data('employee-id');
-      const field = $(this).data('field');
-      const value = toNumber($(this).val());
-
-      if(!empId) return;
-      if(!payload[empId]) payload[empId] = {};
-      payload[empId][field] = value;
-    });
-
-    ajaxRequest({
-      method: 'POST',
-      url: '/reports/employee-benefits/save', // ✅ change to your save route
-      data: { items: payload },
-      successCallback: function(res){
-        Swal.fire({
-          icon: 'success',
-          title: 'Saved!',
-          text: res.message || 'Employee benefits updated.',
-          timer: 1600,
-          showConfirmButton: false
-        });
-        loadBenefits();
-      },
-      errorCallback: function(){
-        Swal.fire({
-          icon: 'error',
-          title: 'Failed',
-          text: 'Unable to save changes. Please try again.'
-        });
-      }
-    });
-  });
-
-});
-</script>
-@endpush

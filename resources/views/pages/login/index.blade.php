@@ -18,24 +18,24 @@
     <span class="blob blob-a"></span>
     <span class="blob blob-b"></span>
     <span class="blob blob-c"></span>
-    <span class="blob blob-d"></span>
-    <span class="blob blob-e"></span>
-    <span class="blob blob-f"></span>
-    <span class="blob blob-g"></span>
-    <span class="blob blob-h"></span>
   </div>
 
   <main class="auth-shell">
-  
+    <header class="auth-topbar">
+      <div class="brand-mini">
+        <span class="brand-mark"><i class="fa-solid fa-layer-group"></i></span>
+        <span class="brand-text">HRMIS Payroll</span>
+      </div>
+
+    </header>
 
     <!-- Card -->
     <section class="auth-card">
       <!-- Left: Login Form -->
       <div class="auth-left">
-
         <div class="auth-brand">
-          <div>
-            <span class="brand-mark"><i class="fa-solid fa-layer-group"></i></span>
+          <div class="auth-logo">
+            <i class="fa-solid fa-briefcase"></i>
           </div>
           <div>
             <div class="auth-title">HRMIS Payroll System</div>
@@ -65,7 +65,7 @@
           </div>
 
           <button id="btn-login" type="button" class="btn auth-btn w-100">
-            Sign In 
+            Sign In <i class="fa-solid fa-arrow-right"></i>
           </button>
 
           <div class="auth-footnote">
@@ -171,61 +171,5 @@
       submitLogin();
     });
   </script>
-  
- <script>
-(() => {
-  const blobs = document.querySelectorAll('.blob');
-  if (!blobs.length) return;
-
-  const mouse = { x: window.innerWidth/2, y: window.innerHeight/2 };
-
-  window.addEventListener('mousemove', e => {
-    mouse.x = e.clientX;
-    mouse.y = e.clientY;
-  });
-
-  blobs.forEach((blob, i) => {
-    const speed = 0.15 + Math.random() * 0.25;
-    const floatRange = 18 + Math.random() * 35;
-
-    let angle = Math.random() * Math.PI * 2;
-
-    function animate(){
-      angle += speed * 0.01;
-
-      const floatX = Math.cos(angle) * floatRange;
-      const floatY = Math.sin(angle) * floatRange;
-
-      const rect = blob.getBoundingClientRect();
-      const bx = rect.left + rect.width / 2;
-      const by = rect.top + rect.height / 2;
-
-      const dx = bx - mouse.x;
-      const dy = by - mouse.y;
-      const dist = Math.sqrt(dx*dx + dy*dy);
-
-      let repelX = 0;
-      let repelY = 0;
-
-      const repelRadius = 160;
-
-      if (dist < repelRadius){
-        const force = (repelRadius - dist) / repelRadius;
-        repelX = (dx / dist) * force * 45;
-        repelY = (dy / dist) * force * 45;
-      }
-
-      blob.style.transform =
-        `translate(${floatX + repelX}px, ${floatY + repelY}px)`;
-
-      requestAnimationFrame(animate);
-    }
-
-    animate();
-  });
-})();
-</script>
-
-
 </body>
 </html>

@@ -19,14 +19,15 @@
         </small>
       </div>
 
-      {{-- ACTION BUTTONS --}}
+      {{-- ACTION BUTTONS (MOVED HERE) --}}
       <div class="d-flex gap-2">
-        <button class="btn btn-primary" id="btnView" type="button">
-          <i class="bi bi-search"></i> View
-        </button>
-        <button class="btn btn-warning fw-semibold" id="btnDownload" type="button">
-          <i class="bi bi-download"></i> Download
-        </button>
+         <button class="btn btn-primary" id="btnView" type="button">
+                <i class="bi bi-search"></i> View
+              </button>
+        
+              <button class="btn btn-warning fw-semibold" id="btnDownload" type="button">
+                <i class="bi bi-download"></i> Download
+              </button>
       </div>
     </div>
   </div>
@@ -52,9 +53,26 @@
           <label class="form-label fw-semibold">Branch</label>
           <select class="form-select" id="filterBranch">
             <option value="">All Branch</option>
-            @foreach($branches as $branch)
-              <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-            @endforeach
+            <option>Alicia Branch</option>
+            <option>Bambang Branch</option>
+            <option>Cabagan Branch</option>
+            <option>Cabatuan Branch</option>
+            <option>Camalaniugan Branch</option>
+            <option>Cauayan Branch</option>
+            <option>Cordon Branch</option>
+            <option>Corporate Office</option>
+            <option>Echague Branch</option>
+            <option>Ilagan Branch</option>
+            <option>Luna Branch Lite</option>
+            <option>Ramon Branch</option>
+            <option>Reina Mercedes Branch Lite</option>
+            <option>Roxas Branch</option>
+            <option>San Manuel Branch</option>
+            <option>San Mateo Branch</option>
+            <option>Santiago Branch</option>
+            <option>Solano Branch</option>
+            <option>Tuguegarao Branch</option>
+            <option>Tumauini Branch</option>
           </select>
         </div>
 
@@ -63,9 +81,18 @@
           <label class="form-label fw-semibold">Department</label>
           <select class="form-select" id="filterDepartment">
             <option value="">All Department</option>
-            @foreach($departments as $department)
-              <option value="{{ $department->id }}">{{ $department->name }}</option>
-            @endforeach
+          </select>
+        </div>
+
+        {{-- Contribution --}}
+        <div class="col-lg-4 col-md-12">
+          <label class="form-label fw-semibold">Contribution</label>
+          <select class="form-select" id="filterContribution">
+            <option value="">All</option>
+            <option value="SSS">SSS</option>
+            <option value="PHIC">PhilHealth</option>
+            <option value="HDMF">Pag-IBIG</option>
+            <option value="TAX">Withholding Tax</option>
           </select>
         </div>
 
@@ -74,18 +101,26 @@
           <label class="form-label fw-semibold">Monthly Period</label>
           <div class="d-flex gap-2">
             <select class="form-select" id="filterMonth">
-              @for($m=1;$m<=12;$m++)
-                <option value="{{ str_pad($m,2,'0',STR_PAD_LEFT) }}">
-                  {{ DateTime::createFromFormat('!m',$m)->format('F') }}
-                </option>
-              @endfor
+              <option value="01">January</option>
+              <option value="02">February</option>
+              <option value="03">March</option>
+              <option value="04">April</option>
+              <option value="05">May</option>
+              <option value="06">June</option>
+              <option value="07">July</option>
+              <option value="08">August</option>
+              <option value="09">September</option>
+              <option value="10">October</option>
+              <option value="11">November</option>
+              <option value="12">December</option>
             </select>
 
-            @php $currentYear = now()->year; @endphp
             <select class="form-select" id="filterYear">
-              @for($year = $currentYear; $year >= $currentYear - 15; $year--)
-                <option value="{{ $year }}">{{ $year }}</option>
-              @endfor
+              <option>2026</option>
+              <option>2025</option>
+              <option>2024</option>
+              <option>2023</option>
+              <option>2022</option>
             </select>
           </div>
         </div>
@@ -120,7 +155,10 @@
               <th width="60">No.</th>
               <th width="160">ID Number</th>
               <th>Name</th>
-              <th width="140" class="text-end">WithHolding Tax</th>
+              <th width="140" class="text-end">Employer</th>
+              <th width="140" class="text-end">Employee</th>
+              <th width="140" class="text-end">Total</th>
+              <th width="170" class="text-end" id="contriHeader">Contribution</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -132,6 +170,7 @@
 
 </div>
 @endsection
+
 
 @push('scripts')
 <script>
@@ -146,12 +185,12 @@ $(document).ready(function () {
     ordering: false,
     lengthChange: true,
     columnDefs: [
-      { targets: [3], className:'text-end', render: d => money(d) }
+      { targets:[3,4,5,6], className:'text-end', render: d => money(d) }
     ],
     footerCallback: function () {
       const api = this.api();
-      const sum = api.column(3,{page:'current'}).data()
-                  .reduce((a,b)=>toNum(a)+toNum(b),0);
+      const sum = i => api.column(i,{page:'current'}).data()
+        .reduce((a,b)=>toNum(a)+toNum(b),0);
 
       $('#contributionTable tbody tr.total-row').remove();
       $(api.table().body()).append(`
@@ -159,7 +198,10 @@ $(document).ready(function () {
           <td></td>
           <td></td>
           <td class="text-center">TOTAL</td>
-          <td class="text-end">${money(sum)}</td>
+          <td class="text-end">${money(sum(3))}</td>
+          <td class="text-end">${money(sum(4))}</td>
+          <td class="text-end">${money(sum(5))}</td>
+          <td class="text-end">${money(sum(6))}</td>
         </tr>
       `);
     }
@@ -168,38 +210,17 @@ $(document).ready(function () {
   loadContribution();
 
   $('#btnView').on('click', loadContribution);
-
-  $('#btnDownload').on('click', function () {
-    const params = $.param({
-      branch_id: $('#filterBranch').val(),
-      department_id: $('#filterDepartment').val(),
-      month: $('#filterMonth').val(),
-      year: $('#filterYear').val(),
-      cutoff: $('#filterCutoff').val()
-    });
-    window.location = '/report/contribution/download?' + params;
-  });
-
-  $('#btnReset').on('click', () => {
-    $('#filterBranch').val('');
-    $('#filterDepartment').val('');
-    $('#filterMonth').val('01');
-    $('#filterYear').val('{{ now()->year }}');
-    $('#filterCutoff').val('15');
-    loadContribution();
-  });
+  $('#btnDownload').on('click', ()=>alert('Connect export route'));
+  $('#btnReset').on('click', ()=>{ $('select').val(''); loadContribution(); });
 
   function loadContribution(){
+    const map = {SSS:'SSS Contri',PHIC:'PhilHealth Contri',HDMF:'Pag-IBIG Contri',TAX:'Withholding Tax'};
+    $('#contriHeader').text(map[$('#filterContribution').val()] || 'Contribution');
+
     ajaxRequest({
       method:'GET',
       url:'/report/contribution/list',
-      data:{
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-        month: $('#filterMonth').val(),
-        year: $('#filterYear').val(),
-        cutoff: $('#filterCutoff').val()
-      },
+      data:{},
       successCallback:r=>render(r.data||[]),
       errorCallback:()=>render([])
     });
@@ -208,12 +229,14 @@ $(document).ready(function () {
   function render(rows){
     table.clear();
     rows.forEach((r,i)=>{
-      const total = toNum(r.total); // assumes API sends a 'total' field
+      const emp = toNum(r.employee_share);
+      const emr = toNum(r.employer_share);
+      const total = emp + emr;
       table.row.add([
         i+1,
         r.id_number ?? '',
         r.employee_name ?? '',
-        total
+        emr, emp, total, total
       ]);
     });
     table.draw();

@@ -19,7 +19,7 @@
     </div>
   </div>
 
-  {{-- FILTER BAR  --}}
+  {{-- FILTER BAR (top row like your screenshot: Branch / Department / Month / Year) --}}
   <div class="card shadow-sm filter-card mb-3">
     <div class="card-body">
       <div class="row g-3 align-items-end">

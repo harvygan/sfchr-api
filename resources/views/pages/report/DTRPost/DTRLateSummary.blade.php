@@ -4,7 +4,52 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<style>
+  /* compact icon buttons like your screenshot */
+  .icon-actions .btn{
+    width: 42px;
+    height: 38px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
 
+  /* make the big late table readable */
+  #lateTable thead th{
+    vertical-align: middle;
+    text-align: center;
+    white-space: nowrap;
+  }
+  #lateTable td{
+    white-space: nowrap;
+  }
+  #lateTable .sticky-left{
+    position: sticky;
+    left: 0;
+    background: #fff;
+    z-index: 3;
+  }
+  #lateTable .sticky-left-2{
+    position: sticky;
+    left: 70px; /* width of No. col */
+    background: #fff;
+    z-index: 3;
+  }
+  #lateTable thead .sticky-left,
+  #lateTable thead .sticky-left-2{
+    background: #f8f9fa;
+    z-index: 5;
+  }
+
+  /* little cells for AM/PM */
+  #lateTable .mini{
+    width: 40px;
+    text-align: center;
+    padding-left: .35rem;
+    padding-right: .35rem;
+  }
+</style>
 @endpush
 
 @section('content')
@@ -51,9 +96,26 @@
           <label class="form-label fw-semibold mb-1">Branch</label>
           <select class="form-select" id="filterBranch">
             <option value="">All Branch</option>
-              @foreach($branches as $branch)
-                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-              @endforeach
+            <option>Alicia Branch</option>
+            <option>Bambang Branch</option>
+            <option>Cabagan Branch</option>
+            <option>Cabatuan Branch</option>
+            <option>Camalaniugan Branch</option>
+            <option>Cauayan Branch</option>
+            <option>Cordon Branch</option>
+            <option>Corporate Office</option>
+            <option>Echague Branch</option>
+            <option>Ilagan Branch</option>
+            <option>Luna Branch Lite</option>
+            <option>Ramon Branch</option>
+            <option>Reina Mercedes Branch Lite</option>
+            <option>Roxas Branch</option>
+            <option>San Manuel Branch</option>
+            <option>San Mateo Branch</option>
+            <option>Santiago Branch</option>
+            <option>Solano Branch</option>
+            <option>Tuguegarao Branch</option>
+            <option>Tumauini Branch</option>
           </select>
         </div>
 
@@ -62,9 +124,6 @@
           <label class="form-label fw-semibold mb-1">Department</label>
           <select class="form-select" id="filterDepartment">
             <option value="">All Department</option>
-            @foreach($departments as $department)
-              <option value="{{ $department->id }}">{{ $department->name }}</option>
-            @endforeach
           </select>
         </div>
 
@@ -72,7 +131,6 @@
         <div class="col-lg-2 col-md-4">
           <label class="form-label fw-semibold mb-1">Month</label>
           <select class="form-select" id="filterMonth">
-            <option value=""></option>
             <option value="01">January</option>
             <option value="02">February</option>
             <option value="03">March</option>
@@ -91,15 +149,17 @@
         {{-- Year --}}
         <div class="col-lg-1 col-md-2">
           <label class="form-label fw-semibold mb-1">Year</label>
-            @php
-                $currentYear = now()->year;
-            @endphp
-            <select class="form-select" id="filterYear" name="year">
-              <option value=""></option>
-                @for($year = $currentYear; $year >= $currentYear - 10; $year--)
-                    <option value="{{ $year }}">{{ $year }}</option>
-                @endfor
-            </select>
+          <select class="form-select" id="filterYear">
+            <option>2026</option>
+            <option>2025</option>
+            <option>2024</option>
+            <option>2023</option>
+            <option>2022</option>
+            <option>2021</option>
+            <option>2020</option>
+            <option>2019</option>
+            <option>2018</option>
+          </select>
         </div>
 
       </div>
@@ -202,45 +262,12 @@ $(document).ready(function(){
   });
 
   $('#btnPrint').on('click', ()=>window.print());
-
-$('#btnDownload').on('click', function () {
-
-    let month         = $('#filterMonth').val();
-    let year          = $('#filterYear').val();
-    let branch_id     = $('#branch_id').val();
-    let department_id = $('#department_id').val();
-
-    let url = "/report/dtr-post-dtr-late-summary/download?";
-    let params = [];
-
-    if (month) {
-        params.push("month=" + month);
-    }
-
-    if (year) {
-        params.push("year=" + year);
-    }
-
-    if (branch_id) {
-        params.push("branch_id=" + branch_id);
-    }
-
-    if (department_id) {
-        params.push("department_id=" + department_id);
-    }
-
-    window.location.href = url + params.join('&');
-});
-
-
-
-
+  $('#btnDownload').on('click', ()=>alert('Connect export route here'));
 
   function loadLate(){
-    // alert('skdfhishfous');
     ajaxRequest({
       method: 'GET',
-    url: "{{ route('report.dtr-post-dtr-late-summary.list') }}",// <-- create this route
+      url: '/transaction/dtr/late/list', // <-- create this route
       data: {
         branch_id: $('#filterBranch').val(),
         department_id: $('#filterDepartment').val(),

@@ -1,72 +1,61 @@
 @extends('layouts.app')
 
-@section('title', 'Branch')
-
+@section('title', 'Attendance')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<style>
-  /* Header buttons same height like Deduction/Branch */
-  #branch .card-header .btn{
-    height: 38px;
-    padding: 0 14px;
-    white-space: nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-  #benefitSearch{ height: 38px; }
-</style>
-
+<link rel="stylesheet" href="{{ asset('assets/css/payslip.css') }}">
 @endpush
 
 @section('content')
-<!-- =========================
-     BRANCH SECTION
-========================== -->
-<div id="branch">
+<div class="tab-pane fade show active" id="branch" role="tabpanel">
 
-    <div class="card border-0 shadow-sm">
-        <!-- Header  -->
-        <div class="card-header bg-white d-flex justify-content-between align-items-center">
-            <div>
-                <h5 class="mb-0 fw-semibold">Branches</h5>
-                <small class="text-muted">Manage company branches and assignments</small>
-            </div>
+  {{-- HEADER (same style as payslip) --}}
+  <div class="payslip-header mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h4 class="fw-bold mb-1">Branches</h4>
+        <small class="text-muted">Manage company branches and assignments</small>
+      </div>
 
-            <div class="d-flex align-items-center">
-                <!-- Custom Search Input  -->
-                <input type="text" id="branchSearch" class="form-control form-control-sm me-2"
-                       placeholder="Search branches..." style="width: 250px;">
-
-                <button class="btn btn-primary btn-sm px-3" type="button" onclick="openBranchModal()">
-                    <i class="fas fa-plus me-1"></i> New Branch
-                </button>
-            </div>
-        </div>
-
-        <!-- Table -->
-        <div class="card-body p-3">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 w-100" id="branchTable">
-                    <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th width="70">#</th>
-                            <th width="140">Code</th>
-                            <th>Branch</th>
-                            <th width="200">Manager</th>
-                            <th>Address</th>
-                            <th width="140">Tel</th>
-                            <th width="140" class="text-end">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {{-- Data populated dynamically --}}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+      <div class="d-flex gap-2 deduction-actions">
+        <button class="btn btn-primary" type="button" onclick="openBranchModal()">
+          <i class="bi bi-plus-lg"></i> New Branch
+        </button>
+      </div>
     </div>
+  </div>
+
+
+  {{-- TABLE  --}}
+  <div class="card shadow-sm">
+    <div class="card-body">
+
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="fw-semibold mb-0">Branch List</h6>
+        <span class="text-muted small">Use search to quickly find branches</span>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-hover align-middle w-100" id="branchTable">
+          <thead class="table-light text-uppercase small">
+            <tr>
+              <th width="70">#</th>
+              <th width="140">Code</th>
+              <th>Branch</th>
+              <th width="200">Manager</th>
+              <th>Address</th>
+              <th width="140">Tel</th>
+              <th width="120" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{-- Data populated dynamically --}}
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+  </div>
 
 </div>
 
@@ -81,7 +70,7 @@
       <div class="modal-header border-0 pb-0">
         <div>
           <h5 class="modal-title fw-semibold">
-            <i class="fas fa-sitemap me-2 text-primary"></i>
+            <i class="bi bi-diagram-3 me-2 text-primary"></i>
             <span id="branchModalTitle">Add Branch</span>
           </h5>
           <small class="text-muted">Fill in the branch information below</small>
@@ -131,7 +120,7 @@
         </button>
 
         <button type="submit" class="btn btn-primary px-4" id="branchModalSubmit">
-          <i class="fas fa-save me-1"></i> Save Branch
+          <i class="bi bi-save"></i> Save Branch
         </button>
       </div>
 
@@ -151,7 +140,6 @@ $(document).ready(function () {
     searching: true,
     ordering: false,
     lengthChange: true,
-    dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" +"rt" +"<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
     columnDefs: [
       { targets: 6, orderable: false, searchable: false, className: 'text-end' }
     ]
@@ -160,12 +148,21 @@ $(document).ready(function () {
   // load branches on page load
   load_Branch();
 
-  // connect custom search input
+  // connect your custom search input to DataTable search (like payslip feel)
   $('#branchSearch').on('keyup', function () {
     branchTable.search(this.value).draw();
   });
 
-  // Handle form submission
+  $('#btnBranchSearch').on('click', function(){
+    branchTable.search($('#branchSearch').val()).draw();
+  });
+
+  $('#btnBranchReset').on('click', function () {
+    $('#branchSearch').val('');
+    branchTable.search('').draw();
+  });
+
+  // Handle form submission (same logic you already had)
   $('#branchForm').submit(function (e) {
     e.preventDefault();
 
@@ -187,19 +184,20 @@ $(document).ready(function () {
       data: formData,
       successCallback: function (res) {
         if (res.success) {
-          $('#branchModal').modal('hide');
 
-          $('#branchModal').one('hidden.bs.modal', function () {
-            Swal.fire({
-              icon: 'success',
-              title: isUpdate ? 'Branch Updated!' : 'Branch Saved!',
-              text: res.message,
-              timer: 2000,
-              showConfirmButton: false
-            });
-
-            load_Branch();
+          // single toast is enough (removed duplicate swal)
+          Swal.fire({
+            icon: 'success',
+            title: isUpdate ? 'Branch Updated!' : 'Branch Saved!',
+            text: res.message,
+            timer: 2000,
+            showConfirmButton: false,
+            position: 'top-end',
+            toast: true
           });
+
+          $('#branchModal').modal('hide');
+          load_Branch();
 
         } else {
           Swal.fire({
@@ -246,8 +244,7 @@ function openBranchModal(branch = null) {
 
   if (branch) {
     $('#branchModalTitle').text('Update Branch');
-    $('#branchModalSubmit').html('<i class="fas fa-save me-1"></i> Update Branch');
-
+    $('#branchModalSubmit').html('<i class="bi bi-save"></i> Update Branch');
     $('#branchForm input[name="id"]').val(branch.id);
     $('#branchForm input[name="code"]').val(branch.code);
     $('#branchForm input[name="name"]').val(branch.name);
@@ -256,7 +253,7 @@ function openBranchModal(branch = null) {
     $('#branchForm input[name="telno"]').val(branch.telno);
   } else {
     $('#branchModalTitle').text('Add Branch');
-    $('#branchModalSubmit').html('<i class="fas fa-save me-1"></i> Save Branch');
+    $('#branchModalSubmit').html('<i class="bi bi-save"></i> Save Branch');
     $('#branchForm input[name="id"]').val('');
   }
 
@@ -283,8 +280,10 @@ function parseBranch(branches) {
   if (branches && branches.length > 0) {
     const dataToAdd = branches.map(row => {
 
-      let managerName = '';
-      if (row.head) managerName = row.head.fullname || row.head.username || row.head.uname || '';
+      let managerName = 'No Manager';
+      if (row.head) {
+        managerName = row.head.fullname || row.head.username || row.head.uname || 'No Manager';
+      }
 
       return [
         `${row.id}`,
@@ -294,14 +293,8 @@ function parseBranch(branches) {
         `${row.address ?? ''}`,
         `${row.telno ?? ''}`,
         `
-          <button class="btn btn-sm btn-outline-success me-1" title="Edit"
-                  onclick='openBranchModal(${JSON.stringify(row)})'>
-            <i class="fas fa-edit"></i>
-          </button>
-
-          <button class="btn btn-sm btn-outline-danger" title="Delete"
-                  onclick="deleteBranch(${row.id}, '${String(row.code ?? '').replace(/'/g, "\\'")}', '${String(row.name ?? '').replace(/'/g, "\\'")}')">
-            <i class="fas fa-trash"></i>
+          <button class="btn btn-sm btn-outline-success me-1" onclick='openBranchModal(${JSON.stringify(row)})'>
+            <i class="bi bi-pencil-square"></i>
           </button>
         `
       ];
@@ -326,57 +319,5 @@ function parseManager(response) {
     console.error('No users found in response');
   }
 }
-
-/* =========================
-   DELETE BRANCH (GLOBAL)
-========================== */
-function deleteBranch(id, code = '', name = '') {
-  Swal.fire({
-    icon: 'warning',
-    title: 'Delete Branch?',
-    html: `
-      <div class="text-start">
-        <div><strong>Code:</strong> ${code || '-'}</div>
-        <div><strong>Branch:</strong> ${name || '-'}</div>
-        <div class="mt-2 text-muted">This action cannot be undone.</div>
-      </div>
-    `,
-    showCancelButton: true,
-    confirmButtonText: 'Yes, delete',
-    cancelButtonText: 'Cancel',
-    reverseButtons: true
-  }).then((result) => {
-    if (!result.isConfirmed) return;
-
-    ajaxRequest({
-      method: 'POST',
-      url: '{{ route("setup.branch.delete-branch") }}',
-      data: { id: id },
-      successCallback: function (res) {
-        if (res.success) {
-          Swal.fire({
-            icon: 'success',
-            title: 'Deleted!',
-            text: res.message || 'Branch deleted.',
-            timer: 2000,
-            showConfirmButton: false
-          });
-          load_Branch();
-        } else {
-          Swal.fire({ icon: 'error', title: 'Oops...', text: res.message || 'Delete failed' });
-        }
-      },
-      errorCallback: function (err) {
-        const msg = err?.responseJSON?.message || err?.responseJSON?.error || 'Something went wrong.';
-        Swal.fire({ icon: 'error', title: 'Server Error', text: msg });
-        console.error(err);
-      }
-    });
-  });
-}
-
-// ✅ IMPORTANT: make sure onclick can see it
-window.deleteBranch = deleteBranch;
 </script>
-
 @endsection

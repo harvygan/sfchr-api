@@ -4,31 +4,6 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<style>
-  .leave-actions .btn{
-    height: 38px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .input-group .form-control{
-    height: 38px;
-    padding: 0 .75rem;
-  }
-
-  .dataTables_wrapper .dataTables_paginate .paginate_button{
-    padding: .25rem .6rem !important;
-    margin-left: .15rem !important;
-    border-radius: .4rem !important;
-  }
-
-  .dataTables_wrapper .dataTables_paginate .paginate_button.current{
-    background: #0d6efd !important;
-    color: #fff !important;
-    border: 1px solid #0d6efd !important;
-  }
-</style>
 @endpush
 
 @section('content')
@@ -39,19 +14,21 @@
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h4 class="fw-bold mb-1">Employee Information</h4>
-        <small class="text-muted">Filter employees by status, type, branch, department, or name.</small>
+        <small class="text-muted">Filter employees by status, branch, and department.</small>
       </div>
 
-      {{-- HEADER ACTION BUTTONS --}}
-      <div class="d-flex gap-2 leave-actions">
-        <button class="btn btn-primary" id="btnSearch" type="button">
-          <i class="bi bi-search"></i> Search
+      {{-- ACTION BUTTONS (TOP RIGHT) --}}
+      <div class="d-flex gap-2 emp-actions">
+        <button class="btn btn-primary" id="btnFind" type="button">
+          <i class="bi bi-search"></i> Find
         </button>
-        <button class="btn btn-warning fw-semibold" id="btnDownload" type="button">
-          <i class="bi bi-download"></i> Download
-        </button>
+
         <button class="btn btn-success fw-semibold" id="btnPrint" type="button">
           <i class="bi bi-printer"></i> Print
+        </button>
+
+        <button class="btn btn-warning fw-semibold" id="btnDownload" type="button">
+          <i class="bi bi-download"></i> Download
         </button>
       </div>
     </div>
@@ -60,76 +37,71 @@
   {{-- FILTER BAR --}}
   <div class="card shadow-sm filter-card mb-3">
     <div class="card-body">
-      <div class="d-flex align-items-center gap-3 flex-wrap">
+      <div class="row g-3 align-items-center">
 
-        {{-- LEFT FILTERS (take remaining space) --}}
-        <div class="d-flex flex-grow-1 gap-3 flex-wrap">
-
-          {{-- Status --}}
-          <div class="flex-fill" style="min-width:120px;">
-            <label class="form-label fw-semibold mb-1">Status</label>
-            <select class="form-select" id="filterStatus">
-              <option value="">All</option>
-              <option value="1">Active</option>
-              <option value="0">Inactive</option>
-            </select>
-          </div>
-
-          {{-- Type --}}
-          <div class="flex-fill" style="min-width:140px;">
-            <label class="form-label fw-semibold mb-1">Type</label>
-            <select class="form-select" id="filterType">
-              <option value="" selected>All</option>
-              @foreach($emremarks as $emremark)
-                <option value="{{ $emremark->id }}">{{ $emremark->title }}</option>
-              @endforeach
-            </select>
-          </div>
-
-          {{-- Branch --}}
-          <div class="flex-fill" style="min-width:200px;">
-            <label class="form-label fw-semibold mb-1">Branch</label>
-            <select class="form-select" id="filterBranch">
-              <option value="">All Branch</option>
-              @foreach($branches as $branch)
-                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-              @endforeach
-            </select>
-          </div>
-
-          {{-- Department --}}
-          <div class="flex-fill" style="min-width:180px;">
-            <label class="form-label fw-semibold mb-1">Department</label>
-            <select class="form-select" id="filterDepartment">
-              <option value="">All Department</option>
-              @foreach($departments as $department)
-                <option value="{{ $department->id }}">{{ $department->name }}</option>
-              @endforeach
-            </select>
-          </div>
-
+        {{-- Status --}}
+        <div class="col-lg-2 col-md-3">
+          <select class="form-select" id="filterStatus">
+            <option value="Active" selected>Active</option>
+            <option value="Inactive">Inactive</option>
+            <option value="All">All</option>
+          </select>
         </div>
 
-        {{-- RIGHT EMPLOYEE SEARCH --}}
-        <div style="min-width:280px; max-width:320px;">
-          <label class="form-label fw-semibold mb-1">Employee</label>
-          <div class="input-group">
-            <input type="text" class="form-control" id="filterEmployee" placeholder="Type name">
-            <button class="btn btn-outline-secondary" type="button" id="btnEmployeeSearch">
-              <i class="bi bi-search"></i>
-            </button>
-          </div>
+        {{-- Category / Type  --}}
+        <div class="col-lg-2 col-md-3">
+          <select class="form-select" id="filterType">
+            <option value="" selected>All</option>
+            <option value="Regular">Regular</option>
+            <option value="Probationary">Probationary</option>
+            <option value="Contractual">Contractual</option>
+          </select>
+        </div>
+
+        {{-- Branch --}}
+        <div class="col-lg-4 col-md-6">
+          <label class="form-label fw-semibold mb-1">Branch</label>
+          <select class="form-select" id="filterBranch">
+            <option value="">All Branch</option>
+            <option>Alicia Branch</option>
+            <option>Bambang Branch</option>
+            <option>Cabagan Branch</option>
+            <option>Cabatuan Branch</option>
+            <option>Camalaniugan Branch</option>
+            <option>Cauayan Branch</option>
+            <option>Cordon Branch</option>
+            <option>Corporate Office</option>
+            <option>Echague Branch</option>
+            <option>Ilagan Branch</option>
+            <option>Luna Branch Lite</option>
+            <option>Ramon Branch</option>
+            <option>Reina Mercedes Branch Lite</option>
+            <option>Roxas Branch</option>
+            <option>San Manuel Branch</option>
+            <option>San Mateo Branch</option>
+            <option>Santiago Branch</option>
+            <option>Solano Branch</option>
+            <option>Tuguegarao Branch</option>
+            <option>Tumauini Branch</option>
+          </select>
+        </div>
+
+        {{-- Department --}}
+        <div class="col-lg-4 col-md-6">
+          <label class="form-label fw-semibold mb-1">Department</label>
+          <select class="form-select" id="filterDepartment">
+            <option value="">All Department</option>
+          </select>
         </div>
 
       </div>
     </div>
   </div>
 
-
-
   {{-- TABLE --}}
   <div class="card shadow-sm">
     <div class="card-body">
+
       <div class="table-responsive">
         <table class="table table-hover align-middle w-100" id="employeeInfoTable">
           <thead class="table-light">
@@ -148,6 +120,7 @@
           <tbody></tbody>
         </table>
       </div>
+
     </div>
   </div>
 
@@ -161,40 +134,25 @@ $(document).ready(function () {
   const table = $('#employeeInfoTable').DataTable({
     processing: true,
     paging: true,
-    searching: false,
+    searching: true,
     ordering: false,
     lengthChange: true,
     scrollX: true
   });
 
-  // Events
-  $('#btnSearch, #btnEmployeeSearch').on('click', loadEmployees);
-  $('#filterStatus, #filterType, #filterBranch, #filterDepartment').on('change', loadEmployees);
-  $('#filterEmployee').on('keypress', function(e){
-    if(e.which === 13) loadEmployees();
-  });
-
+  // events
+  $('#btnFind').on('click', loadEmployees);
   $('#btnPrint').on('click', () => window.print());
-
   $('#btnDownload').on('click', function(){
-
-    const params = $.param({
-      status: $('#filterStatus').val(),
-      type: $('#filterType').val(),
-      branch: $('#filterBranch').val(),
-      department: $('#filterDepartment').val(),
-      employee: $('#filterEmployee').val()
-    });
-
-    window.location.href = '/report/employee-information/download?' + params;
-
+    alert('Connect download/export route for Employee Information');
   });
 
-  // Initial load
+  // initial load
   loadDepartments();
   loadEmployees();
 
   function loadDepartments(){
+    // optional: replace with your real route
     ajaxRequest({
       method: 'GET',
       url: '/report/employee-info/departments',
@@ -203,49 +161,49 @@ $(document).ready(function () {
         const d = $('#filterDepartment').empty().append('<option value="">All Department</option>');
         deps.forEach(x => d.append(`<option value="${x.id ?? x.name}">${x.name ?? x}</option>`));
       },
-      errorCallback: function(){}
+      errorCallback: function(){
+        // keep default
+      }
     });
   }
 
   function loadEmployees(){
-
     ajaxRequest({
       method: 'GET',
-      url: '/report/employee-information/list', // ✅ corrected route
+      url: '/report/employee-info/list', // <-- change to your actual route
       data: {
         status: $('#filterStatus').val(),
         type: $('#filterType').val(),
         branch: $('#filterBranch').val(),
-        department: $('#filterDepartment').val(),
-        employee: $('#filterEmployee').val()
+        department: $('#filterDepartment').val()
       },
       successCallback: function(res){
-        console.log(res.data);
         render(res.data || []);
       },
       errorCallback: function(){
         render([]);
       }
     });
-
   }
 
   function render(rows){
-      table.clear();
-      rows.forEach((r, i) => {
-          table.row.add([
-              i + 1,
-              `${r.fname ?? ''} ${r.mname ?? ''} ${r.lname ?? ''}`.trim(),
-              r.ecode ?? '',
-              r.branch ?? '',
-              r.designation ?? r.empos ?? '',
-              r.philno ?? '',
-              r.entrydate ?? '',
-              r.dateperma ?? '',
-              r.bday ?? ''
-          ]);
-      });
-      table.draw();
+    table.clear();
+
+    rows.forEach((r, i) => {
+      table.row.add([
+        i + 1,
+        r.name ?? r.employee_name ?? '',
+        r.em_id ?? r.employee_id ?? r.id_number ?? '',
+        r.present_address ?? r.address ?? '',
+        r.current_position ?? r.position ?? '',
+        r.contact_no ?? r.contact ?? '',
+        r.date_hired ?? '',
+        r.date_permanency ?? r.date_of_permanency ?? '',
+        r.date_birth ?? r.birthdate ?? ''
+      ]);
+    });
+
+    table.draw();
   }
 
 });

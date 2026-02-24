@@ -9,8 +9,6 @@ class UserModel extends Authenticatable
 {
     use HasRoles;
 
-    protected $guard_name = 'web'; // important
-
     protected $table = 'muser';
 
     protected $primaryKey = 'id';

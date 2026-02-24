@@ -1,440 +1,382 @@
 @extends('layouts.app')
 
-@section('title', 'Adjustment Deduction')
-
-@push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-@endpush
+@section('title', 'Transactions')
 
 @section('content')
-<div class="tab-pane fade show active" id="adjustment_deduction" role="tabpanel">
 
-  {{-- ✅ HEADER (Copied from Benefit Page) --}}
-  <div class="payslip-header mb-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div>
-        <h4 class="fw-bold mb-1">Adjustment Deduction</h4>
-        <small class="text-muted">
-          Filter by month period, then view or add new deduction adjustments.
-        </small>
-      </div>
 
-      <div class="d-flex gap-2">
-        <button class="btn btn-primary fw-semibold" id="btnView" type="button">
-          <i class="bi bi-search"></i> View
-        </button>
+<!-- tailwind cdn -->
+<script src="https://cdn.tailwindcss.com"></script>
 
-        <button type="button" class="btn btn-success fw-semibold" id="btnAddNew">
-          <i class="bi bi-plus-circle"></i> Add New
-        </button>
-      </div>
-    </div>
-  </div>
+<!-- bootstrap pooper -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
-  {{-- FILTER BAR --}}
-  <div class="card shadow-sm filter-card mb-3">
-    <div class="card-body ad-controls">
-      <div class="row g-3 align-items-end">
+<div class="w-full h-full p-1 gap-2 
+flex flex-col items-center">
+    <!-- head -->
+    <div class="w-full shrink-0">
+        <div class="w-full p-3 rounded-md gap-3 sticky top-1
+        grid grid-cols-2 justify-center items-center
+        bg-gray-100 shadow-mde
+        border border-gray-400">
+            <h3 class="text-xl py-3 font-medium">Adjustment Benefit</h3>
 
-        <div class="col-lg-2 col-md-3">
-          <label class="form-label fw-semibold mb-1">Month Period</label>
-        </div>
+            <!-- head toll -->
+            <div class="gap-2
+            flex flex-1 flex-row items-center justify-end">
 
-        {{-- Month --}}
-        <div class="col-lg-2 col-md-3">
-          <select class="form-select" id="filterMonth">
-            <option value="01">January</option>
-            <option value="02" selected>February</option>
-            <option value="03">March</option>
-            <option value="04">April</option>
-            <option value="05">May</option>
-            <option value="06">June</option>
-            <option value="07">July</option>
-            <option value="08">August</option>
-            <option value="09">September</option>
-            <option value="10">October</option>
-            <option value="11">November</option>
-            <option value="12">December</option>
-          </select>
-        </div>
-        
-        {{-- Year --}}
-        <div class="col-lg-2 col-md-3">
-          <select class="form-select" id="filterYear">
-              @for($y = date('Y'); $y >= date('Y') - 10; $y--)
-                  <option value="{{ $y }}" {{ $y == date('Y') ? 'selected' : '' }}>
-                      {{ $y }}
-                  </option>
-              @endfor
-          </select>
-        </div>
+                <label for="" class="whitespace-nowrap">Month Period</label>
 
-        {{-- Period --}}
-        <div class="col-lg-3 col-md-4">
-          <select class="form-select" id="filterPeriod">
-            <option value="1">1st of the Month</option>
-            <option value="15" selected>15th of the Month</option>
-            <option value="30">End of the Month</option>
-          </select>
-        </div>
+                <!-- month -->
+                <div class="w-full gap-1 flex flex-col">
+                    <select
+                        name=""
+                        class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600 bg-white">
+                        <option value=""></option>
+                        <option value="1">January</option>
+                        <option value="1">February</option>
+                        <option value="1">March</option>
+                        <option value="1">April</option>
+                        <option value="1">May</option>
+                        <option value="1">June</option>
+                        <option value="1">July</option>
+                        <option value="1">August</option>
+                        <option value="1">September</option>
+                        <option value="1">October</option>
+                        <option value="1">November</option>
+                        <option value="1">December</option>
+                    </select>
 
-      </div>
-    </div>
-  </div>
-
-  {{-- TABLE --}}
-  <div class="card shadow-sm">
-    <div class="card-body">
-      <div class="table-responsive">
-        <table class="table table-hover align-middle w-100" id="deductionTable">
-          <thead class="table-light">
-            <tr>
-              <th width="90">No.</th>
-              <th>Name</th>
-              <th width="180" class="text-center">Amount</th>
-              <th width="180" class="text-center">Deduction</th>
-              <th width="160" class="text-center">Month</th>
-              <th width="140" class="text-center">Year</th>
-              <th width="170" class="text-center">Period</th>
-              <th width="160" class="text-center">Action</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-</div>
-
-{{-- ADD NEW MODAL --}}
-<div class="modal fade" id="addDeductionModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
-    <div class="modal-content">
-
-      <div class="modal-header">
-        <h5 class="modal-title fw-semibold">Add Record</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-
-      <div class="modal-body">
-        <div class="row g-3">
-
-          {{-- Deduction --}}
-          <div class="col-12">
-            <div class="row align-items-center">
-              <label class="col-md-2 col-form-label">Deduction</label>
-              <div class="col-md-10">
-                <select class="form-select" id="mDeduction">
-                  <option value="">-- Select Deduction --</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {{-- Name --}}
-          <div class="col-12">
-            <div class="row align-items-center">
-              <label class="col-md-2 col-form-label">Name</label>
-              <div class="col-md-10">
-                <div class="input-group">
-                  <input type="text" class="form-control bg-light" id="mName" readonly>
-                  <button class="btn btn-outline-secondary" type="button" id="btnFindEmployee">
-                    <i class="bi bi-search"></i>
-                  </button>
                 </div>
 
-                <input type="hidden" id="mEmployeeId">
-                <input type="hidden" id="mEmployeeCode">
-              </div>
-            </div>
-          </div>
-
-          {{-- Amount --}}
-          <div class="col-12">
-            <div class="row align-items-center">
-              <label class="col-md-2 col-form-label">Amount</label>
-              <div class="col-md-4">
-                <input type="number" class="form-control" id="mAmount" step="0.01" min="0">
-              </div>
-            </div>
-          </div>
-
-          {{-- Post Period --}}
-          <div class="col-12">
-            <div class="row align-items-center">
-              <label class="col-md-2 col-form-label">Post Period</label>
-              <div class="col-md-10">
-                <div class="row g-2">
-                  <div class="col-md-4">
-                    <select class="form-select" id="mMonth">
-                      <option value="01">January</option>
-                      <option value="02">February</option>
-                      <option value="03">March</option>
-                      <option value="04">April</option>
-                      <option value="05">May</option>
-                      <option value="06">June</option>
-                      <option value="07">July</option>
-                      <option value="08">August</option>
-                      <option value="09">September</option>
-                      <option value="10">October</option>
-                      <option value="11">November</option>
-                      <option value="12">December</option>
+                <!-- year -->
+                <div class="w-full gap-1 flex flex-col">
+                    <select
+                        name=""
+                        class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600 bg-white">
+                        <option value=""></option>
+                        <option value="1">2026</option>
+                        <option value="1">2025</option>
+                        <option value="1">2024</option>
                     </select>
-                  </div>
-
-                  <div class="col-md-3">
-                    <select class="form-select" id="mYear">
-                      @for($y = date('Y'); $y >= 2018; $y--)
-                        <option value="{{ $y }}" {{ $y == date('Y') ? 'selected' : '' }}>
-                          {{ $y }}
-                        </option>
-                      @endfor
-                    </select>
-                  </div>
-
-                  <div class="col-md-5">
-                    <select class="form-select" id="mPeriod">
-                      <option value="1">1st of the Month</option>
-                      <option value="15" selected>15th of the Month</option>
-                      <option value="30">End of the Month</option>
-                    </select>
-                  </div>
                 </div>
-              </div>
+
+                <!-- select type -->
+                <div class="w-full gap-1 flex flex-col">
+                    <select
+                        name=""
+                        class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600 bg-white">
+                        <option value=""></option>
+                        <option value="">15th of the month</option>
+                        <option value="">30th of the month</option>
+                    </select>
+                </div>
+
+                <!-- action button -->
+                <button class="bg-orange-600 px-3 py-2 rounded-lg
+                text-white text-md font-normal whitespace-nowrap
+                hover:bg-orange-800 hover:scale-110
+                duration-300 transition">View</button>
+
             </div>
-          </div>
+            <!-- /head toll -->
 
         </div>
-      </div>
-
-      <div class="modal-footer">
-        <button class="btn btn-warning text-white" type="button" id="btnModalSave">
-          <i class="bi bi-download"></i> Save
-        </button>
-        <button class="btn btn-success text-white" type="button" id="btnModalNew">
-          <i class="bi bi-plus-lg"></i> New
-        </button>
-        <button class="btn btn-danger" data-bs-dismiss="modal">
-          <i class="bi bi-x-lg"></i> Close
-        </button>
-      </div>
-
     </div>
-  </div>
-</div>
 
-{{-- EMPLOYEE LIST MODAL --}}
-<div class="modal fade" id="employeeListModal" tabindex="-1">
-  <div class="modal-dialog modal-xl modal-dialog-centered">
-    <div class="modal-content">
+    <!-- body -->
+    <div class="w-full flex-1 overflow-y-auto gap-2 p-2
+    flex flex-col">
+        <div class="w-full p-0 gap-3 rounded-md
+        flex flex-1 flex-col items-center">
+            <!-- body tool -->
+            <div class="w-full p-2 gap-3
+            grid grid-cols-2 items-center justify-center">
+                <button type="submit"
+                class="w-[7rem] bg-blue-600 px-6 py-2 rounded-lg whitespace-nowrap
+                text-white font-lg hover:bg-blue-800 hover:scale-105 transition duration-200"
+                data-bs-toggle="modal"
+                data-bs-target="#firstModal"
+                >Add New</button>
 
-      <div class="modal-header">
-        <h5 class="modal-title fw-semibold">Employee List</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
+                <!-- 1st modal -->
+                <div class="modal fade" id="firstModal" tabindex="-1">
+                    <div class="modal-dialog modal-md">
+                        <div class="modal-content p-4">
 
-      <div class="modal-body">
-        <div class="table-responsive">
-          <table class="table table-hover align-middle w-100" id="employeeTable">
-            <thead class="table-light">
-              <tr>
-                <th width="80">No.</th>
-                <th width="130">Code</th>
-                <th>Name</th>
-                <th width="170">Designation</th>
-                <th width="220">Department</th>
-                <th width="200">Branch</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+                            <!-- modal header-->
+                            <div class="p-3 border-b bg-white shrink-0">
+                                <h3 class="w-full
+                                text-2xl font-medium
+                                flex justify-center">Add Record</h3>
+                            </div>
+
+                            <!-- modal body -->
+                            <div class="p-2 gap-2 
+                            grid grid-cols-4">
+                            
+                                <!-- benefit -->
+                                    <label class="font-medium text-black col-span-1
+                                    flex items-center">Deduction:</label>
+                                    <select
+                                        name=""
+                                        class="w-full p-1 col-span-3
+                                        border border-black rounded-md outline-none focus:border-red-600 bg-white">
+                                        <option value=""></option>
+                                        <option value="">Philhealth Contribution</option>
+                                        <option value="">SSS Contribution</option>
+                                        <option value="">Pag-Ibig Salary Loan</option>
+                                    </select>
+
+                                <!-- name -->
+                                    <label for="" class="font-medium text-black col-span-1">Name</label>
+                                    <input type="text" id="" name=""
+                                    class="w-full flex flex-1 p-1 col-span-2
+                                    border border-black rounded-md outline-none focus:border-red-600">
+
+                                    <button id="openSecond" class="bg-orange-600 px-2 py-1 rounded-lg col-span-1
+                                    text-white text-md font-normal whitespace-nowrap
+                                    hover:bg-orange-800 hover:scale-110
+                                    duration-300 transition">Search</button>
+
+
+                                <!-- amount -->
+                                    <label for="" class="font-medium text-black col-span-1">Amount:</label>
+                                    <input type="text" id="" name=""
+                                        class="w-full p-1 col-span-3
+                                        border border-black rounded-md outline-none focus:border-red-600">
+
+                                <!-- post period -->
+
+                                    <label for="" class="font-medium text-black col-span-1
+                                    whitespace-nowrap">Post Period</label>
+
+                                    <!-- month -->
+                                    <div class="w-full gap-1 flex flex-col col-span-1">
+                                        <select
+                                            name=""
+                                            class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600 bg-white">
+                                            <option value=""></option>
+                                            <option value="1">January</option>
+                                            <option value="1">February</option>
+                                            <option value="1">March</option>
+                                            <option value="1">April</option>
+                                            <option value="1">May</option>
+                                            <option value="1">June</option>
+                                            <option value="1">July</option>
+                                            <option value="1">August</option>
+                                            <option value="1">September</option>
+                                            <option value="1">October</option>
+                                            <option value="1">November</option>
+                                            <option value="1">December</option>
+                                        </select>
+
+                                    </div>
+
+                                    <!-- year -->
+                                    <div class="w-full gap-1 flex flex-col col-span-1">
+                                        <select
+                                            name=""
+                                            class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600 bg-white">
+                                            <option value=""></option>
+                                            <option value="1">2026</option>
+                                            <option value="1">2025</option>
+                                            <option value="1">2024</option>
+                                        </select>
+                                    </div>
+
+                                    <!-- select type -->
+                                    <div class="w-full gap-1 flex flex-col col-span-1">
+                                        <select
+                                            name=""
+                                            class="w-full p-1 border border-black rounded-md outline-none focus:border-red-600 bg-white">
+                                            <option value=""></option>
+                                            <option value="">15th of the month</option>
+                                            <option value="">30th of the month</option>
+                                        </select>
+                                    </div>
+
+                                <!-- action -->
+                                <div class="w-full gap-2 col-span-4
+                                flex flex-row justify-center items-center">
+
+                                    <button class="bg-red-600 px-3 py-2 rounded-lg
+                                    text-white text-md font-normal whitespace-nowrap
+                                    hover:bg-red-800 hover:scale-110
+                                    duration-300 transition">Save</button>
+
+                                    <button class="bg-blue-600 px-3 py-2 rounded-lg
+                                    text-white text-md font-normal whitespace-nowrap
+                                    hover:bg-blue-800 hover:scale-110
+                                    duration-300 transition">New</button>
+
+                                </div>
+
+                            </div>
+
+
+                        </div>
+                    </div>
+                </div>
+                <!-- /1st modal -->
+
+                <!-- 2nd modal -->
+                <div class="modal fade z-[9999]" id="secondModal" tabindex="-1">
+                    <div class="modal-dialog modal-lg modal-dialog-centered">
+                        <div class="modal-content h-[85vh] flex flex-col overflow-hidden rounded-lg shadow-lg">
+
+                            <!-- modal header-->
+                            <div class="p-4 border-b bg-white shrink-0">
+                                <h3 class="w-full
+                                text-2xl font-medium
+                                flex justify-center">Employee list</h3>
+                            </div>
+
+                            <!-- modal body -->
+                            <div class="flex-1 overflow-y-auto p-2 gap-2 
+                            flex flex-col">
+                                <!-- modal tool -->
+                                <div class="w-full p-2 gap-3
+                                grid grid-cols-2 items-center justify-center">
+
+                                    <div class=""></div>
+
+                                    <div class="rounded-lg gap-2
+                                    flex flex-row">
+                                        <label for="" class="
+                                        flex items-center">Search: </label>
+                                        <input type="text" name="search" id="" placeholder="Enter here.."
+                                        class="text-md outline-none px-2 py-1 rounded-lg 
+                                        flex flex-1
+                                        border border-black">
+                                    </div>
+                                </div>
+                                <!-- /modal tool -->
+
+                                <!-- modal table -->
+                                <div class="w-full flex flex-1 overflow-hidden">
+                                    <div class="w-full h-full border border-gray-200 rounded-lg shadow-md flex flex-col">
+
+                                        <div class="flex-1 overflow-y-auto">
+
+                                            <table class="min-w-full border-collapse text-md">
+                                                <thead class="bg-gray-200 text-black sticky top-0 z-10">
+                                                    <tr>
+                                                        <th class="px-3 py-2 text-left w-[5%]">No</th>
+                                                        <th class="px-3 py-2 text-left">Code</th>
+                                                        <th class="px-3 py-2 text-left">Name</th>
+                                                        <th class="px-3 py-2 text-left">Designation</th>
+                                                        <th class="px-3 py-2 text-left">Department</th>
+                                                        <th class="px-3 py-2 text-left">Branch</th>
+                                                    </tr>
+                                                </thead>
+
+                                                <tbody class="bg-gray-50 text-gray-700">
+                                                    <tr class="hover:bg-gray-100">
+                                                        <td class="px-2 py-1 border">1</td>
+                                                        <td class="px-2 py-1 border">Harper</td>
+                                                        <td class="px-2 py-1 border">Harper</td>
+                                                        <td class="px-2 py-1 border">Harper</td>
+                                                        <td class="px-2 py-1 border">Harper</td>
+                                                        <td class="px-2 py-1 border">Harper</td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
+
+                                        </div>
+                                    </div>
+                                </div>
+                                <!-- /modal table -->
+
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+                <!-- /2nd modal -->
+
+                <!-- modal js suport -->
+                <script>
+
+                    document.getElementById('openSecond').addEventListener('click', function () {
+                        const firstModal = bootstrap.Modal.getInstance(
+                            document.getElementById('firstModal')
+                        );
+
+                        const secondModal = new bootstrap.Modal(
+                            document.getElementById('secondModal')
+                        );
+
+                        firstModal.hide();
+                        secondModal.show();
+                    });
+
+                    // 2nd modal close -> reopen first
+                    document.getElementById('secondModal').addEventListener('hidden.bs.modal', function () {
+                        const firstModal = new bootstrap.Modal(
+                            document.getElementById('firstModal')
+                        );
+                        firstModal.show();
+                    });
+                </script>
+                <!-- /modal js suport -->
+
+                <div class="w-full rounded-lg gap-2
+                flex flex-row">
+                    <label for="" class="
+                    flex items-center">Search: </label>
+                    <input type="text" name="search" id="" placeholder="Enter here.."
+                    class="text-md outline-none px-2 py-1 rounded-lg 
+                    flex flex-1
+                    border border-black">
+                </div>
+            </div>
+            <!-- /body tool -->
+
+            <!-- body content -->
+            <div class="w-full flex flex-1 overflow-hidden">
+                <div class="w-full h-full border border-gray-200 rounded-lg shadow-md flex flex-col">
+
+                    <div class="flex-1 overflow-y-auto">
+
+                        <table class="min-w-full border-collapse text-md">
+                            <thead class="bg-gray-200 text-black sticky top-0 z-10">
+                                <tr>
+                                    <th class="px-3 py-2 text-left w-[5%]">No</th>
+                                    <th class="px-3 py-2 text-left">Name</th>
+                                    <th class="px-3 py-2 text-left">Amount</th>
+                                    <th class="px-3 py-2 text-left">Benefit</th>
+                                    <th class="px-3 py-2 text-left">Month</th>
+                                    <th class="px-3 py-2 text-left">Year</th>
+                                    <th class="px-3 py-2 text-left">Period</th>
+                                </tr>
+                                </tr>
+                            </thead>
+
+                            <tbody class="bg-gray-50 text-gray-700">
+                                <tr class="hover:bg-gray-100">
+                                    <td class="px-2 py-1 border">1</td>
+                                    <td class="px-2 py-1 border">Harper</td>
+                                    <td class="px-2 py-1 border">Harper</td>
+                                    <td class="px-2 py-1 border">Harper</td>
+                                    <td class="px-2 py-1 border">Harper</td>
+                                    <td class="px-2 py-1 border">Harper</td>
+                                    <td class="px-2 py-1 border">Harper</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                    </div>
+                </div>
+            </div>
+            <!-- /body content -->
+
+
         </div>
-      </div>
 
     </div>
-  </div>
+
 </div>
+
 @endsection
-
-
-@push('scripts')
-<script>
-$(document).ready(function () {
-
-  const money = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
-    const val = isNaN(n) ? 0 : n;
-    return val.toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2});
-  };
-
-  // main table
-  const deductionTable = $('#deductionTable').DataTable({
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    scrollX: true,
-    columnDefs: [
-      { targets: 2, className: 'text-end', render: d => money(d) }
-    ]
-  });
-
-  // view
-  $('#btnView').on('click', loadDeductions);
-
-  // add new
-  $('#btnAddNew').on('click', function(){
-    $('#mMonth').val($('#filterMonth').val());
-    $('#mYear').val($('#filterYear').val());
-    $('#mPeriod').val($('#filterPeriod').val());
-    $('#addDeductionModal').modal('show');
-  });
-
-  // modal new
-  $('#btnModalNew').on('click', function(){
-    $('#mDeduction').val('');
-    $('#mEmployeeId').val('');
-    $('#mEmployeeCode').val('');
-    $('#mName').val('');
-    $('#mAmount').val('');
-    $('#mMonth').val($('#filterMonth').val());
-    $('#mYear').val($('#filterYear').val());
-    $('#mPeriod').val($('#filterPeriod').val());
-  });
-
-  // modal save (hook your save route)
-  $('#btnModalSave').on('click', function(){
-    alert('Connect SAVE route for adjustment deduction here');
-  });
-
-  // initial
-  loadDeductions();
-
-  function loadDeductions(){
-    ajaxRequest({
-      method: 'GET',
-      url: '/transaction/employee/adjustment_deductions/list', // ✅ change to your route
-      data: {
-        month: $('#filterMonth').val(),
-        year: $('#filterYear').val(),
-        period: $('#filterPeriod').val()
-      },
-      successCallback: function(res){
-        renderDeductions(res.data || []);
-      },
-      errorCallback: function(){
-        renderDeductions([]);
-      }
-    });
-  }
-
-  function renderDeductions(rows){
-    deductionTable.clear();
-
-    rows.forEach((r,i)=>{
-      deductionTable.row.add([
-        i+1,
-        r.employee_name ?? r.name ?? '',
-        r.amount ?? 0,
-        r.deduction ?? r.deduction_name ?? '',
-        r.month ?? '',
-        r.year ?? '',
-        r.period ?? '',
-        '' // action column
-      ]);
-    });
-
-    deductionTable.draw();
-  }
-
-  // =============================
-  // Employee picker
-  // =============================
-  let employeeDT = null;
-
-  $('#btnFindEmployee').on('click', function(){
-    $('#employeeListModal').modal('show');
-    loadEmployees();
-  });
-
-  function loadEmployees(){
-    ajaxRequest({
-      method: 'GET',
-      url: '/employee/list', // ✅ change to your real employee list route
-      data: {},
-      successCallback: function(res){
-        renderEmployees(res.data || res || []);
-      },
-      errorCallback: function(){
-        renderEmployees([]);
-      }
-    });
-  }
-
-  function renderEmployees(rows){
-    if(employeeDT){
-      employeeDT.clear();
-      rows.forEach((r,i)=> employeeDT.row.add(makeEmployeeRow(r,i)));
-      employeeDT.draw();
-      return;
-    }
-
-    employeeDT = $('#employeeTable').DataTable({
-      processing: true,
-      paging: true,
-      searching: true,
-      ordering: false,
-      lengthChange: true,
-      scrollX: true
-    });
-
-    rows.forEach((r,i)=> employeeDT.row.add(makeEmployeeRow(r,i)));
-    employeeDT.draw();
-  }
-
-  function makeEmployeeRow(r,i){
-    const id   = r.id ?? r.employee_id ?? '';
-    const code = r.code ?? r.emp_code ?? r.employee_code ?? '';
-    const name = r.name ?? r.employee_name ?? r.full_name ?? '';
-    const des  = r.designation ?? r.position ?? '';
-    const dept = r.department ?? r.department_name ?? '';
-    const br   = r.branch ?? r.branch_name ?? '';
-
-    return [
-      i+1,
-      `<a href="#" class="pick-emp text-decoration-none"
-          data-id="${id}"
-          data-code="${escapeHtml(code)}"
-          data-name="${escapeHtml(name)}">${escapeHtml(code)}</a>`,
-      `<a href="#" class="pick-emp text-decoration-none"
-          data-id="${id}"
-          data-code="${escapeHtml(code)}"
-          data-name="${escapeHtml(name)}">${escapeHtml(name)}</a>`,
-      escapeHtml(des),
-      escapeHtml(dept),
-      escapeHtml(br),
-    ];
-  }
-
-  $(document).on('click', '.pick-emp', function(e){
-    e.preventDefault();
-    $('#mEmployeeId').val($(this).data('id'));
-    $('#mEmployeeCode').val($(this).data('code'));
-    $('#mName').val($(this).data('name'));
-    $('#employeeListModal').modal('hide');
-  });
-
-  function escapeHtml(str){
-    return String(str ?? '')
-      .replaceAll('&','&amp;')
-      .replaceAll('<','&lt;')
-      .replaceAll('>','&gt;')
-      .replaceAll('"','&quot;')
-      .replaceAll("'","&#039;");
-  }
-
-});
-</script>
-@endpush

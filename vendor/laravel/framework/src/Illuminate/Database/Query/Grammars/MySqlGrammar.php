@@ -33,12 +33,14 @@ class MySqlGrammar extends Grammar
 
         $milliseconds = $query->timeout * 1000;
 
-        return preg_replace(
+        $sql = preg_replace(
             '/^select\b/i',
             'select /*+ MAX_EXECUTION_TIME('.$milliseconds.') */',
             $sql,
             1
         );
+
+        return $sql;
     }
 
     /**

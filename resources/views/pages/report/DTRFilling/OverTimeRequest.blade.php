@@ -5,17 +5,17 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  /* Header buttons */
+  /* keep header actions aligned nicely  */
   .header-actions .btn{
     height: 38px;
     padding: 0 14px;
+    white-space: nowrap;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    white-space: nowrap;
   }
 
-  /* Date input styling */
+  /* optional: make date input  */
   .date-group .form-control{
     height: 38px; 
   }
@@ -33,47 +33,53 @@
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h4 class="fw-bold mb-1">List of Approved Overtime</h4>
-        <small class="text-muted">Filter by filing date or employee name to view approved overtime requests.</small>
+        <small class="text-muted">
+          Filter by filling date to view approved overtime requests.
+        </small>
       </div>
 
-      {{-- Header Buttons --}}
+      {{-- TOP BUTTONS (like other pages) --}}
       <div class="d-flex gap-2 header-actions">
         <button class="btn btn-primary" id="btnView" type="button">
-          <i class="bi bi-search"></i> Search
-        </button>
-
-        <button class="btn btn-success fw-semibold" id="btnPrint" type="button">
-          <i class="bi bi-printer"></i> Print
+          <i class="bi bi-search"></i> View
         </button>
       </div>
     </div>
   </div>
 
-  {{-- FILTER CARD --}}
+  {{-- FILTERS --}}
   <div class="card shadow-sm filter-card mb-3">
     <div class="card-body">
+
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="fw-semibold">
+          Filter
+          <span class="text-muted small ms-1">Choose filling date range</span>
+        </div>
+        <button class="btn btn-sm btn-outline-secondary" id="btnReset" type="button">
+          <i class="bi bi-arrow-counterclockwise"></i> Reset
+        </button>
+      </div>
+
       <div class="row g-3 align-items-end">
 
-        {{-- Filing Date From --}}
         <div class="col-lg-2 col-md-3">
-          <label class="form-label fw-semibold mb-1">Filing Date From</label>
-          <input type="date" class="form-control" id="filterFrom">
+          <label class="form-label fw-semibold mb-1">Filling Date</label>
         </div>
 
-        {{-- Filing Date To --}}
-        <div class="col-lg-2 col-md-3">
-          <label class="form-label fw-semibold mb-1">To</label>
-          <input type="date" class="form-control" id="filterTo">
+        {{-- From --}}
+        <div class="col-lg-4 col-md-5">
+          <label class="form-label fw-semibold">From</label>
+          <div class="input-group date-group">
+            <input type="date" class="form-control" id="filterFrom">
+          </div>
         </div>
 
-        {{-- Employee Name --}}
-        <div class="col-lg-4 col-md-6">
-          <label class="form-label fw-semibold mb-1">Employee Name</label>
-          <div class="input-group">
-            <input type="text" class="form-control" id="filterEmployee" placeholder="Type name">
-            <button class="btn btn-outline-secondary" type="button" id="btnEmployeeSearch">
-              <i class="bi bi-search"></i>
-            </button>
+        {{-- To --}}
+        <div class="col-lg-4 col-md-5">
+          <label class="form-label fw-semibold">To</label>
+          <div class="input-group date-group">
+            <input type="date" class="form-control" id="filterTo">
           </div>
         </div>
 
@@ -84,9 +90,10 @@
   {{-- TABLE --}}
   <div class="card shadow-sm">
     <div class="card-body">
+
       <div class="d-flex justify-content-between align-items-center mb-2">
         <h6 class="fw-semibold mb-0">Approved Overtime List</h6>
-        <span class="text-muted small">Filters above control table results</span>
+        <span class="text-muted small">Use search to find employees</span>
       </div>
 
       <div class="table-responsive">
@@ -118,27 +125,39 @@ $(document).ready(function () {
   const table = $('#overtimeTable').DataTable({
     processing: true,
     paging: true,
-    searching: false, // disable built-in search
+    searching: true,
     ordering: false,
     lengthChange: true
   });
 
-  // Default "To" date = today
-  const d = new Date();
-  const pad = (n)=>String(n).padStart(2,'0');
-  const today = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-  $('#filterTo').val(today);
+  // optional default dates
+  try{
+    const d = new Date();
+    const pad = (n)=>String(n).padStart(2,'0');
+    const today = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+    $('#filterTo').val(today);
+  }catch(e){}
 
-  // Load table data
+  $('#btnView').on('click', loadOvertime);
+  $('#btnPrint').on('click', () => window.print());
+  $('#btnDownload').on('click', () => alert('Connect download/export route here'));
+
+  $('#btnReset').on('click', function(){
+    $('#filterFrom').val('');
+    $('#filterTo').val('');
+    loadOvertime();
+  });
+
+  // initial load
+  loadOvertime();
+
   function loadOvertime(){
-
     ajaxRequest({
       method: 'GET',
-      url: "{{ route('report.dtr-filling-overtime-request.list') }}", // replace with your route
+      url: '/transaction/dtr/overtime/approved/list', // <-- change to your real route
       data: {
         from: $('#filterFrom').val(),
         to: $('#filterTo').val(),
-        employee: $('#filterEmployee').val()
       },
       successCallback: function(res){
         renderTable(res.data || []);
@@ -151,6 +170,7 @@ $(document).ready(function () {
 
   function renderTable(rows){
     table.clear();
+
     rows.forEach((row, i) => {
       table.row.add([
         i + 1,
@@ -161,23 +181,9 @@ $(document).ready(function () {
         row.target ?? ''
       ]);
     });
+
     table.draw();
   }
-
-  // Button bindings
-  $('#btnView').on('click', loadOvertime);
-  $('#btnEmployeeSearch').on('click', loadOvertime);
-
-  // Enter key triggers search
-  $('#filterEmployee').on('keypress', function(e){
-    if(e.which === 13) loadOvertime();
-  });
-
-  // Print
-  $('#btnPrint').on('click', () => window.print());
-
-  // Initial load
-  loadOvertime();
 
 });
 </script>

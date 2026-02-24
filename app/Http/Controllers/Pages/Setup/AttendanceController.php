@@ -138,45 +138,4 @@ class AttendanceController extends Controller
             ], 500);
         }
     }
-    
-    public function deleteAttendance(Request $request): JsonResponse
-{
-    try {
-        $validated = $request->validate([
-            'id' => 'required|integer|exists:tardiness,id',
-        ]);
-
-        $attendance = TardinessModel::findOrFail($validated['id']);
-        $old = $attendance->getOriginal();
-
-        $attendance->delete();
-
-        LogHistory::create([
-            'uid'        => auth()->id(),
-            'activity'   => "Deleted Attendance: ID={$validated['id']}, Data=" . json_encode($old),
-            'logdate'    => now(),
-            'actionType' => "Delete"
-        ]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Attendance deleted successfully!'
-        ], 200);
-
-    } catch (ValidationException $e) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Validation failed',
-            'errors'  => $e->errors()
-        ], 422);
-
-    } catch (\Exception $e) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Something went wrong!',
-            'error'   => $e->getMessage()
-        ], 500);
-    }
-}
-
 }

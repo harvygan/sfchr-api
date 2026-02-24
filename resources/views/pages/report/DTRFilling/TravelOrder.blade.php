@@ -5,7 +5,6 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  /* Header buttons */
   .deduction-actions .btn{
     height: 38px;
     padding: 0 14px;
@@ -15,12 +14,7 @@
     gap: 6px;
   }
 
-  /* Table vertical alignment */
-  table#toTable th, table#toTable td{
-    vertical-align: middle;
-  }
-
-  /* DataTables pagination styling */
+  /* datatables pagination color */
   .dataTables_wrapper .dataTables_paginate .paginate_button{
     padding: .25rem .6rem !important;
     margin-left: .15rem !important;
@@ -45,7 +39,7 @@
         <small class="text-muted">Filter by date range, branch, department, and employee then print.</small>
       </div>
 
-      {{-- Header actions --}}
+      {{-- HEADER BUTTON (right side) --}}
       <div class="d-flex gap-2 deduction-actions">
         <button class="btn btn-primary" id="btnSearch" type="button">
           <i class="bi bi-search"></i> Search
@@ -58,7 +52,7 @@
     </div>
   </div>
 
-  {{-- FILTER ROW --}}
+  {{-- FILTER BAR--}}
   <div class="card shadow-sm filter-card mb-3">
     <div class="card-body">
       <div class="row g-3 align-items-end">
@@ -66,13 +60,19 @@
         {{-- From --}}
         <div class="col-lg-2 col-md-3">
           <label class="form-label fw-semibold">From</label>
-          <input type="date" class="form-control" id="filterFrom">
+          <div class="input-group">
+            <input type="date" class="form-control" id="filterFrom">
+            <span class="input-group-text"><i class="bi bi-calendar-event"></i></span>
+          </div>
         </div>
 
         {{-- To --}}
         <div class="col-lg-2 col-md-3">
           <label class="form-label fw-semibold">To</label>
-          <input type="date" class="form-control" id="filterTo">
+          <div class="input-group">
+            <input type="date" class="form-control" id="filterTo">
+            <span class="input-group-text"><i class="bi bi-calendar-event"></i></span>
+          </div>
         </div>
 
         {{-- Branch --}}
@@ -108,15 +108,16 @@
           <label class="form-label fw-semibold">Department</label>
           <select class="form-select" id="filterDepartment">
             <option value="">All Department</option>
+            {{-- load via ajax if needed --}}
           </select>
         </div>
 
-        {{-- Employee Name --}}
+        {{-- Search Employee Name + icon --}}
         <div class="col-lg-4 col-md-12">
-          <label class="form-label fw-semibold">Employee</label>
+          <label class="form-label fw-semibold">Search</label>
           <div class="input-group">
-            <input type="text" class="form-control" id="filterEmployee" placeholder="Type employee name">
-            <button class="btn btn-outline-secondary" type="button" id="btnEmployeeSearch">
+            <input type="text" class="form-control" id="filterEmployee" placeholder="Employee Name">
+            <button class="btn btn-outline-secondary" type="button" id="btnEmployeeSearch" title="Search employee">
               <i class="bi bi-search"></i>
             </button>
           </div>
@@ -129,25 +130,26 @@
   {{-- TABLE --}}
   <div class="card shadow-sm">
     <div class="card-body">
+
       <div class="d-flex justify-content-between align-items-center mb-2">
         <h6 class="fw-semibold mb-0">Travel Order List</h6>
-        <span class="text-muted small">AM/PM In/Out columns as per report format</span>
+        <span class="text-muted small">AM/PM In/Out columns are shown like your report format</span>
       </div>
 
       <div class="table-responsive">
         <table class="table table-hover align-middle w-100" id="toTable">
           <thead class="table-light">
             <tr>
-              <th rowspan="2" width="70">No.</th>
-              <th rowspan="2" width="240">Name</th>
-              <th rowspan="2" width="140">Date Filed</th>
-              <th rowspan="2" width="260">Purpose</th>
-              <th rowspan="2" width="140">Effectivity</th>
+              <th rowspan="2" style="vertical-align: bottom;" width="70">No.</th>
+              <th rowspan="2" style="vertical-align: bottom;" width="240">Name</th>
+              <th rowspan="2" style="vertical-align: bottom;" width="140">Date Filed</th>
+              <th rowspan="2" style="vertical-align: bottom;" width="260">Purpose</th>
+              <th rowspan="2" style="vertical-align: bottom;" width="140">Effectivity</th>
 
               <th colspan="2" class="text-center" width="200">AM</th>
               <th colspan="2" class="text-center" width="200">PM</th>
 
-              <th rowspan="2" width="220">Superior</th>
+              <th rowspan="2" style="vertical-align: bottom;" width="220">Superior</th>
             </tr>
             <tr>
               <th class="text-center">IN</th>
@@ -159,6 +161,7 @@
           <tbody></tbody>
         </table>
       </div>
+
     </div>
   </div>
 
@@ -172,7 +175,7 @@ $(document).ready(function () {
   const table = $('#toTable').DataTable({
     processing: true,
     paging: true,
-    searching: false, // search handled by filters
+    searching: true,
     ordering: false,
     lengthChange: true,
     columnDefs: [
@@ -180,35 +183,50 @@ $(document).ready(function () {
     ]
   });
 
-  // Default dates = today
-  const today = new Date().toISOString().split('T')[0];
-  if(!$('#filterFrom').val()) $('#filterFrom').val(today);
-  if(!$('#filterTo').val()) $('#filterTo').val(today);
+  // default dates (today)
+  try {
+    const d = new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth()+1).padStart(2,'0');
+    const dd = String(d.getDate()).padStart(2,'0');
+    const today = `${yyyy}-${mm}-${dd}`;
+    $('#filterFrom').val(today);
+    $('#filterTo').val(today);
+  } catch(e){}
 
-  // Load table data
+  $('#btnSearch').on('click', loadTravelOrders);
+  $('#btnEmployeeSearch').on('click', loadTravelOrders);
+
+  $('#btnPrint').on('click', function(){
+    window.print();
+  });
+
+  // initial load
+  loadTravelOrders();
+
   function loadTravelOrders(){
-    $.ajax({
-        url: '{{ route("report.dtr-filling-travel-order.list") }}',
-        type: 'GET',
-        data: {
-            date_from: $('#filterFrom').val(),
-            date_to: $('#filterTo').val(),
-            branch: $('#filterBranch').val(),
-            department: $('#filterDepartment').val(),
-            employee: $('#filterEmployee').val(),
-        },
-        success: function(res){
-            render(res.data || []);
-        },
-        error: function(err){
-            console.log(err);
-            render([]);
-        }
+    ajaxRequest({
+      method: 'GET',
+      url: '/transaction/dtr/travel-order/list', // <-- create this route
+      data: {
+        date_from: $('#filterFrom').val(),
+        date_to: $('#filterTo').val(),
+        branch: $('#filterBranch').val(),
+        department: $('#filterDepartment').val(),
+        employee: $('#filterEmployee').val(),
+      },
+      successCallback: function(res){
+        render(res.data || []);
+      },
+      errorCallback: function(){
+        render([]);
+      }
     });
   }
 
   function render(rows){
     table.clear();
+
     rows.forEach((r, i) => {
       table.row.add([
         i + 1,
@@ -223,19 +241,9 @@ $(document).ready(function () {
         r.superior ?? ''
       ]);
     });
+
     table.draw();
   }
-
-  // Event bindings
-  $('#btnSearch, #btnEmployeeSearch').on('click', loadTravelOrders);
-  $('#filterEmployee').on('keypress', function(e){
-    if(e.which === 13) loadTravelOrders();
-  });
-
-  $('#btnPrint').on('click', () => window.print());
-
-  // Initial load
-  loadTravelOrders();
 
 });
 </script>

@@ -19,7 +19,7 @@
         </small>
       </div>
 
-      {{-- TOP BUTTONS --}}
+      {{-- TOP BUTTONS (same style as your payslip) --}}
       <div class="d-flex gap-2 deduction-actions">
         <button class="btn btn-primary" id="btnView" type="button">
           <i class="bi bi-search"></i> View
@@ -36,7 +36,7 @@
     </div>
   </div>
 
-  {{-- FILTER BAR --}}
+  {{-- FILTER BAR (like screenshot: Post Period + Month + Year + buttons already on top) --}}
   <div class="card shadow-sm filter-card mb-3">
     <div class="card-body">
       <div class="row g-3 align-items-center">
@@ -48,31 +48,37 @@
         {{-- Month --}}
         <div class="col-lg-2 col-md-3">
           <select class="form-select" id="filterMonth">
-            <option value="" selected>All Month</option>
-            @foreach([
-              '01'=>'January','02'=>'February','03'=>'March','04'=>'April','05'=>'May',
-              '06'=>'June','07'=>'July','08'=>'August','09'=>'September','10'=>'October',
-              '11'=>'November','12'=>'December'
-            ] as $k=>$m)
-              <option value="{{ $k }}">{{ $m }}</option>
-            @endforeach
+            <option value="01">January</option>
+            <option value="02">February</option>
+            <option value="03">March</option>
+            <option value="04">April</option>
+            <option value="05">May</option>
+            <option value="06">June</option>
+            <option value="07">July</option>
+            <option value="08">August</option>
+            <option value="09">September</option>
+            <option value="10">October</option>
+            <option value="11">November</option>
+            <option value="12">December</option>
           </select>
         </div>
 
         {{-- Year --}}
         <div class="col-lg-2 col-md-2">
-          @php
-              $currentYear = now()->year;
-          @endphp
-          <select class="form-select" id="filterYear" name="year">
-            <option value="" selected>All Year</option>
-            @for($year = $currentYear; $year >= $currentYear - 10; $year--)
-              <option value="{{ $year }}">{{ $year }}</option>
-            @endfor
+          <select class="form-select" id="filterYear">
+            <option>2026</option>
+            <option>2025</option>
+            <option>2024</option>
+            <option>2023</option>
+            <option>2022</option>
+            <option>2021</option>
+            <option>2020</option>
+            <option>2019</option>
+            <option>2018</option>
           </select>
         </div>
 
-        {{-- Reset --}}
+        {{-- Reset (right side) --}}
         <div class="col-lg-6 col-md-4 d-flex justify-content-lg-end">
           <button class="btn btn-sm btn-outline-secondary" id="btnReset" type="button">
             <i class="bi bi-arrow-counterclockwise"></i> Reset
@@ -162,31 +168,24 @@ $(document).ready(function () {
     $('#filterYear').val(String(d.getFullYear()));
   }catch(e){}
 
-  // EVENTS
+  // events
   $('#btnView').on('click', loadLeaveCredits);
-
   $('#btnPrint').on('click', () => window.print());
-
-  $('#btnDownload').on('click', () => {
-    const month = $('#filterMonth').val();
-    const year  = $('#filterYear').val();
-    const url   = "{{ route('report.dtr-post-leave-credit.download') }}?month=" + month + "&year=" + year;
-    window.location.href = url;
-  });
+  $('#btnDownload').on('click', () => alert('Connect export route here'));
 
   $('#btnReset').on('click', function(){
-    $('#filterMonth').val('');
-    $('#filterYear').val('');
+    $('#filterMonth').val('01');
+    $('#filterYear').val('2026');
     loadLeaveCredits();
   });
 
-  // INITIAL LOAD
+  // initial load
   loadLeaveCredits();
 
   function loadLeaveCredits(){
     ajaxRequest({
       method: 'GET',
-      url: "{{ route('report.dtr-post-leave-credit.list') }}",
+      url: '/transaction/dtr/leave-credits/list', // <-- create this route
       data: {
         month: $('#filterMonth').val(),
         year: $('#filterYear').val(),
@@ -199,7 +198,6 @@ $(document).ready(function () {
       }
     });
   }
-
 
   function renderTable(rows){
     table.clear();

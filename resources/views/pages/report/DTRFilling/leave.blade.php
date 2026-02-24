@@ -3,8 +3,11 @@
 @section('title', 'DTR Filing Leave')
 
 @push('styles')
+{{-- Reuse the same report styles (same design as your other pages) --}}
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+
 <style>
+  /* Make header buttons compact + aligned (same as your other DTR pages) */
   .deduction-actions .btn{
     height: 38px;
     padding: 0 14px;
@@ -14,12 +17,12 @@
     gap: 6px;
   }
 
+  /* (optional) keep datatable pagination nicer */
   .dataTables_wrapper .dataTables_paginate .paginate_button{
     padding: .25rem .6rem !important;
     margin-left: .15rem !important;
     border-radius: .4rem !important;
   }
-
   .dataTables_wrapper .dataTables_paginate .paginate_button.current{
     background: #0d6efd !important;
     color: #fff !important;
@@ -31,7 +34,7 @@
 @section('content')
 <div class="tab-pane fade show active" id="dtr_filing_leave" role="tabpanel">
 
-  {{-- HEADER --}}
+  {{-- HEADER (buttons at top-right like your screenshot) --}}
   <div class="payslip-header mb-3">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -51,9 +54,10 @@
     </div>
   </div>
 
-  {{-- FILTER BAR --}}
+  {{-- FILTER BAR (same style as your picture) --}}
   <div class="card shadow-sm filter-card mb-3">
     <div class="card-body">
+
       <div class="row g-3 align-items-end">
 
         {{-- From --}}
@@ -61,6 +65,7 @@
           <label class="form-label fw-semibold">From</label>
           <div class="input-group">
             <input type="date" class="form-control" id="filterFrom">
+            <span class="input-group-text"><i class="bi bi-calendar-event"></i></span>
           </div>
         </div>
 
@@ -69,17 +74,35 @@
           <label class="form-label fw-semibold">To</label>
           <div class="input-group">
             <input type="date" class="form-control" id="filterTo">
+            <span class="input-group-text"><i class="bi bi-calendar-event"></i></span>
           </div>
         </div>
 
         {{-- Branch --}}
         <div class="col-lg-2 col-md-3">
-          <lab class="form-label fw-semibold">Branch</label>
+          <label class="form-label fw-semibold">Branch</label>
           <select class="form-select" id="filterBranch">
             <option value="">All Branch</option>
-            @foreach($branches as $branch)
-              <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-            @endforeach
+            <option>Alicia Branch</option>
+            <option>Bambang Branch</option>
+            <option>Cabagan Branch</option>
+            <option>Cabatuan Branch</option>
+            <option>Camalaniugan Branch</option>
+            <option>Cauayan Branch</option>
+            <option>Cordon Branch</option>
+            <option>Corporate Office</option>
+            <option>Echague Branch</option>
+            <option>Ilagan Branch</option>
+            <option>Luna Branch Lite</option>
+            <option>Ramon Branch</option>
+            <option>Reina Mercedes Branch Lite</option>
+            <option>Roxas Branch</option>
+            <option>San Manuel Branch</option>
+            <option>San Mateo Branch</option>
+            <option>Santiago Branch</option>
+            <option>Solano Branch</option>
+            <option>Tuguegarao Branch</option>
+            <option>Tumauini Branch</option>
           </select>
         </div>
 
@@ -88,13 +111,11 @@
           <label class="form-label fw-semibold">Department</label>
           <select class="form-select" id="filterDepartment">
             <option value="">All Department</option>
-            @foreach($departments as $department)
-              <option value="{{ $department->id }}">{{ $department->name }}</option>
-            @endforeach
+            {{-- you can load via ajax --}}
           </select>
         </div>
 
-        {{-- Employee --}}
+        {{-- Employee Name + icon (same as picture) --}}
         <div class="col-lg-4 col-md-12">
           <label class="form-label fw-semibold">Employee Name</label>
           <div class="input-group">
@@ -106,12 +127,14 @@
         </div>
 
       </div>
+
     </div>
   </div>
 
   {{-- TABLE --}}
   <div class="card shadow-sm">
     <div class="card-body">
+
       <div class="d-flex justify-content-between align-items-center mb-2">
         <h6 class="fw-semibold mb-0">Leave Filing List</h6>
         <span class="text-muted small">Use search box to filter results</span>
@@ -133,6 +156,7 @@
           <tbody></tbody>
         </table>
       </div>
+
     </div>
   </div>
 
@@ -148,20 +172,35 @@ $(document).ready(function () {
     paging: true,
     searching: true,
     ordering: false,
-    dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
     lengthChange: true
   });
 
-  // Default dates to today
-  const today = new Date().toISOString().split('T')[0];
-  $('#filterFrom').val(today);
-  $('#filterTo').val(today);
+  // Default dates (optional: today range)
+  try {
+    const d = new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth()+1).padStart(2,'0');
+    const dd = String(d.getDate()).padStart(2,'0');
+    const today = `${yyyy}-${mm}-${dd}`;
+    $('#filterFrom').val(today);
+    $('#filterTo').val(today);
+  } catch(e){}
 
-  // Load data
-  function loadLeaves() {
-    $.ajax({
-      url: '{{ route("report.dtr-filling-leave.list") }}',
-      type: 'GET',
+  // Buttons
+  $('#btnSearch').on('click', loadLeaves);
+  $('#btnEmployeeSearch').on('click', loadLeaves);
+
+  $('#btnPrint').on('click', function(){
+    window.print();
+  });
+
+  // initial load (optional)
+  loadLeaves();
+
+  function loadLeaves(){
+    ajaxRequest({
+      method: 'GET',
+      url: '/transaction/dtr/leave/list', // <-- create your route
       data: {
         date_from: $('#filterFrom').val(),
         date_to: $('#filterTo').val(),
@@ -169,10 +208,10 @@ $(document).ready(function () {
         department: $('#filterDepartment').val(),
         employee: $('#filterEmployee').val()
       },
-      success: function(res){
+      successCallback: function(res){
         renderTable(res.data || []);
       },
-      error: function(){
+      errorCallback: function(){
         renderTable([]);
       }
     });
@@ -180,29 +219,21 @@ $(document).ready(function () {
 
   function renderTable(rows){
     table.clear();
+
     rows.forEach((r, i) => {
       table.row.add([
         i + 1,
-        r.employee_name,
-        r.filing_date,
-        r.purpose,
-        r.date_from,
-        r.date_to,
-        r.no_of_days
+        r.employee_name ?? '',
+        r.filing_date ?? '',
+        r.purpose ?? '',
+        r.date_from ?? '',
+        r.date_to ?? '',
+        r.no_of_days ?? ''
       ]);
     });
+
     table.draw();
   }
-
-  // Event handlers
-  $('#btnSearch, #btnEmployeeSearch').click(loadLeaves);
-
-  $('#btnPrint').click(function(){
-    window.print();
-  });
-
-  // Initial load
-  loadLeaves();
 
 });
 </script>
