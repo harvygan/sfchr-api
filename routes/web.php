@@ -47,6 +47,9 @@ use App\Http\Controllers\Pages\Transactions\DtrFilling\LeaveController;
 use App\Http\Controllers\Pages\Transactions\DtrFilling\ObTimeController;
 use App\Http\Controllers\Pages\Transactions\DtrFilling\OvertimeClaimController;
 use App\Http\Controllers\Pages\Transactions\DtrFilling\OvertimeRequestController;
+use App\Http\Controllers\Pages\Transactions\DtrFilling\TravelOrderController;
+
+use App\Http\Controllers\Pages\Transactions\Payroll\PayrollSalaryController;
 
 
 
@@ -85,6 +88,8 @@ Route::middleware('auth')->group(function () {
 
 
 
+// Route::get('/dashboard', [DashboardController::class, 'index'])
+//     ->name('dashboard');
 
 
 
@@ -428,7 +433,27 @@ Route::prefix('transaction')
                 Route::get('overtime_request', [OvertimeRequestController::class, 'index'])->name('overtime_request.index');
                 Route::get('overtime_request/load', [OvertimeRequestController::class, 'load'])->name('overtime_request.load');
                 Route::get('overtime_request/approved', [OvertimeRequestController::class, 'approved'])->name('overtime_request.approved');
+                
+                // ===== TRAVEL ORDER =====
+                Route::get('travel_order', [TravelOrderController::class, 'index'])->name('travel_order.index');
+                Route::get('travel_order/load', [TravelOrderController::class, 'load'])->name('travel_order.load');
+                Route::post('travel_order/store', [TravelOrderController::class, 'store'])->name('travel_order.store');
+                Route::delete('travel_order/delete', [TravelOrderController::class, 'deleteBatch'])->name('travel_order.delete');
             });
+            
+        Route::prefix('payroll')
+        ->name('payroll.')
+        ->group(function () {
+                
+                // ===== PAYROLL SALARY =====
+                Route::get('salary', [PayrollSalaryController::class, 'index'])->name('salary.index');
+                Route::get('salary/load', [PayrollSalaryController::class, 'load'])->name('salary.load');
+                Route::post('salary/store', [PayrollSalaryController::class, 'store'])->name('salary.store');
+                Route::delete('salary/delete', [PayrollSalaryController::class, 'deleteBatch'])->name('salary.delete');
+                Route::get('salary/download/{type}', [PayrollSalaryController::class, 'download'])->name('salary.download');
+                Route::get('salary/print', [PayrollSalaryController::class, 'print'])->name('salary.print');
+                         
+        });
 
     
     Route::prefix('member_obligatory_deduction')
@@ -463,6 +488,34 @@ Route::prefix('transaction')
 
         Route::resource('obligatory_deduction', ObligatoryDeductionController::class);
 
+        Route::resource('salary', SalaryController::class);
+
+    });
+
+    Route::prefix('member_obligatory_deduction')
+    ->name('member_obligatory_deduction.')
+    ->group(function(){
+
+        // url: transactions/member_obligatory_deduction/???
+        Route::resource('pagibig_contribution', PagIbigContributionController::class);
+        Route::resource('sss_new_contribution', SssNewContributionController::class);
+        Route::resource('philhealth_contribution_new', PhilhealthContributionNewController::class);
+        Route::resource('withholding_tax', WithHoldingTaxController::class);
+
+    });
+
+    Route::prefix('employee')
+    ->name('employee.')
+    ->group(function(){
+        
+        // url: transaction/employe
+        Route::resource('adjustment_benefits', AdjustmentBenefitsController::class);
+        Route::resource('benefits', BenefitsController::class);
+        Route::resource('leave_credit', LeaveCreditController::class);
+        Route::resource('resign', ResignController::class);
+        Route::resource('adjustment_deduction', AdjustmentDeductionController::class);
+        Route::resource('dtr_schedule', DtrScheduleController::class);
+        Route::resource('obligatory_deduction', ObligatoryDeductionController::class);
         Route::resource('salary', SalaryController::class);
 
     });
