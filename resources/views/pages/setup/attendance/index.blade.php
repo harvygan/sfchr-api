@@ -168,8 +168,8 @@ $(document).ready(function() {
 
         const isUpdate = formData.id && formData.id !== '';
         const url = isUpdate
-            ? '{{ route("setup.attendance.update-attendance-tardiness") }}'
-            : '{{ route("setup.attendance.create-attendance-tardiness") }}';
+            ? '{{ route("setup.attendance.update") }}'
+            : '{{ route("setup.attendance.create") }}';
 
         const method = isUpdate ? 'PUT' : 'POST';
 
@@ -272,7 +272,7 @@ function openAttendanceModal(attendance = null) {
 function loadDeductions(){
     ajaxRequest({
         method: 'GET',
-        url: '{{ route('setup.compensation.load-deduction' )}}',
+        url: '{{ route('setup.deduction.load' )}}',
         data: null,
         successCallback: function(response) {
             parseDeduction(response)
@@ -364,7 +364,7 @@ function deleteAttendance(id, deductionLabel = '') {
 
         ajaxRequest({
             method: 'POST',
-            url: '{{ route("setup.attendance.delete-attendance-tardiness") }}',
+            url: '{{ route("setup.attendance.delete") }}',
             data: { id: id },
             successCallback: function(res) {
                 if (res.success) {

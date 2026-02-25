@@ -22,8 +22,7 @@
   }
 
   /* the scroll area */
-#employee .table-scroll{
-  height: 55vh;          /* adjust */
+#employee .table-scroll{        /* adjust */
   overflow-y: auto;
   overflow-x: hidden;
   width: 100%;
@@ -228,8 +227,8 @@
     ordering: false,
     lengthChange: true,
     autoWidth: false,
-    responsive: false,
-    scrollX: false,
+    responsive: true,
+    scrollX: true,
     dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
     pageLength: 10,
     columnDefs: [

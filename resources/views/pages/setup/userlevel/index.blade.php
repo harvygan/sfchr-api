@@ -41,9 +41,11 @@
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <input type="text" id="ulSearch" class="form-control form-control-sm" placeholder="Search..." style="width:260px;">
+                    @can('create roles')
                     <button class="btn btn-primary btn-sm px-3" type="button" onclick="openLevelModal()">
                         <i class="bi bi-plus-circle"></i> Add New
                     </button>
+                    @endcan
                 </div>
             </div>
 
@@ -160,18 +162,24 @@
                 r.id,
                 r.name,
                 `<div class="d-flex justify-content-end gap-1">
-            <button class="btn btn-sm btn-outline-success action-btn" title="Edit"
-                onclick='openLevelModal(${JSON.stringify(r)})'>
-                <i class="fa fa-edit"></i>
-            </button>
-            <button class="btn btn-sm btn-outline-primary action-btn" title="Privileges"
-                onclick="openPrivileges(${r.id}, '${String(r.name).replace(/'/g,"\\'")}')">
-                <i class="fas fa-user-shield"></i>
-            </button>
-            <button class="btn btn-sm btn-outline-danger action-btn" title="Delete"
-                onclick="deleteRole(${r.id}, '${String(r.name).replace(/'/g,"\\'")}')">
-                <i class="fa fa-trash"></i>
-            </button>
+                @can('edit roles')
+                    <button class="btn btn-sm btn-outline-success action-btn" title="Edit"
+                        onclick='openLevelModal(${JSON.stringify(r)})'>
+                        <i class="fa fa-edit"></i>
+                    </button>
+                @endcan
+                @can('assign permissions')
+                    <button class="btn btn-sm btn-outline-primary action-btn" title="Privileges"
+                        onclick="openPrivileges(${r.id}, '${String(r.name).replace(/'/g,"\\'")}')">
+                        <i class="fas fa-user-shield"></i>
+                    </button>
+                @endcan
+                @can('delete roles')
+                    <button class="btn btn-sm btn-outline-danger action-btn" title="Delete"
+                        onclick="deleteRole(${r.id}, '${String(r.name).replace(/'/g,"\\'")}')">
+                        <i class="fa fa-trash"></i>
+                    </button>
+                @endcan
         </div>`
             ]);
             ulTable.rows.add(data).draw();

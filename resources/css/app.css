@@ -292,7 +292,7 @@ html, body{
   border: 1px solid rgba(15,23,42,.12);
   box-shadow: var(--shadow3);
 
-  z-index: 20050;          /* ✅ above ribbon */
+  z-index: 20050;
   display:none;
 }
 .rb-menu.open{ display:block; }
@@ -306,6 +306,7 @@ html, body{
   border-radius: 10px;
   font-weight: 800;
   color: var(--ink);
+  text-decoration:none;
 }
 .rb-menu a:hover{
   background: rgba(43,87,154,.08);
@@ -317,7 +318,8 @@ html, body{
   margin:6px 0;
 }
 
-.rb-logout-btn{
+/* ✅ Logout button (force base*/
+.rb-menu .rb-logout-btn{
   width:100%;
   display:flex;
   align-items:center;
@@ -326,13 +328,17 @@ html, body{
   border-radius: 10px;
   font-weight: 900;
 
-  background: #fff;
-  border: 1px solid rgba(15,23,42,.10);
-}
-.rb-logout-btn:hover{
-  background: rgba(43,87,154,.08);
+  background: #fffcfc !important;    /* ✅ always visible */
+  color: #000000 !important;         /* ✅ text visible */
+  border: 1px solid rgba(15,23,42,.10) !important;
+
+  cursor:pointer;
+  outline:none;
 }
 
+.rb-menu .rb-logout-btn:hover{
+  background: rgba(43,87,154,.08) !important;    
+}
 /* =========================================================
    5) SUB RIBBON (SCROLL SAFE + COLORED SCROLLBAR)
 ========================================================= */

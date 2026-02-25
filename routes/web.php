@@ -50,8 +50,11 @@ use App\Http\Controllers\Pages\Transactions\DtrFilling\OvertimeRequestController
 use App\Http\Controllers\Pages\Transactions\DtrFilling\TravelOrderController;
 
 use App\Http\Controllers\Pages\Transactions\Payroll\PayrollSalaryController;
+use App\Http\Controllers\Pages\Transactions\Payroll\PayrollSheetController;
+use App\Http\Controllers\Pages\Transactions\Payroll\OtherBenefitsController;
 
-
+use App\Http\Controllers\Pages\Transactions\LoanController;
+ use App\Http\Controllers\Pages\Transactions\HolidayController;
 
 
 // report
@@ -331,6 +334,10 @@ route::get('/report/loan/summary', function () {
     return view('pages.report.loan.summary');
 })->name('report.loan.summary');
 
+
+
+
+
 Route::prefix('transaction')
     ->name('transaction.')
     ->group(function () {
@@ -348,9 +355,9 @@ Route::prefix('transaction')
                 Route::post('schedule_of_benefits/rate', [ScheduleOfBenefits::class, 'saveRate'])->name('schedule_of_benefits.save-rate');
                 Route::delete('schedule_of_benefits/delete/{id}', [ScheduleOfBenefits::class, 'destroyItem'])->name('schedule_of_benefits.delete');
 
-
                 // ===== Schedule of Deductions =====
-                Route::resource('schedule_of_deductions', ScheduleOfDeductions::class);
+                Route::get('jhdcuosdhfkjndkjdjf', [ScheduleOfDeductions::class, 'add']);
+                Route::get('schedule_of_deductions', [ScheduleOfDeductions::class, 'index']);
                 Route::get('schedule_of_deductions/load', [ScheduleOfDeductions::class, 'load'])->name('schedule_of_deductions.load');
                 Route::get('schedule_of_deductions/options', [ScheduleOfDeductions::class, 'options'])->name('schedule_of_deductions.options');
                 Route::post('schedule_of_deductions/add', [ScheduleOfDeductions::class, 'add'])->name('schedule_of_deductions.add');
@@ -375,7 +382,8 @@ Route::prefix('transaction')
                 // ===== DTR RECORD =====
                 Route::get('dtr_record', [DtrRecordController::class, 'index'])->name('index');
                 Route::get('dtr_record/load', [DtrRecordController::class, 'load'])->name('load');
-                Route::post('dtr_record/import', [DtrRecordController::class, 'import'])->name('import');
+                Route::post('dtr_record/import', [DtrRecordController::class, 'import'])
+                ->name('dtr_record.import');
                 Route::delete('dtr_record/delete', [DtrRecordController::class, 'deleteBatch'])->name('delete');
                 Route::get('dtr_record/monthly-list', [DtrRecordController::class, 'monthlyList'])->name('monthly.list');
                 Route::post('dtr_record/evaluate', [DtrRecordController::class, 'evaluateAll'])->name('evaluate');
@@ -452,8 +460,52 @@ Route::prefix('transaction')
                 Route::delete('salary/delete', [PayrollSalaryController::class, 'deleteBatch'])->name('salary.delete');
                 Route::get('salary/download/{type}', [PayrollSalaryController::class, 'download'])->name('salary.download');
                 Route::get('salary/print', [PayrollSalaryController::class, 'print'])->name('salary.print');
-                         
-        });
+                
+                
+                // ===== PAYROLL SHEET =====
+                Route::get('payroll_sheet', [PayrollSheetController::class, 'index'])->name('payroll_sheet.index');
+                Route::get('payroll_sheet/load', [PayrollSheetController::class, 'load'])->name('payroll_sheet.load');
+                Route::post('payroll_sheet/release', [PayrollSheetController::class, 'release'])->name('payroll_sheet.release');
+                Route::get('payroll_sheet/download/{type}', [PayrollSheetController::class, 'download'])->name('payroll_sheet.download');
+                Route::get('payroll_sheet/print', [PayrollSheetController::class, 'print'])->name('payroll_sheet.print');
+                
+                
+
+                // ===== OTHER BENEFITS =====
+                Route::get('other_benefits', [OtherBenefitsController::class, 'index'])->name('other_benefits.index');
+                Route::get('other_benefits/load', [OtherBenefitsController::class, 'load'])->name('other_benefits.load');
+                Route::post('other_benefits/store', [OtherBenefitsController::class, 'store'])->name('other_benefits.store');
+                Route::get('other_benefits/download/{type}', [OtherBenefitsController::class, 'download'])->name('other_benefits.download');
+                Route::get('other_benefits/print', [OtherBenefitsController::class, 'print'])->name('other_benefits.print');
+                
+            
+            });
+      
+               
+        Route::prefix('loan')
+        ->name('loan.')
+        ->group(function () {
+                 // ===== LOAN =====
+                Route::get('/', [LoanController::class, 'index'])->name('index');
+                Route::get('/load', [LoanController::class, 'load'])->name('load');
+                Route::get('/deductions', [LoanController::class, 'deductions'])->name('deductions');
+                Route::get('/employees', [LoanController::class, 'employees'])->name('employees');
+                Route::post('/store', [LoanController::class, 'store'])->name('store');
+        
+            });
+                
+               
+                
+        Route::prefix('holiday')
+        ->name('holiday.')
+        ->group(function () {
+                // ===== HOLIDAY =====
+                Route::get('/', [HolidayController::class, 'index'])->name('index');
+                Route::get('/load', [HolidayController::class, 'load'])->name('load');
+                Route::post('/store', [HolidayController::class, 'store'])->name('store');
+                Route::post('/update', [HolidayController::class, 'update'])->name('update');
+                Route::delete('/delete', [HolidayController::class, 'delete'])->name('delete');
+            });
 
     
     Route::prefix('member_obligatory_deduction')
@@ -538,14 +590,6 @@ Route::get('/', [BenefitController::class, 'index'])->name('setup.benefits.index
     Route::post('delete-benefit', [BenefitController::class, 'deleteBenefit'])->name('setup.compensation.delete-benefit');
 
 });
-
-
-
-
-
-
-
-
 
 Route::prefix('setup/userLevel')->group(function () {
 
@@ -669,7 +713,7 @@ Route::prefix('setup/employee')->group(function () {
 
 
     Route::get('load-department', [DepartmentController::class, 'loadDepartment'])->name('setup.department.load-department');
-    Route::get('load-branch', [BranchController::class, 'loadBranch'])->name('setup.branch.load-branch');
+    Route::get('load-branch', [BranchController::class, 'loadBranch'])->name('setup.branch.load');
 
     Route::post('toggle-active/{id}', [EmployeeController::class, 'toggleActive'])->name('setup.employee.toggle-active');
 

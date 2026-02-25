@@ -120,9 +120,9 @@
                         <div class="col-lg-4 col-md-6">
                             <label class="form-label fw-semibold mb-1">Monthly Period</label>
                             <select class="form-select" id="monthlyPeriod">
-                                <option value="15" selected>15th of the Month</option>
-                                <option value="30">30th of the Month</option>
-                                <option value="1">1st of the Month</option>
+                                <option value="1" selected>15th of the Month</option>
+                                <option value="2">30th of the Month</option>
+                                <option value="3">15th & 30th of the Month</option>
                             </select>
                         </div>
                     </div>
@@ -258,7 +258,7 @@
                 url: "{{ route('transaction.schedule.schedule_of_deductions.load') }}",
                 data:{ period: period },
                 successCallback:function(res){
-                    var list = (res.data && (res.data.list || res.data.rows)) ? (res.data.list || res.data.rows) : (res.list || []);
+                    var list = (res.data && res.data.list) ? res.data.list : [];
 
                     var rows = (list || []).map(function(r, idx){
                         var schedId = r.id || r.sched_id || '';

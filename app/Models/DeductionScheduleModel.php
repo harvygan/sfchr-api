@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
+use App\Models\DeductionModel;
+
 class DeductionScheduleModel extends Model
 {
     protected $table = 'deducsched';
@@ -17,4 +19,9 @@ class DeductionScheduleModel extends Model
         'emcontri',
         'schedtype'
     ];
+
+    public function deduction(){
+        return $this->hasOne(DeductionModel::class, 'id', 'deducid');
+    }
+
 }

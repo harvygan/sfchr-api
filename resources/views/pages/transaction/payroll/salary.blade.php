@@ -37,8 +37,6 @@
     overflow-x:auto;
     padding-bottom:2px;
   }
-  .payroll-filters-row::-webkit-scrollbar{ height:6px; }
-  .payroll-filters-row::-webkit-scrollbar-thumb{ background:rgba(15,23,42,.18); border-radius:999px; }
   .payroll-filters-row .filter-item{ flex:0 0 auto; min-width:220px; }
   .payroll-filters-row .filter-item.w-260{ min-width:260px; }
   .payroll-filters-row .filter-item.w-180{ min-width:180px; }
@@ -54,11 +52,6 @@
   }
   #salaryTable{ width:100% !important; margin:0 !important; }
   #salaryTable th, #salaryTable td{ white-space:nowrap; vertical-align:middle; }
-
-  /* dropdown button alignment */
-  .btn-group .dropdown-menu .dropdown-item{
-    display:flex; align-items:center; gap:8px;
-  }
 </style>
 @endpush
 
@@ -76,32 +69,27 @@
 
       <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
 
-        <!-- ✅ Generate -->
+        <!-- Generate -->
         <button class="btn btn-warning" type="button" onclick="storePayrollSalary()">
           <i class="bi bi-lightning-charge"></i> Generate
         </button>
 
-        <!-- ✅ Download dropdown -->
+        <!-- Download -->
         <div class="btn-group">
-          <button type="button" class="btn btn-outline-warning dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+          <button type="button" class="btn btn-primary dropdown-toggle" data-bs-toggle="dropdown">
             <i class="bi bi-download"></i> Download
           </button>
           <ul class="dropdown-menu dropdown-menu-end">
-            <li><a class="dropdown-item" href="javascript:void(0)" onclick="downloadPayroll('csv')"><i class="bi bi-filetype-csv"></i> CSV</a></li>
-            <li><a class="dropdown-item" href="javascript:void(0)" onclick="downloadPayroll('xls')"><i class="bi bi-file-earmark-excel"></i> XLS</a></li>
-            <li><a class="dropdown-item" href="javascript:void(0)" onclick="downloadPayroll('word')"><i class="bi bi-file-earmark-word"></i> Word</a></li>
-            <li><a class="dropdown-item" href="javascript:void(0)" onclick="downloadPayroll('pdf')"><i class="bi bi-file-earmark-pdf"></i> PDF</a></li>
+            <li><a class="dropdown-item" href="javascript:void(0)" onclick="downloadPayroll('csv')">CSV</a></li>
+            <li><a class="dropdown-item" href="javascript:void(0)" onclick="downloadPayroll('xls')">XLS</a></li>
+            <li><a class="dropdown-item" href="javascript:void(0)" onclick="downloadPayroll('word')">Word</a></li>
+            <li><a class="dropdown-item" href="javascript:void(0)" onclick="downloadPayroll('pdf')">PDF</a></li>
           </ul>
         </div>
 
-        <!-- ✅ Print -->
+        <!-- Print -->
         <button class="btn btn-success" type="button" onclick="printPayroll()">
           <i class="bi bi-printer"></i> Print
-        </button>
-
-        <!-- Delete -->
-        <button class="btn btn-outline-secondary" type="button" onclick="deleteSelectedPayrollSalary()">
-          <i class="fa fa-trash"></i> Delete
         </button>
 
         <!-- Search -->
@@ -164,14 +152,6 @@
             </select>
           </div>
 
-          <div class="filter-item w-110">
-            <label class="form-label mb-1">On Hold</label>
-            <div class="form-check" style="height:38px; display:flex; align-items:center;">
-              <input class="form-check-input" type="checkbox" id="payOnHold" value="1">
-              <label class="form-check-label ms-2" for="payOnHold">Yes</label>
-            </div>
-          </div>
-
         </div>
       </div>
 
@@ -181,9 +161,6 @@
           <table class="table table-hover align-middle mb-0 w-100" id="salaryTable">
             <thead class="table-light text-uppercase small">
               <tr>
-                <th style="width:40px; text-align:center;">
-                  <input type="checkbox" id="payCheckAll">
-                </th>
                 <th style="width:70px;">No.</th>
                 <th style="min-width:320px;">Name</th>
                 <th style="width:140px; text-align:right;">Total</th>
@@ -201,35 +178,23 @@
 <script>
   const salaryDT = $('#salaryTable').DataTable({
     deferRender:true,
-    processing:true,
     paging:true,
     searching:true,
     ordering:false,
-    lengthChange:true,
     autoWidth:false,
     responsive:false,
-    scrollX:false,
     dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
     pageLength: 10
   });
 
   $(document).ready(function(){
 
-    // custom search
     $('#paySalarySearch').on('keyup', function(){
       salaryDT.search(this.value).draw();
     });
 
-    // check all
-    $('#payCheckAll').on('change', function(){
-      const on = $(this).is(':checked');
-      $('.pay-check').prop('checked', on);
-    });
+    $('#payBranch, #payDept, #payMonth, #payYear, #payCutoff').on('change', loadPayrollEmployees);
 
-    // auto reload when filters change
-    $('#payBranch, #payDept, #payMonth, #payYear, #payCutoff, #payOnHold').on('change', loadPayrollEmployees);
-
-    // first load
     loadPayrollEmployees();
   });
 
@@ -240,7 +205,6 @@
       month: $('#payMonth').val(),
       year: $('#payYear').val(),
       cutoff: $('#payCutoff').val(),
-      on_hold: $('#payOnHold').is(':checked') ? 1 : 0,
     };
   }
 
@@ -252,21 +216,13 @@
       successCallback:function(res){
         const list = res.data?.list || [];
 
-        const rows = list.map((r, idx) => {
-          const id = r.id ?? '';
-          return [
-            `<input type="checkbox" class="form-check-input pay-check" value="${escapeHtml(id)}">`,
-            (idx+1),
-            escapeHtml(r.name ?? ''),
-            `<div class="text-end">${escapeHtml(r.total ?? '0.00')}</div>`
-          ];
-        });
+        const rows = list.map((r, idx) => [
+          (idx+1),
+          escapeHtml(r.name ?? ''),
+          `<div class="text-end">${escapeHtml(r.total ?? '0.00')}</div>`
+        ]);
 
         salaryDT.clear().rows.add(rows).draw(false);
-        $('#payCheckAll').prop('checked', false);
-      },
-      errorCallback:function(){
-        Swal.fire('Error','Unable to load employees.','error');
       }
     });
   }
@@ -279,56 +235,20 @@
       url: "{{ route('transaction.payroll.salary.store') }}",
       data: { _token: "{{ csrf_token() }}", ...f },
       successCallback:function(res){
-        Swal.fire('Generated', res.message ?? 'Payroll generated/saved.', 'success');
+        Swal.fire('Generated', res.message ?? 'Payroll generated.', 'success');
         loadPayrollEmployees();
-      },
-      errorCallback:function(xhr){
-        Swal.fire('Error', 'Generate/Save failed.', 'error');
       }
     });
   }
 
-  function deleteSelectedPayrollSalary(){
-    const ids = $('.pay-check:checked').map(function(){ return this.value; }).get();
-
-    if(ids.length === 0){
-      Swal.fire('Oops','Select at least one record to delete.','warning');
-      return;
-    }
-
-    Swal.fire({
-      title: 'Delete selected?',
-      text: 'This action cannot be undone.',
-      icon: 'warning',
-      showCancelButton: true,
-      confirmButtonText: 'Delete'
-    }).then((result) => {
-      if(!result.isConfirmed) return;
-
-      ajaxRequest({
-        method:'DELETE',
-        url: "{{ route('transaction.payroll.salary.delete') }}",
-        data: { ids, _token: "{{ csrf_token() }}" },
-        successCallback:function(res){
-          Swal.fire('Deleted', res.message ?? 'Selected records were deleted.', 'success');
-          loadPayrollEmployees();
-        },
-        errorCallback:function(){
-          Swal.fire('Error','Delete failed.','error');
-        }
-      });
-    });
-  }
-
-  // ✅ Download with current filters
   function downloadPayroll(type){
     const f = getPayrollFilters();
     const qs = new URLSearchParams(f).toString();
-    const url = "{{ route('transaction.payroll.salary.download', 'TYPE') }}".replace('TYPE', type) + "?" + qs;
+    const url = "{{ route('transaction.payroll.salary.download', 'TYPE') }}"
+                  .replace('TYPE', type) + "?" + qs;
     window.location.href = url;
   }
 
-  // ✅ Print with current filters
   function printPayroll(){
     const f = getPayrollFilters();
     const qs = new URLSearchParams(f).toString();

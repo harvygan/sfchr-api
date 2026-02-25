@@ -385,11 +385,15 @@ $(document).ready(function () {
   bindLiveNumberFormatting();
 
   DeductionsTable = $('#DeductionsTable').DataTable({
+    deferRender: true,
     processing: true,
     paging: true,
     searching: true,
     ordering: false,
     lengthChange: true,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
     dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
     columnDefs: [
       { targets: 7, orderable: false, searchable: false, className: 'text-end' },

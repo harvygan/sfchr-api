@@ -75,9 +75,7 @@
     letter-spacing: .2px;
   }
   .expense-row .amount{
-
     min-width: 140px;
-
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
@@ -86,7 +84,6 @@
 
 @section('content')
 <div class="tab-pane fade show active" id="payroll" role="tabpanel">
-
 
   <div class="card border-0 shadow-sm">
 
@@ -120,7 +117,7 @@
 
     <div class="card-body p-3">
 
-      <!-- FILTERS (inside card body like Employee) -->
+      <!-- FILTERS -->
       <div class="pr-filters">
         <div class="row g-3 align-items-end">
 
@@ -190,7 +187,7 @@
         </div>
       </div>
 
-      <!-- TABLE (Employee scroll structure so sticky header works) -->
+      <!-- TABLE -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="payrollTable">
@@ -201,7 +198,6 @@
                 <th width="160">Acct #</th>
                 <th width="260">Name</th>
 
-                <!-- Columns like your screenshot (benefits / deductions breakdown) -->
                 <th width="140" class="text-end">Salary</th>
                 <th width="190" class="text-end">Basic Salary-Retro Effect</th>
                 <th width="140" class="text-end">Rice Subsidy</th>
@@ -230,8 +226,6 @@
         </div>
       </div>
 
-      <!-- Expense summary -->
-
       <div class="expense-summary" id="expenseSummary" style="display:none;"></div>
 
     </div>
@@ -251,7 +245,6 @@ $(document).ready(function(){
   const money = (v) =>
     toNum(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 
-  // ✅ DataTable WITHOUT built-in search box (we use #payrollSearch)
   const payrollTable = $('#payrollTable').DataTable({
     deferRender: true,
     processing: true,
@@ -261,13 +254,12 @@ $(document).ready(function(){
     lengthChange: true,
     autoWidth: false,
     responsive: false,
-    scrollX: false, // ✅ our wrapper handles horizontal scroll
+    scrollX: false,
     dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
     columnDefs: [
       { targets: [4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22], className:'text-end', render: d => money(d) }
     ],
     drawCallback: function(){
-      // remove old total row
       $('#payrollTable tbody tr.total-row').remove();
 
       const api = this.api();
@@ -291,11 +283,10 @@ $(document).ready(function(){
     payrollTable.search(this.value).draw();
   });
 
-  // buttons
   $('#btnView').on('click', loadPayroll);
   $('#btnPrint').on('click', () => window.print());
 
-  // ✅ FIX: use URL, not route() name
+  // ✅ UPDATED based on routes
   $('#btnDownload').on('click', function(){
     const params = $.param({
       branch_id: $('#filterBranch').val(),
@@ -306,20 +297,19 @@ $(document).ready(function(){
       on_hold: $('#filterOnHold').is(':checked') ? 1 : 0
     });
 
-    window.location.href = "{{ url('/report/payroll/download') }}" + "?" + params;
+    window.location.href = "{{ route('report.payroll.download') }}" + "?" + params;
   });
 
   // auto reload on filter change
   $('#filterBranch, #filterDepartment, #filterMonth, #filterYear, #filterCutoff, #filterOnHold')
     .on('change', loadPayroll);
 
-  // initial load
   loadPayroll();
 
   function loadPayroll(){
     ajaxRequest({
       method: 'GET',
-      url: "{{ url('/report/payroll/list') }}",
+      url: '{{ route("report.payroll.list") }}',
       data: {
         branch_id: $('#filterBranch').val(),
         department_id: $('#filterDepartment').val(),
@@ -329,64 +319,50 @@ $(document).ready(function(){
         on_hold: $('#filterOnHold').is(':checked') ? 1 : 0
       },
       successCallback: function(res){
-        // ✅ FIX: normalize possible response shapes
-        const rows =
-          Array.isArray(res) ? res :
-          Array.isArray(res.data) ? res.data :
-          Array.isArray(res.data?.data) ? res.data.data :
-          Array.isArray(res.data?.Payroll) ? res.data.Payroll :
-          [];
-
+      
+        // ✅ accept BOTH formats: {success:true} or {status:true}
+        const ok = (res?.success === true) || (res?.status === true);
+      
+        if(!ok){
+          renderTable([]);
+          renderExpenseSummary([]);
+          return;
+        }
+      
+        // ✅ your controller returns: data.rows
+        const rows = Array.isArray(res?.data?.rows) ? res.data.rows : [];
+      
+        // ✅ your controller returns: data.expenses
+        const expenses = Array.isArray(res?.data?.expenses) ? res.data.expenses : [];
+      
         renderTable(rows);
-
-        const expenses =
-          Array.isArray(res.expenses) ? res.expenses :
-          Array.isArray(res.data?.expenses) ? res.data.expenses :
-          [];
-
         renderExpenseSummary(expenses);
       },
-      errorCallback: function(){
-        renderTable([]);
-        renderExpenseSummary([]);
-      }
     });
   }
 
   function renderTable(rows){
-    payrollTable.clear();
+  payrollTable.clear();
 
     rows.forEach((row, i) => {
       payrollTable.row.add([
         i + 1,
-        row.employee_id ?? row.id ?? '',
-        row.acct_no ?? row.bankacc ?? '',
-        row.employee_name ?? row.name ?? '',
-
+        row.employee_id ?? '',
+        row.acct_no ?? '',
+        row.employee_name ?? '',
+  
         row.salary ?? 0,
-        row.basic_salary_retro ?? 0,
-        row.rice_subsidy ?? 0,
-        row.laundry_allowance ?? 0,
-        row.clothing_allowance ?? 0,
-        row.medical_benefits ?? 0,
-        row.medical_allowance_dependent ?? 0,
-        row.meal_allowance ?? 0,
-        row.other_benefits ?? 0,
-        row.nightshift_allowance ?? 0,
-
-        row.pagibig_contribution ?? 0,
-        row.sss_contribution ?? 0,
-        row.philhealth_contribution ?? 0,
-        row.pagibig_salary_loan ?? 0,
-        row.sss_loan ?? 0,
-        row.loyalty_loan ?? 0,
-        row.withholding_tax ?? 0,
-
+  
+        // keep your old columns but they'll be zero unless controller provides them
+        0,0,0,0,0,0,0,0,0,
+  
+        0,0,0,0,0,0,0,
+  
         row.total_deduction ?? 0,
         row.total ?? 0
       ]);
     });
-
+  
     payrollTable.draw();
   }
 

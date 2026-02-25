@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Pages\Setup;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
 
 class UserLevelController extends Controller
 {
@@ -14,21 +16,20 @@ class UserLevelController extends Controller
      */
     public function index()
     {
+        abort_unless(auth()->user()?->can('view roles'), 403);
+
         return view('pages.setup.userlevel.index');
     }
 
-    /**
-     * Load all roles (levels)
-     */
     public function loadLevel()
     {
+        abort_unless(auth()->user()?->can('view roles'), 403);
+
         $roles = Role::orderBy('name')->get();
 
         return response()->json([
             'success' => true,
-            'data' => [
-                'levels' => $roles
-            ]
+            'data' => ['levels' => $roles],
         ]);
     }
 
@@ -37,16 +38,25 @@ class UserLevelController extends Controller
      */
     public function createLevel(Request $request)
     {
+        abort_unless(auth()->user()?->can('create roles'), 403);
+
         $request->validate([
             'code' => 'required|string|max:100|unique:roles,name',
         ]);
 
-        Role::create([
-            'name' => $request->code,
-            'guard_name' => 'web',
-        ]);
+        DB::transaction(function () use ($request) {
+            Role::create([
+                'name' => $request->code,
+                'guard_name' => 'web',
+            ]);
 
-        return response()->json(['success' => true, 'message' => 'Role created successfully.']);
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Role created successfully.',
+        ]);
     }
 
     /**
@@ -54,16 +64,31 @@ class UserLevelController extends Controller
      */
     public function updateLevel(Request $request)
     {
+    
+        abort_unless(auth()->user()?->can('edit roles'), 403);
+
         $request->validate([
             'role_id' => 'required|integer|exists:roles,id',
             'code' => 'required|string|max:100|unique:roles,name,' . $request->role_id,
         ]);
 
         $role = Role::findOrFail($request->role_id);
-        $role->name = $request->code;
-        $role->save();
 
-        return response()->json(['success' => true, 'message' => 'Role updated successfully.']);
+        // OPTIONAL: protect system roles
+        if (in_array($role->name, ['super-admin'])) {
+            abort(403, 'This role cannot be renamed.');
+        }
+
+        DB::transaction(function () use ($role, $request) {
+            $role->update(['name' => $request->code]);
+
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Role updated successfully.',
+        ]);
     }
 
     /**
@@ -71,14 +96,38 @@ class UserLevelController extends Controller
      */
     public function deleteLevel(Request $request)
     {
+        abort_unless(auth()->can('delete roles'), 403);
+
         $request->validate([
             'role_id' => 'required|integer|exists:roles,id',
         ]);
 
         $role = Role::findOrFail($request->role_id);
+
+        // ❌ Protect system roles
+        if (in_array($role->name, ['admin', 'super-admin'])) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This role cannot be deleted.',
+            ], 403);
+        }
+
+        // ❌ Prevent deletion if assigned to users
+        if ($role->users()->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Role is still assigned to users.',
+            ], 409);
+        }
+
         $role->delete();
 
-        return response()->json(['success' => true, 'message' => 'Role deleted successfully.']);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Role deleted successfully.',
+        ]);
     }
 
     /**
@@ -86,17 +135,21 @@ class UserLevelController extends Controller
      */
     public function getPrivileges($role_id)
     {
+
+        abort_unless(auth()->user()?->can('assign permissions'), 403);
+
         $role = Role::findOrFail($role_id);
-        $allPermissions = Permission::orderBy('name')->get();
+
+        $permissions = Permission::orderBy('name')->get();
         $assigned = $role->permissions->pluck('id')->toArray();
 
         return response()->json([
             'success' => true,
             'data' => [
                 'role' => $role,
-                'permissions' => $allPermissions,
+                'permissions' => $permissions,
                 'assigned' => $assigned,
-            ]
+            ],
         ]);
     }
 
@@ -105,6 +158,9 @@ class UserLevelController extends Controller
      */
     public function savePrivileges(Request $request)
     {
+        
+        abort_unless(auth()->user()?->can('assign permissions'), 403);
+
         $request->validate([
             'role_id' => 'required|integer|exists:roles,id',
             'permissions' => 'array',
@@ -113,10 +169,16 @@ class UserLevelController extends Controller
 
         $role = Role::findOrFail($request->role_id);
 
-        $permissions = Permission::whereIn('id', $request->permissions ?? [])->pluck('name')->toArray();
+        $permissionNames = Permission::whereIn(
+            'id',
+            $request->permissions ?? []
+        )->pluck('name')->toArray();
 
-        // Assign permissions
-        $role->syncPermissions($permissions);
+        DB::transaction(function () use ($role, $permissionNames) {
+            $role->syncPermissions($permissionNames);
+
+            app(PermissionRegistrar::class)->forgetCachedPermissions();
+        });
 
         return response()->json([
             'success' => true,

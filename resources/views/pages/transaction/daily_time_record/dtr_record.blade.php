@@ -109,8 +109,9 @@
                                 <select class="form-select" id="periodMonth"></select>
                                 <select class="form-select" id="periodYear"></select>
                                 <select class="form-select" id="periodCutoff">
-                                    <option value="15" selected>15th</option>
-                                    <option value="30">30th</option>
+                                    <option value="1" selected>15th</option>
+                                    <option value="2">30th</option>
+                                    <option value="3">One Month</option>
                                 </select>
                             </div>
                         </div>
@@ -305,7 +306,7 @@
 
                 ajaxRequest({
                     method:'POST',
-                    url: "{{ route('transaction.daily_time_record.import') }}",
+                    url: "{{ route('transaction.daily_time_record.dtr_record.import') }}",
                     data: fd,
                     processData: false,
                     contentType: false,
@@ -353,7 +354,7 @@
 
                 const $y = $('#periodYear');
                 $y.empty();
-                for(let yy=curY-2; yy<=curY+2; yy++){
+                for(let yy=curY-10; yy<=curY; yy++){
                     $y.append(`<option value="${yy}" ${yy===curY?'selected':''}>${yy}</option>`);
                 }
 
@@ -386,7 +387,7 @@
             return new Promise(function(resolve){
                 ajaxRequest({
                     method:'GET',
-                    url: "{{ route('setup.branch.load-branch') }}",
+                    url: "{{ route('setup.branch.load') }}",
                     data:null,
                     successCallback:function(res){
                         var branches = res.data?.branches || res.branches || [];
@@ -409,7 +410,7 @@
             return new Promise(function(resolve){
                 ajaxRequest({
                     method:'GET',
-                    url: "{{ route('setup.department.load-department') }}",
+                    url: "{{ route('setup.department.load') }}",
                     data:null,
                     successCallback:function(res){
                         var depts = res.data?.department || res.data?.departments || res.department || [];

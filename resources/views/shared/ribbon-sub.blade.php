@@ -242,10 +242,10 @@
     <div class="rb-group">
       <div class="rb-group-title">Other</div>
       <div class="rb-group-items">
-        <a class="rb-tile" href="{{ url('/transaction/schedule/holiday') }}">
+        <a class="rb-tile" href="{{ url('/transaction/holiday') }}">
           <i class="bi bi-calendar-event"></i><span>Holiday</span>
         </a>
-        <a class="rb-tile" href="{{ url('/transaction/schedule/loan') }}">
+        <a class="rb-tile" href="{{ url('/transaction/loan') }}">
           <i class="bi bi-bank"></i><span>Loan</span>
         </a>
       </div>
