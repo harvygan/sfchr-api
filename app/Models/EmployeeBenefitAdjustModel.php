@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\EmployeeModel;
 
 class EmployeeBenefitAdjustModel extends Model
 {
@@ -20,4 +21,9 @@ class EmployeeBenefitAdjustModel extends Model
         'mnth',
         'yr'
     ];
+
+    public function employee(){
+        return $this->belongsTo(EmployeeModel::class, 'emid', 'id');
+    }
+
 }

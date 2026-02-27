@@ -2,8 +2,6 @@
 
 @section('title', 'Benefits')
 
-
-
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
@@ -38,9 +36,11 @@
         <input type="text" id="benefitSearch" class="form-control form-control-sm me-2"
                placeholder="Search benefits..." style="width: 250px;">
 
+        @can('create benefit')
         <button class="btn btn-primary btn-sm px-3" type="button" onclick="openBenefitModal()">
           <i class="fas fa-plus me-1"></i> New Benefit
         </button>
+        @endcan
       </div>
     </div>
 
@@ -122,9 +122,11 @@
           Cancel
         </button>
 
+        @can('create benefit')
         <button type="submit" class="btn btn-primary px-4" id="BenefitModalSubmit">
           <i class="fas fa-save me-1"></i> Save Benefit
         </button>
+        @endcan
       </div>
     </form>
   </div>
@@ -142,7 +144,10 @@ $(document).ready(function () {
     searching: true,
     ordering: false,
     lengthChange: true,
-    dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" +"rt" +"<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
+     dom:
+  "<'dt-top row mb-2'l>" +
+  "<'dt-scroll'rt>" +
+  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
     columnDefs: [
       { targets: 6, orderable: false, searchable: false, className: 'text-end' },
       { targets: [3,4,5], orderable: false, searchable: false, className: 'text-center' }
@@ -309,23 +314,29 @@ function parseBenefit(res) {
 
       `<input class="form-check-input benefit-checkbox" type="checkbox"
           data-id="${row.id}" data-field="contri"
-          ${String(row.contri) === "1" ? 'checked' : ''}>`,
+          ${String(row.contri) === "1" ? 'checked' : ''}
+          @cannot('check-uncheck contribution') disabled @endCan>`,
 
       `<input class="form-check-input benefit-checkbox" type="checkbox"
           data-id="${row.id}" data-field="tax"
-          ${String(row.tax) === "1" ? 'checked' : ''}>`,
+          ${String(row.tax) === "1" ? 'checked' : ''}
+          @cannot('check-uncheck tax') disabled @endCan>`,
 
       `<input class="form-check-input benefit-checkbox" type="checkbox"
           data-id="${row.id}" data-field="ssscon"
-          ${String(row.ssscon) === "1" ? 'checked' : ''}>`,
+          ${String(row.ssscon) === "1" ? 'checked' : ''}
+          @cannot('check-uncheck ssscon') disabled @endCan>`,
 
       `
+        @can('update benefit')
         <button class="btn btn-sm btn-outline-success me-1 btn-edit-benefit"
           title="Edit"
           data-benefit='${JSON.stringify(row).replace(/'/g, "&apos;")}'>
           <i class="fas fa-edit"></i>
         </button>
+        @endcan
 
+        @can('delete benefit')
         <button class="btn btn-sm btn-outline-danger"
           title="Delete"
           onclick="deleteBenefit(
@@ -335,6 +346,7 @@ function parseBenefit(res) {
           )">
           <i class="fas fa-trash"></i>
         </button>
+        @endCan
       `
     ];
   });

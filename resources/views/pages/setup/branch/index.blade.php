@@ -39,9 +39,11 @@
                 <input type="text" id="branchSearch" class="form-control form-control-sm me-2"
                        placeholder="Search branches..." style="width: 250px;">
 
+                @can('create branch')
                 <button class="btn btn-primary btn-sm px-3" type="button" onclick="openBranchModal()">
                     <i class="fas fa-plus me-1"></i> New Branch
                 </button>
+                @endCan
             </div>
         </div>
 
@@ -130,9 +132,11 @@
           Cancel
         </button>
 
+        @can('create branch')
         <button type="submit" class="btn btn-primary px-4" id="branchModalSubmit">
           <i class="fas fa-save me-1"></i> Save Branch
         </button>
+        @endCan
       </div>
 
     </form>
@@ -151,7 +155,10 @@ $(document).ready(function () {
     searching: true,
     ordering: false,
     lengthChange: true,
-    dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" +"rt" +"<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
+       dom:
+  "<'dt-top row mb-2'l>" +
+  "<'dt-scroll'rt>" +
+  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
     columnDefs: [
       { targets: 6, orderable: false, searchable: false, className: 'text-end' }
     ]
@@ -294,15 +301,18 @@ function parseBranch(branches) {
         `${row.address ?? ''}`,
         `${row.telno ?? ''}`,
         `
+          @can('update branch')
           <button class="btn btn-sm btn-outline-success me-1" title="Edit"
                   onclick='openBranchModal(${JSON.stringify(row)})'>
             <i class="fas fa-edit"></i>
           </button>
-
+          @endCan
+          @can('delete branch')
           <button class="btn btn-sm btn-outline-danger" title="Delete"
                   onclick="deleteBranch(${row.id}, '${String(row.code ?? '').replace(/'/g, "\\'")}', '${String(row.name ?? '').replace(/'/g, "\\'")}')">
             <i class="fas fa-trash"></i>
           </button>
+          @endCan
         `
       ];
     });

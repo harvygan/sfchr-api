@@ -5,24 +5,47 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  .leave-actions .btn{
-    height: 38px;
-    padding: 0 14px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+  /* ===== Header button sizing (Employee style) ===== */
+  #employee_deduction_leave .card-header .btn{
+    height:38px;
+    padding:0 14px;
+    white-space:nowrap;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+  }
+  #leaveSearch{ height:38px; }
+
+  /* ===== Filters block (Employee style) ===== */
+  .leave-filters{
+    background:#f8fafc;
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:12px;
+    padding:14px;
+    margin-bottom:14px;
+  }
+  .leave-filters .form-select,
+  .leave-filters .form-control{
+    height:38px;
   }
 
-  .dataTables_wrapper .dataTables_paginate .paginate_button{
-    padding: .25rem .6rem !important;
-    margin-left: .15rem !important;
-    border-radius: .4rem !important;
+  /* Prevent double scroll issue */
+  #employee_deduction_leave .dataTables_wrapper,
+  #employee_deduction_leave .dataTables_scroll,
+  #employee_deduction_leave .dataTables_scrollBody{
+    width:100% !important;
   }
-
-  .dataTables_wrapper .dataTables_paginate .paginate_button.current{
-    background: #0d6efd !important;
-    color: #fff !important;
-    border: 1px solid #0d6efd !important;
+  #employee_deduction_leave .dataTables_scrollBody{
+    overflow: visible !important;
+  }
+  #leaveDeductionTable{
+    width:100% !important;
+    margin:0 !important;
+  }
+  #leaveDeductionTable th,
+  #leaveDeductionTable td{
+    white-space: nowrap;
+    vertical-align: middle;
   }
 </style>
 @endpush
@@ -30,106 +53,86 @@
 @section('content')
 <div class="tab-pane fade show active" id="employee_deduction_leave" role="tabpanel">
 
-  {{-- HEADER --}}
-  <div class="payslip-header mb-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <div class="card border-0 shadow-sm">
 
+    <!-- ===== Header (Employee structure) ===== -->
+    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
-        <h4 class="fw-bold mb-1 text-uppercase">Employees Deduction (Leave)</h4>
-        <small class="text-muted">Filter by post period and then search.</small>
+        <h5 class="mb-0 fw-semibold">Employees Deduction (Leave)</h5>
+        <small class="text-muted">Filter by post period. Results update automatically.</small>
       </div>
 
-      <div class="d-flex gap-2 leave-actions">
-        <button class="btn btn-primary" id="btnSearch" type="button">
-          <i class="bi bi-search"></i> Search
-        </button>
-        <button class="btn btn-warning fw-semibold" id="btnDownload" type="button">
+      <div class="d-flex align-items-center gap-2">
+        <input type="text" id="leaveSearch" class="form-control form-control-sm"
+               placeholder="Search name..." style="width:260px;">
+
+        <button class="btn btn-warning btn-sm fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
         </button>
-        <button class="btn btn-success fw-semibold" id="btnPrint" type="button">
+
+        <button class="btn btn-success btn-sm fw-semibold" id="btnPrint" type="button">
           <i class="bi bi-printer"></i> Print
         </button>
       </div>
-
     </div>
-  </div>
 
-  {{-- FILTER BAR --}}
-  <div class="card shadow-sm filter-card mb-3">
-    <div class="card-body">
-      <div class="row g-3 align-items-center">
+    <div class="card-body p-3">
 
-        {{-- Month --}}
-        <div class="col-lg-2 col-md-3">
-          <label class="form-label fw-semibold mb-1">Month</label>
-          <select class="form-select" id="filterMonth">
-            <option value="01">January</option>
-            <option value="02">February</option>
-            <option value="03">March</option>
-            <option value="04">April</option>
-            <option value="05">May</option>
-            <option value="06">June</option>
-            <option value="07">July</option>
-            <option value="08">August</option>
-            <option value="09">September</option>
-            <option value="10">October</option>
-            <option value="11">November</option>
-            <option value="12">December</option>
-          </select>
-        </div>
+      <!-- ===== Filters (Employee style) ===== -->
+      <div class="leave-filters">
+        <div class="row g-3 align-items-end">
 
-        {{-- Year --}}
-        <div class="col-lg-2 col-md-2">
-          <label class="form-label fw-semibold mb-1">Year</label>
-          <select class="form-select" id="filterYear">
-            @for($y = 2018; $y <= 2026; $y++)
-              <option value="{{ $y }}" {{ $y==2023 ? 'selected' : '' }}>{{ $y }}</option>
-            @endfor
-          </select>
-        </div>
-
-        {{-- Cutoff --}}
-        <div class="col-lg-2 col-md-3">
-          <label class="form-label fw-semibold mb-1">Cutoff</label>
-          <select class="form-select" id="filterCutoff">
-            <option value="1">1st of the Month</option>
-            <option value="15" selected>15th of the Month</option>
-            <option value="30">30th of the Month</option>
-          </select>
-        </div>
-
-        {{-- Employee --}}
-        <div class="col-lg-6 col-md-4">
-          <label class="form-label fw-semibold mb-1">Employee</label>
-          <div class="input-group">
-            <input type="text" class="form-control" id="filterEmployee" placeholder="Type name">
-            <button class="btn btn-outline-secondary" type="button" id="btnEmployeeSearch">
-              <i class="bi bi-search"></i>
-            </button>
+          <div class="col-lg-2 col-md-3">
+            <label class="form-label fw-semibold mb-1">Month</label>
+            <select class="form-select" id="filterMonth">
+              @foreach([
+                '01'=>'January','02'=>'February','03'=>'March','04'=>'April',
+                '05'=>'May','06'=>'June','07'=>'July','08'=>'August',
+                '09'=>'September','10'=>'October','11'=>'November','12'=>'December'
+              ] as $val=>$label)
+                <option value="{{ $val }}">{{ $label }}</option>
+              @endforeach
+            </select>
           </div>
+
+          <div class="col-lg-2 col-md-2">
+            <label class="form-label fw-semibold mb-1">Year</label>
+            <select class="form-select" id="filterYear">
+              @php $currentYear = now()->year; @endphp
+              @for($y = $currentYear; $y >= $currentYear - 8; $y--)
+                <option value="{{ $y }}">{{ $y }}</option>
+              @endfor
+            </select>
+          </div>
+
+          <div class="col-lg-2 col-md-3">
+            <label class="form-label fw-semibold mb-1">Cutoff</label>
+            <select class="form-select" id="filterCutoff">
+              <option value="1">1st</option>
+              <option value="15" selected>15th</option>
+              <option value="30">30th</option>
+            </select>
+          </div>
+
         </div>
-
       </div>
-    </div>
-  </div>
 
-  {{-- TABLE --}}
-  <div class="card shadow-sm">
-    <div class="card-body">
-
+      <!-- ===== Table ===== -->
       <div class="table-responsive">
-        <table class="table table-hover align-middle w-100" id="leaveDeductionTable">
-          <thead class="table-light">
-            <tr>
-              <th width="80">No.</th>
-              <th>Name</th>
-              <th width="160">No. of Days</th>
-              <th>Remarks</th>
-              <th width="220">Computation</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="table table-hover align-middle mb-0 w-100" id="leaveDeductionTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th width="80">No.</th>
+                <th>Name</th>
+                <th width="160" class="text-center">No. of Days</th>
+                <th>Remarks</th>
+                <th width="220">Computation</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </div>
 
     </div>
@@ -142,35 +145,62 @@
 <script>
 $(document).ready(function () {
 
+  function debounce(fn, delay=350){
+    let t;
+    return function(){
+      clearTimeout(t);
+      const args = arguments;
+      t = setTimeout(()=>fn.apply(this,args), delay);
+    }
+  }
+
   const table = $('#leaveDeductionTable').DataTable({
     processing: true,
     paging: true,
-    searching: false, // handled via inputs
+    searching: true, // header search uses this
     ordering: false,
     lengthChange: true,
-    scrollX: true,
+    autoWidth: false,
+    scrollX: false,
+    dom:
+      "<'dt-top row mb-2'l>" +
+      "<'dt-scroll'rt>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
     columnDefs: [
       { targets:[2], className:'text-center' }
     ]
   });
 
-  // Initial load
-  loadLeaveDeductions();
-
-  // Event bindings
-  $('#btnSearch, #btnEmployeeSearch').on('click', loadLeaveDeductions);
-  $('#filterMonth, #filterYear, #filterCutoff').on('change', loadLeaveDeductions);
-  $('#filterEmployee').on('keypress', function(e){
-    if(e.which === 13) loadLeaveDeductions();
+  // Header search (like Employee page)
+  $('#leaveSearch').on('keyup', function(){
+    table.search(this.value).draw();
   });
 
+  const autoReload = debounce(loadLeaveDeductions, 300);
+
+  $('#filterMonth, #filterYear, #filterCutoff').on('change', autoReload);
+  $('#filterEmployee').on('keyup', autoReload);
+
   $('#btnPrint').on('click', () => window.print());
-  $('#btnDownload').on('click', () => alert('Connect Leave Deduction export route here'));
+
+  $('#btnDownload').on('click', function(){
+    const params = new URLSearchParams({
+      month: $('#filterMonth').val(),
+      year: $('#filterYear').val(),
+      cutoff: $('#filterCutoff').val(),
+      employee: $('#filterEmployee').val()
+    });
+
+    window.location.href =
+      '/transaction/dtr/leave-deduction/download?' + params.toString();
+  });
+
+  loadLeaveDeductions();
 
   function loadLeaveDeductions(){
     ajaxRequest({
       method: 'GET',
-      url: '/transaction/dtr/leave-deduction/list', // verify your backend route
+      url: '/transaction/dtr/leave-deduction/list',
       data: {
         month: $('#filterMonth').val(),
         year: $('#filterYear').val(),

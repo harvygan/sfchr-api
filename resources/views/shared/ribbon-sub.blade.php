@@ -176,12 +176,17 @@
         <a class="rb-tile" href="{{ url('/transaction/schedule/dtr_monthly_schedule') }}">
           <i class="bi bi-calendar3"></i><span>DTR Monthly Schedule</span>
         </a>
+        @can('transched bensched')
         <a class="rb-tile" href="{{ url('/transaction/schedule/schedule_of_benefits') }}">
           <i class="bi bi-journal-check"></i><span>Schedule of Benefits</span>
         </a>
-        <a class="rb-tile" href="{{ url('/transaction/schedule/schedule_of_deductions') }}">
-          <i class="bi bi-journal-minus"></i><span>Schedule of Deductions</span>
-        </a>
+        @endCan
+
+        @can('transched deducsched')
+          <a class="rb-tile" href="{{ url('/transaction/schedule/schedule_of_deductions') }}">
+            <i class="bi bi-journal-minus"></i><span>Schedule of Deductions</span>
+          </a>
+        @endCan
       </div>
     </div>
 
@@ -259,33 +264,45 @@
     <div class="rb-group">
       <div class="rb-group-title">Setup</div>
       <div class="rb-group-items">
+        @can('view attendance')
         <a class="rb-tile" href="{{ url('/setup/attendance') }}">
           <i class="bi bi-calendar2-check"></i><span>Attendance</span>
         </a>
+        @endCan
 
+        @can('view benefit')
         <a class="rb-tile" href="{{ url('/setup/benefits') }}">
           <i class="bi bi-heart-pulse"></i><span>Benefits</span>
         </a>
+        @endCan
 
+        @can('view branch')
         <a class="rb-tile" href="{{ url('/setup/branch') }}">
           <i class="bi bi-diagram-3"></i><span>Branch</span>
         </a>
+        @endCan
 
+        @can('view deduction')
         <a class="rb-tile" href="{{ url('setup/deduction') }}">
           <i class="bi bi-percent"></i><span>Deduction</span>
         </a>
+        @endCan
 
+        @can('view department')
         <a class="rb-tile" href="{{ url('setup/department') }}">
           <i class="bi bi-building"></i><span>Department</span>
         </a>
+        @endCan
 
         <a class="rb-tile" href="{{ url('setup/employee') }}">
           <i class="bi bi-person-vcard"></i><span>Employee Info</span>
         </a>
 
+        @can('view position')
         <a class="rb-tile" href="{{ url('setup/positions') }}">
           <i class="bi bi-briefcase"></i><span>Position</span>
         </a>
+        @endCan
 
         <a class="rb-tile" href="{{ url('/setup/salarygrade') }}">
           <i class="bi bi-bar-chart-steps"></i><span>Salary Grade</span>

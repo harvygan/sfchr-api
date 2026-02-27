@@ -4,119 +4,201 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<style>
+  /* ===== Match EMPLOYEE header/action sizing ===== */
+  #dtr_late_records .card-header .btn{
+    height:38px;
+    padding:0 14px;
+    white-space:nowrap;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+  }
 
+  /* stop DataTables wrapper from causing spill */
+  #dtr_late_records .dataTables_wrapper{
+    width:100% !important;
+  }
+
+  /* IMPORTANT: do NOT let DataTables create its own scroll wrappers */
+  #dtr_late_records .dataTables_scroll,
+  #dtr_late_records .dataTables_scrollBody{
+    display:none !important;
+  }
+
+  /* table sizing */
+  #lateTable{
+    width:100% !important;
+    margin:0 !important;
+  }
+  #lateTable th, #lateTable td{
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+
+  /* ===== Filters block inside the main card (Employee style) ===== */
+  .late-filters{
+    background:#f8fafc;
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:12px;
+    padding:14px;
+    margin-bottom:14px;
+  }
+  .late-filters .form-select,
+  .late-filters .form-control{
+    height:38px;
+  }
+
+  /* ===== Employee-like scroll container ===== */
+  #dtr_late_records .table-responsive{
+    display:flex;
+    flex-direction:column;
+    min-height:0;
+  }
+
+  /* this is the real scroll area */
+  #dtr_late_records .table-scroll{
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: 70vh;        /* adjust if you want: 60vh / 75vh */
+    overflow: auto;          /* ✅ both X and Y */
+    border-radius: 10px;
+  }
+
+  /* keep sticky header visible while scrolling */
+  #lateTable thead th{
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: #f8fafc;
+  }
+
+  /* sticky left columns (make sure your payslip.css has these too if needed) */
+  .sticky-left{
+    position: sticky;
+    left: 0;
+    z-index: 6;
+    background: #fff;
+  }
+  .sticky-left-2{
+    position: sticky;
+    left: 70px; /* equals No. column width */
+    z-index: 6;
+    background: #fff;
+  }
+
+  /* header sticky cells should be above body sticky cells */
+  #lateTable thead .sticky-left,
+  #lateTable thead .sticky-left-2{
+    z-index: 8;
+    background: #f1f5f9;
+  }
+
+  /* tiny AM/PM cells */
+  #lateTable th.mini{
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+  }
+</style>
 @endpush
 
 @section('content')
 <div class="tab-pane fade show active" id="dtr_late_records" role="tabpanel">
 
-        {{-- HEADER --}}
-        <div class="payslip-header mb-3">
-          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-        
-            {{-- LEFT: Title --}}
-            <div>
-              <h4 class="fw-bold mb-1 text-uppercase">DTR Late Records</h4>
-              <small class="text-muted">
-                Late / Undertime record per employee
-              </small>
-            </div>
-        
-            {{-- RIGHT: Buttons --}}
-            <div class="d-flex gap-2 deduction-actions">
-              <button class="btn btn-primary" id="btnView" type="button">
-                <i class="bi bi-arrow-repeat"></i> View
-              </button>
-        
-              <button class="btn btn-warning fw-semibold" id="btnDownload" type="button">
-                <i class="bi bi-download"></i> Download
-              </button>
-        
-              <button class="btn btn-success fw-semibold" id="btnPrint" type="button">
-                <i class="bi bi-printer"></i> Print
-              </button>
-            </div>
-        
-          </div>
-        </div>
+  <div class="card border-0 shadow-sm">
 
+    <!-- Header (Employee-style) -->
+    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h5 class="mb-0 fw-semibold">DTR Late Records</h5>
+        <small class="text-muted">Late / Undertime record per employee</small>
+      </div>
 
-  {{-- FILTER BAR --}}
-  <div class="card shadow-sm filter-card mb-3">
-    <div class="card-body">
-      <div class="row g-3 align-items-center">
+      <div class="d-flex align-items-center gap-2">
+        <button class="btn btn-primary btn-sm px-3" id="btnView" type="button">
+          <i class="bi bi-arrow-repeat"></i> View
+        </button>
 
-        {{-- Branch --}}
-        <div class="col-lg-3 col-md-6">
-          <label class="form-label fw-semibold mb-1">Branch</label>
-          <select class="form-select" id="filterBranch">
-            <option value="">All Branch</option>
+        <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
+          <i class="bi bi-download"></i> Download
+        </button>
+
+        <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrint" type="button">
+          <i class="bi bi-printer"></i> Print
+        </button>
+      </div>
+    </div>
+
+    <div class="card-body p-3">
+
+      <!-- Filters (Employee-style) -->
+      <div class="late-filters">
+        <div class="row g-3 align-items-end">
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Branch</label>
+            <select class="form-select" id="filterBranch">
+              <option value="">All Branch</option>
               @foreach($branches as $branch)
                 <option value="{{ $branch->id }}">{{ $branch->name }}</option>
               @endforeach
-          </select>
-        </div>
+            </select>
+          </div>
 
-        {{-- Department --}}
-        <div class="col-lg-4 col-md-6">
-          <label class="form-label fw-semibold mb-1">Department</label>
-          <select class="form-select" id="filterDepartment">
-            <option value="">All Department</option>
-            @foreach($departments as $department)
-              <option value="{{ $department->id }}">{{ $department->name }}</option>
-            @endforeach
-          </select>
-        </div>
+          <div class="col-lg-4 col-md-6">
+            <label class="form-label fw-semibold mb-1">Department</label>
+            <select class="form-select" id="filterDepartment">
+              <option value="">All Department</option>
+              @foreach($departments as $department)
+                <option value="{{ $department->id }}">{{ $department->name }}</option>
+              @endforeach
+            </select>
+          </div>
 
-        {{-- Month --}}
-        <div class="col-lg-2 col-md-4">
-          <label class="form-label fw-semibold mb-1">Month</label>
-          <select class="form-select" id="filterMonth">
-            <option value=""></option>
-            <option value="01">January</option>
-            <option value="02">February</option>
-            <option value="03">March</option>
-            <option value="04">April</option>
-            <option value="05">May</option>
-            <option value="06">June</option>
-            <option value="07">July</option>
-            <option value="08">August</option>
-            <option value="09">September</option>
-            <option value="10">October</option>
-            <option value="11">November</option>
-            <option value="12">December</option>
-          </select>
-        </div>
+          <div class="col-lg-2 col-md-4">
+            <label class="form-label fw-semibold mb-1">Month</label>
+            <select class="form-select" id="filterMonth">
+              <option value=""></option>
+              <option value="01">January</option>
+              <option value="02">February</option>
+              <option value="03">March</option>
+              <option value="04">April</option>
+              <option value="05">May</option>
+              <option value="06">June</option>
+              <option value="07">July</option>
+              <option value="08">August</option>
+              <option value="09">September</option>
+              <option value="10">October</option>
+              <option value="11">November</option>
+              <option value="12">December</option>
+            </select>
+          </div>
 
-        {{-- Year --}}
-        <div class="col-lg-1 col-md-2">
-          <label class="form-label fw-semibold mb-1">Year</label>
-            @php
-                $currentYear = now()->year;
-            @endphp
+          <div class="col-lg-1 col-md-2">
+            <label class="form-label fw-semibold mb-1">Year</label>
+            @php $currentYear = now()->year; @endphp
             <select class="form-select" id="filterYear" name="year">
               <option value=""></option>
-                @for($year = $currentYear; $year >= $currentYear - 10; $year--)
-                    <option value="{{ $year }}">{{ $year }}</option>
-                @endfor
+              @for($year = $currentYear; $year >= $currentYear - 10; $year--)
+                <option value="{{ $year }}">{{ $year }}</option>
+              @endfor
             </select>
+          </div>
+
         </div>
-
       </div>
-    </div>
-  </div>
 
-  {{-- TABLE --}}
-  <div class="card shadow-sm">
-    <div class="card-body">
-
+      <!-- Table (Employee structure scroll) -->
       <div class="table-responsive">
-        <table class="table table-bordered align-middle w-100" id="lateTable">
-          <thead class="table-light" id="lateThead">
-            {{-- built by JS based on month/year --}}
-          </thead>
-          <tbody></tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="table table-bordered align-middle mb-0 w-100" id="lateTable">
+            <thead class="table-light" id="lateThead">
+              {{-- built by JS based on month/year --}}
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </div>
 
     </div>
@@ -143,7 +225,6 @@ $(document).ready(function(){
     const yy = Number($('#filterYear').val());
     const dmax = daysInMonth(yy, Number(mm));
 
-    // Row 1: title + right summary columns
     let row1 = `
       <tr>
         <th class="sticky-left" rowspan="3" style="width:70px;">No.</th>
@@ -157,14 +238,12 @@ $(document).ready(function(){
       </tr>
     `;
 
-    // Row 2: day numbers (each day spans 2: AM/PM)
     let row2 = `<tr>`;
     for(let d=1; d<=dmax; d++){
       row2 += `<th colspan="2" class="text-center">${d}</th>`;
     }
     row2 += `<th rowspan="2" class="mini">AM</th><th rowspan="2" class="mini">PM</th></tr>`;
 
-    // Row 3: AM/PM labels under each day
     let row3 = `<tr>`;
     for(let d=1; d<=dmax; d++){
       row3 += `<th class="mini">AM</th><th class="mini">PM</th>`;
@@ -174,15 +253,21 @@ $(document).ready(function(){
     $('#lateThead').html(row1 + row2 + row3);
   }
 
-  // DataTable (use scrollX for wide table)
+  // ✅ Employee-style DataTable (NO scrollX)
   const table = $('#lateTable').DataTable({
+    deferRender: true,
     processing: true,
     paging: true,
     searching: true,
     ordering: false,
     lengthChange: true,
-    scrollX: true,
     autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom:
+      "<'dt-top row mb-2'l>" +
+      "<'dt-scroll'rt>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
     language: { emptyTable: "No data available in table" }
   });
 
@@ -203,44 +288,34 @@ $(document).ready(function(){
 
   $('#btnPrint').on('click', ()=>window.print());
 
-$('#btnDownload').on('click', function () {
-
-    let month         = $('#filterMonth').val();
-    let year          = $('#filterYear').val();
-    let branch_id     = $('#branch_id').val();
-    let department_id = $('#department_id').val();
+  $('#btnDownload').on('click', function () {
+    const month = $('#filterMonth').val();
+    const year = $('#filterYear').val();
+    const branch_id = $('#filterBranch').val();
+    const department_id = $('#filterDepartment').val();
 
     let url = "/report/dtr-post-dtr-late-summary/download?";
     let params = [];
 
-    if (month) {
-        params.push("month=" + month);
-    }
-
-    if (year) {
-        params.push("year=" + year);
-    }
-
-    if (branch_id) {
-        params.push("branch_id=" + branch_id);
-    }
-
-    if (department_id) {
-        params.push("department_id=" + department_id);
-    }
+    if (month) params.push("month=" + encodeURIComponent(month));
+    if (year) params.push("year=" + encodeURIComponent(year));
+    if (branch_id) params.push("branch_id=" + encodeURIComponent(branch_id));
+    if (department_id) params.push("department_id=" + encodeURIComponent(department_id));
 
     window.location.href = url + params.join('&');
-});
+  });
 
-
-
-
+  // auto reload on filter change
+  $('#filterBranch, #filterDepartment, #filterMonth, #filterYear')
+    .on('change', function(){
+      buildHeader();
+      loadLate();
+    });
 
   function loadLate(){
-    // alert('skdfhishfous');
     ajaxRequest({
       method: 'GET',
-    url: "{{ route('report.dtr-post-dtr-late-summary.list') }}",// <-- create this route
+      url: "{{ route('report.DTRPost.DTRLateSummary.list') }}",
       data: {
         branch_id: $('#filterBranch').val(),
         department_id: $('#filterDepartment').val(),
@@ -256,14 +331,6 @@ $('#btnDownload').on('click', function () {
     });
   }
 
-  // expected row example:
-  // {
-  //   employee_name: "...",
-  //   days: { "1": {am: "0", pm:"1"}, "2": {am:"", pm:""} ... }, // values can be minutes or flags
-  //   total: 0,
-  //   days_am: 0,
-  //   days_pm: 0
-  // }
   function render(rows){
     table.clear();
 
@@ -293,11 +360,14 @@ $('#btnDownload').on('click', function () {
 
     table.draw();
 
-    // add sticky classes after draw (DataTables rebuilds DOM)
+    // sticky classes after draw
     $('#lateTable tbody tr').each(function(){
       $(this).find('td').eq(0).addClass('sticky-left');
       $(this).find('td').eq(1).addClass('sticky-left-2');
     });
+
+    // ✅ IMPORTANT after dynamic header change
+    table.columns.adjust().draw(false);
   }
 
 });

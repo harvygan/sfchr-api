@@ -36,9 +36,11 @@
                 <input type="text" id="positionSearch" class="form-control form-control-sm me-2"
                        placeholder="Search positions..." style="width: 250px;">
 
+                @can('create position')
                 <button class="btn btn-primary btn-sm px-3" type="button" onclick="openPositionModal()">
                     <i class="fas fa-plus me-1"></i> New Position
                 </button>
+                @endcan
             </div>
         </div>
 
@@ -94,9 +96,12 @@
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
                     Cancel
                 </button>
+
+                @can('create position')
                 <button type="submit" class="btn btn-primary px-4" id="positionModalSubmit">
                     <i class="fas fa-save me-1"></i> Save Position
                 </button>
+                @endcan
             </div>
         </form>
     </div>
@@ -115,7 +120,10 @@ $(document).ready(function () {
         searching: true,
         ordering: false,
         lengthChange: true,
-        dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
+           dom:
+  "<'dt-top row mb-2'l>" +
+  "<'dt-scroll'rt>" +
+  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
         columnDefs: [
             { targets: 2, orderable: false, searchable: false, className: 'text-end' }
         ]
@@ -223,16 +231,20 @@ function parsePosition(res){
                 `${row.id}`,
                 `${row.title}`,
                 `
+                @can('update position')
                   <button class="btn btn-sm btn-outline-success me-1"
                           onclick='openPositionModal(${JSON.stringify(row)})' title="Edit">
                     <i class="fas fa-edit"></i>
                   </button>
+                @endcan
 
+                @can('delete position')
                   <button class="btn btn-sm btn-outline-danger"
                           onclick="deletePosition(${row.id}, '${String(row.title).replace(/'/g, "\\'")}')" 
                           title="Delete">
                     <i class="fas fa-trash"></i>
                   </button>
+                @endcan
                 `
             ];
         });

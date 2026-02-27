@@ -104,11 +104,13 @@
 
                 <div class="d-flex align-items-center gap-2">
                     <input type="text" id="sodSearch" class="form-control form-control-sm"
-                           placeholder="Search..." style="width:260px;">
+                        placeholder="Search..." style="width:260px;">
 
-                    <button class="btn btn-primary btn-sm px-3" type="button" onclick="openSodModal()">
-                        <i class="bi bi-plus-lg"></i> Add New
-                    </button>
+                        @can('transched deducsched add')
+                            <button class="btn btn-primary btn-sm px-3" type="button" onclick="openSodModal()">
+                                <i class="bi bi-plus-lg"></i> Add New
+                            </button>
+                        @endCan
                 </div>
             </div>
 
@@ -268,31 +270,37 @@
                         var emrVal = (r.emr_rate ?? r.emr ?? r.contri_emr ?? '100');
 
                         var emeSelect = `
-            <select class="form-select form-select-sm contri-select eme-select" data-id="${schedId}">
-              <option value="0"   ${String(emeVal)==='0'?'selected':''}>0%</option>
-              <option value="50"  ${String(emeVal)==='50'?'selected':''}>50%</option>
-              <option value="75"  ${String(emeVal)==='75'?'selected':''}>75%</option>
-              <option value="100" ${String(emeVal)==='100'?'selected':''}>100%</option>
-            </select>
-          `;
+                            <select class="form-select form-select-sm contri-select eme-select" data-id="${schedId}"
+                            @cannot('transched deducsched upd') disabled @endCan>
+                                <option value="0"   ${String(emeVal)==='0'?'selected':''}>0%</option>
+                                <option value="50"  ${String(emeVal)==='50'?'selected':''}>50%</option>
+                                <option value="75"  ${String(emeVal)==='75'?'selected':''}>75%</option>
+                                <option value="100" ${String(emeVal)==='100'?'selected':''}>100%</option>
+                            </select>
+                        `;
 
                         var emrSelect = `
-            <select class="form-select form-select-sm contri-select emr-select" data-id="${schedId}">
-              <option value="0"   ${String(emrVal)==='0'?'selected':''}>0%</option>
-              <option value="50"  ${String(emrVal)==='50'?'selected':''}>50%</option>
-              <option value="75"  ${String(emrVal)==='75'?'selected':''}>75%</option>
-              <option value="100" ${String(emrVal)==='100'?'selected':''}>100%</option>
-            </select>
-          `;
+                            <select class="form-select form-select-sm contri-select emr-select" data-id="${schedId}"
+                            @cannot('transched deducsched upd') disabled @endCan>
+                                <option value="0"   ${String(emrVal)==='0'?'selected':''}>0%</option>
+                                <option value="50"  ${String(emrVal)==='50'?'selected':''}>50%</option>
+                                <option value="75"  ${String(emrVal)==='75'?'selected':''}>75%</option>
+                                <option value="100" ${String(emrVal)==='100'?'selected':''}>100%</option>
+                            </select>
+                        `;
 
                         var actions = `
-            <div class="d-flex justify-content-end">
-              <button type="button" class="btn btn-danger btn-sm action-btn"
-                onclick="deleteScheduleDeduction('${schedId}')">
-                <i class="bi bi-trash"></i> Delete
-              </button>
-            </div>
-          `;
+                            @can('transched deducsched del')
+                            <div class="d-flex justify-content-end">
+                            <button type="button" class="btn btn-danger btn-sm action-btn"
+                                onclick="deleteScheduleDeduction('${schedId}')">
+                                <i class="bi bi-trash"></i> Delete
+                            </button>
+                            </div>
+                            @else
+                                No Access
+                            @endCan
+                        `;
 
                         return [
                             (idx+1),
@@ -331,11 +339,11 @@
                         var name = d.name || d.title || d.deduction || '';
 
                         var btn = `
-            <button type="button" class="btn btn-success btn-sm pick-btn"
-              onclick="selectDeduction('${id}')">
-              <i class="bi bi-check2"></i> Select
-            </button>
-          `;
+                            <button type="button" class="btn btn-success btn-sm pick-btn"
+                            onclick="selectDeduction('${id}')">
+                            <i class="bi bi-check2"></i> Select
+                            </button>
+                        `;
 
                         return [
                             (idx+1),

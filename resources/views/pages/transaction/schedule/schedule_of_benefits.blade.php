@@ -42,9 +42,11 @@
                 <input type="text" id="sobSearch" class="form-control form-control-sm"
                        placeholder="Search..." style="width:260px;">
 
+                @can('transched bensched add')
                 <button class="btn btn-primary btn-sm px-3" type="button" onclick="openSobModal()">
                     <i class="bi bi-plus-lg"></i> Add New
                 </button>
+                @endCan
             </div>
         </div>
 
@@ -183,7 +185,8 @@
                     const schedId = (r.id ?? '');
 
                     const rateSelect = `
-                        <select class="form-select form-select-sm rate-select" data-id="${schedId}">
+                        <select class="form-select form-select-sm rate-select" data-id="${schedId}"
+                        @cannot('transched bensched upd') disabled @endCan>
                             <option value="50"  ${String(rateVal)===''?'selected':''}></option>
                             <option value="75"  ${String(rateVal)==='50'?'selected':''}>50%</option>
                             <option value="100" ${String(rateVal)==='100'?'selected':''}>100%</option>
@@ -191,12 +194,16 @@
                     `;
 
                     const actions = `
+                        @can('transched bensched del')
                         <div class="d-flex justify-content-end">
                             <button type="button" class="btn btn-danger btn-sm action-btn"
                                     onclick="deleteScheduleBenefit('${schedId}')">
                                 <i class="bi bi-trash"></i> 
                             </button>
                         </div>
+                        @else
+                            No Access
+                        @endCan
                     `;
 
                     return [(idx+1), escapeHtml(r.name ?? ''), rateSelect, actions];

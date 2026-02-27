@@ -20,11 +20,15 @@ class BenefitController extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('view benefit'), 403);
+        
         return view('pages.setup.benefits.index');
     }
 
     public function loadBenefit() : JsonResponse
     {
+        abort_unless(auth()->user()?->can('view benefit'), 403);
+
         $benefit = BenefitModel::all();
 
         return response()->json([
@@ -38,6 +42,7 @@ class BenefitController extends Controller
 
     public function updateContribution(Request $request) : JsonResponse
     {
+        abort_unless(auth()->user()->can('check-uncheck contribution'), 403);
         $request->validate([
             'id'    => 'required|integer|exists:benefit,id',
             'field' => 'required|string',
@@ -75,6 +80,7 @@ class BenefitController extends Controller
 
     public function createBenefit(Request $request) : JsonResponse
     {
+        abort_unless(auth()->user()->can('create benefit'), 403);
         try {
             $validated = $request->validate([
                 'code'      => 'required|string',
@@ -124,6 +130,8 @@ class BenefitController extends Controller
 
     public function updateBenefit(Request $request) : JsonResponse
     {
+        abort_unless(auth()->user()->can('update benefit'), 403);
+
         try {
             $validated = $request->validate([
                 'id'       => 'required|integer|exists:benefit,id',
@@ -180,6 +188,8 @@ class BenefitController extends Controller
 
 public function deleteBenefit(Request $request): JsonResponse
 {
+    abort_unless(auth()->user()->can('delete benefit'), 403);
+
     try {
         $request->validate([
             'id' => 'required|integer|exists:benefit,id',
@@ -203,7 +213,5 @@ public function deleteBenefit(Request $request): JsonResponse
         ], 500);
     }
 }
-
-
 
 }

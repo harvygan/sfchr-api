@@ -20,11 +20,16 @@ class BranchController extends Controller
     public function index()
     {
         // Return the Blade view for the Branch page
+        abort_unless(auth()->user()?->can('view branch'), 403);
+
         return view('pages.setup.branch.index');
     }
     
     public function loadBranch(): JsonResponse
     {
+    
+    abort_unless(auth()->user()?->can('view branch'), 403);
+
     $branches = ComBranch::with('head')->get();
     $users = UserModel::all();
 
@@ -62,6 +67,8 @@ class BranchController extends Controller
 
     public function createBranch(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('create branch'), 403);
+
         try {
             $validated = $request->validate([
                 'code'    => 'required|string',
@@ -113,6 +120,8 @@ class BranchController extends Controller
 
     public function updateBranch(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('update branch'), 403);
+
         try {
             $validated = $request->validate([
                 'id'      => 'required|integer|exists:combranch,id',
@@ -169,6 +178,8 @@ class BranchController extends Controller
     
 public function deleteBranch(Request $request): JsonResponse
 {
+    abort_unless(auth()->user()?->can('delete branch'), 403);
+
     try {
         $validated = $request->validate([
             'id' => 'required|integer|exists:combranch,id',

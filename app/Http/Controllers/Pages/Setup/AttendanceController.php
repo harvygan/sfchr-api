@@ -13,11 +13,16 @@ use App\Models\TardinessModel;
 class AttendanceController extends Controller
 {
         public function index(){
+
+        abort_unless(auth()->user()?->can('view attendance'), 403);
+
         return view('pages.setup.attendance.index');
     }
 
     public function loadTardiness() : JsonResponse
     {
+        abort_unless(auth()->user()?->can('view attendance'), 403);
+
         $tardiness = TardinessModel::with('deduction')->get();
 
         return response()->json([
@@ -31,6 +36,9 @@ class AttendanceController extends Controller
 
     public function createAttendance(Request $request) : JsonResponse
     {
+
+        abort_unless(auth()->user()?->can('create attendance'), 403);
+
         try {
             // Validate input
             $validated = $request->validate([
@@ -83,6 +91,8 @@ class AttendanceController extends Controller
 
     public function updateAttendance(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('update attendance'), 403);
+
         try {
             // Validate input
             $validated = $request->validate([
@@ -140,7 +150,9 @@ class AttendanceController extends Controller
     }
     
     public function deleteAttendance(Request $request): JsonResponse
-{
+{   
+    abort_unless(auth()->user()?->can('delete attendance'), 403);
+
     try {
         $validated = $request->validate([
             'id' => 'required|integer|exists:tardiness,id',

@@ -8,6 +8,36 @@
 {{-- =========================
      EMPLOYMENT INFO TAB
 ========================== --}}
+
+@push('styles')
+<style>
+/* ✅ Superior modal table: sticky header + scroll body */
+#superiorModal .dataTables_wrapper { width:100% !important; }
+
+/* We use scrollY so body scrolls nicely */
+#superiorModal .dataTables_scrollBody{
+  max-height: 55vh !important;
+}
+
+/* Sticky header */
+#superiorModal .dataTables_scrollHead{
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #fff;
+}
+
+/* Make select button consistent */
+.btn-select-superior{
+  height:34px;
+  padding:0 14px;
+  border-radius:10px;
+  font-weight:600;
+}
+
+</style>
+@endpush
+
 <div class="tab-pane fade show active" id="emp_info" role="tabpanel">
   <div class="container-fluid py-3">
 
@@ -451,37 +481,68 @@
 
 
 {{-- =========================================================
-   SUPERIOR LIST MODAL (MUST BE OUTSIDE TAB PANES)
+   SUPERIOR LIST MODAL (MATCH EMPLOYEE MODAL STYLE)
 ========================================================= --}}
 <div class="modal fade" id="superiorModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0 shadow-lg rounded-4">
 
-      <div class="modal-header">
-        <h5 class="modal-title fw-semibold mb-0">Employee List</h5>
+      <div class="modal-header px-4 py-3">
+        <div>
+          <h5 class="modal-title fw-semibold mb-0">
+            <i class="fa-solid fa-users me-2 text-primary"></i> Employee List
+          </h5>
+          <small class="text-muted">Select an employee as Immediate Superior</small>
+        </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
-      <div class="modal-body">
-        <div class="table-responsive">
-          <table class="table table-bordered table-hover align-middle w-100" id="superiorTable">
+      <div class="modal-body px-4 py-3 bg-light">
+
+        <!-- top controls (custom, clean) -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+          <div class="d-flex align-items-center gap-2">
+            <span class="text-muted small">Show</span>
+            <select id="supLen" class="form-select form-select-sm" style="width:90px;height:36px;">
+              <option value="10" selected>10</option>
+              <option value="25">25</option>
+              <option value="50">50</option>
+            </select>
+            <span class="text-muted small">entries</span>
+          </div>
+
+          <div class="d-flex align-items-center gap-2">
+            <span class="text-muted small">Search:</span>
+            <input id="supSearch" type="text" class="form-control form-control-sm"
+                   style="width:240px;height:36px;" placeholder="Search code / name / branch...">
+          </div>
+        </div>
+
+        <!-- table card -->
+        <div class="bg-white rounded-3 shadow-sm border" style="overflow:hidden;">
+          <table class="table table-hover align-middle mb-0 w-100" id="superiorTable">
             <thead class="table-light">
               <tr>
                 <th width="70">No.</th>
                 <th width="140">Code</th>
                 <th>Name</th>
                 <th width="220">Branch</th>
-                <th width="110" class="text-center">
-                <i></i> Action
-               </th>
+                <th width="120" class="text-center">Action</th>
               </tr>
             </thead>
             <tbody></tbody>
           </table>
         </div>
+
+        <!-- footer info + pagination (custom placement) -->
+        <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
+          <div id="supInfo" class="small text-muted"></div>
+          <div id="supPager"></div>
+        </div>
+
       </div>
 
-      <div class="modal-footer">
+      <div class="modal-footer px-4 py-3 border-top">
         <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
       </div>
 
@@ -542,35 +603,56 @@ function addDesignation(){
 let superiorDT = null;
 
 function openSuperiorModal(){
-  $('#superiorModal').modal({ backdrop: true, keyboard: true });
+  // open modal normally (no z-index hacks)
   $('#superiorModal').modal('show');
 
-  if (!superiorDT) {
+  // init datatable once
+  if(!superiorDT){
     superiorDT = $('#superiorTable').DataTable({
-      processing: true,
+      deferRender: true,
+      processing: false,
       paging: true,
       searching: true,
       ordering: false,
-      lengthChange: true,
+      lengthChange: false,     // ✅ we use our own length select
       pageLength: 10,
       autoWidth: false,
-      columnDefs: [{ targets: [0,4], className: 'text-center' }]
+
+      // ✅ clean layout: table only (we place pagination manually)
+      dom: "rt",
+
+      scrollY: "55vh",
+      scrollCollapse: true,
+
+      columnDefs: [
+        { targets: [0,4], className: 'text-center' }
+      ]
+    });
+
+    // custom search box
+    $('#supSearch').on('keyup', function(){
+      superiorDT.search(this.value).draw();
+    });
+
+    // custom length select
+    $('#supLen').on('change', function(){
+      superiorDT.page.len(parseInt(this.value,10)).draw();
+    });
+
+    // update footer text + move paginate
+    superiorDT.on('draw', function(){
+      updateSuperiorFooter();
     });
   }
 
   loadSuperiorList();
 }
 
-$('#superiorModal').on('shown.bs.modal', function () {
-  if (superiorDT) superiorDT.columns.adjust().draw(false);
-});
-
-$('#superiorModal').on('show.bs.modal', function () {
-  const zIndex = 1060;
-  $(this).css('z-index', zIndex);
-  setTimeout(() => {
-    $('.modal-backdrop').not('.modal-stack').first().css('z-index', zIndex - 10).addClass('modal-stack');
-  }, 0);
+$('#superiorModal').on('shown.bs.modal', function(){
+  if(superiorDT){
+    superiorDT.columns.adjust().draw(false);
+    updateSuperiorFooter();
+  }
 });
 
 function loadSuperiorList(){
@@ -602,14 +684,26 @@ function renderSuperiorTable(rows){
       r.ecode ?? '',
       escapeHtml(fullName),
       escapeHtml(branch),
-     `<button type="button" class="btn btn-sm btn-primary"
-       onclick="selectSuperior('${r.id}','${escapeJs(fullName)}')">
-       Select
-     </button>`
+      `<button type="button" class="btn btn-sm btn-primary btn-select-superior"
+        onclick="selectSuperior('${r.id}','${escapeJs(fullName)}')">
+        Select
+      </button>`
     ]);
   });
 
   superiorDT.draw(false);
+  updateSuperiorFooter();
+}
+
+function updateSuperiorFooter(){
+  if(!superiorDT) return;
+
+  const info = superiorDT.page.info();
+  $('#supInfo').text(`Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay} entries`);
+
+  // move pagination into our footer container
+  const $paginate = $(superiorDT.table().container()).find('.dataTables_paginate');
+  $('#supPager').empty().append($paginate);
 }
 
 function selectSuperior(id, name){

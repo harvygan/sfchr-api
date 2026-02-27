@@ -24,11 +24,14 @@ class DeductionController extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('view deduction'), 403);
         return view('pages.setup.deduction.index');
     }
 
     public function loadDeduction(): JsonResponse
     {
+        abort_unless(auth()->user()?->can('view deduction'), 403);
+        
         $deduction = DeductionModel::orderBy('id')->get();
 
         return response()->json([
@@ -42,6 +45,8 @@ class DeductionController extends Controller
 
     public function updateContributionDeduction(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('update contribution deduction'), 403);
+
         $request->validate([
             'id'    => 'required|integer|exists:deduction,id',
             'field' => 'required|string',
@@ -79,6 +84,8 @@ class DeductionController extends Controller
 
     public function createDeduction(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('create deduction'), 403);
+
         try {
             $validated = $request->validate([
                 'code'       => 'required|string|max:255',
@@ -133,6 +140,8 @@ class DeductionController extends Controller
 
     public function updateDeduction(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('update deduction'), 403);
+
     try {
 
         // ✅ Convert empty strings to null (important for nullable + in validation)
@@ -218,6 +227,8 @@ class DeductionController extends Controller
 
     public function loadMonthlyShcedule(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('view deduction'), 403);
+
         $deduction = DeductionTableModel::where('deduction', $request->deduction_id)
             ->orderBy('id')
             ->get();
@@ -233,6 +244,8 @@ class DeductionController extends Controller
 
     public function createDeductionTable(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('create deduction table'), 403);
+
         try {
             $request->validate([
                 'deduction_id' => 'required|integer|exists:deduction,id'
@@ -271,6 +284,8 @@ class DeductionController extends Controller
 
     public function updateDeductionTable(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('update deduction table'), 403);
+
         $row = DeductionTableModel::find($request->id);
         if (!$row) return response()->json(['status' => false, 'message' => 'Not found'], 404);
 
@@ -296,6 +311,8 @@ class DeductionController extends Controller
 
     public function deleteDeductionTable(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('delete deduction table'), 403);
+
         $row = DeductionTableModel::find($request->id);
         if (!$row) return response()->json(['status' => false, 'message' => 'Not found'], 404);
 
@@ -314,6 +331,8 @@ class DeductionController extends Controller
 
     public function getDeductionArrays(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('view deduction array'), 403); 
+
         $deductionId = $request->deduction_id;
 
         $rows = DB::table('taxtableno')
@@ -339,6 +358,8 @@ class DeductionController extends Controller
 
     public function postLoadDeductionArray(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('view deduction array'), 403); 
+
         $deductionId = $request->deduction_id;
 
         $brackets = DB::table('taxtablename')
@@ -380,6 +401,8 @@ class DeductionController extends Controller
      */
     public function addExemptionStatusTable(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('add exemption'), 403); 
+
         try {
             $validated = $request->validate([
                 'deduction' => 'required|string|max:255',
@@ -430,6 +453,8 @@ class DeductionController extends Controller
 
     public function putCreateExemptionStatus(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('add exemption'), 403); 
+
         $validated = $request->validate([
             'deduction' => 'required|string',
             'noh'       => 'required|integer',
@@ -455,6 +480,8 @@ class DeductionController extends Controller
 
     public function createBracketFunction(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('create bracket'), 403); 
+
         try {
             $validated = $request->validate([
                 'deduction' => 'required|string|max:255',
@@ -502,6 +529,8 @@ class DeductionController extends Controller
 
     public function updateBracket(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('update bracket'), 403);
+
         try {
             $validated = $request->validate([
                 'id'       => 'required|integer|exists:taxtablename,id',
@@ -535,6 +564,8 @@ class DeductionController extends Controller
 
     public function updateSalary(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('update salary'), 403);
+
         try {
             $validated = $request->validate([
                 'taxtablename' => 'required|integer|exists:taxtablename,id',
@@ -573,6 +604,8 @@ class DeductionController extends Controller
     
     public function deleteDeduction(Request $request): JsonResponse
 {
+    abort_unless(auth()->user()?->can('delete deduction'), 403);
+
     try {
         $validated = $request->validate([
             'id' => 'required|integer|exists:deduction,id',

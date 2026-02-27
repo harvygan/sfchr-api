@@ -100,18 +100,10 @@
       <div class="table-responsive">
         <table class="table table-hover align-middle w-100" id="benefitsTable">
           <thead class="table-light">
-            <tr>
+            <tr id="headerRow">
               <th width="80">No.</th>
               <th width="280">Name</th>
-              <th width="140" class="text-center">Salary</th>
-              <th width="180" class="text-center">Clothing<br>Allowance</th>
-              <th width="180" class="text-center">Laundry<br>Allowance</th>
-              <th width="180" class="text-center">Meal<br>Allowance</th>
-              <th width="220" class="text-center">Medical Allowance<br>to Dependent</th>
-              <th width="180" class="text-center">Medical<br>Benefits</th>
-              <th width="180" class="text-center">Other<br>Benefits</th>
-              <th width="160" class="text-center">Rice<br>Subsidy</th>
-              <th width="200" class="text-center">Allowance<br>Retro Effect</th>
+              {{-- Headers will be injected here --}}
             </tr>
           </thead>
           <tbody></tbody>
@@ -129,6 +121,7 @@
 
 @push('scripts')
 <script>
+  let benefitsDT;
 $(document).ready(function () {
 
   // =============================
@@ -249,38 +242,67 @@ $(document).ready(function () {
     const v = toNumber(value);
     return `
       <input type="number"
-             class="form-control form-control-sm benefit-input benefit-field"
-             step="0.01" min="0"
-             value="${v}"
-             data-employee-id="${employeeId}"
-             data-field="${field}">
+        class="form-control form-control-sm benefit-input benefit-field"
+        step="0.01" min="0"
+        value="${v}"
+        data-employee-id="${employeeId}"
+        data-field="${field}">
     `;
   }
 
-  function renderBenefits(rows){
-    benefitsDT.clear();
+    function renderBenefits(res) {
+        const columns = res.columns || []; // from 'benefit' table
+        const rows = res.data || [];       // from 'employee' + 'embenefit'
+        const headerRow = $('#benefitsTable thead tr');
 
-    rows.forEach((r,i)=>{
-      const empId = r.employee_id ?? r.id ?? '';
+        // 1. RESET HEADERS: Keep "No." and "Name", remove the rest
+        headerRow.find('th:gt(1)').remove();
 
-      benefitsDT.row.add([
-        i+1,
-        `<span class="name-col">${escapeHtml(r.employee_name ?? r.name ?? '')}</span>`,
-        r.salary ?? 0,
+        // 2. BUILD DYNAMIC HEADERS
+        columns.forEach(col => {
+            headerRow.append(`<th class="text-end">${escapeHtml(col.name)}</th>`);
+        });
 
-        makeInput(empId, 'clothing_allowance', r.clothing_allowance ?? 0),
-        makeInput(empId, 'laundry_allowance', r.laundry_allowance ?? 0),
-        makeInput(empId, 'meal_allowance', r.meal_allowance ?? 0),
-        makeInput(empId, 'medical_allowance_dependent', r.medical_allowance_dependent ?? 0),
-        makeInput(empId, 'medical_benefits', r.medical_benefits ?? 0),
-        makeInput(empId, 'other_benefits', r.other_benefits ?? 0),
-        makeInput(empId, 'rice_subsidy', r.rice_subsidy ?? 0),
-        makeInput(empId, 'allowance_retro_effect', r.allowance_retro_effect ?? 0),
-      ]);
-    });
+        // 3. DESTROY DATATABLE (Required to change DOM structure)
+        if ($.fn.DataTable.isDataTable('#benefitsTable')) {
+            $('#benefitsTable').DataTable().destroy();
+        }
+        $('#benefitsTable tbody').empty();
 
-    benefitsDT.draw();
-  }
+        // 4. BUILD ROWS
+        rows.forEach((emp, i) => {
+            let rowHtml = `<tr>
+                <td class="text-center">${i + 1}</td>
+                <td><span class="name-col">${escapeHtml(emp.name)}</span></td>`;
+
+            // Loop through the benefits columns defined in step 2
+            columns.forEach(col => {
+                // emp.benefits is the keyed array [benefitid => amt]
+                const amount = emp.benefits[col.id] || 0; 
+                
+                rowHtml += `<td>
+                    <input type="number" 
+                        class="form-control form-control-sm benefit-input benefit-field" 
+                        step="0.01" 
+                        value="${amount}" 
+                        data-employee-id="${emp.id}" 
+                        data-benefit-id="${col.id}">
+                </td>`;
+            });
+
+            rowHtml += `</tr>`;
+            $('#benefitsTable tbody').append(rowHtml);
+        });
+
+        // 5. RE-INITIALIZE DATATABLE
+        benefitsDT = $('#benefitsTable').DataTable({
+            scrollX: true,
+            scrollY: '450px',
+            scrollCollapse: true,
+            paging: false, // Usually better for "Save All" screens
+            fixedColumns: { left: 2 } // Keep Name visible while scrolling
+        });
+    }
 
   // =============================
   // Save All (collect edited values)

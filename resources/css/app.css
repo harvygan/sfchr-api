@@ -292,7 +292,7 @@ html, body{
   border: 1px solid rgba(15,23,42,.12);
   box-shadow: var(--shadow3);
 
-  z-index: 20050;
+  z-index: 20050;          /* ✅ above ribbon */
   display:none;
 }
 .rb-menu.open{ display:block; }
@@ -306,7 +306,6 @@ html, body{
   border-radius: 10px;
   font-weight: 800;
   color: var(--ink);
-  text-decoration:none;
 }
 .rb-menu a:hover{
   background: rgba(43,87,154,.08);
@@ -330,8 +329,6 @@ html, body{
 
   background: #fffcfc !important;    /* ✅ always visible */
   color: #000000 !important;         /* ✅ text visible */
-  border: 1px solid rgba(15,23,42,.10) !important;
-
   cursor:pointer;
   outline:none;
 }
@@ -339,6 +336,7 @@ html, body{
 .rb-menu .rb-logout-btn:hover{
   background: rgba(43,87,154,.08) !important;    
 }
+
 /* =========================================================
    5) SUB RIBBON (SCROLL SAFE + COLORED SCROLLBAR)
 ========================================================= */
@@ -475,35 +473,36 @@ body{
 }
 
 /* =========================================================
-   PAGE WRAPPER (below ribbon)
+   WRAPPER (outer area)
 ========================================================= */
 .wrapper{
   height: calc(100vh - var(--rb-fixed-h));
-  padding: 18px;
-  padding-top: 10px;
+  padding: 12px;              /* ✅ creates the gap */
   background: var(--bg);
-  overflow: hidden;
-}
 
-/* =========================================================
-   CONTENT
-========================================================= */
-.content{
-  max-width: 97%;
-  height: 100%;              /* ✅ FIXED (was max-height) */
-  margin: 0 auto;
-
-  background: #fff;
-  border: 1px solid rgba(0,0,0,.08);
-  border-radius: 14px;
-  box-shadow: 0 10px 24px rgba(0,0,0,.06);
-  padding: 18px;
-
-  display: flex;             /* ✅ enables responsive children */
+  display: flex;
   flex-direction: column;
   min-height: 0;
 
   overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* =========================================================
+   CONTENT (inner area)
+========================================================= */
+.content{
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 10px 24px rgba(0,0,0,.06);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
 }
 
 /* =========================================================
@@ -511,8 +510,7 @@ body{
 ========================================================= */
 .table-responsive{
   flex: 1 1 auto;            /* ✅ responsive height */
-  min-height: 0;
-  max-height: 65vh;
+  max-height: clamp(320px, 60vh, 600px);
   overflow-y: auto;
   overflow-x: auto;
   border-radius: 10px;
@@ -522,14 +520,29 @@ body{
    STICKY HEADER
 ========================================================= */
 .table-responsive thead th{
-  position: sticky;
-  top: 0;
-  z-index: 10;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 10 !important;
   background: #f8f9fa;
 }
 
 .table-responsive table{
   margin-bottom: 0;
+}
+
+/* Bottom area (info + pagination) stays visible */
+.dt-bottom{
+  flex: 0 0 auto;
+  padding-top: 10px;
+  border-top: 1px solid rgba(0,0,0,.06);
+  background: #fff;
+}
+
+/* optional: keep bottom visible even if something scrolls */
+.dt-bottom{
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
 }
 /* Keep dropdowns/modals above */
 .modal{ z-index: 20000 !important; }
@@ -554,4 +567,113 @@ div:where(.swal2-container).swal2-backdrop-show{
 ========================================================= */
 @media (max-width: 620px){
   :root{ --colW: 190px; --usernameMax: 120px; }
+}
+
+/* =========================================
+   ✅ SELECT2 DESIGN (match Bootstrap 5)
+   Applies ONLY to your FILTERS
+========================================= */
+
+/* container width */
+.select2-container{
+  width:100% !important;
+}
+
+/* main select box */
+.select2-container .select2-selection--single{
+  height:38px !important;
+  border:1px solid rgba(15,23,42,.12) !important;
+  border-radius:10px !important;
+  background:#fff !important;
+  display:flex !important;
+  align-items:center !important;
+  padding:0 40px 0 12px !important; /* left padding + room for arrow */
+  box-shadow: none !important;
+}
+
+/* text inside */
+.select2-container--default .select2-selection--single .select2-selection__rendered{
+  line-height:38px !important;
+  padding:0 !important;
+  color:#0f172a !important;
+  font-size:14px;
+}
+
+/* placeholder color */
+.select2-container--default .select2-selection--single .select2-selection__placeholder{
+  color: rgba(15,23,42,.55);
+}
+
+/* arrow position */
+.select2-container--default .select2-selection--single .select2-selection__arrow{
+  height:38px !important;
+  right:10px !important;
+}
+
+/* clear (x) button */
+.select2-container--default .select2-selection--single .select2-selection__clear{
+  position:absolute;
+  right:34px;
+  top:50%;
+  transform:translateY(-50%);
+  font-size:18px;
+  line-height:1;
+  color: rgba(15,23,42,.55);
+}
+
+/* focus like bootstrap */
+.select2-container--default.select2-container--focus .select2-selection--single{
+  border-color:#86b7fe !important;
+  box-shadow: 0 0 0 .25rem rgba(13,110,253,.15) !important;
+}
+
+/* dropdown panel */
+.select2-dropdown{
+  border:1px solid rgba(15,23,42,.12) !important;
+  border-radius:12px !important;
+  overflow:hidden;
+  box-shadow: 0 10px 30px rgba(15,23,42,.12) !important;
+}
+
+/* search input inside dropdown */
+.select2-search__field{
+  height:38px !important;
+  border:1px solid rgba(15,23,42,.10) !important;
+  border-radius:10px !important;
+  padding:0 12px !important;
+  outline:none !important;
+}
+
+/* options */
+.select2-results__option{
+  padding:10px 12px !important;
+  font-size:14px;
+}
+
+/* selected option highlight */
+.select2-container--default .select2-results__option--highlighted.select2-results__option--selectable{
+  background:#0d6efd !important;
+  color:#fff !important;
+}
+
+/* selected option in list */
+.select2-container--default .select2-results__option--selected{
+  background: rgba(13,110,253,.08) !important;
+}
+
+.btn-reset-tiny{
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 6px;
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    line-height: 1;
+}
+
+.btn-reset-tiny i{
+    font-size: 12px;
 }

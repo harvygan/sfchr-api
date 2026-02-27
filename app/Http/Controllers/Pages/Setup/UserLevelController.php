@@ -6,7 +6,8 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
-use Spatie\Permission\Models\Permission;
+// use Spatie\Permission\Models\Permission;
+use App\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
 class UserLevelController extends Controller
@@ -96,8 +97,10 @@ class UserLevelController extends Controller
      */
     public function deleteLevel(Request $request)
     {
-        abort_unless(auth()->can('delete roles'), 403);
+        // ✅ Ensure user has permission
+        abort_unless(auth()->user()?->can('delete roles'), 403);
 
+        // ✅ Validate input
         $request->validate([
             'role_id' => 'required|integer|exists:roles,id',
         ]);
@@ -112,7 +115,7 @@ class UserLevelController extends Controller
             ], 403);
         }
 
-        // ❌ Prevent deletion if assigned to users
+        // Prevent deletion if assigned to users
         if ($role->users()->exists()) {
             return response()->json([
                 'success' => false,
@@ -120,9 +123,14 @@ class UserLevelController extends Controller
             ], 409);
         }
 
-        $role->delete();
+        // 🔥 Detach permissions first
+        $role->syncPermissions([]);
 
-        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        // 🔥 Clear Spatie cache
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        // 🔥 Delete role
+        $role->delete();
 
         return response()->json([
             'success' => true,
@@ -135,20 +143,23 @@ class UserLevelController extends Controller
      */
     public function getPrivileges($role_id)
     {
-
         abort_unless(auth()->user()?->can('assign permissions'), 403);
 
-        $role = Role::findOrFail($role_id);
+        $role = Role::with('permissions')->findOrFail($role_id);
 
-        $permissions = Permission::orderBy('name')->get();
-        $assigned = $role->permissions->pluck('id')->toArray();
+        $permissions = Permission::whereNotNull('group')
+            ->whereNotNull('sub_group')
+            ->orderBy('group')
+            ->orderBy('sub_group')
+            ->orderBy('name')
+            ->get();
 
         return response()->json([
             'success' => true,
             'data' => [
                 'role' => $role,
                 'permissions' => $permissions,
-                'assigned' => $assigned,
+                'assigned' => $role->permissions->pluck('id')->toArray(),
             ],
         ]);
     }

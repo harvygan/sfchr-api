@@ -19,12 +19,15 @@ class PositionController extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('view position'), 403);
         // Return the Blade view for the Branch page
         return view('pages.setup.positions.index');
     }
 
     public function loadPosition(): JsonResponse
     {
+        abort_unless(auth()->user()?->can('view position'), 403);
+
         LogHistory::create([
             'uid'      => auth()->id(),
             'activity' => "Get Data Position",
@@ -43,6 +46,8 @@ class PositionController extends Controller
 
     public function createPosition(Request $request) : JsonResponse
     {
+        abort_unless(auth()->user()?->can('create position'), 403);
+
         try {
 
             $validated = $request->validate([
@@ -93,6 +98,9 @@ class PositionController extends Controller
 
     public function updatePosition(Request $request) : JsonResponse
     {
+        
+        abort_unless(auth()->user()?->can('update position'), 403);
+    
         try {
             $validated = $request->validate([
                 'id'      => 'required|integer|exists:emposition,id',
@@ -144,6 +152,8 @@ class PositionController extends Controller
     
     public function deletePosition(Request $request): JsonResponse
 {
+    abort_unless(auth()->user()?->can('delete position'), 403);
+    
     try {
         $validated = $request->validate([
             'id' => 'required|integer|exists:emposition,id',

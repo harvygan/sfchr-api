@@ -36,7 +36,7 @@
                 <!-- Custom Search Input -->
                 <input type="text" id="attendanceSearch" class="form-control form-control-sm me-2"
                        placeholder="Search attendance..." style="width: 250px;">
-
+                
                 <button class="btn btn-primary btn-sm px-3" type="button" onclick="openAttendanceModal()">
                     <i class="fas fa-plus me-1"></i> Add Attendance
                 </button>
@@ -124,9 +124,11 @@
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
                     Cancel
                 </button>
+                @can('create atendance')
                 <button type="submit" class="btn btn-primary px-4" id="attendanceModalSubmit">
                     <i class="fas fa-save me-1"></i> Save
                 </button>
+                @endcan
             </div>
 
         </form>
@@ -145,7 +147,10 @@ $(document).ready(function() {
         searching: true,
         ordering: false,
         lengthChange: true,
-        dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" +"rt" +"<'row mt-2'<'col-md-5'i><'col-md-7'p>>"
+           dom:
+  "<'dt-top row mb-2'l>" +
+  "<'dt-scroll'rt>" +
+  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>"
     });
 
     loadDeductions();
@@ -168,8 +173,8 @@ $(document).ready(function() {
 
         const isUpdate = formData.id && formData.id !== '';
         const url = isUpdate
-            ? '{{ route("setup.attendance.update") }}'
-            : '{{ route("setup.attendance.create") }}';
+            ? '{{ route("setup.attendance.update-attendance-tardiness") }}'
+            : '{{ route("setup.attendance.create-attendance-tardiness") }}';
 
         const method = isUpdate ? 'PUT' : 'POST';
 
@@ -272,7 +277,7 @@ function openAttendanceModal(attendance = null) {
 function loadDeductions(){
     ajaxRequest({
         method: 'GET',
-        url: '{{ route('setup.deduction.load' )}}',
+        url: '{{ route('setup.compensation.load-deduction' )}}',
         data: null,
         successCallback: function(response) {
             parseDeduction(response)
@@ -324,15 +329,18 @@ function parseTardiness(res){
                 tardieValue,
                 `
                   <div class="d-flex justify-content-center gap-1">
+                    @can('update attendance')
                     <button class="btn btn-sm btn-outline-success" title="Edit"
                             onclick='openAttendanceModal(${JSON.stringify(row)})'>
                       <i class="fas fa-edit"></i>
                     </button>
-
+                    @endcan
+                    @can('delete attendance')
                     <button class="btn btn-sm btn-outline-danger" title="Delete"
                             onclick="deleteAttendance(${row.id}, '${String(deductionCode).replace(/'/g, "\\'")}')">
                       <i class="fas fa-trash"></i>
                     </button>
+                    @endcan
                   </div>
                 `
             ];
@@ -364,7 +372,7 @@ function deleteAttendance(id, deductionLabel = '') {
 
         ajaxRequest({
             method: 'POST',
-            url: '{{ route("setup.attendance.delete") }}',
+            url: '{{ route("setup.attendance.delete-attendance-tardiness") }}',
             data: { id: id },
             successCallback: function(res) {
                 if (res.success) {

@@ -13,11 +13,12 @@ use Exception;
 class ScheduleOfDeductions extends Controller
 {
     public function index(){
+        abort_unless(auth()->user()?->can('transched deducsched'), 403);
         return view('pages.transaction.schedule.schedule_of_deductions');
     }
 
     public function load(Request $request){
-
+        abort_unless(auth()->user()?->can('transched deducsched'), 403);
         $period = $request->period;
 
         $data = DeductionScheduleModel::select(
@@ -50,6 +51,7 @@ class ScheduleOfDeductions extends Controller
     }
 
     public function options(Request $request){
+        abort_unless(auth()->user()?->can('transched deducsched add'), 403);
 
         $data = DeductionModel::select(
             'id',
@@ -78,6 +80,7 @@ class ScheduleOfDeductions extends Controller
     }
 
     public function add(Request $request){
+        abort_unless(auth()->user()?->can('transched deducsched add'), 403);
         $id = $request->deduction_id;
         $period = $request->period;
 
@@ -122,6 +125,7 @@ class ScheduleOfDeductions extends Controller
     }
 
     public function saveRate(Request $request){
+        abort_unless(auth()->user()?->can('transched deducsched upd'), 403);
         $id  = $request->id;
         $eme = $request->eme;
         $emr = $request->emr;
@@ -162,7 +166,7 @@ class ScheduleOfDeductions extends Controller
     } 
 
     public function deleteRow($id){
-
+        abort_unless(auth()->user()?->can('transched deducsched del'), 403);
         try{
 
             if(!$id){

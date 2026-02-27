@@ -4,100 +4,144 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<style>
+  /* ===== Match EMPLOYEE header/action sizing ===== */
+  #dtr_salary_overtime .card-header .btn{
+    height:38px;
+    padding:0 14px;
+    white-space:nowrap;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+  }
+
+  .ot-action-btn{
+    width:34px; height:34px; padding:0;
+    display:inline-flex; align-items:center; justify-content:center;
+  }
+
+  /* stop DataTables wrapper from causing spill */
+  #dtr_salary_overtime .dataTables_wrapper,
+  #dtr_salary_overtime .dataTables_scroll,
+  #dtr_salary_overtime .dataTables_scrollBody{
+    width:100% !important;
+  }
+  #dtr_salary_overtime .dataTables_scrollBody{
+    overflow: visible !important; /* let OUR wrapper handle scroll */
+  }
+
+  /* table sizing */
+  #overtimeTable{
+    width:100% !important;
+    margin:0 !important;
+  }
+  #overtimeTable th, #overtimeTable td{
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+
+  /* ===== Filters block inside the main card (Employee style) ===== */
+  .ot-filters{
+    background:#f8fafc;
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:12px;
+    padding:14px;
+    margin-bottom:14px;
+  }
+  .ot-filters .form-select,
+  .ot-filters .form-control{
+    height:38px;
+  }
+</style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active">
+<div class="tab-pane fade show active" id="dtr_salary_overtime" role="tabpanel">
 
-  <div class="payslip-header mb-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <div class="card border-0 shadow-sm">
+
+    <!-- Header (Employee-style) -->
+    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
-        <h4 class="fw-bold mb-1 text-uppercase">DTR POST - SALARY OVERTIME</h4>
-        <small class="text-muted">
-          Select post period and cutoff, then view, download, or print overtime list.
-        </small>
+        <h5 class="mb-0 fw-semibold">DTR POST - Salary Overtime</h5>
+        <small class="text-muted">Select post period and cutoff, then view, download, or print overtime list.</small>
       </div>
 
-      <div class="d-flex gap-2">
-        <button class="btn btn-primary" id="btnView">
+      <div class="d-flex align-items-center gap-2">
+        <button class="btn btn-primary btn-sm px-3" id="btnView" type="button">
           <i class="bi bi-search"></i> View
         </button>
 
-        <button class="btn btn-warning fw-semibold" id="btnDownload">
+        <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
         </button>
 
-        <button class="btn btn-success fw-semibold" id="btnPrint">
+        <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrint" type="button">
           <i class="bi bi-printer"></i> Print
         </button>
       </div>
     </div>
-  </div>
 
-  {{-- FILTER --}}
-  <div class="card shadow-sm mb-3">
-    <div class="card-body">
-      <div class="row g-3 align-items-center">
+    <div class="card-body p-3">
 
-        <div class="col-lg-2">
-          <label class="form-label fw-semibold">Post Period</label>
+      <!-- Filters (Employee-style block) -->
+      <div class="ot-filters">
+        <div class="row g-3 align-items-end">
+
+          <div class="col-lg-5 col-md-6">
+            <label class="form-label fw-semibold mb-1">Post Period</label>
+            <div class="d-flex gap-2">
+              <select class="form-select" id="filterMonth" style="min-width:160px;">
+                @for($m = 1; $m <= 12; $m++)
+                  <option value="{{ $m }}">{{ date('F', mktime(0,0,0,$m,1)) }}</option>
+                @endfor
+              </select>
+
+              @php $currentYear = now()->year; @endphp
+              <select class="form-select" id="filterYear" style="min-width:140px;">
+                @for($year = $currentYear; $year >= $currentYear - 10; $year--)
+                  <option value="{{ $year }}">{{ $year }}</option>
+                @endfor
+              </select>
+            </div>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Cutoff</label>
+            <select class="form-select" id="filterCutoff">
+              <option value="1">1st of the Month</option>
+              <option value="15">15th of the Month</option>
+              <option value="30" selected>30th of the Month</option>
+            </select>
+          </div>
+
+          <div class="col-lg-4 col-md-12 d-flex justify-content-lg-end">
+            <button class="btn btn-outline-secondary btn-sm px-3" id="btnReset" type="button">
+              <i class="bi bi-arrow-counterclockwise"></i> Reset
+            </button>
+          </div>
+
         </div>
-
-        {{-- MONTH 1-12 --}}
-        <div class="col-lg-2">
-          <select class="form-select" id="filterMonth">
-            @for($m = 1; $m <= 12; $m++)
-              <option value="{{ $m }}">{{ date('F', mktime(0,0,0,$m,1)) }}</option>
-            @endfor
-          </select>
-        </div>
-
-        {{-- YEAR --}}
-        <div class="col-lg-2">
-          @php $currentYear = now()->year; @endphp
-          <select class="form-select" id="filterYear">
-            @for($year = $currentYear; $year >= $currentYear - 10; $year--)
-              <option value="{{ $year }}">{{ $year }}</option>
-            @endfor
-          </select>
-        </div>
-
-        {{-- CUTOFF --}}
-        <div class="col-lg-3">
-          <select class="form-select" id="filterCutoff">
-            <option value="1">1st of the Month</option>
-            <option value="15">15th of the Month</option>
-            <option value="30" selected>30th of the Month</option>
-          </select>
-        </div>
-
-        <div class="col-lg-3 text-end">
-          <button class="btn btn-outline-secondary btn-sm" id="btnReset">
-            Reset
-          </button>
-        </div>
-
       </div>
-    </div>
-  </div>
 
-  {{-- TABLE --}}
-  <div class="card shadow-sm">
-    <div class="card-body">
+      <!-- Table (Employee structure: table-responsive + table-scroll) -->
       <div class="table-responsive">
-        <table class="table table-hover align-middle w-100" id="overtimeTable">
-          <thead class="table-light">
-            <tr>
-              <th width="80">No.</th>
-              <th>Name</th>
-              <th width="200" class="text-end">Amount</th>
-              <th width="200">Benefits</th>
-              <th width="140">Action</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="table table-hover align-middle mb-0 w-100" id="overtimeTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th width="80">No.</th>
+                <th>Name</th>
+                <th width="200" class="text-end">Amount</th>
+                <th width="200">Benefits</th>
+                <th width="140" class="text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </div>
+
     </div>
   </div>
 
@@ -108,17 +152,36 @@
 <script>
 $(document).ready(function () {
 
+  const toNum = (v) => {
+    const n = Number(String(v ?? 0).replace(/,/g,''));
+    return isNaN(n) ? 0 : n;
+  };
+
+  const money = (v) =>
+    toNum(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+
   const table = $('#overtimeTable').DataTable({
     processing: true,
     paging: true,
     searching: true,
     ordering: false,
+    lengthChange: true,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom:
+      "<'dt-top row mb-2'l>" +
+      "<'dt-scroll'rt>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+    columnDefs: [
+      { targets:[2], className:'text-end', render: d => money(d) },
+      { targets:[4], className:'text-center', orderable:false, searchable:false }
+    ]
   });
 
   function loadOvertime() {
-
     $.ajax({
-      url: "{{ route('report.dtr-post-overtime-salary.list') }}",
+      url: "{{ route('report.DTRPost.OvertimeSalary.list') }}",
       method: "GET",
       data: {
         month: $('#filterMonth').val(),
@@ -126,41 +189,47 @@ $(document).ready(function () {
         cutoff: $('#filterCutoff').val(),
       },
       success: function (res) {
-        table.clear();
-
-        if (res.data && res.data.length > 0) {
-          res.data.forEach((row, index) => {
-            table.row.add([
-              index + 1,
-              row.employee_name ?? '',
-              parseFloat(row.amount ?? 0).toLocaleString(undefined,{minimumFractionDigits:2}),
-              row.benefit_name ?? 'Overtime',
-              `
-              <button class="btn btn-sm btn-warning" onclick="editOvertime(${row.id})">
-                <i class="bi bi-pencil"></i>
-              </button>
-              <button class="btn btn-sm btn-danger" onclick="deleteOvertime(${row.id})">
-                <i class="bi bi-trash"></i>
-              </button>
-              `
-            ]);
-          });
-        }
-
-        table.draw();
+        renderTable(res.data || []);
+      },
+      error: function(){
+        renderTable([]);
       }
     });
   }
 
+  function renderTable(rows){
+    table.clear();
+
+    rows.forEach((row, index) => {
+      table.row.add([
+        index + 1,
+        row.employee_name ?? '',
+        toNum(row.amount ?? 0),
+        row.benefit_name ?? 'Overtime',
+        `
+          <div class="d-flex justify-content-center gap-1">
+            <button type="button" class="btn btn-sm btn-warning ot-action-btn" onclick="editOvertime(${row.id})" title="Edit">
+              <i class="bi bi-pencil"></i>
+            </button>
+            <button type="button" class="btn btn-sm btn-danger ot-action-btn" onclick="deleteOvertime(${row.id})" title="Delete">
+              <i class="bi bi-trash"></i>
+            </button>
+          </div>
+        `
+      ]);
+    });
+
+    table.draw();
+  }
+
   // VIEW
-  $('#btnView').click(loadOvertime);
+  $('#btnView').on('click', loadOvertime);
 
   // PRINT
-  $('#btnPrint').click(() => window.print());
+  $('#btnPrint').on('click', () => window.print());
 
-  // DOWNLOAD (ONLY IF FILTER HAS VALUE)
-  $('#btnDownload').click(function(){
-
+  // DOWNLOAD
+  $('#btnDownload').on('click', function(){
     const month  = $('#filterMonth').val();
     const year   = $('#filterYear').val();
     const cutoff = $('#filterCutoff').val();
@@ -170,23 +239,20 @@ $(document).ready(function () {
       return;
     }
 
-    const params = new URLSearchParams({
-      month: month,
-      year: year,
-      cutoff: cutoff
-    });
-
-    window.location.href =
-      "{{ route('report.dtr-post-overtime-salary.download') }}?" + params.toString();
+    const params = new URLSearchParams({ month, year, cutoff });
+    window.location.href = "{{ route('report.DTRPost.OvertimeSalary.download') }}?" + params.toString();
   });
 
   // RESET
-  $('#btnReset').click(function(){
+  $('#btnReset').on('click', function(){
     $('#filterMonth').val('1');
     $('#filterYear').val('{{ now()->year }}');
     $('#filterCutoff').val('30');
     loadOvertime();
   });
+
+  // Auto reload on filter change (employee pattern)
+  $('#filterMonth, #filterYear, #filterCutoff').on('change', loadOvertime);
 
   loadOvertime();
 });

@@ -294,7 +294,10 @@ $(document).ready(function () {
     lengthChange: true,
     autoWidth: false,
     responsive: false,
-    dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
+       dom:
+  "<'dt-top row mb-2'l>" +
+  "<'dt-scroll'rt>" +
+  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
     pageLength: 10,
     columnDefs: [
       { targets: [7], orderable: false, searchable: false, className: 'text-end' },

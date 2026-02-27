@@ -4,106 +4,133 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/payslip.css') }}">
+<style>
+  /* ===== Match EMPLOYEE header/action sizing ===== */
+  #leave_credits .card-header .btn{
+    height:38px;
+    padding:0 14px;
+    white-space:nowrap;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+  }
+
+  /* stop DataTables wrapper from causing spill */
+  #leave_credits .dataTables_wrapper,
+  #leave_credits .dataTables_scroll,
+  #leave_credits .dataTables_scrollBody{
+    width:100% !important;
+  }
+  #leave_credits .dataTables_scrollBody{
+    overflow: visible !important; /* let OUR wrapper handle scroll */
+  }
+
+  /* table sizing */
+  #leaveCreditsTable{
+    width:100% !important;
+    margin:0 !important;
+  }
+  #leaveCreditsTable th, #leaveCreditsTable td{
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+
+  /* ===== Filters block inside the main card (Employee style) ===== */
+  .lc-filters{
+    background:#f8fafc;
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:12px;
+    padding:14px;
+    margin-bottom:14px;
+  }
+  .lc-filters .form-select,
+  .lc-filters .form-control{
+    height:38px;
+  }
+</style>
 @endpush
 
 @section('content')
 <div class="tab-pane fade show active" id="leave_credits" role="tabpanel">
 
-  {{-- HEADER --}}
-  <div class="payslip-header mb-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <div class="card border-0 shadow-sm">
+
+    <!-- Header (Employee-style) -->
+    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
-        <h4 class="fw-bold mb-1">DTR POST - Leave Credits</h4>
-        <small class="text-muted">
-          Select post period then view, download, or print leave credit balances.
-        </small>
+        <h5 class="mb-0 fw-semibold">DTR POST - Leave Credits</h5>
+        <small class="text-muted">Select post period then view, download, or print leave credit balances.</small>
       </div>
 
-      {{-- TOP BUTTONS --}}
-      <div class="d-flex gap-2 deduction-actions">
-        <button class="btn btn-primary" id="btnView" type="button">
+      <div class="d-flex align-items-center gap-2">
+        <button class="btn btn-primary btn-sm px-3" id="btnView" type="button">
           <i class="bi bi-search"></i> View
         </button>
 
-        <button class="btn btn-warning fw-semibold" id="btnDownload" type="button">
+        <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
         </button>
 
-        <button class="btn btn-success fw-semibold" id="btnPrint" type="button">
+        <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrint" type="button">
           <i class="bi bi-printer"></i> Print
         </button>
       </div>
     </div>
-  </div>
 
-  {{-- FILTER BAR --}}
-  <div class="card shadow-sm filter-card mb-3">
-    <div class="card-body">
-      <div class="row g-3 align-items-center">
+    <div class="card-body p-3">
 
-        <div class="col-lg-2 col-md-3">
-          <label class="form-label fw-semibold mb-1">Post Period</label>
+      <!-- Filters (Employee-style block) -->
+      <div class="lc-filters">
+        <div class="row g-3 align-items-end">
+
+          <div class="col-lg-4 col-md-6">
+            <label class="form-label fw-semibold mb-1">Post Period</label>
+            <div class="d-flex gap-2">
+              <select class="form-select" id="filterMonth" style="min-width:160px;">
+                <option value="" selected>All Month</option>
+                @foreach([
+                  '01'=>'January','02'=>'February','03'=>'March','04'=>'April','05'=>'May',
+                  '06'=>'June','07'=>'July','08'=>'August','09'=>'September','10'=>'October',
+                  '11'=>'November','12'=>'December'
+                ] as $k=>$m)
+                  <option value="{{ $k }}">{{ $m }}</option>
+                @endforeach
+              </select>
+
+              @php $currentYear = now()->year; @endphp
+              <select class="form-select" id="filterYear" name="year" style="min-width:140px;">
+                <option value="" selected>All Year</option>
+                @for($year = $currentYear; $year >= $currentYear - 10; $year--)
+                  <option value="{{ $year }}">{{ $year }}</option>
+                @endfor
+              </select>
+            </div>
+          </div>
+
+          <div class="col-lg-8 col-md-6 d-flex justify-content-lg-end">
+            <button class="btn btn-outline-secondary btn-sm px-3" id="btnReset" type="button">
+              <i class="bi bi-arrow-counterclockwise"></i> Reset
+            </button>
+          </div>
+
         </div>
-
-        {{-- Month --}}
-        <div class="col-lg-2 col-md-3">
-          <select class="form-select" id="filterMonth">
-            <option value="" selected>All Month</option>
-            @foreach([
-              '01'=>'January','02'=>'February','03'=>'March','04'=>'April','05'=>'May',
-              '06'=>'June','07'=>'July','08'=>'August','09'=>'September','10'=>'October',
-              '11'=>'November','12'=>'December'
-            ] as $k=>$m)
-              <option value="{{ $k }}">{{ $m }}</option>
-            @endforeach
-          </select>
-        </div>
-
-        {{-- Year --}}
-        <div class="col-lg-2 col-md-2">
-          @php
-              $currentYear = now()->year;
-          @endphp
-          <select class="form-select" id="filterYear" name="year">
-            <option value="" selected>All Year</option>
-            @for($year = $currentYear; $year >= $currentYear - 10; $year--)
-              <option value="{{ $year }}">{{ $year }}</option>
-            @endfor
-          </select>
-        </div>
-
-        {{-- Reset --}}
-        <div class="col-lg-6 col-md-4 d-flex justify-content-lg-end">
-          <button class="btn btn-sm btn-outline-secondary" id="btnReset" type="button">
-            <i class="bi bi-arrow-counterclockwise"></i> Reset
-          </button>
-        </div>
-
-      </div>
-    </div>
-  </div>
-
-  {{-- TABLE --}}
-  <div class="card shadow-sm">
-    <div class="card-body">
-
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <h6 class="fw-semibold mb-0">Leave Credits List</h6>
-        <span class="text-muted small">Use search to find employees</span>
       </div>
 
+      <!-- Table (Employee structure: table-responsive + table-scroll) -->
       <div class="table-responsive">
-        <table class="table table-hover align-middle w-100" id="leaveCreditsTable">
-          <thead class="table-light">
-            <tr>
-              <th width="80">No.</th>
-              <th>Name</th>
-              <th width="220" class="text-end">Sick Leave</th>
-              <th width="220" class="text-end">Vacation Leave</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="table table-hover align-middle mb-0 w-100" id="leaveCreditsTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th width="80">No.</th>
+                <th>Name</th>
+                <th width="220" class="text-end">Sick Leave</th>
+                <th width="220" class="text-end">Vacation Leave</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </div>
 
     </div>
@@ -130,11 +157,17 @@ $(document).ready(function () {
     searching: true,
     ordering: false,
     lengthChange: true,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom:
+      "<'dt-top row mb-2'l>" +
+      "<'dt-scroll'rt>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
     columnDefs: [
       { targets: [2,3], className: 'text-end', render: d => fmt(d) }
     ],
     drawCallback: function () {
-      // remove previous total row
       $('#leaveCreditsTable tbody tr.total-row').remove();
 
       const api = this.api();
@@ -155,7 +188,7 @@ $(document).ready(function () {
     }
   });
 
-  // set defaults to current month/year
+  // defaults to current month/year
   try{
     const d = new Date();
     $('#filterMonth').val(String(d.getMonth()+1).padStart(2,'0'));
@@ -164,13 +197,12 @@ $(document).ready(function () {
 
   // EVENTS
   $('#btnView').on('click', loadLeaveCredits);
-
   $('#btnPrint').on('click', () => window.print());
 
   $('#btnDownload').on('click', () => {
     const month = $('#filterMonth').val();
     const year  = $('#filterYear').val();
-    const url   = "{{ route('report.dtr-post-leave-credit.download') }}?month=" + month + "&year=" + year;
+    const url = "{{ route('report.DTRPost.LeaveCredit.download') }}?month=" + month + "&year=" + year;
     window.location.href = url;
   });
 
@@ -180,13 +212,16 @@ $(document).ready(function () {
     loadLeaveCredits();
   });
 
+  // Auto reload on filter change (employee pattern)
+  $('#filterMonth, #filterYear').on('change', loadLeaveCredits);
+
   // INITIAL LOAD
   loadLeaveCredits();
 
   function loadLeaveCredits(){
     ajaxRequest({
       method: 'GET',
-      url: "{{ route('report.dtr-post-leave-credit.list') }}",
+      url: "{{ route('report.DTRPost.LeaveCredit.list') }}",
       data: {
         month: $('#filterMonth').val(),
         year: $('#filterYear').val(),
@@ -199,7 +234,6 @@ $(document).ready(function () {
       }
     });
   }
-
 
   function renderTable(rows){
     table.clear();

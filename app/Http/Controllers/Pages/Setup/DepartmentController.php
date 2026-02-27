@@ -19,12 +19,15 @@ class DepartmentController extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('view department'), 403);
+
         // Return the Blade view for the Branch page
         return view('pages.setup.department.index');
     }
 
     public function loadDepartment(): JsonResponse
     {
+        abort_unless(auth()->user()?->can('view department'), 403);
 
         $branches = DepartmentModel::with('head')->get();
         $users = UserModel::all();
@@ -48,6 +51,7 @@ class DepartmentController extends Controller
 
     public function createDepartment(Request $request) : JsonResponse
     {
+        abort_unless(auth()->user()?->can('create department'), 403);
         try {
 
             $validated = $request->validate([
@@ -99,6 +103,8 @@ class DepartmentController extends Controller
 
     public function updateDepartment(Request $request) : JsonResponse
     {
+        abort_unless(auth()->user()?->can('update department'), 403);
+
         try {
             $validated = $request->validate([
                 'id'      => 'required|integer|exists:comoffice,id',
@@ -152,6 +158,8 @@ class DepartmentController extends Controller
     
     public function deleteDepartment(Request $request): JsonResponse
 {
+    abort_unless(auth()->user()?->can('delete department'), 403);
+
     try {
         $validated = $request->validate([
             'id' => 'required|integer|exists:comoffice,id',

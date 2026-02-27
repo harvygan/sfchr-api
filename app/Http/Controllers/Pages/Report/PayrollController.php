@@ -19,9 +19,9 @@ class PayrollController extends Controller
         $branches = ComBranch::orderBy('name')->get();
         $departments = DepartmentModel::orderBy('combranch')->get();
 
-        // Columns are driven by master tables (works with your SQL)
-        $benefits = BenefitModel::orderBy('id')->get(['id','name']);
-        $deductions = DeductionModel::orderBy('id')->get(['id','name']);
+        // Columns are driven by master tables
+        $benefits = BenefitModel::orderBy('id')->get(['id', 'name']);
+        $deductions = DeductionModel::orderBy('id')->get(['id', 'name']);
 
         $benefitCols = $benefits->map(fn($b) => ['id' => (int)$b->id, 'name' => $b->name])->values()->toArray();
         $deductionCols = $deductions->map(fn($d) => ['id' => (int)$d->id, 'name' => $d->name])->values()->toArray();
@@ -36,18 +36,21 @@ class PayrollController extends Controller
         $month    = $request->month ?? date('m');
         $year     = $request->year ?? date('Y');
 
-        // Master columns (same as index)
-        $benefits = BenefitModel::orderBy('id')->get(['id','name']);
-        $deductions = DeductionModel::orderBy('id')->get(['id','name']);
-        $benefitIds = $benefits->pluck('id')->map(fn($v)=>(int)$v)->toArray();
-        $deductionIds = $deductions->pluck('id')->map(fn($v)=>(int)$v)->toArray();
+        // Master columns (match index)
+        $benefits = BenefitModel::orderBy('id')->get(['id', 'name']);
+        $deductions = DeductionModel::orderBy('id')->get(['id', 'name']);
+        $benefitIds = $benefits->pluck('id')->map(fn($v) => (int)$v)->toArray();
+        $deductionIds = $deductions->pluck('id')->map(fn($v) => (int)$v)->toArray();
 
-        // Detect key columns safely (so it won't crash if your column name differs)
-        $benKey = $this->firstExistingColumn('embenefit', ['beneid','benefit_id','benefit','benid']);
-        $dedKey = $this->firstExistingColumn('emdeduc', ['dedid','deduction_id','deduction','deductid']);
+        // Detect key columns per-table (IMPORTANT)
+        $benKey1 = $this->firstExistingColumn('embenefit', ['beneid', 'benefit_id', 'benefit', 'benid']);
+        $benKey2 = $this->firstExistingColumn('embenefitadjust', ['beneid', 'benefit_id', 'benefit', 'benid']);
+
+        $dedKey1 = $this->firstExistingColumn('emdeduc', ['dedid', 'deduction_id', 'deduction', 'deductid']);
+        $dedKey2 = $this->firstExistingColumn('emdeducadjust', ['dedid', 'deduction_id', 'deduction', 'deductid']);
 
         // salary column guess (if not found, salary will be 0)
-        $salaryCol = $this->firstExistingColumn('employee', ['salary','basicpay','rate','monthly','sgamt','amount']);
+        $salaryCol = $this->firstExistingColumn('employee', ['salary', 'basicpay', 'rate', 'monthly', 'sgamt', 'amount']);
 
         // ---- Employees base list
         $empQ = DB::table('employee as e')->where('e.emrem', 1);
@@ -65,7 +68,7 @@ class PayrollController extends Controller
             ->orderBy('e.lname')
             ->get();
 
-        $empIds = $employees->pluck('id')->map(fn($v)=>(int)$v)->toArray();
+        $empIds = $employees->pluck('id')->map(fn($v) => (int)$v)->toArray();
 
         if (empty($empIds)) {
             return response()->json([
@@ -80,72 +83,76 @@ class PayrollController extends Controller
 
         // ---- BENEFITS map: [emid][benefit_id] = sum
         $benefitMap = [];
-        if ($benKey) {
+
+        if ($benKey1) {
             $b1 = DB::table('embenefit')
                 ->whereIn('emid', $empIds)
-                ->select('emid', DB::raw("$benKey as bid"), DB::raw('SUM(COALESCE(amt,0)) as total'))
-                ->groupBy('emid', DB::raw($benKey))
+                ->select('emid', DB::raw("$benKey1 as bid"), DB::raw('SUM(COALESCE(amt,0)) as total'))
+                ->groupBy('emid', $benKey1)
                 ->get();
 
             foreach ($b1 as $r) {
                 $benefitMap[(int)$r->emid][(int)$r->bid] = (float)$r->total;
             }
+        }
 
-            // adjustments per month/year
-            if (Schema::hasTable('embenefitadjust')) {
-                $b2 = DB::table('embenefitadjust')
-                    ->whereIn('emid', $empIds)
-                    ->when(Schema::hasColumn('embenefitadjust','mnth'), fn($q)=>$q->where('mnth', $month))
-                    ->when(Schema::hasColumn('embenefitadjust','yr'), fn($q)=>$q->where('yr', $year))
-                    ->select('emid', DB::raw("$benKey as bid"), DB::raw('SUM(COALESCE(amt,0)) as total'))
-                    ->groupBy('emid', DB::raw($benKey))
-                    ->get();
+        // adjustments per month/year (only if table exists + key exists)
+        if (Schema::hasTable('embenefitadjust') && $benKey2) {
+            $b2 = DB::table('embenefitadjust')
+                ->whereIn('emid', $empIds)
+                ->when(Schema::hasColumn('embenefitadjust', 'mnth'), fn($q) => $q->where('mnth', $month))
+                ->when(Schema::hasColumn('embenefitadjust', 'yr'), fn($q) => $q->where('yr', $year))
+                ->select('emid', DB::raw("$benKey2 as bid"), DB::raw('SUM(COALESCE(amt,0)) as total'))
+                ->groupBy('emid', $benKey2)
+                ->get();
 
-                foreach ($b2 as $r) {
-                    $benefitMap[(int)$r->emid][(int)$r->bid] =
-                        ($benefitMap[(int)$r->emid][(int)$r->bid] ?? 0) + (float)$r->total;
-                }
+            foreach ($b2 as $r) {
+                $benefitMap[(int)$r->emid][(int)$r->bid] =
+                    ($benefitMap[(int)$r->emid][(int)$r->bid] ?? 0) + (float)$r->total;
             }
         }
 
         // ---- DEDUCTIONS map: [emid][deduction_id] = sum
         $deductionMap = [];
-        if ($dedKey) {
+
+        if ($dedKey1) {
             // emdeduc might use eeamt + dextra OR amt
-            $hasEe = Schema::hasColumn('emdeduc', 'eeamt');
-            $hasDx = Schema::hasColumn('emdeduc', 'dextra');
+            $hasEe  = Schema::hasColumn('emdeduc', 'eeamt');
+            $hasDx  = Schema::hasColumn('emdeduc', 'dextra');
             $hasAmt = Schema::hasColumn('emdeduc', 'amt');
 
-            $sumExpr = $hasEe ? 'SUM(COALESCE(eeamt,0)' . ($hasDx ? '+COALESCE(dextra,0)' : '') . ')' : ($hasAmt ? 'SUM(COALESCE(amt,0))' : 'SUM(0)');
+            $sumExpr = $hasEe
+                ? ('SUM(COALESCE(eeamt,0)' . ($hasDx ? '+COALESCE(dextra,0)' : '') . ')')
+                : ($hasAmt ? 'SUM(COALESCE(amt,0))' : 'SUM(0)');
 
             $d1 = DB::table('emdeduc')
                 ->whereIn('emid', $empIds)
-                ->select('emid', DB::raw("$dedKey as did"), DB::raw("$sumExpr as total"))
-                ->groupBy('emid', DB::raw($dedKey))
+                ->select('emid', DB::raw("$dedKey1 as did"), DB::raw("$sumExpr as total"))
+                ->groupBy('emid', $dedKey1)
                 ->get();
 
             foreach ($d1 as $r) {
                 $deductionMap[(int)$r->emid][(int)$r->did] = (float)$r->total;
             }
+        }
 
-            // adjustments per month/year
-            if (Schema::hasTable('emdeducadjust')) {
-                $d2 = DB::table('emdeducadjust')
-                    ->whereIn('emid', $empIds)
-                    ->when(Schema::hasColumn('emdeducadjust','mnth'), fn($q)=>$q->where('mnth', $month))
-                    ->when(Schema::hasColumn('emdeducadjust','yr'), fn($q)=>$q->where('yr', $year))
-                    ->select('emid', DB::raw("$dedKey as did"), DB::raw('SUM(COALESCE(amt,0)) as total'))
-                    ->groupBy('emid', DB::raw($dedKey))
-                    ->get();
+        // adjustments per month/year
+        if (Schema::hasTable('emdeducadjust') && $dedKey2) {
+            $d2 = DB::table('emdeducadjust')
+                ->whereIn('emid', $empIds)
+                ->when(Schema::hasColumn('emdeducadjust', 'mnth'), fn($q) => $q->where('mnth', $month))
+                ->when(Schema::hasColumn('emdeducadjust', 'yr'), fn($q) => $q->where('yr', $year))
+                ->select('emid', DB::raw("$dedKey2 as did"), DB::raw('SUM(COALESCE(amt,0)) as total'))
+                ->groupBy('emid', $dedKey2)
+                ->get();
 
-                foreach ($d2 as $r) {
-                    $deductionMap[(int)$r->emid][(int)$r->did] =
-                        ($deductionMap[(int)$r->emid][(int)$r->did] ?? 0) + (float)$r->total;
-                }
+            foreach ($d2 as $r) {
+                $deductionMap[(int)$r->emid][(int)$r->did] =
+                    ($deductionMap[(int)$r->emid][(int)$r->did] ?? 0) + (float)$r->total;
             }
         }
 
-        // ---- Extra deduction sources (late, loan) included in totals (not as columns, unless you add them to master list)
+        // ---- Extra deduction sources (late, loan) included in totals only
         $lateMap = [];
         if (Schema::hasTable('emlatededuc')) {
             $late = DB::table('emlatededuc')
@@ -173,7 +180,6 @@ class PayrollController extends Controller
 
         foreach ($employees as $e) {
             $id = (int)$e->id;
-
             $salary = (float)($e->salary ?? 0);
 
             // only include known master ids (so table columns match)
@@ -216,7 +222,7 @@ class PayrollController extends Controller
             $expenseBenefits += $benSum;
         }
 
-        // Bottom “EXPENSE - …” (like your old screenshot)
+        // Bottom “EXPENSE - …”
         $expenses = [
             ['label' => 'EXPENSE - SALARIES & WAGES', 'amount' => $expenseSalary],
             ['label' => 'EXPENSE - STAFF BENEFIT (OTHERS)', 'amount' => $expenseBenefits],
@@ -234,6 +240,7 @@ class PayrollController extends Controller
 
     public function download(Request $request)
     {
+        // re-use list() output
         $json = $this->list($request)->getData(true);
         $rows = $json['data']['rows'] ?? [];
 
@@ -250,7 +257,7 @@ class PayrollController extends Controller
         $callback = function () use ($rows) {
             $handle = fopen('php://output', 'w');
 
-            // Basic CSV (you can extend later)
+            // Basic CSV
             fputcsv($handle, [
                 'Employee ID',
                 'Account #',

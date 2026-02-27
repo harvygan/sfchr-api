@@ -21,12 +21,7 @@
     display:inline-flex; align-items:center; justify-content:center;
   }
 
-  /* the scroll area */
-#employee .table-scroll{        /* adjust */
-  overflow-y: auto;
-  overflow-x: hidden;
-  width: 100%;
-}
+
 
 /* stop DataTables wrapper from causing spill */
 #employee .dataTables_wrapper,
@@ -80,7 +75,7 @@
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header (same style as Position) -->
+    <!-- Header  -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Employee</h5>
@@ -226,17 +221,17 @@
     searching: true,
     ordering: false,
     lengthChange: true,
-    autoWidth: false,
-    responsive: true,
-    scrollX: true,
-    dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
+    dom:
+  "<'dt-top row mb-2'l>" +
+  "<'dt-scroll'rt>" +
+  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
     pageLength: 10,
     columnDefs: [
       { targets: [3], orderable: false }, // Active
       { targets: [8], orderable: false }, // Action
     ]
   });
-
+employeeTable.columns.adjust();
   $(document).ready(function(){
     initPage();
 
@@ -247,6 +242,34 @@
     $('#branch, #department, #filterType, #employeeRemark').on('change', function(){
       applyEmployeeFilters();
     });
+    
+    const s2Base = {
+  width: 'resolve',   // 🔥 IMPORTANT (not 100%)
+  dropdownAutoWidth: false
+};
+
+$('#branch').select2({
+  ...s2Base,
+  placeholder: 'All Branch',
+  allowClear: true
+});
+
+$('#department').select2({
+  ...s2Base,
+  placeholder: 'All Department',
+  allowClear: true
+});
+
+$('#employeeRemark').select2({
+  ...s2Base,
+  placeholder: 'All Remarks',
+  allowClear: true
+});
+
+$('#filterType').select2({
+  ...s2Base,
+  minimumResultsForSearch: Infinity
+});
 
     // ✅ Save (create/update)
     $('#EmployeeForm').on('submit', function(e){

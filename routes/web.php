@@ -94,246 +94,163 @@ Route::middleware('auth')->group(function () {
 // Route::get('/dashboard', [DashboardController::class, 'index'])
 //     ->name('dashboard');
 
-
-
-// Route::prefix('admin')->name('admin.')->group(function () {
-
-
-// }
-
-
-
-
-
-//  ruta ni jaycee sa reports
-//others
-Route::get('/report/payslip', [PayslipController::class, 'index'])->name('report.payslip');
-
-
 Route::prefix('report')
-    ->name('report.')
+->name('report.')
+->group(function () {
+
+    // =====================================================
+    // PAYROLL
+    // =====================================================
+    Route::prefix('payroll')
+    ->name('payroll.')
     ->group(function () {
-        // payroll report page
-        Route::get('payroll', [PayrollController::class, 'index'])->name('payroll');
 
-        // payroll list JSON for DataTable
-        Route::get('payroll/list', [PayrollController::class, 'list'])
-        ->name('payroll.list');
-
-        // payroll CSV download
-        Route::get('payroll/download', [PayrollController::class, 'download'])
-        ->name('payroll.download');
-
-        Route::get('payslip/download', [PayslipController::class, 'download'])
-        ->name('payslip.download');
-
-        // payslip list JSON for DataTable
-        Route::get('payslip/list', [PayslipController::class, 'list'])->name('payslip.list');
-
-        // contribution detailed list (per employee)
-        Route::get('contribution/list', [ContributionReportController::class, 'list'])
-            ->name('contribution.list');
-
-        Route::get('contribution/download',[ContributionReportController::class, 'download'])
-        ->name('contribution.download');
-
-        // contribution summary JSON (per branch)
-        Route::get('contribution/summary-data', [ContributionReportController::class, 'summary'])
-            ->name('contribution.summary_data');
-
-        Route::get('contribution/summary', [SummaryController::class, 'index'])
-            ->name('contribution.summary.index');
-
-        Route::get(
-            'contribution/summary-download',
-            [SummaryController::class, 'summaryDownload']
-        )->name('contribution.summary.download');
-
-        Route::prefix('dtr-post-deduction-salary')
-            ->name('dtr-post-deduction-salary.')
-            ->group(function () {
-
-                Route::get('list', [DtrPostDeductionSalaryController::class, 'list'])
-                    ->name('list');
-
-                Route::get('download', [DtrPostDeductionSalaryController::class, 'download'])
-                    ->name('download');
-
-            });
-
-        Route::prefix('dtr-post-dtr-late-summary')
-            ->name('dtr-post-dtr-late-summary.')
-            ->group(function(){
-
-                Route::get('list', [DtrPostDtrLateSummaryController::class, 'list'])
-                    ->name('list');
-
-                Route::get('download', [DtrPostDtrLateSummaryController::class, 'download'])
-                    ->name('download');
-
-            });
-
-
-        Route::prefix('dtr-post-leave-credit')
-        ->name('dtr-post-leave-credit.')
-        ->group(function(){
-
-            Route::get('list', [DtrPostLeaveCreditController::class, 'list'])
-            ->name('list');
-
-            Route::get('download', [DtrPostLeaveCreditController::class, 'download'])
-            ->name('download');
-
-
-        });
-
-        Route::prefix('dtr-post-overtime-salary')
-            ->name('dtr-post-overtime-salary.')
-            ->group(function(){
-
-                Route::get('list', [DtrPostOvertimeSalary::class, 'list'])
-                ->name('list');
-
-                Route::get('download', [DtrPostOvertimeSalary::class, 'download'])
-                ->name('download');
-
-            });
-
-        Route::prefix('dtr-filling-leave')
-        ->name('dtr-filling-leave.')
-        ->group(function(){
-
-            Route::get('list', [DtrPostLeaveCreditController::class, 'list'])
-            ->name('list');
-
-        });
-
-        Route::prefix('dtr-filling-overtime-claim')
-        ->name('dtr-filling-overtime-claim.')
-        ->group(function(){
-
-            Route::get('list', [DtrFillingOvertimeClaimController::class, 'list'])
-            ->name('list');
-
-        });
-
-        Route::prefix('dtr-filling-travel-order')
-        ->name('dtr-filling-travel-order.')
-        ->group(function(){
-
-            Route::get('list', [DtrFillingTravelOrderController::class, 'list'])
-            ->name('list');
-
-        });
-
-        Route::get('dtr-filling-official-business/list', [DtrFillingOfficialBusiness::class, 'list'])
-        ->name('dtr-filling-official-business.list');
-
-        Route::get('dtr-filling-overtime-request/list', [DtrFillingOvertimeRequestController::class, 'list'])
-        ->name('dtr-filling-overtime-request.list');
-
-        Route::get('employee-birthday-of-the-month/list', [EmployeeBirthdayofTheMonthController::class, 'list'])
-        ->name('employee-birthday-of-the-month.list');
-
-        Route::get('employee-birthday-of-the-month/download', [EmployeeBirthdayofTheMonthController::class, 'download'])
-        ->name('employee-birthday-of-the-month.download');
-
-        Route::get('employee-information/list', [EmployeeInformationController::class, 'list'])
-        ->name('employee-information.list');
-
-        Route::get('employee-information/download', [EmployeeInformationController::class, 'download'])
-        ->name('employee-information.download');
-
+        Route::get('/', [PayrollController::class, 'index'])->name('index');
+        Route::get('list', [PayrollController::class, 'list'])->name('list');
+        Route::get('download', [PayrollController::class, 'download'])->name('download');
     });
 
-Route::get('report/DTRFilling/OfficialBusiness',
-    [DtrFillingOfficialBusiness::class, 'index'])
-->name('report.DTRFilling.OfficialBusiness');
 
-//dtr filling
-route::get('/report/DTRFilling/leave',
-    [DtrFillingLeaveController::class, 'index']
-)->name('report.DTRFilling.index');
+    // =====================================================
+    // PAYSLIP
+    // =====================================================
+    Route::prefix('payslip')
+    ->name('payslip.')
+    ->group(function () {
 
-//contribution
-Route::get('/report/contribution/contribution', [ContributionReportController::class, 'index'])
-    ->name('report.contribution.contribution');
+        Route::get('/', [PayslipController::class, 'index'])->name('index');
+        Route::get('list', [PayslipController::class, 'list'])->name('list');
+        Route::get('download', [PayslipController::class, 'download'])->name('download');
+    });
 
-route::get('/report/DTRPost/DTRLateSummary',
-    [DtrPostDtrLateSummaryController::class, 'index']
-)->name('report.DTRPost.DTRLateSummary');
 
-route::get('/report/DTRPost/LeaveCredit', function () {
-    return view('pages.report.DTRPost.LeaveCredit');
-})->name('report.DTRPost.LeaveCredit');
+    // =====================================================
+    // CONTRIBUTION
+    // =====================================================
+    Route::prefix('contribution')
+    ->name('contribution.')
+    ->group(function () {
 
-route::get('/report/DTRPost/OvertimeSalary', function () {
-    return view('pages.report.DTRPost.OvertimeSalary');
-})->name('report.DTRPost.OvertimeSalary');
+        // ========= CONTRIBUTION =========
+        Route::get('contribution', [ContributionReportController::class, 'index'])->name('contribution');
+        Route::get('list', [ContributionReportController::class, 'list'])->name('list');
+        Route::get('download', [ContributionReportController::class, 'download'])->name('download');
+        Route::get('summary-data', [ContributionReportController::class, 'summary'])->name('summary_data');
 
-route::get('report/DTRPost/DeductionSalary', function(){
-    return view('pages.report.DTRPost.DeductionSalary');
-})->name('report.DTRFilling.OverTimeRequest');
+        // ========= SUMMARY =========
+        Route::get('summary', [SummaryController::class, 'index'])->name('summary.index');
+        Route::get('summary-download', [SummaryController::class, 'summaryDownload'])->name('summary.download');
+    });
 
-route::get('/report/DTRFilling/TravelOrder', function () {
-    return view('pages.report.DTRFilling.TravelOrder');
-})->name('report.DTRFilling.TravelOrder');
 
-route::get('/report/DTRFilling/OverTimeRequest', function () {
-    return view('pages.report.DTRFilling.OverTimeRequest');
-})->name('report.DTRFilling.OverTimeRequest');
+    // =====================================================
+    // DTR POST
+    // =====================================================
+    Route::prefix('DTRPost')
+    ->name('DTRPost.')
+    ->group(function () {
 
-route::get('/report/DTRFilling/OverTimeClaim', function () {
-    return view('pages.report.DTRFilling.OverTimeClaim');
-})->name('report.DTRFilling.OverTimeClaim');
+        // ========= DEDUCTION SALARY =========
+        Route::get('DeductionSalary', fn() => view('pages.report.DTRPost.DeductionSalary'))->name('DeductionSalary');
+        Route::get('DeductionSalary/list', [DtrPostDeductionSalaryController::class, 'list'])->name('DeductionSalary.list');
+        Route::get('DeductionSalary/download', [DtrPostDeductionSalaryController::class, 'download'])->name('DeductionSalary.download');
 
-//employee
-route::get('/report/employee/information',
-    [EmployeeInformationController::class, 'index']
-)->name('report.employee.information');
+        // ========= DTR LATE SUMMARY =========
+        Route::get('DTRLateSummary', [DtrPostDtrLateSummaryController::class, 'index'])->name('DTRLateSummary');
+        Route::get('DTRLateSummary/list', [DtrPostDtrLateSummaryController::class, 'list'])->name('DTRLateSummary.list');
+        Route::get('DTRLateSummary/download', [DtrPostDtrLateSummaryController::class, 'download'])->name('DTRLateSummary.download');
 
-route::get('/report/employee/BirthdayOfTheMonth',
-    [EmployeeBirthdayofTheMonthController::class, 'index']
-)->name('report.employee.BirthdayOfTheMonth');
+        // ========= LEAVE CREDIT =========
+        Route::get('LeaveCredit', fn() => view('pages.report.DTRPost.LeaveCredit'))->name('LeaveCredit');
+        Route::get('LeaveCredit/list', [DtrPostLeaveCreditController::class, 'list'])->name('LeaveCredit.list');
+        Route::get('LeaveCredit/download', [DtrPostLeaveCreditController::class, 'download'])->name('LeaveCredit.download');
 
-route::get('/report/employee/DeductionLeave', function () {
-    return view('pages.report.employee.DeductionLeave');
-})->name('report.employee.DeductionLeave');
+        // ========= OVERTIME SALARY =========
+        Route::get('OvertimeSalary', fn() => view('pages.report.DTRPost.OvertimeSalary'))->name('OvertimeSalary');
+        Route::get('OvertimeSalary/list', [DtrPostOvertimeSalary::class, 'list'])->name('OvertimeSalary.list');
+        Route::get('OvertimeSalary/download', [DtrPostOvertimeSalary::class, 'download'])->name('OvertimeSalary.download');
+    });
 
-//leavecredit
-route::get('/report/LeaveCredit/monitoring', function () {
-    return view('pages.report.LeaveCredit.monitoring');
-})->name('report.LeaveCredit.monitoring');
 
-route::get('/report/LeaveCredit/individual', function () {
-    return view('pages.report.LeaveCredit.individual');
-})->name('report.LeaveCredit.individual');
+    // =====================================================
+    // DTR FILLING
+    // =====================================================
+    Route::prefix('DTRFilling')
+    ->name('DTRFilling.')
+    ->group(function () {
 
-route::get('/report/LeaveCredit/monthly', function () {
-    return view('pages.report.LeaveCredit.monthly');
-})->name('report.LeaveCredit.monthly');
+        // ========= LEAVE =========
+        Route::get('leave', [DtrFillingLeaveController::class, 'index'])->name('leave');
+        Route::get('leave/list', [DtrPostLeaveCreditController::class, 'list'])->name('leave.list');
 
-route::get('/report/LeaveCredit/summary', function () {
-    return view('pages.report.LeaveCredit.summary');
-})->name('report.LeaveCredit.summary');
+        // ========= OFFICIAL BUSINESS =========
+        Route::get('OfficialBusiness', [DtrFillingOfficialBusiness::class, 'index'])->name('OfficialBusiness');
+        Route::get('OfficialBusiness/list', [DtrFillingOfficialBusiness::class, 'list'])->name('OfficialBusiness.list');
 
-//loan
-route::get('/report/loan/branch', function () {
-    return view('pages.report.loan.branch');
-})->name('report.loan.branch');
+        // ========= OVERTIME CLAIM =========
+        Route::get('OverTimeClaim', fn() => view('pages.report.DTRFilling.OverTimeClaim'))->name('OverTimeClaim');
+        Route::get('OverTimeClaim/list', [DtrFillingOvertimeClaimController::class, 'list'])->name('OverTimeClaim.list');
 
-route::get('/report/loan/individual', function () {
-    return view('pages.report.loan.individual');
-})->name('report.loan.individual');
+        // ========= OVERTIME REQUEST =========
+        Route::get('OverTimeRequest', fn() => view('pages.report.DTRFilling.OverTimeRequest'))->name('OverTimeRequest');
+        Route::get('OverTimeRequest/list', [DtrFillingOvertimeRequestController::class, 'list'])->name('OverTimeRequest.list');
 
-route::get('/report/loan/MonthlyPeriod', function () {
-    return view('pages.report.loan.MonthlyPeriod');
-})->name('report.loan.monthlyPeriod');
+        // ========= TRAVEL ORDER =========
+        Route::get('TravelOrder', fn() => view('pages.report.DTRFilling.TravelOrder'))->name('TravelOrder');
+        Route::get('TravelOrder/list', [DtrFillingTravelOrderController::class, 'list'])->name('TravelOrder.list');
+    });
 
-route::get('/report/loan/summary', function () {
-    return view('pages.report.loan.summary');
-})->name('report.loan.summary');
 
+    // =====================================================
+    // EMPLOYEE
+    // =====================================================
+    Route::prefix('employee')
+    ->name('employee.')
+    ->group(function () {
+
+        // ========= INFORMATION =========
+        Route::get('information', [EmployeeInformationController::class, 'index'])->name('information');
+        Route::get('information/list', [EmployeeInformationController::class, 'list'])->name('information.list');
+        Route::get('information/download', [EmployeeInformationController::class, 'download'])->name('information.download');
+
+        // ========= BIRTHDAY =========
+        Route::get('BirthdayOfTheMonth', [EmployeeBirthdayofTheMonthController::class, 'index'])->name('BirthdayOfTheMonth');
+        Route::get('BirthdayOfTheMonth/list', [EmployeeBirthdayofTheMonthController::class, 'list'])->name('BirthdayOfTheMonth.list');
+        Route::get('BirthdayOfTheMonth/download', [EmployeeBirthdayofTheMonthController::class, 'download'])->name('BirthdayOfTheMonth.download');
+
+        // ========= DEDUCTION LEAVE =========
+        Route::get('DeductionLeave', fn() => view('pages.report.employee.DeductionLeave'))->name('DeductionLeave');
+    });
+
+
+    // =====================================================
+    // LEAVE CREDIT
+    // =====================================================
+    Route::prefix('LeaveCredit')
+    ->name('LeaveCredit.')
+    ->group(function () {
+
+        Route::get('monitoring', fn() => view('pages.report.LeaveCredit.monitoring'))->name('monitoring');
+        Route::get('individual', fn() => view('pages.report.LeaveCredit.individual'))->name('individual');
+        Route::get('monthly', fn() => view('pages.report.LeaveCredit.monthly'))->name('monthly');
+        Route::get('summary', fn() => view('pages.report.LeaveCredit.summary'))->name('summary');
+    });
+
+
+    // =====================================================
+    // LOAN
+    // =====================================================
+    Route::prefix('loan')
+    ->name('loan.')
+    ->group(function () {
+
+        Route::get('branch', fn() => view('pages.report.loan.branch'))->name('branch');
+        Route::get('individual', fn() => view('pages.report.loan.individual'))->name('individual');
+        Route::get('MonthlyPeriod', fn() => view('pages.report.loan.MonthlyPeriod'))->name('monthlyPeriod');
+        Route::get('summary', fn() => view('pages.report.loan.summary'))->name('summary');
+    });
+
+});
 
 
 
@@ -348,21 +265,34 @@ Route::prefix('transaction')
 
           // ===== Schedule of Benefits (custom endpoints FIRST) =====
           // Page route
-                Route::resource('schedule_of_benefits', ScheduleOfBenefits::class)->only(['index']);
-                Route::get('schedule_of_benefits/load', [ScheduleOfBenefits::class, 'load'])->name('schedule_of_benefits.load');
-                Route::get('schedule_of_benefits/options', [ScheduleOfBenefits::class, 'options'])->name('schedule_of_benefits.options');
-                Route::post('schedule_of_benefits/add', [ScheduleOfBenefits::class, 'add'])->name('schedule_of_benefits.add');
-                Route::post('schedule_of_benefits/rate', [ScheduleOfBenefits::class, 'saveRate'])->name('schedule_of_benefits.save-rate');
-                Route::delete('schedule_of_benefits/delete/{id}', [ScheduleOfBenefits::class, 'destroyItem'])->name('schedule_of_benefits.delete');
+                Route::resource('schedule_of_benefits', ScheduleOfBenefits::class)->only(['index'])
+                ->middleware('permission:transched bensched');
+                Route::get('schedule_of_benefits/load', [ScheduleOfBenefits::class, 'load'])->name('schedule_of_benefits.load')
+                ->middleware('permission:transched bensched');
+                Route::get('schedule_of_benefits/options', [ScheduleOfBenefits::class, 'options'])->name('schedule_of_benefits.options')
+                ->middleware('permission:transched bensched upd');
+                Route::post('schedule_of_benefits/add', [ScheduleOfBenefits::class, 'add'])->name('schedule_of_benefits.add')
+                ->middleware('permission:transched bensched add');
+                Route::post('schedule_of_benefits/rate', [ScheduleOfBenefits::class, 'saveRate'])->name('schedule_of_benefits.save-rate')
+                ->middleware('permission:transched bensched upd');
+                Route::delete('schedule_of_benefits/delete/{id}', [ScheduleOfBenefits::class, 'destroyItem'])->name('schedule_of_benefits.delete')
+                ->middleware('permission:transched bensched del');
 
                 // ===== Schedule of Deductions =====
-                Route::get('jhdcuosdhfkjndkjdjf', [ScheduleOfDeductions::class, 'add']);
-                Route::get('schedule_of_deductions', [ScheduleOfDeductions::class, 'index']);
-                Route::get('schedule_of_deductions/load', [ScheduleOfDeductions::class, 'load'])->name('schedule_of_deductions.load');
-                Route::get('schedule_of_deductions/options', [ScheduleOfDeductions::class, 'options'])->name('schedule_of_deductions.options');
-                Route::post('schedule_of_deductions/add', [ScheduleOfDeductions::class, 'add'])->name('schedule_of_deductions.add');
-                Route::post('schedule_of_deductions/rate', [ScheduleOfDeductions::class, 'saveRate'])->name('schedule_of_deductions.save-rate');
-                Route::delete('schedule_of_deductions/delete/{id}', [ScheduleOfDeductions::class, 'deleteRow'])->name('schedule_of_deductions.delete');
+                Route::get('jhdcuosdhfkjndkjdjf', [ScheduleOfDeductions::class, 'add'])
+                ->middleware('permission:transched deducsched add');
+                Route::get('schedule_of_deductions', [ScheduleOfDeductions::class, 'index'])
+                ->middleware('permission:transched deducsched');
+                Route::get('schedule_of_deductions/load', [ScheduleOfDeductions::class, 'load'])->name('schedule_of_deductions.load')
+                ->middleware('permission:transched deducsched');
+                Route::get('schedule_of_deductions/options', [ScheduleOfDeductions::class, 'options'])->name('schedule_of_deductions.options')
+                ->middleware('permission:transched deducsched upd');
+                Route::post('schedule_of_deductions/add', [ScheduleOfDeductions::class, 'add'])->name('schedule_of_deductions.add')
+                ->middleware('permission:transched deducsched add');
+                Route::post('schedule_of_deductions/rate', [ScheduleOfDeductions::class, 'saveRate'])->name('schedule_of_deductions.save-rate')
+                ->middleware('permission:transched deducsched upd');
+                Route::delete('schedule_of_deductions/delete/{id}', [ScheduleOfDeductions::class, 'deleteRow'])->name('schedule_of_deductions.delete')
+                ->middleware('permission:transched deducsched del');
 
                 // ===== Schedule of Monthly =====
                 Route::get('kjdfdshfkdjf', [DtrMonthlyScheduleController::class, 'load']);
@@ -577,43 +507,44 @@ Route::prefix('transaction')
 
 Route::prefix('setup/benefits')->group(function () {
 
-Route::get('/', [BenefitController::class, 'index'])->name('setup.benefits.index');
+Route::get('/', [BenefitController::class, 'index'])->name('setup.benefits.index')->middleware('permission:view benefit');
 
     Route::get('load-benefit', [BenefitController::class, 'loadBenefit'])->name('setup.compensation.load-benefit');
 
-    Route::post('update-contribution', [BenefitController::class, 'updateContribution'])->name('setup.compensation.update-contribution');
+    Route::post('update-contribution', [BenefitController::class, 'updateContribution'])->name('setup.compensation.update-contribution')->middleware('permission:check-uncheck contribution');
 
-    Route::post('create-benefit', [BenefitController::class, 'createBenefit'])->name('setup.compensation.create-benefit');
+    Route::post('create-benefit', [BenefitController::class, 'createBenefit'])->name('setup.compensation.create-benefit')->middleware('permission:create benefit');
 
-    Route::put('update-benefit', [BenefitController::class, 'updateBenefit'])->name('setup.compensation.update-benefit');
+    Route::put('update-benefit', [BenefitController::class, 'updateBenefit'])->name('setup.compensation.update-benefit')->middleware('permission:update benefit');
 
-    Route::post('delete-benefit', [BenefitController::class, 'deleteBenefit'])->name('setup.compensation.delete-benefit');
+    Route::post('delete-benefit', [BenefitController::class, 'deleteBenefit'])->name('setup.compensation.delete-benefit')->middleware('permission:delete benefit');
 
 });
 
 Route::prefix('setup/userLevel')->group(function () {
 
     Route::get('/', [UserLevelController::class, 'index'])
-        ->name('setup.userlevel.index');
+        ->name('setup.userlevel.index')->middleware('permission:view roles');
 
     Route::get('load-level', [UserLevelController::class, 'loadLevel'])
-        ->name('setup.userlevel.load-level');
+        ->name('setup.userlevel.load-level')->middleware('permission:view roles');
 
     Route::post('create-level', [UserLevelController::class, 'createLevel'])
-        ->name('setup.userlevel.create-level');
+        ->name('setup.userlevel.create-level')->middleware('permission:create roles');
 
     Route::put('update-level', [UserLevelController::class, 'updateLevel'])
-        ->name('setup.userlevel.update-level');
+        ->name('setup.userlevel.update-level')->middleware('permission:edit roles');
 
     Route::post('delete-level', [UserLevelController::class, 'deleteLevel'])
-        ->name('setup.userlevel.delete-level');
+        ->name('setup.userlevel.delete-level')->middleware('permission:delete roles');
+
 
     // Privileges
     Route::get('privileges/{levid}', [UserLevelController::class, 'getPrivileges'])
-        ->name('setup.userlevel.privileges');
+        ->name('setup.userlevel.privileges')->middleware('permission:assign permissions');
 
     Route::post('privileges/save', [UserLevelController::class, 'savePrivileges'])
-        ->name('setup.userlevel.privileges-save');
+        ->name('setup.userlevel.privileges-save')->middleware('permission:assign permissions');
 });
 
 
@@ -621,15 +552,15 @@ Route::prefix('setup/userLevel')->group(function () {
 
 
 Route::prefix('setup/username')->group(function () {
-    Route::get('/', [UsernameController::class, 'index'])->name('setup.username.index');
+    Route::get('/', [UsernameController::class, 'index'])->name('setup.username.index')->middleware('permission:view users');
 
-    Route::get('load-user', [UsernameController::class, 'loadUser'])->name('setup.username.load-user');
+    Route::get('load-user', [UsernameController::class, 'loadUser'])->name('setup.username.load-user')->middleware('permission:view users');
 
-    Route::post('create-user', [UsernameController::class, 'createUser'])->name('setup.username.create-user');
+    Route::post('create-user', [UsernameController::class, 'createUser'])->name('setup.username.create-user')->middleware('permission:create users|assign roles');
 
-    Route::put('update-user', [UsernameController::class, 'updateUser'])->name('setup.username.update-user');
+    Route::put('update-user', [UsernameController::class, 'updateUser'])->name('setup.username.update-user')->middleware('permission:edit users|assign roles');
 
-    Route::post('delete-user', [UsernameController::class, 'deleteUser'])->name('setup.username.delete-user');
+    Route::post('delete-user', [UsernameController::class, 'deleteUser'])->name('setup.username.delete-user')->middleware('permission:delete users');
 });
 
 
@@ -712,7 +643,7 @@ Route::prefix('setup/employee')->group(function () {
     Route::post('store', [EmployeeController::class, 'store'])->name('setup.employee.store');
 
 
-    Route::get('load-department', [DepartmentController::class, 'loadDepartment'])->name('setup.department.load-department');
+    Route::get('load-department', [DepartmentController::class, 'loadDepartment'])->name('setup.department.load');
     Route::get('load-branch', [BranchController::class, 'loadBranch'])->name('setup.branch.load');
 
     Route::post('toggle-active/{id}', [EmployeeController::class, 'toggleActive'])->name('setup.employee.toggle-active');
@@ -739,11 +670,11 @@ Route::prefix('setup/positions')->group(function () {
 
 Route::prefix('setup/attendance')->group(function () {
     Route::get('/', [AttendanceController::class, 'index'])->name('setup.attendance.index');
-        Route::get('load-tardiness', [AttendanceController::class, 'loadTardiness'])->name('setup.attendance.load-tardiness');
+        Route::get('load-tardiness', [AttendanceController::class, 'loadTardiness'])->name('setup.attendance.load-tardiness')->middleware('permission:view attendance');
 
-        Route::post('create-attendance-tardiness', [AttendanceController::class, 'createAttendance'])->name('setup.attendance.create-attendance-tardiness');
+        Route::post('create-attendance-tardiness', [AttendanceController::class, 'createAttendance'])->name('setup.attendance.create-attendance-tardiness')->middleware('permission:create attendance');
 
-        Route::put('update-attendance-tardiness', [AttendanceController::class, 'updateAttendance'])->name('setup.attendance.update-attendance-tardiness');
+        Route::put('update-attendance-tardiness', [AttendanceController::class, 'updateAttendance'])->name('setup.attendance.update-attendance-tardiness')->middleware('permission:update attendance');
 
 
         Route::get('load-deduction', [DeductionController::class, 'loadDeduction'])->name('setup.compensation.load-deduction');

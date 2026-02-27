@@ -451,13 +451,13 @@
                         var ot    = r.ot || r.total_ot || '';
 
                         var act = `
-            <div class="d-flex justify-content-end">
-              <button type="button" class="btn btn-outline-primary btn-sm action-btn"
-                onclick="openDtrAll('${escapeHtml(dtrid)}','${escapeHtml(empid)}')">
-                <i class="bi bi-list-check"></i> DTR All
-              </button>
-            </div>
-          `;
+                            <div class="d-flex justify-content-end">
+                            <button type="button" class="btn btn-outline-primary btn-sm action-btn"
+                                onclick="openDtrAll('${escapeHtml(dtrid)}','${escapeHtml(empid)}')">
+                                <i class="bi bi-list-check"></i> DTR All
+                            </button>
+                            </div>
+                        `;
 
                         return [
                             (idx+1),

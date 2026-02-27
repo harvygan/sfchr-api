@@ -5,24 +5,46 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  .bom-actions .btn{
-    height: 38px;
-    padding: 0 14px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+  /* ===== Match EMPLOYEE header/action sizing ===== */
+  #birthday_month .card-header .btn{
+    height:38px;
+    padding:0 14px;
+    white-space:nowrap;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+  }
+  #bomSearch{ height:38px; }
+
+  /* ===== Filters block (Employee style) ===== */
+  .bom-filters{
+    background:#f8fafc;
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:12px;
+    padding:14px;
+    margin-bottom:14px;
+  }
+  .bom-filters .form-select,
+  .bom-filters .form-control{
+    height:38px;
   }
 
-  .dataTables_wrapper .dataTables_paginate .paginate_button{
-    padding: .25rem .6rem !important;
-    margin-left: .15rem !important;
-    border-radius: .4rem !important;
+  /* Prevent DataTables from forcing scroll wrappers */
+  #birthday_month .dataTables_wrapper,
+  #birthday_month .dataTables_scroll,
+  #birthday_month .dataTables_scrollBody{
+    width:100% !important;
   }
-
-  .dataTables_wrapper .dataTables_paginate .paginate_button.current{
-    background: #0d6efd !important;
-    color: #fff !important;
-    border: 1px solid #0d6efd !important;
+  #birthday_month .dataTables_scrollBody{
+    overflow: visible !important;
+  }
+  #birthdayMonthTable{
+    width:100% !important;
+    margin:0 !important;
+  }
+  #birthdayMonthTable th, #birthdayMonthTable td{
+    white-space: nowrap;
+    vertical-align: middle;
   }
 </style>
 @endpush
@@ -30,102 +52,90 @@
 @section('content')
 <div class="tab-pane fade show active" id="birthday_month" role="tabpanel">
 
-  {{-- HEADER --}}
-  <div class="payslip-header mb-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <div class="card border-0 shadow-sm">
+
+    <!-- Header (Employee-style) -->
+    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
-        <h4 class="fw-bold mb-1">Birthday of the Month</h4>
+        <h5 class="mb-0 fw-semibold">Birthday of the Month</h5>
         <small class="text-muted">View employees celebrating birthdays for the selected month.</small>
       </div>
 
-      <div class="d-flex gap-2 leave-actions">
-        <button class="btn btn-primary" id="btnView" type="button">
-          <i class="bi bi-search"></i> Search
-        </button>
-        <button class="btn btn-warning fw-semibold" id="btnDownload" type="button">
+      <div class="d-flex align-items-center gap-2">
+        <input type="text" id="bomSearch" class="form-control form-control-sm"
+               placeholder="Search employee..." style="width:280px;">
+
+        <button class="btn btn-warning btn-sm fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
         </button>
-        <button class="btn btn-success fw-semibold" id="btnPrint" type="button">
+
+        <button class="btn btn-success btn-sm fw-semibold" id="btnPrint" type="button">
           <i class="bi bi-printer"></i> Print
         </button>
       </div>
     </div>
-  </div>
 
-  {{-- FILTER BAR --}}
-  <div class="card shadow-sm filter-card mb-3">
-    <div class="card-body">
-      <div class="row g-3 align-items-center">
+    <div class="card-body p-3">
 
-        {{-- Month --}}
-        <div class="col-lg-2 col-md-4">
-          <label class="form-label fw-semibold mb-1">Month</label>
-          <select class="form-select" id="filterMonth">
-            <option value="1">January</option>
-            <option value="2">February</option>
-            <option value="3">March</option>
-            <option value="4">April</option>
-            <option value="5">May</option>
-            <option value="6">June</option>
-            <option value="7">July</option>
-            <option value="8">August</option>
-            <option value="9">September</option>
-            <option value="10">October</option>
-            <option value="11">November</option>
-            <option value="12">December</option>
-          </select>
-        </div>
+      <!-- Filters (Employee-style) -->
+      <div class="bom-filters">
+        <div class="row g-3 align-items-end">
 
-        {{-- Branch --}}
-        <div class="col-lg-3 col-md-4">
-          <label class="form-label fw-semibold mb-1">Branch</label>
-          <select class="form-select" id="filterBranch">
-            <option value="">All Branch</option>
-            @foreach($branches as $branch)
-              <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-            @endforeach
-          </select>
-        </div>
-
-        {{-- Department --}}
-        <div class="col-lg-3 col-md-4">
-          <label class="form-label fw-semibold mb-1">Department</label>
-          <select class="form-select" id="filterDepartment">
-            <option value="">All Department</option>
-            @foreach($departments as $department)
-              <option value="{{ $department->id }}">{{ $department->name }}</option>
-            @endforeach
-          </select>
-        </div>
-
-        {{-- Employee --}}
-        <div class="col-lg-4 col-md-12">
-          <label class="form-label fw-semibold mb-1">Employee</label>
-          <div class="input-group">
-            <input type="text" class="form-control" id="filterEmployee" placeholder="Type name">
+          {{-- Month --}}
+          <div class="col-lg-2 col-md-4">
+            <label class="form-label fw-semibold mb-1">Month</label>
+            <select class="form-select" id="filterMonth">
+              @foreach([
+                1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',6=>'June',
+                7=>'July',8=>'August',9=>'September',10=>'October',11=>'November',12=>'December'
+              ] as $k=>$m)
+                <option value="{{ $k }}">{{ $m }}</option>
+              @endforeach
+            </select>
           </div>
+
+          {{-- Branch --}}
+          <div class="col-lg-3 col-md-4">
+            <label class="form-label fw-semibold mb-1">Branch</label>
+            <select class="form-select" id="filterBranch">
+              <option value="">All Branch</option>
+              @foreach($branches as $branch)
+                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+              @endforeach
+            </select>
+          </div>
+
+          {{-- Department --}}
+          <div class="col-lg-3 col-md-4">
+            <label class="form-label fw-semibold mb-1">Department</label>
+            <select class="form-select" id="filterDepartment">
+              <option value="">All Department</option>
+              @foreach($departments as $department)
+                <option value="{{ $department->id }}">{{ $department->name }}</option>
+              @endforeach
+            </select>
+          </div>
+
+
         </div>
       </div>
-    </div>
-  </div>
 
-  {{-- TABLE --}}
-  <div class="card shadow-sm">
-    <div class="card-body">
-
+    
       <div class="table-responsive">
-        <table class="table table-hover align-middle w-100" id="birthdayMonthTable">
-          <thead class="table-light">
-            <tr>
-              <th width="80">No.</th>
-              <th width="160">DTR ID</th>
-              <th>Name</th>
-              <th width="180">Date of Birth</th>
-              <th width="120" class="text-end">Age</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="table table-hover align-middle mb-0 w-100" id="birthdayMonthTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th width="80">No.</th>
+                <th width="160">DTR ID</th>
+                <th>Name</th>
+                <th width="180">Date of Birth</th>
+                <th width="120" class="text-end">Age</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </div>
 
     </div>
@@ -138,70 +148,7 @@
 <script>
 $(document).ready(function () {
 
-  const table = $('#birthdayMonthTable').DataTable({
-    processing: true,
-    paging: true,
-    searching: false, // filter handled via inputs
-    ordering: false,
-    lengthChange: true,
-    scrollX: true,
-    columnDefs: [
-      { targets:[4], className:'text-end' }
-    ]
-  });
-
-  // Set default month to current month
-  const currentMonth = String(new Date().getMonth() + 1).padStart(2,'0');
-  $('#filterMonth').val(currentMonth);
-
-  // Load initial data
-  loadBirthdays();
-
-  // Event bindings
-  $('#btnSearch, #btnEmployeeSearch').on('click', loadBirthdays);
-  $('#filterMonth, #filterBranch, #filterDepartment').on('change', loadBirthdays);
-  $('#filterEmployee').on('keypress', function(e){
-    if(e.which === 13) loadBirthdays();
-  });
-
-  $('#btnPrint').on('click', () => window.print());
-
-  $('#btnDownload').on('click', function() {
-    const params = new URLSearchParams({
-        month: $('#filterMonth').val(),
-        branch: $('#filterBranch').val(),
-        department: $('#filterDepartment').val(),
-        employee: $('#filterEmployee').val()
-    });
-
-    // Use Laravel's route() helper in Blade to get the correct URL
-    window.location.href = `{{ route('report.employee-birthday-of-the-month.download') }}?${params.toString()}`;
-  });
-
-
-  // AJAX loader function
-  function loadBirthdays() {
-      const params = {
-          month: $('#filterMonth').val() || null,
-          branch: $('#filterBranch').val() || null,
-          department: $('#filterDepartment').val() || null,
-          employee: $('#filterEmployee').val() || null
-      };
-
-      ajaxRequest({
-          method: 'GET',
-          url: '/report/employee-birthday-of-the-month/list', // match your route
-          data: params,
-          successCallback: function(res) {
-              renderTable(res.data || []);
-          },
-          errorCallback: function() {
-              renderTable([]);
-          }
-      });
-  }
-
-
+  // ---------- helpers ----------
   function calcAge(dob){
     if(!dob) return '';
     const b = new Date(dob);
@@ -213,32 +160,115 @@ $(document).ready(function () {
     return age;
   }
 
-function renderTable(rows){
+  // simple debounce
+  function debounce(fn, delay=350){
+    let t;
+    return function(){
+      clearTimeout(t);
+      const args = arguments;
+      t = setTimeout(()=>fn.apply(this,args), delay);
+    }
+  }
+
+  // ---------- datatable ----------
+  // IMPORTANT: keep scrollX:false so it doesn't create scroll wrappers
+  const table = $('#birthdayMonthTable').DataTable({
+    processing: true,
+    paging: true,
+    searching: true, // header search uses this
+    ordering: false,
+    lengthChange: true,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom:
+      "<'dt-top row mb-2'l>" +
+      "<'dt-scroll'rt>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+    columnDefs: [
+      { targets:[4], className:'text-end' }
+    ]
+  });
+
+  // default month to current month
+  try{
+    const d = new Date();
+    $('#filterMonth').val(String(d.getMonth()+1));
+  }catch(e){}
+
+  // header search like employee
+  $('#bomSearch').on('keyup', function(){
+    table.search(this.value).draw();
+  });
+
+  // auto reload on filter change (no search/view button)
+  const autoReload = debounce(loadBirthdays, 300);
+
+  $('#filterMonth, #filterBranch, #filterDepartment').on('change', autoReload);
+  $('#filterEmployee').on('keyup', autoReload);
+
+  // print
+  $('#btnPrint').on('click', () => window.print());
+
+  // download
+  $('#btnDownload').on('click', function() {
+    const params = new URLSearchParams({
+      month: $('#filterMonth').val(),
+      branch: $('#filterBranch').val(),
+      department: $('#filterDepartment').val(),
+      employee: $('#filterEmployee').val()
+    });
+
+    window.location.href =
+      `{{ route('report.employee.BirthdayOfTheMonth.download') }}?${params.toString()}`;
+  });
+
+  // initial load
+  loadBirthdays();
+
+  function loadBirthdays() {
+    ajaxRequest({
+      method: 'GET',
+      url: '/report/employee-birthday-of-the-month/list',
+      data: {
+        month: $('#filterMonth').val() || null,
+        branch: $('#filterBranch').val() || null,
+        department: $('#filterDepartment').val() || null,
+        employee: $('#filterEmployee').val() || null
+      },
+      successCallback: function(res) {
+        renderTable(res.data || []);
+      },
+      errorCallback: function() {
+        renderTable([]);
+      }
+    });
+  }
+
+  function renderTable(rows){
     table.clear();
 
     rows.forEach((r, i) => {
-        const dob = r.bday ?? '';
-        const fname = r.fname ?? '';
-        const lname = r.lname ?? '';
-        const name = `${fname} ${lname}`.trim();
-        const dtrId = r.dtrid ?? r.id ?? '';
+      const dob  = r.bday ?? '';
+      const dtrId = r.dtrid ?? r.id ?? '';
+      const fname = r.fname ?? '';
+      const lname = r.lname ?? '';
+      const name = `${lname}, ${fname}`.replace(/^,\s*/,'').trim();
 
-        // Skip row if critical data is missing
-        if (!dob || !fname || !lname || !dtrId) return;
+      // allow showing even if some fields missing (don’t hard skip)
+      const age = r.age ?? calcAge(dob);
 
-        const age = r.age ?? calcAge(dob);
-
-        table.row.add([
-            i + 1,
-            dtrId,
-            name,
-            dob,
-            age
-        ]);
+      table.row.add([
+        i + 1,
+        dtrId,
+        name,
+        dob,
+        age
+      ]);
     });
 
     table.draw();
-}
+  }
 
 });
 </script>

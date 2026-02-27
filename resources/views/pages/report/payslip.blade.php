@@ -4,7 +4,62 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<style>
+  /* ===== Match EMPLOYEE header/action sizing ===== */
+  #payslip .card-header .btn{
+    height:38px;
+    padding:0 14px;
+    white-space:nowrap;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+  }
+  #payslipSearch{ height:38px; }
 
+  .ps-action-btn{
+    height:34px;
+    padding:0 12px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+  }
+
+  /* stop DataTables wrapper from causing spill */
+  #payslip .dataTables_wrapper,
+  #payslip .dataTables_scroll,
+  #payslip .dataTables_scrollBody{
+    width: 100% !important;
+  }
+
+  /* important: allow OUR wrapper to handle scroll */
+  #payslip .dataTables_scrollBody{
+    overflow: visible !important;
+  }
+
+  /* table sizing */
+  #payslipTable{
+    width: 100% !important;
+    margin: 0 !important;
+  }
+  #payslipTable th, #payslipTable td{
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+
+  /* ===== Filters block inside the main card (Employee style) ===== */
+  .ps-filters{
+    background:#f8fafc;
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:12px;
+    padding:14px;
+    margin-bottom:14px;
+  }
+  .ps-filters .form-select,
+  .ps-filters .form-control{
+    height:38px;
+  }
+</style>
 @endpush
 
 @section('content')
@@ -12,7 +67,7 @@
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header (Employee-style) -->
+    <!-- Header (same as Employee) -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Payslip</h5>
@@ -23,11 +78,11 @@
         <input type="text" id="payslipSearch" class="form-control form-control-sm"
                placeholder="Search..." style="width:280px;">
 
-        <button class="btn btn-success btn-sm fw-semibold" id="btnPrintPage" type="button">
-          <i class="bi bi-printer"></i> Print
+        <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrintPage" type="button">
+          <i class="bi bi-printer"></i> Print All
         </button>
 
-        <button class="btn btn-warning btn-sm fw-semibold" id="btnDownload" type="button">
+        <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
         </button>
       </div>
@@ -35,7 +90,7 @@
 
     <div class="card-body p-3">
 
-      <!-- Filters (Employee-style block) -->
+      <!-- Filters (Employee-style) -->
       <div class="ps-filters">
         <div class="row g-3 align-items-end">
 
@@ -97,7 +152,7 @@
         </div>
       </div>
 
-      <!-- Table (Employee structure: table-responsive + table-scroll) -->
+      <!-- Table (Employee structure) -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="payslipTable">
@@ -111,11 +166,7 @@
                 <th width="150" class="text-end">Benefits</th>
                 <th width="160" class="text-end">Deduction</th>
                 <th width="150" class="text-end">Total</th>
-                <th width="190" class="text-center">
-                  <button class="btn btn-success btn-sm fw-semibold" id="btnPrintAll" type="button">
-                    <i class="bi bi-printer"></i> Print All
-                  </button>
-                </th>
+                <th width="120" class="text-center">Action</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -141,21 +192,22 @@ $(document).ready(function () {
   const money = (v) =>
     toNum(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 
-  // ✅ IMPORTANT:
-  // scrollX:false so DataTables won't create its own scroll wrappers (breaks sticky header)
   const table = $('#payslipTable').DataTable({
     processing: true,
     paging: true,
-    searching: true,     // keep searching working
+    searching: true,
     ordering: false,
     lengthChange: true,
     autoWidth: false,
     responsive: false,
     scrollX: false,
-    dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
+    dom:
+      "<'dt-top row mb-2'l>" +
+      "<'dt-scroll'rt>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
     columnDefs: [
       { targets: [3,4,5,6,7], className: 'text-end', render: d => money(d) },
-      { targets: 8, orderable: false, searchable: false }
+      { targets: 8, orderable: false, searchable: false, className: 'text-center' }
     ],
     drawCallback: function () {
       $('#payslipTable tbody tr.total-row').remove();
@@ -180,7 +232,7 @@ $(document).ready(function () {
     }
   });
 
-  // ✅ header search only
+  // header search only
   $('#payslipSearch').on('keyup', function(){
     table.search(this.value).draw();
   });
@@ -195,12 +247,41 @@ $(document).ready(function () {
   $('#btnDownload').on('click', function () {
     window.location = '/report/payslip/download?' + buildParams();
   });
+  
+  // ===============================
+// ✅ Select2 for Payslip Filters
+// (Branch/Dept/Month/Year only)
+// ===============================
+const select2Config = {
+  width: 'resolve',
+  dropdownAutoWidth: false
+};
 
-  // print all
-  $('#btnPrintAll').on('click', function(){
-    window.open('/report/payslip/print-all?' + buildParams(), '_blank');
-  });
+// Branch (optional)
+$('#filterBranch').select2({
+  ...select2Config,
+  placeholder: 'All Branch',
+  allowClear: true
+});
 
+// Department (optional)
+$('#filterDepartment').select2({
+  ...select2Config,
+  placeholder: 'All Department',
+  allowClear: true
+});
+
+// Month (required) - hide search
+$('#filterMonth').select2({
+  ...select2Config,
+  minimumResultsForSearch: Infinity
+});
+
+// Year (required) - hide search
+$('#filterYear').select2({
+  ...select2Config,
+  minimumResultsForSearch: Infinity
+});
   // reload on filter change
   $('#filterBranch, #filterDepartment, #filterMonth, #filterYear, #filterOnHold')
     .on('change', loadPayslips);
@@ -252,10 +333,12 @@ $(document).ready(function () {
         toNum(row.deduction),
         toNum(row.total),
         `
-          <button class="btn btn-sm btn-success ps-action-btn"
-                  onclick="printPayslip(${row.id ?? 0})">
-            <i class="bi bi-printer"></i> Print
-          </button>
+          <div class="d-flex justify-content-center">
+            <button class="btn btn-sm btn-success ps-action-btn"
+                    onclick="printPayslip(${row.id ?? 0})">
+              <i class="bi bi-printer"></i> Print
+            </button>
+          </div>
         `
       ]);
     });

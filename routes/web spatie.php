@@ -206,7 +206,7 @@ Route::prefix('transaction')
     ->name('transaction.')
     ->middleware(['auth'])
     ->group(function () {
-
+{{  }}{{ ->middleware('permission:create users|assign roles') }}
         // -------------------
         // SCHEDULES
         // -------------------
@@ -413,7 +413,7 @@ Route::prefix('setup')
             Route::put('update-level', [UserLevelController::class, 'updateLevel'])->name('update-level')->middleware('permission:edit roles');
             Route::post('delete-level', [UserLevelController::class, 'deleteLevel'])->name('delete-level')->middleware('permission:delete roles');
 
-            Route::get('privileges/{levid}', [UserLevelController::class, 'getPrivileges'])->name('privileges')->middleware('permission:assign permissions');
+            Route::get('privileges/{role_id}', [UserLevelController::class, 'getPrivileges'])->name('privileges')->middleware('permission:assign permissions');
             Route::post('privileges/save', [UserLevelController::class, 'savePrivileges'])->name('privileges-save')->middleware('permission:assign permissions');
         });
 
