@@ -15,6 +15,12 @@
     gap:6px;
   }
 
+  /* header search */
+  #lcSearch{
+    height:38px;
+    width:260px;
+  }
+
   /* stop DataTables wrapper from causing spill */
   #leave_credits .dataTables_wrapper,
   #leave_credits .dataTables_scroll,
@@ -22,7 +28,7 @@
     width:100% !important;
   }
   #leave_credits .dataTables_scrollBody{
-    overflow: visible !important; /* let OUR wrapper handle scroll */
+    overflow: visible !important;
   }
 
   /* table sizing */
@@ -59,13 +65,12 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">DTR POST - Leave Credits</h5>
-        <small class="text-muted">Select post period then view, download, or print leave credit balances.</small>
+        <small class="text-muted">Select post period then download or print leave credit balances.</small>
       </div>
 
+      <!-- ✅ Search restored + Buttons -->
       <div class="d-flex align-items-center gap-2">
-        <button class="btn btn-primary btn-sm px-3" id="btnView" type="button">
-          <i class="bi bi-search"></i> View
-        </button>
+        <input type="text" id="lcSearch" class="form-control form-control-sm" placeholder="Search employee...">
 
         <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
@@ -107,16 +112,11 @@
             </div>
           </div>
 
-          <div class="col-lg-8 col-md-6 d-flex justify-content-lg-end">
-            <button class="btn btn-outline-secondary btn-sm px-3" id="btnReset" type="button">
-              <i class="bi bi-arrow-counterclockwise"></i> Reset
-            </button>
-          </div>
-
+          <!-- ✅ Reset removed -->
         </div>
       </div>
 
-      <!-- Table (Employee structure: table-responsive + table-scroll) -->
+      <!-- Table -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="leaveCreditsTable">
@@ -150,6 +150,25 @@ $(document).ready(function () {
 
   const fmt = (v) =>
     toNum(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+
+  // ===== Select2 (Post Period filters) =====
+  const s2 = { width: 'resolve', dropdownAutoWidth: false };
+
+  if ($.fn.select2) {
+    $('#filterMonth').select2({
+      ...s2,
+      placeholder: 'All Month',
+      allowClear: true,
+      minimumResultsForSearch: Infinity
+    });
+
+    $('#filterYear').select2({
+      ...s2,
+      placeholder: 'All Year',
+      allowClear: true,
+      minimumResultsForSearch: Infinity
+    });
+  }
 
   const table = $('#leaveCreditsTable').DataTable({
     processing: true,
@@ -188,15 +207,19 @@ $(document).ready(function () {
     }
   });
 
-  // defaults to current month/year
+  // ✅ Header Search connected to DataTables
+  $('#lcSearch').on('keyup', function(){
+    table.search(this.value).draw();
+  });
+
+  // defaults to current month/year (optional)
   try{
     const d = new Date();
-    $('#filterMonth').val(String(d.getMonth()+1).padStart(2,'0'));
-    $('#filterYear').val(String(d.getFullYear()));
+    $('#filterMonth').val(String(d.getMonth()+1).padStart(2,'0')).trigger('change');
+    $('#filterYear').val(String(d.getFullYear())).trigger('change');
   }catch(e){}
 
   // EVENTS
-  $('#btnView').on('click', loadLeaveCredits);
   $('#btnPrint').on('click', () => window.print());
 
   $('#btnDownload').on('click', () => {
@@ -206,13 +229,7 @@ $(document).ready(function () {
     window.location.href = url;
   });
 
-  $('#btnReset').on('click', function(){
-    $('#filterMonth').val('');
-    $('#filterYear').val('');
-    loadLeaveCredits();
-  });
-
-  // Auto reload on filter change (employee pattern)
+  // Auto reload on filter change
   $('#filterMonth, #filterYear').on('change', loadLeaveCredits);
 
   // INITIAL LOAD

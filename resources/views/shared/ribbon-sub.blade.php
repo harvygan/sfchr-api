@@ -1,3 +1,4 @@
+
 <div class="rb-ribbon">
 
   {{-- REPORTS --}}
@@ -176,7 +177,7 @@
         <a class="rb-tile" href="{{ url('/transaction/schedule/dtr_monthly_schedule') }}">
           <i class="bi bi-calendar3"></i><span>DTR Monthly Schedule</span>
         </a>
-        @can('transched bensched')
+        @can('Benefit Schedule')
         <a class="rb-tile" href="{{ url('/transaction/schedule/schedule_of_benefits') }}">
           <i class="bi bi-journal-check"></i><span>Schedule of Benefits</span>
         </a>

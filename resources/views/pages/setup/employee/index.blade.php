@@ -222,78 +222,61 @@
     ordering: false,
     lengthChange: true,
     dom:
-  "<'dt-top row mb-2'l>" +
-  "<'dt-scroll'rt>" +
-  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+      "<'dt-top row mb-2'l>" +
+      "<'dt-scroll'rt>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
     pageLength: 10,
     columnDefs: [
       { targets: [3], orderable: false }, // Active
       { targets: [8], orderable: false }, // Action
     ]
   });
-employeeTable.columns.adjust();
-  $(document).ready(function(){
+
+  employeeTable.columns.adjust();
+
+  $(document).ready(function () {
+    console.log('Employee page script loaded ✅');
+
     initPage();
 
-    $('#employeeSearch').on('keyup', function(){
+    $('#employeeSearch').on('keyup', function () {
       employeeTable.search(this.value).draw();
     });
 
-    $('#branch, #department, #filterType, #employeeRemark').on('change', function(){
+    $('#branch, #department, #filterType, #employeeRemark').on('change', function () {
       applyEmployeeFilters();
     });
-    
-    const s2Base = {
-  width: 'resolve',   // 🔥 IMPORTANT (not 100%)
-  dropdownAutoWidth: false
-};
 
-$('#branch').select2({
-  ...s2Base,
-  placeholder: 'All Branch',
-  allowClear: true
-});
+    const s2Base = { width: 'resolve', dropdownAutoWidth: false };
 
-$('#department').select2({
-  ...s2Base,
-  placeholder: 'All Department',
-  allowClear: true
-});
-
-$('#employeeRemark').select2({
-  ...s2Base,
-  placeholder: 'All Remarks',
-  allowClear: true
-});
-
-$('#filterType').select2({
-  ...s2Base,
-  minimumResultsForSearch: Infinity
-});
+    $('#branch').select2({ ...s2Base, placeholder: 'All Branch', allowClear: true });
+    $('#department').select2({ ...s2Base, placeholder: 'All Department', allowClear: true });
+    $('#employeeRemark').select2({ ...s2Base, placeholder: 'All Remarks', allowClear: true });
+    $('#filterType').select2({ ...s2Base, minimumResultsForSearch: Infinity });
 
     // ✅ Save (create/update)
-    $('#EmployeeForm').on('submit', function(e){
+    $('#EmployeeForm').on('submit', function (e) {
       e.preventDefault();
 
       ajaxRequest({
         method: 'POST',
         url: "{{ route('setup.employee.store') }}",
         data: $(this).serialize(),
-        successCallback: function(res){
-          if(res.status){
+        successCallback: function (res) {
+          if (res.status) {
             $('#employeeModal').modal('hide');
 
-            Swal.fire({ icon:'success', title:'Employee Saved!', timer:1500, showConfirmButton:false });
+            Swal.fire({ icon: 'success', title: 'Employee Saved!', timer: 1500, showConfirmButton: false });
 
             $('#EmployeeForm')[0].reset();
             $('#employee_id').val('');
             load_Employee();
-          }else{
+          } else {
             Swal.fire('Error', res.message || 'Failed to save employee.', 'error');
           }
         },
-        errorCallback: function(xhr){
-          if(xhr.status === 422 && xhr.responseJSON?.errors){
+        errorCallback: function (xhr) {
+          if (xhr.status === 422 && xhr.responseJSON?.errors) {
             const errs = xhr.responseJSON.errors;
             const firstKey = Object.keys(errs)[0];
             Swal.fire('Validation Error', errs[firstKey][0], 'warning');
@@ -305,29 +288,38 @@ $('#filterType').select2({
     });
 
     // ✅ toggle active
-    $('#employeeTable tbody').on('change', '.emp-active-toggle', function(){
+    $('#employeeTable tbody').on('change', '.emp-active-toggle', function () {
       const id = $(this).data('id');
       const active = $(this).is(':checked') ? 1 : 0;
 
+      const url = "{{ route('setup.employee.toggle-active', ['id' => ':id']) }}".replace(':id', id);
+
       ajaxRequest({
         method: 'POST',
-        url: `{{ url('setup/employee/toggle-active') }}/${id}`,
+        url: url,
         data: { _token: '{{ csrf_token() }}', active: active },
-        successCallback: function(res){
-          if(!res.status){
+        successCallback: function (res) {
+          if (!res.status) {
             Swal.fire('Error', res.message || 'Failed to update.', 'error');
             load_Employee();
           }
         },
-        errorCallback: function(){
+        errorCallback: function (xhr) {
+          console.log('TOGGLE STATUS:', xhr.status);
+          console.log(xhr.responseText);
           Swal.fire('Error', 'Failed to update.', 'error');
           load_Employee();
         }
       });
     });
-  });
 
-  function initPage(){
+  }); // ✅ THIS WAS MISSING (closing document ready)
+
+
+  // =========================
+  // FUNCTIONS
+  // =========================
+  function initPage() {
     Promise.all([
       load_Branch(),
       load_Department(),
@@ -345,7 +337,7 @@ $('#filterType').select2({
       try {
         populateBranchDropdown(JSON.parse(cached));
         return Promise.resolve();
-      } catch(e) {}
+      } catch (e) {}
     }
 
     return new Promise((resolve, reject) => {
@@ -365,7 +357,7 @@ $('#filterType').select2({
 
           populateBranchDropdown(branches);
 
-          try { localStorage.setItem('branches', JSON.stringify(branches)); } catch(e) {}
+          try { localStorage.setItem('branches', JSON.stringify(branches)); } catch (e) {}
 
           resolve();
         },
@@ -390,16 +382,16 @@ $('#filterType').select2({
     }
   }
 
-  function load_Department(){
+  function load_Department() {
     const cached = localStorage.getItem('departments');
-    if(cached){ populateDepartmentDropdown(JSON.parse(cached)); return Promise.resolve(); }
+    if (cached) { populateDepartmentDropdown(JSON.parse(cached)); return Promise.resolve(); }
 
     return new Promise((resolve, reject) => {
       ajaxRequest({
-        method:'GET',
-        url:'{{ route('setup.department.load-department') }}',
-        data:null,
-        successCallback:function(res){
+        method: 'GET',
+        url: '{{ route('setup.department.load-department') }}',
+        data: null,
+        successCallback: function (res) {
           const depts = res.data?.department || [];
           populateDepartmentDropdown(depts);
           localStorage.setItem('departments', JSON.stringify(depts));
@@ -410,24 +402,24 @@ $('#filterType').select2({
     });
   }
 
-  function populateDepartmentDropdown(depts){
+  function populateDepartmentDropdown(depts) {
     $('#department').empty().append('<option value="">All Department</option>');
     depts.forEach(d => $('#department').append(`<option value="${d.id}">${d.name}</option>`));
 
     const $modalDept = $('#EmployeeForm select[name="department"]');
-    if($modalDept.length){
+    if ($modalDept.length) {
       $modalDept.empty().append('<option value="" disabled selected>Select Department</option>');
       depts.forEach(d => $modalDept.append(`<option value="${d.id}">${d.name}</option>`));
     }
   }
 
-  function load_employee_remarks(){
+  function load_employee_remarks() {
     return new Promise((resolve, reject) => {
       ajaxRequest({
-        method:'GET',
-        url:'{{ route('setup.employee.load-employee-remark') }}',
-        data:null,
-        successCallback:function(res){
+        method: 'GET',
+        url: '{{ route('setup.employee.load-employee-remark') }}',
+        data: null,
+        successCallback: function (res) {
           const remarks = res.data?.EmployeeRemark || [];
           $('#employeeRemark').empty().append('<option value="">All Remarks</option>');
           remarks.forEach(r => $('#employeeRemark').append(`<option value="${r.id}">${r.title}</option>`));
@@ -438,33 +430,33 @@ $('#filterType').select2({
     });
   }
 
-  function load_Position(){
+  function load_Position() {
     return new Promise((resolve) => {
       ajaxRequest({
-        method:'GET',
-        url:'{{ route('setup.employee.load-position') }}',
-        data:null,
-        successCallback:function(res){
+        method: 'GET',
+        url: '{{ route('setup.employee.load-position') }}',
+        data: null,
+        successCallback: function (res) {
           const positions = res.data?.position || res.data?.Position || res.data?.positions || [];
           const $pos = $('#EmployeeForm select[name="empos"]');
-          if($pos.length){
+          if ($pos.length) {
             $pos.empty().append('<option value="" disabled selected>Select Designation</option>');
             positions.forEach(p => $pos.append(`<option value="${p.id}">${p.title}</option>`));
           }
           resolve();
         },
-        errorCallback:function(){ resolve(); }
+        errorCallback: function () { resolve(); }
       });
     });
   }
 
-  function load_Employee(){
+  function load_Employee() {
     return new Promise((resolve, reject) => {
       ajaxRequest({
-        method:'GET',
-        url:'{{ route('setup.employee.load-employee') }}',
-        data:null,
-        successCallback:function(res){
+        method: 'GET',
+        url: '{{ route('setup.employee.load-employee') }}',
+        data: null,
+        successCallback: function (res) {
           EMPLOYEE_CACHE = res.data?.Employee || [];
           applyEmployeeFilters();
           resolve();
@@ -474,7 +466,7 @@ $('#filterType').select2({
     });
   }
 
-  function parseEmployee(res){
+  function parseEmployee(res) {
     const rows = res.map(row => {
       const fullName = `${row.lname ?? ''}, ${row.fname ?? ''} ${row.mname ?? ''}`.trim();
 
@@ -491,7 +483,7 @@ $('#filterType').select2({
         <div class="d-flex justify-content-end gap-1">
           <button type="button" title="View Profile" class="btn btn-sm btn-outline-primary action-btn"
                   onclick="employeeProfile('${row.id}')">
-           <i class="fas fa-user-tie"></i>
+            <i class="fas fa-user-tie"></i>
           </button>
           <button type="button" title="Edit Employee" class="btn btn-sm btn-outline-success action-btn"
                   onclick="editEmployee('${row.id}')">
@@ -503,8 +495,6 @@ $('#filterType').select2({
           </button>
         </div>
       `;
-
-
 
       return [
         `${row.id ?? ''}`,
@@ -522,20 +512,20 @@ $('#filterType').select2({
     employeeTable.clear().rows.add(rows).draw();
   }
 
-  function applyEmployeeFilters(){
-    const branchId   = $('#branch').val();
-    const deptId     = $('#department').val();
+  function applyEmployeeFilters() {
+    const branchId = $('#branch').val();
+    const deptId = $('#department').val();
     const filterType = $('#filterType').val();
-    const remarkId   = $('#employeeRemark').val();
+    const remarkId = $('#employeeRemark').val();
 
     const filtered = EMPLOYEE_CACHE.filter(row => {
-      if(branchId && String(row.branch) !== String(branchId)) return false;
-      if(deptId && String(row.dept) !== String(deptId)) return false;
+      if (branchId && String(row.branch) !== String(branchId)) return false;
+      if (deptId && String(row.dept) !== String(deptId)) return false;
 
-      if(filterType === '1' && String(row.emrem) !== '1') return false;
-      if(filterType === '2' && String(row.emrem) !== '0') return false;
+      if (filterType === '1' && String(row.emrem) !== '1') return false;
+      if (filterType === '2' && String(row.emrem) !== '0') return false;
 
-      if(remarkId && String(row.emremark) !== String(remarkId)) return false;
+      if (remarkId && String(row.emremark) !== String(remarkId)) return false;
 
       return true;
     });
@@ -543,25 +533,28 @@ $('#filterType').select2({
     parseEmployee(filtered);
   }
 
-  function EmployeeModal(){
+  function EmployeeModal() {
     $('#employeeModalTitle').text('New Employee');
     $('#EmployeeForm')[0].reset();
     $('#employee_id').val('');
     $('#employeeModal').modal('show');
   }
 
-  function employeeProfile(id){
+  function employeeProfile(id) {
+    const url = "{{ route('setup.employee.profile', ['id' => ':id']) }}".replace(':id', id);
+
     ajaxRequest({
-      method:'GET',
-      url:`{{ url('setup/employee/profile') }}/${id}`,
-      data:null,
-      successCallback:function(res){
-        if(!res.status) return;
+      method: 'GET',
+      url: url,
+      data: null,
+      successCallback: function (res) {
+        if (!res.status) return;
+
         const emp = res.data?.employee;
 
         Swal.fire({
-          icon:'info',
-          title:'Employee Profile',
+          icon: 'info',
+          title: 'Employee Profile',
           html: `
             <div class="text-start">
               <div><b>ID:</b> ${emp?.id ?? ''}</div>
@@ -573,22 +566,27 @@ $('#filterType').select2({
               <div><b>Branch:</b> ${emp?.branch_detail?.name ?? ''}</div>
             </div>
           `,
-          confirmButtonText:'Close'
+          confirmButtonText: 'Close'
         });
       },
-      errorCallback:function(){
+      errorCallback: function (xhr) {
+        console.log('PROFILE STATUS:', xhr.status);
+        console.log(xhr.responseText);
         Swal.fire('Error', 'Unable to load employee profile.', 'error');
       }
     });
   }
 
-  function editEmployee(id){
+  function editEmployee(id) {
+    const url = "{{ route('setup.employee.edit', ['id' => ':id']) }}".replace(':id', id);
+
     ajaxRequest({
-      method:'GET',
-      url:`{{ url('setup/employee/edit') }}/${id}`,
-      data:null,
-      successCallback:function(res){
-        if(!res.status) return;
+      method: 'GET',
+      url: url,
+      data: null,
+      successCallback: function (res) {
+        if (!res.status) return;
+
         const emp = res.data?.employee;
 
         $('#employeeModalTitle').text('Edit Employee');
@@ -601,47 +599,51 @@ $('#filterType').select2({
         $('#EmployeeForm input[name="dtrid"]').val(emp.dtrid ?? '');
         $('#EmployeeForm input[name="bankacc"]').val(emp.bankacc ?? '');
 
-        $('#EmployeeForm select[name="branch"]').val(emp.branch ?? '');
-        $('#EmployeeForm select[name="department"]').val(emp.dept ?? '');
-
-        $('#EmployeeForm select[name="empos"]').val(emp.empos ?? '');
+        $('#EmployeeForm select[name="branch"]').val(emp.branch ?? '').trigger('change');
+        $('#EmployeeForm select[name="department"]').val(emp.dept ?? '').trigger('change');
+        $('#EmployeeForm select[name="empos"]').val(emp.empos ?? '').trigger('change');
 
         $('#EmployeeForm input[name="active"]').prop('checked', String(emp.emrem) === '1');
-
         $('#EmployeeForm #superior_id').val(emp.superid ?? 0);
 
         $('#employeeModal').modal('show');
       },
-      errorCallback:function(){
+      errorCallback: function (xhr) {
+        console.log('EDIT STATUS:', xhr.status);
+        console.log(xhr.responseText);
         Swal.fire('Error', 'Unable to load employee details.', 'error');
       }
     });
   }
 
-  function deleteEmployee(id){
+  function deleteEmployee(id) {
     Swal.fire({
-      icon:'warning',
-      title:'Delete Employee?',
-      text:'This action cannot be undone.',
-      showCancelButton:true,
-      confirmButtonText:'Yes, delete',
-      cancelButtonText:'Cancel'
+      icon: 'warning',
+      title: 'Delete Employee?',
+      text: 'This action cannot be undone.',
+      showCancelButton: true,
+      confirmButtonText: 'Yes, delete',
+      cancelButtonText: 'Cancel'
     }).then((result) => {
-      if(!result.isConfirmed) return;
+      if (!result.isConfirmed) return;
+
+      const url = "{{ route('setup.employee.delete', ['id' => ':id']) }}".replace(':id', id);
 
       ajaxRequest({
-        method:'DELETE',
-        url:`{{ url('setup/employee/delete') }}/${id}`,
-        data:{ _token:'{{ csrf_token() }}' },
-        successCallback:function(res){
-          if(res.status){
-            Swal.fire({ icon:'success', title:'Deleted!', timer:1200, showConfirmButton:false });
+        method: 'DELETE',
+        url: url,
+        data: { _token: '{{ csrf_token() }}' },
+        successCallback: function (res) {
+          if (res.status) {
+            Swal.fire({ icon: 'success', title: 'Deleted!', timer: 1200, showConfirmButton: false });
             load_Employee();
-          }else{
+          } else {
             Swal.fire('Error', res.message || 'Delete failed.', 'error');
           }
         },
-        errorCallback:function(){
+        errorCallback: function (xhr) {
+          console.log('DELETE STATUS:', xhr.status);
+          console.log(xhr.responseText);
           Swal.fire('Error', 'Unable to delete employee.', 'error');
         }
       });

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Pages\Report;
+namespace App\Http\Controllers\Pages\Report\employee;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;

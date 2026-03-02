@@ -14,6 +14,8 @@ class SalaryGradeController extends Controller
 {
     public function index()
     {
+        abort_unless(auth()->user()?->can('view salarygrade'), 403);
+
         return view('pages.setup.salarygrade.index');
     }
 
@@ -22,6 +24,8 @@ class SalaryGradeController extends Controller
     ========================== */
     public function loadSalaryGrade()
     {
+        abort_unless(auth()->user()?->can('view salarygrade'), 403);
+
         $rows = SalaryGrade::orderBy('id', 'asc')->get();
 
         return response()->json([
@@ -37,6 +41,8 @@ class SalaryGradeController extends Controller
     ========================== */
     public function createSalaryGrade(Request $request)
     {
+        abort_unless(auth()->user()?->can('create salarygrade'), 403);
+
         $request->validate([
             'code'     => 'required|string|max:15',
             'sgamount' => 'nullable|numeric',
@@ -75,6 +81,8 @@ class SalaryGradeController extends Controller
     ========================== */
     public function updateSalaryGrade(Request $request)
     {
+        abort_unless(auth()->user()?->can('update salarygrade'), 403);
+
         $request->validate([
             'id'       => 'required|integer',
             'code'     => 'required|string|max:15',
@@ -116,6 +124,8 @@ class SalaryGradeController extends Controller
     ========================== */
     public function deleteSalaryGrade(Request $request)
     {
+        abort_unless(auth()->user()?->can('delete salarygrade'), 403);
+
         $request->validate([
             'id' => 'required|integer'
         ]);
@@ -149,6 +159,8 @@ class SalaryGradeController extends Controller
     ========================== */
     public function salaryGradeBenefits($id)
     {
+        abort_unless(auth()->user()?->can('view salarygradebenefits'), 403);
+
         $sg = SalaryGrade::find($id);
 
         if (!$sg) {
@@ -184,6 +196,8 @@ class SalaryGradeController extends Controller
     ========================== */
     public function updateSalaryGradeBenefits(Request $request)
     {
+        abort_unless(auth()->user()?->can('update salarygradebenefits'), 403);
+
         $request->validate([
             'sgid' => 'required|integer',
             'items' => 'required|array',

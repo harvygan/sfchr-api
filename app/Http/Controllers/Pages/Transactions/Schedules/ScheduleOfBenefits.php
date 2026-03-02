@@ -12,14 +12,14 @@ class ScheduleOfBenefits extends Controller
 {
     public function index()
     {
-        abort_unless(auth()->user()?->can('transched bensched'), 403);
+        abort_unless(auth()->user()?->can('Benefit Schedule'), 403);
         return view('pages.transaction.schedule.schedule_of_benefits');
     }
 
     // GET /transaction/schedule/schedule_of_benefits/load?period=1
     public function load(Request $request)
     {
-        abort_unless(auth()->user()?->can('transched bensched'), 403);
+        abort_unless(auth()->user()?->can('Benefit Schedule'), 403);
         $period = (int)($request->period ?? 1);
 
         $rows = BenefitScheduleModel::with('benefit:id,name')
@@ -44,7 +44,7 @@ class ScheduleOfBenefits extends Controller
     // GET /transaction/schedule/schedule_of_benefits/options?period=1
     public function options(Request $request)
     {
-        abort_unless(auth()->user()?->can('transched bensched add'), 403);
+        abort_unless(auth()->user()?->can('Benefit Schedule Create'), 403);
         $period = (int)($request->period ?? 1);
 
         $existing = BenefitScheduleModel::where('schedtype', $period)->pluck('beneid');
@@ -65,7 +65,7 @@ class ScheduleOfBenefits extends Controller
     // Body: period, benefit_id
     public function add(Request $request)
     {
-        abort_unless(auth()->user()?->can('transched bensched add'), 403);
+        abort_unless(auth()->user()?->can('Benefit Schedule Create'), 403);
         $period = (int)($request->period ?? 1);
         $benefitId = (int)($request->benefit_id ?? 0);
 
@@ -101,7 +101,7 @@ class ScheduleOfBenefits extends Controller
     // Body: id, rate
     public function saveRate(Request $request)
     {
-        abort_unless(auth()->user()?->can('transched bensched upd'), 403);
+        abort_unless(auth()->user()?->can('Benefit Schedule Update'), 403);
         $id = (int)($request->id ?? 0);
         $rate = (int)($request->rate ?? 100);
 
@@ -127,7 +127,7 @@ class ScheduleOfBenefits extends Controller
     // DELETE /transaction/schedule/schedule_of_benefits/delete/{id}
     public function destroyItem($id)
     {
-        abort_unless(auth()->user()?->can('transched bensched del'), 403);
+        abort_unless(auth()->user()?->can('Benefit Schedule Delete'), 403);
         $id = (int)$id;
 
         $row = BenefitScheduleModel::find($id);

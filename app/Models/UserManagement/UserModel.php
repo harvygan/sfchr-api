@@ -5,6 +5,7 @@ namespace App\Models\UserManagement;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Spatie\Permission\Traits\HasRoles;
 
+
 class UserModel extends Authenticatable
 {
     use HasRoles;

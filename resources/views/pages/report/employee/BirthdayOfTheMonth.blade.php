@@ -116,11 +116,9 @@
             </select>
           </div>
 
-
         </div>
       </div>
 
-    
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="birthdayMonthTable">
@@ -160,7 +158,6 @@ $(document).ready(function () {
     return age;
   }
 
-  // simple debounce
   function debounce(fn, delay=350){
     let t;
     return function(){
@@ -171,11 +168,10 @@ $(document).ready(function () {
   }
 
   // ---------- datatable ----------
-  // IMPORTANT: keep scrollX:false so it doesn't create scroll wrappers
   const table = $('#birthdayMonthTable').DataTable({
     processing: true,
     paging: true,
-    searching: true, // header search uses this
+    searching: true,
     ordering: false,
     lengthChange: true,
     autoWidth: false,
@@ -196,16 +192,22 @@ $(document).ready(function () {
     $('#filterMonth').val(String(d.getMonth()+1));
   }catch(e){}
 
-  // header search like employee
+  // ✅ Select2 for filters (safe)
+  const s2 = { width:'resolve', dropdownAutoWidth:false };
+  if($.fn.select2){
+    $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
+    $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
+    $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
+  }
+
+  // header search only
   $('#bomSearch').on('keyup', function(){
     table.search(this.value).draw();
   });
 
-  // auto reload on filter change (no search/view button)
+  // auto reload on filter change
   const autoReload = debounce(loadBirthdays, 300);
-
   $('#filterMonth, #filterBranch, #filterDepartment').on('change', autoReload);
-  $('#filterEmployee').on('keyup', autoReload);
 
   // print
   $('#btnPrint').on('click', () => window.print());
@@ -215,8 +217,7 @@ $(document).ready(function () {
     const params = new URLSearchParams({
       month: $('#filterMonth').val(),
       branch: $('#filterBranch').val(),
-      department: $('#filterDepartment').val(),
-      employee: $('#filterEmployee').val()
+      department: $('#filterDepartment').val()
     });
 
     window.location.href =
@@ -233,8 +234,7 @@ $(document).ready(function () {
       data: {
         month: $('#filterMonth').val() || null,
         branch: $('#filterBranch').val() || null,
-        department: $('#filterDepartment').val() || null,
-        employee: $('#filterEmployee').val() || null
+        department: $('#filterDepartment').val() || null
       },
       successCallback: function(res) {
         renderTable(res.data || []);
@@ -250,12 +250,11 @@ $(document).ready(function () {
 
     rows.forEach((r, i) => {
       const dob  = r.bday ?? '';
-      const dtrId = r.dtrid ?? r.id ?? '';
+      const dtrId = r.dtrid ?? r.dtr_id ?? r.id ?? '';
       const fname = r.fname ?? '';
       const lname = r.lname ?? '';
       const name = `${lname}, ${fname}`.replace(/^,\s*/,'').trim();
 
-      // allow showing even if some fields missing (don’t hard skip)
       const age = r.age ?? calcAge(dob);
 
       table.row.add([

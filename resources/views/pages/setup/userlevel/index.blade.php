@@ -30,6 +30,7 @@
     background:#fff;
     border-color: rgba(0,0,0,.08);
   }
+  
   #privModal .modal-body{
     background:#f8fafc;
     height:70vh;
@@ -528,9 +529,11 @@
   }
 
   function openPrivileges(role_id, name) {
+    const url = "{{ route('setup.userlevel.privileges', ['levid' => ':id']) }}".replace(':id', role_id);
+    
     ajaxRequest({
       method: 'GET',
-      url: `{{ url('setup/userLevel/privileges') }}/${role_id}`,
+      url: url,
       successCallback: res => {
         if (!res.success) return;
 
@@ -555,24 +558,24 @@
         };
 
         perms.forEach(p => {
-          const group = (p.group || '').toLowerCase();
-          const sub = (p.sub_group || '').toLowerCase();
-          if(sub !== 'page') return;
-          if(!pageMap[group]) return;
+        const group = (p.group || '').toLowerCase();
+        const sub = (p.sub_group || '').toLowerCase();
+        if(sub !== 'page') return;
+        if(!pageMap[group]) return;
 
-          const label = p.sub_name || p.name || '';
-          if(!label) return;
+        const label = p.fname || p.sub_name || p.name || '';
+        if(!label) return;
 
-          const checked = assigned.has(p.id) ? 'checked' : '';
-          $(pageMap[group]).append(`
-            <div class="priv-item">
-              <input class="form-check-input" type="checkbox"
-                name="permissions[]" value="${p.id}"
-                id="p_${p.id}" ${checked}>
-              <label for="p_${p.id}">${label}</label>
-            </div>
-          `);
-        });
+        const checked = assigned.has(p.id) ? 'checked' : '';
+        $(pageMap[group]).append(`
+          <div class="priv-item">
+            <input class="form-check-input" type="checkbox"
+              name="permissions[]" value="${p.id}"
+              id="p_${p.id}" ${checked}>
+            <label for="p_${p.id}">${label}</label>
+          </div>
+        `);
+      });
 
         // ===== Action Permissions grouped by page, with Select All per page group =====
         const permMap = {}; // { group: { pageName: [perm] } }
@@ -623,19 +626,19 @@
             `);
 
             uniquePerms.forEach(p => {
-              const checked = assigned.has(p.id) ? 'checked' : '';
-              pageSection.find('.priv-grid').append(`
-                <div class="priv-item">
-                  <input class="form-check-input permission-checkbox"
-                    type="checkbox"
-                    name="permissions[]"
-                    value="${p.id}"
-                    data-page="${pageKey}"
-                    id="p_${p.id}" ${checked}>
-                  <label for="p_${p.id}">${p.name}</label>
-                </div>
-              `);
-            });
+            const checked = assigned.has(p.id) ? 'checked' : '';
+            pageSection.find('.priv-grid').append(`
+              <div class="priv-item">
+                <input class="form-check-input permission-checkbox"
+                  type="checkbox"
+                  name="permissions[]"
+                  value="${p.id}"
+                  data-page="${pageKey}"
+                  id="p_${p.id}" ${checked}>
+                <label for="p_${p.id}">${p.fname || p.name}</label>
+              </div>
+            `);
+          });
 
             $(container).append(pageSection);
 

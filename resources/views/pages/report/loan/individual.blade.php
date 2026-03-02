@@ -5,84 +5,150 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 
+<style>
+  /* ===== Header buttons ===== */
+  #loan_individual .card-header .btn{
+    height:38px;
+    padding:0 14px;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    white-space:nowrap;
+  }
+
+  #liSearch{ height:38px; }
+
+  /* ===== Table sizing ===== */
+  #loanHistoryTable, #employeeTable{
+    width:100% !important;
+    margin:0 !important;
+  }
+
+  #loanHistoryTable th, #loanHistoryTable td,
+  #employeeTable th, #employeeTable td{
+    white-space:nowrap;
+    vertical-align:middle;
+  }
+
+  /* ===== Filters block ===== */
+  .li-filters{
+    background:#f8fafc;
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:12px;
+    padding:14px;
+    margin-bottom:14px;
+  }
+
+  /* Shorter employee picker width */
+  .li-emp-wrap{ max-width: 680px; } /* adjust if you want shorter/longer */
+  #employeeName{
+    height:38px;
+  }
+
+  .li-pick-btn{
+    height:38px;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+  }
+
+  @media (max-width: 992px){
+    .li-emp-wrap{ max-width: 100%; }
+  }
+</style>
 @endpush
+
 
 @section('content')
 <div class="tab-pane fade show active" id="loan_individual" role="tabpanel">
 
-  {{-- HEADER --}}
-  <div class="payslip-header mb-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <div class="card border-0 shadow-sm">
+
+    <!-- HEADER -->
+    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
-        <h4 class="fw-bold mb-1">Loan Individual</h4>
-        <small class="text-muted">Search employee then view loan payment history.</small>
+        <h5 class="mb-0 fw-semibold">Loan Individual</h5>
+        <small class="text-muted">Search employee then view loan payment history</small>
+      </div>
+
+      <div class="d-flex align-items-center gap-2">
+        <input type="text" id="liSearch" class="form-control form-control-sm"
+               placeholder="Search..." style="width:280px;">
+
+        <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnPaymentHistory" type="button">
+          <i class="bi bi-eye"></i> Payment History
+        </button>
+
+        <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnRefresh" type="button">
+          <i class="bi bi-arrow-clockwise"></i> Refresh
+        </button>
+
+        <button class="btn btn-primary btn-sm px-3 fw-semibold" id="btnPrint" type="button">
+          <i class="bi bi-printer"></i> Print
+        </button>
+
+        <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
+          <i class="bi bi-download"></i> Download
+        </button>
       </div>
     </div>
-  </div>
 
- {{-- FILTER BAR (Name + Search Icon + Payment History) --}}
-<div class="card shadow-sm filter-card mb-3">
-  <div class="card-body">
-    <div class="row g-3 align-items-center">
+    <div class="card-body p-3">
 
-      {{-- Label --}}
-      <div class="col-lg-1 col-md-2">
-        <label class="form-label fw-semibold mb-0">Name</label>
-      </div>
+      <!-- FILTERS -->
+      <div class="li-filters">
+        <div class="row g-3 align-items-end">
 
-      {{-- Employee field + Search --}}
-      <div class="col-lg-7 col-md-6">
-        <div class="input-group loan-actions">
-          <input type="hidden" id="employeeId" value="">
-          <input type="text" class="form-control" id="employeeName" placeholder="" readonly>
+          <!-- Employee Name (SHORTER) -->
+          <div class="col-lg-8 col-md-12 li-emp-wrap">
+            <label class="form-label fw-semibold mb-1">Employee Name</label>
+            <div class="input-group">
+              <input type="hidden" id="employeeId">
+              <input type="text" class="form-control"
+                     id="employeeName"
+                     placeholder="Select an employee..."
+                     readonly>
 
-          {{-- SEARCH ICON BUTTON --}}
-          <button type="button"
-                  class="btn btn-outline-primary btn-icon"
-                  id="btnOpenEmployeeModal"
-                  title="Search Employee">
-            <i class="bi bi-search"></i>
-          </button>
+              <button type="button"
+                      class="btn btn-outline-primary li-pick-btn"
+                      id="btnOpenEmployeeModal"
+                      title="Search Employee">
+                <i class="bi bi-search"></i> Pick
+              </button>
+            </div>
+          </div>
+
+          <!-- Right side hint / spacing -->
+          <div class="col-lg-4 col-md-12">
+            <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
+            <div class="text-muted small">
+              Tip: Pick employee then click “Payment History”.
+            </div>
+          </div>
+
         </div>
       </div>
 
-      {{-- Payment History Button (separate column) --}}
-      <div class="col-lg-4 col-md-4">
-        <div class="d-flex justify-content-lg-start">
-          <button type="button"
-                  class="btn btn-warning fw-semibold"
-                  id="btnPaymentHistory">
-            <i class="bi bi-eye"></i> Payment History
-          </button>
-        </div>
-      </div>
-
-    </div>
-  </div>
-</div>
-
-
-  {{-- TABLE --}}
-  <div class="card shadow-sm">
-    <div class="card-body">
-
+      <!-- TABLE -->
       <div class="table-responsive">
-        <table class="table table-hover align-middle w-100" id="loanHistoryTable">
-          <thead class="table-light">
-            <tr>
-              <th width="80">No.</th>
-              <th width="130">Date</th>
-              <th>Loan</th>
-              <th width="120"># of Month</th>
-              <th width="120">Start</th>
-              <th width="120">Pay End</th>
-              <th width="150" class="text-end">Loan Amount</th>
-              <th width="150" class="text-end">Amount Paid</th>
-              <th width="150" class="text-end">Balance</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="table table-hover align-middle mb-0 w-100" id="loanHistoryTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th width="80">No.</th>
+                <th width="130">Date</th>
+                <th>Loan</th>
+                <th width="120"># of Month</th>
+                <th width="120">Start</th>
+                <th width="120">Pay End</th>
+                <th width="150" class="text-end">Loan Amount</th>
+                <th width="150" class="text-end">Amount Paid</th>
+                <th width="150" class="text-end">Balance</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </div>
 
     </div>
@@ -90,44 +156,21 @@
 
 </div>
 
-{{-- EMPLOYEE LIST MODAL --}}
-<div class="modal fade" id="employeeModal" tabindex="-1" aria-hidden="true">
+
+{{-- EMPLOYEE MODAL --}}
+<div class="modal fade" id="employeeModal" tabindex="-1">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content">
+    <div class="modal-content border-0 shadow-lg rounded-3">
 
       <div class="modal-header">
         <h5 class="modal-title fw-bold">Employee List</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
       <div class="modal-body">
-
-        {{-- (optional) --}}
-        <div class="row g-3 align-items-end mb-3">
-          <div class="col-lg-4">
-            <label class="form-label fw-semibold">Branch</label>
-            <select class="form-select" id="empFilterBranch">
-              <option value="">All</option>
-            </select>
-          </div>
-
-          <div class="col-lg-4">
-            <label class="form-label fw-semibold">Department</label>
-            <select class="form-select" id="empFilterDepartment">
-              <option value="">All</option>
-            </select>
-          </div>
-
-          <div class="col-lg-4 d-flex justify-content-lg-end">
-            <button class="btn btn-outline-secondary" id="btnEmpRefresh" type="button">
-              <i class="bi bi-arrow-clockwise"></i> Refresh
-            </button>
-          </div>
-        </div>
-
         <div class="table-responsive">
           <table class="table table-hover align-middle w-100" id="employeeTable">
-            <thead class="table-light">
+            <thead class="table-light text-uppercase small">
               <tr>
                 <th width="70">No.</th>
                 <th width="140">Code</th>
@@ -141,7 +184,6 @@
             <tbody></tbody>
           </table>
         </div>
-
       </div>
 
     </div>
@@ -153,12 +195,14 @@
 <script>
 $(document).ready(function () {
 
-  // ===== helpers =====
-  const money = (v) => {
+  // helpers
+  const toNum = (v) => {
     const n = Number(String(v ?? 0).replace(/,/g,''));
-    const val = isNaN(n) ? 0 : n;
-    return val.toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2});
+    return isNaN(n) ? 0 : n;
   };
+
+  const money = (v) =>
+    toNum(v).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2});
 
   function escapeHtml(str){
     return String(str ?? '')
@@ -169,53 +213,73 @@ $(document).ready(function () {
       .replaceAll("'","&#039;");
   }
 
-  // ===== Main table =====
+  const dtDom =
+    "<'dt-top row mb-2'l>" +
+    "<'dt-scroll'rt>" +
+    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>";
+
+  // Main table
   const loanTable = $('#loanHistoryTable').DataTable({
     processing: true,
     paging: true,
     searching: true,
     ordering: false,
     lengthChange: true,
-    scrollX: true,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom: dtDom,
     columnDefs: [
       { targets: [6,7,8], className: 'text-end', render: d => money(d) }
     ]
   });
 
-  // ===== Modal table =====
+  // header search filters loan history only
+  $('#liSearch').on('keyup', function(){
+    loanTable.search(this.value).draw();
+  });
+
+  // Employee modal table
   const empTable = $('#employeeTable').DataTable({
     processing: true,
     paging: true,
     searching: true,
     ordering: true,
     lengthChange: true,
-    scrollX: true,
-    columnDefs: [{ targets: -1, orderable: false, searchable: false }]
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom: dtDom,
+    columnDefs: [{ targets: -1, orderable: false, searchable: false, className:'text-center' }]
   });
 
-  // Open modal on search icon
+  // Modal instance (Bootstrap 5)
+  const empModalEl = document.getElementById('employeeModal');
+  const empModal = new bootstrap.Modal(empModalEl);
+
+  // Open modal
   $('#btnOpenEmployeeModal').on('click', function(){
-    $('#employeeModal').modal('show');
+    empModal.show();
     loadEmployees();
   });
 
-  // Refresh + filters (optional)
-  $('#btnEmpRefresh').on('click', loadEmployees);
-  $('#empFilterBranch, #empFilterDepartment').on('change', loadEmployees);
+  // Payment history button (header)
+  $('#btnPaymentHistory').on('click', loadLoanHistory);
 
-  // Payment history button
-  $('#btnPaymentHistory').on('click', function(){
-    loadLoanHistory();
+  // Header actions
+  $('#btnRefresh').on('click', loadLoanHistory);
+  $('#btnPrint').on('click', () => window.print());
+  $('#btnDownload').on('click', function(){
+    const empId = $('#employeeId').val();
+    if(!empId){ alert('Please select an employee first.'); return; }
+    window.location = '/report/loan/individual/download?' + $.param({ employee_id: empId });
   });
 
   function loadEmployees(){
     ajaxRequest({
       method: 'GET',
-      url: '/report/employee/list', // <-- change to your real route
-      data: {
-        branch_id: $('#empFilterBranch').val(),
-        department_id: $('#empFilterDepartment').val()
-      },
+      url: '/report/employee/list',
+      data: {},
       successCallback: function(res){
         renderEmployees(res.data || []);
       },
@@ -243,31 +307,28 @@ $(document).ready(function () {
         desig,
         dept,
         br,
-        `<div class="text-center">
-           <a href="javascript:void(0)" class="select-link"
-              data-id="${empId}"
-              data-name="${escapeHtml(name)}">
-              Select
-           </a>
-         </div>`
+        `<button type="button" class="btn btn-sm btn-link fw-semibold"
+                 data-pick="1"
+                 data-id="${empId}"
+                 data-name="${escapeHtml(name)}">Select</button>`
       ]);
     });
 
     empTable.draw();
   }
 
-  // click "Select" in modal
-  $('#employeeTable').on('click', '.select-link', function(){
+  // Select employee from modal
+  $('#employeeTable tbody').on('click', 'button[data-pick="1"]', function(){
     const id = $(this).data('id');
     const name = $(this).data('name');
 
     $('#employeeId').val(id);
     $('#employeeName').val(name);
 
-    $('#employeeModal').modal('hide');
+    empModal.hide();
 
-    // auto load history after selecting (optional)
-    loadLoanHistory();
+    // optional auto load after selection:
+    // loadLoanHistory();
   });
 
   function loadLoanHistory(){
@@ -279,7 +340,7 @@ $(document).ready(function () {
 
     ajaxRequest({
       method: 'GET',
-      url: '/report/loan/individual/history', // <-- change to your real route
+      url: '/report/loan/individual/history',
       data: { employee_id: empId },
       successCallback: function(res){
         renderLoanHistory(res.data || []);
@@ -301,9 +362,9 @@ $(document).ready(function () {
         r.no_of_month ?? r.month_count ?? '',
         r.start ?? r.start_date ?? '',
         r.pay_end ?? r.end_date ?? '',
-        r.loan_amount ?? 0,
-        r.amount_paid ?? 0,
-        r.balance ?? 0
+        toNum(r.loan_amount ?? 0),
+        toNum(r.amount_paid ?? 0),
+        toNum(r.balance ?? 0)
       ]);
     });
 

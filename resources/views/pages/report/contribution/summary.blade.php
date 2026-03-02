@@ -83,9 +83,6 @@
           <i class="bi bi-download"></i> Download
         </button>
         
-        <button class="btn btn-outline-secondary btn-sm" id="btnReset" type="button">
-          <i class="bi bi-arrow-counterclockwise"></i> Reset
-        </button>
       </div>
     </div>
 
@@ -244,18 +241,6 @@ $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
     window.location = "{{ route('report.contribution.summary.download') }}?" + params.toString();
   });
 
-  // Reset
-  $('#btnReset').on('click', function(){
-    $('#filterContribution').val('');
-    $('#filterMonth').val('');
-    $('#filterYear').val('');
-    $('#filterCutoff').val('15');
-
-    $('#contriSummarySearch').val('');
-    table.search('').draw();
-
-    loadSummary();
-  });
 
   // initial load
   loadSummary();
@@ -266,7 +251,7 @@ $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
 
     ajaxRequest({
       method: 'GET',
-      url: '/report/contribution/summary-data',
+      url: "{{ route('report.contribution.summary.data') }}",
       data: {
         contribution: $('#filterContribution').val(),
         month: $('#filterMonth').val(),

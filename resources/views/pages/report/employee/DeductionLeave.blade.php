@@ -171,15 +171,21 @@ $(document).ready(function () {
     ]
   });
 
-  // Header search (like Employee page)
+  // ✅ Select2 for filters (safe)
+  const s2 = { width:'resolve', dropdownAutoWidth:false };
+  if($.fn.select2){
+    $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
+    $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
+    $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
+  }
+
+  // Header search (the only search)
   $('#leaveSearch').on('keyup', function(){
     table.search(this.value).draw();
   });
 
   const autoReload = debounce(loadLeaveDeductions, 300);
-
   $('#filterMonth, #filterYear, #filterCutoff').on('change', autoReload);
-  $('#filterEmployee').on('keyup', autoReload);
 
   $('#btnPrint').on('click', () => window.print());
 
@@ -188,7 +194,7 @@ $(document).ready(function () {
       month: $('#filterMonth').val(),
       year: $('#filterYear').val(),
       cutoff: $('#filterCutoff').val(),
-      employee: $('#filterEmployee').val()
+      search: $('#leaveSearch').val() // optional: include the header search text
     });
 
     window.location.href =
@@ -204,8 +210,7 @@ $(document).ready(function () {
       data: {
         month: $('#filterMonth').val(),
         year: $('#filterYear').val(),
-        cutoff: $('#filterCutoff').val(),
-        employee: $('#filterEmployee').val()
+        cutoff: $('#filterCutoff').val()
       },
       successCallback: function(res){
         renderTable(res.data || []);

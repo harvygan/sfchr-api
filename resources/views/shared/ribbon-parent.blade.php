@@ -10,10 +10,15 @@
 
     {{-- CENTER: tabs --}}
     <nav class="rb-tabs" role="tablist" aria-label="Ribbon Tabs">
+    
+        <!-- <button class="rb-tab" type="button" data-ribbon="dashboard" role="tab">
+        <i class="bi bi-speedometer2"></i><span>Dashboard</span>
+      </button> -->
+
       <button class="rb-tab" type="button" data-ribbon="setup" role="tab">
         <i class="bi bi-gear"></i><span>Setup</span>
       </button>
-    
+
       <button class="rb-tab is-active" type="button" data-ribbon="reports" role="tab">
         <i class="bi bi-bar-chart"></i><span>Reports</span>
       </button>
@@ -49,6 +54,12 @@
     </div>
   </div>
 
-  {{-- SUB RIBBON --}}
-  @include('shared.ribbon-sub') 
+  <!-- ✅ ONLY ONE TOGGLE (CENTER) -->
+  <button class="rb-toggle" id="rbToggle" type="button" aria-label="Collapse ribbon">
+    <i class="bi bi-chevron-up" id="rbToggleIcon"></i>
+  </button>
+
+  {{-- SUB RIBBON (MUST BE INSIDE HEADER) --}}
+  @include('shared.ribbon-sub')
+
 </header>

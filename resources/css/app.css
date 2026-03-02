@@ -342,6 +342,7 @@ html, body{
 ========================================================= */
 .rb-ribbon{
   height: var(--subH);
+  transition: max-height .25s ease, padding .25s ease, border-width .25s ease;
 
   /* ✅ texture is on the element (so it stays while scrolling) */
   background-color: var(--ribbonBlue);
@@ -661,19 +662,101 @@ div:where(.swal2-container).swal2-backdrop-show{
   background: rgba(13,110,253,.08) !important;
 }
 
-.btn-reset-tiny{
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    border-radius: 6px;
+/* ================================
+   VISIBLE TOGGLE
+================================ */
+.rb-toggle{
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(var(--topH) - 6px); /* slightly lower so it’s not hidden */
+  width: 52px;
+  height: 26px;
 
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+  background: #ffffff;
+  border: 2px solid rgba(43,87,154,.55);
+  border-radius: 999px;
 
-    line-height: 1;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+
+  z-index: 10050;
+  box-shadow: 0 10px 22px rgba(15,23,42,.18);
+  cursor:pointer;
+
+  transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
 }
 
-.btn-reset-tiny i{
-    font-size: 12px;
+.rb-toggle:hover{
+  background: rgba(43,87,154,.08);
+  box-shadow: 0 14px 28px rgba(15,23,42,.22);
+}
+
+.rb-toggle:active{
+  transform: translateX(-50%) scale(.96);
+}
+
+.rb-toggle i{
+  font-size: 16px;
+  color: var(--accent);
+  transition: transform .2s ease;
+}
+
+/* rotate icon when collapsed */
+.rb.collapsed .rb-toggle i{
+  transform: rotate(180deg);
+}
+/* =========================================
+   RIBBON COLLAPSE ANIMATION (SMOOTH)
+========================================= */
+
+.rb-ribbon{
+  overflow: auto;
+  transform-origin: top;
+  will-change: max-height, opacity, transform, padding;
+  max-height: var(--rb-openH, 520px); /* fallback if you don't set it */
+  opacity: 1;
+  transform: translateY(0) scaleY(1);
+
+  transition:
+    max-height .42s cubic-bezier(.2,.9,.2,1),
+    opacity .28s ease,
+    transform .42s cubic-bezier(.2,.9,.2,1),
+    padding .42s cubic-bezier(.2,.9,.2,1),
+    border-width .42s cubic-bezier(.2,.9,.2,1);
+}
+
+/* COLLAPSED */
+.rb.collapsed{
+  grid-template-rows: var(--topH) 0px;
+}
+
+.rb.collapsed .rb-ribbon{
+  max-height: 0;
+  opacity: 0;
+  transform: translateY(-6px) scaleY(.98);
+
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border-bottom-width: 0 !important;
+}
+
+/* content offset */
+body.collapsed{
+  padding-top: var(--topH);
+}
+body.collapsed .wrapper{
+  height: calc(100vh - var(--topH));
+}
+
+/* =========================================
+   OPTIONAL: reduced motion accessibility
+========================================= */
+@media (prefers-reduced-motion: reduce){
+  .rb-toggle,
+  .rb-toggle::after,
+  .rb-ribbon{
+    transition: none !important;
+  }
 }

@@ -152,6 +152,44 @@ document.addEventListener("DOMContentLoaded", () => {
       { passive: false }
     );
   }
+  
+    // =============================
+  // ✅ RIBBON COLLAPSE TOGGLE (SAFE ADDITION)
+  // =============================
+  const rbToggleBtn = document.getElementById("rbToggle");
+
+  if (rbToggleBtn) {
+    rbToggleBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (rb) {
+        rb.classList.toggle("collapsed");
+        document.body.classList.toggle("collapsed");
+        setHeight(); // keep layout correct
+      }
+    });
+  }
+
+  // =============================
+  // ✅ AUTO DROP RIBBON WHEN CLICKING TABS
+  // =============================
+  const expandRibbonIfCollapsed = () => {
+    if (!rb) return;
+
+    if (rb.classList.contains("collapsed")) {
+      rb.classList.remove("collapsed");
+      document.body.classList.remove("collapsed");
+      setHeight();
+    }
+  };
+
+  // attach to existing tabs (does NOT replace your old listeners)
+  tabs.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      expandRibbonIfCollapsed();
+    });
+  });
 
   // -----------------------------
   // init

@@ -8,6 +8,7 @@ class Permission extends SpatiePermission
 {
     protected $fillable = [
         'name',
+        'fname',
         'sub_group',
         'sub_name',
         'group',

@@ -60,19 +60,23 @@ use App\Http\Controllers\Pages\Transactions\LoanController;
 // report
 use App\Http\Controllers\Pages\Report\PayrollController;
 use App\Http\Controllers\Pages\Report\PayslipController;
-use App\Http\Controllers\Pages\Report\ContributionReportController;
-use App\Http\Controllers\Pages\Report\SummaryController;
-use App\Http\Controllers\Pages\Report\DtrPostDeductionSalaryController;
-use App\Http\Controllers\Pages\Report\DtrPostDtrLateSummaryController;
-use App\Http\Controllers\Pages\Report\DtrPostOvertimeSalary;
-use App\Http\Controllers\Pages\Report\DtrPostLeaveCreditController;
-use App\Http\Controllers\Pages\Report\DtrFillingLeaveController;
-use App\Http\Controllers\Pages\Report\DtrFillingOvertimeClaimController;
-use App\Http\Controllers\Pages\Report\DtrFillingTravelOrderController;
-use App\Http\Controllers\Pages\Report\DtrFillingOfficialBusiness;
-use App\Http\Controllers\Pages\Report\DtrFillingOvertimeRequestController;
-use App\Http\Controllers\Pages\Report\EmployeeBirthdayofTheMonthController;
-use App\Http\Controllers\Pages\Report\EmployeeInformationController;
+
+use App\Http\Controllers\Pages\Report\contribution\ContributionReportController;
+use App\Http\Controllers\Pages\Report\contribution\SummaryController;
+
+use App\Http\Controllers\Pages\Report\DtrPost\DtrPostDeductionSalaryController;
+use App\Http\Controllers\Pages\Report\DtrPost\DtrPostDtrLateSummaryController;
+use App\Http\Controllers\Pages\Report\DtrPost\DtrPostOvertimeSalary;
+use App\Http\Controllers\Pages\Report\DtrPost\DtrPostLeaveCreditController;
+
+use App\Http\Controllers\Pages\Report\DtrFilling\DtrFillingLeaveController;
+use App\Http\Controllers\Pages\Report\DtrFilling\DtrFillingOvertimeClaimController;
+use App\Http\Controllers\Pages\Report\DtrFilling\DtrFillingTravelOrderController;
+use App\Http\Controllers\Pages\Report\DtrFilling\DtrFillingOfficialBusiness;
+use App\Http\Controllers\Pages\Report\DtrFilling\DtrFillingOvertimeRequestController;
+
+use App\Http\Controllers\Pages\Report\employee\EmployeeBirthdayofTheMonthController;
+use App\Http\Controllers\Pages\Report\employee\EmployeeInformationController;
 
 // test model
 use App\Http\Controllers\TestModelController;
@@ -86,13 +90,6 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::post('logout', [LoginController::class, 'logout'])->name('api-get-logout');
-});
-
-
-
-
-// Route::get('/dashboard', [DashboardController::class, 'index'])
-//     ->name('dashboard');
 
 Route::prefix('report')
 ->name('report.')
@@ -138,8 +135,9 @@ Route::prefix('report')
         Route::get('summary-data', [ContributionReportController::class, 'summary'])->name('summary_data');
 
         // ========= SUMMARY =========
-        Route::get('summary', [SummaryController::class, 'index'])->name('summary.index');
-        Route::get('summary-download', [SummaryController::class, 'summaryDownload'])->name('summary.download');
+        Route::get('/summary', [SummaryController::class, 'index'])->name('summary.index');
+        Route::get('/summary-data', [SummaryController::class, 'summary'])->name('summary.data');
+        Route::get('/summary-download', [SummaryController::class, 'summaryDownload'])->name('summary.download');
     });
 
 
@@ -266,17 +264,17 @@ Route::prefix('transaction')
           // ===== Schedule of Benefits (custom endpoints FIRST) =====
           // Page route
                 Route::resource('schedule_of_benefits', ScheduleOfBenefits::class)->only(['index'])
-                ->middleware('permission:transched bensched');
+                ->middleware('permission:Benefit Schedule');
                 Route::get('schedule_of_benefits/load', [ScheduleOfBenefits::class, 'load'])->name('schedule_of_benefits.load')
-                ->middleware('permission:transched bensched');
+                ->middleware('permission:Benefit Schedule');
                 Route::get('schedule_of_benefits/options', [ScheduleOfBenefits::class, 'options'])->name('schedule_of_benefits.options')
-                ->middleware('permission:transched bensched upd');
+                ->middleware('permission:Benefit Schedule Update');
                 Route::post('schedule_of_benefits/add', [ScheduleOfBenefits::class, 'add'])->name('schedule_of_benefits.add')
-                ->middleware('permission:transched bensched add');
+                ->middleware('permission:Benefit Schedule Create');
                 Route::post('schedule_of_benefits/rate', [ScheduleOfBenefits::class, 'saveRate'])->name('schedule_of_benefits.save-rate')
-                ->middleware('permission:transched bensched upd');
+                ->middleware('permission:Benefit Schedule Update');
                 Route::delete('schedule_of_benefits/delete/{id}', [ScheduleOfBenefits::class, 'destroyItem'])->name('schedule_of_benefits.delete')
-                ->middleware('permission:transched bensched del');
+                ->middleware('permission:Benefit Schedule Delete');
 
                 // ===== Schedule of Deductions =====
                 Route::get('jhdcuosdhfkjndkjdjf', [ScheduleOfDeductions::class, 'add'])
@@ -295,14 +293,15 @@ Route::prefix('transaction')
                 ->middleware('permission:transched deducsched del');
 
                 // ===== Schedule of Monthly =====
-                Route::get('kjdfdshfkdjf', [DtrMonthlyScheduleController::class, 'load']);
-                Route::resource('dtr_monthly_schedule', DtrMonthlyScheduleController::class);
+                Route::get('dskjfhisdhfiushdf', [DtrMonthlyScheduleController::class, 'addEmployee']);
+                Route::resource('dtr_monthly_schedule', DtrMonthlyScheduleController::class)->only(['index']);
                 Route::get('dtr_monthly_schedule/load', [DtrMonthlyScheduleController::class, 'load'])->name('dtr_monthly_schedule.load');
                 Route::get('dtr_monthly_schedule/employee-options', [DtrMonthlyScheduleController::class, 'employeeOptions'])->name('dtr_monthly_schedule.employee-options');
                 Route::post('dtr_monthly_schedule/add-employee', [DtrMonthlyScheduleController::class, 'addEmployee'])->name('dtr_monthly_schedule.add-employee');
                 Route::get('dtr_monthly_schedule/schedule/load', [DtrMonthlyScheduleController::class, 'loadSchedule'])->name('dtr_monthly_schedule.schedule.load');
                 Route::post('dtr_monthly_schedule/schedule/save', [DtrMonthlyScheduleController::class, 'saveSchedule'])->name('dtr_monthly_schedule.schedule.save');
                 Route::delete('dtr_monthly_schedule/delete/{empId}', [DtrMonthlyScheduleController::class, 'deleteEmployee'])->name('dtr_monthly_schedule.delete-period');
+
             });
 
         Route::prefix('daily_time_record')
@@ -505,205 +504,343 @@ Route::prefix('transaction')
 });
 
 
-Route::prefix('setup/benefits')->group(function () {
+Route::prefix('setup')
+->name('setup.')
+->group(function () {
 
-Route::get('/', [BenefitController::class, 'index'])->name('setup.benefits.index')->middleware('permission:view benefit');
+    //Benefits
+    Route::get('benefits', [BenefitController::class, 'index'])
+        ->name('benefits.index')
+        ->middleware('permission:view benefit');
 
-    Route::get('load-benefit', [BenefitController::class, 'loadBenefit'])->name('setup.compensation.load-benefit');
+    Route::get('load-benefit', [BenefitController::class, 'loadBenefit'])
+        ->name('compensation.load-benefit')
+        ->middleware('permission:view benefit');
 
-    Route::post('update-contribution', [BenefitController::class, 'updateContribution'])->name('setup.compensation.update-contribution')->middleware('permission:check-uncheck contribution');
+    Route::post('update-contribution', [BenefitController::class, 'updateContribution'])
+        ->name('compensation.update-contribution')
+        ->middleware('permission:check-uncheck contribution');
 
-    Route::post('create-benefit', [BenefitController::class, 'createBenefit'])->name('setup.compensation.create-benefit')->middleware('permission:create benefit');
+    Route::post('create-benefit', [BenefitController::class, 'createBenefit'])
+        ->name('compensation.create-benefit')
+        ->middleware('permission:create benefit');
 
-    Route::put('update-benefit', [BenefitController::class, 'updateBenefit'])->name('setup.compensation.update-benefit')->middleware('permission:update benefit');
+    Route::put('update-benefit', [BenefitController::class, 'updateBenefit'])
+        ->name('compensation.update-benefit')
+        ->middleware('permission:update benefit');
 
-    Route::post('delete-benefit', [BenefitController::class, 'deleteBenefit'])->name('setup.compensation.delete-benefit')->middleware('permission:delete benefit');
+    Route::post('delete-benefit', [BenefitController::class, 'deleteBenefit'])
+        ->name('compensation.delete-benefit')
+        ->middleware('permission:delete benefit');
 
-});
 
-Route::prefix('setup/userLevel')->group(function () {
 
-    Route::get('/', [UserLevelController::class, 'index'])
-        ->name('setup.userlevel.index')->middleware('permission:view roles');
+
+    //UserLevel
+    Route::get('userLevel', [UserLevelController::class, 'index'])  
+        ->name('userlevel.index')
+        ->middleware('permission:view roles');
 
     Route::get('load-level', [UserLevelController::class, 'loadLevel'])
-        ->name('setup.userlevel.load-level')->middleware('permission:view roles');
+        ->name('userlevel.load-level')
+        ->middleware('permission:view roles');
 
     Route::post('create-level', [UserLevelController::class, 'createLevel'])
-        ->name('setup.userlevel.create-level')->middleware('permission:create roles');
+        ->name('userlevel.create-level')
+        ->middleware('permission:create roles');
 
     Route::put('update-level', [UserLevelController::class, 'updateLevel'])
-        ->name('setup.userlevel.update-level')->middleware('permission:edit roles');
+        ->name('userlevel.update-level')
+        ->middleware('permission:edit roles');
 
     Route::post('delete-level', [UserLevelController::class, 'deleteLevel'])
-        ->name('setup.userlevel.delete-level')->middleware('permission:delete roles');
+        ->name('userlevel.delete-level')
+        ->middleware('permission:delete roles');
+
+
 
 
     // Privileges
     Route::get('privileges/{levid}', [UserLevelController::class, 'getPrivileges'])
-        ->name('setup.userlevel.privileges')->middleware('permission:assign permissions');
+        ->name('userlevel.privileges')
+        ->middleware('permission:assign permissions');
 
     Route::post('privileges/save', [UserLevelController::class, 'savePrivileges'])
-        ->name('setup.userlevel.privileges-save')->middleware('permission:assign permissions');
-});
+        ->name('userlevel.privileges-save')
+        ->middleware('permission:assign permissions');
 
 
 
 
+    // Username
+    Route::get('username', [UsernameController::class, 'index'])
+        ->name('username.index')
+        ->middleware('permission:view users');
 
-Route::prefix('setup/username')->group(function () {
-    Route::get('/', [UsernameController::class, 'index'])->name('setup.username.index')->middleware('permission:view users');
+    Route::get('load-user', [UsernameController::class, 'loadUser'])
+    ->name('username.load-user')
+    ->middleware('permission:view users');
 
-    Route::get('load-user', [UsernameController::class, 'loadUser'])->name('setup.username.load-user')->middleware('permission:view users');
+    Route::post('create-user', [UsernameController::class, 'createUser'])
+        ->name('username.create-user')
+        ->middleware('permission:create users|assign roles');
 
-    Route::post('create-user', [UsernameController::class, 'createUser'])->name('setup.username.create-user')->middleware('permission:create users|assign roles');
+    Route::put('update-user', [UsernameController::class, 'updateUser'])
+        ->name('username.update-user')
+        ->middleware('permission:edit users|assign roles');
 
-    Route::put('update-user', [UsernameController::class, 'updateUser'])->name('setup.username.update-user')->middleware('permission:edit users|assign roles');
-
-    Route::post('delete-user', [UsernameController::class, 'deleteUser'])->name('setup.username.delete-user')->middleware('permission:delete users');
-});
-
-
-Route::prefix('setup/salarygrade')->group(function () {
-
-    Route::get('/', [SalaryGradeController::class, 'index'])->name('setup.salarygrade.index');
-    Route::get('load-salarygrade', [SalaryGradeController::class, 'loadSalaryGrade'])->name('setup.compensation.load-salarygrade');
-    Route::post('create-salarygrade', [SalaryGradeController::class, 'createSalaryGrade'])->name('setup.compensation.create-salarygrade');
-    Route::put('update-salarygrade', [SalaryGradeController::class, 'updateSalaryGrade'])->name('setup.compensation.update-salarygrade');
-    Route::post('delete-salarygrade', [SalaryGradeController::class, 'deleteSalaryGrade'])->name('setup.compensation.delete-salarygrade');
-    Route::get('salarygrade-benefits/{id}', [SalaryGradeController::class, 'salaryGradeBenefits'])->name('setup.compensation.salarygrade-benefits');
-    Route::post('update-salarygrade-benefits', [SalaryGradeController::class, 'updateSalaryGradeBenefits'])->name('setup.compensation.update-salarygrade-benefits');
-});
+    Route::post('delete-user', [UsernameController::class, 'deleteUser'])
+        ->name('username.delete-user')
+        ->middleware('permission:delete users');
 
 
 
-Route::prefix('setup/deduction')->group(function () {
-    Route::get('/', [DeductionController::class, 'index'])->name('setup.deduction.index');
-    Route::get('load-deduction', [DeductionController::class, 'loadDeduction'])->name('setup.deduction.load-deduction');
 
-    Route::post('create-deduction', [DeductionController::class, 'createDeduction'])->name('setup.deduction.create-deduction');
-    Route::put('update-deduction', [DeductionController::class, 'updateDeduction'])->name('setup.deduction.update-deduction');
+    // Salary Grade
+    Route::get('salarygrade', [SalaryGradeController::class, 'index'])
+        ->name('salarygrade.index')
+        ->middleware('permission:view salarygrade');
+
+    Route::get('load-salarygrade', [SalaryGradeController::class, 'loadSalaryGrade'])
+        ->name('compensation.load-salarygrade')
+        ->middleware('permission:view salarygrade');
+
+    Route::post('create-salarygrade', [SalaryGradeController::class, 'createSalaryGrade'])
+        ->name('compensation.create-salarygrade')
+        ->middleware('permission:create salarygrade');
+
+    Route::put('update-salarygrade', [SalaryGradeController::class, 'updateSalaryGrade'])
+        ->name('compensation.update-salarygrade')
+        ->middleware('permission:update salarygrade');
+
+    Route::post('delete-salarygrade', [SalaryGradeController::class, 'deleteSalaryGrade'])
+        ->name('compensation.delete-salarygrade')
+        ->middleware('permission:delete salarygrade');
+
+    Route::get('salarygrade-benefits/{id}', [SalaryGradeController::class, 'salaryGradeBenefits'])
+        ->name('salarygrade-benefits')
+        ->middleware('permission:view salarygradebenefits');
+
+    Route::post('update-salarygrade-benefits', [SalaryGradeController::class, 'updateSalaryGradeBenefits'])
+        ->name('update-salarygrade-benefits')
+        ->middleware('permission:update salarygradebenefits');
+
+    
+
+
+    //Deduction
+    Route::get('deduction', [DeductionController::class, 'index'])
+        ->name('deduction.index')
+        ->middleware('permission:view deduction');
+
+    Route::get('load-deduction', [DeductionController::class, 'loadDeduction'])
+        ->name('deduction.load-deduction')
+        ->middleware('permission:view deduction');
+
+    Route::post('create-deduction', [DeductionController::class, 'createDeduction'])
+        ->name('deduction.create-deduction')
+        ->middleware('permission:create deduction');
+
+    Route::put('update-deduction', [DeductionController::class, 'updateDeduction'])
+        ->name('deduction.update-deduction')
+        ->middleware('permission:update deduction');
 
     // ✅ NEW (for delete button in main table)
-    Route::post('delete-deduction', [DeductionController::class, 'deleteDeduction'])->name('setup.deduction.delete-deduction');
+    Route::post('delete-deduction', [DeductionController::class, 'deleteDeduction'])
+        ->name('deduction.delete-deduction')
+        ->middleware('permission:delete deduction');
 
     // checkboxes
     Route::post('update-contribution-deduction', [DeductionController::class, 'updateContributionDeduction'])
-        ->name('setup.compensation.update-contribution-deduction');
+        ->name('compensation.update-contribution-deduction')
+        ->middleware('permission:update contribution deduction');
 
-    // monthly contribution table
     Route::post('create-load-deduction', [DeductionController::class, 'loadMonthlyShcedule'])
-        ->name('setup.compensation.create-load-deduction');
+        ->name('compensation.create-load-deduction')
+        ->middleware('permission:update contribution deduction');
 
     Route::post('create-deduction-table', [DeductionController::class, 'createDeductionTable'])
-        ->name('setup.compensation.create-deduction-table');
+        ->name('compensation.create-deduction-table')
+        ->middleware('permission:create deduction table');
 
     Route::post('update-deduction-table', [DeductionController::class, 'updateDeductionTable'])
-        ->name('setup.deduction.update-deduction-table');
+        ->name('deduction.update-deduction-table')
+        ->middleware('permission:update deduction table');
 
     Route::post('delete-deduction-table', [DeductionController::class, 'deleteDeductionTable'])
-        ->name('setup.deduction.delete-deduction-table');
+        ->name('deduction.delete-deduction-table')
+        ->middleware('permission:delete deduction table');
 
-    // tax tables
-    Route::post('post-load-deduction-array', [DeductionController::class, 'getDeductionArrays'])
-        ->name('setup.compensation.post-load-deduction-array');
+        Route::post('post-load-deduction-array', [DeductionController::class, 'getDeductionArrays'])
+        ->name('compensation.post-load-deduction-array')
+        ->middleware('permission:view deduction array');
 
     Route::post('post-load-deduction-array-bracket', [DeductionController::class, 'postLoadDeductionArray'])
-        ->name('setup.compensation.post-load-deduction-array-bracket');
+        ->name('compensation.post-load-deduction-array-bracket')
+        ->middleware('permission:view deduction array');
 
     Route::post('post-create-exemption-status', [DeductionController::class, 'addExemptionStatusTable'])
-        ->name('setup.compensation.post-create-exemption-status');
+        ->name('compensation.post-create-exemption-status')
+        ->middleware('permission:add exemption');
 
     Route::put('update-exemption-status', [DeductionController::class, 'putCreateExemptionStatus'])
-        ->name('setup.compensation.update-exemption-status');
+        ->name('compensation.update-exemption-status')
+        ->middleware('permission:add exemption');
 
     Route::post('create-bracket', [DeductionController::class, 'createBracketFunction'])
-        ->name('setup.compensation.create-bracket');
+        ->name('compensation.create-bracket')
+        ->middleware('permission:create bracket');
 
     Route::post('update-bracket', [DeductionController::class, 'updateBracket'])
-        ->name('setup.compensation.update-bracket');
+        ->name('compensation.update-bracket')
+        ->middleware('permission:update bracket');
 
     Route::post('update-salary', [DeductionController::class, 'updateSalary'])
-        ->name('setup.compensation.update-salary');
-});
+        ->name('compensation.update-salary')
+        ->middleware('permission:update salary');
 
 
 
 
-Route::prefix('setup/employee')->group(function () {
+    // Position
+    Route::get('positions', [PositionController::class, 'index'])
+        ->name('positions.index')
+        ->middleware('permission:view position');
 
-    Route::get('/', [EmployeeController::class, 'index'])->name('setup.employee.index');
-    Route::get('load-employee-remark', [EmployeeController::class, 'loadEmployeeRemark'])->name('setup.employee.load-employee-remark');
-    Route::get('load-employee', [EmployeeController::class, 'loadEmployee'])->name('setup.employee.load-employee');
+    Route::get('load-position', [PositionController::class, 'loadPosition'])
+        ->name('positions.load-position')
+        ->middleware('permission:view position');
 
-    Route::get('profile/{id}', [EmployeeController::class, 'profile'])->name('setup.employee.profile');
-    Route::get('edit/{id}', [EmployeeController::class, 'edit'])->name('setup.employee.edit');
-    Route::delete('delete/{id}', [EmployeeController::class, 'destroy'])->name('setup.employee.delete');
+    Route::post('create-position', [PositionController::class, 'createPosition'])
+        ->name('positions.create-position')
+        ->middleware('permission:create position');
 
-    Route::post('store', [EmployeeController::class, 'store'])->name('setup.employee.store');
+    Route::put('update-position', [PositionController::class, 'updatePosition'])
+        ->name('positions.update-position')
+        ->middleware('permission:update position');
 
-
-    Route::get('load-department', [DepartmentController::class, 'loadDepartment'])->name('setup.department.load');
-    Route::get('load-branch', [BranchController::class, 'loadBranch'])->name('setup.branch.load');
-
-    Route::post('toggle-active/{id}', [EmployeeController::class, 'toggleActive'])->name('setup.employee.toggle-active');
-
-    Route::get('load-position', [EmployeeController::class, 'loadPosition']) ->name('setup.employee.load-position');
-});
-
-
+    Route::post('delete-position', [PositionController::class, 'deletePosition'])
+        ->name('positions.delete-position')
+        ->middleware('permission:delete position');
 
 
 
 
-Route::prefix('setup/positions')->group(function () {
-    Route::get('/', [PositionController::class, 'index'])->name('setup.positions.index');
-    Route::get('load-position', [PositionController::class, 'loadPosition'])->name('setup.positions.load-position');
-    Route::post('create-position', [PositionController::class, 'createPosition'])->name('setup.positions.create-position');
-    Route::put('update-position', [PositionController::class, 'updatePosition'])->name('setup.positions.update-position');
-    Route::post('delete-position', [PositionController::class, 'deletePosition'])->name('setup.positions.delete-position');
+    // Attendance and Tardiness
+    Route::get('attendance', [AttendanceController::class, 'index'])
+        ->name('attendance.index')
+        ->middleware('permission:view attendance');
+
+    Route::get('load-tardiness', [AttendanceController::class, 'loadTardiness'])
+        ->name('attendance.load-tardiness')
+        ->middleware('permission:view attendance');
+
+    Route::post('create-attendance-tardiness', [AttendanceController::class, 'createAttendance'])
+        ->name('attendance.create-attendance-tardiness')
+        ->middleware('permission:create attendance');
+
+    Route::put('update-attendance-tardiness', [AttendanceController::class, 'updateAttendance'])
+        ->name('attendance.update-attendance-tardiness')
+        ->middleware('permission:update attendance');
+
+    Route::post('delete-attendance-tardiness', [AttendanceController::class, 'deleteAttendance'])
+        ->name('attendance.delete-attendance-tardiness')
+        ->middleware('permission:delete attendance');
+    
+    // Route::get('load-deduction', [DeductionController::class, 'loadDeduction'])
+    //     ->name('attendance.load-deduction')
+    //     ->middleware('permission:view attendance');
 
 
-});
 
 
+    // Department
+    Route::get('department', [DepartmentController::class, 'index'])
+        ->name('department.index')
+        ->middleware('permission:view department');
 
-Route::prefix('setup/attendance')->group(function () {
-    Route::get('/', [AttendanceController::class, 'index'])->name('setup.attendance.index');
-        Route::get('load-tardiness', [AttendanceController::class, 'loadTardiness'])->name('setup.attendance.load-tardiness')->middleware('permission:view attendance');
+    Route::get('load-department', [DepartmentController::class, 'loadDepartment'])
+        ->name('department.load-department')
+        ->middleware('permission:view department');
 
-        Route::post('create-attendance-tardiness', [AttendanceController::class, 'createAttendance'])->name('setup.attendance.create-attendance-tardiness')->middleware('permission:create attendance');
+    Route::post('create-department', [DepartmentController::class, 'createDepartment'])
+        ->name('department.create-department')
+        ->middleware('permission:create department');
 
-        Route::put('update-attendance-tardiness', [AttendanceController::class, 'updateAttendance'])->name('setup.attendance.update-attendance-tardiness')->middleware('permission:update attendance');
+    Route::put('update-department', [DepartmentController::class, 'updateDepartment'])
+        ->name('department.update-department')
+        ->middleware('permission:update department');
 
-
-        Route::get('load-deduction', [DeductionController::class, 'loadDeduction'])->name('setup.compensation.load-deduction');
-        Route::post('create-deduction', [DeductionController::class, 'createDeduction'])->name('compensation.create-deduction');
-        Route::put('update-deduction', [DeductionController::class, 'updateDeduction'])->name('compensation.update-deduction');
-        Route::post('update-contribution-deduction', [DeductionController::class, 'updateContributionDeduction'])->name('compensation.update-contribution-deduction');
-        Route::post('delete-attendance-tardiness', [AttendanceController::class, 'deleteAttendance'])->name('setup.attendance.delete-attendance-tardiness');
-
-
-});
-
-
-Route::prefix('setup/department')->group(function () {
-    Route::get('/', [DepartmentController::class, 'index'])->name('setup.department.index');
-    Route::get('load-department', [DepartmentController::class, 'loadDepartment'])->name('setup.department.load-department');
-    Route::post('create-department', [DepartmentController::class, 'createDepartment'])->name('setup.department.create-department');
-    Route::put('update-department', [DepartmentController::class, 'updateDepartment'])->name('setup.department.update-department');
     Route::post('delete-department', [DepartmentController::class, 'deleteDepartment'])
-    ->name('setup.department.delete-department');
+        ->name('department.delete-department')
+        ->middleware('permission:delete department');
 
+
+
+
+    // Branch
+    Route::get('branch', [BranchController::class, 'index'])
+        ->name('branch.index')
+        ->middleware('permission:view branch');
+
+    Route::get('load-branch', [BranchController::class, 'loadBranch'])
+        ->name('branch.load-branch')
+        ->middleware('permission:view branch');
+
+    Route::post('create-branch', [BranchController::class, 'createBranch'])
+        ->name('branch.create-branch')
+        ->middleware('permission:create branch');
+    
+    Route::put('update-branch', [BranchController::class, 'updateBranch'])
+        ->name('branch.update-branch')
+        ->middleware('permission:update branch');
+
+    Route::post('delete-branch', [BranchController::class, 'deleteBranch'])
+        ->name('branch.delete-branch')
+        ->middleware('permission:delete branch');
+
+
+
+
+    // Employee
+    Route::get('employee', [EmployeeController::class, 'index'])
+        ->name('employee.index')
+        ->middleware('permission:view employee');
+
+    Route::get('load-employee-remark', [EmployeeController::class, 'loadEmployeeRemark'])
+        ->name('employee.load-employee-remark')
+        ->middleware('permission:view employee');
+
+    Route::get('load-employee', [EmployeeController::class, 'loadEmployee'])
+        ->name('employee.load-employee')
+        ->middleware('permission:view employee');
+
+    Route::get('profile/{id}', [EmployeeController::class, 'profile'])
+        ->name('employee.profile')
+        ->middleware('permission:view employee');
+
+    Route::get('edit/{id}', [EmployeeController::class, 'edit'])
+        ->name('employee.edit')
+        ->middleware('permission:update employee');
+
+    Route::delete('delete/{id}', [EmployeeController::class, 'destroy'])
+        ->name('employee.delete')
+        ->middleware('permission:delete employee');
+
+    Route::post('store', [EmployeeController::class, 'store'])
+        ->name('employee.store')
+        ->middleware('permission:create employee');
+
+    Route::post('toggle-active/{id}', [EmployeeController::class, 'toggleActive'])
+        ->name('employee.toggle-active')
+        ->middleware('permission:toggle employee active');
+
+    Route::get('load-position', [EmployeeController::class, 'loadPosition'])
+        ->name('employee.load-position')
+        ->middleware('permission:view employee');
 });
 
 
-Route::prefix('setup/branch')->group(function () {
-    Route::get('/', [BranchController::class, 'index'])->name('setup.branch.index'); // Branch page
-    Route::get('load-branch', [BranchController::class, 'loadBranch'])->name('setup.branch.load-branch');
-    Route::post('create-branch', [BranchController::class, 'createBranch'])->name('setup.branch.create-branch');
-    Route::put('update-branch', [BranchController::class, 'updateBranch'])->name('setup.branch.update-branch');
-    Route::post('delete-branch', [BranchController::class, 'deleteBranch']) ->name('setup.branch.delete-branch');
 });
 
 
@@ -717,14 +854,3 @@ Route::get('/', function () {
 });
 
 
-
-//     Route::get('/', function () {
-//     return redirect()->route('login');
-// });
-
-
-// Route::get('/', function () {
-//     return Auth::check()
-//         ? redirect()->route('dashboard')
-//         : redirect()->route('login');
-// });

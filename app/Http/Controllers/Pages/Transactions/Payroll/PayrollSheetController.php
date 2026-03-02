@@ -17,9 +17,8 @@ class PayrollSheetController extends Controller
      */
     public function index()
     {
-        return view('pages.transaction.payroll.payroll_sheet'); // ✅ matches your blade filename payroll_sheet.blade.php
-        // If your view is really sheet.blade.php, revert to:
-        // return view('pages.transaction.payroll.sheet');
+        return view('pages.transaction.payroll.payroll_sheet'); 
+      
     }
 
     /**

@@ -16,6 +16,20 @@
   }
   #deductionSearch{ height: 38px; }
 
+/* table wrapper should scroll */
+#deduction .table-responsive{
+  max-height: 70vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  border-radius: 10px;
+}
+
+/* table itself stays normal */
+#DeductionsTable{
+  width: 100% !important;
+  margin: 0 !important;
+}
+
 #DeductionsTable th,
 #DeductionsTable td{
   white-space: nowrap;
@@ -63,13 +77,14 @@
   }
 </style>
 @endpush
-@can('view deduction')
 @section('content')
-
+<!-- =========================
+     OBLIGATORY DEDUCTIONS
+========================== -->
 <div id="deduction">
   <div class="card border-0 shadow-sm">
 
-    {{-- HEADER --}}
+    <!-- Header -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center">
       <div>
         <h5 class="mb-0 fw-semibold">Obligatory Deductions</h5>
@@ -78,33 +93,33 @@
 
       <div class="d-flex align-items-center">
         <input type="text" id="deductionSearch" class="form-control form-control-sm me-2"
-               placeholder="Search deductions..." style="width:250px">
+               placeholder="Search deductions..." style="width: 250px;">
 
-        @can('create deduction')
         <button class="btn btn-primary btn-sm px-3" type="button" onclick="openDeductionModal()">
           <i class="fas fa-plus me-1"></i> New Deduction
         </button>
-        @endcan
       </div>
     </div>
 
-    {{-- TABLE --}}
+    <!-- Table -->
     <div class="card-body p-3">
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 w-100" id="DeductionsTable">
           <thead class="table-light text-uppercase small">
             <tr>
-              <th>#</th>
-              <th>Code</th>
+              <th width="70">#</th>
+              <th width="180">Code</th>
               <th>Deduction</th>
-              <th>Contribution</th>
-              <th class="text-center">Obligatory</th>
-              <th class="text-center">Taxable</th>
-              <th class="text-center">SSS</th>
-              <th class="text-end">Actions</th>
+              <th width="160">Contribution</th>
+              <th width="120" class="text-center">Obligatory</th>
+              <th width="120" class="text-center">Taxable</th>
+              <th width="120" class="text-center">SSS Con.</th>
+              <th width="160" class="text-end">Actions</th>
             </tr>
           </thead>
-          <tbody></tbody>
+          <tbody>
+            {{-- Data populated dynamically --}}
+          </tbody>
         </table>
       </div>
     </div>
@@ -112,108 +127,207 @@
   </div>
 </div>
 
-{{-- ================= DEDUCTION MODAL ================= --}}
-<div class="modal fade" id="deductionModal">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
-    <form id="DeductionForm" class="modal-content">
+<!-- =========================
+     DEDUCTION MODAL (ADD/EDIT)
+========================== -->
+<div class="modal fade" id="deductionModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <form id="DeductionForm" class="modal-content border-0 shadow-lg rounded-3">
       <input type="hidden" name="id">
 
-      <div class="modal-header">
-        <h5 class="modal-title" id="DeductionModalTitle">Add Deduction</h5>
-        <button class="btn-close" data-bs-dismiss="modal"></button>
+      <div class="modal-header border-0 pb-0">
+        <div>
+          <h5 class="modal-title fw-semibold">
+            <i class="fas fa-minus-circle me-2 text-primary"></i>
+            <span id="DeductionModalTitle">Add Deduction</span>
+          </h5>
+          <small class="text-muted">Fill in the deduction information below</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
-      <div class="modal-body">
+      <div class="modal-body pt-4">
         <div class="row g-3">
+
           <div class="col-md-6">
-            <label>Code</label>
-            <input type="text" class="form-control" name="code" required>
+            <label class="form-label">Code</label>
+            <input type="text" class="form-control" name="code" placeholder="e.g. Phil-Health" required>
           </div>
 
           <div class="col-md-6">
-            <label>Name</label>
-            <input type="text" class="form-control" name="name" required>
+            <label class="form-label">Name</label>
+            <input type="text" class="form-control" name="name" placeholder="Phil-Health Contribution" required>
           </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Type</label>
+            <select class="form-select" name="deductype">
+              <option value="">-- Select Type --</option>
+              <option value="1">Pag-IBIG</option>
+              <option value="2">PhilHealth</option>
+              <option value="3">SSS</option>
+              <option value="4">Tax</option>
+            </select>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Group To</label>
+            <select class="form-select" name="groupto">
+              <option value="">-- Select Group --</option>
+              <option value="1">Pag-IBIG</option>
+              <option value="2">PhilHealth</option>
+              <option value="3">SSS</option>
+              <option value="4">Tax</option>
+            </select>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Contribution</label>
+            <select class="form-select" name="contritype">
+              <option value="">-- Select Contribution --</option>
+              <option value="1">Monthly</option>
+              <option value="2">Semi-Monthly</option>
+            </select>
+          </div>
+
+          <div class="col-md-6 d-flex align-items-end">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="obligaInput" name="obliga" value="1">
+              <label class="form-check-label" for="obligaInput">Obligatory?</label>
+            </div>
+          </div>
+
         </div>
       </div>
 
-      <div class="modal-footer">
-        <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-
-        @can('create deduction')
-        <button class="btn btn-primary" type="submit" id="DeductionModalSubmit">
-          Save Deduction
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+          Cancel
         </button>
-        @endcan
+
+        <button type="submit" class="btn btn-primary px-4" id="DeductionModalSubmit">
+          <i class="fas fa-save me-1"></i> Save Deduction
+        </button>
       </div>
+
     </form>
   </div>
 </div>
 
-{{-- ================= CONTRIBUTION MODAL ================= --}}
-<div class="modal fade" id="contributionModal">
-  <div class="modal-dialog modal-xl modal-dialog-centered">
-    <div class="modal-content">
-      <input type="hidden" id="contribution_id">
+<!-- =========================
+     CONTRIBUTION MODAL (MONTHLY)  ✅ DESIGN YOU WANT
+========================== -->
+<div class="modal fade" id="contributionModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow">
+      <input type="hidden" id="contribution_id" value="">
 
-      <div class="modal-header">
-        <h5 class="modal-title">Contribution Table</h5>
+      <div class="modal-header border-0 pb-0">
+        <div>
+          <h5 class="modal-title fw-semibold mb-0">Table Contribution</h5>
+          <small class="text-muted">Update values; changes auto-save</small>
+        </div>
 
-        <div class="d-flex gap-2">
-          @can('create deduction table')
-          <button class="btn btn-success btn-sm" onclick="createDeductionTable()">Add Row</button>
-          @endcan
+        <div class="d-flex align-items-center gap-2">
+          <button class="btn btn-success btn-sm" type="button" onclick="createDeductionTable()">
+            <i class="fas fa-plus me-1"></i> Add Row
+          </button>
 
-          <button class="btn-close" data-bs-dismiss="modal"></button>
+          <button class="btn btn-outline-success btn-sm" type="button"
+                  onclick="contributionModal($('#contribution_id').val())">
+            <i class="fas fa-rotate me-1"></i> Refresh
+          </button>
+
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
       </div>
 
-      <div class="modal-body">
-        <table class="table table-bordered">
-          <tbody id="contributionTableBody"></tbody>
-        </table>
+      <div class="modal-body pt-3">
+        <div class="table-responsive">
+          <table class="table table-bordered align-middle mb-0" id="contriTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th style="width:70px">No.</th>
+                <th colspan="2">Salary Range</th>
+                <th>Salary Base</th>
+                <th>Ee Share</th>
+                <th>Er Share</th>
+                <th>Monthly Premium</th>
+                <th style="width:90px" class="text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody id="contributionTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-footer border-0">
+        <button class="btn btn-light border" data-bs-dismiss="modal">Close</button>
       </div>
     </div>
   </div>
 </div>
 
-{{-- ================= TAX MODAL ================= --}}
-<div class="modal fade" id="contributionTaxModal">
-  <div class="modal-dialog modal-xl modal-dialog-centered">
-    <div class="modal-content">
+<!-- =========================
+     CONTRIBUTION (TAX) MODAL
+========================== -->
+<div class="modal fade" id="contributionTaxModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg rounded-3">
       <input type="hidden" id="deduction_id_table">
 
-      <div class="modal-header">
-        <h5 class="modal-title">Tax Table</h5>
+      <div class="modal-header border-0 pb-0">
+        <div>
+          <h5 class="modal-title fw-semibold">
+            <i class="fas fa-table me-2 text-warning"></i>
+            Table Contribution (Tax)
+          </h5>
+          <small class="text-muted">Update values; changes auto-save</small>
+        </div>
 
-        <div class="d-flex gap-2">
-          @can('add exemption')
-          <button class="btn btn-success btn-sm" onclick="createExemptionStatus()">Add Exemption</button>
-          @endcan
+        <div class="d-flex align-items-center gap-2">
+          <button class="btn btn-success btn-sm" type="button" onclick="createExemptionStatus()">
+            <i class="fas fa-plus me-1"></i> Exemption/Status
+          </button>
 
-          @can('create bracket')
-          <button class="btn btn-success btn-sm" onclick="CreateBracket()">Add Bracket</button>
-          @endcan
+          <button class="btn btn-success btn-sm" type="button" onclick="CreateBracket()">
+            <i class="fas fa-plus me-1"></i> Add Bracket
+          </button>
 
-          <button class="btn-close" data-bs-dismiss="modal"></button>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
       </div>
 
-      <div class="modal-body">
-        <table class="table table-bordered" id="contribution-table"></table>
-        <table class="table table-bordered" id="salary-bracket-table">
-          <thead><tr></tr></thead>
-          <tbody></tbody>
-        </table>
+      <div class="modal-body pt-3">
+        <div class="table-responsive mb-3">
+          <table class="table table-bordered align-middle" id="contribution-table"></table>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-bordered align-middle" id="salary-bracket-table">
+            <thead class="table-light text-uppercase small">
+              <tr></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </div>
+
+      <div class="modal-footer border-0">
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+
     </div>
   </div>
 </div>
 
-@endcan
-
 <script>
-
+/* =========================================================
+   ✅ LIVE COMMA FORMAT (PAYROLL STYLE)
+   - shows commas WHILE typing
+   - keeps cursor stable
+   - send RAW numbers (no commas) to backend
+========================================================= */
 function unformatNumber(val){
   if(val === null || val === undefined) return '';
   return String(val).replace(/,/g,'').trim();
@@ -271,19 +385,12 @@ $(document).ready(function () {
   bindLiveNumberFormatting();
 
   DeductionsTable = $('#DeductionsTable').DataTable({
-    deferRender: true,
     processing: true,
     paging: true,
     searching: true,
     ordering: false,
     lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-       dom:
-  "<'dt-top row mb-2'l>" +
-  "<'dt-scroll'rt>" +
-  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+    dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
     columnDefs: [
       { targets: 7, orderable: false, searchable: false, className: 'text-end' },
       { targets: [4,5,6], orderable: false, searchable: false, className: 'text-center' }
@@ -377,24 +484,16 @@ function parseDeduction(res) {
 
     const contriBtn = showContriBtn
       ? (String(row.contritype) === "1"
-          ? `
-            @can('update contribution deduction')
-            <button class="btn btn-sm btn-outline-warning me-1"
+          ? `<button class="btn btn-sm btn-outline-warning me-1"
                 title="Contribution Table"
                 onclick="contributionModal('${row.id}')">
                 <i class="fas fa-table"></i>
-             </button>
-             @endCan
-             `
-          : `
-            @can('update contribution deduction')
-            <button class="btn btn-sm btn-outline-warning me-1"
+             </button>`
+          : `<button class="btn btn-sm btn-outline-warning me-1"
                 title="Tax Table"
                 onclick="contributionTaxModal('${row.id}')">
                 <i class="fas fa-table"></i>
-             </button>
-             @endCan
-             `
+             </button>`
         )
       : '';
 
@@ -408,31 +507,29 @@ function parseDeduction(res) {
           type="checkbox"
           data-id="${row.id}"
           data-field="obliga"
-          ${String(row.obliga) === "1" ? 'checked' : ''}@cannot('update contribution deduction') disabled @endCan>`,
-          
+          ${String(row.obliga) === "1" ? 'checked' : ''}>`,
+
       `<input class="form-check-input deduction-checkbox"
           type="checkbox"
           data-id="${row.id}"
           data-field="taxable"
-          ${String(row.taxable) === "1" ? 'checked' : ''}@cannot('update contribution deduction') disabled @endCan>`,
+          ${String(row.taxable) === "1" ? 'checked' : ''}>`,
 
       `<input class="form-check-input deduction-checkbox"
           type="checkbox"
           data-id="${row.id}"
           data-field="ssscon"
-          ${String(row.ssscon) === "1" ? 'checked' : ''}@cannot('update contribution deduction') disabled @endCan>`,
+          ${String(row.ssscon) === "1" ? 'checked' : ''}>`,
 
       `
-        @can('update deduction')
         <button class="btn btn-sm btn-outline-success me-1"
             title="Edit"
             onclick='openDeductionModal(${JSON.stringify(row)})'>
             <i class="fas fa-edit"></i>
         </button>
-        @endCan
+
         ${contriBtn}
 
-        @can('delete deduction')
         <button class="btn btn-sm btn-outline-danger"
             title="Delete"
             onclick="deleteDeduction(
@@ -442,7 +539,6 @@ function parseDeduction(res) {
             )">
             <i class="fas fa-trash"></i>
         </button>
-        @endCan
       `
     ];
   });
@@ -525,7 +621,6 @@ function contributionModal(contriId){
           const totalRaw = (ee + er).toFixed(2);
 
           rows += `
-          @can('update contribution deduction')
             <tr data-id="${item.id}">
               <td class="text-center">${index + 1}</td>
 
@@ -566,19 +661,16 @@ function contributionModal(contriId){
                 </button>
               </td>
             </tr>
-          @endCan
           `;
         });
 
       } else {
         rows = `
-        @can('update contribution deduction')
           <tr>
             <td colspan="8" class="text-center text-muted py-4">
               No contribution table yet. Click <strong>Add Row</strong> to create one.
             </td>
           </tr>
-        @endCan
         `;
       }
 

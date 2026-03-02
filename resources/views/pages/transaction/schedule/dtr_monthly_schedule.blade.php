@@ -399,7 +399,7 @@
             ajaxRequest({
                 method:'GET',
                 url:"{{ route('transaction.schedule.dtr_monthly_schedule.employee-options') }}",
-                data:{ month:p.month, year:p.year },
+               
                 successCallback:function(res){
                     var opts = (res.data && res.data.employees) ? res.data.employees : (res.employees || []);
 
@@ -569,9 +569,6 @@
       <td class="text-center time-cell">
         <div class="time-wrap">
           <input type="time" class="form-control form-control-sm" data-key="${key}">
-          <button type="button" class="btn btn-outline-secondary btn-sm clock-btn" onclick="focusTime(this)">
-            <i class="bi bi-clock"></i>
-          </button>
         </div>
       </td>
     `;

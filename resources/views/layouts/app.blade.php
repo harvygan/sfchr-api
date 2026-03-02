@@ -14,6 +14,7 @@
   <script src="{{ asset('assets/js/custom/utils.js') }}"></script>
   <script src="{{ asset('/assets/js/vendor/DataTables/datatables.min.js') }}"></script>
   <script src="{{ asset('assets/js/sweetalert.min.js') }}"></script>
+  
   <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 
   <link href="{{ asset('assets/js/vendor/DataTables/datatables.min.css') }}" rel="stylesheet">

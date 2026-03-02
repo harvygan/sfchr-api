@@ -277,7 +277,7 @@ function openAttendanceModal(attendance = null) {
 function loadDeductions(){
     ajaxRequest({
         method: 'GET',
-        url: '{{ route('setup.compensation.load-deduction' )}}',
+        url: '{{ route('setup.deduction.load-deduction' )}}',
         data: null,
         successCallback: function(response) {
             parseDeduction(response)

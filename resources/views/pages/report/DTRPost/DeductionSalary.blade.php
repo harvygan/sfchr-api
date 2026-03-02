@@ -15,27 +15,34 @@
     gap:6px;
   }
 
+  #deductionSearch{
+    height:38px;
+    width:260px;
+  }
+
   /* stop DataTables wrapper from causing spill */
   #dtr_salary_deduction .dataTables_wrapper,
   #dtr_salary_deduction .dataTables_scroll,
   #dtr_salary_deduction .dataTables_scrollBody{
     width:100% !important;
   }
+
   #dtr_salary_deduction .dataTables_scrollBody{
-    overflow: visible !important; /* let OUR wrapper handle scroll */
+    overflow: visible !important;
   }
 
-  /* table sizing */
   #deductionTable{
     width:100% !important;
     margin:0 !important;
   }
-  #deductionTable th, #deductionTable td{
+
+  #deductionTable th, 
+  #deductionTable td{
     white-space: nowrap;
     vertical-align: middle;
   }
 
-  /* ===== Filters block inside the main card (Employee style) ===== */
+  /* ===== Filters block ===== */
   .dsd-filters{
     background:#f8fafc;
     border:1px solid rgba(15,23,42,.08);
@@ -43,6 +50,7 @@
     padding:14px;
     margin-bottom:14px;
   }
+
   .dsd-filters .form-select,
   .dsd-filters .form-control{
     height:38px;
@@ -50,22 +58,28 @@
 </style>
 @endpush
 
+
 @section('content')
 <div class="tab-pane fade show active" id="dtr_salary_deduction" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header (Employee-style) -->
+    <!-- Header -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+
       <div>
         <h5 class="mb-0 fw-semibold">DTR POST - Salary Deduction</h5>
-        <small class="text-muted">Select post period then view, download, or print salary deduction details.</small>
+        <small class="text-muted">Select post period then download or print salary deduction details.</small>
       </div>
 
+      <!-- ✅ Search + Buttons -->
       <div class="d-flex align-items-center gap-2">
-        <button class="btn btn-primary btn-sm px-3" id="btnView" type="button">
-          <i class="bi bi-search"></i> View
-        </button>
+
+        <!-- Search restored -->
+        <input type="text" 
+               id="deductionSearch" 
+               class="form-control form-control-sm" 
+               placeholder="Search employee...">
 
         <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
@@ -77,36 +91,34 @@
       </div>
     </div>
 
+
     <div class="card-body p-3">
 
-      <!-- Filters (Employee-style block) -->
+      <!-- Filters -->
       <div class="dsd-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Post Period</label>
             <div class="d-flex gap-2">
+
               <select class="form-select" id="filterMonth" style="min-width:160px;">
-                <option value="01">January</option>
-                <option value="02">February</option>
-                <option value="03">March</option>
-                <option value="04">April</option>
-                <option value="05">May</option>
-                <option value="06">June</option>
-                <option value="07">July</option>
-                <option value="08">August</option>
-                <option value="09">September</option>
-                <option value="10">October</option>
-                <option value="11">November</option>
-                <option value="12">December</option>
+                @foreach([
+                  '01'=>'January','02'=>'February','03'=>'March','04'=>'April',
+                  '05'=>'May','06'=>'June','07'=>'July','08'=>'August',
+                  '09'=>'September','10'=>'October','11'=>'November','12'=>'December'
+                ] as $val => $label)
+                  <option value="{{ $val }}">{{ $label }}</option>
+                @endforeach
               </select>
 
               @php $currentYear = now()->year; @endphp
-              <select class="form-select" id="filterYear" name="year" style="min-width:120px;">
+              <select class="form-select" id="filterYear" style="min-width:120px;">
                 @for($year = $currentYear; $year >= $currentYear - 10; $year--)
                   <option value="{{ $year }}">{{ $year }}</option>
                 @endfor
               </select>
+
             </div>
           </div>
 
@@ -122,7 +134,8 @@
         </div>
       </div>
 
-      <!-- Table (Employee structure: table-responsive + table-scroll) -->
+
+      <!-- Table -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="deductionTable">
@@ -145,14 +158,25 @@
 </div>
 @endsection
 
+
+
 @push('scripts')
 <script>
 $(document).ready(function () {
 
   const money = (v) => {
     const n = Number(String(v ?? 0).replace(/,/g,''));
-    return (isNaN(n) ? 0 : n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (isNaN(n) ? 0 : n)
+      .toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };
+
+  const s2 = { width: 'resolve', dropdownAutoWidth: false };
+
+  if ($.fn.select2) {
+    $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
+    $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
+    $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
+  }
 
   const table = $('#deductionTable').DataTable({
     processing: true,
@@ -162,7 +186,6 @@ $(document).ready(function () {
     lengthChange: true,
     autoWidth: false,
     responsive: false,
-    scrollX: false,
     dom:
       "<'dt-top row mb-2'l>" +
       "<'dt-scroll'rt>" +
@@ -172,14 +195,11 @@ $(document).ready(function () {
     ]
   });
 
-  // optional: set to current month/year
-  try {
-    const d = new Date();
-    $('#filterMonth').val(String(d.getMonth() + 1).padStart(2,'0'));
-    $('#filterYear').val(String(d.getFullYear()));
-  } catch(e){}
+  // ✅ Header Search connected to DataTables
+  $('#deductionSearch').on('keyup', function(){
+    table.search(this.value).draw();
+  });
 
-  $('#btnView').on('click', loadDeductions);
   $('#btnPrint').on('click', () => window.print());
 
   $('#btnDownload').on('click', function(){
@@ -190,10 +210,8 @@ $(document).ready(function () {
     });
   });
 
-  // auto reload on filter change (employee pattern)
   $('#filterMonth, #filterYear, #filterCutoff').on('change', loadDeductions);
 
-  // initial load
   loadDeductions();
 
   function loadDeductions(){

@@ -15,8 +15,10 @@ class AdjustmentBenefitsController extends Controller
 
     public function load(Request $request) 
     {
+        
         // branch_id: $('#filterBranch').val(),
         // department_id: $('#filterDepartment').val(),
+
 
         // // 1. Get the list of benefit types (from a benefits table or config)
         // // For this example, let's assume you have a 'benefit_types' table
@@ -32,6 +34,7 @@ class AdjustmentBenefitsController extends Controller
         //     'columns' => $benefits
         //     'data' => $employees
         // ]);
+
     }
 
 }

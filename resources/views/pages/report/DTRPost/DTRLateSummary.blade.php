@@ -15,16 +15,12 @@
     gap:6px;
   }
 
-  /* stop DataTables wrapper from causing spill */
-  #dtr_late_records .dataTables_wrapper{
-    width:100% !important;
-  }
+  /* Prevent wrapper spill */
+  #dtr_late_records .dataTables_wrapper{ width:100% !important; }
 
-  /* IMPORTANT: do NOT let DataTables create its own scroll wrappers */
-  #dtr_late_records .dataTables_scroll,
-  #dtr_late_records .dataTables_scrollBody{
-    display:none !important;
-  }
+  /* ❌ REMOVE this (it hides your table when DataTables wraps) */
+  /* #dtr_late_records .dataTables_scroll,
+     #dtr_late_records .dataTables_scrollBody{ display:none !important; } */
 
   /* table sizing */
   #lateTable{
@@ -36,7 +32,7 @@
     vertical-align: middle;
   }
 
-  /* ===== Filters block inside the main card (Employee style) ===== */
+  /* ===== Filters block ===== */
   .late-filters{
     background:#f8fafc;
     border:1px solid rgba(15,23,42,.08);
@@ -55,17 +51,16 @@
     flex-direction:column;
     min-height:0;
   }
-
-  /* this is the real scroll area */
   #dtr_late_records .table-scroll{
     flex: 1 1 auto;
     min-height: 0;
-    max-height: 70vh;        /* adjust if you want: 60vh / 75vh */
+    max-height: 70vh;
     overflow: auto;          /* ✅ both X and Y */
     border-radius: 10px;
+    border: 1px solid rgba(15,23,42,.08);
   }
 
-  /* keep sticky header visible while scrolling */
+  /* sticky header */
   #lateTable thead th{
     position: sticky;
     top: 0;
@@ -73,21 +68,23 @@
     background: #f8fafc;
   }
 
-  /* sticky left columns (make sure your payslip.css has these too if needed) */
-  .sticky-left{
+  /* sticky left columns */
+  #lateTable th.sticky-left,
+  #lateTable td.sticky-left{
     position: sticky;
     left: 0;
     z-index: 6;
     background: #fff;
   }
-  .sticky-left-2{
+  #lateTable th.sticky-left-2,
+  #lateTable td.sticky-left-2{
     position: sticky;
-    left: 70px; /* equals No. column width */
+    left: 70px; /* No. column width */
     z-index: 6;
     background: #fff;
   }
 
-  /* header sticky cells should be above body sticky cells */
+  /* header sticky cells above body sticky cells */
   #lateTable thead .sticky-left,
   #lateTable thead .sticky-left-2{
     z-index: 8;
@@ -108,7 +105,7 @@
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header (Employee-style) -->
+    <!-- Header -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">DTR Late Records</h5>
@@ -132,7 +129,7 @@
 
     <div class="card-body p-3">
 
-      <!-- Filters (Employee-style) -->
+      <!-- Filters -->
       <div class="late-filters">
         <div class="row g-3 align-items-end">
 
@@ -159,7 +156,6 @@
           <div class="col-lg-2 col-md-4">
             <label class="form-label fw-semibold mb-1">Month</label>
             <select class="form-select" id="filterMonth">
-              <option value=""></option>
               <option value="01">January</option>
               <option value="02">February</option>
               <option value="03">March</option>
@@ -179,7 +175,6 @@
             <label class="form-label fw-semibold mb-1">Year</label>
             @php $currentYear = now()->year; @endphp
             <select class="form-select" id="filterYear" name="year">
-              <option value=""></option>
               @for($year = $currentYear; $year >= $currentYear - 10; $year--)
                 <option value="{{ $year }}">{{ $year }}</option>
               @endfor
@@ -189,13 +184,11 @@
         </div>
       </div>
 
-      <!-- Table (Employee structure scroll) -->
+      <!-- Table -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-bordered align-middle mb-0 w-100" id="lateTable">
-            <thead class="table-light" id="lateThead">
-              {{-- built by JS based on month/year --}}
-            </thead>
+            <thead class="table-light" id="lateThead"></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -219,10 +212,48 @@ $(document).ready(function(){
     const names = ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"];
     return names[(Number(mm)||1)-1] || "";
   }
+  
+  // ===== Select2 Initialization =====
+const s2 = {
+  width: 'resolve',
+  dropdownAutoWidth: false
+};
+
+if ($.fn.select2) {
+
+  // Branch
+  $('#filterBranch').select2({
+    ...s2,
+    placeholder: 'All Branch',
+    allowClear: true
+  });
+
+  // Department
+  $('#filterDepartment').select2({
+    ...s2,
+    placeholder: 'All Department',
+    allowClear: true
+  });
+
+  // Month (no search box needed)
+  $('#filterMonth').select2({
+    ...s2,
+    minimumResultsForSearch: Infinity
+  });
+
+  // Year (no search box needed)
+  $('#filterYear').select2({
+    ...s2,
+    minimumResultsForSearch: Infinity
+  });
+
+}
 
   function buildHeader(){
     const mm = $('#filterMonth').val();
     const yy = Number($('#filterYear').val());
+    if(!mm || !yy) return;
+
     const dmax = daysInMonth(yy, Number(mm));
 
     let row1 = `
@@ -253,7 +284,7 @@ $(document).ready(function(){
     $('#lateThead').html(row1 + row2 + row3);
   }
 
-  // ✅ Employee-style DataTable (NO scrollX)
+  // ✅ DataTable (NO scrollX)
   const table = $('#lateTable').DataTable({
     deferRender: true,
     processing: true,
@@ -271,7 +302,7 @@ $(document).ready(function(){
     language: { emptyTable: "No data available in table" }
   });
 
-  // default to current month/year
+  // ✅ default to current month/year (safe)
   try{
     const d = new Date();
     $('#filterMonth').val(String(d.getMonth()+1).padStart(2,'0'));
@@ -305,7 +336,7 @@ $(document).ready(function(){
     window.location.href = url + params.join('&');
   });
 
-  // auto reload on filter change
+  // auto reload
   $('#filterBranch, #filterDepartment, #filterMonth, #filterYear')
     .on('change', function(){
       buildHeader();
@@ -336,6 +367,11 @@ $(document).ready(function(){
 
     const mm = $('#filterMonth').val();
     const yy = Number($('#filterYear').val());
+    if(!mm || !yy){
+      table.draw();
+      return;
+    }
+
     const dmax = daysInMonth(yy, Number(mm));
 
     rows.forEach((r, idx)=>{
@@ -360,14 +396,14 @@ $(document).ready(function(){
 
     table.draw();
 
-    // sticky classes after draw
+    // sticky left columns after draw
     $('#lateTable tbody tr').each(function(){
       $(this).find('td').eq(0).addClass('sticky-left');
       $(this).find('td').eq(1).addClass('sticky-left-2');
     });
 
-    // ✅ IMPORTANT after dynamic header change
-    table.columns.adjust().draw(false);
+    // IMPORTANT after dynamic header change
+    table.columns.adjust();
   }
 
 });

@@ -16,9 +16,7 @@
   }
 
   /* stop DataTables wrapper from causing spill */
-  #dtr_filing_leave .dataTables_wrapper{
-    width:100% !important;
-  }
+  #dtr_filing_leave .dataTables_wrapper{ width:100% !important; }
 
   /* table sizing */
   #leaveTable{
@@ -30,7 +28,7 @@
     vertical-align: middle;
   }
 
-  /* ===== Filters block inside the main card (Employee style) ===== */
+  /* ===== Filters block ===== */
   .leave-filters{
     background:#f8fafc;
     border:1px solid rgba(15,23,42,.08);
@@ -41,6 +39,20 @@
   .leave-filters .form-select,
   .leave-filters .form-control{
     height:38px;
+  }
+
+  /* ===== Pick employee width (same vibe as Loan Individual) ===== */
+  .lv-emp-wrap{ max-width: 420px; } /* adjust if you want shorter/longer */
+  #lvEmployeeName{ height:38px; }
+  .lv-pick-btn{
+    height:38px;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    white-space:nowrap;
+  }
+  @media (max-width: 992px){
+    .lv-emp-wrap{ max-width: 100%; }
   }
 
   /* optional: nicer paging like your original */
@@ -82,7 +94,7 @@
 
     <div class="card-body p-3">
 
-      <!-- Filters (Employee-style block) -->
+      <!-- Filters -->
       <div class="leave-filters">
         <div class="row g-3 align-items-end">
 
@@ -96,7 +108,7 @@
             <input type="date" class="form-control" id="filterTo">
           </div>
 
-          <div class="col-lg-2 col-md-3">
+          <div class="col-lg-3 col-md-3">
             <label class="form-label fw-semibold mb-1">Branch</label>
             <select class="form-select" id="filterBranch">
               <option value="">All Branch</option>
@@ -106,7 +118,7 @@
             </select>
           </div>
 
-          <div class="col-lg-2 col-md-3">
+          <div class="col-lg-3 col-md-3">
             <label class="form-label fw-semibold mb-1">Department</label>
             <select class="form-select" id="filterDepartment">
               <option value="">All Department</option>
@@ -116,12 +128,14 @@
             </select>
           </div>
 
-          <div class="col-lg-4 col-md-12">
-            <label class="form-label fw-semibold mb-1">Employee Name</label>
+          <!-- Employee (Pick modal like your other pages) -->
+          <div class="col-lg-2 col-md-12 lv-emp-wrap">
+            <label class="form-label fw-semibold mb-1">Employee</label>
             <div class="input-group">
-              <input type="text" class="form-control" id="filterEmployee" placeholder="Employee Name">
-              <button class="btn btn-outline-secondary" type="button" id="btnEmployeeSearch" title="Search employee">
-                <i class="bi bi-search"></i>
+              <input type="hidden" id="lvEmployeeId" value="">
+              <input type="text" class="form-control" id="lvEmployeeName" placeholder="Select employee..." readonly>
+              <button class="btn btn-outline-primary lv-pick-btn" type="button" id="btnPickEmployee" title="Pick employee">
+                <i class="bi bi-search"></i> Pick
               </button>
             </div>
           </div>
@@ -129,7 +143,7 @@
         </div>
       </div>
 
-      <!-- Table (Employee structure: table-responsive + table-scroll) -->
+      <!-- Table -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="leaveTable">
@@ -153,17 +167,102 @@
   </div>
 
 </div>
+
+
+{{-- EMPLOYEE LIST MODAL --}}
+<div class="modal fade" id="employeeModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg rounded-3">
+
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Employee List</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body">
+
+        <div class="row g-3 align-items-end mb-3">
+          <div class="col-lg-4">
+            <label class="form-label fw-semibold">Branch</label>
+            <select class="form-select" id="empFilterBranch">
+              <option value="">All</option>
+              @foreach(($branches ?? []) as $branch)
+                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="col-lg-4">
+            <label class="form-label fw-semibold">Department</label>
+            <select class="form-select" id="empFilterDepartment">
+              <option value="">All</option>
+              @foreach(($departments ?? []) as $department)
+                <option value="{{ $department->id }}">{{ $department->name }}</option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="col-lg-4 d-flex justify-content-lg-end">
+            <button class="btn btn-outline-secondary" id="btnEmpRefresh" type="button">
+              <i class="bi bi-arrow-clockwise"></i> Refresh
+            </button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle w-100" id="employeeTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th width="80">No.</th>
+                  <th width="140">Code</th>
+                  <th>Name</th>
+                  <th width="180">Designation</th>
+                  <th width="240">Department</th>
+                  <th width="200">Branch</th>
+                  <th width="120" class="text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
 @endsection
 
 @push('scripts')
 <script>
 $(document).ready(function () {
 
+  function escapeHtml(str){
+    return String(str ?? '')
+      .replaceAll('&','&amp;')
+      .replaceAll('<','&lt;')
+      .replaceAll('>','&gt;')
+      .replaceAll('"','&quot;')
+      .replaceAll("'","&#039;");
+  }
+
+  // ===== Select2 (safe) =====
+  const s2 = { width: 'resolve', dropdownAutoWidth: false };
+  if($.fn.select2){
+    $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
+    $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
+
+    $('#empFilterBranch').select2({ ...s2, placeholder:'All', allowClear:true, dropdownParent: $('#employeeModal') });
+    $('#empFilterDepartment').select2({ ...s2, placeholder:'All', allowClear:true, dropdownParent: $('#employeeModal') });
+  }
+
+  // ===== Main DataTable =====
   const table = $('#leaveTable').DataTable({
     deferRender: true,
     processing: true,
     paging: true,
-    searching: true,
+    searching: false,  // we do server filtering via ajax
     ordering: false,
     lengthChange: true,
     autoWidth: false,
@@ -175,26 +274,112 @@ $(document).ready(function () {
       "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>"
   });
 
+  const dtDom =
+    "<'dt-top row mb-2'l>" +
+    "<'dt-scroll'rt>" +
+    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>";
+
+  // ===== Employee modal table =====
+  const empTable = $('#employeeTable').DataTable({
+    processing:true,
+    paging:true,
+    searching:true,
+    ordering:true,
+    lengthChange:true,
+    autoWidth:false,
+    responsive:false,
+    scrollX:false,
+    dom: dtDom,
+    columnDefs: [{ targets:-1, orderable:false, searchable:false, className:'text-center' }]
+  });
+
   // Default dates to today
-  const today = new Date().toISOString().split('T')[0];
-  $('#filterFrom').val(today);
-  $('#filterTo').val(today);
+  try{
+    const today = new Date().toISOString().split('T')[0];
+    if(!$('#filterFrom').val()) $('#filterFrom').val(today);
+    if(!$('#filterTo').val()) $('#filterTo').val(today);
+  }catch(e){}
+
+  // ===== Modal instance =====
+  const empModal = new bootstrap.Modal(document.getElementById('employeeModal'));
+
+  $('#btnPickEmployee').on('click', function(){
+    empModal.show();
+    loadEmployees();
+  });
+
+  $('#btnEmpRefresh').on('click', loadEmployees);
+  $('#empFilterBranch, #empFilterDepartment').on('change', loadEmployees);
+
+  function loadEmployees(){
+    $.ajax({
+      url: '/report/employee/list',
+      method: 'GET',
+      data: {
+        branch_id: $('#empFilterBranch').val(),
+        department_id: $('#empFilterDepartment').val()
+      },
+      success: function(res){
+        renderEmployees(res.data || []);
+      },
+      error: function(){
+        renderEmployees([]);
+      }
+    });
+  }
+
+  function renderEmployees(rows){
+    empTable.clear();
+
+    rows.forEach((r,i)=>{
+      const id   = r.id ?? r.employee_id ?? '';
+      const code = r.code ?? r.emp_code ?? r.employee_code ?? '';
+      const name = r.employee_name ?? r.name ?? '';
+
+      empTable.row.add([
+        i+1,
+        code,
+        name,
+        r.designation ?? '',
+        r.department_name ?? r.department ?? '',
+        r.branch_name ?? r.branch ?? '',
+        `<button type="button" class="btn btn-sm btn-link fw-semibold"
+            data-pick-emp="1"
+            data-id="${id}"
+            data-name="${escapeHtml(name)}">Select</button>`
+      ]);
+    });
+
+    empTable.draw();
+  }
+
+  $('#employeeTable tbody').on('click', 'button[data-pick-emp="1"]', function(){
+    $('#lvEmployeeId').val($(this).data('id'));
+    $('#lvEmployeeName').val($(this).data('name'));
+    empModal.hide();
+
+    // optional: auto load after pick
+    loadLeaves();
+  });
 
   function loadLeaves() {
-    $.ajax({
+    ajaxRequest({
+      method: 'GET',
       url: '{{ route("report.DTRFilling.leave.list") }}',
-      type: 'GET',
       data: {
         date_from: $('#filterFrom').val(),
         date_to: $('#filterTo').val(),
         branch: $('#filterBranch').val(),
         department: $('#filterDepartment').val(),
-        employee: $('#filterEmployee').val()
+
+        // send both so backend can use either
+        employee_id: $('#lvEmployeeId').val(),
+        employee: $('#lvEmployeeName').val()
       },
-      success: function(res){
+      successCallback: function(res){
         renderTable(res.data || []);
       },
-      error: function(){
+      errorCallback: function(){
         renderTable([]);
       }
     });
@@ -219,14 +404,12 @@ $(document).ready(function () {
   }
 
   // Events
-  $('#btnSearch, #btnEmployeeSearch').on('click', loadLeaves);
+  $('#btnSearch').on('click', loadLeaves);
 
-  // Optional: auto-load when filters change (employee pattern)
+  // auto-load when filters change
   $('#filterFrom, #filterTo, #filterBranch, #filterDepartment').on('change', loadLeaves);
 
-  $('#btnPrint').on('click', function(){
-    window.print();
-  });
+  $('#btnPrint').on('click', () => window.print());
 
   // Initial load
   loadLeaves();

@@ -53,9 +53,12 @@
       <div class="d-flex align-items-center gap-2">
         <input type="text" id="sgSearch" class="form-control form-control-sm"
                placeholder="Search..." style="width:260px;">
+
+        @can('create salarygrade')
         <button class="btn btn-primary btn-sm px-3" type="button" onclick="openSGModal()">
           <i class="bi bi-plus-circle"></i> Add New
         </button>
+        @endcan
       </div>
     </div>
 
@@ -173,11 +176,13 @@
           Cancel
         </button>
 
+        @can('create salarygrade')
         <button type="submit"
                 class="btn btn-primary px-4"
                 id="sgModalSubmit">
           <i class="fas fa-save me-1"></i> Save Salary Grade
         </button>
+        @endcan
       </div>
 
     </form>
@@ -229,11 +234,13 @@
           Cancel
         </button>
 
+        @can('update salarygradebenefits')
         <button type="submit"
                 class="btn btn-primary px-4"
                 id="sgBenefitsSubmit">
           <i class="fas fa-save me-1"></i> Save Benefits
         </button>
+        @endcan
       </div>
 
     </form>
@@ -348,6 +355,7 @@ function renderSG(rows){
       fmt(r.hramt),
       fmt(r.mnamt),
       `
+      @can('update salarygrade')
         <div class="d-flex justify-content-end gap-1">
           <button class="btn btn-sm btn-outline-success action-btn"
                   title="Edit"
@@ -356,7 +364,9 @@ function renderSG(rows){
                   onclick='openSGModal(${JSON.stringify(r)})'>
             <i class="fas fa-edit"></i>
           </button>
+      @endcan
 
+      @can('update salarygradebenefits')
           <button class="btn btn-sm btn-outline-warning action-btn"
                   title="Benefits"
                   data-bs-toggle="tooltip"
@@ -364,7 +374,9 @@ function renderSG(rows){
                   onclick="openBenefits(${r.id})">
             <i class="fas fa-gift"></i>
           </button>
+      @endcan
 
+      @can('delete salarygrade')
           <button class="btn btn-sm btn-outline-danger action-btn"
                   title="Delete"
                   data-bs-toggle="tooltip"
@@ -373,6 +385,7 @@ function renderSG(rows){
             <i class="fa fa-trash"></i>
           </button>
         </div>
+      @endcan
       `
     ];
   });
@@ -500,12 +513,14 @@ function deleteSG(id, code){
   });
 }
 
-function openBenefits(id){
-  ajaxRequest({
-    method:'GET',
-    url:`{{ url("setup/salarygrade/salarygrade-benefits") }}/${id}`,
-    data:null,
-    successCallback:function(res){
+  function openBenefits(id){
+    const url = "{{ route('setup.salarygrade-benefits', ['id' => ':id']) }}".replace(':id', id);
+
+      ajaxRequest({
+      method:'GET',
+      url: url,
+      data:null,
+      successCallback:function(res){
       if(!res.success) return;
 
       const sg = res.data.salarygrade;
@@ -546,9 +561,9 @@ function saveBenefits(){
     });
   });
 
-  ajaxRequest({
+ajaxRequest({
     method:'POST',
-    url:'{{ route("setup.compensation.update-salarygrade-benefits") }}',
+    url:'{{ route("setup.update-salarygrade-benefits") }}', // this is correct
     data:{ _token:'{{ csrf_token() }}', sgid: sgid, items: items },
     successCallback:function(res){
       if(res.success){

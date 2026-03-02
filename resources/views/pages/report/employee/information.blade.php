@@ -24,9 +24,7 @@
     padding:14px;
     margin-bottom:14px;
   }
-  .emp-filters .form-select{
-    height:38px;
-  }
+  .emp-filters .form-select{ height:38px; }
 
   /* Prevent scroll wrapper problems */
   #employee_information .dataTables_wrapper,
@@ -34,14 +32,10 @@
   #employee_information .dataTables_scrollBody{
     width:100% !important;
   }
-  #employee_information .dataTables_scrollBody{
-    overflow: visible !important;
-  }
-  #employeeInfoTable{
-    width:100% !important;
-  }
-  #employeeInfoTable th,
-  #employeeInfoTable td{
+  #employee_information .dataTables_scrollBody{ overflow: visible !important; }
+
+  #employeeInfoTable{ width:100% !important; margin:0 !important; }
+  #employeeInfoTable th, #employeeInfoTable td{
     white-space: nowrap;
     vertical-align: middle;
   }
@@ -53,13 +47,11 @@
 
   <div class="card border-0 shadow-sm">
 
-    <!-- ===== HEADER (Search moved here) ===== -->
+    <!-- HEADER -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Employee Information</h5>
-        <small class="text-muted">
-          Filter employees by status, type, branch, department, or name.
-        </small>
+        <small class="text-muted">Filter employees by status, type, branch, department, or name.</small>
       </div>
 
       <div class="d-flex align-items-center gap-2">
@@ -80,7 +72,7 @@
 
     <div class="card-body p-3">
 
-      <!-- ===== FILTERS ===== -->
+      <!-- FILTERS -->
       <div class="emp-filters">
         <div class="row g-3 align-items-end">
 
@@ -103,7 +95,7 @@
             </select>
           </div>
 
-          <div class="col-lg-3 col-md-3">
+          <div class="col-lg-4 col-md-3">
             <label class="form-label fw-semibold mb-1">Branch</label>
             <select class="form-select" id="filterBranch">
               <option value="">All Branch</option>
@@ -113,7 +105,7 @@
             </select>
           </div>
 
-          <div class="col-lg-3 col-md-3">
+          <div class="col-lg-4 col-md-3">
             <label class="form-label fw-semibold mb-1">Department</label>
             <select class="form-select" id="filterDepartment">
               <option value="">All Department</option>
@@ -126,7 +118,7 @@
         </div>
       </div>
 
-      <!-- ===== TABLE ===== -->
+      <!-- TABLE -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="employeeInfoTable">
@@ -174,6 +166,7 @@ $(document).ready(function () {
     ordering: false,
     lengthChange: true,
     autoWidth:false,
+    responsive:false,
     scrollX:false,
     dom:
       "<'dt-top row mb-2'l>" +
@@ -186,10 +179,17 @@ $(document).ready(function () {
     table.search(this.value).draw();
   });
 
-  const autoReload = debounce(loadEmployees, 300);
+  // Select2 (same vibe as your other pages)
+  const s2 = { width:'resolve', dropdownAutoWidth:false };
+  if($.fn.select2){
+    $('#filterStatus').select2({ ...s2, minimumResultsForSearch: Infinity });
+    $('#filterType').select2({ ...s2, placeholder:'All', allowClear:true });
+    $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
+    $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
+  }
 
-  $('#filterStatus, #filterType, #filterBranch, #filterDepartment')
-    .on('change', autoReload);
+  const autoReload = debounce(loadEmployees, 300);
+  $('#filterStatus, #filterType, #filterBranch, #filterDepartment').on('change', autoReload);
 
   $('#btnPrint').on('click', () => window.print());
 
@@ -204,6 +204,15 @@ $(document).ready(function () {
   });
 
   loadEmployees();
+
+  function pick(obj, keys, fallback=''){
+    for(const k of keys){
+      if(obj && obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== ''){
+        return obj[k];
+      }
+    }
+    return fallback;
+  }
 
   function loadEmployees(){
     ajaxRequest({
@@ -226,19 +235,34 @@ $(document).ready(function () {
 
   function render(rows){
     table.clear();
+
     rows.forEach((r, i) => {
+      const fullname = `${pick(r,['fname'])} ${pick(r,['mname'])} ${pick(r,['lname'])}`.replace(/\s+/g,' ').trim();
+
+      // ✅ Present Address should come from address fields, NOT branch
+      const presentAddress = pick(r,[
+        'present_address','presentAddress','address','home_address','homeAddress'
+      ], '');
+
+      const position = pick(r,['designation','empos','position','current_position'], '');
+      const contact  = pick(r,['contact_no','contact','mobile','phone','philno'], '');
+      const hired    = pick(r,['entrydate','date_hired','hired_at'], '');
+      const perma    = pick(r,['dateperma','date_permanency','permanent_at'], '');
+      const bday     = pick(r,['bday','birthdate','dob'], '');
+
       table.row.add([
         i + 1,
-        `${r.fname ?? ''} ${r.mname ?? ''} ${r.lname ?? ''}`.trim(),
-        r.ecode ?? '',
-        r.branch ?? '',
-        r.designation ?? r.empos ?? '',
-        r.philno ?? '',
-        r.entrydate ?? '',
-        r.dateperma ?? '',
-        r.bday ?? ''
+        fullname,
+        pick(r,['ecode','emp_id','employee_id','id_number'], ''),
+        presentAddress,
+        position,
+        contact,
+        hired,
+        perma,
+        bday
       ]);
     });
+
     table.draw();
   }
 

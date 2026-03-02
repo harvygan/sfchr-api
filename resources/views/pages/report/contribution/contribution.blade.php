@@ -4,110 +4,145 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+
 <style>
-  /* ===== Match EMPLOYEE header/action sizing ===== */
-  #contribution .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-  #contributionSearch{ height:38px; }
 
-  /* stop DataTables wrapper from causing spill */
-  #contribution .dataTables_wrapper,
-  #contribution .dataTables_scroll,
-  #contribution .dataTables_scrollBody{
-    width: 100% !important;
-  }
+/* ===============================
+   HEADER BUTTON STYLE
+================================ */
+#contribution .card-header .btn{
+  height:38px;
+  padding:0 14px;
+  white-space:nowrap;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
 
-  /* IMPORTANT: let OUR wrapper handle scroll */
-  #contribution .dataTables_scrollBody{
-    overflow: visible !important;
-  }
+#contributionSearch{
+  height:38px;
+}
 
-  #contributionTable{
-    width: 100% !important;
-    margin: 0 !important;
-  }
-  #contributionTable th, #contributionTable td{
-    white-space: nowrap;
-    vertical-align: middle;
-  }
+/* ===============================
+   DATATABLE FIXES
+================================ */
+#contribution .dataTables_wrapper,
+#contribution .dataTables_scroll,
+#contribution .dataTables_scrollBody{
+  width:100% !important;
+}
 
-  /* ===== Filters block inside the main card (Employee style) ===== */
-  .contrib-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
+#contribution .dataTables_scrollBody{
+  overflow:visible !important;
+}
 
-    /* ✅ allow tiny button to sit top-right */
-    position: relative;
-    padding-top: 22px; /* space so it won't overlap labels */
-  }
-  .contrib-filters .form-select,
-  .contrib-filters .form-control{
-    height:38px;
-  }
+#contributionTable{
+  width:100% !important;
+  margin:0 !important;
+}
 
+#contributionTable th,
+#contributionTable td{
+  white-space:nowrap;
+  vertical-align:middle;
+}
 
-  /* place button at top-right of filter box */
-  .contrib-reset-wrap{
-    position:absolute;
-    top:6px;
-    right:8px;
-    z-index:2;
-  }
+/* ===============================
+   FILTER CARD STYLE
+================================ */
+.contrib-filters{
+  background:#f8fafc;
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  padding:14px;
+  margin-bottom:14px;
+}
+
+/* ===============================
+   ONE-LINE FLEX FILTER SYSTEM
+================================ */
+.contrib-flex-row{
+  display:flex;
+  flex-wrap:nowrap !important;  /* prevents wrapping */
+  gap:16px;
+  width:100%;
+}
+
+/* Each filter grows equally */
+.contrib-flex-row > [class*="col-"]{
+  flex:1 1 0;
+  min-width:180px;   /* prevents too much shrinking */
+  max-width:none;
+}
+
+/* Monthly Period slightly wider */
+.contrib-flex-row > .col-lg-3:nth-child(4){
+  flex:1.4 1 0;
+}
+
+/* Label styling */
+.contrib-filters .form-label{
+  font-weight:600;
+  font-size:13px;
+  margin-bottom:4px;
+  white-space:nowrap;
+}
+
+/* Select height consistency */
+.contrib-filters .form-select{
+  height:38px;
+}
+
+/* Make Select2 full width */
+.contrib-filters .select2-container{
+  width:100% !important;
+}
+
+/* Make Month + Year flex evenly */
+.contrib-filters .d-flex.gap-2 > .form-select{
+  flex:1 1 0;
+}
 </style>
 @endpush
+
 
 @section('content')
 <div class="tab-pane fade show active" id="contribution" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header (Employee-style) -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Contribution</h5>
-        <small class="text-muted">Generate contribution reports by branch, department, period, and cut-off.</small>
+        <small class="text-muted">
+          Generate contribution reports by branch, department, contribution type, period, and cut-off.
+        </small>
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <input type="text" id="contributionSearch" class="form-control form-control-sm"
-               placeholder="Search employees..." style="width:260px;">
+        <input type="text" id="contributionSearch"
+               class="form-control form-control-sm"
+               placeholder="Search employees..."
+               style="width:260px;">
+
+        <button class="btn btn-primary btn-sm fw-semibold" id="btnView" type="button">
+          <i class="bi bi-search"></i> View
+        </button>
 
         <button class="btn btn-warning btn-sm fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
         </button>
-
-        {{-- ✅ removed reset from header --}}
       </div>
     </div>
 
     <div class="card-body p-3">
 
-      <!-- Filters (Employee-style) -->
+      <!-- ================= FILTERS ================= -->
       <div class="contrib-filters">
-
-        <!-- ✅ SUPER TINY clockwise reset button (top-right of filter only) -->
-        <div class="contrib-reset-wrap">
-          <button class="btn btn-light border btn-reset-tiny"
-                  id="btnReset"
-                  type="button"
-                  title="Reset Filters">
-            <i class="bi bi-arrow-counterclockwise"></i>
-          </button>
-        </div>
-
-        <div class="row g-3 align-items-end">
+        <div class="row g-3 align-items-end contrib-flex-row">
 
           <div class="col-lg-3 col-md-6">
-            <label class="form-label fw-semibold mb-1">Branch</label>
+            <label class="form-label">Branch</label>
             <select class="form-select" id="filterBranch">
               <option value="">All Branch</option>
               @foreach($branches as $branch)
@@ -117,7 +152,7 @@
           </div>
 
           <div class="col-lg-3 col-md-6">
-            <label class="form-label fw-semibold mb-1">Department</label>
+            <label class="form-label">Department</label>
             <select class="form-select" id="filterDepartment">
               <option value="">All Department</option>
               @foreach($departments as $department)
@@ -126,8 +161,18 @@
             </select>
           </div>
 
-          <div class="col-lg-4 col-md-6">
-            <label class="form-label fw-semibold mb-1">Monthly Period</label>
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label">Contribution</label>
+            <select class="form-select" id="filterContribution">
+              <option value="">All Contribution</option>
+              @foreach($contributions as $c)
+                <option value="{{ $c->id }}">{{ $c->name }}</option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label">Monthly Period</label>
             <div class="d-flex gap-2">
               <select class="form-select" id="filterMonth">
                 @for($m=1;$m<=12;$m++)
@@ -146,8 +191,8 @@
             </div>
           </div>
 
-          <div class="col-lg-2 col-md-6">
-            <label class="form-label fw-semibold mb-1">Cutoff</label>
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label">Cutoff</label>
             <select class="form-select" id="filterCutoff">
               <option value="1">1st of the Month</option>
               <option value="15" selected>15th of the Month</option>
@@ -157,27 +202,26 @@
 
         </div>
       </div>
+      <!-- ================= END FILTERS ================= -->
 
-      <!-- Table (Employee structure: responsive + table-scroll) -->
       <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="contributionTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="60">No.</th>
-                <th width="160">ID Number</th>
-                <th>Name</th>
-                <th width="180" class="text-end">Withholding Tax</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
+        <table class="table table-hover align-middle mb-0 w-100" id="contributionTable">
+          <thead class="table-light text-uppercase small">
+            <tr>
+              <th width="60">No.</th>
+              <th width="160">ID Number</th>
+              <th>Name</th>
+              <th width="150" class="text-end">Employer</th>
+              <th width="150" class="text-end">Employee</th>
+              <th width="150" class="text-end">Total</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
       </div>
 
     </div>
   </div>
-
 </div>
 @endsection
 
@@ -189,112 +233,118 @@ $(document).ready(function () {
     const n = Number(String(v ?? 0).replace(/,/g,''));
     return isNaN(n) ? 0 : n;
   };
-  const money = (v) => toNum(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+
+  const money = (v) =>
+    toNum(v).toLocaleString(undefined,{ minimumFractionDigits:2, maximumFractionDigits:2 });
 
   const s2 = { width: 'resolve', dropdownAutoWidth: false };
 
-  $('#filterBranch').select2({ ...s2, placeholder: 'All Branch', allowClear: true });
-  $('#filterDepartment').select2({ ...s2, placeholder: 'All Department', allowClear: true });
-  $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
-  $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
-  $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
+  $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
+  $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
+  $('#filterContribution').select2({ ...s2, placeholder:'All Contribution', allowClear:true });
+  $('#filterMonth').select2({ ...s2, minimumResultsForSearch:Infinity });
+  $('#filterYear').select2({ ...s2, minimumResultsForSearch:Infinity });
+  $('#filterCutoff').select2({ ...s2, minimumResultsForSearch:Infinity });
 
   const table = $('#contributionTable').DataTable({
-    deferRender: true,
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
+    deferRender:true,
+    processing:true,
+    paging:true,
+    searching:true,
+    ordering:false,
+    lengthChange:true,
     dom:
       "<'dt-top row mb-2'l>" +
       "<'dt-scroll'rt>" +
       "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
-    columnDefs: [
-      { targets: [3], className:'text-end', render: d => money(d) }
+    columnDefs:[
+      { targets:[3,4,5], className:'text-end', render:d=>money(d) }
     ],
-    drawCallback: function(){
+    drawCallback:function(){
       $('#contributionTable tbody tr.total-row').remove();
 
       const api = this.api();
-      const sum = api.column(3,{page:'current'}).data().reduce((a,b)=>toNum(a)+toNum(b),0);
+      const sumEmployer = api.column(3,{page:'current'}).data().reduce((a,b)=>toNum(a)+toNum(b),0);
+      const sumEmployee = api.column(4,{page:'current'}).data().reduce((a,b)=>toNum(a)+toNum(b),0);
+      const sumTotal    = api.column(5,{page:'current'}).data().reduce((a,b)=>toNum(a)+toNum(b),0);
 
       $(api.table().body()).append(`
         <tr class="total-row fw-bold">
           <td></td>
           <td></td>
           <td class="text-center">TOTAL</td>
-          <td class="text-end">${money(sum)}</td>
+          <td class="text-end">${money(sumEmployer)}</td>
+          <td class="text-end">${money(sumEmployee)}</td>
+          <td class="text-end">${money(sumTotal)}</td>
         </tr>
       `);
     }
   });
 
-  // ✅ header search (employee pattern)
   $('#contributionSearch').on('keyup', function(){
     table.search(this.value).draw();
   });
 
-  // ✅ AUTO reload on filter change (NO View button)
-  $('#filterBranch, #filterDepartment, #filterMonth, #filterYear, #filterCutoff')
-    .on('change', loadContribution);
+  // View button (like old)
+  $('#btnView').on('click', loadContribution);
 
-  // Download
+  // optional auto reload
+  $('#filterBranch, #filterDepartment, #filterContribution, #filterMonth, #filterYear, #filterCutoff')
+    .on('change', function(){
+      // comment this out if you want strict "View" only:
+      loadContribution();
+    });
+
   $('#btnDownload').on('click', function () {
     const params = $.param({
       branch_id: $('#filterBranch').val(),
       department_id: $('#filterDepartment').val(),
+      contribution_id: $('#filterContribution').val(),
       month: $('#filterMonth').val(),
       year: $('#filterYear').val(),
       cutoff: $('#filterCutoff').val()
     });
-    window.location = '/report/contribution/download?' + params;
+
+    window.location = "{{ route('report.contribution.download') }}" + "?" + params;
   });
 
-  // ✅ Reset (tiny button in filter)
-  $('#btnReset').on('click', () => {
-    $('#filterBranch').val('').trigger('change.select2');
-    $('#filterDepartment').val('').trigger('change.select2');
-    $('#filterMonth').val('01').trigger('change.select2');
-    $('#filterYear').val('{{ now()->year }}').trigger('change.select2');
-    $('#filterCutoff').val('15').trigger('change.select2');
-
-    $('#contributionSearch').val('');
-    table.search('').draw();
-    loadContribution();
-  });
-
-  // initial load
+  // initial
   loadContribution();
 
   function loadContribution(){
-    ajaxRequest({
+    $.ajax({
       method:'GET',
-      url:'/report/contribution/list',
+      url:"{{ route('report.contribution.list') }}",
       data:{
         branch_id: $('#filterBranch').val(),
         department_id: $('#filterDepartment').val(),
+        contribution_id: $('#filterContribution').val(),
         month: $('#filterMonth').val(),
         year: $('#filterYear').val(),
         cutoff: $('#filterCutoff').val()
       },
-      successCallback: (r) => render(r.data || []),
-      errorCallback: () => render([])
+      success:function(res){
+        render(res.data || []);
+      },
+      error:function(xhr){
+        console.error("Contribution load error:", xhr.responseText);
+        render([]);
+      }
     });
   }
 
   function render(rows){
     table.clear();
-
     rows.forEach((r,i)=>{
       table.row.add([
         i+1,
         r.id_number ?? '',
         r.employee_name ?? '',
-        toNum(r.total ?? r.withholding_tax ?? 0)  // ✅ supports either field name
+        toNum(r.employer_share ?? 0),
+        toNum(r.employee_share ?? 0),
+        toNum(r.total ?? 0),
       ]);
     });
-
     table.draw();
   }
 
