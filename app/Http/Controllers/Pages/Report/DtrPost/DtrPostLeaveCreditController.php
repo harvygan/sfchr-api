@@ -13,25 +13,38 @@ class DtrPostLeaveCreditController extends Controller
         $month = $request->month;
         $year  = $request->year;
 
+        // ✅ FIX: Many leavecreditrec rows have leavefile=0, but recid holds the leavefile id.
+        // Join leavefile using IF(leavefile>0, leavefile, recid)
         $query = DB::table('leavecreditrec as lcr')
-            ->join('leavefile as lf', 'lf.id', '=', 'lcr.leavefile')
+            ->join('leavefile as lf', function ($join) {
+                $join->on('lf.id', '=', DB::raw('IF(lcr.leavefile > 0, lcr.leavefile, lcr.recid)'));
+            })
             ->join('employee as e', 'e.id', '=', 'lf.emid')
-            ->select('e.id', 'e.lname', 'e.fname', 'lcr.sickrec', 'lcr.vacrec', 'lcr.postad')
+            ->selectRaw("
+                e.id as employee_id,
+                e.lname,
+                e.fname,
+                e.mname,
+                lcr.sickrec,
+                lcr.vacrec,
+                lcr.postad,
+                lf.filingdate
+            ")
             ->when($month, fn($q) => $q->whereMonth('lf.filingdate', $month))
             ->when($year, fn($q) => $q->whereYear('lf.filingdate', $year));
 
-        $data = $query->orderBy('e.lname')->get()->map(function($l){
+        $data = $query->orderBy('e.lname')->get()->map(function ($r) {
+            $name = trim(($r->lname ?? '') . ', ' . ($r->fname ?? '') . (empty($r->mname) ? '' : ', ' . $r->mname));
             return [
-                'employee_name'  => trim(($l->lname ?? '') . ', ' . ($l->fname ?? '')) ?: 'N/A',
-                'sick_leave'     => $l->sickrec ?? 0,
-                'vacation_leave' => $l->vacrec ?? 0,
-                'post_date'      => $l->postad ?? 'N/A',
+                'employee_name'  => $name ?: 'N/A',
+                'sick_leave'     => $r->sickrec ?? 0,
+                'vacation_leave' => $r->vacrec ?? 0,
+                'post_date'      => $r->filingdate ?? null,
+                'postad'         => $r->postad ?? 0,
             ];
         });
 
-        return response()->json([
-            'data' => $data
-        ]);
+        return response()->json(['data' => $data]);
     }
 
     public function download(Request $request)
@@ -40,32 +53,42 @@ class DtrPostLeaveCreditController extends Controller
         $year  = $request->query('year');
 
         $query = DB::table('leavecreditrec as lcr')
-            ->join('leavefile as lf', 'lf.id', '=', 'lcr.leavefile')
+            ->join('leavefile as lf', function ($join) {
+                $join->on('lf.id', '=', DB::raw('IF(lcr.leavefile > 0, lcr.leavefile, lcr.recid)'));
+            })
             ->join('employee as e', 'e.id', '=', 'lf.emid')
-            ->select('e.id', 'e.lname', 'e.fname', 'lcr.sickrec', 'lcr.vacrec', 'lcr.postad')
+            ->selectRaw("
+                e.lname,
+                e.fname,
+                e.mname,
+                lcr.sickrec,
+                lcr.vacrec,
+                lf.filingdate
+            ")
             ->when($month, fn($q) => $q->whereMonth('lf.filingdate', $month))
-            ->when($year, fn($q) => $q->whereYear('lf.filingdate', $year));
+            ->when($year, fn($q) => $q->whereYear('lf.filingdate', $year))
+            ->orderBy('e.lname');
 
-        $leaves = $query->orderBy('e.lname')->get()->map(function($l){
-            return [
-                'employee_name'  => trim(($l->lname ?? '') . ', ' . ($l->fname ?? '')) ?: 'N/A',
-                'sick_leave'     => $l->sickrec ?? 0,
-                'vacation_leave' => $l->vacrec ?? 0,
-                'post_date'      => $l->postad ?? 'N/A',
-            ];
-        });
+        $rows = $query->get();
 
-        // Build CSV content
-        $csv = "Employee Name,Sick Leave,Vacation Leave,Post Date\n";
-        foreach ($leaves as $l) {
-            $csv .= "\"{$l['employee_name']}\",{$l['sick_leave']},{$l['vacation_leave']},{$l['post_date']}\n";
-        }
+        return response()->stream(function () use ($rows) {
+            $file = fopen('php://output', 'w');
+            fputcsv($file, ['Employee Name', 'Sick Leave', 'Vacation Leave', 'Filing Date']);
 
-        $filename = "leave_credits_{$year}_{$month}.csv";
+            foreach ($rows as $r) {
+                $name = trim(($r->lname ?? '') . ', ' . ($r->fname ?? '') . (empty($r->mname) ? '' : ', ' . $r->mname));
+                fputcsv($file, [
+                    $name ?: 'N/A',
+                    $r->sickrec ?? 0,
+                    $r->vacrec ?? 0,
+                    $r->filingdate ?? '',
+                ]);
+            }
 
-        return response($csv, 200, [
-            'Content-Type' => 'text/csv',
-            'Content-Disposition' => "attachment; filename={$filename}"
+            fclose($file);
+        }, 200, [
+            'Content-Type'        => 'text/csv',
+            'Content-Disposition' => 'attachment; filename=leave_credits.csv',
         ]);
     }
 }

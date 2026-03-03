@@ -12,6 +12,11 @@ use Spatie\Permission\PermissionRegistrar;
 
 class UsernameController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     /**
      * Show the username management page
      */

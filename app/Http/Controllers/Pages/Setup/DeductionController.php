@@ -88,12 +88,12 @@ class DeductionController extends Controller
 
         try {
             $validated = $request->validate([
-                'code'       => 'required|string|max:255',
-                'name'       => 'required|string|max:255',
-                'contritype' => 'nullable|in:1,2',
-                'deductype'  => 'nullable|in:0,1,2,3,4',
-                'groupto'    => 'nullable|in:0,1,2,3,4',
-                'obliga'     => 'nullable|in:0,1',
+                'code'      => 'required|string|max:255',
+                'name'      => 'required|string|max:255',
+                'contritype'=> 'nullable|in:1,2', // ✅ ADD
+                'deductype' => 'nullable|in:0,1,2,3,4',
+                'groupto'   => 'nullable|in:0,1,2,3,4',
+                'obliga'    => 'nullable|in:0,1',
             ]);
 
             if (DeductionModel::where('code', $validated['code'])->exists()) {
@@ -103,9 +103,11 @@ class DeductionController extends Controller
                 ], 200);
             }
 
-            $validated['deductype'] = $validated['deductype'] ?? 0;
-            $validated['groupto']   = $validated['groupto'] ?? 0;
-            $validated['obliga']    = $validated['obliga'] ?? 0;
+            // ✅ defaults
+            $validated['contritype'] = $validated['contritype'] ?? 1; // default Monthly
+            $validated['deductype']  = $validated['deductype'] ?? 0;
+            $validated['groupto']    = $validated['groupto'] ?? 0;
+            $validated['obliga']     = $validated['obliga'] ?? 0;
 
             $deduction = DeductionModel::create($validated);
 
@@ -142,92 +144,120 @@ class DeductionController extends Controller
     {
         abort_unless(auth()->user()?->can('update deduction'), 403);
 
-    try {
+        try {
+            $request->merge([
+                'contritype' => $request->contritype ?: null,
+                'deductype'  => $request->deductype ?: null,
+                'groupto'    => $request->groupto ?: null,
+                'obliga'     => $request->obliga ?? 0,
+            ]);
 
-        // ✅ Convert empty strings to null (important for nullable + in validation)
-        $request->merge([
-            'contritype' => $request->contritype ?: null,
-            'deductype'  => $request->deductype ?: null,
-            'groupto'    => $request->groupto ?: null,
-            'obliga'     => $request->obliga ?? 0,
-        ]);
+            $validated = $request->validate([
+                'id'        => 'required|integer|exists:deduction,id',
+                'code'      => 'required|string|max:255',
+                'name'      => 'required|string|max:255',
+                'contritype'=> 'nullable|in:1,2', // ✅ ADD
+                'deductype' => 'nullable|in:0,1,2,3,4',
+                'groupto'   => 'nullable|in:0,1,2,3,4',
+                'obliga'    => 'nullable|in:0,1',
+            ]);
 
-        // ✅ Validate
-        $validated = $request->validate([
-            'id'         => 'required|integer|exists:deduction,id',
-            'code'       => 'required|string|max:255',
-            'name'       => 'required|string|max:255',
-            'contritype' => 'nullable|in:1,2',
-            'deductype'  => 'nullable|in:0,1,2,3,4',
-            'groupto'    => 'nullable|in:0,1,2,3,4',
-            'obliga'     => 'nullable|in:0,1',
-        ]);
+            $exists = DeductionModel::where('code', $validated['code'])
+                ->where('id', '!=', $validated['id'])
+                ->exists();
 
-        // ✅ Prevent duplicate code (except current record)
-        $exists = DeductionModel::where('code', $validated['code'])
-            ->where('id', '!=', $validated['id'])
-            ->exists();
+            if ($exists) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Deduction code already exists.'
+                ], 409);
+            }
 
-        if ($exists) {
+            $deduction = DeductionModel::findOrFail($validated['id']);
+            $oldData = $deduction->getOriginal();
+
+            // ✅ if user didn't pick contritype, keep old
+            $contritypeToSave = $validated['contritype'] ?? $deduction->contritype ?? 1;
+
+            $deduction->update([
+                'code'      => $validated['code'],
+                'name'      => $validated['name'],
+                'contritype'=> $contritypeToSave, // ✅ ADD
+                'deductype' => $validated['deductype'],
+                'groupto'   => $validated['groupto'],
+                'obliga'    => $validated['obliga'],
+            ]);
+
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => "Updated Deduction: ID={$deduction->id}, Old=" .
+                    json_encode($oldData, JSON_UNESCAPED_UNICODE) . ", New=" .
+                    json_encode($deduction->getAttributes(), JSON_UNESCAPED_UNICODE),
+                'logdate'    => now(),
+                'actionType' => "Update"
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Deduction updated successfully!',
+                'data'    => $deduction
+            ], 200);
+
+        } catch (ValidationException $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Deduction code already exists.'
-            ], 409);
+                'message' => 'Validation failed',
+                'errors'  => $e->errors()
+            ], 422);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Something went wrong!',
+                'error'   => $e->getMessage()
+            ], 500);
         }
+    }
 
-        // ✅ Find record
-        $deduction = DeductionModel::findOrFail($validated['id']);
+    public function getDeductionType(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('view deduction'), 403);
 
-        $oldData = $deduction->getOriginal();
-
-        // ✅ Update safely
-        $deduction->update([
-            'code'       => $validated['code'],
-            'name'       => $validated['name'],
-            'contritype' => $validated['contritype'],
-            'deductype'  => $validated['deductype'],
-            'groupto'    => $validated['groupto'],
-            'obliga'     => $validated['obliga'],
+        $validated = $request->validate([
+            'id' => 'required|integer|exists:deduction,id',
         ]);
 
-        // ✅ Log history
-        LogHistory::create([
-            'uid'        => auth()->id(),
-            'activity'   => "Updated Deduction: ID={$deduction->id}, 
-                             Old=" . json_encode($oldData, JSON_UNESCAPED_UNICODE) . ", 
-                             New=" . json_encode($deduction->getAttributes(), JSON_UNESCAPED_UNICODE),
-            'logdate'    => now(),
-            'actionType' => "Update"
-        ]);
+        $deduction = DeductionModel::select('id', 'deductype')
+            ->where('id', $validated['id'])
+            ->first();
 
         return response()->json([
             'success' => true,
-            'message' => 'Deduction updated successfully!',
-            'data'    => $deduction
-        ], 200);
-
-    } catch (ValidationException $e) {
-
-        return response()->json([
-            'success' => false,
-            'message' => 'Validation failed',
-            'errors'  => $e->errors()
-        ], 422);
-
-    } catch (\Exception $e) {
-
-        return response()->json([
-            'success' => false,
-            'message' => 'Something went wrong!',
-            'error'   => $e->getMessage()
-        ], 500);
+            'data' => [
+                'id' => (int) $deduction->id,
+                'deductype' => (int) ($deduction->deductype ?? 0),
+            ]
+        ]);
     }
-    }
+
 
 
     public function loadMonthlyShcedule(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('view deduction'), 403);
+
+        $request->validate([
+            'deduction_id' => 'required|integer|exists:deduction,id'
+        ]);
+
+        $d = DeductionModel::select('id','deductype')->findOrFail($request->deduction_id);
+
+        if (!in_array((int)$d->deductype, [1,2], true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This deduction is not a monthly-table type.'
+            ], 422);
+        }
 
         $deduction = DeductionTableModel::where('deduction', $request->deduction_id)
             ->orderBy('id')

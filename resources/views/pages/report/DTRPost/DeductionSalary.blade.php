@@ -36,7 +36,7 @@
     margin:0 !important;
   }
 
-  #deductionTable th, 
+  #deductionTable th,
   #deductionTable td{
     white-space: nowrap;
     vertical-align: middle;
@@ -75,10 +75,9 @@
       <!-- ✅ Search + Buttons -->
       <div class="d-flex align-items-center gap-2">
 
-        <!-- Search restored -->
-        <input type="text" 
-               id="deductionSearch" 
-               class="form-control form-control-sm" 
+        <input type="text"
+               id="deductionSearch"
+               class="form-control form-control-sm"
                placeholder="Search employee...">
 
         <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
@@ -108,14 +107,18 @@
                   '05'=>'May','06'=>'June','07'=>'July','08'=>'August',
                   '09'=>'September','10'=>'October','11'=>'November','12'=>'December'
                 ] as $val => $label)
-                  <option value="{{ $val }}">{{ $label }}</option>
+                  <option value="{{ $val }}" {{ $val == now()->format('m') ? 'selected' : '' }}>
+                    {{ $label }}
+                  </option>
                 @endforeach
               </select>
 
               @php $currentYear = now()->year; @endphp
               <select class="form-select" id="filterYear" style="min-width:120px;">
                 @for($year = $currentYear; $year >= $currentYear - 10; $year--)
-                  <option value="{{ $year }}">{{ $year }}</option>
+                  <option value="{{ $year }}" {{ $year == $currentYear ? 'selected' : '' }}>
+                    {{ $year }}
+                  </option>
                 @endfor
               </select>
 
@@ -124,11 +127,14 @@
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Cutoff</label>
+
+            <!-- ✅ Old-system UI labels -->
             <select class="form-select" id="filterCutoff">
-              <option value="1">1st of the Month</option>
               <option value="15" selected>15th of the Month</option>
-              <option value="30">End of the Month</option>
+              <option value="30">30th of the Month</option>
+              <option value="1530">15th &amp; 30th of the Month</option>
             </select>
+
           </div>
 
         </div>
@@ -203,11 +209,13 @@ $(document).ready(function () {
   $('#btnPrint').on('click', () => window.print());
 
   $('#btnDownload').on('click', function(){
-    window.location = '/report/dtr-post-deduction-salary/download?' + $.param({
+    const qs = $.param({
       month: $('#filterMonth').val(),
       year: $('#filterYear').val(),
       cutoff: $('#filterCutoff').val()
     });
+
+    window.location = "{{ route('report.DTRPost.DeductionSalary.download') }}" + "?" + qs;
   });
 
   $('#filterMonth, #filterYear, #filterCutoff').on('change', loadDeductions);
@@ -216,7 +224,7 @@ $(document).ready(function () {
 
   function loadDeductions(){
     $.ajax({
-      url: '/report/dtr-post-deduction-salary/list',
+      url: "{{ route('report.DTRPost.DeductionSalary.list') }}",
       type: 'GET',
       data: {
         month: $('#filterMonth').val(),
@@ -226,7 +234,8 @@ $(document).ready(function () {
       success: function(res){
         renderTable(res.data || []);
       },
-      error: function(){
+      error: function(xhr){
+        console.log('LIST ERROR:', xhr.status, xhr.responseText);
         renderTable([]);
       }
     });

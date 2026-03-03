@@ -12,7 +12,12 @@ use App\Models\TardinessModel;
 
 class AttendanceController extends Controller
 {
-        public function index(){
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
+    public function index(){
 
         abort_unless(auth()->user()?->can('view attendance'), 403);
 

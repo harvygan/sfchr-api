@@ -13,10 +13,12 @@ use function Illuminate\Support\years;
 class DtrMonthlyScheduleController extends Controller
 {
     public function index(){
+        abort_unless(auth()->user()?->can('transched dtrmonthsched'), 403);
         return view('pages.transaction.schedule.dtr_monthly_schedule');
     }
 
     public function load(Request $request){
+        abort_unless(auth()->user()?->can('transched dtrmonthsched'), 403);
 
         $month = $request->input('month');
         $year  = $request->input('year');
@@ -24,7 +26,7 @@ class DtrMonthlyScheduleController extends Controller
         $data = DB::select("
             SELECT 
                 ss.id as id,
-                CONCAT(e.lname, '. ', e.fname, ' ', e.mname) AS name
+                TRIM(CONCAT(e.lname, '. ', e.fname, ' ', COALESCE(e.mname, ''))) AS name
             FROM schedspecial AS ss
             INNER JOIN employee AS e 
                 ON e.dtrid = ss.emid
@@ -48,6 +50,7 @@ class DtrMonthlyScheduleController extends Controller
     }
 
     public function employeeOptions(Request $request){
+        abort_unless(auth()->user()?->can('transched dtrmonthsched add'), 403);
 
         $data = DB::select("
             SELECT 
@@ -81,25 +84,55 @@ class DtrMonthlyScheduleController extends Controller
 
     }
 
-public function addEmployee(Request $request)
-{
-    $emid  = $request->emp_id;
-    $month = $request->month;
-    $year  = $request->year;
+    public function addEmployee(Request $request)
+    {
+        abort_unless(auth()->user()?->can('transched dtrmonthsched add'), 403);
+        $empId = $request->emp_id; 
+        $month = $request->month;
+        $year  = $request->year;
 
-    try {
-        DB::beginTransaction();
+        // 1️⃣ Look up the employee by primary ID
+        $employee = DB::table('employee')->where('id', $empId)->first();
 
-        // Step 1: Insert into schedspecial
-        DB::statement("INSERT INTO schedspecial (emid, lmnth, lyr) VALUES (?, ?, ?)", [$emid, $month, $year]);
-        $schedId = DB::getPdo()->lastInsertId();
+        if (!$employee) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Employee not found.'
+            ], 404);
+        }
 
-        // Step 2: Prepare 30-day schedule details
+        if (!$employee->dtrid) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Employee is missing DTR ID.'
+            ], 400);
+        }
+
+        $existing = DB::table('schedspecial')
+            ->where('emid', $employee->dtrid)
+            ->where('lmnth', $month)
+            ->where('lyr', $year)
+            ->first();
+
+        if ($existing) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Employee already has a schedule for this month.'
+            ], 400);
+        }
+
+        $schedspecialId = DB::table('schedspecial')->insertGetId([
+            'emid'  => $employee->dtrid, // critical for your SELECT query
+            'lmnth' => $month,
+            'lyr'   => $year
+        ]);
+
         $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
-        $details = [];
+        $data = [];
+
         for ($day = 1; $day <= $daysInMonth; $day++) {
-            $details[] = [
-                'schedspec'   => $schedId,
+            $data[] = [
+                'schedspec'   => $schedspecialId,
                 'specdate'    => sprintf('%04d-%02d-%02d', $year, $month, $day),
                 'amintime'    => null,
                 'amouttime'   => null,
@@ -108,50 +141,143 @@ public function addEmployee(Request $request)
                 'aminottime'  => null,
                 'amoutottime' => null,
                 'pminottime'  => null,
-                'pmoutottime' => null,
+                'pmoutottime' => null
             ];
         }
 
-        // Step 3: Bulk insert details
-        DB::table('schedspecialdet')->insert($details);
-
-        DB::commit();
+        DB::table('schedspecialdet')->insert($data);
 
         return response()->json([
             'status' => true,
-            'message' => 'Employee schedule added successfully',
-            'schedspecial_id' => $schedId
+            'message' => 'Schedule added successfully.',
+            'schedspecial_id' => $schedspecialId,
+            'rows_inserted' => $daysInMonth
         ]);
-
-    } catch (\Exception $e) {
-        DB::rollBack();
-        return response()->json([
-            'status'  => false,
-            'message' => 'Error: ' . $e->getMessage()
-        ]);
+        
     }
-}
 
-    public function loadSchedule(Request $request){
+    public function loadSchedule(Request $request)
+    {
+        abort_unless(auth()->user()?->can('transched dtrmonthsched'), 403);
+        $empId = $request->emp_id;   
+        $month = $request->month;
+        $year  = $request->year;
 
+        // $employee = DB::table('employee')->where('id', $empId)->first();
+
+        $sched = DB::select("
+            SELECT * FROM schedspecial
+            WHERE id = ?
+            LIMIT 1
+        ", [$empId]);
+
+        if(!$sched) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Schedule not found.'
+            ], 404);
+        }
+
+        $scheddet = DB::select("
+            SELECT * FROM schedspecialdet
+            WHERE schedspec = ?
+        ", [$empId]);
+
+        
+        $mapped = collect($scheddet)->mapWithKeys(function($d) {
+            return [
+                $d->specdate => [
+                    'amintime'    => $d->amintime,
+                    'amouttime'   => $d->amouttime,
+                    'pmintime'    => $d->pmintime,
+                    'pmouttime'   => $d->pmouttime,
+                    'aminottime'  => $d->aminottime,
+                    'amoutottime' => $d->amoutottime,
+                    'pminottime'  => $d->pminottime,
+                    'pmoutottime' => $d->pmoutottime,
+                ]
+            ];
+        });
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'sched_id' => $empId,
+                'schedule' => $mapped
+            ]
+        ]);
     }
 
     public function saveSchedule(Request $request){
+        abort_unless(auth()->user()?->can('transched dtrmonthsched upd'), 403);
+
+        $schedid = $request->emp_id;
+        $month = $request->month;
+        $year  = $request->year;
+
+        $rows = json_decode($request->rows, true);
+
+        foreach($rows as $row){
+            DB::table('schedspecialdet')
+            ->where([
+                'schedspec' => $schedid,
+                'specdate'  => $row['date'],
+            ])
+            ->update([
+                'amintime'  => $row['am_in']  !== '' ? $row['am_in']  : null,
+                'amouttime' => $row['am_out'] !== '' ? $row['am_out'] : null,
+                'pmintime'  => $row['pm_in']  !== '' ? $row['pm_in']  : null,
+                'pmouttime' => $row['pm_out'] !== '' ? $row['pm_out'] : null,
+            ]);
+        }
+
+        return response()->json([
+            'status' => true,
+            'message' => "Schedule updated successfully"
+        ]);
 
     }
 
-    public function deleteEmployee(Request $request){
+    public function deleteEmployee(Request $request, $empId){
+        abort_unless(auth()->user()?->can('transched dtrmonthsched del'), 403);
+            
+        DB::beginTransaction();
+
+        try {
+            $scheddet = DB::table("schedspecialdet")
+                ->where('schedspec', $empId)
+                ->delete();
+
+            $sched = DB::table('schedspecial')
+                ->where('id', $empId)
+                ->delete();
+
+            // Check if anything was deleted
+            if($scheddet === 0 && $sched === 0){
+                DB::rollBack();
+                return response()->json([
+                    'status' => false,
+                    'message' => "No schedule found to delete."
+                ], 404);
+            }
+
+            DB::commit();
+
+            return response()->json([
+                'status' => true,
+                'message' => "Schedule deleted successfully"
+            ], 200);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => false,
+                'message' => "Failed to delete schedule. Please try again."
+            ], 500);
+        }
+
 
     }
 
 }
-
-    // Route::get('kjdfdshfkdjf', [DtrMonthlyScheduleController::class, 'load']);
-    // Route::resource('dtr_monthly_schedule', DtrMonthlyScheduleController::class);
-    // Route::get('dtr_monthly_schedule/load', [DtrMonthlyScheduleController::class, 'load'])->name('dtr_monthly_schedule.load');
-    // Route::get('dtr_monthly_schedule/employee-options', [DtrMonthlyScheduleController::class, 'employeeOptions'])->name('dtr_monthly_schedule.employee-options');
-    // Route::post('dtr_monthly_schedule/add-employee', [DtrMonthlyScheduleController::class, 'addEmployee'])->name('dtr_monthly_schedule.add-employee');
-    // Route::get('dtr_monthly_schedule/schedule/load', [DtrMonthlyScheduleController::class, 'loadSchedule'])->name('dtr_monthly_schedule.schedule.load');
-    // Route::post('dtr_monthly_schedule/schedule/save', [DtrMonthlyScheduleController::class, 'saveSchedule'])->name('dtr_monthly_schedule.schedule.save');
-    // Route::delete('dtr_monthly_schedule/delete/{empId}', [DtrMonthlyScheduleController::class, 'deleteEmployee'])->name('dtr_monthly_schedule.delete-period');
-                

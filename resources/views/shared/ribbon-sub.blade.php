@@ -174,9 +174,12 @@
     <div class="rb-group">
       <div class="rb-group-title">Schedule</div>
       <div class="rb-group-items">
+        @can('transched dtrmonthsched')
         <a class="rb-tile" href="{{ url('/transaction/schedule/dtr_monthly_schedule') }}">
           <i class="bi bi-calendar3"></i><span>DTR Monthly Schedule</span>
         </a>
+        @endCan
+
         @can('Benefit Schedule')
         <a class="rb-tile" href="{{ url('/transaction/schedule/schedule_of_benefits') }}">
           <i class="bi bi-journal-check"></i><span>Schedule of Benefits</span>
@@ -295,9 +298,11 @@
         </a>
         @endCan
 
+        @can('view employee')
         <a class="rb-tile" href="{{ url('setup/employee') }}">
           <i class="bi bi-person-vcard"></i><span>Employee Info</span>
         </a>
+        @endCan
 
         @can('view position')
         <a class="rb-tile" href="{{ url('setup/positions') }}">
@@ -305,17 +310,23 @@
         </a>
         @endCan
 
+        @can('view salarygrade')
         <a class="rb-tile" href="{{ url('/setup/salarygrade') }}">
           <i class="bi bi-bar-chart-steps"></i><span>Salary Grade</span>
         </a>
+        @endCan
 
+        @can('view roles')
         <a class="rb-tile" href="{{ url('setup/userLevel') }}">
           <i class="bi bi-shield-lock"></i><span>User Level</span>
         </a>
+        @endCan
 
+        @can('view users')
         <a class="rb-tile" href="{{ url('setup/username') }}">
           <i class="bi bi-person-badge"></i><span>Username</span>
         </a>
+        @endCan
       </div>
     </div>
 

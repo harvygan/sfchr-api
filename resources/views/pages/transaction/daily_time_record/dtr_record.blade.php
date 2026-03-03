@@ -387,7 +387,7 @@
             return new Promise(function(resolve){
                 ajaxRequest({
                     method:'GET',
-                    url: "{{ route('setup.branch.load') }}",
+                    url: "{{ route('setup.branch.load-branch') }}",
                     data:null,
                     successCallback:function(res){
                         var branches = res.data?.branches || res.branches || [];
@@ -397,6 +397,7 @@
                             $b.append(`<option value="${x.id}">${escapeHtml(x.name ?? '')}</option>`);
                         });
                         resolve();
+                        console.log('Branches:', res);
                     },
                     errorCallback:function(){
                         $('#branch').empty().append('<option value="">All Branch</option>');
@@ -410,7 +411,7 @@
             return new Promise(function(resolve){
                 ajaxRequest({
                     method:'GET',
-                    url: "{{ route('setup.department.load') }}",
+                    url: "{{ route('setup.department.load-department') }}",
                     data:null,
                     successCallback:function(res){
                         var depts = res.data?.department || res.data?.departments || res.department || [];
@@ -420,6 +421,7 @@
                             $d.append(`<option value="${x.id}">${escapeHtml(x.name ?? '')}</option>`);
                         });
                         resolve();
+                        console.log('Departments:', res);
                     },
                     errorCallback:function(){
                         $('#department').empty().append('<option value="">All Department</option>');

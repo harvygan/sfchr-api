@@ -511,7 +511,7 @@ body{
 ========================================================= */
 .table-responsive{
   flex: 1 1 auto;            /* ✅ responsive height */
-  max-height: clamp(320px, 60vh, 600px);
+  max-height: clamp(320px, 60vh, 500px);
   overflow-y: auto;
   overflow-x: auto;
   border-radius: 10px;

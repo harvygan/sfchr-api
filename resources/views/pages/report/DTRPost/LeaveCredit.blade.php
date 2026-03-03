@@ -3,7 +3,7 @@
 @section('title', 'Leave Credits')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
   /* ===== Match EMPLOYEE header/action sizing ===== */
   #leave_credits .card-header .btn{
@@ -41,7 +41,7 @@
     vertical-align: middle;
   }
 
-  /* ===== Filters block inside the main card (Employee style) ===== */
+  /* ===== Filters block ===== */
   .lc-filters{
     background:#f8fafc;
     border:1px solid rgba(15,23,42,.08);
@@ -61,14 +61,12 @@
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header (Employee-style) -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">DTR POST - Leave Credits</h5>
         <small class="text-muted">Select post period then download or print leave credit balances.</small>
       </div>
 
-      <!-- ✅ Search restored + Buttons -->
       <div class="d-flex align-items-center gap-2">
         <input type="text" id="lcSearch" class="form-control form-control-sm" placeholder="Search employee...">
 
@@ -84,13 +82,13 @@
 
     <div class="card-body p-3">
 
-      <!-- Filters (Employee-style block) -->
       <div class="lc-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Post Period</label>
             <div class="d-flex gap-2">
+
               <select class="form-select" id="filterMonth" style="min-width:160px;">
                 <option value="" selected>All Month</option>
                 @foreach([
@@ -103,20 +101,19 @@
               </select>
 
               @php $currentYear = now()->year; @endphp
-              <select class="form-select" id="filterYear" name="year" style="min-width:140px;">
+              <select class="form-select" id="filterYear" style="min-width:140px;">
                 <option value="" selected>All Year</option>
                 @for($year = $currentYear; $year >= $currentYear - 10; $year--)
                   <option value="{{ $year }}">{{ $year }}</option>
                 @endfor
               </select>
+
             </div>
           </div>
 
-          <!-- ✅ Reset removed -->
         </div>
       </div>
 
-      <!-- Table -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="leaveCreditsTable">
@@ -151,23 +148,11 @@ $(document).ready(function () {
   const fmt = (v) =>
     toNum(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 
-  // ===== Select2 (Post Period filters) =====
   const s2 = { width: 'resolve', dropdownAutoWidth: false };
 
   if ($.fn.select2) {
-    $('#filterMonth').select2({
-      ...s2,
-      placeholder: 'All Month',
-      allowClear: true,
-      minimumResultsForSearch: Infinity
-    });
-
-    $('#filterYear').select2({
-      ...s2,
-      placeholder: 'All Year',
-      allowClear: true,
-      minimumResultsForSearch: Infinity
-    });
+    $('#filterMonth').select2({ ...s2, placeholder:'All Month', allowClear:true, minimumResultsForSearch: Infinity });
+    $('#filterYear').select2({ ...s2, placeholder:'All Year', allowClear:true, minimumResultsForSearch: Infinity });
   }
 
   const table = $('#leaveCreditsTable').DataTable({
@@ -178,7 +163,6 @@ $(document).ready(function () {
     lengthChange: true,
     autoWidth: false,
     responsive: false,
-    scrollX: false,
     dom:
       "<'dt-top row mb-2'l>" +
       "<'dt-scroll'rt>" +
@@ -199,54 +183,45 @@ $(document).ready(function () {
       $(api.table().body()).append(`
         <tr class="total-row">
           <td></td>
-          <td class="text-center">TOTAL</td>
-          <td class="text-end">${fmt(sumSL)}</td>
-          <td class="text-end">${fmt(sumVL)}</td>
+          <td class="text-center fw-semibold">TOTAL</td>
+          <td class="text-end fw-semibold">${fmt(sumSL)}</td>
+          <td class="text-end fw-semibold">${fmt(sumVL)}</td>
         </tr>
       `);
     }
   });
 
-  // ✅ Header Search connected to DataTables
   $('#lcSearch').on('keyup', function(){
     table.search(this.value).draw();
   });
 
-  // defaults to current month/year (optional)
-  try{
-    const d = new Date();
-    $('#filterMonth').val(String(d.getMonth()+1).padStart(2,'0')).trigger('change');
-    $('#filterYear').val(String(d.getFullYear())).trigger('change');
-  }catch(e){}
-
-  // EVENTS
   $('#btnPrint').on('click', () => window.print());
 
   $('#btnDownload').on('click', () => {
-    const month = $('#filterMonth').val();
-    const year  = $('#filterYear').val();
-    const url = "{{ route('report.DTRPost.LeaveCredit.download') }}?month=" + month + "&year=" + year;
-    window.location.href = url;
+    const qs = $.param({
+      month: $('#filterMonth').val(),
+      year: $('#filterYear').val()
+    });
+    window.location = "{{ route('report.DTRPost.LeaveCredit.download') }}?" + qs;
   });
 
-  // Auto reload on filter change
   $('#filterMonth, #filterYear').on('change', loadLeaveCredits);
 
-  // INITIAL LOAD
   loadLeaveCredits();
 
   function loadLeaveCredits(){
-    ajaxRequest({
-      method: 'GET',
+    $.ajax({
       url: "{{ route('report.DTRPost.LeaveCredit.list') }}",
+      type: "GET",
       data: {
         month: $('#filterMonth').val(),
-        year: $('#filterYear').val(),
+        year: $('#filterYear').val()
       },
-      successCallback: function(res){
+      success: function(res){
         renderTable(res.data || []);
       },
-      errorCallback: function(){
+      error: function(xhr){
+        console.log('LEAVE LIST ERROR:', xhr.status, xhr.responseText);
         renderTable([]);
       }
     });
@@ -259,8 +234,8 @@ $(document).ready(function () {
       table.row.add([
         i + 1,
         row.employee_name ?? '',
-        toNum(row.sick_leave ?? row.sl ?? 0),
-        toNum(row.vacation_leave ?? row.vl ?? 0),
+        toNum(row.sick_leave ?? 0),
+        toNum(row.vacation_leave ?? 0),
       ]);
     });
 

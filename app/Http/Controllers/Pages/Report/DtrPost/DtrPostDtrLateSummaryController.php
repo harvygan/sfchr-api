@@ -4,126 +4,135 @@ namespace App\Http\Controllers\Pages\Report\DtrPost;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use App\Models\EmployeeModel;
 use Illuminate\Support\Facades\DB;
 use App\Models\ComBranch;
-use App\Models\DepartmentModel;
+use App\Models\DepartmentModel; // table = comoffice
 
 class DtrPostDtrLateSummaryController extends Controller
 {
     public function index()
     {
-        $branches = ComBranch::orderBy('name')->get();
-        $departments = DepartmentModel::orderBy('combranch')->get();
+        // ✅ correct tables based on your models
+        $branches = ComBranch::orderBy('name')->get();          // combranch
+        $departments = DepartmentModel::orderBy('name')->get(); // comoffice (NOT departments)
 
         return view('pages.report.DTRPost.DTRLateSummary', compact('branches', 'departments'));
     }
 
-    /**
-     * Fetch late data with null-safe handling
-     */
-    private function getLateData(Request $request)
+    private function normalizeMonth(?string $m): ?string
     {
-        $month  = $request->month;   // 1–12
-        $year   = $request->year;
-        $branch = $request->branch_id;
-        $dept   = $request->department_id;
+        if ($m === null || $m === '') return null;
+        $mi = (int)$m;
+        if ($mi <= 0) return null;
+        return str_pad((string)$mi, 2, '0', STR_PAD_LEFT);
+    }
 
-        // Employees
-        $employees = EmployeeModel::query()
-            ->when($branch, fn($q) => $q->where('branch', $branch))
-            ->when($dept, fn($q) => $q->where('dept', $dept))
-            ->get(['id','lname','fname']);
+    private function normalizeYear(?string $y): ?string
+    {
+        if ($y === null || $y === '') return null;
+        $yi = (int)$y;
+        if ($yi <= 0) return null;
+        return (string)$yi;
+    }
 
-        if ($employees->isEmpty()) {
-            return [];
-        }
+    /**
+     * ✅ LATE SUMMARY source table:
+     * laterecordpost (emid, recmon, recyr, rtype, nolate, nod, ...)
+     *
+     * We return totals + AM/PM days counts.
+     * (Your DB does not store per-day grid values, so the grid will be blank per day like the old system,
+     * but totals + day counts will show.)
+     */
+    private function getLateSummary(Request $request): array
+    {
+        $month  = $this->normalizeMonth($request->month) ?? now()->format('m');
+        $year   = $this->normalizeYear($request->year) ?? now()->format('Y');
+        $branch = $request->branch_id ?: null;
+        $dept   = $request->department_id ?: null;
 
-        $empIds = $employees->pluck('id');
-
-        // Late records
-        $lates = DB::table('laterecordpost')
-            ->whereIn('emid', $empIds)
-            ->when($month, fn($q) => $q->where('recmon', $month))
-            ->when($year, fn($q) => $q->where('recyr', $year))
+        // ✅ employees table based on your dump: `employee` has fields `branch` and `dept`
+        $employees = DB::table('employee as e')
+            ->when($branch, fn($q) => $q->where('e.branch', $branch))
+            ->when($dept, fn($q) => $q->where('e.dept', $dept))
+            ->select('e.id', 'e.lname', 'e.fname', 'e.mname')
+            ->orderBy('e.lname')
             ->get();
 
-        $grouped = $lates->groupBy('emid');
+        if ($employees->isEmpty()) return [];
+
+        $empIds = $employees->pluck('id')->all();
+
+        // ✅ aggregate from laterecordpost for that month/year
+        $lateAgg = DB::table('laterecordpost')
+            ->whereIn('emid', $empIds)
+            ->where('recmon', $month)
+            ->where('recyr', $year)
+            ->selectRaw("
+                emid,
+                SUM(COALESCE(nolate,0)) as total_minutes,
+                SUM(CASE WHEN rtype = 1 THEN COALESCE(nod,0) ELSE 0 END) as days_am,
+                SUM(CASE WHEN rtype = 2 THEN COALESCE(nod,0) ELSE 0 END) as days_pm
+            ")
+            ->groupBy('emid')
+            ->get()
+            ->keyBy('emid');
 
         $data = [];
+        foreach ($employees as $e) {
+            $a = $lateAgg->get($e->id);
 
-        foreach ($employees as $emp) {
-
-            $total  = 0;
-            $daysAm = 0;
-            $daysPm = 0;
-
-            $rows = $grouped->get($emp->id, collect());
-
-            foreach ($rows as $r) {
-                $rtype  = $r->rtype ?? 0;
-                $nolate = $r->nolate ?? 0;
-
-                if ($rtype == 1) $daysAm++;
-                if ($rtype == 2) $daysPm++;
-
-                $total += $nolate;
-            }
+            $name = trim(($e->lname ?? '') . ', ' . ($e->fname ?? '') . (empty($e->mname) ? '' : ' ' . $e->mname));
 
             $data[] = [
-                'employee_name' => trim("{$emp->lname}, {$emp->fname}") ?: 'N/A',
-                'total'         => $total ?? 0,
-                'days_am'       => $daysAm ?? 0,
-                'days_pm'       => $daysPm ?? 0,
+                'employee_id'   => $e->id,
+                'employee_name' => $name ?: 'N/A',
+                'total'         => (int)($a->total_minutes ?? 0),
+                'days_am'       => (int)($a->days_am ?? 0),
+                'days_pm'       => (int)($a->days_pm ?? 0),
+
+                // optional: keep this so your JS doesn't error if it expects it
+                'days'          => new \stdClass(), // no per-day stored in this table
             ];
         }
 
         return $data;
     }
 
-    /* =========================================
-       AJAX LIST
-    ========================================= */
     public function list(Request $request)
     {
-        $data = $this->getLateData($request);
-
-        return response()->json(['data' => $data]);
+        try {
+            return response()->json([
+                'status' => true,
+                'data'   => $this->getLateSummary($request),
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status'  => false,
+                'message' => $e->getMessage(),
+            ], 500);
+        }
     }
 
-    /* =========================================
-       DOWNLOAD CSV
-    ========================================= */
     public function download(Request $request)
     {
-        $data = $this->getLateData($request);
-        $filename = 'late_summary.csv';
+        $rows = $this->getLateSummary($request);
+        $filename = 'dtr_late_summary.csv';
 
-        return response()->stream(function() use ($data) {
+        return response()->streamDownload(function () use ($rows) {
+            $h = fopen('php://output', 'w');
 
-            $file = fopen('php://output', 'w');
+            fputcsv($h, ['Employee', 'Total Late Minutes', 'AM Days', 'PM Days']);
 
-            fputcsv($file, [
-                'Employee',
-                'Total Late Minutes',
-                'AM Days',
-                'PM Days'
-            ]);
-
-            foreach ($data as $row) {
-                fputcsv($file, [
-                    $row['employee_name'] ?? 'N/A',
-                    $row['total'] ?? 0,
-                    $row['days_am'] ?? 0,
-                    $row['days_pm'] ?? 0
+            foreach ($rows as $r) {
+                fputcsv($h, [
+                    $r['employee_name'] ?? 'N/A',
+                    $r['total'] ?? 0,
+                    $r['days_am'] ?? 0,
+                    $r['days_pm'] ?? 0,
                 ]);
             }
 
-            fclose($file);
-
-        }, 200, [
-            'Content-Type' => 'text/csv',
-            'Content-Disposition' => "attachment; filename={$filename}",
-        ]);
+            fclose($h);
+        }, $filename, ['Content-Type' => 'text/csv']);
     }
 }

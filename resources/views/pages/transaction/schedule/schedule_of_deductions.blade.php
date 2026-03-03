@@ -284,7 +284,6 @@
                             @cannot('transched deducsched upd') disabled @endCan>
                                 <option value="0"   ${String(emrVal)==='0'?'selected':''}>0%</option>
                                 <option value="50"  ${String(emrVal)==='50'?'selected':''}>50%</option>
-                                <option value="75"  ${String(emrVal)==='75'?'selected':''}>75%</option>
                                 <option value="100" ${String(emrVal)==='100'?'selected':''}>100%</option>
                             </select>
                         `;

@@ -275,7 +275,7 @@ $(document).ready(function(){
   function loadBranches(selector){
     ajaxRequest({
       method:'GET',
-      url:'/branches/list', // ✅ change
+      url: "{{ route('setup.branch.load-branch') }}",
       data:{},
       successCallback:function(res){
         const rows = res.data || res || [];
@@ -293,7 +293,7 @@ $(document).ready(function(){
   function loadDepartments(selector, branchId){
     ajaxRequest({
       method:'GET',
-      url:'/departments/list', // ✅ change
+      url: "{{ route('setup.department.load-department') }}",
       data:{ branch_id: branchId || '' },
       successCallback:function(res){
         const rows = res.data || res || [];

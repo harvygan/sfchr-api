@@ -24,36 +24,34 @@ class EmployeeModel extends Model
     protected $primaryKey = 'id';
 
     protected $fillable = [
-        'bankacc',
-        'ecode',
-        'dtrid',
-        'lname',
-        'fname',
-        'mname',
-        'bday',
-        'taxexemp',
-        'sssno',
-        'tin',
-        'philno',
-        'pagibigmid',
-        'pagibigtrack',
-        'entrydate',
-
-        'branch',
-        'dept',
-
-        'empos',
-        'emrem',
-
-        'emremark',
-        'dateeffect',
-        'dateperma',
-
-        'dateregsign',
-        'reasonforresign',
-        'lastdaywork',
-
-        'superid'
+        'bankacc',  //Bank Account
+        'ecode',    //Employee ID
+        'dtrid',    //DTR ID
+        'lname',    //Last Name
+        'fname',    //First Name
+        'mname',    //Middle Name
+        'bday',     //Birthday
+        'taxexemp', //Tax Exemption
+        'sssno',    //SSS Number
+        'tin',      //Tax Identification Number
+        'philno',   //PhilHealth Number
+        'pagibigmid',   //Pag-IBIG Number
+        'pagibigtrack', //Pag-IBIG Tracking Number
+        'entrydate',    //Entry Date
+        'designation',  //Designation (FK)
+        'branch',       //Branch (FK)
+        'dept',         //Department (FK)
+        'accname',      //Account Name
+        'accpass',      //Account Password
+        'emrem',        //Employee Remarks
+        'emremark',     //Employee Remark
+        'empos',        //Employee Position (FK)
+        'dateeffect',   //Date Effectivity
+        'dateperma',    //Date Permanent
+        'dateregsign',  //Date Resignation
+        'reasonforresign',  //Reason for Resignation
+        'lastdaywork',      //Last Day of Work
+        'superid'       //Supervisor ID (FK)
     ];
 
     public function department()

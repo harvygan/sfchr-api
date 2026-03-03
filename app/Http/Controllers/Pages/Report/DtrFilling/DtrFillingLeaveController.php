@@ -14,82 +14,80 @@ class DtrFillingLeaveController extends Controller
     public function index()
     {
         $branches = ComBranch::orderBy('name')->get();
-        $departments = DepartmentModel::orderBy('combranch')->get();
 
-        return view('pages.report.DTRFilling.leave', compact(
-            'branches', 
-            'departments'
-        ));
+        // IMPORTANT: your DepartmentModel uses table comoffice, so order by name not combranch
+        $departments = DepartmentModel::orderBy('name')->get();
+
+        return view('pages.report.DTRFilling.leave', compact('branches', 'departments'));
     }
 
-    /**
-     * List leave filings (for AJAX / DataTables)
-     */
     public function list(Request $request)
     {
-        $query = DB::table('empleave as l')
+        $dateFrom = $request->date_from;     // yyyy-mm-dd
+        $dateTo   = $request->date_to;       // yyyy-mm-dd
+        $branchId = $request->branch;
+        $deptId   = $request->department;
+
+        // from Pick modal
+        $empId    = $request->employee_id;
+
+        // fallback: typed name (optional)
+        $empName  = $request->employee;
+
+        $q = DB::table('leavefile as l')
             ->join('employee as e', 'e.id', '=', 'l.emid')
-            ->select(
-                DB::raw('COALESCE(e.lname, "") as lname'),
-                DB::raw('COALESCE(e.fname, "") as fname'),
-                DB::raw('COALESCE(l.filing_date, NULL) as filing_date'),
-                DB::raw('COALESCE(l.purpose, "") as purpose'),
-                DB::raw('COALESCE(l.date_from, NULL) as date_from'),
-                DB::raw('COALESCE(l.date_to, NULL) as date_to'),
-                DB::raw('
-                    CASE 
-                        WHEN l.date_from IS NOT NULL 
-                         AND l.date_to IS NOT NULL
-                        THEN DATEDIFF(l.date_to, l.date_from) + 1
+            ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
+            ->leftJoin('combranch as b', 'b.id', '=', 'e.branch')
+            ->select([
+                'l.id',
+                'l.fillingdate',
+                'l.purpose',
+                'l.dinctdate',
+                'l.dincfdate',
+                'l.leavenoday',
+                DB::raw("TRIM(CONCAT(COALESCE(e.lname,''), ', ', COALESCE(e.fname,''), ' ', COALESCE(e.mname,''))) as employee_name"),
+                DB::raw("COALESCE(d.name,'') as department_name"),
+                DB::raw("COALESCE(b.name,'') as branch_name"),
+                DB::raw("
+                    CASE
+                        WHEN l.leavenoday IS NOT NULL AND l.leavenoday <> 0 THEN l.leavenoday
+                        WHEN l.dinctdate IS NOT NULL AND l.dincfdate IS NOT NULL THEN DATEDIFF(l.dincfdate, l.dinctdate) + 1
                         ELSE 0
                     END as no_of_days
-                ')
-            );
+                "),
+            ]);
 
-        // Filters (safe checks)
-        if (!empty($request->date_from)) {
-            $query->whereDate('l.filing_date', '>=', $request->date_from);
-        }
+        if (!empty($dateFrom)) $q->whereDate('l.fillingdate', '>=', $dateFrom);
+        if (!empty($dateTo))   $q->whereDate('l.fillingdate', '<=', $dateTo);
 
-        if (!empty($request->date_to)) {
-            $query->whereDate('l.filing_date', '<=', $request->date_to);
-        }
+        if (!empty($branchId)) $q->where('e.branch', $branchId);
+        if (!empty($deptId))   $q->where('e.dept', $deptId);
 
-        if (!empty($request->branch)) {
-            $query->where('e.branch', $request->branch);
-        }
-
-        if (!empty($request->department)) {
-            $query->where('e.dept', $request->department);
-        }
-
-        if (!empty($request->employee)) {
-            $query->where(function($q) use ($request) {
-                $q->where('e.lname', 'like', '%'.$request->employee.'%')
-                  ->orWhere('e.fname', 'like', '%'.$request->employee.'%');
+        if (!empty($empId)) {
+            $q->where('e.id', $empId);
+        } elseif (!empty($empName)) {
+            $q->where(function ($w) use ($empName) {
+                $w->where('e.lname', 'like', "%{$empName}%")
+                  ->orWhere('e.fname', 'like', "%{$empName}%")
+                  ->orWhere('e.mname', 'like', "%{$empName}%");
             });
         }
 
-        $leaves = $query->orderBy('l.filing_date', 'desc')
+        $rows = $q->orderByDesc('l.fillingdate')
+            ->limit(2000)
             ->get()
-            ->map(function($item){
-
-                $lname = $item->lname ?? '';
-                $fname = $item->fname ?? '';
-
-                $item->employee_name = trim($lname . ', ' . $fname);
-
-                $item->purpose      = $item->purpose ?? '';
-                $item->filing_date  = $item->filing_date ?? null;
-                $item->date_from    = $item->date_from ?? null;
-                $item->date_to      = $item->date_to ?? null;
-                $item->no_of_days   = $item->no_of_days ?? 0;
-
-                return $item;
+            ->map(function ($r) {
+                // normalize keys used by your blade
+                return [
+                    'employee_name' => $r->employee_name ?? '',
+                    'filing_date'   => $r->fillingdate ?? null,
+                    'purpose'       => $r->purpose ?? '',
+                    'date_from'     => $r->dinctdate ?? null,
+                    'date_to'       => $r->dincfdate ?? null,
+                    'no_of_days'    => $r->no_of_days ?? 0,
+                ];
             });
 
-        return response()->json([
-            'data' => $leaves ?? []
-        ]);
+        return response()->json(['data' => $rows]);
     }
 }

@@ -97,9 +97,12 @@
                     <input type="text" id="dtrSearch" class="form-control form-control-sm"
                            placeholder="Search..." style="width:260px;">
 
+                    @can('transched dtrmonthsched add')
                     <button class="btn btn-primary btn-sm px-3" type="button" onclick="openAddNewEmployee()">
                         <i class="bi bi-plus-lg"></i> Add New
                     </button>
+                    @endCan
+
                 </div>
             </div>
 
@@ -128,7 +131,7 @@
                         <div class="col-lg-2 col-md-6">
                             <label class="form-label fw-semibold mb-1">Year</label>
                             <select class="form-select" id="periodYear">
-                                @for($y=$curY-10; $y<=$curY+2; $y++)
+                                @for($y=$curY-10; $y<=$curY; $y++)
                                     <option value="{{ $y }}" {{ $y===$curY ? 'selected' : '' }}>{{ $y }}</option>
                                 @endfor
                             </select>
@@ -186,12 +189,14 @@
                         </div>
 
                         <div class="d-flex gap-2">
+                            @can('transched dtrmonthsched upd')
                             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="fillWeekdaysDefault()">
                                 <i class="bi bi-magic"></i> Auto Fill Weekdays
                             </button>
                             <button type="button" class="btn btn-outline-danger btn-sm" onclick="clearAllTimes()">
                                 <i class="bi bi-eraser"></i> Clear
                             </button>
+                            @endCan
                         </div>
                     </div>
 
@@ -218,9 +223,11 @@
 
                 <div class="modal-footer px-4 py-3 border-top">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                    @can('transched dtrmonthsched upd')
                     <button type="submit" class="btn btn-primary px-4">
                         <i class="bi bi-save"></i> Save Schedule
                     </button>
+                    @endCan
                 </div>
             </form>
         </div>
@@ -364,10 +371,12 @@
                                     onclick="openScheduleModal('${empId}','${escapeHtml(name)}')">
                                     <i class="bi bi-clock"></i> Schedule
                                 </button>
+                                @can('transched dtrmonthsched del')
                                 <button type="button" class="btn btn-danger btn-sm action-btn"
                                     onclick="deleteMonthlyEmployee('${empId}','${escapeHtml(name)}')">
                                     <i class="bi bi-x-lg"></i> Delete
                                 </button>
+                                @endCan
                             </div>
                         `;
 
@@ -412,11 +421,11 @@
                         var br    = (e.branch_detail && e.branch_detail.name) ? e.branch_detail.name : (e.branch_name || '');
 
                         var btn = `
-            <button type="button" class="btn btn-primary btn-sm pick-btn"
-              onclick="addEmployeeToMonthly('${id}')">
-              <i class="bi bi-plus-lg"></i> Add
-            </button>
-          `;
+                            <button type="button" class="btn btn-primary btn-sm pick-btn"
+                            onclick="addEmployeeToMonthly('${id}')">
+                            <i class="bi bi-plus-lg"></i> Add
+                            </button>
+                        `;
 
                         return [
                             (idx+1),
@@ -472,6 +481,7 @@
         function openScheduleModal(empId, empName){
             var p = getPeriod();
 
+            // Set hidden fields in modal
             $('#sched_emp_id').val(empId);
             $('#sched_month').val(p.month);
             $('#sched_year').val(p.year);
@@ -479,20 +489,42 @@
             $('#sched_subtitle').text(empName);
             $('#sched_period_label').text($('#periodMonth option:selected').text() + ' ' + p.year);
 
+            // Build table rows for the month
             buildScheduleRows(p.month, p.year);
             clearAllTimes();
 
             $('#scheduleModal').modal('show');
 
+            // Load existing schedule from backend
             ajaxRequest({
                 method:'GET',
                 url:"{{ route('transaction.schedule.dtr_monthly_schedule.schedule.load') }}",
-                data:{ emp_id:empId, month:p.month, year:p.year },
+                data:{ emp_id: empId, month: p.month, year: p.year },
                 successCallback:function(res){
-                    var sched = (res.data && res.data.schedule) ? res.data.schedule : (res.schedule || {});
-                    Object.keys(sched).forEach(function(date){
-                        setRowTimes(date, sched[date]);
-                    });
+                    if(res.status && res.data && res.data.schedule){
+                        var sched = res.data.schedule;
+                        
+Object.entries(sched).forEach(([date, t]) => {
+    const row = document.querySelector(`#schedBody tr[data-date="${date}"]`);
+    if (!row) return;
+
+    // Generate input HTML dynamically based on permission
+    const inputHtml = (key, value) => `
+        <input type="time" class="form-control form-control-sm"
+               data-key="${key}"
+               value="${value || ''}"
+               @cannot('transched dtrmonthsched upd') readonly @endCan>
+    `;
+
+    row.innerHTML = `
+        <td class="fw-semibold">${date}</td>
+        <td class="text-center">${inputHtml('am_in', t.amintime)}</td>
+        <td class="text-center">${inputHtml('am_out', t.amouttime)}</td>
+        <td class="text-center">${inputHtml('pm_in', t.pmintime)}</td>
+        <td class="text-center">${inputHtml('pm_out', t.pmouttime)}</td>
+    `;
+});
+                    }
                 },
                 errorCallback:function(xhr){
                     console.warn('Schedule load failed:', xhr && xhr.status);
@@ -535,6 +567,7 @@
         // ============================
         // schedule table helpers (timezone-safe)
         // ============================
+        
         function pad2(n){ return String(n).padStart(2,'0'); }
         function isoDate(y,m,d){ return y + '-' + pad2(m) + '-' + pad2(d); }
 

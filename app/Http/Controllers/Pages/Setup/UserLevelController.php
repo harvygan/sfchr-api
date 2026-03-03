@@ -12,6 +12,11 @@ use Spatie\Permission\PermissionRegistrar;
 
 class UserLevelController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     /**
      * Show the user levels page
      */

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Attendance')
+@section('title', 'Employee')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
@@ -21,44 +21,40 @@
     display:inline-flex; align-items:center; justify-content:center;
   }
 
+  /* stop DataTables wrapper from causing spill */
+  #employee .dataTables_wrapper,
+  #employee .dataTables_scroll,
+  #employee .dataTables_scrollBody{
+    width: 100% !important;
+  }
 
+  /* important: allow scrolling container to scroll */
+  #employee .dataTables_scrollBody{
+    overflow: visible !important;
+  }
 
-/* stop DataTables wrapper from causing spill */
-#employee .dataTables_wrapper,
-#employee .dataTables_scroll,
-#employee .dataTables_scrollBody{
-  width: 100% !important;
-}
+  /* table sizing */
+  #employeeTable{
+    width: 100% !important;
+    margin: 0 !important;
+    height: 90%;
+  }
+  #employeeTable th, #employeeTable td{
+    white-space: nowrap;
+    vertical-align: middle;
+  }
 
-/* important: allow scrolling container to scroll */
-#employee .dataTables_scrollBody{
-  overflow: visible !important;   /* let OUR wrapper handle scroll */
-}
-
-/* table sizing */
-#employeeTable{
-  width: 100% !important;
-  margin: 0 !important;
-  height: 90%;
-}
-#employeeTable th, #employeeTable td{
-  white-space: nowrap;
-  vertical-align: middle;
-}
-
-
-
-  /* tabs spacing (keep from your code) */
+  /* tabs spacing */
   #employeeTab{ margin-bottom:0 !important; }
   #employeeModal .tab-content{ margin-top:0 !important; }
 
-  /* modal sizing (keep from your code) */
+  /* modal sizing */
   #employeeModal .modal-dialog{ max-width:70vw; }
   @media (max-width:1200px){ #employeeModal .modal-dialog{ max-width:95vw; } }
   #employeeModal .modal-content{ height:90vh; }
   #employeeModal .modal-body{ overflow-y:auto; }
 
-  /* ===== Filters block inside the main card (clean look) ===== */
+  /* ===== Filters block inside the main card ===== */
   .emp-filters{
     background:#f8fafc;
     border:1px solid rgba(15,23,42,.08);
@@ -66,7 +62,6 @@
     padding:14px;
     margin-bottom:14px;
   }
-
 </style>
 @endpush
 
@@ -75,7 +70,7 @@
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header  -->
+    <!-- Header -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Employee</h5>
@@ -86,15 +81,17 @@
         <input type="text" id="employeeSearch" class="form-control form-control-sm"
                placeholder="Search employees..." style="width:260px;">
 
+        @can('create employee')
         <button class="btn btn-primary btn-sm px-3" type="button" onclick="EmployeeModal()">
           <i class="bi bi-person-plus"></i> New Employee
         </button>
+        @endcan
       </div>
     </div>
 
     <div class="card-body p-3">
 
-      <!-- Filters INSIDE card body (still same IDs) -->
+      <!-- Filters -->
       <div class="emp-filters">
         <div class="row g-3 align-items-end">
 
@@ -125,28 +122,27 @@
         </div>
       </div>
 
-
       <div class="table-responsive">
-      <div class="table-scroll">
-        <table class="table table-hover align-middle mb-0 w-100" id="employeeTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th width="70">#</th>
-              <th width="110">DTR ID</th>
-              <th width="110">Em ID</th>
-              <th width="90" class="text-center">Active</th>
-              <th>Name</th>
-              <th>Designation</th>
-              <th>Department</th>
-              <th>Branch</th>
-              <th width="140" class="text-end">Action</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="table table-hover align-middle mb-0 w-100" id="employeeTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th width="70">#</th>
+                <th width="110">DTR ID</th>
+                <th width="110">Em ID</th>
+                <th width="90" class="text-center">Active</th>
+                <th>Name</th>
+                <th>Designation</th>
+                <th>Department</th>
+                <th>Branch</th>
+                <th width="140" class="text-end">Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </div>
 
-    </div>
     </div>
   </div>
 
@@ -196,15 +192,19 @@
         </ul>
 
         <div class="tab-content bg-white rounded-3 p-3 shadow-sm">
+          {{-- contains #superid, #superior_name, name="ecode", name="entrydate/dateperma/dateeffect", name="emremark", etc --}}
           @include('pages.setup.employee.employee_tab.employee_information')
         </div>
       </div>
 
       <div class="modal-footer px-4 py-3 border-top">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+
+        @canany(['create employee','update employee'])
         <button type="submit" class="btn btn-primary px-4">
           <i class="fas fa-save me-1"></i> Save Employee
         </button>
+        @endcanany
       </div>
 
     </form>
@@ -235,8 +235,6 @@
   employeeTable.columns.adjust();
 
   $(document).ready(function () {
-    console.log('Employee page script loaded ✅');
-
     initPage();
 
     $('#employeeSearch').on('keyup', function () {
@@ -247,14 +245,22 @@
       applyEmployeeFilters();
     });
 
+    // top filters select2
     const s2Base = { width: 'resolve', dropdownAutoWidth: false };
-
     $('#branch').select2({ ...s2Base, placeholder: 'All Branch', allowClear: true });
     $('#department').select2({ ...s2Base, placeholder: 'All Department', allowClear: true });
     $('#employeeRemark').select2({ ...s2Base, placeholder: 'All Remarks', allowClear: true });
     $('#filterType').select2({ ...s2Base, minimumResultsForSearch: Infinity });
 
-    // ✅ Save (create/update)
+    // modal select2 (important: dropdownParent to avoid behind modal)
+    initModalSelect2();
+
+    // ensure correct select2 when modal opens
+    $('#employeeModal').on('shown.bs.modal', function(){
+      initModalSelect2();
+    });
+
+    // Save (create/update)
     $('#EmployeeForm').on('submit', function (e) {
       e.preventDefault();
 
@@ -266,10 +272,9 @@
           if (res.status) {
             $('#employeeModal').modal('hide');
 
-            Swal.fire({ icon: 'success', title: 'Employee Saved!', timer: 1500, showConfirmButton: false });
+            Swal.fire({ icon: 'success', title: res.message || 'Employee Saved!', timer: 1500, showConfirmButton: false });
 
-            $('#EmployeeForm')[0].reset();
-            $('#employee_id').val('');
+            resetEmployeeFormUI();
             load_Employee();
           } else {
             Swal.fire('Error', res.message || 'Failed to save employee.', 'error');
@@ -287,7 +292,7 @@
       });
     });
 
-    // ✅ toggle active
+    // toggle active
     $('#employeeTable tbody').on('change', '.emp-active-toggle', function () {
       const id = $(this).data('id');
       const active = $(this).is(':checked') ? 1 : 0;
@@ -313,11 +318,10 @@
       });
     });
 
-  }); // ✅ THIS WAS MISSING (closing document ready)
-
+  });
 
   // =========================
-  // FUNCTIONS
+  // INIT / LOADERS
   // =========================
   function initPage() {
     Promise.all([
@@ -329,15 +333,32 @@
     ]).catch(err => console.error(err));
   }
 
+  function initModalSelect2(){
+    // safe init (avoid re-init warnings)
+    const $modal = $('#employeeModal');
+    const modalS2 = {
+      width: '100%',
+      dropdownParent: $modal
+    };
+
+    // only init if select exists
+    const $branch = $('#EmployeeForm select[name="branch"]');
+    const $dept   = $('#EmployeeForm select[name="department"]');
+    const $pos    = $('#EmployeeForm select[name="empos"]');
+    const $rem    = $('#EmployeeForm select[name="emremark"]');
+
+    if ($branch.length && !$branch.hasClass("select2-hidden-accessible")) $branch.select2(modalS2);
+    if ($dept.length && !$dept.hasClass("select2-hidden-accessible")) $dept.select2(modalS2);
+    if ($pos.length && !$pos.hasClass("select2-hidden-accessible")) $pos.select2(modalS2);
+    if ($rem.length && !$rem.hasClass("select2-hidden-accessible")) $rem.select2(modalS2);
+  }
+
   function load_Branch() {
     let cached = null;
     try { cached = localStorage.getItem('branches'); } catch (e) { cached = null; }
 
     if (cached) {
-      try {
-        populateBranchDropdown(JSON.parse(cached));
-        return Promise.resolve();
-      } catch (e) {}
+      try { populateBranchDropdown(JSON.parse(cached)); return Promise.resolve(); } catch (e) {}
     }
 
     return new Promise((resolve, reject) => {
@@ -367,18 +388,23 @@
   }
 
   function populateBranchDropdown(branches) {
+    // filter
     const $filter = $('#branch');
     $filter.empty().append('<option value="">All Branch</option>');
     branches.forEach(b => {
-      $filter.append(`<option value="${b.id}">${b.name ?? b.title ?? ''}</option>`);
+      $filter.append(`<option value="${b.id}">${escapeHtml(b.name ?? b.title ?? '')}</option>`);
     });
+    $filter.trigger('change.select2');
 
+    // modal
     const $modal = $('#EmployeeForm select[name="branch"]');
     if ($modal.length) {
+      const current = $modal.val();
       $modal.empty().append('<option value="" disabled selected>Select Branch</option>');
       branches.forEach(b => {
-        $modal.append(`<option value="${b.id}">${b.name ?? b.title ?? ''}</option>`);
+        $modal.append(`<option value="${b.id}">${escapeHtml(b.name ?? b.title ?? '')}</option>`);
       });
+      if (current) $modal.val(current).trigger('change');
     }
   }
 
@@ -394,7 +420,7 @@
         successCallback: function (res) {
           const depts = res.data?.department || [];
           populateDepartmentDropdown(depts);
-          localStorage.setItem('departments', JSON.stringify(depts));
+          try { localStorage.setItem('departments', JSON.stringify(depts)); } catch(e){}
           resolve();
         },
         errorCallback: reject
@@ -403,13 +429,19 @@
   }
 
   function populateDepartmentDropdown(depts) {
-    $('#department').empty().append('<option value="">All Department</option>');
-    depts.forEach(d => $('#department').append(`<option value="${d.id}">${d.name}</option>`));
+    // filter
+    const $filter = $('#department');
+    $filter.empty().append('<option value="">All Department</option>');
+    depts.forEach(d => $filter.append(`<option value="${d.id}">${escapeHtml(d.name ?? '')}</option>`));
+    $filter.trigger('change.select2');
 
+    // modal
     const $modalDept = $('#EmployeeForm select[name="department"]');
     if ($modalDept.length) {
+      const current = $modalDept.val();
       $modalDept.empty().append('<option value="" disabled selected>Select Department</option>');
-      depts.forEach(d => $modalDept.append(`<option value="${d.id}">${d.name}</option>`));
+      depts.forEach(d => $modalDept.append(`<option value="${d.id}">${escapeHtml(d.name ?? '')}</option>`));
+      if (current) $modalDept.val(current).trigger('change');
     }
   }
 
@@ -421,8 +453,22 @@
         data: null,
         successCallback: function (res) {
           const remarks = res.data?.EmployeeRemark || [];
-          $('#employeeRemark').empty().append('<option value="">All Remarks</option>');
-          remarks.forEach(r => $('#employeeRemark').append(`<option value="${r.id}">${r.title}</option>`));
+
+          // filter dropdown
+          const $filter = $('#employeeRemark');
+          $filter.empty().append('<option value="">All Remarks</option>');
+          remarks.forEach(r => $filter.append(`<option value="${r.id}">${escapeHtml(r.title ?? '')}</option>`));
+          $filter.trigger('change.select2');
+
+          // modal dropdown (IMPORTANT: name="emremark")
+          const $modal = $('#EmployeeForm select[name="emremark"]'); // your tab has id="emremark", but we target by name
+          if ($modal.length) {
+            const current = $modal.val();
+            $modal.empty().append('<option value="" selected>Select Remark</option>');
+            remarks.forEach(r => $modal.append(`<option value="${r.id}">${escapeHtml(r.title ?? '')}</option>`));
+            if (current) $modal.val(current).trigger('change');
+          }
+
           resolve();
         },
         errorCallback: reject
@@ -440,8 +486,10 @@
           const positions = res.data?.position || res.data?.Position || res.data?.positions || [];
           const $pos = $('#EmployeeForm select[name="empos"]');
           if ($pos.length) {
+            const current = $pos.val();
             $pos.empty().append('<option value="" disabled selected>Select Designation</option>');
-            positions.forEach(p => $pos.append(`<option value="${p.id}">${p.title}</option>`));
+            positions.forEach(p => $pos.append(`<option value="${p.id}">${escapeHtml(p.title ?? '')}</option>`));
+            if (current) $pos.val(current).trigger('change');
           }
           resolve();
         },
@@ -466,6 +514,9 @@
     });
   }
 
+  // =========================
+  // TABLE / FILTERS
+  // =========================
   function parseEmployee(res) {
     const rows = res.map(row => {
       const fullName = `${row.lname ?? ''}, ${row.fname ?? ''} ${row.mname ?? ''}`.trim();
@@ -481,18 +532,26 @@
 
       const actionBtns = `
         <div class="d-flex justify-content-end gap-1">
+          @can('view profile')
           <button type="button" title="View Profile" class="btn btn-sm btn-outline-primary action-btn"
                   onclick="employeeProfile('${row.id}')">
             <i class="fas fa-user-tie"></i>
           </button>
+          @endcan
+
+          @can('update employee')
           <button type="button" title="Edit Employee" class="btn btn-sm btn-outline-success action-btn"
                   onclick="editEmployee('${row.id}')">
             <i class="fas fa-edit"></i>
           </button>
+          @endcan
+
+          @can('delete employee')
           <button type="button" title="Delete Employee" class="btn btn-sm btn-outline-danger action-btn"
                   onclick="deleteEmployee('${row.id}')">
             <i class="fas fa-trash"></i>
           </button>
+          @endcan
         </div>
       `;
 
@@ -525,6 +584,7 @@
       if (filterType === '1' && String(row.emrem) !== '1') return false;
       if (filterType === '2' && String(row.emrem) !== '0') return false;
 
+      // emremark is FK id
       if (remarkId && String(row.emremark) !== String(remarkId)) return false;
 
       return true;
@@ -533,10 +593,31 @@
     parseEmployee(filtered);
   }
 
-  function EmployeeModal() {
-    $('#employeeModalTitle').text('New Employee');
+  // =========================
+  // MODAL ACTIONS
+  // =========================
+  function resetEmployeeFormUI(){
     $('#EmployeeForm')[0].reset();
     $('#employee_id').val('');
+
+    // clear superior
+    if ($('#superid').length) $('#superid').val('');
+    if ($('#superior_name').length) $('#superior_name').val('');
+
+    // reset selects (select2 safe)
+    $('#EmployeeForm select[name="branch"]').val('').trigger('change');
+    $('#EmployeeForm select[name="department"]').val('').trigger('change');
+    $('#EmployeeForm select[name="empos"]').val('').trigger('change');
+    $('#EmployeeForm select[name="emremark"]').val('').trigger('change');
+
+    // go back to first tab
+    const firstTab = document.querySelector('#employeeTab button[data-bs-target="#emp_info"]');
+    if (firstTab) new bootstrap.Tab(firstTab).show();
+  }
+
+  function EmployeeModal() {
+    $('#employeeModalTitle').text('New Employee');
+    resetEmployeeFormUI();
     $('#employeeModal').modal('show');
   }
 
@@ -563,7 +644,7 @@
               <div><b>Name:</b> ${emp?.lname ?? ''}, ${emp?.fname ?? ''} ${emp?.mname ?? ''}</div>
               <div><b>Designation:</b> ${emp?.position?.title ?? ''}</div>
               <div><b>Department:</b> ${emp?.department?.name ?? ''}</div>
-              <div><b>Branch:</b> ${emp?.branch_detail?.name ?? ''}</div>
+              <div><b>Branch:</b> ${emp?.branch_detail?.name ?? emp?.branchDetail?.name ?? ''}</div>
             </div>
           `,
           confirmButtonText: 'Close'
@@ -575,6 +656,12 @@
         Swal.fire('Error', 'Unable to load employee profile.', 'error');
       }
     });
+  }
+
+  function findEmployeeNameById(id){
+    const r = EMPLOYEE_CACHE.find(x => String(x.id) === String(id));
+    if (!r) return '';
+    return `${r.lname ?? ''}, ${r.fname ?? ''} ${r.mname ?? ''}`.trim();
   }
 
   function editEmployee(id) {
@@ -590,21 +677,44 @@
         const emp = res.data?.employee;
 
         $('#employeeModalTitle').text('Edit Employee');
+        resetEmployeeFormUI();
         $('#employee_id').val(emp.id ?? '');
 
+        // Basic info
         $('#EmployeeForm input[name="lname"]').val(emp.lname ?? '');
         $('#EmployeeForm input[name="fname"]').val(emp.fname ?? '');
         $('#EmployeeForm input[name="mname"]').val(emp.mname ?? '');
-        $('#EmployeeForm input[name="empid"]').val(emp.ecode ?? '');
+        $('#EmployeeForm input[name="ecode"]').val(emp.ecode ?? '');
         $('#EmployeeForm input[name="dtrid"]').val(emp.dtrid ?? '');
         $('#EmployeeForm input[name="bankacc"]').val(emp.bankacc ?? '');
 
+        // Government/Tax (if you kept those names in your tab)
+        $('#EmployeeForm select[name="taxexemp"]').val(emp.taxexemp ?? '').trigger('change');
+        $('#EmployeeForm input[name="sssno"]').val(emp.sssno ?? '');
+        $('#EmployeeForm input[name="tin"]').val(emp.tin ?? '');
+        $('#EmployeeForm input[name="philno"]').val(emp.philno ?? '');
+        $('#EmployeeForm input[name="pagibigmid"]').val(emp.pagibigmid ?? '');
+        $('#EmployeeForm input[name="pagibigtrack"]').val(emp.pagibigtrack ?? '');
+
+        // Dates (aligned to DB names)
+        $('#EmployeeForm input[name="entrydate"]').val(emp.entrydate ?? '');
+        $('#EmployeeForm input[name="dateperma"]').val(emp.dateperma ?? '');
+        $('#EmployeeForm input[name="dateeffect"]').val(emp.dateeffect ?? '');
+
+        // Dropdowns
         $('#EmployeeForm select[name="branch"]').val(emp.branch ?? '').trigger('change');
         $('#EmployeeForm select[name="department"]').val(emp.dept ?? '').trigger('change');
         $('#EmployeeForm select[name="empos"]').val(emp.empos ?? '').trigger('change');
 
+        // Remark FK
+        $('#EmployeeForm select[name="emremark"]').val(emp.emremark ?? '').trigger('change');
+
+        // Active
         $('#EmployeeForm input[name="active"]').prop('checked', String(emp.emrem) === '1');
-        $('#EmployeeForm #superior_id').val(emp.superid ?? 0);
+
+        // Superior FK + display name
+        $('#superid').val(emp.superid ?? '');
+        $('#superior_name').val(findEmployeeNameById(emp.superid ?? ''));
 
         $('#employeeModal').modal('show');
       },
@@ -648,6 +758,18 @@
         }
       });
     });
+  }
+
+  // =========================
+  // HELPERS
+  // =========================
+  function escapeHtml(str){
+    return String(str || '')
+      .replaceAll('&','&amp;')
+      .replaceAll('<','&lt;')
+      .replaceAll('>','&gt;')
+      .replaceAll('"','&quot;')
+      .replaceAll("'","&#039;");
   }
 </script>
 @endsection

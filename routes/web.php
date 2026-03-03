@@ -75,6 +75,9 @@ use App\Http\Controllers\Pages\Report\DtrFilling\DtrFillingTravelOrderController
 use App\Http\Controllers\Pages\Report\DtrFilling\DtrFillingOfficialBusiness;
 use App\Http\Controllers\Pages\Report\DtrFilling\DtrFillingOvertimeRequestController;
 
+//FOR EMPLOYEE LIST MODAL
+use App\Http\Controllers\Pages\Report\employee\ReportEmployeeController;
+
 use App\Http\Controllers\Pages\Report\employee\EmployeeBirthdayofTheMonthController;
 use App\Http\Controllers\Pages\Report\employee\EmployeeInformationController;
 
@@ -152,34 +155,39 @@ Route::prefix('report')
         Route::get('DeductionSalary', fn() => view('pages.report.DTRPost.DeductionSalary'))->name('DeductionSalary');
         Route::get('DeductionSalary/list', [DtrPostDeductionSalaryController::class, 'list'])->name('DeductionSalary.list');
         Route::get('DeductionSalary/download', [DtrPostDeductionSalaryController::class, 'download'])->name('DeductionSalary.download');
-
+    
         // ========= DTR LATE SUMMARY =========
         Route::get('DTRLateSummary', [DtrPostDtrLateSummaryController::class, 'index'])->name('DTRLateSummary');
         Route::get('DTRLateSummary/list', [DtrPostDtrLateSummaryController::class, 'list'])->name('DTRLateSummary.list');
         Route::get('DTRLateSummary/download', [DtrPostDtrLateSummaryController::class, 'download'])->name('DTRLateSummary.download');
+        
 
         // ========= LEAVE CREDIT =========
         Route::get('LeaveCredit', fn() => view('pages.report.DTRPost.LeaveCredit'))->name('LeaveCredit');
         Route::get('LeaveCredit/list', [DtrPostLeaveCreditController::class, 'list'])->name('LeaveCredit.list');
         Route::get('LeaveCredit/download', [DtrPostLeaveCreditController::class, 'download'])->name('LeaveCredit.download');
 
-        // ========= OVERTIME SALARY =========
-        Route::get('OvertimeSalary', fn() => view('pages.report.DTRPost.OvertimeSalary'))->name('OvertimeSalary');
+       // ========= OVERTIME SALARY =========
+        Route::get('OvertimeSalary', [DtrPostOvertimeSalary::class, 'index'])->name('OvertimeSalary');
         Route::get('OvertimeSalary/list', [DtrPostOvertimeSalary::class, 'list'])->name('OvertimeSalary.list');
         Route::get('OvertimeSalary/download', [DtrPostOvertimeSalary::class, 'download'])->name('OvertimeSalary.download');
+        Route::post('OvertimeSalary/update', [DtrPostOvertimeSalary::class, 'update'])->name('OvertimeSalary.update');
+        Route::post('OvertimeSalary/delete', [DtrPostOvertimeSalary::class, 'delete'])->name('OvertimeSalary.delete');
     });
 
 
-    // =====================================================
-    // DTR FILLING
-    // =====================================================
+    
+    // =========FOR EMPLOYEE LIST MODAL=========
+     Route::get('employee/list', [ReportEmployeeController::class, 'list'])->name('employee.list'); 
+        
+        
     Route::prefix('DTRFilling')
     ->name('DTRFilling.')
     ->group(function () {
 
-        // ========= LEAVE =========
+         // ========= DTR FILLING =========
         Route::get('leave', [DtrFillingLeaveController::class, 'index'])->name('leave');
-        Route::get('leave/list', [DtrPostLeaveCreditController::class, 'list'])->name('leave.list');
+        Route::get('leave/list', [DtrFillingLeaveController::class, 'list'])->name('leave.list'); 
 
         // ========= OFFICIAL BUSINESS =========
         Route::get('OfficialBusiness', [DtrFillingOfficialBusiness::class, 'index'])->name('OfficialBusiness');
@@ -293,14 +301,20 @@ Route::prefix('transaction')
                 ->middleware('permission:transched deducsched del');
 
                 // ===== Schedule of Monthly =====
-                Route::get('dskjfhisdhfiushdf', [DtrMonthlyScheduleController::class, 'addEmployee']);
-                Route::resource('dtr_monthly_schedule', DtrMonthlyScheduleController::class)->only(['index']);
-                Route::get('dtr_monthly_schedule/load', [DtrMonthlyScheduleController::class, 'load'])->name('dtr_monthly_schedule.load');
-                Route::get('dtr_monthly_schedule/employee-options', [DtrMonthlyScheduleController::class, 'employeeOptions'])->name('dtr_monthly_schedule.employee-options');
-                Route::post('dtr_monthly_schedule/add-employee', [DtrMonthlyScheduleController::class, 'addEmployee'])->name('dtr_monthly_schedule.add-employee');
-                Route::get('dtr_monthly_schedule/schedule/load', [DtrMonthlyScheduleController::class, 'loadSchedule'])->name('dtr_monthly_schedule.schedule.load');
-                Route::post('dtr_monthly_schedule/schedule/save', [DtrMonthlyScheduleController::class, 'saveSchedule'])->name('dtr_monthly_schedule.schedule.save');
-                Route::delete('dtr_monthly_schedule/delete/{empId}', [DtrMonthlyScheduleController::class, 'deleteEmployee'])->name('dtr_monthly_schedule.delete-period');
+                Route::resource('dtr_monthly_schedule', DtrMonthlyScheduleController::class)->only(['index'])
+                ->middleware('permission:transched dtrmonthsched');
+                Route::get('dtr_monthly_schedule/load', [DtrMonthlyScheduleController::class, 'load'])->name('dtr_monthly_schedule.load')
+                ->middleware('permission:transched dtrmonthsched');
+                Route::get('dtr_monthly_schedule/employee-options', [DtrMonthlyScheduleController::class, 'employeeOptions'])->name('dtr_monthly_schedule.employee-options')
+                ->middleware('permission:transched dtrmonthsched add');
+                Route::post('dtr_monthly_schedule/add-employee', [DtrMonthlyScheduleController::class, 'addEmployee'])->name('dtr_monthly_schedule.add-employee')
+                ->middleware('permission:transched dtrmonthsched add');
+                Route::get('dtr_monthly_schedule/schedule/load', [DtrMonthlyScheduleController::class, 'loadSchedule'])->name('dtr_monthly_schedule.schedule.load')
+                ->middleware('permission:transched dtrmonthsched');
+                Route::post('dtr_monthly_schedule/schedule/save', [DtrMonthlyScheduleController::class, 'saveSchedule'])->name('dtr_monthly_schedule.schedule.save')
+                ->middleware('permission:transched dtrmonthsched upd');
+                Route::delete('dtr_monthly_schedule/delete/{empId}', [DtrMonthlyScheduleController::class, 'deleteEmployee'])->name('dtr_monthly_schedule.delete-period')
+                ->middleware('permission:transched dtrmonthsched del');
 
             });
 
@@ -671,7 +685,7 @@ Route::prefix('setup')
         ->name('deduction.delete-deduction-table')
         ->middleware('permission:delete deduction table');
 
-        Route::post('post-load-deduction-array', [DeductionController::class, 'getDeductionArrays'])
+    Route::post('post-load-deduction-array', [DeductionController::class, 'getDeductionArrays'])
         ->name('compensation.post-load-deduction-array')
         ->middleware('permission:view deduction array');
 

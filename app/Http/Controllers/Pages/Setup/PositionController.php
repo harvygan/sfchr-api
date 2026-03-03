@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Pages\Setup;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use App\Models\setup\organization\DepartmentModel;
 use App\Models\PositionModel;
 use App\Models\System\LogHistory;
 use Illuminate\Http\JsonResponse;

@@ -5,66 +5,30 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  /* ===== Match EMPLOYEE header/action sizing ===== */
   #dtr_filing_leave .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
+    height:38px; padding:0 14px; white-space:nowrap;
+    display:inline-flex; align-items:center; gap:6px;
   }
-
-  /* stop DataTables wrapper from causing spill */
   #dtr_filing_leave .dataTables_wrapper{ width:100% !important; }
+  #leaveTable{ width:100% !important; margin:0 !important; }
+  #leaveTable th, #leaveTable td{ white-space: nowrap; vertical-align: middle; }
 
-  /* table sizing */
-  #leaveTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-  #leaveTable th, #leaveTable td{
-    white-space: nowrap;
-    vertical-align: middle;
-  }
-
-  /* ===== Filters block ===== */
   .leave-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
+    background:#f8fafc; border:1px solid rgba(15,23,42,.08);
+    border-radius:12px; padding:14px; margin-bottom:14px;
   }
-  .leave-filters .form-select,
-  .leave-filters .form-control{
-    height:38px;
-  }
+  .leave-filters .form-select, .leave-filters .form-control{ height:38px; }
 
-  /* ===== Pick employee width (same vibe as Loan Individual) ===== */
-  .lv-emp-wrap{ max-width: 420px; } /* adjust if you want shorter/longer */
+  .lv-emp-wrap{ max-width: 420px; }
   #lvEmployeeName{ height:38px; }
-  .lv-pick-btn{
-    height:38px;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-    white-space:nowrap;
-  }
-  @media (max-width: 992px){
-    .lv-emp-wrap{ max-width: 100%; }
-  }
+  .lv-pick-btn{ height:38px; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+  @media (max-width: 992px){ .lv-emp-wrap{ max-width: 100%; } }
 
-  /* optional: nicer paging like your original */
   #dtr_filing_leave .dataTables_wrapper .dataTables_paginate .paginate_button{
-    padding:.25rem .6rem !important;
-    margin-left:.15rem !important;
-    border-radius:.4rem !important;
+    padding:.25rem .6rem !important; margin-left:.15rem !important; border-radius:.4rem !important;
   }
   #dtr_filing_leave .dataTables_wrapper .dataTables_paginate .paginate_button.current{
-    background:#0d6efd !important;
-    color:#fff !important;
-    border:1px solid #0d6efd !important;
+    background:#0d6efd !important; color:#fff !important; border:1px solid #0d6efd !important;
   }
 </style>
 @endpush
@@ -74,7 +38,6 @@
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header (Employee-style) -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">DTR FILING - Leave Report</h5>
@@ -85,7 +48,6 @@
         <button class="btn btn-primary btn-sm px-3" id="btnSearch" type="button">
           <i class="bi bi-search"></i> Search
         </button>
-
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrint" type="button">
           <i class="bi bi-printer"></i> Print
         </button>
@@ -94,7 +56,6 @@
 
     <div class="card-body p-3">
 
-      <!-- Filters -->
       <div class="leave-filters">
         <div class="row g-3 align-items-end">
 
@@ -128,13 +89,12 @@
             </select>
           </div>
 
-          <!-- Employee (Pick modal like your other pages) -->
           <div class="col-lg-2 col-md-12 lv-emp-wrap">
             <label class="form-label fw-semibold mb-1">Employee</label>
             <div class="input-group">
               <input type="hidden" id="lvEmployeeId" value="">
               <input type="text" class="form-control" id="lvEmployeeName" placeholder="Select employee..." readonly>
-              <button class="btn btn-outline-primary lv-pick-btn" type="button" id="btnPickEmployee" title="Pick employee">
+              <button class="btn btn-outline-primary lv-pick-btn" type="button" id="btnPickEmployee">
                 <i class="bi bi-search"></i> Pick
               </button>
             </div>
@@ -143,7 +103,6 @@
         </div>
       </div>
 
-      <!-- Table -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="leaveTable">
@@ -168,7 +127,6 @@
 
 </div>
 
-
 {{-- EMPLOYEE LIST MODAL --}}
 <div class="modal fade" id="employeeModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
@@ -176,7 +134,7 @@
 
       <div class="modal-header">
         <h5 class="modal-title fw-bold">Employee List</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
       <div class="modal-body">
@@ -247,7 +205,6 @@ $(document).ready(function () {
       .replaceAll("'","&#039;");
   }
 
-  // ===== Select2 (safe) =====
   const s2 = { width: 'resolve', dropdownAutoWidth: false };
   if($.fn.select2){
     $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
@@ -257,29 +214,24 @@ $(document).ready(function () {
     $('#empFilterDepartment').select2({ ...s2, placeholder:'All', allowClear:true, dropdownParent: $('#employeeModal') });
   }
 
-  // ===== Main DataTable =====
-  const table = $('#leaveTable').DataTable({
-    deferRender: true,
-    processing: true,
-    paging: true,
-    searching: false,  // we do server filtering via ajax
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom:
-      "<'dt-top row mb-2'l>" +
-      "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>"
-  });
-
   const dtDom =
     "<'dt-top row mb-2'l>" +
     "<'dt-scroll'rt>" +
     "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>";
 
-  // ===== Employee modal table =====
+  const table = $('#leaveTable').DataTable({
+    deferRender: true,
+    processing: true,
+    paging: true,
+    searching: false,
+    ordering: false,
+    lengthChange: true,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom: dtDom
+  });
+
   const empTable = $('#employeeTable').DataTable({
     processing:true,
     paging:true,
@@ -293,14 +245,13 @@ $(document).ready(function () {
     columnDefs: [{ targets:-1, orderable:false, searchable:false, className:'text-center' }]
   });
 
-  // Default dates to today
+  // Default dates today
   try{
     const today = new Date().toISOString().split('T')[0];
     if(!$('#filterFrom').val()) $('#filterFrom').val(today);
     if(!$('#filterTo').val()) $('#filterTo').val(today);
   }catch(e){}
 
-  // ===== Modal instance =====
   const empModal = new bootstrap.Modal(document.getElementById('employeeModal'));
 
   $('#btnPickEmployee').on('click', function(){
@@ -313,7 +264,7 @@ $(document).ready(function () {
 
   function loadEmployees(){
     $.ajax({
-      url: '/report/employee/list',
+      url: "{{ route('report.employee.list') }}",
       method: 'GET',
       data: {
         branch_id: $('#empFilterBranch').val(),
@@ -322,7 +273,8 @@ $(document).ready(function () {
       success: function(res){
         renderEmployees(res.data || []);
       },
-      error: function(){
+      error: function(xhr){
+        console.log('EMP LIST ERROR:', xhr.status, xhr.responseText);
         renderEmployees([]);
       }
     });
@@ -332,17 +284,17 @@ $(document).ready(function () {
     empTable.clear();
 
     rows.forEach((r,i)=>{
-      const id   = r.id ?? r.employee_id ?? '';
-      const code = r.code ?? r.emp_code ?? r.employee_code ?? '';
-      const name = r.employee_name ?? r.name ?? '';
+      const id   = r.id ?? '';
+      const code = r.ecode ?? '';
+      const name = r.employee_name ?? '';
 
       empTable.row.add([
         i+1,
         code,
         name,
         r.designation ?? '',
-        r.department_name ?? r.department ?? '',
-        r.branch_name ?? r.branch ?? '',
+        r.department_name ?? '',
+        r.branch_name ?? '',
         `<button type="button" class="btn btn-sm btn-link fw-semibold"
             data-pick-emp="1"
             data-id="${id}"
@@ -357,29 +309,25 @@ $(document).ready(function () {
     $('#lvEmployeeId').val($(this).data('id'));
     $('#lvEmployeeName').val($(this).data('name'));
     empModal.hide();
-
-    // optional: auto load after pick
     loadLeaves();
   });
 
   function loadLeaves() {
     ajaxRequest({
       method: 'GET',
-      url: '{{ route("report.DTRFilling.leave.list") }}',
+      url: "{{ route('report.DTRFilling.leave.list') }}",
       data: {
         date_from: $('#filterFrom').val(),
         date_to: $('#filterTo').val(),
         branch: $('#filterBranch').val(),
         department: $('#filterDepartment').val(),
-
-        // send both so backend can use either
         employee_id: $('#lvEmployeeId').val(),
-        employee: $('#lvEmployeeName').val()
       },
       successCallback: function(res){
         renderTable(res.data || []);
       },
-      errorCallback: function(){
+      errorCallback: function(err){
+        console.log('LEAVE LIST ERROR:', err);
         renderTable([]);
       }
     });
@@ -387,7 +335,6 @@ $(document).ready(function () {
 
   function renderTable(rows){
     table.clear();
-
     rows.forEach((r, i) => {
       table.row.add([
         i + 1,
@@ -399,21 +346,14 @@ $(document).ready(function () {
         r.no_of_days ?? ''
       ]);
     });
-
     table.draw();
   }
 
-  // Events
   $('#btnSearch').on('click', loadLeaves);
-
-  // auto-load when filters change
   $('#filterFrom, #filterTo, #filterBranch, #filterDepartment').on('change', loadLeaves);
-
   $('#btnPrint').on('click', () => window.print());
 
-  // Initial load
   loadLeaves();
-
 });
 </script>
 @endpush

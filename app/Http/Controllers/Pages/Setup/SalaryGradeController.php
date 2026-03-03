@@ -12,6 +12,12 @@ use App\Models\SalaryGradeBenefit;
 
 class SalaryGradeController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
+
     public function index()
     {
         abort_unless(auth()->user()?->can('view salarygrade'), 403);

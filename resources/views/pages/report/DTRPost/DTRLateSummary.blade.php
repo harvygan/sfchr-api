@@ -5,7 +5,6 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  /* ===== Match EMPLOYEE header/action sizing ===== */
   #dtr_late_records .card-header .btn{
     height:38px;
     padding:0 14px;
@@ -14,15 +13,8 @@
     align-items:center;
     gap:6px;
   }
-
-  /* Prevent wrapper spill */
   #dtr_late_records .dataTables_wrapper{ width:100% !important; }
 
-  /* ❌ REMOVE this (it hides your table when DataTables wraps) */
-  /* #dtr_late_records .dataTables_scroll,
-     #dtr_late_records .dataTables_scrollBody{ display:none !important; } */
-
-  /* table sizing */
   #lateTable{
     width:100% !important;
     margin:0 !important;
@@ -32,7 +24,6 @@
     vertical-align: middle;
   }
 
-  /* ===== Filters block ===== */
   .late-filters{
     background:#f8fafc;
     border:1px solid rgba(15,23,42,.08);
@@ -45,7 +36,6 @@
     height:38px;
   }
 
-  /* ===== Employee-like scroll container ===== */
   #dtr_late_records .table-responsive{
     display:flex;
     flex-direction:column;
@@ -55,12 +45,11 @@
     flex: 1 1 auto;
     min-height: 0;
     max-height: 70vh;
-    overflow: auto;          /* ✅ both X and Y */
+    overflow: auto;
     border-radius: 10px;
     border: 1px solid rgba(15,23,42,.08);
   }
 
-  /* sticky header */
   #lateTable thead th{
     position: sticky;
     top: 0;
@@ -68,7 +57,6 @@
     background: #f8fafc;
   }
 
-  /* sticky left columns */
   #lateTable th.sticky-left,
   #lateTable td.sticky-left{
     position: sticky;
@@ -79,19 +67,17 @@
   #lateTable th.sticky-left-2,
   #lateTable td.sticky-left-2{
     position: sticky;
-    left: 70px; /* No. column width */
+    left: 70px;
     z-index: 6;
     background: #fff;
   }
 
-  /* header sticky cells above body sticky cells */
   #lateTable thead .sticky-left,
   #lateTable thead .sticky-left-2{
     z-index: 8;
     background: #f1f5f9;
   }
 
-  /* tiny AM/PM cells */
   #lateTable th.mini{
     font-size: 11px;
     text-transform: uppercase;
@@ -105,7 +91,6 @@
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">DTR Late Records</h5>
@@ -129,7 +114,6 @@
 
     <div class="card-body p-3">
 
-      <!-- Filters -->
       <div class="late-filters">
         <div class="row g-3 align-items-end">
 
@@ -156,18 +140,12 @@
           <div class="col-lg-2 col-md-4">
             <label class="form-label fw-semibold mb-1">Month</label>
             <select class="form-select" id="filterMonth">
-              <option value="01">January</option>
-              <option value="02">February</option>
-              <option value="03">March</option>
-              <option value="04">April</option>
-              <option value="05">May</option>
-              <option value="06">June</option>
-              <option value="07">July</option>
-              <option value="08">August</option>
-              <option value="09">September</option>
-              <option value="10">October</option>
-              <option value="11">November</option>
-              <option value="12">December</option>
+              @foreach([
+                '01'=>'January','02'=>'February','03'=>'March','04'=>'April','05'=>'May','06'=>'June',
+                '07'=>'July','08'=>'August','09'=>'September','10'=>'October','11'=>'November','12'=>'December'
+              ] as $k=>$m)
+                <option value="{{ $k }}">{{ $m }}</option>
+              @endforeach
             </select>
           </div>
 
@@ -184,7 +162,6 @@
         </div>
       </div>
 
-      <!-- Table -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-bordered align-middle mb-0 w-100" id="lateTable">
@@ -204,50 +181,22 @@
 <script>
 $(document).ready(function(){
 
-  function daysInMonth(year, month){ // month: 1..12
-    return new Date(year, month, 0).getDate();
-  }
-
+  function daysInMonth(year, month){ return new Date(year, month, 0).getDate(); }
   function monthName(mm){
     const names = ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"];
     return names[(Number(mm)||1)-1] || "";
   }
-  
-  // ===== Select2 Initialization =====
-const s2 = {
-  width: 'resolve',
-  dropdownAutoWidth: false
-};
 
-if ($.fn.select2) {
+  // ===== Select2 =====
+  const s2 = { width:'resolve', dropdownAutoWidth:false };
+  if ($.fn.select2) {
+    $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
+    $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
+    $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
+    $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
+  }
 
-  // Branch
-  $('#filterBranch').select2({
-    ...s2,
-    placeholder: 'All Branch',
-    allowClear: true
-  });
-
-  // Department
-  $('#filterDepartment').select2({
-    ...s2,
-    placeholder: 'All Department',
-    allowClear: true
-  });
-
-  // Month (no search box needed)
-  $('#filterMonth').select2({
-    ...s2,
-    minimumResultsForSearch: Infinity
-  });
-
-  // Year (no search box needed)
-  $('#filterYear').select2({
-    ...s2,
-    minimumResultsForSearch: Infinity
-  });
-
-}
+  let table = null;
 
   function buildHeader(){
     const mm = $('#filterMonth').val();
@@ -284,64 +233,34 @@ if ($.fn.select2) {
     $('#lateThead').html(row1 + row2 + row3);
   }
 
-  // ✅ DataTable (NO scrollX)
-  const table = $('#lateTable').DataTable({
-    deferRender: true,
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom:
-      "<'dt-top row mb-2'l>" +
-      "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
-    language: { emptyTable: "No data available in table" }
-  });
+  function initTable(){
+    if ($.fn.dataTable.isDataTable('#lateTable')) {
+      $('#lateTable').DataTable().destroy();
+    }
+    $('#lateTable tbody').empty();
 
-  // ✅ default to current month/year (safe)
-  try{
-    const d = new Date();
-    $('#filterMonth').val(String(d.getMonth()+1).padStart(2,'0'));
-    $('#filterYear').val(String(d.getFullYear()));
-  }catch(e){}
-
-  buildHeader();
-  loadLate();
-
-  $('#btnView').on('click', function(){
-    buildHeader();
-    loadLate();
-  });
-
-  $('#btnPrint').on('click', ()=>window.print());
-
-  $('#btnDownload').on('click', function () {
-    const month = $('#filterMonth').val();
-    const year = $('#filterYear').val();
-    const branch_id = $('#filterBranch').val();
-    const department_id = $('#filterDepartment').val();
-
-    let url = "/report/dtr-post-dtr-late-summary/download?";
-    let params = [];
-
-    if (month) params.push("month=" + encodeURIComponent(month));
-    if (year) params.push("year=" + encodeURIComponent(year));
-    if (branch_id) params.push("branch_id=" + encodeURIComponent(branch_id));
-    if (department_id) params.push("department_id=" + encodeURIComponent(department_id));
-
-    window.location.href = url + params.join('&');
-  });
-
-  // auto reload
-  $('#filterBranch, #filterDepartment, #filterMonth, #filterYear')
-    .on('change', function(){
-      buildHeader();
-      loadLate();
+    table = $('#lateTable').DataTable({
+      deferRender: true,
+      processing: true,
+      paging: true,
+      searching: true,
+      ordering: false,
+      lengthChange: true,
+      autoWidth: false,
+      responsive: false,
+      scrollX: false,
+      dom:
+        "<'dt-top row mb-2'l>" +
+        "<'dt-scroll'rt>" +
+        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+      language: { emptyTable: "No data available in table" }
     });
+  }
+
+  function rebuild(){
+    buildHeader();
+    initTable();
+  }
 
   function loadLate(){
     ajaxRequest({
@@ -356,13 +275,16 @@ if ($.fn.select2) {
       successCallback: function(res){
         render(res.data || []);
       },
-      errorCallback: function(){
+      errorCallback: function(err){
+        console.error('DTRLateSummary list error', err);
         render([]);
       }
     });
   }
 
   function render(rows){
+    if(!table) return;
+
     table.clear();
 
     const mm = $('#filterMonth').val();
@@ -379,17 +301,15 @@ if ($.fn.select2) {
       cells.push(idx+1);
       cells.push(r.employee_name ?? r.name ?? '');
 
-      const days = r.days || {};
+      // DB doesn't store per-day AM/PM values, so keep blanks (same as old system display)
       for(let d=1; d<=dmax; d++){
-        const key = String(d);
-        const v = days[key] || {};
-        cells.push(v.am ?? '');
-        cells.push(v.pm ?? '');
+        cells.push('');
+        cells.push('');
       }
 
-      cells.push(r.total ?? '');
-      cells.push(r.days_am ?? '');
-      cells.push(r.days_pm ?? '');
+      cells.push(r.total ?? 0);
+      cells.push(r.days_am ?? 0);
+      cells.push(r.days_pm ?? 0);
 
       table.row.add(cells);
     });
@@ -402,9 +322,42 @@ if ($.fn.select2) {
       $(this).find('td').eq(1).addClass('sticky-left-2');
     });
 
-    // IMPORTANT after dynamic header change
     table.columns.adjust();
   }
+
+  // defaults
+  try{
+    const d = new Date();
+    $('#filterMonth').val(String(d.getMonth()+1).padStart(2,'0')).trigger('change');
+    $('#filterYear').val(String(d.getFullYear())).trigger('change');
+  }catch(e){}
+
+  rebuild();
+  loadLate();
+
+  $('#btnView').on('click', function(){
+    rebuild();
+    loadLate();
+  });
+
+  $('#btnPrint').on('click', ()=>window.print());
+
+  $('#btnDownload').on('click', function () {
+    const params = new URLSearchParams({
+      month: $('#filterMonth').val(),
+      year: $('#filterYear').val(),
+      branch_id: $('#filterBranch').val() || '',
+      department_id: $('#filterDepartment').val() || ''
+    });
+
+    window.location.href = "{{ route('report.DTRPost.DTRLateSummary.download') }}?" + params.toString();
+  });
+
+  $('#filterBranch, #filterDepartment, #filterMonth, #filterYear')
+    .on('change', function(){
+      rebuild();
+      loadLate();
+    });
 
 });
 </script>
