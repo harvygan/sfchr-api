@@ -12,13 +12,12 @@ class DtrRecordController extends Controller
         return view('pages.transaction.daily_time_record.dtr_record');
     }
 
-    public function load() { return response()->json(['status'=>true,'data'=>['list'=>[]]]); }
-    public function import(Request $r) { return response()->json(['status'=>true]); }
-    public function deleteBatch(Request $r) { return response()->json(['status'=>true]); }
+    // employee
+    // schedspecial
+    // schedspecialdet
+    //evaluator leave
+    // evaluator time
 
-    public function monthlyList(Request $r) { return response()->json(['status'=>true,'data'=>['list'=>[]]]); }
+    // missing: (probation / regular) value from employee or something
 
-    public function evaluateAll(Request $r) { return response()->json(['status'=>true]); }
-    public function evaluateMonthlyAll(Request $r) { return response()->json(['status'=>true]); }
-    public function evaluateOne(Request $r) { return response()->json(['status'=>true]); }
 }

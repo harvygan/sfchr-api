@@ -116,12 +116,23 @@
 
                         <div class="filter-item w-220">
                             <label class="form-label mb-1">Branch</label>
-                            <select class="form-select" id="otBranch"></select>
+                            <select class="form-select" id="otBranch">
+                                <option value=""></option>
+                                @foreach($branches as $r)
+                                    <option value="{{ $r->id }}">{{ $r->name }}</option>
+                                @endforeach
+                            </select>
                         </div>
 
                         <div class="filter-item w-220">
                             <label class="form-label mb-1">Department</label>
-                            <select class="form-select" id="otDepartment"></select>
+                            <select class="form-select" id="otDepartment">
+                                <option value=""></option>
+                                @foreach($departments as $r)
+                                    <option value="{{ $r->id }}">{{ $r->name }}</option>
+                                @endforeach
+                            </select>
+                            </select>
                         </div>
 
                         <div class="filter-item w-200">
@@ -144,7 +155,7 @@
                         <div class="filter-item w-140">
                             <label class="form-label mb-1">Year</label>
                             <select class="form-select" id="otYear">
-                                @for($y=$curY-2; $y<=$curY+2; $y++)
+                                @for($y=$curY-10; $y<=$curY; $y++)
                                     <option value="{{ $y }}" {{ $y===$curY ? 'selected' : '' }}>{{ $y }}</option>
                                 @endfor
                             </select>
@@ -226,30 +237,38 @@
             };
         }
 
-        function loadOtRecord(){
-            const f = getOtFilters();
+    function loadOtRecord(){
 
-            ajaxRequest({
-                method:'GET',
-                url: "{{ route('transaction.daily_time_record.overtime_record.load') }}",
-                data: f,
-                successCallback:function(res){
-                    const list = res.data?.list || res.list || [];
+        const branch     = $('#otBranch').val() || '';
+        const department = $('#otDepartment').val() || '';
+        const month      = $('#otMonth').val();
+        const year       = $('#otYear').val();
 
-                    const rows = list.map((r, idx) => ([
-                        (idx + 1),
-                        escapeHtml(r.emp_id ?? r.em_id ?? ''),
-                        escapeHtml(r.name ?? r.emp_name ?? ''),
-                        (r.no_ot ?? r.ot_count ?? r.total_ot ?? 0)
-                    ]));
-
-                    otTable.clear().rows.add(rows).draw();
-                },
-                errorCallback:function(){
-                    Swal.fire('Error','Unable to load overtime record.','error');
-                }
-            });
-        }
+        ajaxRequest({
+            method: 'GET',
+            url: "{{ route('transaction.daily_time_record.overtime_record.load') }}",
+            data: {
+                branch: branch,
+                department: department,
+                month: month,
+                year: year,
+                cutoff: $('#otCutoff').val() || '15'
+            },
+            successCallback: function(res){
+                const list = res.data?.list || res.list || [];
+                const rows = list.map((r, idx) => ([
+                    (idx + 1),
+                    escapeHtml(r.emp_id ?? r.em_id ?? ''),
+                    escapeHtml(r.name ?? r.emp_name ?? ''),
+                    (r.no_ot ?? r.ot_count ?? r.total_ot ?? 0)
+                ]));
+                otTable.clear().rows.add(rows).draw();
+            },
+            errorCallback: function(){
+                Swal.fire('Error','Unable to load overtime record.','error');
+            }
+        });
+    }
 
         function escapeHtml(str){
             return String(str ?? '')

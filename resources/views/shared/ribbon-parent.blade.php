@@ -54,7 +54,7 @@
     </div>
   </div>
 
-  <!-- ✅ ONLY ONE TOGGLE (CENTER) -->
+ 
   <button class="rb-toggle" id="rbToggle" type="button" aria-label="Collapse ribbon">
     <i class="bi bi-chevron-up" id="rbToggleIcon"></i>
   </button>

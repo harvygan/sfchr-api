@@ -242,6 +242,255 @@
   </div>
 </div>
 
+{{-- =========================
+     PERSONAL INFORMATION TAB (LIKE SCREENSHOT)
+========================== --}}
+<div class="tab-pane fade" id="personal_info" role="tabpanel">
+  <div class="container-fluid py-3">
+
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-light fw-semibold text-primary">
+        <i class="fa-solid fa-user-circle me-2"></i>Personal Information
+      </div>
+
+      <div class="card-body">
+
+        <!-- Address -->
+        <div class="row g-3 align-items-start mb-2">
+          <div class="col-md-2">
+            <label class="form-label fw-semibold mb-0">Address</label>
+          </div>
+          <div class="col-md-10">
+            <div class="row g-2">
+              <div class="col-md-4">
+                <input type="text" class="form-control" name="street" placeholder="Street">
+              </div>
+              <div class="col-md-8">
+                <input type="text" class="form-control" name="barangay" placeholder="Barangay">
+              </div>
+              <div class="col-md-4">
+                <input type="text" class="form-control" name="city" placeholder="City/Town">
+              </div>
+              <div class="col-md-4">
+                <input type="text" class="form-control" name="province" placeholder="Province">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Zipcode + Citizenship -->
+        <div class="row g-3 align-items-center mb-2">
+          <div class="col-md-2">
+            <label class="form-label fw-semibold mb-0">Zipcode</label>
+          </div>
+          <div class="col-md-4">
+            <input type="text" class="form-control" name="zipcode" placeholder="Zipcode">
+          </div>
+
+          <div class="col-md-2 text-md-end">
+            <label class="form-label fw-semibold mb-0">Citizenship</label>
+          </div>
+          <div class="col-md-4">
+            <input type="text" class="form-control" name="citizenship" placeholder="Citizenship">
+          </div>
+        </div>
+
+        <!-- Birthdate + Age -->
+        <div class="row g-3 align-items-center mb-2">
+          <div class="col-md-2">
+            <label class="form-label fw-semibold mb-0">Birth Date</label>
+          </div>
+          <div class="col-md-4">
+            <div class="input-group">
+              <input type="date" class="form-control" name="birthdate" placeholder="Date">
+    
+            </div>
+          </div>
+
+          <div class="col-md-2 text-md-end">
+            <label class="form-label fw-semibold mb-0">Age</label>
+          </div>
+          <div class="col-md-4">
+            <input type="text" class="form-control" name="age" placeholder="Age">
+          </div>
+        </div>
+
+        <!-- Sex + Civil Status -->
+        <div class="row g-3 align-items-center mb-2">
+          <div class="col-md-2">
+            <label class="form-label fw-semibold mb-0">Sex</label>
+          </div>
+          <div class="col-md-4">
+            <select class="form-select" name="sex">
+              <option value="" selected></option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+            </select>
+          </div>
+
+          <div class="col-md-2 text-md-end">
+            <label class="form-label fw-semibold mb-0">Civil Status</label>
+          </div>
+          <div class="col-md-4">
+            <select class="form-select" name="civil_status">
+              <option value="" selected></option>
+              <option value="Single">Single</option>
+              <option value="Married">Married</option>
+              <option value="Separated">Separated</option>
+              <option value="Widowed">Widowed</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Contact + Email -->
+        <div class="row g-3 align-items-center mb-2">
+          <div class="col-md-2">
+            <label class="form-label fw-semibold mb-0">Contact</label>
+          </div>
+          <div class="col-md-4">
+            <input type="text" class="form-control" name="contact" placeholder="Contact">
+          </div>
+
+          <div class="col-md-2 text-md-end">
+            <label class="form-label fw-semibold mb-0">Email Address</label>
+          </div>
+          <div class="col-md-4">
+            <input type="email" class="form-control" name="email" placeholder="Email Address">
+          </div>
+        </div>
+
+        <!-- Spouse Name -->
+        <div class="row g-3 align-items-center mb-2">
+          <div class="col-md-2">
+            <label class="form-label fw-semibold mb-0">Spouse Name</label>
+          </div>
+          <div class="col-md-10">
+            <input type="text" class="form-control" name="spouse_name" placeholder="Spouse">
+          </div>
+        </div>
+
+        <!-- Emergency Contact -->
+        <div class="row g-3 align-items-start">
+          <div class="col-md-2">
+            <label class="form-label fw-semibold mb-0">Contact in case of Emergency</label>
+          </div>
+          <div class="col-md-10">
+            <div class="row g-2">
+              <div class="col-md-8">
+                <input type="text" class="form-control" name="emergency_contact_person" placeholder="Contact Person">
+              </div>
+              <div class="col-md-4">
+                <input type="text" class="form-control" name="emergency_contact_no" placeholder="Contact">
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+{{-- =========================
+     DEPENDENT TAB
+========================== --}}
+<div class="tab-pane fade" id="dependent_name" role="tabpanel">
+  <div class="container-fluid py-3">
+
+    <div class="card shadow-sm">
+      <div class="card-header bg-light fw-semibold text-primary">
+        <i class="fa-solid fa-users me-2"></i>Dependent Information
+      </div>
+
+      <div class="card-body">
+
+        <div class="row g-2 mb-3">
+          <div class="col-md-8">
+            <input type="text" class="form-control" id="dependentName" placeholder="Dependent Name">
+          </div>
+          <div class="col-md-3">
+            <input type="date" class="form-control" id="dependentBirth">
+          </div>
+          <div class="col-md-1">
+            <button type="button" class="btn btn-primary w-100" onclick="addDependent()">
+              Add
+            </button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Name</th>
+                <th width="150">Birth Date</th>
+                <th width="80">Action</th>
+              </tr>
+            </thead>
+            <tbody id="dependentTable"></tbody>
+          </table>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+{{-- =========================
+     DESIGNATION HISTORY TAB
+========================== --}}
+<div class="tab-pane fade" id="designation" role="tabpanel">
+  <div class="container-fluid py-3">
+
+    <div class="card shadow-sm">
+      <div class="card-header bg-light fw-semibold text-primary">
+        <i class="fa-solid fa-user-tie me-2"></i>Designation History
+      </div>
+
+      <div class="card-body">
+
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <input type="text" class="form-control" id="designationName" placeholder="Designation Name">
+          </div>
+          <div class="col-md-2">
+            <input type="date" class="form-control" id="designationFrom">
+          </div>
+          <div class="col-md-2">
+            <input type="date" class="form-control" id="designationTo">
+          </div>
+          <div class="col-md-2">
+            <button type="button" class="btn btn-primary w-100" onclick="addDesignation()">
+              Add
+            </button>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Designation</th>
+                <th width="140">From</th>
+                <th width="140">To</th>
+                <th width="80">Action</th>
+              </tr>
+            </thead>
+            <tbody id="designationTable"></tbody>
+          </table>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
 {{-- =========================================================
    SUPERIOR LIST MODAL (MATCH EMPLOYEE MODAL STYLE)
 ========================================================= --}}

@@ -15,7 +15,7 @@ class DtrFillingLeaveController extends Controller
     {
         $branches = ComBranch::orderBy('name')->get();
 
-        // IMPORTANT: your DepartmentModel uses table comoffice, so order by name not combranch
+        // Department table = comoffice
         $departments = DepartmentModel::orderBy('name')->get();
 
         return view('pages.report.DTRFilling.leave', compact('branches', 'departments'));
@@ -23,15 +23,12 @@ class DtrFillingLeaveController extends Controller
 
     public function list(Request $request)
     {
-        $dateFrom = $request->date_from;     // yyyy-mm-dd
-        $dateTo   = $request->date_to;       // yyyy-mm-dd
+        $dateFrom = $request->date_from;
+        $dateTo   = $request->date_to;
         $branchId = $request->branch;
         $deptId   = $request->department;
 
-        // from Pick modal
         $empId    = $request->employee_id;
-
-        // fallback: typed name (optional)
         $empName  = $request->employee;
 
         $q = DB::table('leavefile as l')
@@ -40,28 +37,46 @@ class DtrFillingLeaveController extends Controller
             ->leftJoin('combranch as b', 'b.id', '=', 'e.branch')
             ->select([
                 'l.id',
-                'l.fillingdate',
+                'l.filingdate', // ✅ correct column
                 'l.purpose',
                 'l.dinctdate',
                 'l.dincfdate',
                 'l.leavenoday',
-                DB::raw("TRIM(CONCAT(COALESCE(e.lname,''), ', ', COALESCE(e.fname,''), ' ', COALESCE(e.mname,''))) as employee_name"),
+                DB::raw("
+                    TRIM(CONCAT(
+                        COALESCE(e.lname,''), ', ',
+                        COALESCE(e.fname,''), ' ',
+                        COALESCE(e.mname,'')
+                    )) as employee_name
+                "),
                 DB::raw("COALESCE(d.name,'') as department_name"),
                 DB::raw("COALESCE(b.name,'') as branch_name"),
                 DB::raw("
                     CASE
-                        WHEN l.leavenoday IS NOT NULL AND l.leavenoday <> 0 THEN l.leavenoday
-                        WHEN l.dinctdate IS NOT NULL AND l.dincfdate IS NOT NULL THEN DATEDIFF(l.dincfdate, l.dinctdate) + 1
+                        WHEN l.leavenoday IS NOT NULL AND l.leavenoday <> 0
+                            THEN l.leavenoday
+                        WHEN l.dinctdate IS NOT NULL AND l.dincfdate IS NOT NULL
+                            THEN DATEDIFF(l.dincfdate, l.dinctdate) + 1
                         ELSE 0
                     END as no_of_days
                 "),
             ]);
 
-        if (!empty($dateFrom)) $q->whereDate('l.fillingdate', '>=', $dateFrom);
-        if (!empty($dateTo))   $q->whereDate('l.fillingdate', '<=', $dateTo);
+        if (!empty($dateFrom)) {
+            $q->whereDate('l.filingdate', '>=', $dateFrom);
+        }
 
-        if (!empty($branchId)) $q->where('e.branch', $branchId);
-        if (!empty($deptId))   $q->where('e.dept', $deptId);
+        if (!empty($dateTo)) {
+            $q->whereDate('l.filingdate', '<=', $dateTo);
+        }
+
+        if (!empty($branchId)) {
+            $q->where('e.branch', $branchId);
+        }
+
+        if (!empty($deptId)) {
+            $q->where('e.dept', $deptId);
+        }
 
         if (!empty($empId)) {
             $q->where('e.id', $empId);
@@ -73,14 +88,13 @@ class DtrFillingLeaveController extends Controller
             });
         }
 
-        $rows = $q->orderByDesc('l.fillingdate')
+        $rows = $q->orderByDesc('l.filingdate')
             ->limit(2000)
             ->get()
             ->map(function ($r) {
-                // normalize keys used by your blade
                 return [
                     'employee_name' => $r->employee_name ?? '',
-                    'filing_date'   => $r->fillingdate ?? null,
+                    'filing_date'   => $r->filingdate ?? null,
                     'purpose'       => $r->purpose ?? '',
                     'date_from'     => $r->dinctdate ?? null,
                     'date_to'       => $r->dincfdate ?? null,
@@ -88,6 +102,8 @@ class DtrFillingLeaveController extends Controller
                 ];
             });
 
-        return response()->json(['data' => $rows]);
+        return response()->json([
+            'data' => $rows
+        ]);
     }
 }
