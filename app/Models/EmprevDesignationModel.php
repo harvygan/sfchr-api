@@ -16,6 +16,6 @@ class EmprevDesignationModel extends Model
         'name',
         'dfr',
         'dto',
-        'emd'
+        'emid'
     ];
 }

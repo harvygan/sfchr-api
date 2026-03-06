@@ -5,72 +5,47 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-
   #deduction .card-header .btn{
-    height: 38px;
-    padding: 0 14px;
-    white-space: nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
+    height: 38px; padding: 0 14px; white-space: nowrap;
+    display:inline-flex; align-items:center; gap:6px;
   }
   #deductionSearch{ height: 38px; }
 
-  /* table wrapper should scroll */
   #deduction .table-responsive{
-    max-height: 70vh;
-    overflow-y: auto;
-    overflow-x: hidden;
-    border-radius: 10px;
+    max-height: 70vh; overflow-y: auto; overflow-x: hidden; border-radius: 10px;
   }
 
-  /* table itself stays normal */
-  #DeductionsTable{
-    width: 100% !important;
-    margin: 0 !important;
-  }
+  #DeductionsTable{ width: 100% !important; margin: 0 !important; }
+  #DeductionsTable th, #DeductionsTable td{ white-space: nowrap; vertical-align: middle; }
 
-  #DeductionsTable th,
-  #DeductionsTable td{
-    white-space: nowrap;
-    vertical-align: middle;
-  }
-
-  /* Deduction Modal */
   #deductionModal .modal-dialog { max-width: 600px; }
   #deductionModal .modal-content{ border-radius: 12px; }
 
-  /* Contribution Modal */
   #contributionModal .modal-dialog { max-width: 1100px; }
   #contributionModal .modal-content{ border-radius: 12px; }
-  #contributionModal .modal-body{
-    max-height: 70vh;
-    overflow: auto;
-  }
+  #contributionModal .modal-body{ max-height: 70vh; overflow: auto; }
 
   .contri-input{
+    height: 34px; font-size: 13px; padding: 4px 10px;
+    text-align: right; font-variant-numeric: tabular-nums;
+  }
+  .contri-input::placeholder{ text-align:right; }
+
+  #contributionTaxModal input.form-control{
+    text-align: right; font-variant-numeric: tabular-nums;
+  }
+
+  .btn-action-sm{
+    width: 34px; height: 34px; padding: 0;
+    display:inline-flex; align-items:center; justify-content:center;
+  }
+
+  .tax-input{
     height: 34px;
     font-size: 13px;
     padding: 4px 10px;
     text-align: right;
     font-variant-numeric: tabular-nums;
-  }
-  .contri-input::placeholder{ text-align:right; }
-
-  /* Tax modal numeric alignment */
-  #contributionTaxModal input.form-control{
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* Small action button */
-  .btn-action-sm{
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
   }
 </style>
 @endpush
@@ -114,9 +89,7 @@
               <th width="160" class="text-end">Actions</th>
             </tr>
           </thead>
-          <tbody>
-            {{-- Data populated dynamically --}}
-          </tbody>
+          <tbody></tbody>
         </table>
       </div>
     </div>
@@ -203,9 +176,7 @@
       </div>
 
       <div class="modal-footer border-0 pt-0">
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
-          Cancel
-        </button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
 
         @canany(['create deduction','update deduction'])
         <button type="submit" class="btn btn-primary px-4" id="DeductionModalSubmit">
@@ -331,13 +302,13 @@
 
         <div class="d-flex align-items-center gap-2">
           @can('add exemption')
-          <button class="btn btn-success btn-sm" type="button" onclick="createExemptionStatus()">
+          <button class="btn btn-success btn-sm" type="button" onclick="window.createExemptionStatus()">
             <i class="fas fa-plus me-1"></i> Exemption/Status
           </button>
           @endcan
 
           @can('create bracket')
-          <button class="btn btn-success btn-sm" type="button" onclick="CreateBracket()">
+          <button class="btn btn-success btn-sm" type="button" onclick="window.CreateBracket()">
             <i class="fas fa-plus me-1"></i> Add Bracket
           </button>
           @endcan
@@ -353,9 +324,7 @@
 
         <div class="table-responsive">
           <table class="table table-bordered align-middle" id="salary-bracket-table">
-            <thead class="table-light text-uppercase small">
-              <tr></tr>
-            </thead>
+            <thead class="table-light text-uppercase small"><tr></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -371,13 +340,13 @@
 
 <script>
 /* =========================================================
-   ✅ PERMISSIONS (SPATIE) → used inside JS to hide/deny actions
+   ✅ PERMISSIONS (SPATIE) – used inside JS to hide/deny actions
 ========================================================= */
 const PERMS = {
   viewDeduction: @json(auth()->user()?->can('view deduction')),
   createDeduction: @json(auth()->user()?->can('create deduction')),
   updateDeduction: @json(auth()->user()?->can('update deduction')),
-  deleteDeduction: @json(auth()->user()?->can('delete deduction')), // ✅ ADD THIS PERMISSION IN DB
+  deleteDeduction: @json(auth()->user()?->can('delete deduction')),
   updateContributionDeduction: @json(auth()->user()?->can('update contribution deduction')),
 
   createDeductionTable: @json(auth()->user()?->can('create deduction table')),
@@ -398,53 +367,302 @@ function unformatNumber(val){
   if(val === null || val === undefined) return '';
   return String(val).replace(/,/g,'').trim();
 }
-
 function formatNumber(val){
   val = unformatNumber(val);
   if(val === '') return '';
   if(isNaN(val)) return '';
-
   const parts = val.split('.');
   const intPartRaw = (parts[0] || '').replace(/[^\d]/g,'');
   if(intPartRaw === '') return '';
   let decPart = parts[1] !== undefined ? String(parts[1]).replace(/[^\d]/g,'') : '';
   if(decPart.length > 2) decPart = decPart.slice(0,2);
-
   const withComma = Number(intPartRaw).toLocaleString('en-US');
   return decPart.length ? `${withComma}.${decPart}` : withComma;
 }
-
 function liveFormatInput(el){
   const start = el.selectionStart ?? el.value.length;
   const old = el.value;
-
   const rawBeforeCaret = unformatNumber(old.slice(0, start));
   const formatted = formatNumber(old);
-
   el.value = formatted;
-
   const formattedBeforeCaret = formatNumber(rawBeforeCaret);
   const newPos = formattedBeforeCaret.length;
-
   try{ el.setSelectionRange(newPos, newPos); }catch(e){}
 }
-
 function bindLiveNumberFormatting(){
-  $(document).on('input', '.contri-field', function(){ liveFormatInput(this); });
-  $(document).on('blur', '.contri-field', function(){ this.value = formatNumber(this.value); });
-
-  $(document).on('input', '#contribution-table input, #salary-bracket-table input', function(){
-    liveFormatInput(this);
-  });
-  $(document).on('blur', '#contribution-table input, #salary-bracket-table input', function(){
-    this.value = formatNumber(this.value);
-  });
+  $(document).on('input', '.contri-field, .tax-input', function(){ liveFormatInput(this); });
+  $(document).on('blur',  '.contri-field, .tax-input', function(){ this.value = formatNumber(this.value); });
 }
 
 let DeductionsTable;
 
-$(document).ready(function () {
+/* =========================================================
+   ✅ REAL FIX: DEFINE GLOBAL RENDER FUNCTIONS
+   These must exist because you call:
+   - window.taxNoTable(...)
+   - window.renderSalaryTable(...)
+========================================================= */
 
+// Render "NOH / Exemption / Status" header table
+window.taxNoTable = function(response){
+  const headers = response.headers || [];
+  const ex = response.exemptionValues || [];
+  const st = response.statusValues || [];
+
+  if(!headers.length){
+    document.getElementById('contribution-table').innerHTML =
+      `<div class="alert alert-info mb-0">No Exemption/Status rows yet.</div>`;
+    return;
+  }
+
+  // store headers for later salary rendering
+  window.__taxHeaders = headers.map(h => parseInt(h,10)).filter(n=>!isNaN(n)).sort((a,b)=>a-b);
+
+  const canEdit = PERMS.addExemption; // your update route uses same permission middleware
+
+  const ths = headers.map(h => `<th class="text-center">NOH ${h}</th>`).join('');
+
+  const exTds = headers.map((h,i)=>`
+    <td>
+      <input class="form-control form-control-sm tax-ex-input"
+        data-noh="${h}" data-field="rexem"
+        value="${formatNumber(ex[i] ?? 0)}"
+        ${canEdit ? '' : 'disabled'}>
+    </td>
+  `).join('');
+
+  const stTds = headers.map((h,i)=>`
+    <td>
+      <input class="form-control form-control-sm tax-st-input"
+        data-noh="${h}" data-field="rstaus"
+        value="${formatNumber(st[i] ?? 0)}"
+        ${canEdit ? '' : 'disabled'}>
+    </td>
+  `).join('');
+
+  const html = `
+    <table class="table table-bordered align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th style="width:180px">Field</th>
+          ${ths}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th>Exemption</th>
+          ${exTds}
+        </tr>
+        <tr>
+          <th>Status</th>
+          ${stTds}
+        </tr>
+      </tbody>
+    </table>
+  `;
+
+  document.getElementById('contribution-table').innerHTML = html;
+};
+
+// Render Salary Bracket table (brackets x NOH columns)
+window.renderSalaryTable = function(grouped){
+  const $theadRow = $('#salary-bracket-table thead tr');
+  const $tbody = $('#salary-bracket-table tbody');
+
+  if(!Array.isArray(grouped) || grouped.length === 0){
+    $theadRow.html('<th class="text-center">No brackets yet.</th>');
+    $tbody.html('');
+    return;
+  }
+
+  // get NOH list (prefer from taxNoTable if already loaded)
+  let taxNos = Array.isArray(window.__taxHeaders) && window.__taxHeaders.length
+    ? window.__taxHeaders
+    : (() => {
+        const set = new Set();
+        grouped.forEach(b => (b.salaries || []).forEach(s => set.add(parseInt(s.taxno,10))));
+        return Array.from(set).filter(n=>!isNaN(n)).sort((a,b)=>a-b);
+      })();
+
+  if(!taxNos.length){
+    $theadRow.html('<th class="text-center">Please add Exemption/Status first.</th>');
+    $tbody.html('');
+    return;
+  }
+
+  const canEditBracket = PERMS.updateBracket;
+  const canEditSalary = PERMS.updateSalary;
+
+  $theadRow.html(`
+    <th style="width:260px">Bracket</th>
+    ${taxNos.map(n => `<th class="text-center">NOH ${n}</th>`).join('')}
+  `);
+
+  const rowsHtml = grouped.map(b => {
+    const map = new Map((b.salaries || []).map(x => [parseInt(x.taxno,10), x.amount]));
+    const titleInput = `
+      <input class="form-control form-control-sm bracket-title-input"
+        data-id="${b.id}"
+        value="${(b.bracket_name ?? '').toString().replace(/"/g,'&quot;')}"
+        ${canEditBracket ? '' : 'disabled'}>
+    `;
+
+    const cells = taxNos.map(n => `
+      <td>
+        <input class="form-control form-control-sm tax-input salary-input"
+          data-taxtablename="${b.id}"
+          data-taxno="${n}"
+          value="${formatNumber(map.get(n) ?? 0)}"
+          ${canEditSalary ? '' : 'disabled'}>
+      </td>
+    `).join('');
+
+    return `<tr>${`<td>${titleInput}</td>`}${cells}</tr>`;
+  }).join('');
+
+  $tbody.html(rowsHtml);
+};
+
+/* =========================================================
+   ✅ ACTIONS: Add Exemption/Status + Create Bracket
+========================================================= */
+window.createExemptionStatus = function () {
+  if (!PERMS.addExemption) {
+    Swal.fire('Denied', 'You do not have permission to add exemption/status.', 'warning');
+    return;
+  }
+
+  const deductionId = $('#deduction_id_table').val();
+
+  ajaxRequest({
+    method: 'POST',
+    url: '{{ route("setup.compensation.post-create-exemption-status") }}',
+    data: { deduction: deductionId },
+    successCallback: function (res) {
+      if (res.success) {
+        contributionTaxModal(deductionId);
+      } else {
+        Swal.fire('Error', res.message || 'Failed to add exemption/status.', 'error');
+      }
+    },
+    errorCallback: function (err) {
+      const msg = err?.responseJSON?.message || err?.responseJSON?.error || 'Request failed.';
+      Swal.fire('Error', msg, 'error');
+      console.error(err);
+    }
+  });
+};
+
+window.CreateBracket = function () {
+  if (!PERMS.createBracket) {
+    Swal.fire('Denied', 'You do not have permission to create bracket.', 'warning');
+    return;
+  }
+
+  const deductionId = $('#deduction_id_table').val();
+
+  ajaxRequest({
+    method: 'POST',
+    url: '{{ route("setup.compensation.create-bracket") }}',
+    data: { deduction: deductionId },
+    successCallback: function (res) {
+      if (res.success) {
+        contributionTaxModal(deductionId);
+      } else {
+        Swal.fire('Error', res.message || 'Failed to create bracket.', 'error');
+      }
+    },
+    errorCallback: function (err) {
+      const msg = err?.responseJSON?.message || err?.responseJSON?.error || 'Request failed.';
+      Swal.fire('Error', msg, 'error');
+      console.error(err);
+    }
+  });
+};
+
+/* =========================================================
+   ✅ TAX INLINE SAVING (EXEMPTION/STATUS, BRACKET TITLE, SALARY)
+========================================================= */
+
+// Exemption/Status update
+$(document).off('change', '#contribution-table .tax-ex-input, #contribution-table .tax-st-input')
+.on('change', '#contribution-table .tax-ex-input, #contribution-table .tax-st-input', function(){
+  if(!PERMS.addExemption){
+    Swal.fire('Denied', 'You do not have permission to update exemption/status.', 'warning');
+    return;
+  }
+
+  const deductionId = $('#deduction_id_table').val();
+  const noh = $(this).data('noh');
+  const field = $(this).data('field'); // rexem / rstaus
+  const value = unformatNumber($(this).val());
+
+  const payload = { deduction: deductionId, noh: noh };
+  payload[field] = value;
+
+  ajaxRequest({
+    method: 'PUT',
+    url: '{{ route("setup.compensation.update-exemption-status") }}',
+    data: payload,
+    successCallback: function(res){},
+    errorCallback: function(err){
+      Swal.fire('Error', 'Failed to update exemption/status.', 'error');
+      console.error(err);
+    }
+  });
+});
+
+// Bracket title update
+$(document).off('change', '#salary-bracket-table .bracket-title-input')
+.on('change', '#salary-bracket-table .bracket-title-input', function(){
+  if(!PERMS.updateBracket){
+    Swal.fire('Denied', 'You do not have permission to update bracket.', 'warning');
+    return;
+  }
+
+  const id = $(this).data('id');
+  const taxtitle = $(this).val();
+
+  ajaxRequest({
+    method: 'POST',
+    url: '{{ route("setup.compensation.update-bracket") }}',
+    data: { id, taxtitle },
+    successCallback: function(res){},
+    errorCallback: function(err){
+      Swal.fire('Error', 'Failed to update bracket.', 'error');
+      console.error(err);
+    }
+  });
+});
+
+// Salary amount update
+$(document).off('change', '#salary-bracket-table .salary-input')
+.on('change', '#salary-bracket-table .salary-input', function(){
+  if(!PERMS.updateSalary){
+    Swal.fire('Denied', 'You do not have permission to update salary.', 'warning');
+    return;
+  }
+
+  const taxtablename = $(this).data('taxtablename');
+  const taxno = $(this).data('taxno');
+  const sgamt = unformatNumber($(this).val());
+
+  ajaxRequest({
+    method: 'POST',
+    url: '{{ route("setup.compensation.update-salary") }}',
+    data: { taxtablename, taxno, sgamt },
+    successCallback: function(res){},
+    errorCallback: function(err){
+      Swal.fire('Error', 'Failed to update salary.', 'error');
+      console.error(err);
+    }
+  });
+});
+
+/* =========================================================
+   ✅ INIT
+========================================================= */
+$(document).ready(function () {
   bindLiveNumberFormatting();
 
   DeductionsTable = $('#DeductionsTable').DataTable({
@@ -469,7 +687,6 @@ $(document).ready(function () {
   $('#DeductionForm').on('submit', function(e){
     e.preventDefault();
 
-    // permission gate
     const isUpdate = !!$('#DeductionForm input[name="id"]').val();
     if(isUpdate && !PERMS.updateDeduction){
       Swal.fire('Denied', 'You do not have permission to update deduction.', 'warning');
@@ -500,7 +717,6 @@ $(document).ready(function () {
       successCallback: function(res) {
         if(res.success){
           $('#deductionModal').modal('hide');
-
           $('#deductionModal').one('hidden.bs.modal', function () {
             Swal.fire({
               icon: 'success',
@@ -511,13 +727,8 @@ $(document).ready(function () {
             });
             loadDeductions();
           });
-
         } else {
-          Swal.fire({
-            icon: 'error',
-            title: 'Oops...',
-            text: res.message || 'Failed to save deduction'
-          });
+          Swal.fire({ icon: 'error', title: 'Oops...', text: res.message || 'Failed to save deduction' });
         }
       },
       errorCallback: function(err) {
@@ -527,7 +738,6 @@ $(document).ready(function () {
       }
     });
   });
-
 });
 
 /* =========================
@@ -573,7 +783,6 @@ function parseDeduction(res) {
             <i class="fas fa-table"></i>
           </button>`;
       } else if (dt === "4") {
-        // tax tables require "view deduction array" to be meaningful
         contriBtn = PERMS.viewDeductionArray ? `
           <button class="btn btn-sm btn-outline-warning me-1"
                   title="Tax Table"
@@ -584,8 +793,6 @@ function parseDeduction(res) {
     }
 
     const contriText = row.contritype == 1 ? 'Monthly' : (row.contritype == 2 ? 'Semi-Monthly' : '—');
-
-    // checkbox disabling
     const canUpdateFlags = PERMS.updateContributionDeduction;
 
     return [
@@ -648,7 +855,6 @@ function parseDeduction(res) {
     .on('change', '.deduction-checkbox', function () {
 
       if(!PERMS.updateContributionDeduction){
-        // rollback + warn (extra safety)
         const isChecked = $(this).is(':checked');
         $(this).prop('checked', !isChecked);
         Swal.fire('Denied', 'You do not have permission to update deduction flags.', 'warning');
@@ -684,7 +890,6 @@ function openDeductionModal(deduction = null) {
       Swal.fire('Denied', 'You do not have permission to update deduction.', 'warning');
       return;
     }
-
     $('#DeductionModalTitle').text('Update Deduction');
     $('#DeductionModalSubmit').html('<i class="fas fa-save me-1"></i> Update Deduction');
 
@@ -694,14 +899,12 @@ function openDeductionModal(deduction = null) {
     $('#DeductionForm select[name="contritype"]').val(deduction.contritype);
     $('#DeductionForm select[name="deductype"]').val(deduction.deductype);
     $('#DeductionForm select[name="groupto"]').val(deduction.groupto);
-
     $('#obligaInput').prop('checked', String(deduction.obliga) === "1");
   } else {
     if(!PERMS.createDeduction){
       Swal.fire('Denied', 'You do not have permission to create deduction.', 'warning');
       return;
     }
-
     $('#DeductionModalTitle').text('Add Deduction');
     $('#DeductionModalSubmit').html('<i class="fas fa-save me-1"></i> Save Deduction');
     $('#DeductionForm input[name="id"]').val('');
@@ -798,17 +1001,11 @@ function contributionModal(contriId){
   });
 }
 
-/* =========================
-   ✅ SSS MODAL (3) RESERVED
-========================== */
 function contributionSSSModal(id){
   $('#sss_contribution_id').val(id);
   $('#contributionSSSModal').modal('show');
 }
 
-/* =========================
-   AUTO SAVE ON CHANGE (SEND RAW)
-========================== */
 $(document).off('change', '#contributionTableBody .contri-field')
 .on('change', '#contributionTableBody .contri-field', function () {
 
@@ -839,9 +1036,6 @@ $(document).off('change', '#contributionTableBody .contri-field')
   });
 });
 
-/* =========================
-   DELETE ROW (TRASH)
-========================== */
 $(document).off('click', '#contributionTableBody .btn-delete-row')
 .on('click', '#contributionTableBody .btn-delete-row', function () {
 
@@ -904,6 +1098,8 @@ function contributionTaxModal(id) {
   $('#contributionTaxModal').modal('show');
   $('#deduction_id_table').val(id);
 
+  window.__taxHeaders = []; // reset
+
   document.getElementById('contribution-table').innerHTML = '';
   document.querySelector('#salary-bracket-table tbody').innerHTML = '';
   document.querySelector('#salary-bracket-table thead tr').innerHTML = '';
@@ -913,7 +1109,7 @@ function contributionTaxModal(id) {
     url: '{{ route("setup.compensation.post-load-deduction-array") }}',
     data: { deduction_id: id },
     successCallback: function (response) {
-      window.taxNoTable(response);
+      window.taxNoTable(response); // ✅ now exists
     }
   });
 
@@ -922,7 +1118,7 @@ function contributionTaxModal(id) {
     url: '{{ route("setup.compensation.post-load-deduction-array-bracket") }}',
     data: { deduction_id: id },
     successCallback: function (response) {
-      window.renderSalaryTable(response);
+      window.renderSalaryTable(response); // ✅ now exists
     }
   });
 }
@@ -979,38 +1175,6 @@ function deleteDeduction(id, code = '', name = '') {
   });
 }
 window.deleteDeduction = deleteDeduction;
-
-/* =========================================================
-   ✅ IMPORTANT: TAX FUNCTIONS PERMISSION GUARDS
-   Add these checks INSIDE your existing TAX JS functions:
-   - CreateBracket() → require PERMS.createBracket
-   - createExemptionStatus() → require PERMS.addExemption
-   - updateBracket input change → require PERMS.updateBracket
-   - updateSalary input change → require PERMS.updateSalary
-========================================================= */
-
-// Example wrappers (ONLY if your functions exist below; otherwise add the checks inside them)
-if (typeof window.CreateBracket === 'function') {
-  const _CreateBracket = window.CreateBracket;
-  window.CreateBracket = function(){
-    if(!PERMS.createBracket){
-      Swal.fire('Denied', 'You do not have permission to create bracket.', 'warning');
-      return;
-    }
-    return _CreateBracket.apply(this, arguments);
-  }
-}
-
-if (typeof window.createExemptionStatus === 'function') {
-  const _createExemptionStatus = window.createExemptionStatus;
-  window.createExemptionStatus = function(){
-    if(!PERMS.addExemption){
-      Swal.fire('Denied', 'You do not have permission to add exemption/status.', 'warning');
-      return;
-    }
-    return _createExemptionStatus.apply(this, arguments);
-  }
-}
 </script>
 
 @endsection

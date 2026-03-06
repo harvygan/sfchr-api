@@ -46,9 +46,33 @@
     padding:14px;
     margin-bottom:14px;
   }
-  .leave-filters .form-select,
-  .leave-filters .form-control{
+
+  /* make all native inputs/selects same height */
+  .leave-filters .form-control,
+  .leave-filters .form-select{
     height:38px;
+  }
+
+  /* ✅ Select2: force same size as inputs */
+  .leave-filters .select2-container{
+    width:100% !important;
+  }
+  .leave-filters .select2-container--default .select2-selection--single{
+    height:38px !important;
+    border:1px solid #ced4da;
+    border-radius:.375rem;
+    display:flex;
+    align-items:center;
+  }
+  .leave-filters .select2-container--default .select2-selection--single .select2-selection__rendered{
+    line-height:38px !important;
+    padding-left:.75rem;
+    padding-right:2rem;
+    color:#212529;
+  }
+  .leave-filters .select2-container--default .select2-selection--single .select2-selection__arrow{
+    height:38px !important;
+    right:.5rem;
   }
 
   /* nicer paginate */
@@ -95,17 +119,18 @@
       <div class="leave-filters">
         <div class="row g-3 align-items-end">
 
-          <div class="col-lg-2 col-md-3">
+          <!-- ✅ equal widths: 4 columns on lg, 2 columns on md -->
+          <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">From</label>
             <input type="date" class="form-control" id="filterFrom">
           </div>
 
-          <div class="col-lg-2 col-md-3">
+          <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">To</label>
             <input type="date" class="form-control" id="filterTo">
           </div>
 
-          <div class="col-lg-4 col-md-3">
+          <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Branch</label>
             <select class="form-select" id="filterBranch">
               <option value="">All Branch</option>
@@ -115,7 +140,7 @@
             </select>
           </div>
 
-          <div class="col-lg-4 col-md-3">
+          <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Department</label>
             <select class="form-select" id="filterDepartment">
               <option value="">All Department</option>
@@ -158,7 +183,7 @@
 <script>
 $(document).ready(function () {
 
-  const s2 = { width: 'resolve', dropdownAutoWidth: false };
+  const s2 = { width: '100%', dropdownAutoWidth: true };
   if($.fn.select2){
     $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
     $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
@@ -173,7 +198,7 @@ $(document).ready(function () {
     deferRender: true,
     processing: true,
     paging: true,
-    searching: true,   // ✅ enable global search (header search will use this)
+    searching: true,
     ordering: false,
     lengthChange: true,
     autoWidth: false,
@@ -198,11 +223,9 @@ $(document).ready(function () {
 
   // ✅ Header Search: filters DataTable + reload from server
   $('#leaveSearch').on('keyup', function(){
-    table.search(this.value).draw();  // instant filter on current rows
-    debounceLoad();                   // reload server data too
+    table.search(this.value).draw();
+    debounceLoad();
   });
-
-
 
   $('#filterFrom, #filterTo, #filterBranch, #filterDepartment').on('change', loadLeaves);
 
@@ -222,8 +245,6 @@ $(document).ready(function () {
         date_to: $('#filterTo').val(),
         branch: $('#filterBranch').val(),
         department: $('#filterDepartment').val(),
-
-        // ✅ employee keyword (backend can filter by name)
         employee: $('#leaveSearch').val()
       },
       success: function(res){

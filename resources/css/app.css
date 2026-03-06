@@ -1,22 +1,13 @@
-/* =========================================================
-   HRMIS RIBBON NAV — WORD-STYLE BLUE TOP BAR (FIXED + POLISHED)
-   ✅ Dropdown visible + clickable
-   ✅ Only ribbon scrolls horizontally
-   ✅ Scrollbar colored to match theme
-========================================================= */
 
-/* =========================================================
-   1) THEME + SIZING CONTROLS
-========================================================= */
 :root{
 
   /* ---------------- WORD-LIKE COLORS ---------------- */
-  --accent: #2b579a;                  /* Word blue */
-  --accent2: #1e4f8f;                 /* darker accent */
+  --accent: #2b579a;                 
+  --accent2: #1e4f8f;                 
   --accentSoft: rgba(255,255,255,.18);
   --accentSoft2: rgba(255,255,255,.28);
 
-  --topBlue: linear-gradient(180deg, #2b579a, #1e4f8f); /* BLUEISH TOP BAR */
+  --topBlue: linear-gradient(180deg, #2b579a, #1e4f8f); 
   --ribbonBlue: #f3f5f8;
   --panel: #ffffff;
 
@@ -186,7 +177,7 @@ html, body{
   gap: 4px;
   flex: 1;
 
-  overflow:auto;              /* ✅ tabs can scroll if needed */
+  overflow:auto;              
   scrollbar-width: thin;
 }
 
@@ -478,13 +469,11 @@ body{
 ========================================================= */
 .wrapper{
   height: calc(100vh - var(--rb-fixed-h));
-  padding: 12px;              /* ✅ creates the gap */
+  padding: 12px;              
   background: var(--bg);
-
   display: flex;
   flex-direction: column;
   min-height: 0;
-
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -571,7 +560,7 @@ div:where(.swal2-container).swal2-backdrop-show{
 }
 
 /* =========================================
-   ✅ SELECT2 DESIGN (match Bootstrap 5)
+    SELECT2 DESIGN 
    Applies ONLY to your FILTERS
 ========================================= */
 
@@ -588,8 +577,7 @@ div:where(.swal2-container).swal2-backdrop-show{
   background:#fff !important;
   display:flex !important;
   align-items:center !important;
-  padding:0 40px 0 12px !important; /* left padding + room for arrow */
-  box-shadow: none !important;
+  padding:0 40px 0 12px !important; 
 }
 
 /* text inside */

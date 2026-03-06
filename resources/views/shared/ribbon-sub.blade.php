@@ -154,24 +154,6 @@
     </div>
 
     <div class="rb-group">
-      <div class="rb-group-title">Member Obligatory Deduction</div>
-      <div class="rb-group-items">
-        <a class="rb-tile" href="{{ url('/transaction/member_obligatory_deduction/pagibig_contribution') }}">
-          <i class="bi bi-house-heart"></i><span>Pag-IBIG Contribution</span>
-        </a>
-        <a class="rb-tile" href="{{ url('/transaction/member_obligatory_deduction/philhealth_contribution_new') }}">
-          <i class="bi bi-heart-pulse"></i><span>PhilHealth Contribution</span>
-        </a>
-        <a class="rb-tile" href="{{ url('/transaction/member_obligatory_deduction/sss_new_contribution') }}">
-          <i class="bi bi-shield"></i><span>SSS Contribution</span>
-        </a>
-        <a class="rb-tile" href="{{ url('/transaction/member_obligatory_deduction/withholding_tax') }}">
-          <i class="bi bi-receipt"></i><span>Withholding Tax</span>
-        </a>
-      </div>
-    </div>
-
-    <div class="rb-group">
       <div class="rb-group-title">Schedule</div>
       <div class="rb-group-items">
         @can('transched dtrmonthsched')
@@ -251,6 +233,11 @@
     <div class="rb-group">
       <div class="rb-group-title">Other</div>
       <div class="rb-group-items">
+        @can('transother oblideduc')
+        <a class="rb-tile" href="{{ url('/transaction/member_obligatory_deduction') }}">
+          <i class="bi bi-calendar-event"></i><span>Obligatory Deduction</span>
+        </a>
+        @endCan
         <a class="rb-tile" href="{{ url('/transaction/holiday') }}">
           <i class="bi bi-calendar-event"></i><span>Holiday</span>
         </a>

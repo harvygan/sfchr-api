@@ -5,7 +5,6 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  /* ===== Match EMPLOYEE header/action sizing ===== */
   #dtr_overtime_request .card-header .btn{
     height:38px;
     padding:0 14px;
@@ -15,13 +14,11 @@
     gap:6px;
   }
 
-  /* Header search (same pattern as other reports) */
   #otSearch{
     height:38px;
     width:260px;
   }
 
-  /* Prevent wrapper spill */
   #dtr_overtime_request .dataTables_wrapper,
   #dtr_overtime_request .dataTables_scroll,
   #dtr_overtime_request .dataTables_scrollBody{
@@ -40,7 +37,6 @@
     vertical-align: middle;
   }
 
-  /* Filters */
   .otreq-filters{
     background:#f8fafc;
     border:1px solid rgba(15,23,42,.08);
@@ -53,7 +49,6 @@
     height:38px;
   }
 
-  /* Optional nicer paging */
   #dtr_overtime_request .dataTables_paginate .paginate_button{
     padding:.25rem .6rem !important;
     margin-left:.15rem !important;
@@ -72,7 +67,6 @@
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header (no Search button, no Pick modal; has header search input) -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">List of Approved Overtime</h5>
@@ -80,7 +74,6 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-
         <input type="text"
                id="otSearch"
                class="form-control form-control-sm"
@@ -94,7 +87,6 @@
 
     <div class="card-body p-3">
 
-      <!-- Filters -->
       <div class="otreq-filters">
         <div class="row g-3 align-items-end">
 
@@ -116,7 +108,6 @@
         </div>
       </div>
 
-      <!-- Table -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="overtimeTable">
@@ -150,12 +141,11 @@ $(document).ready(function () {
     "<'dt-scroll'rt>" +
     "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>";
 
-  // ===== DataTables =====
   const table = $('#overtimeTable').DataTable({
     deferRender: true,
     processing: true,
     paging: true,
-    searching: true,   // ✅ enabled (header search uses this)
+    searching: true,
     ordering: false,
     lengthChange: true,
     autoWidth: false,
@@ -164,32 +154,26 @@ $(document).ready(function () {
     dom: dtDom,
   });
 
-  // Default "To" date = today
+  // Default dates to today
   try{
-    const d = new Date();
-    const pad = (n)=>String(n).padStart(2,'0');
-    const today = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-    if(!$('#filterTo').val()) $('#filterTo').val(today);
+    const today = new Date().toISOString().split('T')[0];
     if(!$('#filterFrom').val()) $('#filterFrom').val(today);
+    if(!$('#filterTo').val()) $('#filterTo').val(today);
   }catch(e){}
 
-  // Debounce for server reload while typing
   let tmr = null;
   function debounceLoad(){
     clearTimeout(tmr);
-    tmr = setTimeout(loadOvertime, 400);
+    tmr = setTimeout(loadOvertime, 350);
   }
 
-  // Header search: instant filter + server reload
   $('#otSearch').on('keyup', function(){
     table.search(this.value).draw();
     debounceLoad();
   });
 
-  // Filters reload
   $('#filterFrom, #filterTo').on('change', loadOvertime);
 
-  // Print
   $('#btnPrint').on('click', () => window.print());
 
   loadOvertime();
@@ -202,8 +186,6 @@ $(document).ready(function () {
       data: {
         from: $('#filterFrom').val(),
         to: $('#filterTo').val(),
-
-        // ✅ keyword for backend filtering (optional)
         employee: $('#otSearch').val()
       },
       success: function(res){
@@ -222,17 +204,16 @@ $(document).ready(function () {
     rows.forEach((row, i) => {
       table.row.add([
         i + 1,
-        row.employee_name ?? '',
-        row.filing_date ?? '',
-        row.inclusive_date ?? '',
-        row.purpose ?? '',
-        row.target ?? ''
+        row.employee_name ?? 'EMID: -',
+        row.filing_date ?? '-',
+        row.inclusive_date ?? '-',
+        row.purpose ?? '-',
+        row.target ?? '-'
       ]);
     });
 
     table.draw();
 
-    // keep keyword after redraw
     const kw = $('#otSearch').val();
     if(kw) table.search(kw).draw(false);
   }

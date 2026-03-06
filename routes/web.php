@@ -33,10 +33,7 @@ use App\Http\Controllers\Pages\Transactions\Schedules\DtrMonthlyScheduleControll
 use App\Http\Controllers\Pages\Transactions\Schedules\ScheduleOfBenefits;
 use App\Http\Controllers\Pages\Transactions\Schedules\ScheduleOfDeductions;
 
-use App\Http\Controllers\Pages\Transactions\MemberObligatoryDeduction\PagIbigContributionController;
-use App\Http\Controllers\Pages\Transactions\MemberObligatoryDeduction\PhilhealthContributionNewController;
-use App\Http\Controllers\Pages\Transactions\MemberObligatoryDeduction\SssNewContributionController;
-use App\Http\Controllers\Pages\Transactions\MemberObligatoryDeduction\WithHoldingTaxController;
+use App\Http\Controllers\Pages\Transactions\MemberObligatoryDeduction;
 
 use App\Http\Controllers\Pages\Transactions\DailyTimeRecord\DtrRecordController;
 use App\Http\Controllers\Pages\Transactions\DailyTimeRecord\DtrLateRecordController;
@@ -185,25 +182,26 @@ Route::prefix('report')
     ->name('DTRFilling.')
     ->group(function () {
 
-         // ========= DTR FILLING =========
+        // ========= DTR FILLING =========
         Route::get('leave', [DtrFillingLeaveController::class, 'index'])->name('leave');
-        Route::get('leave/list', [DtrFillingLeaveController::class, 'list'])->name('leave.list'); 
+        Route::get('leave/list', [DtrFillingLeaveController::class, 'list'])->name('leave.list');
 
         // ========= OFFICIAL BUSINESS =========
         Route::get('OfficialBusiness', [DtrFillingOfficialBusiness::class, 'index'])->name('OfficialBusiness');
         Route::get('OfficialBusiness/list', [DtrFillingOfficialBusiness::class, 'list'])->name('OfficialBusiness.list');
 
         // ========= OVERTIME CLAIM =========
-        Route::get('OverTimeClaim', fn() => view('pages.report.DTRFilling.OverTimeClaim'))->name('OverTimeClaim');
+        Route::get('OverTimeClaim', [DtrFillingOvertimeClaimController::class, 'index'])->name('OverTimeClaim');
         Route::get('OverTimeClaim/list', [DtrFillingOvertimeClaimController::class, 'list'])->name('OverTimeClaim.list');
 
         // ========= OVERTIME REQUEST =========
-        Route::get('OverTimeRequest', fn() => view('pages.report.DTRFilling.OverTimeRequest'))->name('OverTimeRequest');
+        Route::get('OverTimeRequest', [DtrFillingOvertimeRequestController::class, 'index'])->name('OverTimeRequest');
         Route::get('OverTimeRequest/list', [DtrFillingOvertimeRequestController::class, 'list'])->name('OverTimeRequest.list');
 
         // ========= TRAVEL ORDER =========
-        Route::get('TravelOrder', fn() => view('pages.report.DTRFilling.TravelOrder'))->name('TravelOrder');
+        Route::get('TravelOrder', [DtrFillingTravelOrderController::class, 'index'])->name('TravelOrder');
         Route::get('TravelOrder/list', [DtrFillingTravelOrderController::class, 'list'])->name('TravelOrder.list');
+
     });
 
 
@@ -439,29 +437,33 @@ Route::prefix('transaction')
                 
                
                 
-        Route::prefix('holiday')
-        ->name('holiday.')
-        ->group(function () {
-                // ===== HOLIDAY =====
-                Route::get('/', [HolidayController::class, 'index'])->name('index');
-                Route::get('/load', [HolidayController::class, 'load'])->name('load');
-                Route::post('/store', [HolidayController::class, 'store'])->name('store');
-                Route::post('/update', [HolidayController::class, 'update'])->name('update');
-                Route::delete('/delete', [HolidayController::class, 'delete'])->name('delete');
-            });
+       Route::prefix('holiday')->group(function() {
+            Route::get('/', [HolidayController::class, 'index'])->name('index');
+            Route::get('load', [HolidayController::class, 'load'])->name('holiday.load');
+            Route::get('branch-list', [HolidayController::class, 'branches'])->name('holiday.branch-list');
+            Route::post('add', [HolidayController::class, 'add'])->name('holiday.add'); // add/update
+            Route::post('update', [HolidayController::class, 'save'])->name('holiday.update'); // fetch single holiday
+            Route::delete('delete', [HolidayController::class, 'destroy'])->name('holiday.delete');
+        });
 
-    
-    Route::prefix('member_obligatory_deduction')
-    ->name('member_obligatory_deduction.')
-    ->group(function(){
 
-        // url: transactions/member_obligatory_deduction/???
-        Route::resource('pagibig_contribution', PagIbigContributionController::class);
-        Route::resource('sss_new_contribution', SssNewContributionController::class);
-        Route::resource('philhealth_contribution_new', PhilhealthContributionNewController::class);
-        Route::resource('withholding_tax', WithHoldingTaxController::class);
+    // =======MemberObligatoryDeduction=======
+    Route::get('member_obligatory_deduction', [MemberObligatoryDeduction::class, 'index'])
+        ->name('member_obligatory_deduction')
+        ->middleware('permission:transother oblideduc');
 
-    });
+    Route::get('member_obligatory_deduction/deductions', [MemberObligatoryDeduction::class, 'deductions'])
+        ->name('member_obligatory_deduction.deductions')
+        ->middleware('permission:transother oblideduc');
+
+    Route::get('member_obligatory_deduction/load', [MemberObligatoryDeduction::class, 'load'])
+        ->name('member_obligatory_deduction.load')
+        ->middleware('permission:transother oblideduc');
+
+    Route::post('member_obligatory_deduction/save', [MemberObligatoryDeduction::class, 'save'])
+        ->name('member_obligatory_deduction.save')
+        ->middleware('permission:transother oblideduc upd');
+
 
     Route::prefix('employee')
     ->name('employee.')
@@ -484,18 +486,6 @@ Route::prefix('transaction')
         Route::resource('obligatory_deduction', ObligatoryDeductionController::class);
 
         Route::resource('salary', SalaryController::class);
-
-    });
-
-    Route::prefix('member_obligatory_deduction')
-    ->name('member_obligatory_deduction.')
-    ->group(function(){
-
-        // url: transactions/member_obligatory_deduction/???
-        Route::resource('pagibig_contribution', PagIbigContributionController::class);
-        Route::resource('sss_new_contribution', SssNewContributionController::class);
-        Route::resource('philhealth_contribution_new', PhilhealthContributionNewController::class);
-        Route::resource('withholding_tax', WithHoldingTaxController::class);
 
     });
 
@@ -671,7 +661,7 @@ Route::prefix('setup')
 
     Route::post('create-load-deduction', [DeductionController::class, 'loadMonthlyShcedule'])
         ->name('compensation.create-load-deduction')
-        ->middleware('permission:update contribution deduction');
+        ->middleware('permission:view deduction');
 
     Route::post('create-deduction-table', [DeductionController::class, 'createDeductionTable'])
         ->name('compensation.create-deduction-table')
@@ -689,7 +679,7 @@ Route::prefix('setup')
         ->name('compensation.post-load-deduction-array')
         ->middleware('permission:view deduction array');
 
-    Route::post('post-load-deduction-array-bracket', [DeductionController::class, 'postLoadDeductionArray'])
+    Route::post('post-load-deduction-array-bracket', [DeductionController::class, 'postLoadDeductionArrayBracket'])
         ->name('compensation.post-load-deduction-array-bracket')
         ->middleware('permission:view deduction array');
 
@@ -852,6 +842,18 @@ Route::prefix('setup')
     Route::get('load-position', [EmployeeController::class, 'loadPosition'])
         ->name('employee.load-position')
         ->middleware('permission:view employee');
+
+    Route::get('load-tax-exemption', [EmployeeController::class, 'loadTaxExemption'])
+        ->name('employee.load-tax-exemption')
+        ->middleware('permission:view employee');
+
+    Route::get('loademstatus', [EmployeeController::class, 'loademstatus'])
+        ->name('employee.loademstatus')
+        ->middleware('permission:view employee');
+
+    Route::get('load-sex', [EmployeeController::class, 'loadSex'])
+        ->name('employee.load-sex')
+        ->middleware('permission:view employee');
 });
 
 
@@ -866,5 +868,3 @@ Route::get('/', function () {
     }
     return redirect()->route('login');
 });
-
-

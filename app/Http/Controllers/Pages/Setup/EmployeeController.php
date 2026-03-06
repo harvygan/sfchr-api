@@ -7,10 +7,16 @@ use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
-
+use Illuminate\Support\Facades\DB;
+use App\Models\TaxTableNameModel;
 use App\Models\EmployeeRemarkModel;
 use App\Models\EmployeeModel;
 use App\Models\PositionModel;
+use App\Models\EmployeeStatusModel;
+use App\Models\EmployeeInformationModel;
+use App\Models\ChildrenModel;
+use App\Models\EmprevDesignationModel;
+use App\Models\Sex;
 
 class EmployeeController extends Controller
 {
@@ -22,6 +28,7 @@ class EmployeeController extends Controller
     public function index()
     {
         abort_unless(auth()->user()?->can('view employee'), 403);
+
         return view('pages.setup.employee.index');
     }
 
@@ -40,24 +47,86 @@ class EmployeeController extends Controller
         ]);
     }
 
+    public function loadTaxExemption(): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('view employee'), 403);
+
+        $taxExemptions = TaxTableNameModel::orderBy('taxtitle')->get();
+
+        return response()->json([
+            'status' => true,
+            'code'   => 200,
+            'data'   => [
+                'taxExemptions' => $taxExemptions
+            ]
+        ]);
+    }
+
+    public function loademstatus(): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('view employee'), 403);
+
+        $emstatus = EmployeeStatusModel::orderBy('name')->get();
+
+        return response()->json([
+            'status' => true,
+            'code'   => 200,
+            'data'   => [
+                'emstatus' => $emstatus
+            ]
+        ]);
+    }
+
+    public function loadSex(): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('view employee'), 403);
+
+        $sex = Sex::orderBy('name')->get();
+
+        return response()->json([
+            'status' => true,
+            'code'   => 200,
+            'data'   => [
+                'sex' => $sex
+            ]
+        ]);
+    }
+
     public function loadEmployee(): JsonResponse
     {
         abort_unless(auth()->user()?->can('view employee'), 403);
 
-        // ✅ keep it consistent with JS: branchDetail, department, position
-        // ✅ include only needed columns for performance (optional but recommended)
         $employee = EmployeeModel::with([
                 'department:id,name',
                 'branchDetail:id,name',
                 'position:id,title',
+                'taxExemption:id,taxtitle',
             ])
             ->select([
-                'id','ecode','dtrid','lname','fname','mname',
-                'branch','dept','empos',
-                'superid','emrem','emremark',
+                'id',
+                'ecode',
+                'dtrid',
+                'lname',
+                'fname',
+                'mname',
+                'bday',
+                'branch',
+                'dept',
+                'empos',
+                'designation',
+                'superid',
+                'emrem',
+                'emremark',
                 'bankacc',
-                'taxexemp','sssno','tin','philno','pagibigmid','pagibigtrack',
-                'entrydate','dateperma','dateeffect',
+                'taxexemp',
+                'sssno',
+                'tin',
+                'philno',
+                'pagibigmid',
+                'pagibigtrack',
+                'entrydate',
+                'dateperma',
+                'dateeffect',
             ])
             ->orderBy('lname')
             ->orderBy('fname')
@@ -80,6 +149,7 @@ class EmployeeController extends Controller
                 'department:id,name',
                 'branchDetail:id,name',
                 'position:id,title',
+                'taxExemption:id,taxtitle',
             ])
             ->find($id);
 
@@ -108,6 +178,10 @@ class EmployeeController extends Controller
                 'department:id,name',
                 'branchDetail:id,name',
                 'position:id,title',
+                'taxExemption:id,taxtitle',
+                'eminfo',
+                'children',
+                'previousDesignations',
             ])
             ->find($id);
 
@@ -151,124 +225,216 @@ class EmployeeController extends Controller
         ]);
     }
 
-    /**
-     * CREATE or UPDATE
-     * - If request has id -> update
-     * - else -> create
-     *
-     * ✅ IMPORTANT: This version matches your updated Blade names:
-     * - name="ecode" (employee code)
-     * - name="superid" (FK)
-     * - name="emremark" (FK to emremark table)
-     * - entrydate/dateperma/dateeffect
-     * - taxexemp/sssno/tin/philno/pagibigmid/pagibigtrack
-     */
     public function store(Request $request): JsonResponse
-    {
-        try {
-            $id = $request->input('id');
+{
+    DB::beginTransaction();
 
-            // ✅ Permission depends on action
-            if ($id) {
-                abort_unless(auth()->user()?->can('update employee'), 403);
-            } else {
-                abort_unless(auth()->user()?->can('create employee'), 403);
+    try {
+        $id = $request->input('id');
+
+        if ($id) {
+            abort_unless(auth()->user()?->can('update employee'), 403);
+        } else {
+            abort_unless(auth()->user()?->can('create employee'), 403);
+        }
+
+        $validated = $request->validate([
+            // employee
+            'lname' => ['required', 'string', 'max:100'],
+            'fname' => ['required', 'string', 'max:100'],
+            'mname' => ['nullable', 'string', 'max:100'],
+            'ecode' => ['required', 'string', 'max:50', Rule::unique('employee', 'ecode')->ignore($id, 'id')],
+            'dtrid' => ['nullable'],
+            'bankacc' => ['nullable', 'string', 'max:100'],
+            'birthdate' => ['nullable'],
+            'branch' => ['nullable'],
+            'department' => ['nullable'],
+            'empos' => ['nullable'],
+            'superid' => ['nullable'],
+            'emremark' => ['nullable'],
+            'taxexemp' => ['nullable'],
+            'entrydate' => ['nullable'],
+            'dateperma' => ['nullable'],
+            'dateeffect' => ['nullable'],
+            'sssno' => ['nullable', 'string', 'max:50'],
+            'tin' => ['nullable', 'string', 'max:50'],
+            'philno' => ['nullable', 'string', 'max:50'],
+            'pagibigmid' => ['nullable', 'string', 'max:50'],
+            'pagibigtrack' => ['nullable', 'string', 'max:50'],
+
+            // eminfo
+            'street' => ['nullable', 'string', 'max:255'],
+            'barangay' => ['nullable', 'string', 'max:255'],
+            'municipality' => ['nullable', 'string', 'max:255'],
+            'province' => ['nullable', 'string', 'max:255'],
+            'zipcode' => ['nullable', 'string', 'max:50'],
+            'citizenship' => ['nullable', 'string', 'max:100'],
+            'age' => ['nullable'],
+            'sex' => ['nullable'],
+            'cstatus' => ['nullable'],
+            'contactno' => ['nullable', 'string', 'max:100'],
+            'emailadd' => ['nullable', 'string', 'max:150'],
+            'spousename' => ['nullable', 'string', 'max:150'],
+            'contactpemer' => ['nullable', 'string', 'max:150'],
+            'contactnoemer' => ['nullable', 'string', 'max:100'],
+
+            // children
+            'children_name' => ['nullable', 'array'],
+            'children_name.*' => ['nullable', 'string', 'max:150'],
+            'children_bdate' => ['nullable', 'array'],
+            'children_bdate.*' => ['nullable'],
+
+            // previous designation
+            'prev_designation_name' => ['nullable', 'array'],
+            'prev_designation_name.*' => ['nullable', 'string', 'max:150'],
+            'prev_designation_from' => ['nullable', 'array'],
+            'prev_designation_from.*' => ['nullable'],
+            'prev_designation_to' => ['nullable', 'array'],
+            'prev_designation_to.*' => ['nullable'],
+        ]);
+
+        // 1) SAVE EMPLOYEE
+        $employeePayload = [
+            'lname'        => $validated['lname'],
+            'fname'        => $validated['fname'],
+            'mname'        => $validated['mname'] ?? null,
+            'ecode'        => $validated['ecode'],
+            'dtrid'        => $validated['dtrid'] ?? null,
+            'bankacc'      => $validated['bankacc'] ?? null,
+            'bday'         => $validated['birthdate'] ?? null,
+
+            'branch'       => $validated['branch'] ?: null,
+            'dept'         => $validated['department'] ?: null,
+            'empos'        => $validated['empos'] ?: null,
+            'designation'  => $validated['empos'] ?: 0,
+
+            'superid'      => $validated['superid'] ?: 0,
+            'emrem'        => $request->has('active') ? 1 : 0,
+            'emremark'     => $validated['emremark'] ?: null,
+
+            'entrydate'    => $validated['entrydate'] ?: null,
+            'dateperma'    => $validated['dateperma'] ?: null,
+            'dateeffect'   => $validated['dateeffect'] ?: null,
+
+            'taxexemp'     => $validated['taxexemp'] ?: null,
+            'sssno'        => $validated['sssno'] ?? null,
+            'tin'          => $validated['tin'] ?? null,
+            'philno'       => $validated['philno'] ?? null,
+            'pagibigmid'   => $validated['pagibigmid'] ?? null,
+            'pagibigtrack' => $validated['pagibigtrack'] ?? null,
+        ];
+
+        if ($id) {
+            $employee = EmployeeModel::findOrFail($id);
+            $employee->fill($employeePayload);
+            $employee->save();
+        } else {
+            $employee = EmployeeModel::create($employeePayload);
+        }
+
+        $employeeId = $employee->id;
+
+        // 2) SAVE EMINFO
+        $eminfoPayload = [
+            'id'            => $employeeId,
+            'zipcode'       => $validated['zipcode'] ?? null,
+            'street'        => $validated['street'] ?? null,
+            'barangay'      => $validated['barangay'] ?? null,
+            'municipality'  => $validated['municipality'] ?? null,
+            'province'      => $validated['province'] ?? null,
+            'age'           => $validated['age'] ?? null,
+            'sex'           => $validated['sex'] ?? null,
+            'cstatus'       => $validated['cstatus'] ?? null,
+            'bdate'         => $validated['birthdate'] ?? null,
+            'citizenship'   => $validated['citizenship'] ?? null,
+            'contactno'     => $validated['contactno'] ?? null,
+            'emailadd'      => $validated['emailadd'] ?? null,
+            'spousename'    => $validated['spousename'] ?? null,
+            'contactpemer'  => $validated['contactpemer'] ?? null,
+            'contactnoemer' => $validated['contactnoemer'] ?? null,
+        ];
+
+        EmployeeInformationModel::updateOrCreate(
+            ['id' => $employeeId],
+            $eminfoPayload
+        );
+
+        // 3) SAVE CHILDREN
+        ChildrenModel::where('emid', $employeeId)->delete();
+
+        $childrenNames = $request->input('children_name', []);
+        $childrenBdates = $request->input('children_bdate', []);
+
+        foreach ($childrenNames as $index => $childName) {
+            if (!filled($childName)) {
+                continue;
             }
 
-            $request->validate([
-                'lname' => ['required', 'string', 'max:100'],
-                'fname' => ['required', 'string', 'max:100'],
-                'mname' => ['nullable', 'string', 'max:100'],
-
-                // ✅ Blade now uses name="ecode"
-                'ecode' => ['required', 'string', 'max:50', Rule::unique('employee', 'ecode')->ignore($id)],
-
-                'dtrid'   => ['nullable', 'string', 'max:50'],
-                'bankacc' => ['nullable', 'string', 'max:100'],
-
-                'branch'     => ['nullable', 'integer'],
-                'department' => ['nullable', 'integer'],
-                'empos'      => ['nullable', 'integer'],
-
-                // ✅ FK: employee.superid
-                'superid' => ['nullable', 'integer', 'min:0'],
-
-                // ✅ FK to emremark table (your table name is emremark)
-                'emremark' => ['nullable', 'integer', Rule::exists('emremark', 'id')],
-
-                // ✅ Dates aligned to DB columns
-                'entrydate'  => ['nullable', 'date'],
-                'dateperma'  => ['nullable', 'date'],
-                'dateeffect' => ['nullable', 'date'],
-
-                // ✅ Gov fields aligned to DB columns
-                'taxexemp'      => ['nullable', 'string', 'max:10'],
-                'sssno'         => ['nullable', 'string', 'max:50'],
-                'tin'           => ['nullable', 'string', 'max:50'],
-                'philno'        => ['nullable', 'string', 'max:50'],
-                'pagibigmid'    => ['nullable', 'string', 'max:50'],
-                'pagibigtrack'  => ['nullable', 'string', 'max:50'],
+            ChildrenModel::create([
+                'emid'  => $employeeId,
+                'name'  => $childName,
+                'bdate' => $childrenBdates[$index] ?? null,
             ]);
-
-            $payload = [
-                'lname'   => $request->lname,
-                'fname'   => $request->fname,
-                'mname'   => $request->mname,
-
-                'ecode'   => $request->ecode,
-                'dtrid'   => $request->dtrid,
-                'bankacc' => $request->bankacc,
-
-                'branch' => $request->branch,
-                'dept'   => $request->department,
-                'empos'  => $request->empos,
-
-                // FK only
-                'superid' => (int) ($request->input('superid') ?: 0),
-
-                // checkbox -> int
-                'emrem' => $request->has('active') ? 1 : 0,
-
-                // FK to emremark table
-                'emremark' => $request->input('emremark') ?: null,
-
-                // dates
-                'entrydate'  => $request->entrydate,
-                'dateperma'  => $request->dateperma,
-                'dateeffect' => $request->dateeffect,
-
-                // gov fields
-                'taxexemp'     => $request->taxexemp,
-                'sssno'        => $request->sssno,
-                'tin'          => $request->tin,
-                'philno'       => $request->philno,
-                'pagibigmid'   => $request->pagibigmid,
-                'pagibigtrack' => $request->pagibigtrack,
-            ];
-
-            // ✅ Create or Update
-            $employee = EmployeeModel::updateOrCreate(['id' => $id], $payload);
-
-            return response()->json([
-                'status'  => true,
-                'message' => $id ? 'Employee updated successfully.' : 'Employee saved successfully.',
-                'data'    => ['employee' => $employee],
-            ]);
-
-        } catch (ValidationException $e) {
-            return response()->json([
-                'status'  => false,
-                'message' => 'Validation failed.',
-                'errors'  => $e->errors(),
-            ], 422);
-
-        } catch (\Throwable $e) {
-            return response()->json([
-                'status'  => false,
-                'message' => $e->getMessage(),
-            ], 500);
         }
+
+        // 4) SAVE PREVIOUS DESIGNATION
+        EmprevDesignationModel::where('emid', $employeeId)->delete();
+
+        $prevNames = $request->input('prev_designation_name', []);
+        $prevFroms = $request->input('prev_designation_from', []);
+        $prevTos   = $request->input('prev_designation_to', []);
+
+        foreach ($prevNames as $index => $prevName) {
+            if (!filled($prevName)) {
+                continue;
+            }
+
+            EmprevDesignationModel::create([
+                'emid' => $employeeId,
+                'name' => $prevName,
+                'dfr'  => $prevFroms[$index] ?? null,
+                'dto'  => $prevTos[$index] ?? null,
+            ]);
+        }
+
+        DB::commit();
+
+        $employee->load([
+            'department:id,name',
+            'branchDetail:id,name',
+            'position:id,title',
+            'taxExemption:id,taxtitle',
+            'eminfo',
+        ]);
+
+        return response()->json([
+            'status'  => true,
+            'message' => $id ? 'Employee updated successfully.' : 'Employee saved successfully.',
+            'data'    => [
+                'employee' => $employee
+            ],
+        ]);
+
+    } catch (ValidationException $e) {
+        DB::rollBack();
+
+        return response()->json([
+            'status'  => false,
+            'message' => 'Validation failed.',
+            'errors'  => $e->errors(),
+        ], 422);
+
+    } catch (\Throwable $e) {
+        DB::rollBack();
+
+        return response()->json([
+            'status'  => false,
+            'message' => $e->getMessage(),
+            'line'    => $e->getLine(),
+            'file'    => $e->getFile(),
+        ], 500);
     }
+}
 
     public function toggleActive(Request $request, $id): JsonResponse
     {
@@ -283,21 +449,19 @@ class EmployeeController extends Controller
             ], 404);
         }
 
-        $active = (int) $request->input('active', 0);
-
-        $employee->emrem = $active ? 1 : 0;
+        $employee->emrem = (int) $request->input('active', 0) ? 1 : 0;
         $employee->save();
+        $employee->refresh();
 
         return response()->json([
             'status'  => true,
             'message' => 'Status updated.',
-            'data'    => ['active' => $employee->emrem]
+            'data'    => [
+                'active' => $employee->emrem
+            ]
         ]);
     }
 
-    /**
-     * Load Position list for Designation dropdown
-     */
     public function loadPosition(): JsonResponse
     {
         abort_unless(auth()->user()?->can('view employee'), 403);

@@ -6,14 +6,14 @@ use Illuminate\Database\Eloquent\Model;
 
 class ChildrenModel extends Model
 {
-    protected $table = 'children';
+    protected $table = 'emchildren';
     protected $primaryKey = 'id';
     public $timestamps = false;
 
     protected $fillable = [
         'id',
+        'name',
         'bdate',
-        'chname',
-        'employeeid'
+        'emid'
     ];
 }

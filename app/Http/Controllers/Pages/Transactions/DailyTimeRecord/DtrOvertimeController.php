@@ -31,11 +31,13 @@ class DtrOvertimeController extends Controller
 
     public function load(Request $request)
     {
+
         $branch     = $request->branch ?? null;
         $department = $request->department ?? null;
         $month      = $request->month;
         $year       = $request->year;
-        $cutoff     = $request->cutoff ?? 15; // default cutoff = 15
+        $cutoff     = $request->cutoff ?? 15;
+    
 
         // Determine date range based on cutoff
         if ($cutoff == 15) {

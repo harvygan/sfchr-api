@@ -5,7 +5,6 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  /* ===== Match header/action sizing ===== */
   #dtr_official_business .card-header .btn{
     height:38px;
     padding:0 14px;
@@ -15,13 +14,11 @@
     gap:6px;
   }
 
-  /* Header search (same as other reports) */
   #obSearch{
     height:38px;
     width:260px;
   }
 
-  /* Prevent wrapper spill */
   #dtr_official_business .dataTables_wrapper,
   #dtr_official_business .dataTables_scroll,
   #dtr_official_business .dataTables_scrollBody{
@@ -40,7 +37,6 @@
     vertical-align: middle;
   }
 
-  /* Filters */
   .ob-filters{
     background:#f8fafc;
     border:1px solid rgba(15,23,42,.08);
@@ -53,7 +49,6 @@
     height:38px;
   }
 
-  /* Optional nicer paging */
   #dtr_official_business .dataTables_paginate .paginate_button{
     padding:.25rem .6rem !important;
     margin-left:.15rem !important;
@@ -72,7 +67,6 @@
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header (no Search button, has header search input) -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Official Business Time Report</h5>
@@ -94,7 +88,6 @@
 
     <div class="card-body p-3">
 
-      <!-- Filters -->
       <div class="ob-filters">
         <div class="row g-3 align-items-end">
 
@@ -131,7 +124,6 @@
         </div>
       </div>
 
-      <!-- Table -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="obTable">
@@ -141,7 +133,7 @@
                 <th rowspan="2" width="240">Name</th>
                 <th rowspan="2" width="140">Date Filed</th>
                 <th rowspan="2" width="260">Purpose</th>
-                <th rowspan="2" width="140">Effectivity</th>
+                <th rowspan="2" width="180">Effectivity</th>
                 <th colspan="2" class="text-center">AM</th>
                 <th colspan="2" class="text-center">PM</th>
                 <th rowspan="2" width="220">Superior</th>
@@ -168,7 +160,7 @@
 <script>
 $(document).ready(function () {
 
-  // ===== Select2 (safe) =====
+  // Select2 (safe)
   const s2 = { width: 'resolve', dropdownAutoWidth: false };
   if($.fn.select2){
     $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
@@ -180,12 +172,11 @@ $(document).ready(function () {
     "<'dt-scroll'rt>" +
     "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>";
 
-  // ===== Main DataTable =====
   const table = $('#obTable').DataTable({
     deferRender: true,
     processing: true,
     paging: true,
-    searching: true,     // ✅ enabled (header search uses this)
+    searching: true,   
     ordering: false,
     lengthChange: true,
     autoWidth: false,
@@ -208,19 +199,12 @@ $(document).ready(function () {
   let tmr = null;
   function debounceLoad(){
     clearTimeout(tmr);
-    tmr = setTimeout(loadOB, 400);
+    tmr = setTimeout(loadOB, 350);
   }
 
-  // Header search: instant filter + server reload
-  $('#obSearch').on('keyup', function(){
-    table.search(this.value).draw();
-    debounceLoad();
-  });
-
-  // Filters reload
+  $('#obSearch').on('keyup', debounceLoad);
   $('#filterFrom, #filterTo, #filterBranch, #filterDepartment').on('change', loadOB);
 
-  // Print
   $('#btnPrint').on('click', () => window.print());
 
   loadOB();
@@ -235,8 +219,6 @@ $(document).ready(function () {
         date_to: $('#filterTo').val(),
         branch: $('#filterBranch').val(),
         department: $('#filterDepartment').val(),
-
-        // ✅ employee keyword search (backend should filter name)
         employee: $('#obSearch').val()
       },
       success: function(res){
@@ -268,10 +250,6 @@ $(document).ready(function () {
     });
 
     table.draw();
-
-    // Keep keyword applied after redraw
-    const kw = $('#obSearch').val();
-    if(kw) table.search(kw).draw(false);
   }
 
 });

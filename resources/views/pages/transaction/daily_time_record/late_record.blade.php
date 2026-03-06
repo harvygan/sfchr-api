@@ -116,12 +116,22 @@
                     <div class="late-filters-row">
                         <div class="filter-item w-220">
                             <label class="form-label mb-1">Branch</label>
-                            <select class="form-select" id="lateBranch"></select>
+                            <select class="form-select" id="lateBranch">
+                                <option value=""></option>
+                                @foreach($branches as $r)
+                                    <option value="{{ $r->id }}">{{ $r->name }}</option>
+                                @endforeach
+                            </select>
                         </div>
 
                         <div class="filter-item w-220">
                             <label class="form-label mb-1">Department</label>
-                            <select class="form-select" id="lateDepartment"></select>
+                            <select class="form-select" id="lateDepartment">
+                                <option value=""></option>
+                                @foreach($departments as $r)
+                                    <option value="{{ $r->id }}">{{ $r->name }}</option>
+                                @endforeach
+                            </select>
                         </div>
 
                         <div class="filter-item w-200">
@@ -144,7 +154,7 @@
                         <div class="filter-item w-140">
                             <label class="form-label mb-1">Year</label>
                             <select class="form-select" id="lateYear">
-                                @for($y=$curY-2; $y<=$curY+2; $y++)
+                                @for($y=$curY-10; $y<=$curY+1; $y++)
                                     <option value="{{ $y }}" {{ $y===$curY ? 'selected' : '' }}>{{ $y }}</option>
                                 @endfor
                             </select>
@@ -153,17 +163,11 @@
                         <div class="filter-item w-220">
                             <label class="form-label mb-1">Cutoff</label>
                             <select class="form-select" id="lateCutoff">
-                                <option value="15" selected>15th of the Month</option>
-                                <option value="30">30th of the Month</option>
+                                <option value="1" selected>15th of the Month</option>
+                                <option value="2">30th of the Month</option>
                             </select>
                         </div>
 
-                        <div class="filter-item w-220">
-                            <label class="form-label mb-1">&nbsp;</label>
-                            <div class="small text-muted" style="line-height:1.15;">
-                                Auto-loads when you change filters.
-                            </div>
-                        </div>
                     </div>
                 </div>
 
@@ -241,6 +245,8 @@
                 data: f,
                 successCallback:function(res){
                     const list = res.data?.list || res.list || [];
+                    
+                    console.log(list);
 
                     const rows = list.map((r, idx) => {
                         return [

@@ -5,92 +5,140 @@ namespace App\Http\Controllers\Pages\Report\DtrFilling;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Carbon\Carbon;
+use Illuminate\Database\Query\Builder;
 
 class DtrFillingOvertimeRequestController extends Controller
 {
-    /**
-     * Show the list of DTR overtime requests
-     */
+    public function index()
+    {
+        return view('pages.report.DTRFilling.OverTimeRequest');
+    }
+
     public function list(Request $request)
     {
-        // Get filters safely
-        $branchId     = $request->input('branch_id');
-        $deptId       = $request->input('dept_id');
-        $fromDate     = $request->input('from_date');
-        $toDate       = $request->input('to_date');
-        $employeeName = $request->input('employee');
+        try {
+            $fromDate = $request->input('from');
+            $toDate = $request->input('to');
+            $employeeKeyword = trim((string) $request->input('employee'));
 
-        $query = DB::table('emotadd as ot')
-            ->join('employee as e', 'e.id', '=', 'ot.emid')
-            ->select(
-                'ot.id',
-                'ot.emid',
-                DB::raw('COALESCE(e.lname, "") as lname'),
-                DB::raw('COALESCE(e.fname, "") as fname'),
-                DB::raw('COALESCE(e.mname, "") as mname'),
-                DB::raw('COALESCE(ot.emdtrid, NULL) as emdtrid'),
-                DB::raw('COALESCE(ot.paymon, NULL) as paymon'),
-                DB::raw('COALESCE(ot.payyr, NULL) as payyr'),
-                DB::raw('COALESCE(ot.payeeamt, 0) as payeeamt'),
-                DB::raw('COALESCE(ot.typeot, "") as typeot')
-            );
+            $query = DB::table('ovtimereq as ot')
+                ->leftJoin('employee as e', 'e.id', '=', 'ot.emid');
 
-        // Apply optional filters safely
-        if (!empty($branchId)) {
-            $query->where('e.branch', $branchId);
-        }
+            $this->applyFilters($query, $fromDate, $toDate, $employeeKeyword);
 
-        if (!empty($deptId)) {
-            $query->where('e.dept', $deptId);
-        }
+            $rows = $query
+                ->select(
+                    'ot.id',
+                    'ot.emid',
+                    'ot.datefiling',
+                    'ot.dincfdate',
+                    'ot.dinctdate',
+                    'ot.purpose',
+                    'ot.targetacc',
+                    'e.fname',
+                    'e.mname',
+                    'e.lname'
+                )
+                ->orderByDesc('ot.datefiling')
+                ->orderByDesc('ot.id')
+                ->get();
 
-        if (!empty($fromDate) && !empty($toDate)) {
-            $query->whereBetween(
-                DB::raw("CONCAT(ot.payyr,'-',LPAD(ot.paymon,2,'0'))"),
-                [$fromDate, $toDate]
-            );
-        }
-
-        if (!empty($employeeName)) {
-            $query->where(function($q) use ($employeeName) {
-                $q->where('e.fname', 'like', "%{$employeeName}%")
-                  ->orWhere('e.mname', 'like', "%{$employeeName}%")
-                  ->orWhere('e.lname', 'like', "%{$employeeName}%");
-            });
-        }
-
-        $overtimeRequests = $query
-            ->orderBy('ot.id', 'desc')
-            ->get()
-            ->map(function($row){
-
-                $fname = $row->fname ?? '';
-                $mname = $row->mname ?? '';
-                $lname = $row->lname ?? '';
-
-                $employeeName = trim($fname . ' ' . $mname . ' ' . $lname);
-
-                // Safe month/year formatting
-                $filingDate = null;
-                if (!empty($row->payyr) && !empty($row->paymon)) {
-                    $dateString = $row->payyr . '-' . str_pad($row->paymon, 2, '0', STR_PAD_LEFT) . '-01';
-                    $timestamp = strtotime($dateString);
-                    $filingDate = $timestamp ? date('F Y', $timestamp) : null;
-                }
-
+            $data = $rows->map(function ($row) {
                 return [
-                    'id'             => $row->id ?? null,
-                    'employee_name'  => $employeeName,
-                    'filing_date'    => $filingDate,
-                    'inclusive_date' => $row->emdtrid ?? null,
-                    'purpose'        => $row->typeot ?? '',
-                    'target'         => number_format((float)($row->payeeamt ?? 0), 2)
+                    'id'             => $row->id,
+                    'employee_name'  => $this->formatEmployeeName(
+                        $row->fname ?? null,
+                        $row->mname ?? null,
+                        $row->lname ?? null,
+                        $row->emid ?? null
+                    ),
+                    'filing_date'    => $this->formatDate($row->datefiling),
+                    'inclusive_date' => $this->buildInclusiveDate($row->dincfdate, $row->dinctdate),
+                    'purpose'        => $this->nullText($row->purpose),
+                    'target'         => $this->nullText($row->targetacc),
                 ];
-            });
+            })->values();
 
-        return response()->json([
-            'status' => 'success',
-            'data'   => $overtimeRequests ?? []
-        ]);
+            return response()->json([
+                'status' => 'success',
+                'data'   => $data,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status'  => 'error',
+                'data'    => [],
+                'message' => $e->getMessage(),
+                'line'    => $e->getLine(),
+                'file'    => $e->getFile(),
+            ], 500);
+        }
+    }
+
+    private function applyFilters(Builder $query, ?string $fromDate, ?string $toDate, string $employeeKeyword): void
+    {
+        if (!empty($fromDate)) {
+            $query->whereDate('ot.datefiling', '>=', $fromDate);
+        }
+
+        if (!empty($toDate)) {
+            $query->whereDate('ot.datefiling', '<=', $toDate);
+        }
+
+        if ($employeeKeyword !== '') {
+            $query->where(function ($q) use ($employeeKeyword) {
+                $q->where('e.fname', 'like', "%{$employeeKeyword}%")
+                  ->orWhere('e.mname', 'like', "%{$employeeKeyword}%")
+                  ->orWhere('e.lname', 'like', "%{$employeeKeyword}%");
+            });
+        }
+    }
+
+    private function formatEmployeeName(?string $fname, ?string $mname, ?string $lname, $emid): string
+    {
+        $fullName = trim(implode(' ', array_filter([
+            $fname ? trim($fname) : null,
+            $mname ? trim($mname) : null,
+            $lname ? trim($lname) : null,
+        ])));
+
+        return $fullName !== '' ? $fullName : 'EMID: ' . ($emid ?? '-');
+    }
+
+    private function formatDate($value): string
+    {
+        if (empty($value) || $value === '0000-00-00') {
+            return '-';
+        }
+
+        try {
+            return Carbon::parse($value)->format('m/d/Y');
+        } catch (\Throwable $e) {
+            return (string) $value;
+        }
+    }
+
+    private function buildInclusiveDate($from, $to): string
+    {
+        $fromDate = $this->formatDate($from);
+        $toDate = $this->formatDate($to);
+
+        if ($fromDate === '-' && $toDate === '-') {
+            return '-';
+        }
+
+        if ($fromDate !== '-' && $toDate !== '-') {
+            return $fromDate === $toDate
+                ? $fromDate
+                : $fromDate . ' - ' . $toDate;
+        }
+
+        return $fromDate !== '-' ? $fromDate : $toDate;
+    }
+
+    private function nullText($value, string $fallback = '-'): string
+    {
+        $text = trim((string) ($value ?? ''));
+        return $text !== '' ? $text : $fallback;
     }
 }

@@ -361,9 +361,13 @@ class DeductionController extends Controller
 
     public function getDeductionArrays(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view deduction array'), 403); 
+        abort_unless(auth()->user()?->can('view deduction array'), 403);
 
-        $deductionId = $request->deduction_id;
+        $request->validate([
+            'deduction_id' => 'required|integer|exists:deduction,id'
+        ]);
+
+        $deductionId = (int) $request->deduction_id;
 
         $rows = DB::table('taxtableno')
             ->select('noh', 'rexem', 'rstaus')
@@ -386,11 +390,15 @@ class DeductionController extends Controller
         ]);
     }
 
-    public function postLoadDeductionArray(Request $request): JsonResponse
+    public function postLoadDeductionArrayBracket(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view deduction array'), 403); 
+        abort_unless(auth()->user()?->can('view deduction array'), 403);
 
-        $deductionId = $request->deduction_id;
+        $request->validate([
+            'deduction_id' => 'required|integer|exists:deduction,id'
+        ]);
+
+        $deductionId = (int) $request->deduction_id;
 
         $brackets = DB::table('taxtablename')
             ->where('deduction', $deductionId)
@@ -410,15 +418,15 @@ class DeductionController extends Controller
         $grouped = $brackets->map(function ($bracket) use ($amounts) {
             $salaries = isset($amounts[$bracket->id])
                 ? $amounts[$bracket->id]->map(fn($item) => [
-                    'taxno' => (int)$item->taxno,
-                    'amount' => (float)($item->sgamt ?? 0),
+                    'taxno'   => (int) $item->taxno,
+                    'amount'  => (float) ($item->sgamt ?? 0),
                 ])->values()->toArray()
                 : [];
 
             return [
-                'id' => (int)$bracket->id,
+                'id'           => (int) $bracket->id,
                 'bracket_name' => $bracket->taxtitle,
-                'salaries' => $salaries,
+                'salaries'     => $salaries,
             ];
         });
 
@@ -435,7 +443,7 @@ class DeductionController extends Controller
 
         try {
             $validated = $request->validate([
-                'deduction' => 'required|string|max:255',
+                'deduction' => 'required|integer|exists:deduction,id',
             ]);
 
             $lastNoh = TaxTableNoModel::where('deduction', $validated['deduction'])->max('noh');
@@ -486,7 +494,7 @@ class DeductionController extends Controller
         abort_unless(auth()->user()?->can('add exemption'), 403); 
 
         $validated = $request->validate([
-            'deduction' => 'required|string',
+            'deduction' => 'required|integer|exists:deduction,id',
             'noh'       => 'required|integer',
             'rexem'     => 'nullable|numeric',
             'rstaus'    => 'nullable|numeric',
@@ -514,7 +522,7 @@ class DeductionController extends Controller
 
         try {
             $validated = $request->validate([
-                'deduction' => 'required|string|max:255',
+                'deduction' => 'required|integer|exists:deduction,id',
             ]);
 
             $totalExemp = TaxTableNoModel::where('deduction', $validated['deduction'])->max('noh');

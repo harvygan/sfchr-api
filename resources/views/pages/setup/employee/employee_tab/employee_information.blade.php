@@ -1,25 +1,15 @@
 {{-- =========================================================
-   EMPLOYEE MODAL TABS FILE (WHOLE)
-   - Contains: emp_info, personal_info, dependent_name, designation
-   - Superior modal is OUTSIDE tab panes (IMPORTANT)
-   - Script included at bottom
+   EMPLOYEE MODAL TABS FILE
 ========================================================= --}}
-
-{{-- =========================
-     EMPLOYMENT INFO TAB
-========================== --}}
 
 @push('styles')
 <style>
-/* ✅ Superior modal table: sticky header + scroll body */
 #superiorModal .dataTables_wrapper { width:100% !important; }
 
-/* We use scrollY so body scrolls nicely */
 #superiorModal .dataTables_scrollBody{
   max-height: 55vh !important;
 }
 
-/* Sticky header */
 #superiorModal .dataTables_scrollHead{
   position: sticky;
   top: 0;
@@ -27,7 +17,6 @@
   background: #fff;
 }
 
-/* Make select button consistent */
 .btn-select-superior{
   height:34px;
   padding:0 14px;
@@ -37,12 +26,13 @@
 </style>
 @endpush
 
+{{-- =========================
+     EMPLOYMENT INFO TAB
+========================== --}}
 <div class="tab-pane fade show active" id="emp_info" role="tabpanel">
   <div class="container-fluid py-3">
 
-    <!-- =========================
-         EMPLOYEE INFORMATION
-    ========================== -->
+    {{-- EMPLOYEE INFORMATION --}}
     <div class="card shadow-sm mb-4">
       <div class="card-header bg-light fw-semibold text-primary">
         <i class="fa-solid fa-id-card me-2"></i>Employee Information
@@ -53,13 +43,14 @@
           <div class="col-lg-6">
             <label class="form-label fw-semibold">Immediate Superior</label>
 
-            {{-- ✅ FK saved here --}}
             <input type="hidden" name="superid" id="superid">
 
             <div class="input-group">
-              {{-- ✅ display only (no name attr) --}}
-              <input type="text" class="form-control" id="superior_name"
-                     placeholder="Immediate Superior" readonly />
+              <input type="text"
+                     class="form-control"
+                     id="superior_name"
+                     placeholder="Immediate Superior"
+                     readonly>
 
               <button class="btn btn-outline-secondary" type="button" onclick="openSuperiorModal()">
                 <i class="fa-solid fa-magnifying-glass"></i>
@@ -73,27 +64,24 @@
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">DTR ID</label>
-            <input type="text" class="form-control" name="dtrid" placeholder="DTR ID" />
+            <input type="text" class="form-control" name="dtrid" placeholder="DTR ID">
           </div>
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">Employee ID</label>
-            {{-- ✅ match DB column: employee.ecode --}}
-            <input type="text" class="form-control" name="ecode" placeholder="Employee ID" required />
+            <input type="text" class="form-control" name="ecode" placeholder="Employee ID" required>
           </div>
 
           <div class="col-lg-6">
             <label class="form-label fw-semibold">Bank Account #</label>
-            <input type="text" class="form-control" name="bankacc" placeholder="Bank Account #" />
+            <input type="text" class="form-control" name="bankacc" placeholder="Bank Account #">
           </div>
 
         </div>
       </div>
     </div>
 
-    <!-- =========================
-         PERSONAL DETAILS
-    ========================== -->
+    {{-- PERSONAL DETAILS --}}
     <div class="card shadow-sm mb-4">
       <div class="card-header bg-light fw-semibold text-primary">
         <i class="fa-solid fa-user me-2"></i>Personal Details
@@ -102,25 +90,23 @@
         <div class="row g-3">
           <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold">Last Name</label>
-            <input type="text" class="form-control" name="lname" placeholder="Last Name" required />
+            <input type="text" class="form-control" name="lname" placeholder="Last Name" required>
           </div>
+
           <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold">First Name</label>
-            <input type="text" class="form-control" name="fname" placeholder="First Name" required />
+            <input type="text" class="form-control" name="fname" placeholder="First Name" required>
           </div>
+
           <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold">Middle Name</label>
-            <input type="text" class="form-control" name="mname" placeholder="Middle Name" />
+            <input type="text" class="form-control" name="mname" placeholder="Middle Name">
           </div>
         </div>
       </div>
     </div>
 
-    <!-- =========================
-         GOVERNMENT & TAX DETAILS
-         ✅ (OPTIONAL) Align names to DB columns if you want to store them:
-         - taxexemp, sssno, tin, philno, pagibigmid, pagibigtrack
-    ========================== -->
+    {{-- GOVERNMENT & TAX DETAILS --}}
     <div class="card shadow-sm mb-4">
       <div class="card-header bg-light fw-semibold text-primary">
         <i class="fa-solid fa-file-invoice me-2"></i>Government &amp; Tax Details
@@ -130,53 +116,41 @@
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">Tax Exemption</label>
-            {{-- ✅ DB column is taxexemp --}}
-            <select class="form-select" name="taxexemp">
-              <option value="" selected>Select</option>
-              <option value="Z">Z</option>
-              <option value="S">S</option>
-              <option value="ME">ME</option>
+            <select class="form-select" name="taxexemp" id="taxexemp">
+              <option value="">Select Tax Exemption</option>
             </select>
           </div>
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">SSS Number</label>
-            {{-- ✅ DB column is sssno --}}
-            <input type="text" class="form-control" name="sssno" placeholder="SSS Number" />
+            <input type="text" class="form-control" name="sssno" placeholder="SSS Number">
           </div>
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">TIN Number</label>
-            <input type="text" class="form-control" name="tin" placeholder="TIN Number" />
+            <input type="text" class="form-control" name="tin" placeholder="TIN Number">
           </div>
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">PhilHealth Number</label>
-            {{-- ✅ DB column is philno --}}
-            <input type="text" class="form-control" name="philno" placeholder="PhilHealth Number" />
+            <input type="text" class="form-control" name="philno" placeholder="PhilHealth Number">
           </div>
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">Pag-IBIG MID Number</label>
-            {{-- ✅ DB column is pagibigmid --}}
-            <input type="text" class="form-control" name="pagibigmid" placeholder="Pag-IBIG MID" />
+            <input type="text" class="form-control" name="pagibigmid" placeholder="Pag-IBIG MID">
           </div>
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">Pag-IBIG Tracking No</label>
-            {{-- ✅ DB column is pagibigtrack --}}
-            <input type="text" class="form-control" name="pagibigtrack" placeholder="Tracking No" />
+            <input type="text" class="form-control" name="pagibigtrack" placeholder="Tracking No">
           </div>
 
         </div>
       </div>
     </div>
 
-    <!-- =========================
-         EMPLOYMENT DETAILS
-         ✅ Align date names to DB columns:
-         - entrydate, dateperma, dateeffect
-    ========================== -->
+    {{-- EMPLOYMENT DETAILS --}}
     <div class="card shadow-sm mb-2">
       <div class="card-header bg-light fw-semibold text-primary">
         <i class="fa-solid fa-briefcase me-2"></i>Employment Details
@@ -186,51 +160,50 @@
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">Date Hired</label>
-            <input type="date" class="form-control" name="entrydate" />
+            <input type="date" class="form-control" name="entrydate">
           </div>
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">Date of Permanency</label>
-            <input type="date" class="form-control" name="dateperma" />
+            <input type="date" class="form-control" name="dateperma">
           </div>
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">Effective Date</label>
-            <input type="date" class="form-control" name="dateeffect" />
+            <input type="date" class="form-control" name="dateeffect">
           </div>
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">Branch</label>
             <select class="form-select" name="branch">
-              <option value="" selected disabled>Select Branch</option>
+              <option value="">Select Branch</option>
             </select>
           </div>
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">Department</label>
             <select class="form-select" name="department">
-              <option value="" selected disabled>Select Department</option>
+              <option value="">Select Department</option>
             </select>
           </div>
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">Designation</label>
             <select class="form-select" name="empos">
-              <option value="" selected disabled>Select Designation</option>
+              <option value="">Select Designation</option>
             </select>
           </div>
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">Remark</label>
-            {{-- ✅ FK to emremark.id --}}
             <select class="form-select" name="emremark" id="emremark">
-              <option value="" selected>Select Remark</option>
+              <option value="">Select Remark</option>
             </select>
           </div>
 
           <div class="col-lg-3 col-md-6">
             <div class="form-check mt-2">
-              <input class="form-check-input" type="checkbox" name="active" id="active" value="1" checked />
+              <input class="form-check-input" type="checkbox" name="active" id="active" value="1" checked>
               <label class="form-check-label fw-semibold" for="active">Active</label>
             </div>
           </div>
@@ -243,7 +216,7 @@
 </div>
 
 {{-- =========================
-     PERSONAL INFORMATION TAB (LIKE SCREENSHOT)
+     PERSONAL INFORMATION TAB
 ========================== --}}
 <div class="tab-pane fade" id="personal_info" role="tabpanel">
   <div class="container-fluid py-3">
@@ -255,7 +228,6 @@
 
       <div class="card-body">
 
-        <!-- Address -->
         <div class="row g-3 align-items-start mb-2">
           <div class="col-md-2">
             <label class="form-label fw-semibold mb-0">Address</label>
@@ -269,7 +241,7 @@
                 <input type="text" class="form-control" name="barangay" placeholder="Barangay">
               </div>
               <div class="col-md-4">
-                <input type="text" class="form-control" name="city" placeholder="City/Town">
+                <input type="text" class="form-control" name="municipality" placeholder="City/Town">
               </div>
               <div class="col-md-4">
                 <input type="text" class="form-control" name="province" placeholder="Province">
@@ -278,7 +250,6 @@
           </div>
         </div>
 
-        <!-- Zipcode + Citizenship -->
         <div class="row g-3 align-items-center mb-2">
           <div class="col-md-2">
             <label class="form-label fw-semibold mb-0">Zipcode</label>
@@ -295,81 +266,68 @@
           </div>
         </div>
 
-        <!-- Birthdate + Age -->
         <div class="row g-3 align-items-center mb-2">
           <div class="col-md-2">
             <label class="form-label fw-semibold mb-0">Birth Date</label>
           </div>
           <div class="col-md-4">
-            <div class="input-group">
-              <input type="date" class="form-control" name="birthdate" placeholder="Date">
-    
-            </div>
+            <input type="date" class="form-control" name="birthdate" id="birthdate">
           </div>
 
           <div class="col-md-2 text-md-end">
             <label class="form-label fw-semibold mb-0">Age</label>
           </div>
           <div class="col-md-4">
-            <input type="text" class="form-control" name="age" placeholder="Age">
+            <input type="text" class="form-control" name="age" id="age" placeholder="Age" readonly>
           </div>
         </div>
 
-        <!-- Sex + Civil Status -->
         <div class="row g-3 align-items-center mb-2">
           <div class="col-md-2">
             <label class="form-label fw-semibold mb-0">Sex</label>
           </div>
           <div class="col-md-4">
-            <select class="form-select" name="sex">
-              <option value="" selected></option>
-              <option value="Male">Male</option>
-              <option value="Female">Female</option>
+            <select class="form-select" name="sex" id="sex">
+              <option value="">Select Sex</option>
             </select>
           </div>
 
           <div class="col-md-2 text-md-end">
             <label class="form-label fw-semibold mb-0">Civil Status</label>
           </div>
+
           <div class="col-md-4">
-            <select class="form-select" name="civil_status">
-              <option value="" selected></option>
-              <option value="Single">Single</option>
-              <option value="Married">Married</option>
-              <option value="Separated">Separated</option>
-              <option value="Widowed">Widowed</option>
+            <select class="form-select" name="cstatus" id="emstatus">
+              <option value="">Select Civil Status</option>
             </select>
           </div>
         </div>
 
-        <!-- Contact + Email -->
         <div class="row g-3 align-items-center mb-2">
           <div class="col-md-2">
             <label class="form-label fw-semibold mb-0">Contact</label>
           </div>
           <div class="col-md-4">
-            <input type="text" class="form-control" name="contact" placeholder="Contact">
+            <input type="text" class="form-control" name="contactno" placeholder="Contact">
           </div>
 
           <div class="col-md-2 text-md-end">
             <label class="form-label fw-semibold mb-0">Email Address</label>
           </div>
           <div class="col-md-4">
-            <input type="email" class="form-control" name="email" placeholder="Email Address">
+            <input type="email" class="form-control" name="emailadd" placeholder="Email Address">
           </div>
         </div>
 
-        <!-- Spouse Name -->
         <div class="row g-3 align-items-center mb-2">
           <div class="col-md-2">
             <label class="form-label fw-semibold mb-0">Spouse Name</label>
           </div>
           <div class="col-md-10">
-            <input type="text" class="form-control" name="spouse_name" placeholder="Spouse">
+            <input type="text" class="form-control" name="spousename" placeholder="Spouse">
           </div>
         </div>
 
-        <!-- Emergency Contact -->
         <div class="row g-3 align-items-start">
           <div class="col-md-2">
             <label class="form-label fw-semibold mb-0">Contact in case of Emergency</label>
@@ -377,10 +335,10 @@
           <div class="col-md-10">
             <div class="row g-2">
               <div class="col-md-8">
-                <input type="text" class="form-control" name="emergency_contact_person" placeholder="Contact Person">
+                <input type="text" class="form-control" name="contactpemer" placeholder="Contact Person">
               </div>
               <div class="col-md-4">
-                <input type="text" class="form-control" name="emergency_contact_no" placeholder="Contact">
+                <input type="text" class="form-control" name="contactnoemer" placeholder="Contact">
               </div>
             </div>
           </div>
@@ -391,7 +349,6 @@
 
   </div>
 </div>
-
 
 {{-- =========================
      DEPENDENT TAB
@@ -438,7 +395,6 @@
 
   </div>
 </div>
-
 
 {{-- =========================
      DESIGNATION HISTORY TAB
@@ -490,9 +446,8 @@
   </div>
 </div>
 
-
 {{-- =========================================================
-   SUPERIOR LIST MODAL (MATCH EMPLOYEE MODAL STYLE)
+   SUPERIOR LIST MODAL
 ========================================================= --}}
 <div class="modal fade" id="superiorModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
@@ -559,7 +514,6 @@
 </div>
 
 <script>
-/* ===== SUPERIOR SEARCH MODAL ===== */
 let superiorDT = null;
 
 function openSuperiorModal(){
@@ -644,6 +598,68 @@ function renderSuperiorTable(rows){
   updateSuperiorFooter();
 }
 
+function addDependent(){
+  const name = $('#dependentName').val().trim();
+  const birth = $('#dependentBirth').val();
+
+  if(!name) return;
+
+  $('#dependentTable').append(`
+    <tr>
+      <td>
+        ${escapeHtml(name)}
+        <input type="hidden" name="children_name[]" value="${escapeHtml(name)}">
+      </td>
+      <td>
+        ${escapeHtml(birth)}
+        <input type="hidden" name="children_bdate[]" value="${escapeHtml(birth)}">
+      </td>
+      <td class="text-center">
+        <button type="button" class="btn btn-sm btn-danger" onclick="$(this).closest('tr').remove()">
+          <i class="fa fa-trash"></i>
+        </button>
+      </td>
+    </tr>
+  `);
+
+  $('#dependentName').val('');
+  $('#dependentBirth').val('');
+}
+
+function addDesignation(){
+  const name = $('#designationName').val().trim();
+  const from = $('#designationFrom').val();
+  const to = $('#designationTo').val();
+
+  if(!name) return;
+
+  $('#designationTable').append(`
+    <tr>
+      <td>
+        ${escapeHtml(name)}
+        <input type="hidden" name="prev_designation_name[]" value="${escapeHtml(name)}">
+      </td>
+      <td>
+        ${escapeHtml(from)}
+        <input type="hidden" name="prev_designation_from[]" value="${escapeHtml(from)}">
+      </td>
+      <td>
+        ${escapeHtml(to)}
+        <input type="hidden" name="prev_designation_to[]" value="${escapeHtml(to)}">
+      </td>
+      <td class="text-center">
+        <button type="button" class="btn btn-sm btn-danger" onclick="$(this).closest('tr').remove()">
+          <i class="fa fa-trash"></i>
+        </button>
+      </td>
+    </tr>
+  `);
+
+  $('#designationName').val('');
+  $('#designationFrom').val('');
+  $('#designationTo').val('');
+}
+
 function updateSuperiorFooter(){
   if(!superiorDT) return;
 
@@ -655,9 +671,7 @@ function updateSuperiorFooter(){
 }
 
 function selectSuperior(id, name){
-  // ✅ FK only
   $('#superid').val(id);
-  // ✅ display only
   $('#superior_name').val(name);
   $('#superiorModal').modal('hide');
 }
@@ -667,7 +681,6 @@ function clearSuperior(){
   $('#superior_name').val('');
 }
 
-/* ===== helpers ===== */
 function escapeHtml(str){
   return String(str || '')
     .replaceAll('&','&amp;')

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Symfony\Component\HttpFoundation\Response;
 
 class HolidayController extends Controller
 {
@@ -13,133 +14,109 @@ class HolidayController extends Controller
     {
         return view('pages.transaction.holiday');
     }
+    public function branches(){
 
-    public function load(Request $r)
-    {
-        try {
-            $year = (int)($r->year ?? date('Y'));
+        $data = DB::table('combranch')
+        ->orderBy('name')
+        ->get();
 
-            // ✅ Change table name/columns if yours is different
-            // Expected table: holiday
-            // columns: id, description, type, branch, holiday_date
-            $rows = DB::table('holiday')
-                ->select('id', 'type', 'description', 'branch', 'holiday_date')
-                ->whereYear('holiday_date', $year)
-                ->orderBy('holiday_date', 'asc')
-                ->get();
-
-            return response()->json([
-                'status' => true,
-                'data' => ['list' => $rows]
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Failed to load holidays',
-                'error' => $e->getMessage()
-            ], 500);
-        }
-    }
-
-    public function store(Request $r)
-    {
-        $validator = Validator::make($r->all(), [
-            'description'  => 'required|string|max:255',
-            'type'         => 'required|string|max:50',
-            'branch'       => 'nullable|string|max:50',
-            'holiday_date' => 'required|date',
+        return response()->json([
+            'status' => true,
+            'data'   => $data
         ]);
 
-        if ($validator->fails()) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Validation failed',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        try {
-            DB::table('holiday')->insert([
-                'description'  => $r->description,
-                'type'         => $r->type,
-                'branch'       => $r->branch ?? 'All',
-                'holiday_date' => $r->holiday_date,
-            ]);
-
-            return response()->json([
-                'status' => true,
-                'message' => 'Holiday saved successfully',
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Save failed',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
     }
 
-    public function update(Request $r)
-    {
-        $validator = Validator::make($r->all(), [
-            'id'           => 'required|integer',
-            'description'  => 'required|string|max:255',
-            'type'         => 'required|string|max:50',
-            'branch'       => 'nullable|string|max:50',
-            'holiday_date' => 'required|date',
+    public function load(Request $request){
+        $year = $request->year;
+
+        $query = DB::table('holiday as h')
+            ->join('combranch as b', 'b.id', '=', 'h.branchhol')
+            ->select(
+                'h.id as id',
+                'h.typehol AS type',
+                'h.ddate AS date',
+                'h.title AS description',
+                'b.name AS branch',
+                'b.id AS branchis'
+            )
+            ->orderBy('h.ddate');
+
+        if (!empty($year)) {
+            $query->whereYear('h.ddate', $year);
+        }
+
+        $data = $query->get();
+
+        return response()->json([
+            'status' => true,
+            'data' => $data
         ]);
 
-        if ($validator->fails()) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Validation failed',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        try {
-            DB::table('holiday')
-                ->where('id', $r->id)
-                ->update([
-                    'description'  => $r->description,
-                    'type'         => $r->type,
-                    'branch'       => $r->branch ?? 'All',
-                    'holiday_date' => $r->holiday_date,
-                ]);
-
-            return response()->json([
-                'status' => true,
-                'message' => 'Holiday updated successfully',
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Update failed',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
     }
 
-    public function delete(Request $r)
-    {
-        try {
-            $id = (int)($r->id ?? 0);
-            if (!$id) {
-                return response()->json(['status' => false, 'message' => 'Missing ID'], 400);
-            }
+    public function add(Request $request){
 
-            DB::table('holiday')->where('id', $id)->delete();
+        $request->validate([
+            'description'   => 'required|string|max:255',
+            'type'          => 'required|integer',
+            'branch'        => 'required|integer',
+            'holiday_date'  => 'required|date'
+        ]);
 
-            return response()->json([
-                'status' => true,
-                'message' => 'Holiday deleted',
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Delete failed',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $stmt = DB::table('holiday')
+        ->insert([
+            'ddate'=> $request->holiday_date,
+            'typehol'=> $request->type,
+            'branchhol'=> $request->branch,
+            'title'=> $request->description
+        ]);
+
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Holiday added successfully'
+        ]);
+
     }
+
+    public function save(Request $request){
+
+        $request->validate([
+            'id'            => 'required|integer',
+            'description'   => 'required|string|max:255',
+            'type'          => 'required|integer',
+            'branch'        => 'required|integer',
+            'holiday_date'  => 'required|date'
+        ]);
+
+        DB::table('holiday')
+        ->where('id', $request->id)
+        ->update([
+            'ddate'      => $request->holiday_date,
+            'typehol'    => $request->type,
+            'branchhol'  => $request->branch,
+            'title'      => $request->description
+        ]);
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Holiday added successfully'
+        ]);
+
+    }
+
+    public function destroy(Request $request){
+
+        $request->validate([
+            'id' => 'required|integer'
+        ]);
+
+        DB::table("holiday")
+        ->where('id', $request->id)
+        ->delete();
+
+
+    }
+
 }
