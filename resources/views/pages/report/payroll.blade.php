@@ -5,42 +5,13 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 
-<!-- DataTables FixedColumns -->
 <link rel="stylesheet" href="https://cdn.datatables.net/fixedcolumns/4.3.0/css/fixedColumns.dataTables.min.css">
 
-
 <style>
-  /* ===== Match header/action sizing ===== */
-  #payroll .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-  #payrollSearch{ height:38px; }
-
-  #payroll .dataTables_wrapper{
-    width: 100% !important;
-  }
-  
-  .pr-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-  .pr-filters .form-select,
-  .pr-filters .form-control{ height:38px; }
-
-  table.dataTable thead th,
-  table.dataTable tbody td{
-    white-space: nowrap;
+  #payrollSearch{
+    width:260px;
   }
 
-  /* hide scroll foot (extra bar) */
   #payroll .dataTables_scrollFoot,
   #payroll .dataTables_scrollFootInner{
     display:none !important;
@@ -48,47 +19,43 @@
     overflow:hidden !important;
   }
 
-  /* stacking */
-  #payroll .dataTables_scrollHead{ position: relative; z-index: 20 !important; }
-  #payroll .dataTables_scrollBody{ position: relative; z-index: 1 !important; }
+  #payroll .dataTables_scrollHead{
+    position:sticky;
+    top:0;
+    z-index:60;
+    background:#f8fafc;
+  }
+
+  #payroll .dataTables_scrollBody{
+    position:relative;
+    z-index:1 !important;
+  }
 
   #payroll .dtfc-fixed-left,
   #payroll .dtfc-fixed-right{
-    z-index: 30 !important;
+    z-index:30 !important;
     background:#fff;
   }
 
   #payroll .dtfc-fixed-left .dataTables_scrollHead,
   #payroll .dtfc-fixed-right .dataTables_scrollHead{
-    z-index: 40 !important;
+    z-index:40 !important;
   }
 
   #payroll table.dataTable thead th{
     background:#f8fafc;
   }
-  
-  #payroll .dataTables_scrollHead {
-  position: sticky;
-  top: 0;
-  z-index: 60;
-  background: #f8fafc;
-}
 
-  /* ==========================================================
-     ✅ STICKY TOTAL ROW (always visible, not scroll away)
-     We will use <tfoot>, then make it sticky at bottom.
-  ========================================================== */
   #payroll .dataTables_scrollBody tfoot td{
-    position: sticky;
-    bottom: 0;
-    z-index: 25;
-    background: #ffffff;
-    border-top: 2px solid rgba(15,23,42,.18);
-    box-shadow: 0 -6px 10px rgba(15,23,42,.06);
-    font-weight: 700;
+    position:sticky;
+    bottom:0;
+    z-index:25;
+    background:#ffffff;
+    border-top:2px solid rgba(15,23,42,.18);
+    box-shadow:0 -6px 10px rgba(15,23,42,.06);
+    font-weight:700;
   }
 
-  /* make sure tfoot background is consistent */
   #payroll table.dataTable tfoot td{
     background:#fff;
   }
@@ -96,11 +63,10 @@
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="payroll" role="tabpanel">
+<div class="page-section" id="payroll" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Payroll</h5>
@@ -108,8 +74,10 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <input type="text" id="payrollSearch" class="form-control form-control-sm"
-               placeholder="Search employee / acct / id..." style="width:260px;">
+        <input type="text"
+               id="payrollSearch"
+               class="form-control form-control-sm table-search"
+               placeholder="Search employee / acct / id...">
 
         <button class="btn btn-success btn-sm px-3" id="btnPrint" type="button">
           <i class="bi bi-printer"></i> Print
@@ -123,8 +91,7 @@
 
     <div class="card-body p-3">
 
-      <!-- Filters -->
-      <div class="pr-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-3 col-md-6">
@@ -187,7 +154,6 @@
         </div>
       </div>
 
-      <!-- Table -->
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 w-100" id="payrollTable">
           <thead class="table-light text-uppercase small">
@@ -213,14 +179,12 @@
 
           <tbody></tbody>
 
-          <!-- ✅ Sticky total row lives here (tfoot), not in tbody -->
           <tfoot>
             <tr class="total-row">
               <td></td><td></td><td></td>
               <td class="text-center">Total</td>
               <td class="text-end"></td>
 
-              {{-- placeholders for benefits+deductions --}}
               @foreach($benefitCols as $b)
                 <td></td>
               @endforeach
@@ -247,59 +211,48 @@
 <script src="https://cdn.datatables.net/fixedcolumns/4.3.0/js/dataTables.fixedColumns.min.js"></script>
 <script src="https://cdn.datatables.net/fixedheader/3.4.0/js/dataTables.fixedHeader.min.js"></script>
 
-
 <script>
 $(document).ready(function(){
 
   const BENEFIT_COLS   = @json($benefitCols);
   const DEDUCTION_COLS = @json($deductionCols);
-  
-// Initialize ALL filters Select2
 
-const select2Config = {
-  width: 'resolve',          // ✅ important (NOT '100%')
-  dropdownAutoWidth: false   // ✅ prevents full-screen stretching
-};
+  const select2Config = {
+    width: 'resolve',
+    dropdownAutoWidth: false
+  };
 
-// Branch (optional)
-$('#filterBranch').select2({
-  ...select2Config,
-  placeholder: 'All Branch',
-  allowClear: true
-});
+  $('#filterBranch').select2({
+    ...select2Config,
+    placeholder: 'All Branch',
+    allowClear: true
+  });
 
-// Department (optional)
-$('#filterDepartment').select2({
-  ...select2Config,
-  placeholder: 'All Department',
-  allowClear: true
-});
+  $('#filterDepartment').select2({
+    ...select2Config,
+    placeholder: 'All Department',
+    allowClear: true
+  });
 
-// Month (required, no clear)
-$('#filterMonth').select2({
-  ...select2Config,
-  minimumResultsForSearch: Infinity
-});
+  $('#filterMonth').select2({
+    ...select2Config,
+    minimumResultsForSearch: Infinity
+  });
 
-// Year (required, no clear)
-$('#filterYear').select2({
-  ...select2Config,
-  minimumResultsForSearch: Infinity
-});
+  $('#filterYear').select2({
+    ...select2Config,
+    minimumResultsForSearch: Infinity
+  });
 
-// Cutoff (required, no clear)
-$('#filterCutoff').select2({
-  ...select2Config,
-  minimumResultsForSearch: Infinity
-});
-
+  $('#filterCutoff').select2({
+    ...select2Config,
+    minimumResultsForSearch: Infinity
+  });
 
   const toNum = (v) => {
     const n = Number(String(v ?? 0).replace(/,/g,''));
     return isNaN(n) ? 0 : n;
   };
-  
-  
 
   const money = (v) =>
     toNum(v).toLocaleString(undefined,{
@@ -327,35 +280,28 @@ $('#filterCutoff').select2({
     responsive: false,
     pageLength: 5,
     lengthMenu: [[5], [5]],
-
     scrollX: true,
-scrollCollapse: true,
-
+    scrollCollapse: true,
     fixedColumns: {
       leftColumns: 5,
       rightColumns: 2
     },
-
     dom:
       "<'dt-top row mb-2'l>" +
       "<'dt-scroll'rt>" +
       "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
-
     columnDefs: [
       { targets: moneyTargets, className:'text-end', render: d => money(d) }
     ],
-
     drawCallback: function(){
       const api = this.api();
 
       const sumDed = api.column(totalDedIdx,{page:'current'}).data().reduce((a,b)=>toNum(a)+toNum(b),0);
       const sumTot = api.column(totalIdx,{page:'current'}).data().reduce((a,b)=>toNum(a)+toNum(b),0);
 
-      // ✅ update tfoot cells (last 2 cells)
       const $tfoot = $(api.table().footer());
       const $cells = $tfoot.find('tr.total-row td');
 
-      // last 2 columns are: total deduction, total
       $cells.eq($cells.length - 2).html(money(sumDed));
       $cells.eq($cells.length - 1).html(money(sumTot));
     }

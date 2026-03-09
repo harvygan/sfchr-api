@@ -5,59 +5,14 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  /* ===== Match EMPLOYEE header/action sizing ===== */
-  #leave_credits .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-
-  /* header search */
   #lcSearch{
-    height:38px;
     width:260px;
-  }
-
-  /* stop DataTables wrapper from causing spill */
-  #leave_credits .dataTables_wrapper,
-  #leave_credits .dataTables_scroll,
-  #leave_credits .dataTables_scrollBody{
-    width:100% !important;
-  }
-  #leave_credits .dataTables_scrollBody{
-    overflow: visible !important;
-  }
-
-  /* table sizing */
-  #leaveCreditsTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-  #leaveCreditsTable th, #leaveCreditsTable td{
-    white-space: nowrap;
-    vertical-align: middle;
-  }
-
-  /* ===== Filters block ===== */
-  .lc-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-  .lc-filters .form-select,
-  .lc-filters .form-control{
-    height:38px;
   }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="leave_credits" role="tabpanel">
+<div class="page-section" id="leave_credits" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -68,7 +23,10 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <input type="text" id="lcSearch" class="form-control form-control-sm" placeholder="Search employee...">
+        <input type="text"
+               id="lcSearch"
+               class="form-control form-control-sm table-search"
+               placeholder="Search employee...">
 
         <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
@@ -82,7 +40,7 @@
 
     <div class="card-body p-3">
 
-      <div class="lc-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-4 col-md-6">

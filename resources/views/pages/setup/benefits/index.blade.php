@@ -4,24 +4,12 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<style>
-  /* Header buttons same height like Deduction/Branch */
-  #benefits .card-header .btn{
-    height: 38px;
-    padding: 0 14px;
-    white-space: nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-  #benefitSearch{ height: 38px; }
-</style>
 @endpush
 @section('content')
 <!-- =========================
      BENEFITS
 ========================== -->
-<div id="benefits">
+<div id="benefits" class="page-section">
   <div class="card border-0 shadow-sm">
 
     <!-- Header (same structure as Branch/Deduction) -->
@@ -33,7 +21,7 @@
 
       <div class="d-flex align-items-center">
         <!-- Custom Search Input -->
-        <input type="text" id="benefitSearch" class="form-control form-control-sm me-2"
+        <input type="text" id="benefitSearch" class="form-control form-control-sm me-2 table-search"
                placeholder="Search benefits..." style="width: 250px;">
 
         @can('create benefit')

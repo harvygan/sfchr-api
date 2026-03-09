@@ -21,7 +21,7 @@
 <!-- =========================
      POSITION SECTION
 ========================== -->
-<div id="position">
+<div id="position" class="page-section">
 
     <div class="card border-0 shadow-sm">
         <!-- Header (same style as Branch) -->
@@ -33,7 +33,7 @@
 
             <div class="d-flex align-items-center">
                 <!-- Custom Search Input -->
-                <input type="text" id="positionSearch" class="form-control form-control-sm me-2"
+                <input type="text" id="positionSearch" class="form-control form-control-sm me-2 table-search"
                        placeholder="Search positions..." style="width: 250px;">
 
                 @can('create position')
@@ -214,7 +214,7 @@ $(document).ready(function () {
 function load_Position(){
     ajaxRequest({
         method: 'GET',
-        url: '{{ route('setup.positions.load-position' )}}',
+        url: '{{ route('setup.employee.load-position' )}}',
         data: null,
         successCallback: function(response) {
             parsePosition(response.data.position);

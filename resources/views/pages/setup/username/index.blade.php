@@ -30,7 +30,7 @@
     $canAssignRoles = auth()->user()?->can('assign roles') ?? false;
 @endphp
 
-    <div id="username">
+    <div id="username" class="page-section">
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <div>
@@ -39,7 +39,7 @@
                 </div>
 
                 <div class="d-flex align-items-center gap-2">
-                    <input type="text" id="userSearch" class="form-control form-control-sm"
+                    <input type="text" id="userSearch" class="form-control form-control-sm table-search"
                            placeholder="Search..." style="width:260px;">
 
                     {{-- ✅ Hide Add button if no permission --}}

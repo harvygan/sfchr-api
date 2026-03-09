@@ -46,9 +46,11 @@
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+        @can('transother holiday add')
         <button class="btn btn-primary" type="button" onclick="openHolidayModal()">
           <i class="bi bi-plus-circle"></i> Add New
         </button>
+        @endCan
 
         <input type="text" id="holidaySearch" class="form-control form-control-sm"
                placeholder="Search..." style="width:280px;">
@@ -202,12 +204,23 @@ function loadHoliday() {
                 r.description ?? '',
                 r.branch ?? '',
                 r.date ?? '',
-                `<button class="btn btn-sm btn-warning me-1" data-id="${r.id}" onclick="editHoliday(this)">
-                    <i class="bi bi-pencil"></i>
-                </button>
-                <button class="btn btn-sm btn-danger" onclick="deleteHoliday(this)">
-                    <i class="bi bi-trash"></i>
-                </button>`,
+                ` 
+                @can('transother holiday upd')
+                  <button class="btn btn-sm btn-warning me-1" data-id="${r.id}" onclick="editHoliday(this)">
+                      <i class="bi bi-pencil"></i>
+                  </button>
+                @endCan
+                @can('transother holiday del')
+                  <button class="btn btn-sm btn-danger" onclick="deleteHoliday(this)">
+                      <i class="bi bi-trash"></i>
+                  </button>
+                @endCan
+                @cannot('transother holiday upd')
+                @cannot('transother holiday del')
+                    No Access
+                @endcannot
+                @endcannot
+                `,
                 r.branchis ?? '',
                 r.type ?? ''
             ];

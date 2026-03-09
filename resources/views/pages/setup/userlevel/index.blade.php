@@ -30,33 +30,24 @@
     background:#fff;
     border-color: rgba(0,0,0,.08);
   }
-  
+
   #privModal .modal-body{
     background:#f8fafc;
     height:70vh;
     overflow:auto;
-    padding:16px;
+    padding:20px 28px !important;
   }
-  
-/* Remove nav-tabs bottom border line */
-#privModal .nav-tabs{
-  border-bottom: none !important;
-}
 
-/* Remove border from tab buttons */
-#privModal .nav-tabs .nav-link{
-  border: none !important;
-}
-
-/* Remove active tab bottom border */
-#privModal .nav-tabs .nav-link.active{
-  border: none !important;
-  background: #fff !important;
-}
-
-#privModal .modal-body{
-  padding: 20px 28px !important;
-}
+  #privModal .nav-tabs{
+    border-bottom:none !important;
+  }
+  #privModal .nav-tabs .nav-link{
+    border:none !important;
+  }
+  #privModal .nav-tabs .nav-link.active{
+    border:none !important;
+    background:#fff !important;
+  }
 
   .priv-section{
     background:#fff;
@@ -76,7 +67,6 @@
     gap:12px;
   }
 
-  /* select-all block */
   .priv-actions{
     display:flex;
     align-items:center;
@@ -120,11 +110,29 @@
   }
   .priv-item .form-check-input{ width:18px; height:18px; margin-top:0; }
   .priv-item label{ margin:0; font-size:14px; color:#0f172a; user-select:none; }
+
+  .header-perm{
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .header-perm .form-check-input{
+    width:18px;
+    height:18px;
+    margin-top:0;
+  }
+  .header-perm label{
+    margin:0;
+    font-weight:700;
+    font-size:14px;
+    color:#0f172a;
+    user-select:none;
+  }
 </style>
 @endpush
 
 @section('content')
-<div id="userlevel">
+<div id="userlevel" class="page-section">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -132,7 +140,7 @@
         <small class="text-muted">Manage user levels and privileges</small>
       </div>
       <div class="d-flex align-items-center gap-2">
-        <input type="text" id="ulSearch" class="form-control form-control-sm" placeholder="Search..." style="width:260px;">
+        <input type="text" id="ulSearch" class="form-control form-control-sm table-search" placeholder="Search..." style="width:260px;">
         @can('create roles')
           <button class="btn btn-primary btn-sm px-3" type="button" onclick="openLevelModal()">
             <i class="bi bi-plus-circle"></i> Add New
@@ -200,9 +208,6 @@
 
 {{-- =========================
    Privileges Modal
-   ✅ Page Access has 3 visible sections (Setup/Reports/Transactions)
-   ✅ Page Access: Select All per section
-   ✅ Action Permissions: Select All per PAGE GROUP (like your Deduction/Userlevel style)
 ========================== --}}
 <div class="modal fade" id="privModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered">
@@ -219,8 +224,6 @@
       </div>
 
       <div class="modal-body">
-
-        {{-- Tabs --}}
         <ul class="nav nav-tabs mb-0" id="privTabs">
           <li class="nav-item">
             <button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-pages">
@@ -235,83 +238,14 @@
         </ul>
 
         <div class="tab-content">
-
-          {{-- PAGE ACCESS TAB --}}
           <div class="tab-pane fade show active" id="tab-pages">
-
-            <div class="priv-section" data-scope="pages-setup">
-              <div class="priv-title">
-                <span>Setup</span>
-                <div class="priv-actions">
-                  <div class="form-check">
-                    <input class="form-check-input js-select-all" type="checkbox" id="sa_pages_setup"
-                           data-target="#pages-setup">
-                    <label class="form-check-label" for="sa_pages_setup">Select All</label>
-                  </div>
-                </div>
-              </div>
-              <div class="priv-grid" id="pages-setup"></div>
-            </div>
-
-            <div class="priv-section" data-scope="pages-report">
-              <div class="priv-title">
-                <span>Reports</span>
-                <div class="priv-actions">
-                  <div class="form-check">
-                    <input class="form-check-input js-select-all" type="checkbox" id="sa_pages_report"
-                           data-target="#pages-report">
-                    <label class="form-check-label" for="sa_pages_report">Select All</label>
-                  </div>
-                </div>
-              </div>
-              <div class="priv-grid" id="pages-report"></div>
-            </div>
-
-            <div class="priv-section" data-scope="pages-transaction">
-              <div class="priv-title">
-                <span>Transactions</span>
-                <div class="priv-actions">
-                  <div class="form-check">
-                    <input class="form-check-input js-select-all" type="checkbox" id="sa_pages_transaction"
-                           data-target="#pages-transaction">
-                    <label class="form-check-label" for="sa_pages_transaction">Select All</label>
-                  </div>
-                </div>
-              </div>
-              <div class="priv-grid" id="pages-transaction"></div>
-            </div>
-
+            <div id="pages-sections"></div>
           </div>
 
-          {{-- PERMISSION TAB --}}
           <div class="tab-pane fade" id="tab-perms">
-
-            <div class="priv-section" data-scope="perms-setup">
-              <div class="priv-title">
-                <span>Setup</span>
-                {{-- NOTE: section-level select all is optional; you asked per page group, so we keep it simple --}}
-              </div>
-              <div id="perms-setup"></div>
-            </div>
-
-            <div class="priv-section" data-scope="perms-report">
-              <div class="priv-title">
-                <span>Reports</span>
-              </div>
-              <div id="perms-report"></div>
-            </div>
-
-            <div class="priv-section" data-scope="perms-transaction">
-              <div class="priv-title">
-                <span>Transactions</span>
-              </div>
-              <div id="perms-transaction"></div>
-            </div>
-
+            <div id="perms-sections"></div>
           </div>
-
         </div>
-
       </div>
 
       <div class="modal-footer">
@@ -320,7 +254,6 @@
           <i class="fas fa-save me-1"></i> Save
         </button>
       </div>
-
     </form>
   </div>
 </div>
@@ -329,22 +262,21 @@
   let ulTable;
 
   $(document).ready(function () {
-
     ulTable = $('#ulTable').DataTable({
-      processing:true,
-      paging:true,
-      searching:true,
-      ordering:false,
-      lengthChange:true,
-      autoWidth:false,
-      responsive:false,
+      processing: true,
+      paging: true,
+      searching: true,
+      ordering: false,
+      lengthChange: true,
+      autoWidth: false,
+      responsive: false,
       dom:
         "<'dt-top row mb-2'l>" +
         "<'dt-scroll'rt>" +
         "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
-      pageLength:10,
-      columnDefs:[
-        { targets:[2], orderable:false, searchable:false, className:'text-end' }
+      pageLength: 10,
+      columnDefs: [
+        { targets: [2], orderable: false, searchable: false, className: 'text-end' }
       ]
     });
 
@@ -354,47 +286,53 @@
     $('#levelForm').on('submit', e => { e.preventDefault(); saveRole(); });
     $('#privForm').on('submit', e => { e.preventDefault(); savePrivileges(); });
 
-    // ✅ Page Access Select All per section (Setup/Reports/Transactions)
+    // Select all for dynamic page sections
     $(document).on('change', '.js-select-all', function(){
-      const target = $(this).data('target'); // e.g. "#pages-setup"
+      const target = $(this).data('target');
       const checked = $(this).is(':checked');
-
-      $(target).find('input[name="permissions[]"]').prop('checked', checked);
+      $(target).find('input.permission-input').prop('checked', checked).trigger('change');
     });
 
-    // ✅ Action Permission: Select All PER PAGE GROUP (NOT whole setup/report)
+    // Select all per permission page group
     $(document).on('change', '.group-select-all', function(){
       const pageKey = $(this).data('page');
       const checked = $(this).is(':checked');
-
       $(`.permission-checkbox[data-page="${pageKey}"]`).prop('checked', checked);
     });
 
-    // ✅ Auto sync: when user clicks any checkbox
-    $(document).on('change', 'input[name="permissions[]"]', function(){
+    // Sync mirrored header checkboxes between tabs
+    // $(document).on('change', '.header-checkbox-master, .header-checkbox-mirror', function(){
+    //   const permId = $(this).data('perm-id');
+    //   const checked = $(this).is(':checked');
+    //   $(`.header-checkbox-master[data-perm-id="${permId}"], .header-checkbox-mirror[data-perm-id="${permId}"]`)
+    //     .prop('checked', checked);
+    // });
 
-      // sync page access select-all
-      syncSelectAll('#pages-setup', '#sa_pages_setup');
-      syncSelectAll('#pages-report', '#sa_pages_report');
-      syncSelectAll('#pages-transaction', '#sa_pages_transaction');
+    // Auto sync all select-all controls
+    $(document).on('change', 'input[name="permissions[]"], .header-checkbox-master', function(){
+      $('[id^="sa_pages_"]').each(function(){
+        const group = this.id.replace('sa_pages_', '');
+        syncSelectAll(`#pages_${group}`, `#${this.id}`);
+      });
 
-      // sync group (per page) select-all in permissions tab
       const pageKey = $(this).data('page');
       if(pageKey){
         syncGroupSelectAll(pageKey);
       }
     });
-
   });
 
   function syncSelectAll(containerSel, selectAllSel){
     const $c = $(containerSel);
     const $sa = $(selectAllSel);
 
-    const total = $c.find('input[name="permissions[]"]').length;
-    if(total === 0){ $sa.prop('checked', false); return; }
+    const total = $c.find('input.permission-input').length;
+    if(total === 0){
+      $sa.prop('checked', false);
+      return;
+    }
 
-    const checked = $c.find('input[name="permissions[]"]:checked').length;
+    const checked = $c.find('input.permission-input:checked').length;
     $sa.prop('checked', total === checked);
   }
 
@@ -403,16 +341,35 @@
     const checked = $(`.permission-checkbox[data-page="${pageKey}"]:checked`).length;
 
     const $sa = $(`.group-select-all[data-page="${pageKey}"]`);
-    if(total === 0){ $sa.prop('checked', false); return; }
+    if(total === 0){
+      $sa.prop('checked', false);
+      return;
+    }
 
     $sa.prop('checked', total === checked);
   }
 
+  function escapeHtml(value){
+    return String(value ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
+  function normalizeKey(value){
+    return String(value || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '_');
+  }
+
   function loadRoles(){
     ajaxRequest({
-      method:'GET',
-      url:'{{ route("setup.userlevel.load-level") }}',
-      data:null,
+      method: 'GET',
+      url: '{{ route("setup.userlevel.load-level") }}',
+      data: null,
       successCallback: res => {
         if(res.success) renderRoles(res.data.levels || []);
       }
@@ -452,7 +409,7 @@
     ulTable.rows.add(data).draw();
   }
 
-  function openLevelModal(row=null){
+  function openLevelModal(row = null){
     $('#levelForm')[0].reset();
     $('#role_id').val('');
     $('#levelModalTitle').text(row ? 'Edit Role' : 'Add Role');
@@ -483,11 +440,11 @@
         loadRoles();
       },
       errorCallback: xhr => {
-        if(xhr.status===409){
+        if(xhr.status === 409){
           Swal.fire('Duplicate', xhr.responseJSON?.message || 'Duplicate role', 'warning');
           return;
         }
-        if(xhr.status===422 && xhr.responseJSON?.errors){
+        if(xhr.status === 422 && xhr.responseJSON?.errors){
           const k = Object.keys(xhr.responseJSON.errors)[0];
           Swal.fire('Validation', xhr.responseJSON.errors[k][0], 'warning');
           return;
@@ -530,7 +487,7 @@
 
   function openPrivileges(role_id, name) {
     const url = "{{ route('setup.userlevel.privileges', ['levid' => ':id']) }}".replace(':id', role_id);
-    
+
     ajaxRequest({
       method: 'GET',
       url: url,
@@ -543,80 +500,128 @@
         $('#priv_role_id').val(role_id);
         $('#privTitle').text(`Privileges - ${name}`);
 
-        // ✅ clear containers
-        $('#pages-setup, #pages-report, #pages-transaction').empty();
-        $('#perms-setup, #perms-report, #perms-transaction').empty();
+        $('#pages-sections').empty();
+        $('#perms-sections').empty();
 
-        // reset select-all
-        $('#sa_pages_setup, #sa_pages_report, #sa_pages_transaction').prop('checked', false);
+        // Get dynamic headers from DB
+        const headers = perms
+          .filter(p => (p.sub_group || '').toLowerCase() === 'header')
+          .map(p => ({
+            id: p.id,
+            group: normalizeKey(p.group),
+            label: p.fname || p.sub_name || p.name || p.group
+          }));
 
-        // ===== Page Access (3 sections) =====
-        const pageMap = {
-          setup:'#pages-setup',
-          report:'#pages-report',
-          transaction:'#pages-transaction'
-        };
+        const uniqueHeaders = Array.from(new Map(headers.map(h => [h.group, h])).values());
+
+        // Build page tab sections
+        uniqueHeaders.forEach(h => {
+          const checked = assigned.has(h.id) ? 'checked' : '';
+
+          $('#pages-sections').append(`
+            <div class="priv-section" data-group="${escapeHtml(h.group)}">
+              <div class="priv-title">
+                <div class="header-perm">
+                  <input class="form-check-input header-checkbox-master"
+                    type="checkbox"
+                    name="permissions[]"
+                    value="${h.id}"
+                    data-perm-id="${h.id}"
+                    id="header_pages_${h.id}"
+                    ${checked}>
+                  <label for="header_pages_${h.id}">${escapeHtml(h.label)}</label>
+                </div>
+
+                <div class="priv-actions">
+                  <div class="form-check">
+                    <input class="form-check-input js-select-all"
+                      type="checkbox"
+                      id="sa_pages_${escapeHtml(h.group)}"
+                      data-target="#pages_${escapeHtml(h.group)}">
+                    <label class="form-check-label" for="sa_pages_${escapeHtml(h.group)}">Select All</label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="priv-grid" id="pages_${escapeHtml(h.group)}"></div>
+            </div>
+          `);
+        });
+
+        // Build permissions tab sections
+        uniqueHeaders.forEach(h => {
+          $('#perms-sections').append(`
+            <div class="priv-section" data-group="${escapeHtml(h.group)}">
+              <div class="priv-title">
+                <span>${escapeHtml(h.label)}</span>
+              </div>
+
+              <div id="perms_${escapeHtml(h.group)}"></div>
+            </div>
+          `);
+        });
+
+        // Page access items
+        perms.forEach(p => {
+          const group = normalizeKey(p.group);
+          const sub = normalizeKey(p.sub_group);
+
+          if(sub !== 'page') return;
+          if(!$(`#pages_${group}`).length) return;
+
+          const label = p.fname || p.sub_name || p.name || '';
+          if(!label) return;
+
+          const checked = assigned.has(p.id) ? 'checked' : '';
+
+          $(`#pages_${group}`).append(`
+            <div class="priv-item">
+              <input class="form-check-input permission-input"
+                type="checkbox"
+                name="permissions[]"
+                value="${p.id}"
+                id="p_${p.id}"
+                ${checked}>
+              <label for="p_${p.id}">${escapeHtml(label)}</label>
+            </div>
+          `);
+        });
+
+        // Action permissions grouped by page
+        const permMap = {};
 
         perms.forEach(p => {
-        const group = (p.group || '').toLowerCase();
-        const sub = (p.sub_group || '').toLowerCase();
-        if(sub !== 'page') return;
-        if(!pageMap[group]) return;
+          const group = normalizeKey(p.group);
+          const sub = normalizeKey(p.sub_group);
 
-        const label = p.fname || p.sub_name || p.name || '';
-        if(!label) return;
-
-        const checked = assigned.has(p.id) ? 'checked' : '';
-        $(pageMap[group]).append(`
-          <div class="priv-item">
-            <input class="form-check-input" type="checkbox"
-              name="permissions[]" value="${p.id}"
-              id="p_${p.id}" ${checked}>
-            <label for="p_${p.id}">${label}</label>
-          </div>
-        `);
-      });
-
-        // ===== Action Permissions grouped by page, with Select All per page group =====
-        const permMap = {}; // { group: { pageName: [perm] } }
-
-        perms.forEach(p => {
-          const group = (p.group || '').toLowerCase();
-          const sub = (p.sub_group || '').toLowerCase();
           if(sub !== 'permission') return;
+          if(!group) return;
 
           const page = p.sub_name || 'Other';
+
           if(!permMap[group]) permMap[group] = {};
           if(!permMap[group][page]) permMap[group][page] = [];
           permMap[group][page].push(p);
         });
 
-        const permContainerMap = {
-          setup: '#perms-setup',
-          report: '#perms-report',
-          transaction: '#perms-transaction'
-        };
-
         Object.keys(permMap).forEach(group => {
-          const container = permContainerMap[group];
-          if(!container) return;
+          if(!$(`#perms_${group}`).length) return;
 
           Object.keys(permMap[group]).forEach(page => {
             const permsForPage = permMap[group][page];
-
-            // de-dupe by name
             const uniquePerms = Array.from(new Map(permsForPage.map(x => [x.name, x])).values());
-
-            const pageKey = group + "_" + String(page).replace(/\s+/g,'_');
+            const pageKey = `${group}_${normalizeKey(page)}`;
 
             const pageSection = $(`
               <div class="priv-section" style="margin:0 0 12px 0;">
                 <div class="priv-title">
-                  <span>${page}</span>
+                  <span>${escapeHtml(page)}</span>
                   <div class="priv-actions">
                     <div class="form-check">
-                      <input class="form-check-input group-select-all" type="checkbox"
-                             id="sa_group_${pageKey}" data-page="${pageKey}">
+                      <input class="form-check-input group-select-all"
+                        type="checkbox"
+                        id="sa_group_${pageKey}"
+                        data-page="${pageKey}">
                       <label class="form-check-label" for="sa_group_${pageKey}">Select All</label>
                     </div>
                   </div>
@@ -626,31 +631,30 @@
             `);
 
             uniquePerms.forEach(p => {
-            const checked = assigned.has(p.id) ? 'checked' : '';
-            pageSection.find('.priv-grid').append(`
-              <div class="priv-item">
-                <input class="form-check-input permission-checkbox"
-                  type="checkbox"
-                  name="permissions[]"
-                  value="${p.id}"
-                  data-page="${pageKey}"
-                  id="p_${p.id}" ${checked}>
-                <label for="p_${p.id}">${p.fname || p.name}</label>
-              </div>
-            `);
-          });
+              const checked = assigned.has(p.id) ? 'checked' : '';
+              pageSection.find('.priv-grid').append(`
+                <div class="priv-item">
+                  <input class="form-check-input permission-checkbox"
+                    type="checkbox"
+                    name="permissions[]"
+                    value="${p.id}"
+                    data-page="${pageKey}"
+                    id="p_${p.id}"
+                    ${checked}>
+                  <label for="p_${p.id}">${escapeHtml(p.fname || p.name)}</label>
+                </div>
+              `);
+            });
 
-            $(container).append(pageSection);
-
-            // sync group select-all after adding
+            $(`#perms_${group}`).append(pageSection);
             syncGroupSelectAll(pageKey);
           });
         });
 
-        // ✅ sync page access select-all state after rendering
-        syncSelectAll('#pages-setup', '#sa_pages_setup');
-        syncSelectAll('#pages-report', '#sa_pages_report');
-        syncSelectAll('#pages-transaction', '#sa_pages_transaction');
+        // Sync page section select all states
+        uniqueHeaders.forEach(h => {
+          syncSelectAll(`#pages_${h.group}`, `#sa_pages_${h.group}`);
+        });
 
         $('#privModal').modal('show');
       }
@@ -659,9 +663,9 @@
 
   function savePrivileges(){
     ajaxRequest({
-      method:'POST',
-      url:'{{ route("setup.userlevel.privileges-save") }}',
-      data:$('#privForm').serialize(),
+      method: 'POST',
+      url: '{{ route("setup.userlevel.privileges-save") }}',
+      data: $('#privForm').serialize(),
       successCallback: res => {
         if(res.success){
           Swal.fire({ icon:'success', title: res.message || 'Saved', timer:1200, showConfirmButton:false });

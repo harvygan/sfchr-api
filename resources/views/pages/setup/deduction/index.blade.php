@@ -11,10 +11,6 @@
   }
   #deductionSearch{ height: 38px; }
 
-  #deduction .table-responsive{
-    max-height: 70vh; overflow-y: auto; overflow-x: hidden; border-radius: 10px;
-  }
-
   #DeductionsTable{ width: 100% !important; margin: 0 !important; }
   #DeductionsTable th, #DeductionsTable td{ white-space: nowrap; vertical-align: middle; }
 
@@ -53,7 +49,7 @@
 @section('content')
 
 @can('view deduction')
-<div id="deduction">
+<div id="deduction" class="page-section">
   <div class="card border-0 shadow-sm">
 
     <div class="card-header bg-white d-flex justify-content-between align-items-center">
@@ -63,7 +59,7 @@
       </div>
 
       <div class="d-flex align-items-center">
-        <input type="text" id="deductionSearch" class="form-control form-control-sm me-2"
+        <input type="text" id="deductionSearch" class="form-control form-control-sm me-2 table-search"
                placeholder="Search deductions..." style="width: 250px;">
 
         @can('create deduction')
@@ -671,7 +667,10 @@ $(document).ready(function () {
     searching: true,
     ordering: false,
     lengthChange: true,
-    dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
+    dom:
+  "<'dt-top row mb-2'l>" +
+  "<'dt-scroll'rt>" +
+  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
     columnDefs: [
       { targets: 7, orderable: false, searchable: false, className: 'text-end' },
       { targets: [4,5,6], orderable: false, searchable: false, className: 'text-center' }

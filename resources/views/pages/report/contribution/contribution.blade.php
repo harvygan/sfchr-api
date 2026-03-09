@@ -6,108 +6,36 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 
 <style>
+  #contributionSearch{
+    width:260px;
+  }
 
-/* ===============================
-   HEADER BUTTON STYLE
-================================ */
-#contribution .card-header .btn{
-  height:38px;
-  padding:0 14px;
-  white-space:nowrap;
-  display:inline-flex;
-  align-items:center;
-  gap:6px;
-}
+  .contrib-flex-row{
+    display:flex;
+    flex-wrap:nowrap !important;
+    gap:16px;
+    width:100%;
+  }
 
-#contributionSearch{
-  height:38px;
-}
+  .contrib-flex-row > [class*="col-"]{
+    flex:1 1 0;
+    min-width:180px;
+    max-width:none;
+  }
 
-/* ===============================
-   DATATABLE FIXES
-================================ */
-#contribution .dataTables_wrapper,
-#contribution .dataTables_scroll,
-#contribution .dataTables_scrollBody{
-  width:100% !important;
-}
+  .contrib-flex-row > .col-lg-3:nth-child(4){
+    flex:1.4 1 0;
+  }
 
-#contribution .dataTables_scrollBody{
-  overflow:visible !important;
-}
-
-#contributionTable{
-  width:100% !important;
-  margin:0 !important;
-}
-
-#contributionTable th,
-#contributionTable td{
-  white-space:nowrap;
-  vertical-align:middle;
-}
-
-/* ===============================
-   FILTER CARD STYLE
-================================ */
-.contrib-filters{
-  background:#f8fafc;
-  border:1px solid rgba(15,23,42,.08);
-  border-radius:12px;
-  padding:14px;
-  margin-bottom:14px;
-}
-
-/* ===============================
-   ONE-LINE FLEX FILTER SYSTEM
-================================ */
-.contrib-flex-row{
-  display:flex;
-  flex-wrap:nowrap !important;  /* prevents wrapping */
-  gap:16px;
-  width:100%;
-}
-
-/* Each filter grows equally */
-.contrib-flex-row > [class*="col-"]{
-  flex:1 1 0;
-  min-width:180px;   /* prevents too much shrinking */
-  max-width:none;
-}
-
-/* Monthly Period slightly wider */
-.contrib-flex-row > .col-lg-3:nth-child(4){
-  flex:1.4 1 0;
-}
-
-/* Label styling */
-.contrib-filters .form-label{
-  font-weight:600;
-  font-size:13px;
-  margin-bottom:4px;
-  white-space:nowrap;
-}
-
-/* Select height consistency */
-.contrib-filters .form-select{
-  height:38px;
-}
-
-/* Make Select2 full width */
-.contrib-filters .select2-container{
-  width:100% !important;
-}
-
-/* Make Month + Year flex evenly */
-.contrib-filters .d-flex.gap-2 > .form-select{
-  flex:1 1 0;
-}
+  .contrib-period .form-select,
+  .contrib-period .select2-container{
+    flex:1 1 0;
+  }
 </style>
 @endpush
 
-
 @section('content')
-<div class="tab-pane fade show active" id="contribution" role="tabpanel">
+<div class="page-section" id="contribution" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -120,10 +48,10 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <input type="text" id="contributionSearch"
-               class="form-control form-control-sm"
-               placeholder="Search employees..."
-               style="width:260px;">
+        <input type="text"
+               id="contributionSearch"
+               class="form-control form-control-sm table-search"
+               placeholder="Search employees...">
 
         <button class="btn btn-primary btn-sm fw-semibold" id="btnView" type="button">
           <i class="bi bi-search"></i> View
@@ -137,8 +65,7 @@
 
     <div class="card-body p-3">
 
-      <!-- ================= FILTERS ================= -->
-      <div class="contrib-filters">
+      <div class="page-filters contrib-filters">
         <div class="row g-3 align-items-end contrib-flex-row">
 
           <div class="col-lg-3 col-md-6">
@@ -173,7 +100,7 @@
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label">Monthly Period</label>
-            <div class="d-flex gap-2">
+            <div class="d-flex gap-2 contrib-period">
               <select class="form-select" id="filterMonth">
                 @for($m=1;$m<=12;$m++)
                   <option value="{{ str_pad($m,2,'0',STR_PAD_LEFT) }}">
@@ -202,7 +129,6 @@
 
         </div>
       </div>
-      <!-- ================= END FILTERS ================= -->
 
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 w-100" id="contributionTable">
@@ -285,13 +211,10 @@ $(document).ready(function () {
     table.search(this.value).draw();
   });
 
-  // View button (like old)
   $('#btnView').on('click', loadContribution);
 
-  // optional auto reload
   $('#filterBranch, #filterDepartment, #filterContribution, #filterMonth, #filterYear, #filterCutoff')
     .on('change', function(){
-      // comment this out if you want strict "View" only:
       loadContribution();
     });
 
@@ -308,7 +231,6 @@ $(document).ready(function () {
     window.location = "{{ route('report.contribution.download') }}" + "?" + params;
   });
 
-  // initial
   loadContribution();
 
   function loadContribution(){

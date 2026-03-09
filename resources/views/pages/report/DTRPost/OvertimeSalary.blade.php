@@ -5,40 +5,18 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  #dtr_salary_overtime .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
+  #otSearch{
+    width:260px;
   }
-
-  #otSearch{ height:38px; width:260px; }
 
   .ot-action-btn{
-    width:34px; height:34px; padding:0;
-    display:inline-flex; align-items:center; justify-content:center;
+    width:34px;
+    height:34px;
+    padding:0;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
   }
-
-  #dtr_salary_overtime .dataTables_wrapper,
-  #dtr_salary_overtime .dataTables_scroll,
-  #dtr_salary_overtime .dataTables_scrollBody{
-    width:100% !important;
-  }
-  #dtr_salary_overtime .dataTables_scrollBody{ overflow: visible !important; }
-
-  #overtimeTable{ width:100% !important; margin:0 !important; }
-  #overtimeTable th, #overtimeTable td{ white-space: nowrap; vertical-align: middle; }
-
-  .ot-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-  .ot-filters .form-select, .ot-filters .form-control{ height:38px; }
 
   .ot-period{
     display:flex;
@@ -46,16 +24,25 @@
     flex-wrap:nowrap;
     align-items:center;
   }
-  .ot-period .form-select{ min-width: 160px; }
+
+  .ot-period .form-select{
+    min-width:160px;
+  }
+
   @media (max-width:576px){
-    .ot-period{ flex-wrap:wrap; }
-    .ot-period .form-select{ width:100%; }
+    .ot-period{
+      flex-wrap:wrap;
+    }
+
+    .ot-period .form-select{
+      width:100%;
+    }
   }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="dtr_salary_overtime" role="tabpanel">
+<div class="page-section" id="dtr_salary_overtime" role="tabpanel">
   <div class="card border-0 shadow-sm">
 
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -65,7 +52,10 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <input type="text" id="otSearch" class="form-control form-control-sm" placeholder="Search employee...">
+        <input type="text"
+               id="otSearch"
+               class="form-control form-control-sm table-search"
+               placeholder="Search employee...">
 
         <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
@@ -79,14 +69,13 @@
 
     <div class="card-body p-3">
 
-      <div class="ot-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-5 col-md-6">
             <label class="form-label fw-semibold mb-1">Post Period</label>
             <div class="ot-period">
 
-              {{-- ✅ All Month + month values 01..12 --}}
               <select class="form-select" id="filterMonth">
                 <option value="" selected>All Month</option>
                 @for($m = 1; $m <= 12; $m++)
@@ -95,7 +84,6 @@
                 @endfor
               </select>
 
-              {{-- ✅ All Year --}}
               @php $currentYear = now()->year; @endphp
               <select class="form-select" id="filterYear">
                 <option value="" selected>All Year</option>
@@ -140,9 +128,6 @@
   </div>
 </div>
 
-<!-- =========================
-     OVERTIME MODAL (EDIT)
-========================== -->
 <div class="modal fade" id="overtimeModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
     <form id="OvertimeForm" class="modal-content border-0 shadow-lg rounded-3">
@@ -215,12 +200,9 @@
           Close
         </button>
 
-        {{-- change these permissions to your actual spatie permission names --}}
-     
         <button type="submit" class="btn btn-primary px-4" id="OvertimeModalSubmit">
           <i class="fas fa-save me-1"></i> Post
         </button>
-      
       </div>
 
     </form>
@@ -278,7 +260,6 @@ $(document).ready(function () {
   });
 
   function ajaxSend(opts){
-    // uses your ajaxRequest helper if present, else fallback
     if (typeof ajaxRequest === 'function') {
       ajaxRequest({
         method: opts.method,
@@ -318,7 +299,6 @@ $(document).ready(function () {
         cutoff: $('#filterCutoff').val(),
       },
       success: function (res) {
-        // fallback info from controller (used period)
         if(res.used){
           if(res.used.month !== null && res.used.month !== undefined){
             $('#filterMonth').val(res.used.month).trigger('change.select2');
@@ -351,21 +331,17 @@ $(document).ready(function () {
         toNum(row.amount ?? 0),
         row.benefit_name ?? 'N/A',
         `
-        
           <button class="btn btn-sm btn-outline-success me-1 ot-action-btn btn-edit-ot"
             title="Edit"
             data-ot='${safeRow}'>
             <i class="fas fa-edit"></i>
           </button>
-         
 
-         
           <button class="btn btn-sm btn-outline-danger ot-action-btn"
             title="Delete"
             onclick="deleteOvertime(${row.ot_id}, '${String(row.employee_name ?? '').replace(/'/g,"\\'")}')">
             <i class="fas fa-trash"></i>
           </button>
-         
         `
       ]);
     });
@@ -373,7 +349,6 @@ $(document).ready(function () {
     table.draw();
   }
 
-  // ✅ EDIT button click (delegated)
   $(document).on('click', '.btn-edit-ot', function(){
     const ot = $(this).data('ot');
 
@@ -387,7 +362,6 @@ $(document).ready(function () {
     $('#otBenid').val(ot.benid ?? '').trigger('change.select2');
     $('#otAmount').val(toNum(ot.amount ?? 0));
 
-    // month/year/cutoff
     $('#otMonth').val(String(ot.paymon ?? '01').padStart(2,'0')).trigger('change.select2');
     $('#otYear').val(String(ot.payyr ?? new Date().getFullYear())).trigger('change.select2');
     $('#otCutoff').val(paytypeToUiCutoff(ot.paytype)).trigger('change.select2');
@@ -395,7 +369,6 @@ $(document).ready(function () {
     $('#overtimeModal').modal('show');
   });
 
-  // ✅ SAVE/UPDATE
   $('#OvertimeForm').on('submit', function(e){
     e.preventDefault();
 
@@ -431,10 +404,8 @@ $(document).ready(function () {
     });
   });
 
-  // PRINT
   $('#btnPrint').on('click', () => window.print());
 
-  // DOWNLOAD
   $('#btnDownload').on('click', function(){
     const params = new URLSearchParams({
       month: $('#filterMonth').val(),
@@ -444,14 +415,11 @@ $(document).ready(function () {
     window.location.href = "{{ route('report.DTRPost.OvertimeSalary.download') }}?" + params.toString();
   });
 
-  // Auto reload
   $('#filterMonth, #filterYear, #filterCutoff').on('change', loadOvertime);
 
-  // Initial load
   loadOvertime();
 });
 
-// ✅ DELETE (global like your example)
 function deleteOvertime(id, name=''){
   if (typeof Swal === 'undefined') {
     if (!confirm('Delete overtime?')) return;
@@ -468,7 +436,7 @@ function deleteOvertime(id, name=''){
         successCallback: function(res){
           if(res?.success){
             Swal?.fire?.({ icon:'success', title:'Deleted!', timer:1200, showConfirmButton:false });
-            location.reload(); // simplest guaranteed refresh
+            location.reload();
           } else {
             Swal?.fire?.({ icon:'error', title:'Oops...', text: res.message || 'Delete failed' });
           }

@@ -5,26 +5,13 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<style>
-  /* Header buttons same height like Deduction/Branch */
-  #branch .card-header .btn{
-    height: 38px;
-    padding: 0 14px;
-    white-space: nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-  #benefitSearch{ height: 38px; }
-</style>
-
 @endpush
 
 @section('content')
 <!-- =========================
      BRANCH SECTION
 ========================== -->
-<div id="branch">
+<div id="branch" class="page-section">
 
     <div class="card border-0 shadow-sm">
         <!-- Header  -->
@@ -36,7 +23,7 @@
 
             <div class="d-flex align-items-center">
                 <!-- Custom Search Input  -->
-                <input type="text" id="branchSearch" class="form-control form-control-sm me-2"
+                <input type="text" id="branchSearch" class="form-control form-control-sm me-2 table-search"
                        placeholder="Search branches..." style="width: 250px;">
 
                 @can('create branch')
@@ -146,6 +133,39 @@
 <script>
 let branchTable;
 
+function getBranchResponsivePageLength() {
+  const container = document.querySelector('#branch .card-body');
+  const table = document.querySelector('#branchTable');
+
+  if (!container || !table) return 10;
+
+  const containerHeight = container.clientHeight || 400;
+  const theadHeight = table.querySelector('thead')?.offsetHeight || 45;
+
+  let rowHeight = table.querySelector('tbody tr')?.offsetHeight || 46;
+
+  // reserve space for datatable controls
+  const topControls = document.querySelector('#branch .dt-top')?.offsetHeight || 42;
+  const bottomControls = document.querySelector('#branch .dt-bottom')?.offsetHeight || 56;
+  const extraSpace = 24;
+
+  const usableHeight = containerHeight - theadHeight - topControls - bottomControls - extraSpace;
+  const rows = Math.floor(usableHeight / rowHeight);
+
+  return Math.max(3, Math.min(10, rows));
+}
+
+function adjustBranchTableRows() {
+  if (!branchTable) return;
+
+  const rows = getBranchResponsivePageLength();
+  if (branchTable.page.len() !== rows) {
+    branchTable.page.len(rows).draw(false);
+  } else {
+    branchTable.columns.adjust().draw(false);
+  }
+}
+
 $(document).ready(function () {
 
   // init datatable
@@ -155,10 +175,11 @@ $(document).ready(function () {
     searching: true,
     ordering: false,
     lengthChange: true,
-       dom:
-  "<'dt-top row mb-2'l>" +
-  "<'dt-scroll'rt>" +
-  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+    pageLength: 10,
+    dom:
+      "<'dt-top row mb-2'l>" +
+      "<'dt-scroll'rt>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
     columnDefs: [
       { targets: 6, orderable: false, searchable: false, className: 'text-end' }
     ]
@@ -170,6 +191,15 @@ $(document).ready(function () {
   // connect custom search input
   $('#branchSearch').on('keyup', function () {
     branchTable.search(this.value).draw();
+  });
+
+  // resize rows on screen resize
+  let resizeTimer;
+  $(window).on('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () {
+      adjustBranchTableRows();
+    }, 120);
   });
 
   // Handle form submission
@@ -279,6 +309,10 @@ function load_Branch() {
     successCallback: function (response) {
       parseBranch(response.data.branches);
       parseManager(response);
+
+      setTimeout(function () {
+        adjustBranchTableRows();
+      }, 120);
     }
   });
 }
@@ -319,6 +353,10 @@ function parseBranch(branches) {
 
     branchTable.rows.add(dataToAdd).draw();
   }
+
+  setTimeout(function () {
+    adjustBranchTableRows();
+  }, 80);
 }
 
 // Populate manager dropdown

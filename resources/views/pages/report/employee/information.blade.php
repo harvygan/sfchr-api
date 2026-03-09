@@ -5,49 +5,17 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  /* ===== Header buttons (employee style) ===== */
-  #employee_information .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-  #empHeaderSearch{ height:38px; }
-
-  /* ===== Filters block ===== */
-  .emp-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-  .emp-filters .form-select{ height:38px; }
-
-  /* Prevent scroll wrapper problems */
-  #employee_information .dataTables_wrapper,
-  #employee_information .dataTables_scroll,
-  #employee_information .dataTables_scrollBody{
-    width:100% !important;
-  }
-  #employee_information .dataTables_scrollBody{ overflow: visible !important; }
-
-  #employeeInfoTable{ width:100% !important; margin:0 !important; }
-  #employeeInfoTable th, #employeeInfoTable td{
-    white-space: nowrap;
-    vertical-align: middle;
+  #empHeaderSearch{
+    width:280px;
   }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="employee_information" role="tabpanel">
+<div class="page-section" id="employee_information" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
-    <!-- HEADER -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Employee Information</h5>
@@ -55,10 +23,10 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <input type="text" id="empHeaderSearch"
-               class="form-control form-control-sm"
-               placeholder="Search employee..."
-               style="width:280px;">
+        <input type="text"
+               id="empHeaderSearch"
+               class="form-control form-control-sm table-search"
+               placeholder="Search employee...">
 
         <button class="btn btn-warning btn-sm fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
@@ -72,8 +40,7 @@
 
     <div class="card-body p-3">
 
-      <!-- FILTERS -->
-      <div class="emp-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-2 col-md-3">
@@ -118,7 +85,6 @@
         </div>
       </div>
 
-      <!-- TABLE -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="employeeInfoTable">
@@ -126,13 +92,26 @@
               <tr>
                 <th width="70">No.</th>
                 <th width="260">Name</th>
-                <th width="140">Em ID</th>
-                <th>Present Address</th>
-                <th width="150">Current Position</th>
-                <th width="160">Contact #</th>
+                <th width="120">Em ID</th>
+                <th width="260">Present Address</th>
+                <th width="180">Current Position</th>
+                <th width="140">Contact #</th>
                 <th width="130">Date Hired</th>
                 <th width="160">Date of Permanency</th>
                 <th width="130">Date of Birth</th>
+                <th width="90" class="text-end">Age</th>
+                <th width="120">Gender</th>
+                <th width="140">Civil Status</th>
+                <th width="220">Department/Branch</th>
+                <th width="120" class="text-end">Salary Grade</th>
+                <th width="120" class="text-end">Benefits</th>
+                <th width="120" class="text-end">Total</th>
+                <th width="130">Effective Date</th>
+                <th width="140">SSS</th>
+                <th width="140">PhilHealth</th>
+                <th width="180">Pag-Ibig Tracking No.</th>
+                <th width="160">Pag-Ibig MID No.</th>
+                <th width="140">BIR</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -155,31 +134,54 @@ $(document).ready(function () {
     return function(){
       clearTimeout(t);
       const args = arguments;
-      t = setTimeout(()=>fn.apply(this,args), delay);
+      const ctx = this;
+      t = setTimeout(() => fn.apply(ctx, args), delay);
     }
   }
 
+  function pick(obj, keys, fallback=''){
+    for(const k of keys){
+      if(obj && obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== ''){
+        return obj[k];
+      }
+    }
+    return fallback;
+  }
+
+  function money(value){
+    const n = parseFloat(value);
+    if (isNaN(n)) return '';
+    return n.toLocaleString(undefined, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  }
+
   const table = $('#employeeInfoTable').DataTable({
-    processing: true,
+    processing: false,
     paging: true,
     searching: true,
     ordering: false,
     lengthChange: true,
-    autoWidth:false,
-    responsive:false,
-    scrollX:false,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
     dom:
       "<'dt-top row mb-2'l>" +
       "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>"
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+    columnDefs: [
+      { targets:[9,13,14,15], className:'text-end' }
+    ],
+    language: {
+      emptyTable: 'No employee records found.'
+    }
   });
 
-  // Header search
   $('#empHeaderSearch').on('keyup', function(){
     table.search(this.value).draw();
   });
 
-  // Select2 (same vibe as your other pages)
   const s2 = { width:'resolve', dropdownAutoWidth:false };
   if($.fn.select2){
     $('#filterStatus').select2({ ...s2, minimumResultsForSearch: Infinity });
@@ -198,36 +200,31 @@ $(document).ready(function () {
       status: $('#filterStatus').val(),
       type: $('#filterType').val(),
       branch: $('#filterBranch').val(),
-      department: $('#filterDepartment').val()
+      department: $('#filterDepartment').val(),
+      employee: $('#empHeaderSearch').val()
     });
-    window.location.href = '/report/employee-information/download?' + params;
+
+    window.location.href = `{{ route('report.employee.information.download') }}?` + params;
   });
 
   loadEmployees();
 
-  function pick(obj, keys, fallback=''){
-    for(const k of keys){
-      if(obj && obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== ''){
-        return obj[k];
-      }
-    }
-    return fallback;
-  }
-
   function loadEmployees(){
     ajaxRequest({
       method: 'GET',
-      url: '/report/employee-information/list',
+      url: `{{ route('report.employee.information.list') }}`,
       data: {
         status: $('#filterStatus').val(),
         type: $('#filterType').val(),
         branch: $('#filterBranch').val(),
-        department: $('#filterDepartment').val()
+        department: $('#filterDepartment').val(),
+        employee: $('#empHeaderSearch').val()
       },
       successCallback: function(res){
         render(res.data || []);
       },
-      errorCallback: function(){
+      errorCallback: function(xhr){
+        console.error(xhr);
         render([]);
       }
     });
@@ -237,29 +234,33 @@ $(document).ready(function () {
     table.clear();
 
     rows.forEach((r, i) => {
-      const fullname = `${pick(r,['fname'])} ${pick(r,['mname'])} ${pick(r,['lname'])}`.replace(/\s+/g,' ').trim();
-
-      // ✅ Present Address should come from address fields, NOT branch
-      const presentAddress = pick(r,[
-        'present_address','presentAddress','address','home_address','homeAddress'
-      ], '');
-
-      const position = pick(r,['designation','empos','position','current_position'], '');
-      const contact  = pick(r,['contact_no','contact','mobile','phone','philno'], '');
-      const hired    = pick(r,['entrydate','date_hired','hired_at'], '');
-      const perma    = pick(r,['dateperma','date_permanency','permanent_at'], '');
-      const bday     = pick(r,['bday','birthdate','dob'], '');
+      const fullname = `${pick(r,['lname'])}, ${pick(r,['fname'])} ${pick(r,['mname'])}`.replace(/\s+/g,' ').trim();
+      const deptBranch = `${pick(r,['branch_name'])} ${pick(r,['department_name'])}`.replace(/\s+/g,' ').trim();
+      const totalComp = (parseFloat(r.salary_grade_amount || 0) + parseFloat(r.benefits_amount || 0));
 
       table.row.add([
         i + 1,
-        fullname,
-        pick(r,['ecode','emp_id','employee_id','id_number'], ''),
-        presentAddress,
-        position,
-        contact,
-        hired,
-        perma,
-        bday
+        fullname.replace(/,\s*$/, ''),
+        pick(r,['ecode','dtrid'], ''),
+        pick(r,['present_address'], ''),
+        pick(r,['designation'], ''),
+        pick(r,['contactno'], ''),
+        pick(r,['entrydate'], ''),
+        pick(r,['dateperma'], ''),
+        pick(r,['bdate'], ''),
+        pick(r,['age'], ''),
+        pick(r,['sex'], ''),
+        pick(r,['cstatus'], ''),
+        deptBranch,
+        money(pick(r,['salary_grade_amount'], 0)),
+        money(pick(r,['benefits_amount'], 0)),
+        money(totalComp),
+        pick(r,['dateeffect'], ''),
+        pick(r,['sssno'], ''),
+        pick(r,['philno'], ''),
+        pick(r,['pagibigtrack'], ''),
+        pick(r,['pagibigmid'], ''),
+        pick(r,['tin'], '')
       ]);
     });
 

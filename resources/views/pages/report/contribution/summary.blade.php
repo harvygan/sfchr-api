@@ -5,70 +5,29 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  /* ===== Match EMPLOYEE header/action sizing ===== */
-  #contribution_summary .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-  #contriSummarySearch{ height:38px; }
-
-  /* ===== Filters block inside the main card (Employee style) ===== */
-  .cs-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-  .cs-filters .form-select,
-  .cs-filters .form-control{
-    height:38px;
+  #contriSummarySearch{
+    width:260px;
   }
 
-  /* Title row inside thead */
   .table-title-row th{
-    font-weight: 800;
-    text-align: center;
-    font-size: 18px;
-    padding: 18px 12px !important;
+    font-weight:800;
+    text-align:center;
+    font-size:18px;
+    padding:18px 12px !important;
   }
 
-  /* TOTAL row appended in tbody */
   #contributionSummaryTable tbody tr.total-row td{
-    font-weight: 800;
-    background: #fafafa;
-  }
-
-  /* prevent overflow issues */
-  #contribution_summary .dataTables_wrapper,
-  #contribution_summary .dataTables_scroll,
-  #contribution_summary .dataTables_scrollBody{
-    width:100% !important;
-  }
-  #contribution_summary .dataTables_scrollBody{
-    overflow: visible !important;
-  }
-  #contributionSummaryTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-  #contributionSummaryTable th, #contributionSummaryTable td{
-    white-space: nowrap;
-    vertical-align: middle;
+    font-weight:800;
+    background:#fafafa;
   }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="contribution_summary" role="tabpanel">
+<div class="page-section" id="contribution_summary" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header (Employee-style) -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Contribution Summary</h5>
@@ -76,20 +35,20 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <input type="text" id="contriSummarySearch" class="form-control form-control-sm"
-               placeholder="Search branch..." style="width:260px;">
+        <input type="text"
+               id="contriSummarySearch"
+               class="form-control form-control-sm table-search"
+               placeholder="Search branch...">
 
         <button class="btn btn-warning btn-sm fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
         </button>
-        
       </div>
     </div>
 
     <div class="card-body p-3">
 
-      <!-- Filters (Employee-style) -->
-      <div class="cs-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-4 col-md-6">
@@ -138,7 +97,6 @@
         </div>
       </div>
 
-      <!-- Table (Employee structure: responsive + table-scroll) -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="contributionSummaryTable">
@@ -171,14 +129,13 @@ $(document).ready(function () {
     const n = Number(String(v ?? 0).replace(/,/g,''));
     return isNaN(n) ? 0 : n;
   };
-  
-  // ✅ Select2 for filters
-const s2 = { width: 'resolve', dropdownAutoWidth: false };
 
-$('#filterContribution').select2({ ...s2, placeholder: 'All Contribution', allowClear: true });
-$('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
-$('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
-$('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
+  const s2 = { width: 'resolve', dropdownAutoWidth: false };
+
+  $('#filterContribution').select2({ ...s2, placeholder: 'All Contribution', allowClear: true });
+  $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
+  $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
+  $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
 
   const money = (v) =>
     toNum(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -219,17 +176,14 @@ $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
     }
   });
 
-  // ✅ header search like employee
   $('#contriSummarySearch').on('keyup', function(){
     table.search(this.value).draw();
   });
 
-  // ✅ AUTO reload (remove View button behavior)
   $('#filterContribution, #filterMonth, #filterYear, #filterCutoff').on('change', function(){
     loadSummary();
   });
 
-  // Download
   $('#btnDownload').on('click', function(){
     const params = new URLSearchParams({
       contribution: $('#filterContribution').val(),
@@ -241,8 +195,6 @@ $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
     window.location = "{{ route('report.contribution.summary.download') }}?" + params.toString();
   });
 
-
-  // initial load
   loadSummary();
 
   function loadSummary(){

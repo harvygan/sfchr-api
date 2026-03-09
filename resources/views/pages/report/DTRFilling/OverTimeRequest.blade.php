@@ -5,78 +5,27 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  #dtr_overtime_request .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-
   #otSearch{
-    height:38px;
     width:260px;
-  }
-
-  #dtr_overtime_request .dataTables_wrapper,
-  #dtr_overtime_request .dataTables_scroll,
-  #dtr_overtime_request .dataTables_scrollBody{
-    width:100% !important;
-  }
-  #dtr_overtime_request .dataTables_scrollBody{
-    overflow: visible !important;
-  }
-
-  #overtimeTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-  #overtimeTable th, #overtimeTable td{
-    white-space: nowrap;
-    vertical-align: middle;
-  }
-
-  .otreq-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-  .otreq-filters .form-select,
-  .otreq-filters .form-control{
-    height:38px;
-  }
-
-  #dtr_overtime_request .dataTables_paginate .paginate_button{
-    padding:.25rem .6rem !important;
-    margin-left:.15rem !important;
-    border-radius:.4rem !important;
-  }
-  #dtr_overtime_request .paginate_button.current{
-    background:#0d6efd !important;
-    color:#fff !important;
-    border:1px solid #0d6efd !important;
   }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="dtr_overtime_request" role="tabpanel">
+<div class="page-section" id="dtr_overtime_request" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">List of Approved Overtime</h5>
-        <small class="text-muted">Filter by filing date then print. Use the search box to find an employee.</small>
+        <small class="text-muted">Filter by filing date then print. Use search to find an employee.</small>
       </div>
 
       <div class="d-flex align-items-center gap-2">
         <input type="text"
                id="otSearch"
-               class="form-control form-control-sm"
+               class="form-control form-control-sm table-search"
                placeholder="Search employee...">
 
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrint" type="button">
@@ -87,17 +36,17 @@
 
     <div class="card-body p-3">
 
-      <div class="otreq-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-3 col-md-4">
             <label class="form-label fw-semibold mb-1">Filing Date From</label>
-            <input type="date" class="form-control" id="filterFrom">
+            <input type="date" class="form-control page-filter-control" id="filterFrom">
           </div>
 
           <div class="col-lg-3 col-md-4">
             <label class="form-label fw-semibold mb-1">To</label>
-            <input type="date" class="form-control" id="filterTo">
+            <input type="date" class="form-control page-filter-control" id="filterTo">
           </div>
 
           <div class="col-lg-6 col-md-4">
@@ -154,7 +103,6 @@ $(document).ready(function () {
     dom: dtDom,
   });
 
-  // Default dates to today
   try{
     const today = new Date().toISOString().split('T')[0];
     if(!$('#filterFrom').val()) $('#filterFrom').val(today);

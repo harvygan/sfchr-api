@@ -4,130 +4,136 @@ namespace App\Http\Controllers\Pages\Report\employee;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Response;
-
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
+use App\Models\EmployeeInformationModel;
 
 class EmployeeBirthdayofTheMonthController extends Controller
 {
-    /**
-     * Show the Birthday Report page (index)
-     */
+
     public function index()
     {
         $branches = ComBranch::orderBy('name')->get();
-        $departments = DepartmentModel::orderBy('combranch')->get();
+        $departments = DepartmentModel::orderBy('name')->get();
 
         return view(
             'pages.report.employee.BirthdayOfTheMonth',
-            compact('branches', 'departments')
+            compact('branches','departments')
         );
     }
 
-    /**
-     * List birthdays via AJAX
-     */
+
     public function list(Request $request)
     {
 
-        $employees = EmployeeModel::orderBy('fname');
+        $employees = EmployeeModel::query()
+            ->leftJoin('eminfo','employee.id','=','eminfo.id')
+            ->select(
+                'employee.id',
+                'employee.dtrid',
+                'employee.fname',
+                'employee.lname',
+                'employee.branch',
+                'employee.dept',
+                'eminfo.bdate',
+                'eminfo.age'
+            );
 
-        if(!empty($request->month)) {
-            $month = (int) $request->month;
-            if ($month >= 1 && $month <= 12) {
-                $employees->whereRaw("MONTH(STR_TO_DATE(bday, '%m/%d/%Y')) = ?", [$month]);
-            }
+        if(!empty($request->month)){
+            $employees->whereRaw("MONTH(eminfo.bdate) = ?", [$request->month]);
         }
 
         if(!empty($request->branch)){
-            $employees->where('branch', $request->branch);
+            $employees->where('employee.branch',$request->branch);
         }
 
         if(!empty($request->department)){
-            $employees->where('branch', $request->department);
+            $employees->where('employee.dept',$request->department);
         }
 
-        if (!empty($request->employee)) {
-            $employeeName = $request->employee;
+        if(!empty($request->employee)){
 
-            $employees->whereRaw("CONCAT(fname, ' ', lname) LIKE ?", ["%{$employeeName}%"]);
+            $search = trim($request->employee);
+
+            $employees->where(function($q) use ($search){
+                $q->where('employee.dtrid','LIKE',"%$search%")
+                  ->orWhere('employee.fname','LIKE',"%$search%")
+                  ->orWhere('employee.lname','LIKE',"%$search%");
+            });
         }
-
-        $employees->whereNotNull('bday');
 
         $employees = $employees->get();
 
         return response()->json([
-            'data' => $employees
+            'data'=>$employees
         ]);
     }
 
-    /**
-     * Download birthdays as CSV
-     */
+
     public function download(Request $request)
     {
-        $query = EmployeeModel::query();
 
-        // Filters
-        if ($request->status && $request->status != 'All') {
-            $query->where('status', $request->status);
+        $employees = EmployeeModel::query()
+            ->leftJoin('eminfo','employee.id','=','eminfo.id')
+            ->select(
+                'employee.dtrid',
+                'employee.fname',
+                'employee.lname',
+                'eminfo.bdate',
+                'eminfo.age'
+            );
+
+        if(!empty($request->month)){
+            $employees->whereRaw("MONTH(eminfo.bdate) = ?", [$request->month]);
         }
 
-        if ($request->type) {
-            $query->where('type', $request->type);
+        if(!empty($request->branch)){
+            $employees->where('employee.branch',$request->branch);
         }
 
-        if ($request->branch) {
-            $query->where('branch', $request->branch);
+        if(!empty($request->department)){
+            $employees->where('employee.dept',$request->department);
         }
 
-        if ($request->department) {
-            $query->where('department', $request->department);
-        }
+        $employees = $employees->get();
 
-        if ($request->employee) {
-            $name = $request->employee;
-            $query->whereRaw("CONCAT(fname, ' ', lname) LIKE ?", ["%{$name}%"]);
-        }
-
-        $employees = $query->get();
-
-        $filename = 'employee_info_' . now()->format('Ymd_His') . '.csv';
+        $filename = 'birthday_of_the_month_' . now()->format('Ymd_His') . '.csv';
 
         $headers = [
             'Content-Type' => 'text/csv',
             'Content-Disposition' => "attachment; filename=\"$filename\"",
         ];
 
-        $callback = function () use ($employees) {
-            $file = fopen('php://output', 'w');
+        $callback = function() use ($employees){
 
-            // Header row
-            fputcsv($file, [
-                'Name', 'Employee ID', 'Present Address', 'Position', 'Contact #', 'Date Hired', 'Date Permanency', 'Date of Birth'
+            $file = fopen('php://output','w');
+
+            fputcsv($file,[
+                'No.',
+                'DTR ID',
+                'Last Name',
+                'First Name',
+                'Birthday',
+                'Age'
             ]);
 
-            foreach ($employees as $emp) {
-                fputcsv($file, [
-                    ($emp->fname ?? '') . ' ' . ($emp->lname ?? ''),
-                    $emp->em_id ?? $emp->employee_id ?? $emp->id_number ?? '',
-                    $emp->present_address ?? $emp->address ?? '',
-                    $emp->current_position ?? $emp->position ?? '',
-                    $emp->contact_no ?? $emp->contact ?? '',
-                    $emp->date_hired ?? '',
-                    $emp->date_permanency ?? $emp->date_of_permanency ?? '',
-                    $emp->date_birth ?? $emp->birthdate ?? ''
+            foreach($employees as $index => $emp){
+
+                fputcsv($file,[
+                    $index+1,
+                    $emp->dtrid,
+                    $emp->lname,
+                    $emp->fname,
+                    $emp->bdate,
+                    $emp->age
                 ]);
             }
 
             fclose($file);
         };
 
-        return response()->stream($callback, 200, $headers);
+        return response()->stream($callback,200,$headers);
     }
 
 }

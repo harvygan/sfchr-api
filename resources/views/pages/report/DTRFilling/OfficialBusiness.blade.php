@@ -5,65 +5,14 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  #dtr_official_business .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-
   #obSearch{
-    height:38px;
     width:260px;
-  }
-
-  #dtr_official_business .dataTables_wrapper,
-  #dtr_official_business .dataTables_scroll,
-  #dtr_official_business .dataTables_scrollBody{
-    width:100% !important;
-  }
-  #dtr_official_business .dataTables_scrollBody{
-    overflow: visible !important;
-  }
-
-  #obTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-  #obTable th, #obTable td{
-    white-space: nowrap;
-    vertical-align: middle;
-  }
-
-  .ob-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-  .ob-filters .form-select,
-  .ob-filters .form-control{
-    height:38px;
-  }
-
-  #dtr_official_business .dataTables_paginate .paginate_button{
-    padding:.25rem .6rem !important;
-    margin-left:.15rem !important;
-    border-radius:.4rem !important;
-  }
-  #dtr_official_business .paginate_button.current{
-    background:#0d6efd !important;
-    color:#fff !important;
-    border:1px solid #0d6efd !important;
   }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="dtr_official_business" role="tabpanel">
+<div class="page-section" id="dtr_official_business" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -74,10 +23,9 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-
         <input type="text"
                id="obSearch"
-               class="form-control form-control-sm"
+               class="form-control form-control-sm table-search"
                placeholder="Search employee...">
 
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrint" type="button">
@@ -88,17 +36,17 @@
 
     <div class="card-body p-3">
 
-      <div class="ob-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-3 col-md-3">
             <label class="form-label fw-semibold mb-1">From</label>
-            <input type="date" class="form-control" id="filterFrom">
+            <input type="date" class="form-control page-filter-control" id="filterFrom">
           </div>
 
           <div class="col-lg-3 col-md-3">
             <label class="form-label fw-semibold mb-1">To</label>
-            <input type="date" class="form-control" id="filterTo">
+            <input type="date" class="form-control page-filter-control" id="filterTo">
           </div>
 
           <div class="col-lg-3 col-md-3">
@@ -160,7 +108,6 @@
 <script>
 $(document).ready(function () {
 
-  // Select2 (safe)
   const s2 = { width: 'resolve', dropdownAutoWidth: false };
   if($.fn.select2){
     $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
@@ -176,7 +123,7 @@ $(document).ready(function () {
     deferRender: true,
     processing: true,
     paging: true,
-    searching: true,   
+    searching: true,
     ordering: false,
     lengthChange: true,
     autoWidth: false,
@@ -188,14 +135,12 @@ $(document).ready(function () {
     ]
   });
 
-  // Default dates to today
   try{
     const today = new Date().toISOString().split('T')[0];
     if(!$('#filterFrom').val()) $('#filterFrom').val(today);
     if(!$('#filterTo').val()) $('#filterTo').val(today);
   }catch(e){}
 
-  // Debounce for server reload while typing
   let tmr = null;
   function debounceLoad(){
     clearTimeout(tmr);

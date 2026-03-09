@@ -12,6 +12,7 @@ class HolidayController extends Controller
 {
     public function index()
     {
+        abort_unless(auth()->user()?->can('transother holiday'), 403);
         return view('pages.transaction.holiday');
     }
     public function branches(){
@@ -28,6 +29,7 @@ class HolidayController extends Controller
     }
 
     public function load(Request $request){
+        abort_unless(auth()->user()?->can('transother holiday'), 403);
         $year = $request->year;
 
         $query = DB::table('holiday as h')
@@ -56,6 +58,7 @@ class HolidayController extends Controller
     }
 
     public function add(Request $request){
+        abort_unless(auth()->user()?->can('transother holiday add'), 403);
 
         $request->validate([
             'description'   => 'required|string|max:255',
@@ -81,6 +84,7 @@ class HolidayController extends Controller
     }
 
     public function save(Request $request){
+        abort_unless(auth()->user()?->can('transother holiday upd'), 403);
 
         $request->validate([
             'id'            => 'required|integer',
@@ -107,6 +111,7 @@ class HolidayController extends Controller
     }
 
     public function destroy(Request $request){
+        abort_unless(auth()->user()?->can('transother holiday del'), 403);
 
         $request->validate([
             'id' => 'required|integer'

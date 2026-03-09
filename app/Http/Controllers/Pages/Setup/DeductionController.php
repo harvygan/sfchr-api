@@ -30,7 +30,10 @@ class DeductionController extends Controller
 
     public function loadDeduction(): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view deduction'), 403);
+        abort_unless(
+            auth()->user()?->can('view deduction') || auth()->user()?->can('view attendance'),
+            403
+        );
         
         $deduction = DeductionModel::orderBy('id')->get();
 

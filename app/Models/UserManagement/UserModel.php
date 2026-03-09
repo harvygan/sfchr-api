@@ -26,6 +26,8 @@ class UserModel extends Authenticatable
         'position',
         'semid',
         'puid',
+        'role_type',
+        'employee_id',
     ];
 
     public $timestamps = false;

@@ -15,17 +15,41 @@
         <i class="bi bi-speedometer2"></i><span>Dashboard</span>
       </button> -->
 
+      @can('setup')
       <button class="rb-tab" type="button" data-ribbon="setup" role="tab">
         <i class="bi bi-gear"></i><span>Setup</span>
       </button>
+      @endcan
 
+      @can('reports')
       <button class="rb-tab is-active" type="button" data-ribbon="reports" role="tab">
         <i class="bi bi-bar-chart"></i><span>Reports</span>
       </button>
+      @endcan
 
+      @can('transaction')
       <button class="rb-tab" type="button" data-ribbon="transactions" role="tab">
         <i class="bi bi-credit-card"></i><span>Transactions</span>
       </button>
+      @endcan
+
+
+      @hasrole('employee')
+      <button class="rb-tab" type="button" data-ribbon="filling" role="tab">
+        <i class="bi bi-folder"></i><span>Filling</span>
+      </button>
+
+      <button class="rb-tab is-active" type="button" role="tab"
+      onclick="window.location='{{ url('/setup/attendance') }}'">
+        <i class="bi bi-clock-history"></i><span>MyDTR</span>
+      </button>
+
+      <button class="rb-tab is-active" type="button" role="tab"
+      onclick="window.location='{{ url('/setup/attendance') }}'">
+        <i class="bi bi-receipt"></i><span>PaySlip</span>
+      </button>
+      @endhasrole
+
     </nav>
 
     {{-- RIGHT: user --}}

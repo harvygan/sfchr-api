@@ -5,65 +5,14 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  #dtr_travel_order .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-
   #toSearch{
-    height:38px;
     width:260px;
-  }
-
-  #dtr_travel_order .dataTables_wrapper,
-  #dtr_travel_order .dataTables_scroll,
-  #dtr_travel_order .dataTables_scrollBody{
-    width:100% !important;
-  }
-  #dtr_travel_order .dataTables_scrollBody{
-    overflow: visible !important;
-  }
-
-  #toTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-  #toTable th, #toTable td{
-    white-space: nowrap;
-    vertical-align: middle;
-  }
-
-  .to-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-  .to-filters .form-select,
-  .to-filters .form-control{
-    height:38px;
-  }
-
-  #dtr_travel_order .paginate_button{
-    padding:.25rem .6rem !important;
-    margin-left:.15rem !important;
-    border-radius:.4rem !important;
-  }
-  #dtr_travel_order .paginate_button.current{
-    background:#0d6efd !important;
-    color:#fff !important;
-    border:1px solid #0d6efd !important;
   }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="dtr_travel_order" role="tabpanel">
+<div class="page-section" id="dtr_travel_order" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -76,7 +25,7 @@
       <div class="d-flex align-items-center gap-2">
         <input type="text"
                id="toSearch"
-               class="form-control form-control-sm"
+               class="form-control form-control-sm table-search"
                placeholder="Search employee...">
 
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrint" type="button">
@@ -87,7 +36,7 @@
 
     <div class="card-body p-3">
 
-      <div class="to-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-3 col-md-4">

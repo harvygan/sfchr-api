@@ -47,19 +47,12 @@
   @media (max-width:1200px){ #employeeModal .modal-dialog{ max-width:95vw; } }
   #employeeModal .modal-content{ height:90vh; }
   #employeeModal .modal-body{ overflow-y:auto; }
-
-  .emp-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
+  
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="employee" role="tabpanel">
+<div  id="employee" role="tabpanel" class="page-section">
 
   <div class="card border-0 shadow-sm">
 
@@ -83,7 +76,7 @@
 
     <div class="card-body p-3">
 
-      <div class="emp-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-3 col-md-6">
@@ -196,6 +189,50 @@
         @endcanany
       </div>
 
+    </form>
+  </div>
+</div>
+
+<div class="modal fade" id="employeeAccountModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form id="EmployeeAccountForm" class="modal-content border-0 shadow-lg rounded-4">
+      @csrf
+
+      <input type="hidden" name="id" id="account_employee_id">
+
+      <div class="modal-header px-4 py-3">
+        <div>
+          <h5 class="modal-title fw-semibold mb-0">
+            <i class="fas fa-user-lock me-2 text-primary"></i>
+            Employee Account Setup
+          </h5>
+          <small class="text-muted">Set username and password for employee login</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body px-4 py-3 bg-light">
+        <div class="bg-white rounded-3 p-3 shadow-sm">
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Username</label>
+            <input type="text" class="form-control" name="accname" id="accname" placeholder="Username">
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label fw-semibold">Password</label>
+            <input type="password" class="form-control" name="accpass" id="accpass" placeholder="Password">
+          </div>
+
+          <small class="text-muted">Leave password blank if you do not want to change it.</small>
+        </div>
+      </div>
+
+      <div class="modal-footer px-4 py-3 border-top">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">
+          <i class="fas fa-save me-1"></i> Save Account
+        </button>
+      </div>
     </form>
   </div>
 </div>
@@ -650,10 +687,10 @@ function parseEmployee(res) {
 
     const actionBtns = `
       <div class="d-flex justify-content-end gap-1">
-        @can('view profile')
-        <button type="button" title="View Profile" class="btn btn-sm btn-outline-primary action-btn"
-                onclick="employeeProfile('${row.id}')">
-          <i class="fas fa-user-tie"></i>
+        @can('update employee')
+        <button type="button" title="Setup Account" class="btn btn-sm btn-outline-primary action-btn"
+                onclick="openEmployeeAccountModal('${row.id}')">
+          <i class="fas fa-user-lock"></i>
         </button>
         @endcan
 
@@ -744,8 +781,8 @@ function EmployeeModal() {
   $('#employeeModal').modal('show');
 }
 
-function employeeProfile(id) {
-  const url = "{{ route('setup.employee.profile', ['id' => ':id']) }}".replace(':id', id);
+function openEmployeeAccountModal(id) {
+  const url = "{{ route('setup.employee.account-data', ['id' => ':id']) }}".replace(':id', id);
 
   ajaxRequest({
     method: 'GET',
@@ -754,32 +791,62 @@ function employeeProfile(id) {
     successCallback: function (res) {
       if (!res.status) return;
 
-      const emp = res.data?.employee;
+      const emp = res.data?.employee || {};
 
-      Swal.fire({
-        icon: 'info',
-        title: 'Employee Profile',
-        html: `
-          <div class="text-start">
-            <div><b>ID:</b> ${emp?.id ?? ''}</div>
-            <div><b>DTR ID:</b> ${emp?.dtrid ?? ''}</div>
-            <div><b>Employee Code:</b> ${emp?.ecode ?? ''}</div>
-            <div><b>Name:</b> ${emp?.lname ?? ''}, ${emp?.fname ?? ''} ${emp?.mname ?? ''}</div>
-            <div><b>Designation:</b> ${emp?.position?.title ?? ''}</div>
-            <div><b>Department:</b> ${emp?.department?.name ?? ''}</div>
-            <div><b>Branch:</b> ${emp?.branch_detail?.name ?? emp?.branchDetail?.name ?? ''}</div>
-          </div>
-        `,
-        confirmButtonText: 'Close'
-      });
+      $('#account_employee_id').val(emp.id ?? '');
+      $('#accname').val(emp.accname ?? '');
+      $('#accpass').val('');
+
+      $('#employeeAccountModal').modal('show');
     },
     errorCallback: function (xhr) {
-      console.log('PROFILE STATUS:', xhr.status);
-      console.log(xhr.responseText);
-      Swal.fire('Error', 'Unable to load employee profile.', 'error');
+      console.log('ACCOUNT LOAD STATUS:', xhr.status);
+      console.log(xhr.responseJSON || xhr.responseText);
+      Swal.fire('Error', xhr.responseJSON?.message || 'Unable to load account data.', 'error');
     }
   });
 }
+
+$('#EmployeeAccountForm').on('submit', function (e) {
+  e.preventDefault();
+
+  ajaxRequest({
+    method: 'POST',
+    url: "{{ route('setup.employee.save-account') }}",
+    data: $(this).serialize(),
+    successCallback: function (res) {
+      if (res.status) {
+        $('#employeeAccountModal').modal('hide');
+
+        Swal.fire({
+          icon: 'success',
+          title: res.message || 'Account saved successfully.',
+          timer: 1500,
+          showConfirmButton: false
+        });
+
+        $('#EmployeeAccountForm')[0].reset();
+        $('#account_employee_id').val('');
+        load_Employee();
+      } else {
+        Swal.fire('Error', res.message || 'Failed to save account.', 'error');
+      }
+    },
+    errorCallback: function (xhr) {
+      console.log('ACCOUNT SAVE STATUS:', xhr.status);
+      console.log(xhr.responseJSON || xhr.responseText);
+
+      if (xhr.status === 422 && xhr.responseJSON?.errors) {
+        const errs = xhr.responseJSON.errors;
+        const firstKey = Object.keys(errs)[0];
+        Swal.fire('Validation Error', errs[firstKey][0], 'warning');
+        return;
+      }
+
+      Swal.fire('Error', xhr.responseJSON?.message || 'Failed to save account.', 'error');
+    }
+  });
+});
 
 function findEmployeeNameById(id){
   const r = EMPLOYEE_CACHE.find(x => String(x.id) === String(id));

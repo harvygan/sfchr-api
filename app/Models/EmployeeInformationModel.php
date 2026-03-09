@@ -12,7 +12,6 @@ class EmployeeInformationModel extends Model
 
     protected $fillable = [
         'id',
-        'deducid',
         'zipcode',
         'street',
         'barangay',

@@ -5,66 +5,14 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  #dtr_overtime_claim .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-
   #otSearch{
-    height:38px;
     width:260px;
-  }
-
-  #dtr_overtime_claim .dataTables_wrapper,
-  #dtr_overtime_claim .dataTables_scroll,
-  #dtr_overtime_claim .dataTables_scrollBody{
-    width:100% !important;
-  }
-  #dtr_overtime_claim .dataTables_scrollBody{
-    overflow: visible !important;
-  }
-
-  #overtimeTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-  #overtimeTable th, #overtimeTable td{
-    white-space: nowrap;
-    vertical-align: middle;
-  }
-
-  .otclaim-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-  .otclaim-filters .form-control,
-  .otclaim-filters .form-select{
-    height:38px;
-  }
-
-  #dtr_overtime_claim .dataTables_paginate .paginate_button{
-    padding:.25rem .6rem !important;
-    margin-left:.15rem !important;
-    border-radius:.4rem !important;
-  }
-  #dtr_overtime_claim .paginate_button.current{
-    background:#0d6efd !important;
-    color:#fff !important;
-    border:1px solid #0d6efd !important;
   }
 </style>
 @endpush
 
-
 @section('content')
-<div class="tab-pane fade show active" id="dtr_overtime_claim" role="tabpanel">
+<div class="page-section" id="dtr_overtime_claim" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -77,7 +25,7 @@
       <div class="d-flex align-items-center gap-2">
         <input type="text"
                id="otSearch"
-               class="form-control form-control-sm"
+               class="form-control form-control-sm table-search"
                placeholder="Search employee...">
 
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrint" type="button">
@@ -88,17 +36,17 @@
 
     <div class="card-body p-3">
 
-      <div class="otclaim-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-3 col-md-4">
             <label class="form-label fw-semibold mb-1">Filing Date From</label>
-            <input type="date" class="form-control" id="filterFrom">
+            <input type="date" class="form-control page-filter-control" id="filterFrom">
           </div>
 
           <div class="col-lg-3 col-md-4">
             <label class="form-label fw-semibold mb-1">To</label>
-            <input type="date" class="form-control" id="filterTo">
+            <input type="date" class="form-control page-filter-control" id="filterTo">
           </div>
 
           <div class="col-lg-6 col-md-4">
@@ -131,7 +79,6 @@
 
 </div>
 @endsection
-
 
 @push('scripts')
 <script>
@@ -212,20 +159,16 @@ $(document).ready(function () {
     ]
   });
 
-
-  // ===== DEFAULT DATE TODAY =====
   try{
     const d = new Date();
-    const pad = (n)=>String(n).padStart(2,'0');
+    const pad = (n) => String(n).padStart(2, '0');
     const today = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 
     $('#filterFrom').val(today);
     $('#filterTo').val(today);
 
     table.ajax.reload();
-
   }catch(e){}
-
 
   let tmr = null;
   function debounceReload(){

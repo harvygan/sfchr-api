@@ -29,130 +29,185 @@ class LoanController extends Controller
         return response()->json(['status' => true, 'data' => ['list' => $list]]);
     }
 
-    /**
-     * ✅ Employee search for modal (name search)
-     */
-    public function employees(Request $r)
-    {
-        $q = trim((string)$r->q);
+    
+    public function load(Request $request){
 
-        $list = DB::table('employee')
-            ->select(
-                'id',
-                DB::raw("CONCAT(lname, ', ', fname) as name")
-            )
-            ->when($q !== '', function ($qq) use ($q) {
-                $qq->where(function ($w) use ($q) {
-                    $w->where('lname', 'like', "%{$q}%")
-                      ->orWhere('fname', 'like', "%{$q}%")
-                      ->orWhere(DB::raw("CONCAT(lname, ', ', fname)"), 'like', "%{$q}%");
-                });
-            })
-            ->orderBy('lname')->orderBy('fname')
-            ->limit(20)
-            ->get();
+        $from = $request->date_from; // "2026-03-09"
+        $to = $request->date_to;     // "2026-03-09"
+        $deduction = (int) $request->deduction_id; // 77
 
-        return response()->json(['status' => true, 'data' => ['list' => $list]]);
-    }
+        $data = DB::select("
+            SELECT
+                el.id AS lid,
+                em.ecode AS em_id,
+                CONCAT(em.lname, ', ', em.fname, ' ', em.mname) AS name,
+                el.accntno AS account_no,
+                el.loanamt AS amount,
+                el.nomnth AS no_months,
+                el.smnth AS start_month,
+                el.emnth AS end_month,
+                em.designation,
+                (el.nomnth - (
+                    SELECT COUNT(*) 
+                    FROM emloansched AS els_sub 
+                    WHERE els_sub.emloan = el.id
+                )) AS rem_months
+            FROM emloan AS el
+            INNER JOIN employee AS em ON em.id = el.employee
+            WHERE el.ldate BETWEEN ? AND ?
+            AND el.deduction = ?
+            ORDER BY em.lname, em.fname
+        ", [$from, $to, $deduction]);
 
-    /**
-     * ✅ Load table data
-     * Table used: `loan`  (CHANGE if different)
-     */
-    public function load(Request $r)
-    {
-        try {
-            $deductId = $r->deduction_id;
-            $dateFrom = $r->date_from;
-            $dateTo   = $r->date_to;
-
-            $rows = DB::table('loan as l')
-                ->join('employee as e', 'e.id', '=', 'l.emp_id')
-                ->leftJoin('deduction as d', 'd.id', '=', 'l.deduction_id')
-                ->select(
-                    'l.id',
-                    DB::raw("CONCAT(e.lname, ', ', e.fname) as name"),
-                    'l.account_no',
-                    'l.amount',
-                    'l.no_months',
-                    'l.start_month',
-                    'l.end_month',
-                    'l.rem_months',
-                    'l.status',
-                    'l.loan_date',
-                    'd.name as deduction_name'
-                )
-                ->when($deductId, fn($q) => $q->where('l.deduction_id', $deductId))
-                ->when($dateFrom, fn($q) => $q->whereDate('l.loan_date', '>=', $dateFrom))
-                ->when($dateTo, fn($q) => $q->whereDate('l.loan_date', '<=', $dateTo))
-                ->orderBy('l.id', 'desc')
-                ->get();
-
-            return response()->json([
-                'status' => true,
-                'data' => ['list' => $rows]
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Failed to load loans',
-                'error' => $e->getMessage()
-            ], 500);
-        }
-    }
-
-    /**
-     * ✅ Store new loan record
-     * Table used: `loan` (CHANGE if different)
-     */
-    public function store(Request $r)
-    {
-        $validator = Validator::make($r->all(), [
-            'deduction_id' => 'required|integer',
-            'emp_id'       => 'required|integer',
-            'status'       => 'required', // ex: Active / Inactive
-            'account_no'   => 'nullable|string|max:50',
-            'amount'       => 'required|numeric|min:0',
-            'no_months'    => 'required|integer|min:1',
-            'loan_date'    => 'required|date',
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'list' => $data
+            ]
         ]);
 
-        if ($validator->fails()) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Validation failed',
-                'errors' => $validator->errors()
-            ], 422);
-        }
-
-        try {
-            // Simple month computation (start/end in YYYY-MM format)
-            $startMonth = date('Y-m', strtotime($r->loan_date));
-            $endMonth = date('Y-m', strtotime("+".((int)$r->no_months - 1)." months", strtotime($r->loan_date)));
-
-            DB::table('loan')->insert([
-                'deduction_id' => (int)$r->deduction_id,
-                'emp_id'       => (int)$r->emp_id,
-                'status'       => $r->status,
-                'account_no'   => $r->account_no,
-                'amount'       => (float)$r->amount,
-                'no_months'    => (int)$r->no_months,
-                'start_month'  => $startMonth,
-                'end_month'    => $endMonth,
-                'rem_months'   => (int)$r->no_months, // default same on create
-                'loan_date'    => $r->loan_date,
-            ]);
-
-            return response()->json([
-                'status' => true,
-                'message' => 'Loan saved successfully'
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Save failed',
-                'error' => $e->getMessage()
-            ], 500);
-        }
+        // "name": "Dela Cruz, Juan",
+        // "account_no": "12345-678",
+        // "amount": 5000.00,
+        // "no_months": 12,
+        // "start_month": "2023-01",
+        // "end_month": "2023-12",
+        // "rem_months": 5
     }
+
+    public function get(Request $request){
+
+        $emloan = $request->id;
+
+        $data = DB::select("
+            SELECT 
+                el.id AS lid,
+                el.deduction AS deduction_id,
+                em.id AS em_id,
+                CONCAT(em.lname, ', ', em.fname, ' ', em.mname) AS name,
+                el.accntno AS account_no,
+                el.loanamt AS amount,
+                el.nomnth AS no_months,
+                (el.nomnth - (
+                    SELECT COUNT(*) 
+                    FROM emloansched AS els_sub 
+                    WHERE els_sub.emloan = el.id
+                )) AS rem_months,
+                el.loanstatus AS status,
+                el.ldate AS loan_date
+            FROM emloan AS el
+            INNER JOIN employee AS em ON el.employee = em.id
+            WHERE el.id = ?
+            LIMIT 1;
+        ", [$emloan]);
+
+        return response()->json([
+            'status' => true,
+            'data' => $data
+        ]);
+
+    }
+
+    public function update(Request $request){
+    
+        // account_no":""newnew"
+        // amount:"1212121.00"
+        // deduction_id: "69"
+        // emp_id:"5"
+        // id:"3457"
+        // loan_date:"2026-03-09"
+        // no_months:"2"
+        // status:"2"
+
+        $request->validate([
+            'account_no'   => 'nullable|string|max:50', 
+            'amount'       => 'required|numeric|min:0',
+            'deduction_id' => 'required|exists:deduction,id', 
+            'emp_id'       => 'required|exists:employee,id',
+            'loan_date'    => 'required|date',
+            'no_months'    => 'required|integer|min:1',
+            'status'       => 'required|in:1,2', 
+        ]);
+
+        $entry = DB::table('emloan')
+        ->where('id', $request->id)
+        ->update([
+            'accntno'   => $request->account_no,
+            'loanamt'       => $request->amount,
+            'deduction'    => $request->deduction_id,
+            'employee'     => $request->emp_id,
+            'ldate'        => $request->loan_date,
+            'nomnth'       => $request->no_months,
+            'loanstatus'   => $request->status
+        ]);
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Loan updated successfully'
+        ]);
+
+    }
+
+    public function employees(){
+
+        $data = DB::select("
+            SELECT
+                em.id,
+                em.ecode AS emp_id_no,
+                CONCAT(em.lname, ', ', em.fname, ' ', em.mname) AS name,
+                branch.name AS branch,
+                dept.name AS department,
+                ed.name AS designation
+            FROM employee AS em
+            LEFT JOIN emprevdesig AS ed ON em.designation = ed.id
+            LEFT JOIN combranch AS branch ON branch.id = em.branch
+            LEFT JOIN comoffice AS dept ON dept.id = em.dept
+            ORDER BY em.lname, em.fname, em.mname;
+        ");
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'list' => $data
+            ]
+        ]);
+
+    }
+
+
+    public function store(Request $request){
+        $request->validate([
+            'account_no'   => 'nullable|string|max:50', 
+            'amount'       => 'required|numeric|min:0',
+            'deduction_id' => 'required|exists:deduction,id', 
+            'emp_id'       => 'required|exists:employee,id',
+            'loan_date'    => 'required|date',
+            'no_months'    => 'required|integer|min:1',
+            'status'       => 'required|in:1,2', 
+        ]);
+
+        $entry = DB::table('emloan')
+        ->insert([
+            'accntno'   => $request->account_no,
+            'loanamt'       => $request->amount,
+            'deduction'    => $request->deduction_id,
+            'employee'     => $request->emp_id,
+            'ldate'        => $request->loan_date,
+            'nomnth'       => $request->no_months,
+            'loanstatus'   => $request->status
+        ]);    
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Loan added successfully'
+        ]);
+
+    }
+
+
 }
+    // Route::get('/', [LoanController::class, 'index'])->name('index');
+    // Route::get('/load', [LoanController::class, 'load'])->name('load');
+    // Route::get('/deductions', [LoanController::class, 'deductions'])->name('deductions');
+    // Route::get('/employees', [LoanController::class, 'employees'])->name('employees');
+    // Route::post('/store', [LoanController::class, 'store'])->name('store');

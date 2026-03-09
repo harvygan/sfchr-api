@@ -5,86 +5,85 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  /* ===== Match EMPLOYEE header/action sizing (Monthly style) ===== */
-  #leave_credit_monitoring .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-  #lcmSearch{ height:38px; }
-
-  /* stop DataTables wrapper from causing spill */
-  #leave_credit_monitoring .dataTables_wrapper,
-  #leave_credit_monitoring .dataTables_scroll,
-  #leave_credit_monitoring .dataTables_scrollBody{
-    width: 100% !important;
+  #lcmSearch{
+    width:280px;
   }
 
-  /* important: allow OUR wrapper to handle scroll */
-  #leave_credit_monitoring .dataTables_scrollBody{
-    overflow: visible !important;
+  .lcm-tabs .nav-link{
+    font-weight:600;
   }
 
-  /* table sizing */
-  #tblSummary, #tblSL, #tblVL{
-    width: 100% !important;
-    margin: 0 !important;
-  }
-  #tblSummary th, #tblSummary td,
-  #tblSL th, #tblSL td,
-  #tblVL th, #tblVL td{
-    white-space: nowrap;
-    vertical-align: middle;
+  .lc-table{
+    width:100% !important;
+    table-layout:auto;
+    border-collapse:collapse;
   }
 
-  /* ===== Filters block inside the main card (Monthly style) ===== */
-  .lcm-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-  .lcm-filters .form-select,
-  .lcm-filters .form-control{
-    height:38px;
-  }
-
-  /* Tabs (simple, clean) */
-  .lcm-tabs .nav-link{ font-weight: 600; }
-
-  /* Monitoring header table look (keep bordered) */
   .lc-table thead th{
     background:#f8fafc;
     font-size:12px;
     text-transform:uppercase;
+    text-align:center;
+    vertical-align:middle;
   }
+
+  .lc-table tbody td{
+    vertical-align:middle;
+    white-space:nowrap;
+  }
+
   .lc-title{
     text-align:center;
     font-weight:800;
     letter-spacing:.3px;
   }
+
   .lc-subtitle{
     font-weight:700;
     font-size:11px;
     color:#334155;
   }
-  .lc-no{ width:70px; text-align:center; }
-  .lc-name{ min-width:260px; }
-  .lc-narrow{ width:120px; text-align:center; }
-  .lc-day{ width:46px; text-align:center; }
+
+  .lc-no{
+    width:70px;
+    min-width:70px;
+    text-align:center;
+  }
+
+  .lc-name{
+    min-width:250px;
+    text-align:left !important;
+  }
+
+  .lc-narrow{
+    min-width:110px;
+    text-align:center;
+  }
+
+  .lc-day{
+    min-width:42px;
+    text-align:center;
+  }
+
+  #tblSummary_wrapper,
+  #tblSL_wrapper,
+  #tblVL_wrapper{
+    width:100%;
+  }
+
+  #tblSummary,
+  #tblSL,
+  #tblVL{
+    margin:0 !important;
+  }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="leave_credit_monitoring" role="tabpanel">
+<div class="page-section" id="leave_credit_monitoring" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header (EXACT Monthly structure) -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Leave Credit Monitoring</h5>
@@ -92,8 +91,10 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <input type="text" id="lcmSearch" class="form-control form-control-sm"
-               placeholder="Search..." style="width:280px;">
+        <input type="text"
+               id="lcmSearch"
+               class="form-control form-control-sm"
+               placeholder="Search...">
 
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnRefresh" type="button">
           <i class="bi bi-arrow-clockwise"></i> Refresh
@@ -107,19 +108,16 @@
 
     <div class="card-body p-3">
 
-      <!-- Filters (EXACT Monthly filters block style) -->
-      <div class="lcm-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Branch</label>
             <select class="form-select" id="filterBranch">
               <option value="">All Branch</option>
-              @isset($branches)
-                @foreach($branches as $branch)
-                  <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-                @endforeach
-              @endisset
+              @foreach($branches as $branch)
+                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+              @endforeach
             </select>
           </div>
 
@@ -127,11 +125,9 @@
             <label class="form-label fw-semibold mb-1">Department</label>
             <select class="form-select" id="filterDepartment">
               <option value="">All Department</option>
-              @isset($departments)
-                @foreach($departments as $department)
-                  <option value="{{ $department->id }}">{{ $department->name }}</option>
-                @endforeach
-              @endisset
+              @foreach($departments as $department)
+                <option value="{{ $department->id }}">{{ $department->name }}</option>
+              @endforeach
             </select>
           </div>
 
@@ -156,23 +152,17 @@
               @php $currentYear = now()->year; @endphp
               <select class="form-select" id="filterYear" style="min-width:120px;">
                 @for($year = $currentYear; $year >= $currentYear - 15; $year--)
-                  <option value="{{ $year }}">{{ $year }}</option>
+                  <option value="{{ $year }}" {{ $year == $currentYear ? 'selected' : '' }}>{{ $year }}</option>
                 @endfor
               </select>
             </div>
           </div>
 
-          <div class="col-lg-2 col-md-12">
-            <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
-            <div class="d-flex justify-content-lg-end">
-              {{-- keep space like Monthly --}}
-            </div>
-          </div>
+          <div class="col-lg-2 col-md-12"></div>
 
         </div>
       </div>
 
-      <!-- Tabs (tables only, still inside the same card body) -->
       <ul class="nav nav-tabs lcm-tabs mb-3" id="lcTabs" role="tablist">
         <li class="nav-item" role="presentation">
           <button class="nav-link active" id="tab-summary" data-bs-toggle="tab" data-bs-target="#pane-summary" type="button" role="tab">
@@ -193,66 +183,52 @@
 
       <div class="tab-content">
 
-        {{-- SUMMARY TAB --}}
         <div class="tab-pane fade show active" id="pane-summary" role="tabpanel">
           <div class="table-responsive">
-            <div class="table-scroll">
-              <table class="table table-bordered table-hover align-middle w-100 lc-table" id="tblSummary">
-                <thead>
-                  <tr>
-                    <th class="lc-no" rowspan="3">No.</th>
-                    <th class="lc-name" rowspan="3">Name</th>
-                    <th class="lc-title" colspan="9" id="summaryTitle">
-                      MONITORING OF LEAVE CREDITS FOR THE MONTH OF FEBRUARY
-                    </th>
-                    <th class="lc-narrow" rowspan="3">Total<br>Accum<br>Leave<br>Credit</th>
-                  </tr>
-                  <tr>
-                    <th colspan="4">SICK LEAVE</th>
-                    <th colspan="4">VACATION LEAVE</th>
-                    <th rowspan="2" class="lc-narrow"> </th>
-                  </tr>
-                  <tr>
-                    <th class="lc-narrow">Monthly<br>Leave<br>Credit</th>
-                    <th class="lc-narrow">Earned<br>Leave<br>Credit</th>
-                    <th class="lc-narrow">Incurred<br>SL</th>
-                    <th class="lc-narrow">Accum.<br>SLC</th>
+            <table class="table table-bordered table-hover align-middle lc-table" id="tblSummary">
+              <thead>
+                <tr>
+                  <th class="lc-no" rowspan="3">No.</th>
+                  <th class="lc-name" rowspan="3">Name</th>
+                  <th class="lc-title" colspan="8" id="summaryTitle">MONITORING OF LEAVE CREDITS</th>
+                  <th class="lc-narrow" rowspan="3">Total<br>Accum<br>Leave<br>Credit</th>
+                </tr>
+                <tr>
+                  <th colspan="4">Sick Leave</th>
+                  <th colspan="4">Vacation Leave</th>
+                </tr>
+                <tr>
+                  <th class="lc-narrow">Monthly<br>Leave<br>Credit</th>
+                  <th class="lc-narrow">Earned<br>Leave<br>Credit</th>
+                  <th class="lc-narrow">Incurred<br>SL</th>
+                  <th class="lc-narrow">Accum.<br>SLC</th>
 
-                    <th class="lc-narrow">Monthly<br>Leave<br>Credit</th>
-                    <th class="lc-narrow">Earned<br>Leave<br>Credit</th>
-                    <th class="lc-narrow">Incurred<br>VL</th>
-                    <th class="lc-narrow">Accum.<br>VLC</th>
-
-                    <th class="lc-narrow"> </th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
+                  <th class="lc-narrow">Monthly<br>Leave<br>Credit</th>
+                  <th class="lc-narrow">Earned<br>Leave<br>Credit</th>
+                  <th class="lc-narrow">Incurred<br>VL</th>
+                  <th class="lc-narrow">Accum.<br>VLC</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
           </div>
         </div>
 
-        {{-- SICK LEAVE TAB --}}
         <div class="tab-pane fade" id="pane-sl" role="tabpanel">
           <div class="table-responsive">
-            <div class="table-scroll">
-              <table class="table table-bordered table-hover align-middle w-100 lc-table" id="tblSL">
-                <thead id="slHead"></thead>
-                <tbody></tbody>
-              </table>
-            </div>
+            <table class="table table-bordered table-hover align-middle lc-table" id="tblSL">
+              <thead id="slHead"></thead>
+              <tbody></tbody>
+            </table>
           </div>
         </div>
 
-        {{-- VACATION LEAVE TAB --}}
         <div class="tab-pane fade" id="pane-vl" role="tabpanel">
           <div class="table-responsive">
-            <div class="table-scroll">
-              <table class="table table-bordered table-hover align-middle w-100 lc-table" id="tblVL">
-                <thead id="vlHead"></thead>
-                <tbody></tbody>
-              </table>
-            </div>
+            <table class="table table-bordered table-hover align-middle lc-table" id="tblVL">
+              <thead id="vlHead"></thead>
+              <tbody></tbody>
+            </table>
           </div>
         </div>
 
@@ -267,94 +243,47 @@
 @push('scripts')
 <script>
 $(document).ready(function () {
+  const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
+  $('#filterMonth').val(currentMonth);
 
-  // ===== Helpers =====
   const monthName = (m) => ({
     '01':'January','02':'February','03':'March','04':'April','05':'May','06':'June',
     '07':'July','08':'August','09':'September','10':'October','11':'November','12':'December'
   })[String(m).padStart(2,'0')] || '';
 
-  const daysInMonth = (month, year) => {
-    month = Number(month);
-    year = Number(year);
-    if(!month || !year) return 31;
-    return new Date(year, month, 0).getDate();
+  const daysInMonth = (month, year) => new Date(Number(year), Number(month), 0).getDate();
+
+  const toNum = (v) => {
+    const n = Number(String(v ?? 0).replace(/,/g,''));
+    return isNaN(n) ? 0 : n;
   };
-  
-  // ===== Select2 Script =====
-const s2 = { 
-  width: 'resolve', 
-  dropdownAutoWidth: false 
-};
 
-if ($.fn.select2) {
-
-  // Branch (search enabled)
-  $('#filterBranch').select2({
-    ...s2,
-    placeholder: 'All Branch',
-    allowClear: true
+  const fmt = (v) => toNum(v).toLocaleString(undefined, {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 3
   });
 
-  // Department (search enabled)
-  $('#filterDepartment').select2({
-    ...s2,
-    placeholder: 'All Department',
-    allowClear: true
-  });
-
-  // Month (no search box)
-  $('#filterMonth').select2({
-    ...s2,
-    minimumResultsForSearch: Infinity
-  });
-
-  // Year (no search box)
-  $('#filterYear').select2({
-    ...s2,
-    minimumResultsForSearch: Infinity
-  });
-
-} else {
-  console.warn('Select2 is not loaded. Make sure Select2 JS & CSS are included in layouts.app');
-}
-
-  // Monthly-style DT dom
-  const dtDom =
-    "<'dt-top row mb-2'l>" +
-    "<'dt-scroll'rt>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>";
-
-  // Build multi-row header for SL/VL tables
   function buildDailyHead(type){
     const m = $('#filterMonth').val();
     const y = $('#filterYear').val();
     const dn = daysInMonth(m,y);
 
-    let row1 = `
+    let html = `
       <tr>
-        <th class="lc-no" rowspan="3">No.</th>
-        <th class="lc-name" rowspan="3">Name</th>
-        <th class="lc-narrow" rowspan="3">Beg.<br>Incurred<br>${type}</th>
+        <th class="lc-no" rowspan="2">No.</th>
+        <th class="lc-name" rowspan="2">Name</th>
+        <th class="lc-narrow" rowspan="2">Beg.<br>Incurred<br>${type}</th>
         <th class="lc-title" colspan="${dn + 1}">
           ${type === 'SL' ? 'SICK LEAVE' : 'VACATION LEAVE'}<br>
           <span class="lc-subtitle">FOR THE MONTH OF ${monthName(m).toUpperCase()}</span>
         </th>
-        <th class="lc-narrow" rowspan="3">End<br>Incurred<br>${type}</th>
+        <th class="lc-narrow" rowspan="2">End<br>Incurred<br>${type}</th>
       </tr>
+      <tr>
     `;
-
-    let row2 = `<tr>`;
-    for(let d=1; d<=dn; d++) row2 += `<th class="lc-day">${d}</th>`;
-    row2 += `<th class="lc-day">ST</th>`;
-    row2 += `</tr>`;
-
-    let row3 = `<tr>`;
-    for(let d=1; d<=dn; d++) row3 += `<th class="lc-day"></th>`;
-    row3 += `<th class="lc-day"></th>`;
-    row3 += `</tr>`;
-
-    return row1 + row2 + row3;
+    for(let d=1; d<=dn; d++) html += `<th class="lc-day">${d}</th>`;
+    html += `<th class="lc-day">ST</th></tr>`;
+    return html;
   }
 
   function refreshTitles(){
@@ -364,7 +293,6 @@ if ($.fn.select2) {
     $('#vlHead').html(buildDailyHead('VL'));
   }
 
-  // ===== DataTables init =====
   refreshTitles();
 
   const dtSummary = $('#tblSummary').DataTable({
@@ -375,11 +303,11 @@ if ($.fn.select2) {
     lengthChange: true,
     autoWidth: false,
     responsive: false,
-    scrollX: false,
-    dom: dtDom
+    scrollX: true,
+    destroy: true
   });
 
-  const dtSL = $('#tblSL').DataTable({
+  let dtSL = $('#tblSL').DataTable({
     processing: true,
     paging: true,
     searching: true,
@@ -387,11 +315,11 @@ if ($.fn.select2) {
     lengthChange: true,
     autoWidth: false,
     responsive: false,
-    scrollX: false,
-    dom: dtDom
+    scrollX: true,
+    destroy: true
   });
 
-  const dtVL = $('#tblVL').DataTable({
+  let dtVL = $('#tblVL').DataTable({
     processing: true,
     paging: true,
     searching: true,
@@ -399,21 +327,49 @@ if ($.fn.select2) {
     lengthChange: true,
     autoWidth: false,
     responsive: false,
-    scrollX: false,
-    dom: dtDom
+    scrollX: true,
+    destroy: true
   });
 
-  // ===== Header search should filter ACTIVE tab table =====
-  function activeKey(){
-    const id = document.querySelector('#lcTabs .nav-link.active')?.id;
-    if(id === 'tab-sl') return 'sl';
-    if(id === 'tab-vl') return 'vl';
-    return 'summary';
+  function rebuildDailyTables(){
+    if ($.fn.DataTable.isDataTable('#tblSL')) {
+      dtSL.destroy();
+    }
+    if ($.fn.DataTable.isDataTable('#tblVL')) {
+      dtVL.destroy();
+    }
+
+    refreshTitles();
+
+    dtSL = $('#tblSL').DataTable({
+      processing: true,
+      paging: true,
+      searching: true,
+      ordering: false,
+      lengthChange: true,
+      autoWidth: false,
+      responsive: false,
+      scrollX: true,
+      destroy: true
+    });
+
+    dtVL = $('#tblVL').DataTable({
+      processing: true,
+      paging: true,
+      searching: true,
+      ordering: false,
+      lengthChange: true,
+      autoWidth: false,
+      responsive: false,
+      scrollX: true,
+      destroy: true
+    });
   }
+
   function activeTable(){
-    const k = activeKey();
-    if(k === 'sl') return dtSL;
-    if(k === 'vl') return dtVL;
+    const id = document.querySelector('#lcTabs .nav-link.active')?.id;
+    if(id === 'tab-sl') return dtSL;
+    if(id === 'tab-vl') return dtVL;
     return dtSummary;
   }
 
@@ -422,45 +378,40 @@ if ($.fn.select2) {
   });
 
   $('button[data-bs-toggle="tab"]').on('shown.bs.tab', function(){
-    const q = $('#lcmSearch').val();
-    activeTable().search(q).draw();
+    activeTable().search($('#lcmSearch').val()).draw();
   });
 
-  // ===== Select2 (same as Monthly) =====
-  const select2Config = { width: 'resolve', dropdownAutoWidth: false };
-
-  // If select2 isn't loaded, fail silently (prevents JS stop)
+  const s2 = { width:'resolve', dropdownAutoWidth:false };
   if($.fn.select2){
-    $('#filterBranch').select2({ ...select2Config, placeholder:'All Branch', allowClear:true });
-    $('#filterDepartment').select2({ ...select2Config, placeholder:'All Department', allowClear:true });
-    $('#filterMonth').select2({ ...select2Config, minimumResultsForSearch: Infinity });
-    $('#filterYear').select2({ ...select2Config, minimumResultsForSearch: Infinity });
-  } else {
-    console.warn('Select2 is not loaded. Add Select2 JS/CSS in layouts.app.');
+    $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
+    $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
+    $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
+    $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
   }
 
-  // ===== Reload when filters change =====
   $('#filterBranch, #filterDepartment, #filterMonth, #filterYear').on('change', function(){
-    refreshTitles();
+    rebuildDailyTables();
     loadAll();
   });
 
-  // Refresh button
-  $('#btnRefresh').on('click', loadAll);
+  $('#btnRefresh').on('click', function(){
+    loadAll();
+  });
 
-  // Download button (adjust route)
   $('#btnDownload').on('click', function(){
-    window.location = '/report/leave-credit/monitoring/download?' + $.param({
+    const activeId = document.querySelector('#lcTabs .nav-link.active')?.id;
+    let tab = 'summary';
+    if(activeId === 'tab-sl') tab = 'sl';
+    if(activeId === 'tab-vl') tab = 'vl';
+
+    window.location = `{{ route('report.LeaveCredit.monitoring.download') }}?` + $.param({
       branch_id: $('#filterBranch').val(),
       department_id: $('#filterDepartment').val(),
       month: $('#filterMonth').val(),
       year: $('#filterYear').val(),
-      tab: activeKey()
+      tab: tab
     });
   });
-
-  // initial load
-  loadAll();
 
   function loadAll(){
     loadSummary();
@@ -471,83 +422,94 @@ if ($.fn.select2) {
   function loadSummary(){
     ajaxRequest({
       method: 'GET',
-      url: '/report/leave-credit/monitoring/summary',
+      url: `{{ route('report.LeaveCredit.monitoring.summary') }}`,
       data: {
         branch_id: $('#filterBranch').val(),
         department_id: $('#filterDepartment').val(),
         month: $('#filterMonth').val(),
         year: $('#filterYear').val()
       },
-      successCallback: (res)=> renderSummary(res.data || []),
-      errorCallback: ()=> renderSummary([])
+      successCallback: function(res){
+        renderSummary(res.data || []);
+      },
+      errorCallback: function(xhr){
+        console.error('summary error', xhr?.responseJSON || xhr);
+        renderSummary([]);
+      }
     });
   }
 
   function loadDaily(type){
     ajaxRequest({
       method: 'GET',
-      url: (type === 'SL')
-        ? '/report/leave-credit/monitoring/sick-leave'
-        : '/report/leave-credit/monitoring/vacation-leave',
+      url: type === 'SL'
+        ? `{{ route('report.LeaveCredit.monitoring.sick') }}`
+        : `{{ route('report.LeaveCredit.monitoring.vacation') }}`,
       data: {
         branch_id: $('#filterBranch').val(),
         department_id: $('#filterDepartment').val(),
         month: $('#filterMonth').val(),
         year: $('#filterYear').val()
       },
-      successCallback: (res)=> renderDaily(type, res.data || []),
-      errorCallback: ()=> renderDaily(type, [])
+      successCallback: function(res){
+        renderDaily(type, res.data || []);
+      },
+      errorCallback: function(xhr){
+        console.error(type + ' error', xhr?.responseJSON || xhr);
+        renderDaily(type, []);
+      }
     });
   }
 
   function renderSummary(rows){
     dtSummary.clear();
+
     rows.forEach((r, i) => {
       dtSummary.row.add([
         i + 1,
         r.employee_name ?? '',
-        r.sl_monthly ?? 0,
-        r.sl_earned ?? 0,
-        r.sl_incurred ?? 0,
-        r.sl_accum ?? 0,
-        r.vl_monthly ?? 0,
-        r.vl_earned ?? 0,
-        r.vl_incurred ?? 0,
-        r.vl_accum ?? 0,
-        '',
-        r.total_accum ?? 0
+        fmt(r.sl_monthly ?? 0),
+        fmt(r.sl_earned ?? 0),
+        fmt(r.sl_incurred ?? 0),
+        fmt(r.sl_accum ?? 0),
+        fmt(r.vl_monthly ?? 0),
+        fmt(r.vl_earned ?? 0),
+        fmt(r.vl_incurred ?? 0),
+        fmt(r.vl_accum ?? 0),
+        fmt(r.total_accum ?? 0)
       ]);
     });
-    dtSummary.draw();
+
+    dtSummary.draw(false);
   }
 
   function renderDaily(type, rows){
-    const m = $('#filterMonth').val();
-    const y = $('#filterYear').val();
-    const dn = daysInMonth(m,y);
+    const dt = type === 'SL' ? dtSL : dtVL;
+    const dn = daysInMonth($('#filterMonth').val(), $('#filterYear').val());
 
-    const dt = (type === 'SL') ? dtSL : dtVL;
     dt.clear();
 
     rows.forEach((r, i) => {
-      const row = [];
-      row.push(i + 1);
-      row.push(r.employee_name ?? '');
-      row.push(r.beg_incurred ?? 0);
+      const row = [
+        i + 1,
+        r.employee_name ?? '',
+        fmt(r.beg_incurred ?? 0)
+      ];
 
-      for(let d=1; d<=dn; d++){
-        row.push((r[`day_${d}`] ?? (Array.isArray(r.days) ? (r.days[d-1] ?? '') : '')));
+      for(let d = 1; d <= dn; d++){
+        row.push(r[`day_${d}`] ?? '');
       }
 
-      row.push((r.st ?? 0));
-      row.push((r.end_incurred ?? 0));
+      row.push(fmt(r.st ?? 0));
+      row.push(fmt(r.end_incurred ?? 0));
 
       dt.row.add(row);
     });
 
-    dt.draw();
+    dt.draw(false);
   }
 
+  loadAll();
 });
 </script>
 @endpush

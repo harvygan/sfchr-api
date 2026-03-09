@@ -4,25 +4,13 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<style>
-  /* Header buttons same height like Deduction/Branch */
-  #dept .card-header .btn{
-    height: 38px;
-    padding: 0 14px;
-    white-space: nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-  #departmentSearch{ height: 38px; }
-</style>
 @endpush
 
 @section('content')
 <!-- =========================
      DEPARTMENT SECTION
 ========================== -->
-<div id="dept">
+<div id="dept" class="page-section">
 
     <div class="card border-0 shadow-sm">
         <!-- Header  -->
@@ -34,7 +22,7 @@
 
             <div class="d-flex align-items-center">
                 <!-- Custom Search Input  -->
-                <input type="text" id="departmentSearch" class="form-control form-control-sm me-2"
+                <input type="text" id="departmentSearch" class="form-control form-control-sm me-2 table-search"
                        placeholder="Search departments..." style="width: 250px;">
                 @can('create department')
                 <button class="btn btn-primary btn-sm px-3" type="button" onclick="openDepartmentModal()">

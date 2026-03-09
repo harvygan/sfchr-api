@@ -5,7 +5,6 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  /* ===== Header buttons ===== */
   #leave_credit_individual .card-header .btn{
     height:38px;
     padding:0 14px;
@@ -16,7 +15,6 @@
   }
   #lciSearch{ height:38px; }
 
-  /* ===== Prevent DT wrappers issues ===== */
   #leave_credit_individual .dataTables_wrapper,
   #leave_credit_individual .dataTables_scroll,
   #leave_credit_individual .dataTables_scrollBody{
@@ -26,7 +24,6 @@
     overflow: visible !important;
   }
 
-  /* ===== Table sizing ===== */
   #summaryTable, #sickTable, #vacationTable, #employeeTable{
     width:100% !important;
     margin:0 !important;
@@ -39,7 +36,6 @@
     vertical-align:middle;
   }
 
-  /* ===== Filters block ===== */
   .lci-filters{
     background:#f8fafc;
     border:1px solid rgba(15,23,42,.08);
@@ -48,8 +44,7 @@
     margin-bottom:14px;
   }
 
-  /* Shorter employee picker width (LIKE LOAN INDIVIDUAL) */
-  .lci-emp-wrap{ max-width: 680px; } /* adjust */
+  .lci-emp-wrap{ max-width: 680px; }
   #employeeName{ height:38px; }
 
   .lci-pick-btn{
@@ -63,7 +58,6 @@
     .lci-emp-wrap{ max-width: 100%; }
   }
 
-  /* Tabs */
   .lci-tabs .nav-link{ font-weight:600; }
 </style>
 @endpush
@@ -73,7 +67,6 @@
 
   <div class="card border-0 shadow-sm">
 
-    <!-- HEADER (same structure as Loan Individual) -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Leave Credit Individual</h5>
@@ -84,7 +77,6 @@
         <input type="text" id="lciSearch" class="form-control form-control-sm"
                placeholder="Search..." style="width:280px;">
 
-        <!-- VIEW (like Payment History) -->
         <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnView" type="button">
           <i class="bi bi-eye"></i> View
         </button>
@@ -105,11 +97,9 @@
 
     <div class="card-body p-3">
 
-      <!-- FILTERS (same layout pattern as Loan Individual) -->
       <div class="lci-filters">
         <div class="row g-3 align-items-end">
 
-          <!-- Employee Name (SHORTER) -->
           <div class="col-lg-8 col-md-12 lci-emp-wrap">
             <label class="form-label fw-semibold mb-1">Employee Name</label>
             <div class="input-group">
@@ -124,7 +114,6 @@
             </div>
           </div>
 
-          <!-- Year -->
           <div class="col-lg-2 col-md-6">
             <label class="form-label fw-semibold mb-1">Year</label>
             @php $currentYear = now()->year; @endphp
@@ -135,7 +124,6 @@
             </select>
           </div>
 
-          <!-- Right side hint -->
           <div class="col-lg-2 col-md-6">
             <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
             <div class="text-muted small">
@@ -146,7 +134,6 @@
         </div>
       </div>
 
-      <!-- Tabs + Tables -->
       <ul class="nav nav-tabs lci-tabs" id="lciTabs" role="tablist">
         <li class="nav-item" role="presentation">
           <button class="nav-link active" id="tab-summary" data-bs-toggle="tab" data-bs-target="#pane-summary" type="button" role="tab">
@@ -167,7 +154,6 @@
 
       <div class="tab-content pt-3" id="lciTabContent">
 
-        <!-- SUMMARY -->
         <div class="tab-pane fade show active" id="pane-summary" role="tabpanel" aria-labelledby="tab-summary">
           <div class="table-responsive">
             <div class="table-scroll">
@@ -176,8 +162,8 @@
                   <tr>
                     <th width="90">No.</th>
                     <th width="320">Name</th>
-                    <th width="180" class="text-end">2025 Rem. VL</th>
-                    <th width="180" class="text-end">2025 Rem. SL</th>
+                    <th width="180" class="text-end" id="hdrPrevVl">Prev. Rem. VL</th>
+                    <th width="180" class="text-end" id="hdrPrevSl">Prev. Rem. SL</th>
                     <th width="160" class="text-end">Monthly VL</th>
                     <th width="160" class="text-end">Monthly SL</th>
                     <th width="160" class="text-end">Annually</th>
@@ -193,7 +179,6 @@
           </div>
         </div>
 
-        <!-- SICK -->
         <div class="tab-pane fade" id="pane-sl" role="tabpanel" aria-labelledby="tab-sl">
           <div class="table-responsive">
             <div class="table-scroll">
@@ -211,7 +196,6 @@
           </div>
         </div>
 
-        <!-- VACATION -->
         <div class="tab-pane fade" id="pane-vl" role="tabpanel" aria-labelledby="tab-vl">
           <div class="table-responsive">
             <div class="table-scroll">
@@ -229,14 +213,11 @@
           </div>
         </div>
 
-      </div><!-- tab-content -->
+      </div>
+    </div>
+  </div>
+</div>
 
-    </div><!-- card-body -->
-  </div><!-- card -->
-</div><!-- tab-pane -->
-
-
-<!-- EMPLOYEE LIST MODAL (same as yours) -->
 <div class="modal fade" id="employeeModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0 shadow-lg rounded-3">
@@ -253,11 +234,9 @@
             <label class="form-label fw-semibold">Branch</label>
             <select class="form-select" id="empFilterBranch">
               <option value="">All</option>
-              @isset($branches)
-                @foreach($branches as $branch)
-                  <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-                @endforeach
-              @endisset
+              @foreach($branches as $branch)
+                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+              @endforeach
             </select>
           </div>
 
@@ -265,11 +244,9 @@
             <label class="form-label fw-semibold">Department</label>
             <select class="form-select" id="empFilterDepartment">
               <option value="">All</option>
-              @isset($departments)
-                @foreach($departments as $department)
-                  <option value="{{ $department->id }}">{{ $department->name }}</option>
-                @endforeach
-              @endisset
+              @foreach($departments as $department)
+                <option value="{{ $department->id }}">{{ $department->name }}</option>
+              @endforeach
             </select>
           </div>
 
@@ -305,12 +282,10 @@
 </div>
 @endsection
 
-
 @push('scripts')
 <script>
 $(document).ready(function () {
 
-  // ===== helpers =====
   const toNum = (v) => {
     const n = Number(String(v ?? 0).replace(/,/g,''));
     return isNaN(n) ? 0 : n;
@@ -333,7 +308,6 @@ $(document).ready(function () {
     "<'dt-scroll'rt>" +
     "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>";
 
-  // ===== Datatables =====
   const summaryTable = $('#summaryTable').DataTable({
     processing:true, paging:true, searching:true, ordering:false, lengthChange:true,
     autoWidth:false, responsive:false, scrollX:false, dom:dtDom,
@@ -358,7 +332,6 @@ $(document).ready(function () {
     columnDefs: [{ targets:-1, orderable:false, searchable:false, className:'text-center' }]
   });
 
-  // ===== Select2 (guarded) =====
   const s2 = { width:'resolve', dropdownAutoWidth:false };
   if($.fn.select2){
     $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
@@ -372,10 +345,15 @@ $(document).ready(function () {
     });
   }
 
-  // ===== Modal instance =====
   const empModal = new bootstrap.Modal(document.getElementById('employeeModal'));
 
-  // ===== Active tab helpers (search active tab only) =====
+  function updateSummaryHeaders(){
+    const y = $('#filterYear').val() || '';
+    $('#hdrPrevVl').text(`${y} Rem. VL`);
+    $('#hdrPrevSl').text(`${y} Rem. SL`);
+  }
+  updateSummaryHeaders();
+
   function getActiveTabKey(){
     const id = document.querySelector('#lciTabs .nav-link.active')?.id;
     if(id === 'tab-sl') return 'sl';
@@ -397,19 +375,16 @@ $(document).ready(function () {
     return loadVacation();
   }
 
-  // Header search filters active tab only
   $('#lciSearch').on('keyup', function(){
     getActiveTable().search(this.value).draw();
   });
 
-  // Switch tabs: load and apply existing search
   $('button[data-bs-toggle="tab"]').on('shown.bs.tab', function(){
     if($('#employeeId').val()) loadActiveTab();
     const q = $('#lciSearch').val();
     getActiveTable().search(q).draw();
   });
 
-  // ===== Header buttons (Loan Individual pattern) =====
   $('#btnView').on('click', function(){
     if(!$('#employeeId').val()){
       alert('Please select an employee first.');
@@ -429,34 +404,33 @@ $(document).ready(function () {
       alert('Please select an employee first.');
       return;
     }
+
     const params = $.param({
       employee_id: $('#employeeId').val(),
       year: $('#filterYear').val(),
       tab: getActiveTabKey()
     });
-    window.location = '/report/leave-credit/individual/download?' + params; // adjust route if needed
+
+    window.location = `{{ route('report.LeaveCredit.individual.download') }}?` + params;
   });
 
-  // Year change -> reload if employee selected
   $('#filterYear').on('change', function(){
+    updateSummaryHeaders();
     if($('#employeeId').val()) loadActiveTab();
   });
 
-  // Open employee modal
   $('#btnPickEmployee').on('click', function(){
     empModal.show();
     loadEmployees();
   });
 
-  // Modal filters
   $('#btnEmpRefresh').on('click', loadEmployees);
   $('#empFilterBranch, #empFilterDepartment').on('change', loadEmployees);
 
-  // ===== AJAX loaders (adjust routes if needed) =====
   function loadSummary(){
     ajaxRequest({
       method:'GET',
-      url:'/report/leave-credit/individual/summary',
+      url:`{{ route('report.LeaveCredit.individual.summary') }}`,
       data:{ employee_id: $('#employeeId').val(), year: $('#filterYear').val() },
       successCallback: (res)=> renderSummary(res.data || []),
       errorCallback: ()=> renderSummary([])
@@ -466,7 +440,7 @@ $(document).ready(function () {
   function loadSick(){
     ajaxRequest({
       method:'GET',
-      url:'/report/leave-credit/individual/sick',
+      url:`{{ route('report.LeaveCredit.individual.sick') }}`,
       data:{ employee_id: $('#employeeId').val(), year: $('#filterYear').val() },
       successCallback: (res)=> renderSick(res.data || []),
       errorCallback: ()=> renderSick([])
@@ -476,7 +450,7 @@ $(document).ready(function () {
   function loadVacation(){
     ajaxRequest({
       method:'GET',
-      url:'/report/leave-credit/individual/vacation',
+      url:`{{ route('report.LeaveCredit.individual.vacation') }}`,
       data:{ employee_id: $('#employeeId').val(), year: $('#filterYear').val() },
       successCallback: (res)=> renderVacation(res.data || []),
       errorCallback: ()=> renderVacation([])
@@ -486,7 +460,7 @@ $(document).ready(function () {
   function loadEmployees(){
     ajaxRequest({
       method:'GET',
-      url:'/report/employee/list',
+      url:`{{ route('report.employee.list') }}`,
       data:{
         branch_id: $('#empFilterBranch').val(),
         department_id: $('#empFilterDepartment').val()
@@ -496,22 +470,21 @@ $(document).ready(function () {
     });
   }
 
-  // ===== Render functions =====
   function renderSummary(rows){
     summaryTable.clear();
     rows.forEach((r,i)=>{
       summaryTable.row.add([
         i+1,
-        r.employee_name ?? r.name ?? '',
-        toNum(r.prev_rem_vl ?? r.rem_vl_2025 ?? r.rem_vl ?? 0),
-        toNum(r.prev_rem_sl ?? r.rem_sl_2025 ?? r.rem_sl ?? 0),
+        r.employee_name ?? '',
+        toNum(r.prev_rem_vl ?? 0),
+        toNum(r.prev_rem_sl ?? 0),
         toNum(r.monthly_vl ?? 0),
         toNum(r.monthly_sl ?? 0),
         toNum(r.annually ?? 0),
         toNum(r.total ?? 0),
         toNum(r.used_vl ?? 0),
         toNum(r.used_sl ?? 0),
-        toNum(r.rem_leave ?? r.remaining_leave ?? r.remaining ?? 0),
+        toNum(r.rem_leave ?? 0),
       ]);
     });
     summaryTable.draw();
@@ -522,8 +495,8 @@ $(document).ready(function () {
     rows.forEach((r,i)=>{
       sickTable.row.add([
         i+1,
-        r.employee_name ?? r.name ?? '',
-        toNum(r.sick_leave ?? r.sl ?? 0),
+        r.employee_name ?? '',
+        toNum(r.sick_leave ?? 0),
       ]);
     });
     sickTable.draw();
@@ -534,8 +507,8 @@ $(document).ready(function () {
     rows.forEach((r,i)=>{
       vacationTable.row.add([
         i+1,
-        r.employee_name ?? r.name ?? '',
-        toNum(r.vacation_leave ?? r.vl ?? 0),
+        r.employee_name ?? '',
+        toNum(r.vacation_leave ?? 0),
       ]);
     });
     vacationTable.draw();
@@ -563,16 +536,13 @@ $(document).ready(function () {
     employeeTable.draw();
   }
 
-  // Pick employee
   $('#employeeTable tbody').on('click', 'button[data-pick-emp="1"]', function(){
     $('#employeeId').val($(this).data('id'));
     $('#employeeName').val($(this).data('name'));
     empModal.hide();
 
-    // load current tab (like loan individual)
     loadActiveTab();
 
-    // keep current header search applied
     const q = $('#lciSearch').val();
     getActiveTable().search(q).draw();
   });

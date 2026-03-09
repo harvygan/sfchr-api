@@ -5,89 +5,60 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  #dtr_late_records .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-  #dtr_late_records .dataTables_wrapper{ width:100% !important; }
-
-  #lateTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-  #lateTable th, #lateTable td{
-    white-space: nowrap;
-    vertical-align: middle;
-  }
-
-  .late-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-  .late-filters .form-select,
-  .late-filters .form-control{
-    height:38px;
-  }
-
   #dtr_late_records .table-responsive{
     display:flex;
     flex-direction:column;
     min-height:0;
   }
+
   #dtr_late_records .table-scroll{
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: 70vh;
-    overflow: auto;
-    border-radius: 10px;
-    border: 1px solid rgba(15,23,42,.08);
+    flex:1 1 auto;
+    min-height:0;
+    max-height:70vh;
+    overflow:auto;
+    border-radius:10px;
+    border:1px solid rgba(15,23,42,.08);
   }
 
   #lateTable thead th{
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    background: #f8fafc;
+    position:sticky;
+    top:0;
+    z-index:5;
+    background:#f8fafc;
   }
 
   #lateTable th.sticky-left,
   #lateTable td.sticky-left{
-    position: sticky;
-    left: 0;
-    z-index: 6;
-    background: #fff;
+    position:sticky;
+    left:0;
+    z-index:6;
+    background:#fff;
   }
+
   #lateTable th.sticky-left-2,
   #lateTable td.sticky-left-2{
-    position: sticky;
-    left: 70px;
-    z-index: 6;
-    background: #fff;
+    position:sticky;
+    left:70px;
+    z-index:6;
+    background:#fff;
   }
 
   #lateTable thead .sticky-left,
   #lateTable thead .sticky-left-2{
-    z-index: 8;
-    background: #f1f5f9;
+    z-index:8;
+    background:#f1f5f9;
   }
 
   #lateTable th.mini{
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: .03em;
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:.03em;
   }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="dtr_late_records" role="tabpanel">
+<div class="page-section" id="dtr_late_records" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -114,7 +85,7 @@
 
     <div class="card-body p-3">
 
-      <div class="late-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-3 col-md-6">
@@ -187,7 +158,6 @@ $(document).ready(function(){
     return names[(Number(mm)||1)-1] || "";
   }
 
-  // ===== Select2 =====
   const s2 = { width:'resolve', dropdownAutoWidth:false };
   if ($.fn.select2) {
     $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
@@ -301,7 +271,6 @@ $(document).ready(function(){
       cells.push(idx+1);
       cells.push(r.employee_name ?? r.name ?? '');
 
-      // DB doesn't store per-day AM/PM values, so keep blanks (same as old system display)
       for(let d=1; d<=dmax; d++){
         cells.push('');
         cells.push('');
@@ -316,7 +285,6 @@ $(document).ready(function(){
 
     table.draw();
 
-    // sticky left columns after draw
     $('#lateTable tbody tr').each(function(){
       $(this).find('td').eq(0).addClass('sticky-left');
       $(this).find('td').eq(1).addClass('sticky-left-2');
@@ -325,7 +293,6 @@ $(document).ready(function(){
     table.columns.adjust();
   }
 
-  // defaults
   try{
     const d = new Date();
     $('#filterMonth').val(String(d.getMonth()+1).padStart(2,'0')).trigger('change');

@@ -5,16 +5,9 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  /* ===== Match EMPLOYEE header/action sizing ===== */
-  #payslip .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
+  #payslipSearch{
+    width:280px;
   }
-  #payslipSearch{ height:38px; }
 
   .ps-action-btn{
     height:34px;
@@ -24,50 +17,14 @@
     justify-content:center;
     gap:6px;
   }
-
-  /* stop DataTables wrapper from causing spill */
-  #payslip .dataTables_wrapper,
-  #payslip .dataTables_scroll,
-  #payslip .dataTables_scrollBody{
-    width: 100% !important;
-  }
-
-  /* important: allow OUR wrapper to handle scroll */
-  #payslip .dataTables_scrollBody{
-    overflow: visible !important;
-  }
-
-  /* table sizing */
-  #payslipTable{
-    width: 100% !important;
-    margin: 0 !important;
-  }
-  #payslipTable th, #payslipTable td{
-    white-space: nowrap;
-    vertical-align: middle;
-  }
-
-  /* ===== Filters block inside the main card (Employee style) ===== */
-  .ps-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-  .ps-filters .form-select,
-  .ps-filters .form-control{
-    height:38px;
-  }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="payslip" role="tabpanel">
+<div class="page-section" id="payslip" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header (same as Employee) -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Payslip</h5>
@@ -75,8 +32,10 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <input type="text" id="payslipSearch" class="form-control form-control-sm"
-               placeholder="Search..." style="width:280px;">
+        <input type="text"
+               id="payslipSearch"
+               class="form-control form-control-sm table-search"
+               placeholder="Search...">
 
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrintPage" type="button">
           <i class="bi bi-printer"></i> Print All
@@ -90,8 +49,7 @@
 
     <div class="card-body p-3">
 
-      <!-- Filters (Employee-style) -->
-      <div class="ps-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-3 col-md-6">
@@ -152,7 +110,6 @@
         </div>
       </div>
 
-      <!-- Table (Employee structure) -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="payslipTable">
@@ -232,57 +189,45 @@ $(document).ready(function () {
     }
   });
 
-  // header search only
   $('#payslipSearch').on('keyup', function(){
     table.search(this.value).draw();
   });
 
-  // initial load
   loadPayslips();
 
-  // prints the LIST view
   $('#btnPrintPage').on('click', () => window.print());
 
-  // download CSV
   $('#btnDownload').on('click', function () {
     window.location = '/report/payslip/download?' + buildParams();
   });
-  
-  // ===============================
-// ✅ Select2 for Payslip Filters
-// (Branch/Dept/Month/Year only)
-// ===============================
-const select2Config = {
-  width: 'resolve',
-  dropdownAutoWidth: false
-};
 
-// Branch (optional)
-$('#filterBranch').select2({
-  ...select2Config,
-  placeholder: 'All Branch',
-  allowClear: true
-});
+  const select2Config = {
+    width: 'resolve',
+    dropdownAutoWidth: false
+  };
 
-// Department (optional)
-$('#filterDepartment').select2({
-  ...select2Config,
-  placeholder: 'All Department',
-  allowClear: true
-});
+  $('#filterBranch').select2({
+    ...select2Config,
+    placeholder: 'All Branch',
+    allowClear: true
+  });
 
-// Month (required) - hide search
-$('#filterMonth').select2({
-  ...select2Config,
-  minimumResultsForSearch: Infinity
-});
+  $('#filterDepartment').select2({
+    ...select2Config,
+    placeholder: 'All Department',
+    allowClear: true
+  });
 
-// Year (required) - hide search
-$('#filterYear').select2({
-  ...select2Config,
-  minimumResultsForSearch: Infinity
-});
-  // reload on filter change
+  $('#filterMonth').select2({
+    ...select2Config,
+    minimumResultsForSearch: Infinity
+  });
+
+  $('#filterYear').select2({
+    ...select2Config,
+    minimumResultsForSearch: Infinity
+  });
+
   $('#filterBranch, #filterDepartment, #filterMonth, #filterYear, #filterOnHold')
     .on('change', loadPayslips);
 
@@ -348,7 +293,6 @@ $('#filterYear').select2({
 
 });
 
-// print one
 function printPayslip(id){
   const params = $.param({
     branch_id: $('#filterBranch').val(),

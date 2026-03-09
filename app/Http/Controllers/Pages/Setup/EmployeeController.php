@@ -17,6 +17,8 @@ use App\Models\EmployeeInformationModel;
 use App\Models\ChildrenModel;
 use App\Models\EmprevDesignationModel;
 use App\Models\Sex;
+use App\Models\System\LogHistory;
+use App\Models\UserManagement\UserModel;
 
 class EmployeeController extends Controller
 {
@@ -92,6 +94,50 @@ class EmployeeController extends Controller
         ]);
     }
 
+    private function buildEmployeeFullname(EmployeeModel $employee): string
+    {
+        $parts = [
+            trim((string) $employee->lname),
+            trim((string) $employee->fname),
+            trim((string) $employee->mname),
+        ];
+
+        $parts = array_filter($parts, fn ($value) => $value !== '');
+
+        return implode(' ', $parts);
+    }
+
+    private function syncEmployeeToUser(EmployeeModel $employee): UserModel
+    {
+        $fullname = $this->buildEmployeeFullname($employee);
+
+        $user = UserModel::firstOrNew([
+            'employee_id' => $employee->id,
+        ]);
+
+        $user->fullname    = $fullname;
+        $user->dept        = $employee->dept;
+        $user->position    = $employee->empos;
+        $user->role_type   = 5;
+
+        // only set defaults when creating new linked account
+        if (!$user->exists) {
+            $user->levid     = 5; // only if this matches your legacy meaning
+            $user->username  = $employee->accname ?: null;
+            $user->uname     = $employee->accname ?: null;
+            $user->spassword = $employee->accpass ?: null;
+        }
+
+        $user->save();
+
+        // assign default role if not yet assigned
+        if (!$user->hasRole('employee')) {
+            $user->assignRole('employee');
+        }
+
+        return $user;
+    }
+
     public function loadEmployee(): JsonResponse
     {
         abort_unless(auth()->user()?->can('view employee'), 403);
@@ -141,34 +187,150 @@ class EmployeeController extends Controller
         ]);
     }
 
-    public function profile($id): JsonResponse
+    public function accountData($id): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view profile'), 403);
+        abort_unless(auth()->user()?->can('update employee'), 403);
 
-        $employee = EmployeeModel::with([
-                'department:id,name',
-                'branchDetail:id,name',
-                'position:id,title',
-                'taxExemption:id,taxtitle',
-            ])
+        $employee = EmployeeModel::select('id', 'lname', 'fname', 'mname', 'accname')
             ->find($id);
 
         if (!$employee) {
             return response()->json([
-                'status'  => false,
-                'code'    => 404,
+                'status' => false,
                 'message' => 'Employee not found.'
             ], 404);
         }
 
+        $user = UserModel::where('employee_id', $id)->first();
+
         return response()->json([
             'status' => true,
-            'code'   => 200,
-            'data'   => [
-                'employee' => $employee
+            'data' => [
+                'employee' => $employee,
+                'account' => [
+                    'username' => $user?->username ?? $employee->accname,
+                ]
             ]
         ]);
     }
+
+    public function saveAccount(Request $request): JsonResponse
+    {
+        try {
+            abort_unless(auth()->user()?->can('update employee'), 403);
+
+            $employee = EmployeeModel::findOrFail($request->id);
+
+            $validated = $request->validate([
+                'id' => ['required', 'integer', 'exists:employee,id'],
+                'accname' => [
+                    'required',
+                    'string',
+                    'max:100',
+                    Rule::unique('employee', 'accname')->ignore($request->id, 'id'),
+                    Rule::unique('muser', 'username')->ignore(
+                        UserModel::where('employee_id', $request->id)->value('id'),
+                        'id'
+                    ),
+                ],
+                'accpass' => [
+                    $employee->accpass ? 'nullable' : 'required',
+                    'string',
+                    'max:100',
+                ],
+            ]);
+
+            DB::beginTransaction();
+
+            // update employee table for legacy compatibility
+            $employee->accname = $validated['accname'];
+
+            if (!empty($validated['accpass'])) {
+                $employee->accpass = md5($validated['accpass']);
+            }
+
+            $employee->save();
+
+            // update or create muser account
+            $user = UserModel::firstOrNew([
+                'employee_id' => $employee->id,
+            ]);
+
+            $user->fullname  = $this->buildEmployeeFullname($employee);
+            $user->dept      = $employee->dept;
+            $user->position  = $employee->empos;
+            $user->role_type = 5;
+            $user->username  = $validated['accname'];
+            $user->uname     = $validated['accname'];
+
+            if (!empty($validated['accpass'])) {
+                $user->spassword = md5($validated['accpass']);
+            }
+
+            if (!$user->exists) {
+                $user->levid = 5; // only if needed in your legacy structure
+            }
+
+            $user->save();
+
+            if (!$user->hasRole('employee')) {
+                $user->assignRole('employee');
+            }
+
+            DB::commit();
+
+            return response()->json([
+                'status' => true,
+                'message' => 'Employee account saved successfully.'
+            ]);
+
+        } catch (ValidationException $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => false,
+                'message' => 'Validation failed.',
+                'errors' => $e->errors(),
+            ], 422);
+
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => false,
+                'message' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    // public function profile($id): JsonResponse
+    // {
+    //     abort_unless(auth()->user()?->can('view profile'), 403);
+
+    //     $employee = EmployeeModel::with([
+    //             'department:id,name',
+    //             'branchDetail:id,name',
+    //             'position:id,title',
+    //             'taxExemption:id,taxtitle',
+    //         ])
+    //         ->find($id);
+
+    //     if (!$employee) {
+    //         return response()->json([
+    //             'status'  => false,
+    //             'code'    => 404,
+    //             'message' => 'Employee not found.'
+    //         ], 404);
+    //     }
+
+    //     return response()->json([
+    //         'status' => true,
+    //         'code'   => 200,
+    //         'data'   => [
+    //             'employee' => $employee
+    //         ]
+    //     ]);
+    // }
 
     public function edit($id): JsonResponse
     {
@@ -206,27 +368,42 @@ class EmployeeController extends Controller
     {
         abort_unless(auth()->user()?->can('delete employee'), 403);
 
-        $employee = EmployeeModel::find($id);
+        DB::beginTransaction();
 
-        if (!$employee) {
+        try {
+            $employee = EmployeeModel::find($id);
+
+            if (!$employee) {
+                return response()->json([
+                    'status'  => false,
+                    'code'    => 404,
+                    'message' => 'Employee not found.'
+                ], 404);
+            }
+
+            UserModel::where('employee_id', $employee->id)->delete();
+
+            $employee->delete();
+
+            DB::commit();
+
             return response()->json([
-                'status'  => false,
-                'code'    => 404,
-                'message' => 'Employee not found.'
-            ], 404);
+                'status'  => true,
+                'code'    => 200,
+                'message' => 'Employee deleted successfully.'
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => false,
+                'message' => $e->getMessage(),
+            ], 500);
         }
-
-        $employee->delete();
-
-        return response()->json([
-            'status'  => true,
-            'code'    => 200,
-            'message' => 'Employee deleted successfully.'
-        ]);
     }
 
     public function store(Request $request): JsonResponse
-{
+    {
     DB::beginTransaction();
 
     try {
@@ -333,6 +510,9 @@ class EmployeeController extends Controller
         }
 
         $employeeId = $employee->id;
+
+        // sync linked auth/account record in muser
+        $this->syncEmployeeToUser($employee);
 
         // 2) SAVE EMINFO
         $eminfoPayload = [
@@ -467,6 +647,13 @@ class EmployeeController extends Controller
         abort_unless(auth()->user()?->can('view employee'), 403);
 
         $positions = PositionModel::orderBy('title')->get();
+
+            LogHistory::create([
+            'uid'      => auth()->id(),
+            'activity' => "Get Data Position",
+            'logdate'  => now(),
+            'actionType' => "View"
+        ]);
 
         return response()->json([
             'status' => true,

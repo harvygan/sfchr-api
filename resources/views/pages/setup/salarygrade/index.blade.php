@@ -37,6 +37,10 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
+
+  input[readonly]{
+    background-color: #f8f9fa !important;
+  }
 </style>
 @endpush
 
@@ -119,7 +123,6 @@
             <div class="invalid-feedback">Salary grade code is required</div>
           </div>
 
-          {{-- NOTE: text inputs allow commas --}}
           <div class="col-12">
             <label class="form-label">Monthly Salary</label>
             <input type="text" inputmode="decimal"
@@ -135,7 +138,8 @@
                    class="form-control money-input"
                    name="sghalf"
                    id="sghalf"
-                   placeholder="0.00">
+                   placeholder="0.00"
+                   readonly>
           </div>
 
           <div class="col-12">
@@ -144,7 +148,8 @@
                    class="form-control money-input"
                    name="dayamt"
                    id="dayamt"
-                   placeholder="0.00">
+                   placeholder="0.00"
+                   readonly>
           </div>
 
           <div class="col-12">
@@ -153,7 +158,8 @@
                    class="form-control money-input"
                    name="hramt"
                    id="hramt"
-                   placeholder="0.00">
+                   placeholder="0.00"
+                   readonly>
           </div>
 
           <div class="col-12">
@@ -162,7 +168,8 @@
                    class="form-control money-input"
                    name="mnamt"
                    id="mnamt"
-                   placeholder="0.00">
+                   placeholder="0.00"
+                   readonly>
           </div>
 
         </div>
@@ -176,13 +183,13 @@
           Cancel
         </button>
 
-        @can('create salarygrade')
-        <button type="submit"
-                class="btn btn-primary px-4"
-                id="sgModalSubmit">
-          <i class="fas fa-save me-1"></i> Save Salary Grade
-        </button>
-        @endcan
+      @canany(['create salarygrade', 'update salarygrade'])
+      <button type="submit"
+              class="btn btn-primary px-4"
+              id="sgModalSubmit">
+        <i class="fas fa-save me-1"></i> Save Salary Grade
+      </button>
+      @endcanany
       </div>
 
     </form>
@@ -250,12 +257,12 @@
 <script>
 /* =========================
    LIVE COMMA FORMAT (MONEY)
-   - shows commas while typing
 ========================== */
 function unformatNumber(val){
   if(val === null || val === undefined) return '';
   return String(val).replace(/,/g,'').trim();
 }
+
 function formatNumber(val){
   val = unformatNumber(val);
   if(val === '') return '';
@@ -264,12 +271,14 @@ function formatNumber(val){
   const parts = val.split('.');
   const intRaw = (parts[0] || '').replace(/[^\d]/g,'');
   if(intRaw === '') return '';
+
   let dec = parts[1] !== undefined ? String(parts[1]).replace(/[^\d]/g,'') : '';
   if(dec.length > 2) dec = dec.slice(0,2);
 
   const withComma = Number(intRaw).toLocaleString('en-US');
   return dec.length ? `${withComma}.${dec}` : withComma;
 }
+
 function liveFormatInput(el){
   const start = el.selectionStart ?? el.value.length;
   const old = el.value;
@@ -280,11 +289,54 @@ function liveFormatInput(el){
 
   const formattedBeforeCaret = formatNumber(rawBeforeCaret);
   const newPos = formattedBeforeCaret.length;
+
   try{ el.setSelectionRange(newPos, newPos); }catch(e){}
 }
+
 function bindLiveMoney(){
-  $(document).on('input', '.money-input', function(){ liveFormatInput(this); });
-  $(document).on('blur', '.money-input', function(){ this.value = formatNumber(this.value); });
+  $(document).on('input', '.money-input', function(){
+    liveFormatInput(this);
+  });
+
+  $(document).on('blur', '.money-input', function(){
+    this.value = formatNumber(this.value);
+  });
+}
+
+/* =========================
+   AUTO COMPUTE SALARY
+   Semi-Monthly = Monthly / 2
+   Per Day      = Monthly / 22
+   Per Hour     = Per Day / 8
+   Per Minute   = Per Hour / 60
+========================== */
+function toMoney(num){
+  num = Number(num || 0);
+  return formatNumber(num.toFixed(2));
+}
+
+function computeSalaryBreakdown(){
+  const monthly = parseFloat(unformatNumber($('#sgamount').val())) || 0;
+
+  const semiMonthly = monthly / 2;
+  const perDay = monthly / 22; // change to 26 if needed
+  const perHour = perDay / 8;
+  const perMinute = perHour / 60;
+
+  $('#sghalf').val(toMoney(semiMonthly));
+  $('#dayamt').val(toMoney(perDay));
+  $('#hramt').val(toMoney(perHour));
+  $('#mnamt').val(toMoney(perMinute));
+}
+
+function bindSalaryAutoCompute(){
+  $(document).on('input', '#sgamount', function(){
+    computeSalaryBreakdown();
+  });
+
+  $(document).on('blur', '#sgamount', function(){
+    computeSalaryBreakdown();
+  });
 }
 
 let sgTable;
@@ -292,6 +344,7 @@ let sgTable;
 $(document).ready(function () {
 
   bindLiveMoney();
+  bindSalaryAutoCompute();
 
   sgTable = $('#sgTable').DataTable({
     processing: true,
@@ -301,10 +354,10 @@ $(document).ready(function () {
     lengthChange: true,
     autoWidth: false,
     responsive: false,
-       dom:
-  "<'dt-top row mb-2'l>" +
-  "<'dt-scroll'rt>" +
-  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+    dom:
+      "<'dt-top row mb-2'l>" +
+      "<'dt-scroll'rt>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
     pageLength: 10,
     columnDefs: [
       { targets: [7], orderable: false, searchable: false, className: 'text-end' },
@@ -392,7 +445,6 @@ function renderSG(rows){
 
   sgTable.rows.add(data).draw();
 
-  // optional: enable Bootstrap tooltips (if Bootstrap 5 is available)
   try {
     const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
     tooltipTriggerList.forEach(function (el) {
@@ -403,7 +455,10 @@ function renderSG(rows){
 
 function fmt(v){
   v = v ?? 0;
-  return Number(v).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2});
+  return Number(v).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
 }
 
 function openSGModal(row=null){
@@ -415,7 +470,6 @@ function openSGModal(row=null){
     $('#sg_id').val(row.id);
     $('#sg_code').val(row.code);
 
-    // show with commas
     $('#sgamount').val(formatNumber(Number(row.sgamount ?? 0).toFixed(2)));
     $('#sghalf').val(formatNumber(Number(row.sghalf ?? 0).toFixed(2)));
     $('#dayamt').val(formatNumber(Number(row.dayamt ?? 0).toFixed(2)));
@@ -423,6 +477,11 @@ function openSGModal(row=null){
     $('#mnamt').val(formatNumber(Number(row.mnamt ?? 0).toFixed(2)));
   }else{
     $('#sgModalTitle').text('Add New');
+    $('#sgamount').val('');
+    $('#sghalf').val('');
+    $('#dayamt').val('');
+    $('#hramt').val('');
+    $('#mnamt').val('');
   }
 
   $('#sgModal').modal('show');
@@ -431,16 +490,15 @@ function openSGModal(row=null){
 function saveSG(openNew){
   const isUpdate = $('#sg_id').val() !== '';
 
-  // IMPORTANT: send raw numbers (no commas)
   const payload = {
     _token: '{{ csrf_token() }}',
     id: $('#sg_id').val(),
     code: $('#sg_code').val(),
     sgamount: unformatNumber($('#sgamount').val()) || 0,
-    sghalf:   unformatNumber($('#sghalf').val()) || 0,
-    dayamt:   unformatNumber($('#dayamt').val()) || 0,
-    hramt:    unformatNumber($('#hramt').val()) || 0,
-    mnamt:    unformatNumber($('#mnamt').val()) || 0,
+    sghalf: unformatNumber($('#sghalf').val()) || 0,
+    dayamt: unformatNumber($('#dayamt').val()) || 0,
+    hramt: unformatNumber($('#hramt').val()) || 0,
+    mnamt: unformatNumber($('#mnamt').val()) || 0,
   };
 
   ajaxRequest({
@@ -455,7 +513,13 @@ function saveSG(openNew){
         return;
       }
 
-      Swal.fire({ icon:'success', title:res.message || 'Saved', timer:1200, showConfirmButton:false });
+      Swal.fire({
+        icon:'success',
+        title:res.message || 'Saved',
+        timer:1200,
+        showConfirmButton:false
+      });
+
       loadSG();
 
       if(openNew){
@@ -471,12 +535,14 @@ function saveSG(openNew){
         Swal.fire('Duplicate', xhr.responseJSON?.message || 'Duplicate code', 'warning');
         return;
       }
+
       if(xhr.status === 422){
         const errs = xhr.responseJSON?.errors;
         const k = errs ? Object.keys(errs)[0] : null;
         Swal.fire('Validation', k ? errs[k][0] : 'Invalid', 'warning');
         return;
       }
+
       Swal.fire('Server Error', 'Something went wrong.', 'error');
     }
   });
@@ -500,7 +566,12 @@ function deleteSG(id, code){
       data:{ _token:'{{ csrf_token() }}', id:id },
       successCallback:function(res){
         if(res.success){
-          Swal.fire({ icon:'success', title:'Deleted', timer:1200, showConfirmButton:false });
+          Swal.fire({
+            icon:'success',
+            title:'Deleted',
+            timer:1200,
+            showConfirmButton:false
+          });
           loadSG();
         }else{
           Swal.fire('Error', res.message || 'Delete failed', 'error');
@@ -513,14 +584,14 @@ function deleteSG(id, code){
   });
 }
 
-  function openBenefits(id){
-    const url = "{{ route('setup.salarygrade-benefits', ['id' => ':id']) }}".replace(':id', id);
+function openBenefits(id){
+  const url = "{{ route('setup.salarygrade-benefits', ['id' => ':id']) }}".replace(':id', id);
 
-      ajaxRequest({
-      method:'GET',
-      url: url,
-      data:null,
-      successCallback:function(res){
+  ajaxRequest({
+    method:'GET',
+    url: url,
+    data:null,
+    successCallback:function(res){
       if(!res.success) return;
 
       const sg = res.data.salarygrade;
@@ -533,7 +604,7 @@ function deleteSG(id, code){
         const amt = formatNumber(Number(b.amount ?? 0).toFixed(2));
         return `
           <tr>
-            <td>${idx+1}</td>
+            <td>${idx + 1}</td>
             <td>${b.name}</td>
             <td>
               <input type="text" inputmode="decimal"
@@ -561,13 +632,18 @@ function saveBenefits(){
     });
   });
 
-ajaxRequest({
+  ajaxRequest({
     method:'POST',
-    url:'{{ route("setup.update-salarygrade-benefits") }}', // this is correct
+    url:'{{ route("setup.update-salarygrade-benefits") }}',
     data:{ _token:'{{ csrf_token() }}', sgid: sgid, items: items },
     successCallback:function(res){
       if(res.success){
-        Swal.fire({ icon:'success', title:res.message || 'Saved', timer:1200, showConfirmButton:false });
+        Swal.fire({
+          icon:'success',
+          title:res.message || 'Saved',
+          timer:1200,
+          showConfirmButton:false
+        });
         $('#sgBenefitsModal').modal('hide');
       }else{
         Swal.fire('Error', res.message || 'Failed', 'error');

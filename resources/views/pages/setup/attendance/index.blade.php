@@ -5,24 +5,12 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<style>
-  /* Header buttons same height like Deduction/Branch */
-  #attendance .card-header .btn{
-    height: 38px;
-    padding: 0 14px;
-    white-space: nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-  #attendanceSearch{ height: 38px; }
-</style>
 @endpush
 @section('content')
 <!-- =========================
      ATTENDANCE SECTION
 ========================== -->
-<div id="attendance">
+<div id="attendance" class="page-section">
 
     <div class="card border-0 shadow-sm">
         <!-- Header (same style as Branch) -->
@@ -34,12 +22,13 @@
 
             <div class="d-flex align-items-center">
                 <!-- Custom Search Input -->
-                <input type="text" id="attendanceSearch" class="form-control form-control-sm me-2"
+                <input type="text" id="attendanceSearch" class="form-control form-control-sm me-2 table-search"
                        placeholder="Search attendance..." style="width: 250px;">
-                
+                @can('create attendance')
                 <button class="btn btn-primary btn-sm px-3" type="button" onclick="openAttendanceModal()">
                     <i class="fas fa-plus me-1"></i> Add Attendance
                 </button>
+                @endcan
             </div>
         </div>
 

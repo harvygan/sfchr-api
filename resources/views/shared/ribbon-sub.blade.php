@@ -1,6 +1,7 @@
 
 <div class="rb-ribbon">
 
+    <div class="rb-pages">
   {{-- REPORTS --}}
   <section class="rb-page is-active" data-ribbon-page="reports">
 
@@ -238,9 +239,11 @@
           <i class="bi bi-calendar-event"></i><span>Obligatory Deduction</span>
         </a>
         @endCan
+        @can('transother holiday')
         <a class="rb-tile" href="{{ url('/transaction/holiday') }}">
           <i class="bi bi-calendar-event"></i><span>Holiday</span>
         </a>
+        @endCan
         <a class="rb-tile" href="{{ url('/transaction/loan') }}">
           <i class="bi bi-bank"></i><span>Loan</span>
         </a>
@@ -314,6 +317,49 @@
           <i class="bi bi-person-badge"></i><span>Username</span>
         </a>
         @endCan
+      </div>
+    </div>
+
+  </section>
+
+
+
+
+
+
+  <section class="rb-page" data-ribbon-page="filling">
+
+    <div class="rb-group">
+      <div class="rb-group-title">Filing</div>
+      <div class="rb-group-items">
+
+        <a class="rb-tile" href="{{ url('/setup/attendance') }}">
+          <i class="bi bi-calendar-x"></i><span>Leave</span>
+        </a>
+
+        <a class="rb-tile" href="{{ url('/setup/benefits') }}">
+          <i class="bi bi-airplane"></i><span>Travel Order</span>
+        </a>
+
+        <a class="rb-tile" href="{{ url('/setup/branch') }}">
+          <i class="bi bi-briefcase"></i><span>Official Business</span>
+        </a>
+
+      </div>
+    </div>
+
+    <div class="rb-group">
+      <div class="rb-group-title">Overtime</div>
+      <div class="rb-group-items">
+
+        <a class="rb-tile" href="{{ url('/setup/attendance') }}">
+          <i class="bi bi-clock-history"></i><span>Overtime Request</span>
+        </a>
+
+        <a class="rb-tile" href="{{ url('/setup/benefits') }}">
+          <i class="bi bi-cash-stack"></i><span>Overtime Claim</span>
+        </a>
+
       </div>
     </div>
 

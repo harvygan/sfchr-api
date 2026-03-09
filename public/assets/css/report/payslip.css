@@ -1,4 +1,3 @@
-
 .payslip-hero{
   padding: 16px 18px;
   border-radius: 16px;
@@ -62,81 +61,119 @@
   padding: .4rem .7rem;
 }
 
-  /* DataTables pagination with color */
-  .dataTables_wrapper .dataTables_paginate{ margin-top: 12px !important; }
-  .dataTables_wrapper .dataTables_paginate .paginate_button{
-    border: 1px solid rgba(0,0,0,.12) !important;
-    background: #f8fafc !important;
-    color: #111827 !important;
-    border-radius: 8px !important;
-    padding: .35rem .7rem !important;
-    margin-left: 6px !important;
-  }
-  .dataTables_wrapper .dataTables_paginate .paginate_button:hover{
-    background: #eaf2ff !important;
-    border-color: rgba(43,87,154,.35) !important;
-    color: #2b579a !important;
-  }
-  .dataTables_wrapper .dataTables_paginate .paginate_button.current{
-    background: #2b579a !important;
-    border-color: #2b579a !important;
-    color: #fff !important;
-  }
-  .dataTables_wrapper .dataTables_paginate .paginate_button.disabled,
-  .dataTables_wrapper .dataTables_paginate .paginate_button.disabled:hover{
-    opacity: .55 !important;
-    background: #f1f5f9 !important;
-    color: #64748b !important;
-    border-color: rgba(0,0,0,.10) !important;
-    cursor: not-allowed !important;
-  }
-  
-   /* same height for actions like your screenshots */
-  .loan-actions .btn{
-    height: 38px;
-    padding: 0 14px;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  
-    /* table alignments */
-  .td-center{ text-align:center; }
-  .td-right{ text-align:right; }
-  
-  
-  /* table in monitoring */
-  .lc-table thead th{
-    vertical-align: middle !important;
-    text-align: center;
-    font-weight: 700;
-  }
-  .lc-title{
-    font-weight: 800;
-    letter-spacing: .5px;
-    text-transform: uppercase;
-  }
-  .lc-subtitle{
-    font-weight: 500;
-    text-transform: uppercase;
-  }
-  .lc-day{
-    width: 42px;
-    min-width: 42px;
-    padding-left: 6px !important;
-    padding-right: 6px !important;
-  }
-  .lc-narrow{
-    width: 90px;
-    min-width: 90px;
-  }
-  .lc-name{
-    min-width: 220px;   
-    text-align: left !important;
-  }
-  .lc-no{
-    width: 70px;
-    min-width: 70px;
-  }
-  
+/* ---------- DataTables Pagination ---------- */
+.dataTables_wrapper .dataTables_paginate{
+  margin-top: 12px !important;
+}
+
+.dataTables_wrapper .dataTables_paginate .paginate_button{
+  border: 1px solid rgba(0,0,0,.12) !important;
+  background: #f8fafc !important;
+  color: #111827 !important;
+  border-radius: 8px !important;
+  padding: .35rem .7rem !important;
+  margin-left: 6px !important;
+}
+
+.dataTables_wrapper .dataTables_paginate .paginate_button:hover{
+  background: #eaf2ff !important;
+  border-color: rgba(43,87,154,.35) !important;
+  color: #2b579a !important;
+}
+
+.dataTables_wrapper .dataTables_paginate .paginate_button.current{
+  background: #2b579a !important;
+  border-color: #2b579a !important;
+  color: #fff !important;
+}
+
+.dataTables_wrapper .dataTables_paginate .paginate_button.disabled,
+.dataTables_wrapper .dataTables_paginate .paginate_button.disabled:hover{
+  opacity: .55 !important;
+  background: #f1f5f9 !important;
+  color: #64748b !important;
+  border-color: rgba(0,0,0,.10) !important;
+  cursor: not-allowed !important;
+}
+
+/* ---------- Same height for actions ---------- */
+.loan-actions .btn{
+  height: 38px;
+  padding: 0 14px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- Table alignments ---------- */
+.td-center{
+  text-align:center;
+}
+
+.td-right{
+  text-align:right;
+}
+
+/* ---------- Table in monitoring ---------- */
+.lc-table thead th{
+  vertical-align: middle !important;
+  text-align: center;
+  font-weight: 700;
+}
+
+.lc-title{
+  font-weight: 800;
+  letter-spacing: .5px;
+  text-transform: uppercase;
+}
+
+.lc-subtitle{
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+.lc-day{
+  width: 42px;
+  min-width: 42px;
+  padding-left: 6px !important;
+  padding-right: 6px !important;
+}
+
+.lc-narrow{
+  width: 90px;
+  min-width: 90px;
+}
+
+.lc-name{
+  min-width: 220px;
+  text-align: left !important;
+}
+
+.lc-no{
+  width: 70px;
+  min-width: 70px;
+}
+
+/* ---------- Global page filters ---------- */
+.page-filters{
+  background:#f8fafc;
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  padding:14px;
+  margin-bottom:14px;
+}
+
+.page-filters .form-label{
+  color:#0f172a;
+}
+
+.page-filters .form-select,
+.page-filters .form-control,
+.page-filters .select2-container .select2-selection--single{
+  min-height:38px;
+}
+
+.page-filters .select2-container{
+  width:100% !important;
+}

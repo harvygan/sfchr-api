@@ -5,79 +5,27 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  /* ===== Match EMPLOYEE header/action sizing ===== */
-  #dtr_salary_deduction .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-
   #deductionSearch{
-    height:38px;
     width:260px;
-  }
-
-  /* stop DataTables wrapper from causing spill */
-  #dtr_salary_deduction .dataTables_wrapper,
-  #dtr_salary_deduction .dataTables_scroll,
-  #dtr_salary_deduction .dataTables_scrollBody{
-    width:100% !important;
-  }
-
-  #dtr_salary_deduction .dataTables_scrollBody{
-    overflow: visible !important;
-  }
-
-  #deductionTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-
-  #deductionTable th,
-  #deductionTable td{
-    white-space: nowrap;
-    vertical-align: middle;
-  }
-
-  /* ===== Filters block ===== */
-  .dsd-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-
-  .dsd-filters .form-select,
-  .dsd-filters .form-control{
-    height:38px;
   }
 </style>
 @endpush
 
-
 @section('content')
-<div class="tab-pane fade show active" id="dtr_salary_deduction" role="tabpanel">
+<div class="page-section" id="dtr_salary_deduction" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-
       <div>
         <h5 class="mb-0 fw-semibold">DTR POST - Salary Deduction</h5>
         <small class="text-muted">Select post period then download or print salary deduction details.</small>
       </div>
 
-      <!-- ✅ Search + Buttons -->
       <div class="d-flex align-items-center gap-2">
-
         <input type="text"
                id="deductionSearch"
-               class="form-control form-control-sm"
+               class="form-control form-control-sm table-search"
                placeholder="Search employee...">
 
         <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
@@ -90,11 +38,9 @@
       </div>
     </div>
 
-
     <div class="card-body p-3">
 
-      <!-- Filters -->
-      <div class="dsd-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-4 col-md-6">
@@ -127,21 +73,16 @@
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Cutoff</label>
-
-            <!-- ✅ Old-system UI labels -->
             <select class="form-select" id="filterCutoff">
               <option value="15" selected>15th of the Month</option>
               <option value="30">30th of the Month</option>
               <option value="1530">15th &amp; 30th of the Month</option>
             </select>
-
           </div>
 
         </div>
       </div>
 
-
-      <!-- Table -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="deductionTable">
@@ -163,8 +104,6 @@
 
 </div>
 @endsection
-
-
 
 @push('scripts')
 <script>
@@ -201,7 +140,6 @@ $(document).ready(function () {
     ]
   });
 
-  // ✅ Header Search connected to DataTables
   $('#deductionSearch').on('keyup', function(){
     table.search(this.value).draw();
   });

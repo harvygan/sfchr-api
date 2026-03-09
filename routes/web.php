@@ -51,7 +51,7 @@ use App\Http\Controllers\Pages\Transactions\Payroll\PayrollSheetController;
 use App\Http\Controllers\Pages\Transactions\Payroll\OtherBenefitsController;
 
 use App\Http\Controllers\Pages\Transactions\LoanController;
- use App\Http\Controllers\Pages\Transactions\HolidayController;
+use App\Http\Controllers\Pages\Transactions\HolidayController;
 
 
 // report
@@ -77,6 +77,14 @@ use App\Http\Controllers\Pages\Report\employee\ReportEmployeeController;
 
 use App\Http\Controllers\Pages\Report\employee\EmployeeBirthdayofTheMonthController;
 use App\Http\Controllers\Pages\Report\employee\EmployeeInformationController;
+use App\Http\Controllers\Pages\Report\employee\DeductionLeaveController;
+
+use App\Http\Controllers\Pages\Report\LeaveCredit\LeaveCreditIndividual;
+use App\Http\Controllers\Pages\Report\LeaveCredit\LeaveCreditMonitoring;
+use App\Http\Controllers\Pages\Report\LeaveCredit\LeaveCreditMonthly;
+use App\Http\Controllers\Pages\Report\LeaveCredit\LeaveCreditSummary;
+
+
 
 // test model
 use App\Http\Controllers\TestModelController;
@@ -171,8 +179,6 @@ Route::prefix('report')
         Route::post('OvertimeSalary/update', [DtrPostOvertimeSalary::class, 'update'])->name('OvertimeSalary.update');
         Route::post('OvertimeSalary/delete', [DtrPostOvertimeSalary::class, 'delete'])->name('OvertimeSalary.delete');
     });
-
-
     
     // =========FOR EMPLOYEE LIST MODAL=========
      Route::get('employee/list', [ReportEmployeeController::class, 'list'])->name('employee.list'); 
@@ -222,8 +228,10 @@ Route::prefix('report')
         Route::get('BirthdayOfTheMonth/list', [EmployeeBirthdayofTheMonthController::class, 'list'])->name('BirthdayOfTheMonth.list');
         Route::get('BirthdayOfTheMonth/download', [EmployeeBirthdayofTheMonthController::class, 'download'])->name('BirthdayOfTheMonth.download');
 
-        // ========= DEDUCTION LEAVE =========
-        Route::get('DeductionLeave', fn() => view('pages.report.employee.DeductionLeave'))->name('DeductionLeave');
+         // ========= DEDUCTION LEAVE =========
+        Route::get('DeductionLeave', [DeductionLeaveController::class, 'index'])->name('DeductionLeave');
+        Route::get('DeductionLeave/list', [DeductionLeaveController::class, 'list'])->name('DeductionLeave.list');
+        Route::get('DeductionLeave/download', [DeductionLeaveController::class, 'download'])->name('DeductionLeave.download');
     });
 
 
@@ -234,8 +242,20 @@ Route::prefix('report')
     ->name('LeaveCredit.')
     ->group(function () {
 
-        Route::get('monitoring', fn() => view('pages.report.LeaveCredit.monitoring'))->name('monitoring');
-        Route::get('individual', fn() => view('pages.report.LeaveCredit.individual'))->name('individual');
+        // ========= LEAVE CREDIT MONITORING =========
+        Route::get('monitoring', [LeaveCreditMonitoring::class, 'index'])->name('monitoring');
+        Route::get('monitoring/summary', [LeaveCreditMonitoring::class, 'summary'])->name('monitoring.summary');
+        Route::get('monitoring/sick-leave', [LeaveCreditMonitoring::class, 'sickLeave'])->name('monitoring.sick');
+        Route::get('monitoring/vacation-leave', [LeaveCreditMonitoring::class, 'vacationLeave'])->name('monitoring.vacation');
+        Route::get('monitoring/download', [LeaveCreditMonitoring::class, 'download'])->name('monitoring.download');
+    
+        // ========= LEAVE CREDIT INDIVIDUAL =========
+        Route::get('individual', [LeaveCreditIndividual::class, 'index'])->name('individual');
+        Route::get('individual/summary', [LeaveCreditIndividual::class, 'summary'])->name('individual.summary');
+        Route::get('individual/sick', [LeaveCreditIndividual::class, 'sick'])->name('individual.sick');
+        Route::get('individual/vacation', [LeaveCreditIndividual::class, 'vacation'])->name('individual.vacation');
+        Route::get('individual/download', [LeaveCreditIndividual::class, 'download'])->name('individual.download');
+    
         Route::get('monthly', fn() => view('pages.report.LeaveCredit.monthly'))->name('monthly');
         Route::get('summary', fn() => view('pages.report.LeaveCredit.summary'))->name('summary');
     });
@@ -429,21 +449,30 @@ Route::prefix('transaction')
                  // ===== LOAN =====
                 Route::get('/', [LoanController::class, 'index'])->name('index');
                 Route::get('/load', [LoanController::class, 'load'])->name('load');
+                Route::get('/get', [LoanController::class, 'get'])->name('get');
                 Route::get('/deductions', [LoanController::class, 'deductions'])->name('deductions');
                 Route::get('/employees', [LoanController::class, 'employees'])->name('employees');
                 Route::post('/store', [LoanController::class, 'store'])->name('store');
+                Route::post('/update', [LoanController::class, 'update'])->name('update');
+                Route::post('/delete', [LoanController::class, 'delete'])->name('delete');
         
             });
                 
                
                 
        Route::prefix('holiday')->group(function() {
-            Route::get('/', [HolidayController::class, 'index'])->name('index');
-            Route::get('load', [HolidayController::class, 'load'])->name('holiday.load');
-            Route::get('branch-list', [HolidayController::class, 'branches'])->name('holiday.branch-list');
-            Route::post('add', [HolidayController::class, 'add'])->name('holiday.add'); // add/update
-            Route::post('update', [HolidayController::class, 'save'])->name('holiday.update'); // fetch single holiday
-            Route::delete('delete', [HolidayController::class, 'destroy'])->name('holiday.delete');
+            Route::get('/', [HolidayController::class, 'index'])->name('index')
+            ->middleware('permission:transother holiday');
+            Route::get('load', [HolidayController::class, 'load'])->name('holiday.load')
+            ->middleware('permission:transother holiday');
+            Route::get('branch-list', [HolidayController::class, 'branches'])->name('holiday.branch-list')
+            ->middleware('permission:transother holiday');
+            Route::post('add', [HolidayController::class, 'add'])->name('holiday.add')
+            ->middleware('permission:transother holiday add');
+            Route::post('update', [HolidayController::class, 'save'])->name('holiday.update')
+            ->middleware('permission:transother holiday upd');
+            Route::delete('delete', [HolidayController::class, 'destroy'])->name('holiday.delete')
+            ->middleware('permission:transother holiday del');
         });
 
 
@@ -639,7 +668,7 @@ Route::prefix('setup')
 
     Route::get('load-deduction', [DeductionController::class, 'loadDeduction'])
         ->name('deduction.load-deduction')
-        ->middleware('permission:view deduction');
+        ->middleware('permission:view deduction|view attendance');
 
     Route::post('create-deduction', [DeductionController::class, 'createDeduction'])
         ->name('deduction.create-deduction')
@@ -711,9 +740,9 @@ Route::prefix('setup')
         ->name('positions.index')
         ->middleware('permission:view position');
 
-    Route::get('load-position', [PositionController::class, 'loadPosition'])
-        ->name('positions.load-position')
-        ->middleware('permission:view position');
+    // Route::get('load-position', [PositionController::class, 'loadPosition'])
+    //     ->name('positions.load-position')
+    //     ->middleware('permission:view position');
 
     Route::post('create-position', [PositionController::class, 'createPosition'])
         ->name('positions.create-position')
@@ -819,9 +848,9 @@ Route::prefix('setup')
         ->name('employee.load-employee')
         ->middleware('permission:view employee');
 
-    Route::get('profile/{id}', [EmployeeController::class, 'profile'])
-        ->name('employee.profile')
-        ->middleware('permission:view employee');
+    // Route::get('profile/{id}', [EmployeeController::class, 'profile'])
+    //     ->name('employee.profile')
+    //     ->middleware('permission:view employee');
 
     Route::get('edit/{id}', [EmployeeController::class, 'edit'])
         ->name('employee.edit')
@@ -854,6 +883,12 @@ Route::prefix('setup')
     Route::get('load-sex', [EmployeeController::class, 'loadSex'])
         ->name('employee.load-sex')
         ->middleware('permission:view employee');
+
+    Route::get('employee/account-data/{id}', [EmployeeController::class, 'accountData'])
+    ->name('employee.account-data');
+
+    Route::post('employee/save-account', [EmployeeController::class, 'saveAccount'])
+    ->name('employee.save-account');
 });
 
 

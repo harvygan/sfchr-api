@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Illuminate\Support\Facades\Auth;
 use App\Models\UserManagement\UserModel;
+use App\Models\EmployeeModel;
 
 class LoginController extends Controller
 {

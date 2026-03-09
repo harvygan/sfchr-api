@@ -374,6 +374,16 @@ html, body{
   min-width: max-content;
 }
 
+.rb-pages{
+  min-width: max-content;
+}
+
+.rb-page.is-active{
+  display:flex;
+  gap: var(--groupGap);
+  min-width: max-content;
+}
+
 /* =========================================================
    6) GROUPS
 ========================================================= */
@@ -465,11 +475,11 @@ body{
 }
 
 /* =========================================================
-   WRAPPER (outer area)
+   WRAPPER
 ========================================================= */
 .wrapper{
   height: calc(100vh - var(--rb-fixed-h));
-  padding: 12px;              
+  padding: 12px;
   background: var(--bg);
   display: flex;
   flex-direction: column;
@@ -479,7 +489,7 @@ body{
 }
 
 /* =========================================================
-   CONTENT (inner area)
+   MAIN CONTENT
 ========================================================= */
 .content{
   flex: 1 1 auto;
@@ -496,44 +506,122 @@ body{
 }
 
 /* =========================================================
-   TABLE SCROLL AREA
+   PAGE SECTION
 ========================================================= */
-.table-responsive{
-  flex: 1 1 auto;            /* ✅ responsive height */
-  max-height: clamp(320px, 60vh, 500px);
-  overflow-y: auto;
-  overflow-x: auto;
-  border-radius: 10px;
+.page-section{
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 /* =========================================================
-   STICKY HEADER
+   CARDS INSIDE PAGE SECTION
 ========================================================= */
-.table-responsive thead th{
-  position: sticky !important;
-  top: 0 !important;
-  z-index: 10 !important;
+.page-section .card{
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-section .card-body{
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* =========================================================
+   DATATABLE / TABLE AREA
+========================================================= */
+.page-section .dataTables_wrapper{
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.page-section .dt-top{
+  flex: 0 0 auto;
+}
+
+.page-section .dt-scroll{
+  flex: 1 1 auto;
+  min-height: 0;
+  /* removed overflow: hidden; because it breaks sticky */
+}
+
+.page-section .table-responsive{
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;   /* only this scrolls */
+  border-radius: 10px;
+}
+
+.page-section table.dataTable{
+  width: 100% !important;
+  margin: 0 !important;
+}
+
+.page-section table.dataTable th,
+.page-section table.dataTable td{
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+/* =========================================================
+   GENERIC HEADER BUTTON STYLE
+========================================================= */
+.page-section .card-header .btn{
+  height: 38px;
+  padding: 0 14px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* =========================================================
+   GENERIC SMALL SEARCH INPUT
+========================================================= */
+.page-section .table-search{
+  height: 38px;
+}
+
+/* =========================================================
+   STICKY TABLE HEADER
+========================================================= */
+.page-section .table-responsive thead th{
+  position: sticky;
+  top: 0;
+  z-index: 20;
   background: #f8f9fa;
 }
 
-.table-responsive table{
+/* helps prevent weird overlap */
+.page-section .table-responsive table{
+  border-collapse: separate;
+  border-spacing: 0;
   margin-bottom: 0;
 }
 
-/* Bottom area (info + pagination) stays visible */
+/* =========================================================
+   BOTTOM AREA
+========================================================= */
 .dt-bottom{
   flex: 0 0 auto;
   padding-top: 10px;
   border-top: 1px solid rgba(0,0,0,.06);
   background: #fff;
-}
-
-/* optional: keep bottom visible even if something scrolls */
-.dt-bottom{
+  z-index: 5;
   position: sticky;
   bottom: 0;
-  z-index: 5;
 }
+
 /* Keep dropdowns/modals above */
 .modal{ z-index: 20000 !important; }
 .modal-backdrop{ z-index: 19999 !important; }
