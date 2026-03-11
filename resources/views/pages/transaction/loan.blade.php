@@ -349,6 +349,200 @@
   </div>
 </div>
 
+<div class="modal fade" id="deductionScheduleModal" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg">
+
+    <!-- HEADER -->
+      <div class="modal-header">
+          <h5 class="modal-title">
+              <i class="bi bi-calendar-week text-primary me-2"></i>
+              Deduction Schedule
+          </h5>
+          <button class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body">
+
+        <input type="hidden" id="txtloanid">
+
+        <!-- ================= LOAN INFORMATION ================= -->
+        <div class="card mb-3">
+          <div class="card-header fw-semibold">
+          Loan Information
+          </div>
+
+          <div class="card-body">
+
+            <div class="row g-3">
+
+              <div class="col-md-6">
+                <label class="form-label">Employee</label>
+                <input type="text" id="txtschedname" class="form-control" readonly>
+              </div>
+
+              <div class="col-md-3">
+                <label class="form-label">Loan Amount</label>
+                <input type="text" id="txtschedloan" class="form-control text-end" readonly>
+              </div>
+
+            </div>
+
+          </div>
+        </div>
+
+        <!-- ================= SCHEDULE SETTINGS ================= -->
+        <div class="card mb-3">
+          <div class="card-header fw-semibold">
+            Schedule Settings
+          </div>
+
+          <div class="card-body">
+
+            <div class="row g-3">
+
+              <div class="col-md-3">
+                <label class="form-label">Deduction Period</label>
+                <select id="selloanperiod" class="form-select" onchange="computemonth();">
+                  <option value="3">Every Pay Day</option>
+                  <option value="1">15th of Month</option>
+                  <option value="2">30th of Month</option>
+                </select>
+              </div>
+
+            <div class="col-md-3">
+              <label class="form-label">No. of Months</label>
+              <input type="number" class="form-control" id="txtcalculatedmonths" disabled>
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label">Start Month</label>
+              <input type="month"
+              class="form-control"
+              id="txtschedsdate"
+              onchange="computemonth();">
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label">End Month</label>
+              <input type="month"
+              class="form-control"
+              id="txtschededate"
+              readonly>
+            </div>
+
+            </div>
+
+          </div>
+        </div>
+
+        <!-- ================= AMORTIZATION ================= -->
+        <div class="card mb-3">
+        <div class="card-header fw-semibold">
+          Amortization
+        </div>
+
+        <div class="card-body">
+
+          <div class="row g-3">
+
+          <div class="col-md-3">
+            <label class="form-label">Monthly Amortization</label>
+            <input type="number"
+            class="form-control text-end"
+            id="txtdeductotal"
+            oninput="comamortization();">
+          </div>
+
+          </div>
+
+        </div>
+        </div>
+
+        <!-- ================= SUMMARY ================= -->
+        <div class="card mb-3">
+          <div class="card-header fw-semibold">
+            Deduction Summary
+          </div>
+
+          <div class="card-body d-flex justify-content-between">
+
+            <div>
+              <span class="text-muted">15th Deduction</span>
+              <h5 class="mb-0 text-primary" id="lbl15thmonth">0</h5>
+            </div>
+
+            <div>
+              <span class="text-muted">30th Deduction</span>
+              <h5 class="mb-0 text-success" id="lbl30thmonth">0</h5>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- ================= AMORTIZATION TABLE ================= -->
+        <div class="card">
+
+          <div class="card-header d-flex justify-content-between align-items-center">
+
+            <span class="fw-semibold">Amortization Schedule</span>
+
+            <button class="btn btn-warning btn-sm"
+            onclick="deleteLoanSchedule($('#txtloanid').val())">
+            <i class="bi bi-trash"></i> Delete Schedule
+            </button>
+
+          </div>
+
+          <div class="card-body p-0">
+
+            <div class="table-responsive">
+
+              <table class="table table-hover table-bordered mb-0" id="reclistamor">
+
+              <thead class="table-light">
+                <tr>
+                  <th style="width:70px">No.</th>
+                  <th>Month</th>
+                  <th class="text-center">15th</th>
+                  <th class="text-center">30th</th>
+                  <th style="width:120px"></th>
+                </tr>
+              </thead>
+
+              <tbody>
+                <tr>
+                  <td colspan="5" class="text-center text-muted">
+                  No schedule generated
+                  </td>
+                </tr>
+              </tbody>
+
+              </table>
+
+            </div>
+          </div>
+        </div>
+
+        </div>
+
+        <!-- FOOTER -->
+        <div class="modal-footer">
+
+        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">
+        Close
+        </button>
+
+        <button class="btn btn-primary" onclick="savescheddeduction();">
+        <i class="bi bi-save"></i> Save Schedule
+        </button>
+
+        </div>
+
+    </div>
+  </div>
+</div>
+
 <script>
 const loanDT = $('#loanTable').DataTable({
   deferRender:true,
@@ -378,6 +572,7 @@ $(document).ready(function(){
   loadLoans();
 
   $('#m_no_months').on('input', function(){ $('#m_rem_months').val(this.value||0); });
+  $('#e_no_months').on('input', function(){ $('#e_rem_months').val(this.value || 0); });
 
   $('#m_emp_name').on('keyup', function(e){
     if(e.key==='Enter') return;
@@ -582,7 +777,240 @@ $('#e_no_months').on('input', function() {
   $('#e_rem_months').val(this.value || 0);
 });
 
+
+function deductionSchedule(loan_id) {
+
+  $('#txtloanid').val(loan_id);
+
+  const modal = new bootstrap.Modal(document.getElementById('deductionScheduleModal'));
+  modal.show();
+
+  $('#reclistamor tbody').html(`
+    <tr>
+      <td colspan="5" class="text-center text-muted">Loading...</td>
+    </tr>
+  `);
+
+  ajaxRequest({
+    method: 'GET',
+    url: "{{ route('transaction.loan.schedule.load') }}",
+    data: { loan_id: loan_id },
+
+    successCallback: function(res) {
+
+      const loan = res.data.loan;
+      const schedule = res.data.schedule || [];
+
+      // =============================
+      // LOAN INFORMATION
+      // =============================
+      $('#txtschedname').val(loan.name);
+      $('#txtschedloan').val(money(loan.amount));
+      $('#txtnomonthsched').val(loan.no_months);
+      $('#txtdeductotal').val(loan.monthly_amortization || 0);
+
+      // Ensure start_month is YYYY-MM for input[type=month]
+      let startMonth = loan.start_month;
+      if (startMonth && startMonth.length > 7) startMonth = startMonth.slice(0, 7);
+      $('#txtschedsdate').val(startMonth || '');
+
+      $('#txtschededate').val(loan.end_month || '');
+      $('#lbl15thmonth').text(money(loan.total_15 ?? 0));
+      $('#lbl30thmonth').text(money(loan.total_30 ?? 0));
+
+      // =============================
+      // Set deduction period
+      // =============================
+      $('#selloanperiod').val(loan.lperiod || 3); // default to 3 if missing
+
+      // =============================
+      // CALCULATE No. of Months for frontend display
+      // =============================
+      let displayMonths = loan.no_months || 0;
+
+      $('#txtcalculatedmonths').val(displayMonths);
+
+      // =============================
+      // SCHEDULE TABLE
+      // =============================
+      if (schedule.length === 0) {
+        $('#reclistamor tbody').html(`
+          <tr>
+            <td colspan="5" class="text-center text-muted">
+              No schedule generated
+            </td>
+          </tr>
+        `);
+        return;
+      }
+
+      let rows = schedule.map((r, idx) => `
+        <tr>
+          <td>${idx + 1}</td>
+          <td>${escapeHtml(r.month)}</td>
+          <td class="text-end">${money(r.deduction_15)}</td>
+          <td class="text-end">${money(r.deduction_30)}</td>
+        </tr>
+      `).join('');
+
+      $('#reclistamor tbody').html(rows);
+
+    },
+
+    errorCallback: function() {
+      Swal.fire('Error', 'Unable to load schedule.', 'error');
+    }
+
+  });
+
+}
+
+
+function computeMonths(loanAmount, monthlyAmort, period) {
+    if(!loanAmount || !monthlyAmort) return 0;
+
+    let effectiveAmort = monthlyAmort;
+    if(period == 3) effectiveAmort = monthlyAmort * 2; 
+
+    return Math.ceil(loanAmount / effectiveAmort);
+}
+
+$('#txtschedloan, #txtdeductotal, #selloanperiod, #txtschedsdate').on('input change', updateSchedule);
+
+function updateSchedule() {
+    const loanAmount = parseFloat($('#txtschedloan').val().replace(/,/g,'')) || 0;
+    const startMonth = $('#txtschedsdate').val();
+    const period = parseInt($('#selloanperiod').val()) || 3;
+    const monthlyAmort = parseFloat($('#txtdeductotal').val()) || 0;
+    if(!loanAmount || !startMonth || !monthlyAmort) return;
+
+    // Calculate number of months needed
+    const monthsNeeded = computeMonths(loanAmount, monthlyAmort, period);
+    $('#txtcalculatedmonths').val(monthsNeeded);
+
+    // Generate schedule
+    const schedule = [];
+    let totalDeducted = 0;
+    let monthDate = new Date(startMonth + "-01");
+
+    for(let i=0;i<monthsNeeded;i++){
+        const monthStr = monthDate.toISOString().slice(0,7);
+        let deduct15 = 0, deduct30 = 0;
+
+        if(period == 1) deduct15 = Math.min(monthlyAmort, loanAmount - totalDeducted);
+        else if(period == 2) deduct30 = Math.min(monthlyAmort, loanAmount - totalDeducted);
+        else if(period == 3){
+            const remaining = loanAmount - totalDeducted;
+            deduct15 = deduct30 = Math.min(monthlyAmort, remaining / 2); // split correctly
+        }
+
+        totalDeducted += deduct15 + deduct30;
+        schedule.push({ month: monthStr, deduction_15: deduct15, deduction_30: deduct30 });
+        monthDate.setMonth(monthDate.getMonth()+1);
+    }
+
+    renderSchedule(schedule);
+
+    // Update rem_months
+    $('#m_rem_months').val(monthsNeeded);
+    $('#e_rem_months').val(monthsNeeded);
+}
+
+$('#txtschedsdate, #txtcalculatedmonths, #selloanperiod').on('input change', function(){
+    computeMonths();
+});
+
+function computeMonths(loanAmount, monthlyAmort, period) {
+    if(!loanAmount || !monthlyAmort) return 0;
+
+    // period 3 does NOT reduce number of months
+    return Math.ceil(loanAmount / monthlyAmort);
+}
+
+function comamortization(){
+
+  const period = $('#selloanperiod').val();
+  const months = parseInt($('#txtnomonthsched').val()) || 0;
+  const amort = parseFloat($('#txtdeductotal').val()) || 0;
+
+  let total15 = 0;
+  let total30 = 0;
+
+  if(period == 1){
+      total15 = amort * months;
+  }
+  else if(period == 2){
+      total30 = amort * months;
+  }
+  else if(period == 3){
+    total15 = amort * months;
+    total30 = amort * months;
+  }
+
+  $('#lbl15thmonth').text(money(total15));
+  $('#lbl30thmonth').text(money(total30));
+
+}
+
+function savescheddeduction(){
+  const payload = {
+    _token: "{{ csrf_token() }}",
+    loan_id: $('#txtloanid').val(),
+    period: $('#selloanperiod').val(),
+    months: parseInt($('#txtcalculatedmonths').val()) || 0, 
+    start_month: $('#txtschedsdate').val(),
+    end_month: $('#txtschededate').val(),
+    amortization: $('#txtdeductotal').val()
+  };
+
+  console.log(payload);
+
+  ajaxRequest({
+    method: 'POST',
+    url: "{{ route('transaction.loan.schedule.save') }}",
+    data: payload,
+    successCallback: function(res){
+      Swal.fire('Saved', res.message ?? 'Schedule saved', 'success');
+      bootstrap.Modal.getInstance(document.getElementById('deductionScheduleModal'))?.hide();
+      deductionSchedule(payload.loan_id);
+    },
+    errorCallback: function(){
+      Swal.fire('Error','Unable to save schedule','error');
+    }
+  });
+}
+
+function deleteLoanSchedule(loan_id){
+  Swal.fire({
+    title:'Delete entire schedule?',
+    text:'This will remove all deductions for this loan.',
+    icon:'warning',
+    showCancelButton:true,
+    confirmButtonText:'Yes, delete all'
+  }).then((result)=>{
+    if(result.isConfirmed){
+      ajaxRequest({
+        method:'POST',
+        url:"{{ route('transaction.loan.schedule.delete') }}",
+        data:{
+          _token:"{{ csrf_token() }}",
+          loan_id:loan_id
+        },
+        successCallback:function(){
+          Swal.fire('Deleted','All schedule rows removed.','success');
+          deductionSchedule(loan_id); // refresh modal
+        },
+        errorCallback:function(){
+          Swal.fire('Error','Unable to delete schedule','error');
+        }
+      });
+    }
+  });
+}
+
+
 function deleteLoan(id){
+  console.log(id);
   Swal.fire({
     title:'Are you sure?', text:"This will delete the loan record!", icon:'warning',
     showCancelButton:true, confirmButtonText:'Yes, delete it!'
@@ -595,7 +1023,6 @@ function deleteLoan(id){
     }
   });
 }
-
 
 function pickEmployee(id,name){ $('#m_emp_id').val(id); $('#m_emp_name').val(name); bootstrap.Modal.getInstance(document.getElementById('empSearchModal'))?.hide(); $('#empResults').hide().empty(); }
 

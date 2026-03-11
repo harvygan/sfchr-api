@@ -13,21 +13,24 @@
     font-weight:600;
   }
 
-  .lc-table{
+  #leave_credit_monitoring .table-responsive .lc-table{
     width:100% !important;
-    table-layout:auto;
-    border-collapse:collapse;
+    table-layout:auto !important;
+    border-collapse:collapse !important;
+    border-spacing:0 !important;
+    margin:0 !important;
   }
 
-  .lc-table thead th{
-    background:#f8fafc;
+  #leave_credit_monitoring .lc-table thead th{
+    background:#f8fafc !important;
     font-size:12px;
     text-transform:uppercase;
     text-align:center;
     vertical-align:middle;
+    white-space:nowrap;
   }
 
-  .lc-table tbody td{
+  #leave_credit_monitoring .lc-table tbody td{
     vertical-align:middle;
     white-space:nowrap;
   }
@@ -70,12 +73,6 @@
   #tblVL_wrapper{
     width:100%;
   }
-
-  #tblSummary,
-  #tblSL,
-  #tblVL{
-    margin:0 !important;
-  }
 </style>
 @endpush
 
@@ -93,7 +90,7 @@
       <div class="d-flex align-items-center gap-2">
         <input type="text"
                id="lcmSearch"
-               class="form-control form-control-sm"
+               class="form-control form-control-sm table-search"
                placeholder="Search...">
 
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnRefresh" type="button">
@@ -263,6 +260,11 @@ $(document).ready(function () {
     maximumFractionDigits: 3
   });
 
+  const dtDom =
+    "<'dt-top row mb-2'l>" +
+    "<'dt-scroll'rt>" +
+    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>";
+
   function buildDailyHead(type){
     const m = $('#filterMonth').val();
     const y = $('#filterYear').val();
@@ -293,77 +295,54 @@ $(document).ready(function () {
     $('#vlHead').html(buildDailyHead('VL'));
   }
 
+  function initSummaryTable(){
+    if ($.fn.DataTable.isDataTable('#tblSummary')) {
+      $('#tblSummary').DataTable().destroy();
+    }
+
+    return $('#tblSummary').DataTable({
+      processing: true,
+      paging: true,
+      searching: true,
+      ordering: false,
+      lengthChange: true,
+      autoWidth: false,
+      responsive: false,
+      scrollX: false,
+      dom: dtDom,
+      destroy: true
+    });
+  }
+
+  function initDailyTable(selector){
+    if ($.fn.DataTable.isDataTable(selector)) {
+      $(selector).DataTable().destroy();
+    }
+
+    return $(selector).DataTable({
+      processing: true,
+      paging: true,
+      searching: true,
+      ordering: false,
+      lengthChange: true,
+      autoWidth: false,
+      responsive: false,
+      scrollX: false,
+      dom: dtDom,
+      destroy: true
+    });
+  }
+
   refreshTitles();
 
-  const dtSummary = $('#tblSummary').DataTable({
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: true,
-    destroy: true
-  });
-
-  let dtSL = $('#tblSL').DataTable({
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: true,
-    destroy: true
-  });
-
-  let dtVL = $('#tblVL').DataTable({
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: true,
-    destroy: true
-  });
+  let dtSummary = initSummaryTable();
+  let dtSL = initDailyTable('#tblSL');
+  let dtVL = initDailyTable('#tblVL');
 
   function rebuildDailyTables(){
-    if ($.fn.DataTable.isDataTable('#tblSL')) {
-      dtSL.destroy();
-    }
-    if ($.fn.DataTable.isDataTable('#tblVL')) {
-      dtVL.destroy();
-    }
-
     refreshTitles();
-
-    dtSL = $('#tblSL').DataTable({
-      processing: true,
-      paging: true,
-      searching: true,
-      ordering: false,
-      lengthChange: true,
-      autoWidth: false,
-      responsive: false,
-      scrollX: true,
-      destroy: true
-    });
-
-    dtVL = $('#tblVL').DataTable({
-      processing: true,
-      paging: true,
-      searching: true,
-      ordering: false,
-      lengthChange: true,
-      autoWidth: false,
-      responsive: false,
-      scrollX: true,
-      destroy: true
-    });
+    dtSL = initDailyTable('#tblSL');
+    dtVL = initDailyTable('#tblVL');
   }
 
   function activeTable(){
@@ -378,6 +357,7 @@ $(document).ready(function () {
   });
 
   $('button[data-bs-toggle="tab"]').on('shown.bs.tab', function(){
+    $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
     activeTable().search($('#lcmSearch').val()).draw();
   });
 

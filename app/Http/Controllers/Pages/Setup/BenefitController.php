@@ -21,6 +21,13 @@ class BenefitController extends Controller
     public function index()
     {
         abort_unless(auth()->user()?->can('view benefit'), 403);
+
+        LogHistory::create([
+        'uid'      => auth()->id(),
+        'activity' => "View Benefits",
+        'logdate'  => now(),
+            'actionType' => "View"
+        ]);
         
         return view('pages.setup.benefits.index');
     }
@@ -30,6 +37,13 @@ class BenefitController extends Controller
         abort_unless(auth()->user()?->can('view benefit'), 403);
 
         $benefit = BenefitModel::all();
+
+        LogHistory::create([
+        'uid'      => auth()->id(),
+        'activity' => "Get Benefits",
+        'logdate'  => now(),
+            'actionType' => "Load"
+        ]);
 
         return response()->json([
             'status' => true,

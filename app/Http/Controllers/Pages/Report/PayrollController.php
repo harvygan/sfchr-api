@@ -5,291 +5,420 @@ namespace App\Http\Controllers\Pages\Report;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
-
-use App\Models\ComBranch;
-use App\Models\DepartmentModel;
-use App\Models\BenefitModel;
-use App\Models\DeductionModel;
 
 class PayrollController extends Controller
 {
     public function index()
     {
-        $branches = ComBranch::orderBy('name')->get();
-        $departments = DepartmentModel::orderBy('combranch')->get();
+        $branches = DB::table('combranch')->orderBy('name')->get(['id', 'name']);
+        $departments = DB::table('comoffice')->orderBy('name')->get(['id', 'name']);
 
-        // Columns are driven by master tables
-        $benefits = BenefitModel::orderBy('id')->get(['id', 'name']);
-        $deductions = DeductionModel::orderBy('id')->get(['id', 'name']);
+        return view('pages.report.payroll', compact('branches', 'departments'));
+    }
 
-        $benefitCols = $benefits->map(fn($b) => ['id' => (int)$b->id, 'name' => $b->name])->values()->toArray();
-        $deductionCols = $deductions->map(fn($d) => ['id' => (int)$d->id, 'name' => $d->name])->values()->toArray();
+    public function periods(Request $request)
+    {
+        $validated = $request->validate([
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year'  => ['required', 'integer', 'between:2000,2100'],
+        ]);
 
-        return view('pages.report.payroll', compact('branches', 'departments', 'benefitCols', 'deductionCols'));
+        $month = (int) $validated['month'];
+        $year  = (int) $validated['year'];
+
+        $rows = DB::table('payrelease as pr')
+            ->join('payperiordrec as pp', 'pp.id', '=', 'pr.payprd')
+            ->where('pr.lmnth', $month)
+            ->where('pr.lyr', $year)
+            ->groupBy('pr.payprd', 'pp.title')
+            ->orderBy('pr.payprd', 'asc')
+            ->get([
+                'pr.payprd as id',
+                'pp.title',
+            ])
+            ->map(function ($row) {
+                return [
+                    'id'    => (int) $row->id,
+                    'title' => $row->title ?? '',
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'success' => true,
+            'data'    => $rows,
+        ]);
     }
 
     public function list(Request $request)
     {
-        $branchId = $request->branch_id;
-        $deptId   = $request->department_id;
-        $month    = $request->month ?? date('m');
-        $year     = $request->year ?? date('Y');
-
-        // Master columns (match index)
-        $benefits = BenefitModel::orderBy('id')->get(['id', 'name']);
-        $deductions = DeductionModel::orderBy('id')->get(['id', 'name']);
-        $benefitIds = $benefits->pluck('id')->map(fn($v) => (int)$v)->toArray();
-        $deductionIds = $deductions->pluck('id')->map(fn($v) => (int)$v)->toArray();
-
-        // Detect key columns per-table (IMPORTANT)
-        $benKey1 = $this->firstExistingColumn('embenefit', ['beneid', 'benefit_id', 'benefit', 'benid']);
-        $benKey2 = $this->firstExistingColumn('embenefitadjust', ['beneid', 'benefit_id', 'benefit', 'benid']);
-
-        $dedKey1 = $this->firstExistingColumn('emdeduc', ['dedid', 'deduction_id', 'deduction', 'deductid']);
-        $dedKey2 = $this->firstExistingColumn('emdeducadjust', ['dedid', 'deduction_id', 'deduction', 'deductid']);
-
-        // salary column guess (if not found, salary will be 0)
-        $salaryCol = $this->firstExistingColumn('employee', ['salary', 'basicpay', 'rate', 'monthly', 'sgamt', 'amount']);
-
-        // ---- Employees base list
-        $empQ = DB::table('employee as e')->where('e.emrem', 1);
-        if ($branchId) $empQ->where('e.branch', $branchId);
-        if ($deptId)   $empQ->where('e.dept', $deptId);
-
-        $employees = $empQ->select(
-                'e.id',
-                'e.bankacc',
-                'e.lname',
-                'e.fname',
-                'e.mname',
-                $salaryCol ? "e.$salaryCol as salary" : DB::raw('0 as salary')
-            )
-            ->orderBy('e.lname')
-            ->get();
-
-        $empIds = $employees->pluck('id')->map(fn($v) => (int)$v)->toArray();
-
-        if (empty($empIds)) {
-            return response()->json([
-                'status' => true,
-                'code'   => 200,
-                'data'   => [
-                    'rows' => [],
-                    'expenses' => []
-                ]
-            ]);
-        }
-
-        // ---- BENEFITS map: [emid][benefit_id] = sum
-        $benefitMap = [];
-
-        if ($benKey1) {
-            $b1 = DB::table('embenefit')
-                ->whereIn('emid', $empIds)
-                ->select('emid', DB::raw("$benKey1 as bid"), DB::raw('SUM(COALESCE(amt,0)) as total'))
-                ->groupBy('emid', $benKey1)
-                ->get();
-
-            foreach ($b1 as $r) {
-                $benefitMap[(int)$r->emid][(int)$r->bid] = (float)$r->total;
-            }
-        }
-
-        // adjustments per month/year (only if table exists + key exists)
-        if (Schema::hasTable('embenefitadjust') && $benKey2) {
-            $b2 = DB::table('embenefitadjust')
-                ->whereIn('emid', $empIds)
-                ->when(Schema::hasColumn('embenefitadjust', 'mnth'), fn($q) => $q->where('mnth', $month))
-                ->when(Schema::hasColumn('embenefitadjust', 'yr'), fn($q) => $q->where('yr', $year))
-                ->select('emid', DB::raw("$benKey2 as bid"), DB::raw('SUM(COALESCE(amt,0)) as total'))
-                ->groupBy('emid', $benKey2)
-                ->get();
-
-            foreach ($b2 as $r) {
-                $benefitMap[(int)$r->emid][(int)$r->bid] =
-                    ($benefitMap[(int)$r->emid][(int)$r->bid] ?? 0) + (float)$r->total;
-            }
-        }
-
-        // ---- DEDUCTIONS map: [emid][deduction_id] = sum
-        $deductionMap = [];
-
-        if ($dedKey1) {
-            // emdeduc might use eeamt + dextra OR amt
-            $hasEe  = Schema::hasColumn('emdeduc', 'eeamt');
-            $hasDx  = Schema::hasColumn('emdeduc', 'dextra');
-            $hasAmt = Schema::hasColumn('emdeduc', 'amt');
-
-            $sumExpr = $hasEe
-                ? ('SUM(COALESCE(eeamt,0)' . ($hasDx ? '+COALESCE(dextra,0)' : '') . ')')
-                : ($hasAmt ? 'SUM(COALESCE(amt,0))' : 'SUM(0)');
-
-            $d1 = DB::table('emdeduc')
-                ->whereIn('emid', $empIds)
-                ->select('emid', DB::raw("$dedKey1 as did"), DB::raw("$sumExpr as total"))
-                ->groupBy('emid', $dedKey1)
-                ->get();
-
-            foreach ($d1 as $r) {
-                $deductionMap[(int)$r->emid][(int)$r->did] = (float)$r->total;
-            }
-        }
-
-        // adjustments per month/year
-        if (Schema::hasTable('emdeducadjust') && $dedKey2) {
-            $d2 = DB::table('emdeducadjust')
-                ->whereIn('emid', $empIds)
-                ->when(Schema::hasColumn('emdeducadjust', 'mnth'), fn($q) => $q->where('mnth', $month))
-                ->when(Schema::hasColumn('emdeducadjust', 'yr'), fn($q) => $q->where('yr', $year))
-                ->select('emid', DB::raw("$dedKey2 as did"), DB::raw('SUM(COALESCE(amt,0)) as total'))
-                ->groupBy('emid', $dedKey2)
-                ->get();
-
-            foreach ($d2 as $r) {
-                $deductionMap[(int)$r->emid][(int)$r->did] =
-                    ($deductionMap[(int)$r->emid][(int)$r->did] ?? 0) + (float)$r->total;
-            }
-        }
-
-        // ---- Extra deduction sources (late, loan) included in totals only
-        $lateMap = [];
-        if (Schema::hasTable('emlatededuc')) {
-            $late = DB::table('emlatededuc')
-                ->whereIn('emid', $empIds)
-                ->select('emid', DB::raw('SUM(COALESCE(payeeamt,0)) as total'))
-                ->groupBy('emid')
-                ->get();
-            foreach ($late as $r) $lateMap[(int)$r->emid] = (float)$r->total;
-        }
-
-        $loanMap = [];
-        if (Schema::hasTable('emloan')) {
-            $loan = DB::table('emloan')
-                ->whereIn('employee', $empIds)
-                ->select('employee as emid', DB::raw('SUM(COALESCE(amortization,0)) as total'))
-                ->groupBy('employee')
-                ->get();
-            foreach ($loan as $r) $loanMap[(int)$r->emid] = (float)$r->total;
-        }
-
-        // ---- Build rows
-        $rows = [];
-        $expenseSalary = 0;
-        $expenseBenefits = 0;
-
-        foreach ($employees as $e) {
-            $id = (int)$e->id;
-            $salary = (float)($e->salary ?? 0);
-
-            // only include known master ids (so table columns match)
-            $benObj = [];
-            $benSum = 0;
-            foreach ($benefitIds as $bid) {
-                $amt = (float)($benefitMap[$id][$bid] ?? 0);
-                $benObj[$bid] = $amt;
-                $benSum += $amt;
-            }
-
-            $dedObj = [];
-            $dedSum = 0;
-            foreach ($deductionIds as $did) {
-                $amt = (float)($deductionMap[$id][$did] ?? 0);
-                $dedObj[$did] = $amt;
-                $dedSum += $amt;
-            }
-
-            // add other deductions into totals
-            $dedSum += (float)($lateMap[$id] ?? 0);
-            $dedSum += (float)($loanMap[$id] ?? 0);
-
-            $total = ($salary + $benSum) - $dedSum;
-
-            $fullname = trim(($e->lname ?? '') . ', ' . ($e->fname ?? '') . ' ' . ($e->mname ?? '')) ?: 'N/A';
-
-            $rows[] = [
-                'employee_id'     => $id,
-                'acct_no'         => $e->bankacc ?? '',
-                'employee_name'   => $fullname,
-                'salary'          => $salary,
-                'benefits'        => $benObj,
-                'deductions'      => $dedObj,
-                'total_deduction' => $dedSum,
-                'total'           => $total,
-            ];
-
-            $expenseSalary += $salary;
-            $expenseBenefits += $benSum;
-        }
-
-        // Bottom “EXPENSE - …”
-        $expenses = [
-            ['label' => 'EXPENSE - SALARIES & WAGES', 'amount' => $expenseSalary],
-            ['label' => 'EXPENSE - STAFF BENEFIT (OTHERS)', 'amount' => $expenseBenefits],
-        ];
+        $payload = $this->buildPayload($request);
 
         return response()->json([
-            'status' => true,
-            'code'   => 200,
-            'data'   => [
-                'rows'     => $rows,
-                'expenses' => $expenses
-            ]
+            'success' => true,
+            'data'    => $payload,
         ]);
     }
 
     public function download(Request $request)
     {
-        // re-use list() output
-        $json = $this->list($request)->getData(true);
-        $rows = $json['data']['rows'] ?? [];
+        $payload = $this->buildPayload($request);
 
-        $month = $request->month ?? date('m');
-        $year  = $request->year ?? date('Y');
+        $month    = (int) ($request->month ?? date('n'));
+        $year     = (int) ($request->year ?? date('Y'));
+        $periodId = (int) ($request->period_id ?? 0);
 
-        $filename = sprintf('payroll_%s_%s.csv', $year, $month);
+        $periodTitle = DB::table('payperiordrec')->where('id', $periodId)->value('title') ?? 'Payroll';
+        $filename = sprintf('payroll_%d_%02d_%d.csv', $year, $month, $periodId);
 
-        $headers = [
-            'Content-Type'        => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => "attachment; filename=\"$filename\"",
-        ];
+        return response()->streamDownload(function () use ($payload, $periodTitle, $month, $year) {
+            $out = fopen('php://output', 'w');
+            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
-        $callback = function () use ($rows) {
-            $handle = fopen('php://output', 'w');
+            fputcsv($out, ['Payroll Report']);
+            fputcsv($out, ['Month', $this->monthName($month)]);
+            fputcsv($out, ['Year', $year]);
+            fputcsv($out, ['Period', $periodTitle]);
+            fputcsv($out, []);
 
-            // Basic CSV
-            fputcsv($handle, [
-                'Employee ID',
-                'Account #',
-                'Employee Name',
-                'Salary',
-                'Total Deduction',
-                'Total',
-            ]);
+            $header = ['No.', 'ID', 'Acct #', 'Name'];
+            foreach ($payload['columns'] as $col) {
+                $header[] = $col['name'];
+            }
+            fputcsv($out, $header);
 
-            foreach ($rows as $r) {
-                fputcsv($handle, [
-                    $r['employee_id'] ?? '',
-                    $r['acct_no'] ?? '',
-                    $r['employee_name'] ?? 'N/A',
-                    $r['salary'] ?? 0,
-                    $r['total_deduction'] ?? 0,
-                    $r['total'] ?? 0,
-                ]);
+            foreach ($payload['rows'] as $row) {
+                $line = [
+                    $row['no'],
+                    $row['employee_code'],
+                    $row['acct_no'],
+                    $row['employee_name'],
+                ];
+
+                foreach ($payload['columns'] as $col) {
+                    if ($col['key'] === 'total_deduction') {
+                        $line[] = number_format((float) ($row['total_deduction'] ?? 0), 2, '.', '');
+                    } elseif ($col['key'] === 'total') {
+                        $line[] = number_format((float) ($row['total'] ?? 0), 2, '.', '');
+                    } else {
+                        $line[] = number_format((float) ($row['cells'][$col['key']] ?? 0), 2, '.', '');
+                    }
+                }
+
+                fputcsv($out, $line);
             }
 
-            fclose($handle);
-        };
+            $totalLine = ['', '', '', 'Total'];
+            foreach ($payload['columns'] as $col) {
+                $totalLine[] = number_format((float) ($payload['totals'][$col['key']] ?? 0), 2, '.', '');
+            }
+            fputcsv($out, $totalLine);
 
-        return response()->stream($callback, 200, $headers);
+            fputcsv($out, []);
+            foreach ($payload['expenses'] as $expense) {
+                fputcsv($out, [$expense['label'], number_format((float) $expense['amount'], 2, '.', '')]);
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 
-    private function firstExistingColumn(string $table, array $candidates): ?string
-    {
-        if (!Schema::hasTable($table)) return null;
-        foreach ($candidates as $col) {
-            if (Schema::hasColumn($table, $col)) return $col;
+    private function buildPayload(Request $request): array
+{
+    $validated = $request->validate([
+        'branch_id'     => ['nullable', 'integer'],
+        'department_id' => ['nullable', 'integer'],
+        'month'         => ['required', 'integer', 'between:1,12'],
+        'year'          => ['required', 'integer', 'between:2000,2100'],
+        'period_id'     => ['required', 'integer'],
+        'on_hold'       => ['nullable', 'integer', 'in:0,1'],
+    ]);
+
+    $branchId     = !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null;
+    $departmentId = !empty($validated['department_id']) ? (int) $validated['department_id'] : null;
+    $month        = (int) $validated['month'];
+    $year         = (int) $validated['year'];
+    $periodId     = (int) $validated['period_id'];
+    $onHold       = (int) ($validated['on_hold'] ?? 0);
+
+    // OLD-PS STYLE: employee set comes from released payroll rows
+    $baseRows = DB::table('payrelease as pr')
+        ->join('employee as e', 'e.id', '=', 'pr.emid')
+        ->where('pr.lmnth', $month)
+        ->where('pr.lyr', $year)
+        ->where('pr.payprd', $periodId)
+        ->where('e.emrem', 1)
+        ->when($onHold === 0, fn ($q) => $q->where('pr.onhold', 0))
+        ->when($branchId, fn ($q) => $q->where('e.branch', $branchId))
+        ->when($departmentId, fn ($q) => $q->where('e.dept', $departmentId))
+        ->groupBy(
+            'pr.emid',
+            'e.ecode',
+            'e.bankacc',
+            'e.lname',
+            'e.fname',
+            'e.mname',
+            'pr.paytype',
+            'pr.payid'
+        )
+        ->orderBy('e.lname')
+        ->orderBy('e.fname')
+        ->orderBy('e.mname')
+        ->get([
+            'pr.emid',
+            'pr.paytype',
+            'pr.payid',
+            'e.ecode',
+            'e.bankacc',
+            'e.lname',
+            'e.fname',
+            'e.mname',
+            DB::raw('SUM(COALESCE(pr.eeamt,0)) as amount'),
+        ]);
+
+    $columns = $this->buildColumns($month, $year, $periodId, $branchId, $departmentId, $onHold);
+
+    if ($baseRows->isEmpty()) {
+        return [
+            'columns'  => $columns,
+            'rows'     => [],
+            'totals'   => $this->emptyTotals($columns),
+            'expenses' => [
+                ['label' => 'EXPENSE - SALARIES & WAGES', 'amount' => 0],
+                ['label' => 'EXPENSE - STAFF BENEFIT (OTHERS)', 'amount' => 0],
+            ],
+        ];
+    }
+
+    $employeeMap = [];
+    $totals = $this->emptyTotals($columns);
+    $expenseSalary = 0.0;
+    $expenseBenefits = 0.0;
+
+    foreach ($baseRows as $row) {
+        $employeeId = (int) $row->emid;
+        $payType    = (int) $row->paytype;
+        $payId      = (int) $row->payid;
+        $amount     = round((float) $row->amount, 2);
+
+        if (!isset($employeeMap[$employeeId])) {
+            $employeeMap[$employeeId] = [
+                'employee_id' => $employeeId,
+                'employee_code' => $row->ecode ?? '',
+                'acct_no' => $row->bankacc ?? '',
+                'employee_name' => $this->formatEmployeeName(
+                    $row->lname ?? '',
+                    $row->fname ?? '',
+                    $row->mname ?? ''
+                ),
+                'cells' => [],
+                'salary_total' => 0.0,
+                'benefit_total' => 0.0,
+                'deduction_total' => 0.0,
+            ];
         }
-        return null;
+
+        if ($payType === 1) {
+            $key = 'salary';
+        } else {
+            $key = 'p' . $payType . '_' . $payId;
+        }
+
+        $employeeMap[$employeeId]['cells'][$key] =
+            ($employeeMap[$employeeId]['cells'][$key] ?? 0) + $amount;
+
+        if (isset($totals[$key])) {
+            $totals[$key] += $amount;
+        }
+
+        if ($payType === 1) {
+            $employeeMap[$employeeId]['salary_total'] += $amount;
+            $expenseSalary += $amount;
+        } elseif (in_array($payType, [2, 3], true)) {
+            $employeeMap[$employeeId]['benefit_total'] += $amount;
+            if ($payType === 3) {
+                $expenseBenefits += $amount;
+            }
+        } elseif (in_array($payType, [4,5,6,7], true)) {
+            $employeeMap[$employeeId]['deduction_total'] += $amount;
+        }
+    }
+
+    $rows = [];
+    $index = 1;
+
+    foreach ($employeeMap as $employeeId => $item) {
+        $totalDeduction = round((float) $item['deduction_total'], 2);
+        $total = round(
+            ((float) $item['salary_total'] + (float) $item['benefit_total']) - (float) $item['deduction_total'],
+            2
+        );
+
+        $totals['total_deduction'] += $totalDeduction;
+        $totals['total'] += $total;
+
+        $rows[] = [
+            'no' => $index++,
+            'employee_id' => $item['employee_id'],
+            'employee_code' => $item['employee_code'],
+            'acct_no' => $item['acct_no'],
+            'employee_name' => $item['employee_name'],
+            'cells' => array_map(fn ($v) => round((float) $v, 2), $item['cells']),
+            'total_deduction' => $totalDeduction,
+            'total' => $total,
+        ];
+    }
+
+    foreach ($totals as $key => $value) {
+        $totals[$key] = round((float) $value, 2);
+    }
+
+    return [
+        'columns'  => $columns,
+        'rows'     => $rows,
+        'totals'   => $totals,
+        'expenses' => [
+            ['label' => 'EXPENSE - SALARIES & WAGES', 'amount' => round($expenseSalary, 2)],
+            ['label' => 'EXPENSE - STAFF BENEFIT (OTHERS)', 'amount' => round($expenseBenefits, 2)],
+        ],
+    ];
+}
+
+    private function buildColumns(int $month, int $year, int $periodId, ?int $branchId, ?int $departmentId, int $onHold): array
+{
+    $rawColumns = DB::table('payrelease as pr')
+        ->join('employee as e', 'e.id', '=', 'pr.emid')
+        ->where('pr.lmnth', $month)
+        ->where('pr.lyr', $year)
+        ->where('pr.payprd', $periodId)
+        ->when($onHold === 0, fn ($q) => $q->where('pr.onhold', 0))
+        ->when($branchId, fn ($q) => $q->where('e.branch', $branchId))
+        ->when($departmentId, fn ($q) => $q->where('e.dept', $departmentId))
+        ->groupBy('pr.paytype', 'pr.payid')
+        ->orderBy('pr.paytype')
+        ->orderBy('pr.payid')
+        ->get([
+            'pr.paytype',
+            'pr.payid',
+        ]);
+
+    $benefitNames = DB::table('benefit')
+        ->pluck('name', 'id')
+        ->mapWithKeys(fn ($v, $k) => [(int) $k => $v])
+        ->all();
+
+    $deductionNames = DB::table('deduction')
+        ->pluck('name', 'id')
+        ->mapWithKeys(fn ($v, $k) => [(int) $k => $v])
+        ->all();
+
+    $columns = [];
+    $seen = [];
+
+    foreach ($rawColumns as $col) {
+        $payType = (int) $col->paytype;
+        $payId   = (int) $col->payid;
+
+        if ($payType === 1) {
+            if (!isset($seen['salary'])) {
+                $columns[] = [
+                    'key'     => 'salary',
+                    'name'    => 'Salary',
+                    'kind'    => 'salary',
+                    'paytype' => 1,
+                    'payid'   => 0,
+                ];
+                $seen['salary'] = true;
+            }
+            continue;
+        }
+
+        if (in_array($payType, [2, 3], true)) {
+            $key = 'p' . $payType . '_' . $payId;
+            if (!isset($seen[$key])) {
+                $columns[] = [
+                    'key'     => $key,
+                    'name'    => $benefitNames[$payId] ?? ('Benefit #' . $payId),
+                    'kind'    => 'benefit',
+                    'paytype' => $payType,
+                    'payid'   => $payId,
+                ];
+                $seen[$key] = true;
+            }
+            continue;
+        }
+
+        if (in_array($payType, [4, 5, 6, 7], true)) {
+            $key = 'p' . $payType . '_' . $payId;
+            if (!isset($seen[$key])) {
+                $columns[] = [
+                    'key'     => $key,
+                    'name'    => $deductionNames[$payId] ?? ('Deduction #' . $payId),
+                    'kind'    => 'deduction',
+                    'paytype' => $payType,
+                    'payid'   => $payId,
+                ];
+                $seen[$key] = true;
+            }
+        }
+    }
+
+    $columns[] = [
+        'key'     => 'total_deduction',
+        'name'    => 'Total Deduction',
+        'kind'    => 'computed',
+        'paytype' => 0,
+        'payid'   => 0,
+    ];
+
+    $columns[] = [
+        'key'     => 'total',
+        'name'    => 'Total',
+        'kind'    => 'computed',
+        'paytype' => 0,
+        'payid'   => 0,
+    ];
+
+    return $columns;
+}
+
+    private function emptyTotals(array $columns): array
+    {
+        $totals = [];
+        foreach ($columns as $col) {
+            $totals[$col['key']] = 0;
+        }
+        return $totals;
+    }
+
+    private function formatEmployeeName(string $lname, string $fname, string $mname): string
+    {
+        $lname = strtoupper(trim($lname));
+        $fname = ucfirst(strtolower(trim($fname)));
+        $mname = trim($mname);
+        $middleInitial = $mname !== '' ? ' ' . strtoupper(substr($mname, 0, 1)) . '.' : '';
+
+        return trim($lname . ', ' . $fname . $middleInitial);
+    }
+
+    private function monthName(int $month): string
+    {
+        return match ($month) {
+            1 => 'January',
+            2 => 'February',
+            3 => 'March',
+            4 => 'April',
+            5 => 'May',
+            6 => 'June',
+            7 => 'July',
+            8 => 'August',
+            9 => 'September',
+            10 => 'October',
+            11 => 'November',
+            12 => 'December',
+            default => '',
+        };
     }
 }

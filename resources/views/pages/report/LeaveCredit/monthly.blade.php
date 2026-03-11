@@ -5,63 +5,22 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  /* ===== Match EMPLOYEE header/action sizing ===== */
-  #leave_credit_monthly .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-  #lcmSearch{ height:38px; }
-
-  /* stop DataTables wrapper from causing spill */
-  #leave_credit_monthly .dataTables_wrapper,
-  #leave_credit_monthly .dataTables_scroll,
-  #leave_credit_monthly .dataTables_scrollBody{
-    width: 100% !important;
+  #lcmSearch{
+    width:280px;
   }
 
-  /* important: allow OUR wrapper to handle scroll */
-  #leave_credit_monthly .dataTables_scrollBody{
-    overflow: visible !important;
+  .lcm-num{
+    text-align:right;
+    font-variant-numeric:tabular-nums;
   }
-
-  /* table sizing */
-  #leaveCreditMonthlyTable{
-    width: 100% !important;
-    margin: 0 !important;
-  }
-  #leaveCreditMonthlyTable th, #leaveCreditMonthlyTable td{
-    white-space: nowrap;
-    vertical-align: middle;
-  }
-
-  /* ===== Filters block inside the main card (Employee style) ===== */
-  .lcm-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-  .lcm-filters .form-select,
-  .lcm-filters .form-control{
-    height:38px;
-  }
-
-  /* numeric columns right aligned */
-  .lcm-num{ text-align:right; font-variant-numeric: tabular-nums; }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="leave_credit_monthly" role="tabpanel">
+<div class="page-section" id="leave_credit_monthly" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
-    <!-- Header (same structure as Payslip) -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Leave Credit Monthly</h5>
@@ -69,14 +28,15 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <input type="text" id="lcmSearch" class="form-control form-control-sm"
-               placeholder="Search..." style="width:280px;">
+        <input type="text"
+               id="lcmSearch"
+               class="form-control form-control-sm table-search"
+               placeholder="Search...">
 
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnRefresh" type="button">
           <i class="bi bi-arrow-clockwise"></i> Refresh
         </button>
 
-        {{-- Optional: Export button (same vibe as Payslip) --}}
         <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
           <i class="bi bi-download"></i> Download
         </button>
@@ -85,15 +45,13 @@
 
     <div class="card-body p-3">
 
-      <!-- Filters (Payslip-style block inside card) -->
-      <div class="lcm-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
-          <div class="col-lg-6 col-md-6">
+          <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Department</label>
             <select class="form-select" id="filterDepartment">
               <option value="">All Department</option>
-              {{-- If you already pass $departments, render here --}}
               @isset($departments)
                 @foreach($departments as $department)
                   <option value="{{ $department->id }}">{{ $department->name }}</option>
@@ -105,25 +63,31 @@
           <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Monthly Period</label>
             <div class="d-flex gap-2">
+              @php
+                $currentMonth = now()->format('m');
+                $currentYear  = now()->year;
+              @endphp
+
               <select class="form-select" id="filterMonth" style="min-width:160px;">
-                <option value="01">January</option>
-                <option value="02">February</option>
-                <option value="03">March</option>
-                <option value="04">April</option>
-                <option value="05">May</option>
-                <option value="06">June</option>
-                <option value="07">July</option>
-                <option value="08">August</option>
-                <option value="09">September</option>
-                <option value="10">October</option>
-                <option value="11">November</option>
-                <option value="12">December</option>
+                <option value="01" {{ $currentMonth === '01' ? 'selected' : '' }}>January</option>
+                <option value="02" {{ $currentMonth === '02' ? 'selected' : '' }}>February</option>
+                <option value="03" {{ $currentMonth === '03' ? 'selected' : '' }}>March</option>
+                <option value="04" {{ $currentMonth === '04' ? 'selected' : '' }}>April</option>
+                <option value="05" {{ $currentMonth === '05' ? 'selected' : '' }}>May</option>
+                <option value="06" {{ $currentMonth === '06' ? 'selected' : '' }}>June</option>
+                <option value="07" {{ $currentMonth === '07' ? 'selected' : '' }}>July</option>
+                <option value="08" {{ $currentMonth === '08' ? 'selected' : '' }}>August</option>
+                <option value="09" {{ $currentMonth === '09' ? 'selected' : '' }}>September</option>
+                <option value="10" {{ $currentMonth === '10' ? 'selected' : '' }}>October</option>
+                <option value="11" {{ $currentMonth === '11' ? 'selected' : '' }}>November</option>
+                <option value="12" {{ $currentMonth === '12' ? 'selected' : '' }}>December</option>
               </select>
 
-              @php $currentYear = now()->year; @endphp
               <select class="form-select" id="filterYear" style="min-width:120px;">
                 @for($year = $currentYear; $year >= $currentYear - 15; $year--)
-                  <option value="{{ $year }}">{{ $year }}</option>
+                  <option value="{{ $year }}" {{ $year == $currentYear ? 'selected' : '' }}>
+                    {{ $year }}
+                  </option>
                 @endfor
               </select>
             </div>
@@ -131,15 +95,12 @@
 
           <div class="col-lg-2 col-md-12">
             <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
-            <div class="d-flex justify-content-lg-end">
-              {{-- keep space for future toggles if needed --}}
-            </div>
+            <div class="d-flex justify-content-lg-end"></div>
           </div>
 
         </div>
       </div>
 
-      <!-- Table (same structure) -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="leaveCreditMonthlyTable">
@@ -167,11 +128,15 @@
 $(document).ready(function () {
 
   const toNum = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
+    const n = Number(String(v ?? 0).replace(/,/g, ''));
     return isNaN(n) ? 0 : n;
   };
 
-  const numFmt = (v) => toNum(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  const numFmt = (v) =>
+    toNum(v).toLocaleString(undefined, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
 
   const table = $('#leaveCreditMonthlyTable').DataTable({
     processing: true,
@@ -191,48 +156,43 @@ $(document).ready(function () {
     ]
   });
 
-  // header search only
-  $('#lcmSearch').on('keyup', function(){
+  $('#lcmSearch').on('keyup', function () {
     table.search(this.value).draw();
   });
 
-  // select2 (same config style as payslip)
   const select2Config = {
     width: 'resolve',
     dropdownAutoWidth: false
   };
 
-  $('#filterDepartment').select2({
-    ...select2Config,
-    placeholder: 'All Department',
-    allowClear: true
-  });
+  if ($.fn.select2) {
+    $('#filterDepartment').select2({
+      ...select2Config,
+      placeholder: 'All Department',
+      allowClear: true
+    });
 
-  $('#filterMonth').select2({
-    ...select2Config,
-    minimumResultsForSearch: Infinity
-  });
+    $('#filterMonth').select2({
+      ...select2Config,
+      minimumResultsForSearch: Infinity
+    });
 
-  $('#filterYear').select2({
-    ...select2Config,
-    minimumResultsForSearch: Infinity
-  });
+    $('#filterYear').select2({
+      ...select2Config,
+      minimumResultsForSearch: Infinity
+    });
+  }
 
-  // initial load
   loadMonthly();
 
-  // reload on filter change
   $('#filterDepartment, #filterMonth, #filterYear').on('change', loadMonthly);
-
-  // refresh button
   $('#btnRefresh').on('click', loadMonthly);
 
-  // optional download (CSV/Excel)
   $('#btnDownload').on('click', function () {
-    window.location = '/report/leave-credit/monthly/download?' + buildParams();
+    window.location = "{{ route('report.LeaveCredit.monthly.download') }}?" + buildParams();
   });
 
-  function buildParams(){
+  function buildParams() {
     return $.param({
       department_id: $('#filterDepartment').val(),
       month: $('#filterMonth').val(),
@@ -240,33 +200,33 @@ $(document).ready(function () {
     });
   }
 
-  function loadMonthly(){
+  function loadMonthly() {
     ajaxRequest({
       method: 'GET',
-      url: '/report/leave-credit/monthly/list',
+      url: "{{ route('report.LeaveCredit.monthly.list') }}",
       data: {
         department_id: $('#filterDepartment').val(),
         month: $('#filterMonth').val(),
         year: $('#filterYear').val(),
       },
-      successCallback: function(res){
+      successCallback: function (res) {
         render(res.data || []);
       },
-      errorCallback: function(){
+      errorCallback: function () {
         render([]);
       }
     });
   }
 
-  function render(rows){
+  function render(rows) {
     table.clear();
 
     rows.forEach((r, i) => {
       table.row.add([
         i + 1,
-        r.employee_name ?? r.name ?? '',
-        toNum(r.vacation_leave ?? r.vl ?? 0),
-        toNum(r.sick_leave ?? r.sl ?? 0),
+        r.employee_name ?? '',
+        toNum(r.vacation_leave ?? 0),
+        toNum(r.sick_leave ?? 0),
       ]);
     });
 

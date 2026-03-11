@@ -700,4 +700,221 @@ class DeductionController extends Controller
     }
 }
 
+public function loadSSSTable(Request $request): JsonResponse
+{
+    abort_unless(auth()->user()?->can('view sss table'), 403);
+
+    $validated = $request->validate([
+        'deduction_id' => 'required|integer|exists:deduction,id',
+    ]);
+
+    $deduction = DeductionModel::select('id', 'deductype')
+        ->findOrFail($validated['deduction_id']);
+
+    if ((int) $deduction->deductype !== 3) {
+        return response()->json([
+            'success' => false,
+            'message' => 'This deduction is not an SSS type.'
+        ], 422);
+    }
+
+    $rows = DeductionTableModel::where('deduction', $validated['deduction_id'])
+        ->orderBy('id')
+        ->get()
+        ->map(function ($row) {
+            $ser = (float) ($row->ser ?? 0);
+            $see = (float) ($row->see ?? 0);
+
+            return [
+                'id'       => (int) $row->id,
+                'sgrage1'  => (float) ($row->sgrage1 ?? 0),
+                'sgrage2'  => (float) ($row->sgrage2 ?? 0),
+                'sg'       => (float) ($row->sg ?? 0),
+                'ser'      => $ser,
+                'see'      => $see,
+                'total'    => $ser + $see, // frontend only
+                'deduction'=> (int) $row->deduction,
+            ];
+        })
+        ->values();
+
+    return response()->json([
+        'success' => true,
+        'data' => [
+            'deduction' => $rows
+        ]
+    ]);
+}
+
+public function createSSSTable(Request $request): JsonResponse
+{
+    abort_unless(auth()->user()?->can('create sss table'), 403);
+
+    try {
+        $validated = $request->validate([
+            'deduction_id' => 'required|integer|exists:deduction,id',
+        ]);
+
+        $deduction = DeductionModel::select('id', 'deductype')
+            ->findOrFail($validated['deduction_id']);
+
+        if ((int) $deduction->deductype !== 3) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This deduction is not an SSS type.'
+            ], 422);
+        }
+
+        $row = DeductionTableModel::create([
+            'sgrage1'   => 0,
+            'sgrage2'   => 0,
+            'sg'        => 0,
+            'ser'       => 0,
+            'see'       => 0,
+            'deduction' => $validated['deduction_id'],
+        ]);
+
+        LogHistory::create([
+            'uid'        => auth()->id(),
+            'activity'   => "Created SSS Table Row: ID={$row->id}, Deduction={$row->deduction}",
+            'logdate'    => now(),
+            'actionType' => "Create"
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'SSS table row created successfully!',
+            'data'    => [
+                'id'       => (int) $row->id,
+                'sgrage1'  => (float) ($row->sgrage1 ?? 0),
+                'sgrage2'  => (float) ($row->sgrage2 ?? 0),
+                'sg'       => (float) ($row->sg ?? 0),
+                'ser'      => (float) ($row->ser ?? 0),
+                'see'      => (float) ($row->see ?? 0),
+                'total'    => (float) (($row->ser ?? 0) + ($row->see ?? 0)),
+                'deduction'=> (int) $row->deduction,
+            ]
+        ], 201);
+
+    } catch (ValidationException $e) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Validation failed',
+            'errors'  => $e->errors()
+        ], 422);
+
+    } catch (\Exception $e) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Something went wrong!',
+            'error'   => $e->getMessage()
+        ], 500);
+    }
+}
+
+public function updateSSSTable(Request $request): JsonResponse
+{
+    abort_unless(auth()->user()?->can('update sss table'), 403);
+
+    try {
+        $validated = $request->validate([
+            'id'      => 'required|integer|exists:deductablecontri,id',
+            'sgrage1' => 'nullable|numeric',
+            'sgrage2' => 'nullable|numeric',
+            'sg'      => 'nullable|numeric',
+            'ser'     => 'nullable|numeric',
+            'see'     => 'nullable|numeric',
+        ]);
+
+        $row = DeductionTableModel::findOrFail($validated['id']);
+        $old = $row->getOriginal();
+
+        $row->update([
+            'sgrage1' => $validated['sgrage1'] ?? 0,
+            'sgrage2' => $validated['sgrage2'] ?? 0,
+            'sg'      => $validated['sg'] ?? 0,
+            'ser'     => $validated['ser'] ?? 0,
+            'see'     => $validated['see'] ?? 0,
+        ]);
+
+        LogHistory::create([
+            'uid'        => auth()->id(),
+            'activity'   => "Updated SSS Table Row: ID={$row->id}, Old=" . json_encode($old) . ", New=" . json_encode($row->getAttributes()),
+            'logdate'    => now(),
+            'actionType' => "Update"
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'SSS table row updated successfully!',
+            'data' => [
+                'id'       => (int) $row->id,
+                'sgrage1'  => (float) ($row->sgrage1 ?? 0),
+                'sgrage2'  => (float) ($row->sgrage2 ?? 0),
+                'sg'       => (float) ($row->sg ?? 0),
+                'ser'      => (float) ($row->ser ?? 0),
+                'see'      => (float) ($row->see ?? 0),
+                'total'    => (float) (($row->ser ?? 0) + ($row->see ?? 0)),
+                'deduction'=> (int) $row->deduction,
+            ]
+        ]);
+
+    } catch (ValidationException $e) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Validation failed',
+            'errors'  => $e->errors()
+        ], 422);
+
+    } catch (\Exception $e) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Something went wrong!',
+            'error'   => $e->getMessage()
+        ], 500);
+    }
+}
+
+public function deleteSSSTable(Request $request): JsonResponse
+{
+    abort_unless(auth()->user()?->can('delete sss table'), 403);
+
+    try {
+        $validated = $request->validate([
+            'id' => 'required|integer|exists:deductablecontri,id',
+        ]);
+
+        $row = DeductionTableModel::findOrFail($validated['id']);
+        $old = $row->getOriginal();
+
+        $row->delete();
+
+        LogHistory::create([
+            'uid'        => auth()->id(),
+            'activity'   => "Deleted SSS Table Row: ID={$validated['id']}, Old=" . json_encode($old),
+            'logdate'    => now(),
+            'actionType' => "Delete"
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'SSS table row deleted successfully!',
+        ]);
+
+    } catch (ValidationException $e) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Validation failed',
+            'errors'  => $e->errors()
+        ], 422);
+
+    } catch (\Exception $e) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Something went wrong!',
+            'error'   => $e->getMessage()
+        ], 500);
+    }
+}
+
 }

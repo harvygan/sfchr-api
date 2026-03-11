@@ -45,7 +45,7 @@
 @endpush
 
 @section('content')
-<div id="salarygrade">
+<div id="salarygrade" class="page-section">
 
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -55,7 +55,7 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <input type="text" id="sgSearch" class="form-control form-control-sm"
+        <input type="text" id="sgSearch" class="form-control form-control-sm table-search"
                placeholder="Search..." style="width:260px;">
 
         @can('create salarygrade')
@@ -355,9 +355,8 @@ $(document).ready(function () {
     autoWidth: false,
     responsive: false,
     dom:
-      "<'dt-top row mb-2'l>" +
-      "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+  "<'dt-scroll'tr>" +
+  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     pageLength: 10,
     columnDefs: [
       { targets: [7], orderable: false, searchable: false, className: 'text-end' },

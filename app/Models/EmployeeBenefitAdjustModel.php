@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use App\Models\EmployeeModel;
+use App\Models\BenefitModel;
 
 class EmployeeBenefitAdjustModel extends Model
 {
@@ -24,6 +25,10 @@ class EmployeeBenefitAdjustModel extends Model
 
     public function employee(){
         return $this->belongsTo(EmployeeModel::class, 'emid', 'id');
+    }
+
+    public function benefit(){
+        return $this->belongsTo(BenefitModel::class, 'benefitid', 'id');
     }
 
 }

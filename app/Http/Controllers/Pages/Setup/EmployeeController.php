@@ -40,6 +40,14 @@ class EmployeeController extends Controller
 
         $empremark = EmployeeRemarkModel::orderBy('title')->get();
 
+
+        LogHistory::create([
+        'uid'      => auth()->id(),
+        'activity' => "Get Data Employee",
+        'logdate'  => now(),
+            'actionType' => "View"
+        ]);
+
         return response()->json([
             'status' => true,
             'code'   => 200,
@@ -54,6 +62,13 @@ class EmployeeController extends Controller
         abort_unless(auth()->user()?->can('view employee'), 403);
 
         $taxExemptions = TaxTableNameModel::orderBy('taxtitle')->get();
+
+        LogHistory::create([
+        'uid'      => auth()->id(),
+        'activity' => "Get Data Tax Exemption",
+        'logdate'  => now(),
+            'actionType' => "View"
+        ]);
 
         return response()->json([
             'status' => true,

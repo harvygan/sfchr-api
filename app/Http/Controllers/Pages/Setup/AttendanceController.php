@@ -30,6 +30,13 @@ class AttendanceController extends Controller
 
         $tardiness = TardinessModel::with('deduction')->get();
 
+        LogHistory::create([
+            'uid'      => auth()->id(),
+            'activity' => "View Attendance",
+            'logdate'  => now(),
+                'actionType' => "View"
+            ]);
+
         return response()->json([
             'status' => true,
             'code'   => 200,

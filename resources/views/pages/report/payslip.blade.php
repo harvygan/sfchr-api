@@ -72,38 +72,36 @@
             </select>
           </div>
 
-          <div class="col-lg-4 col-md-6">
+          <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Monthly Period</label>
             <div class="d-flex gap-2">
-              <select class="form-select" id="filterMonth" style="min-width:160px;">
-                <option value="01">January</option>
-                <option value="02">February</option>
-                <option value="03">March</option>
-                <option value="04">April</option>
-                <option value="05">May</option>
-                <option value="06">June</option>
-                <option value="07">July</option>
-                <option value="08">August</option>
-                <option value="09">September</option>
-                <option value="10">October</option>
-                <option value="11">November</option>
-                <option value="12">December</option>
+              <select class="form-select" id="filterMonth">
+                @foreach([
+                  1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',6=>'June',
+                  7=>'July',8=>'August',9=>'September',10=>'October',11=>'November',12=>'December'
+                ] as $val => $label)
+                  <option value="{{ $val }}" @selected($val === (int) now()->format('n'))>{{ $label }}</option>
+                @endforeach
               </select>
 
               @php $currentYear = now()->year; @endphp
-              <select class="form-select" id="filterYear" style="min-width:120px;">
+              <select class="form-select" id="filterYear">
                 @for($year = $currentYear; $year >= $currentYear - 15; $year--)
-                  <option value="{{ $year }}">{{ $year }}</option>
+                  <option value="{{ $year }}" @selected($year === $currentYear)>{{ $year }}</option>
                 @endfor
               </select>
             </div>
           </div>
 
           <div class="col-lg-2 col-md-6">
+            <label class="form-label fw-semibold mb-1">Period</label>
+            <select class="form-select" id="filterPeriod"></select>
+          </div>
+
+          <div class="col-lg-1 col-md-6">
             <label class="form-label fw-semibold mb-1">On Hold</label>
             <div class="form-check form-switch mt-2">
               <input class="form-check-input" type="checkbox" id="filterOnHold">
-              <label class="form-check-label" for="filterOnHold">Include</label>
             </div>
           </div>
 
@@ -127,6 +125,19 @@
               </tr>
             </thead>
             <tbody></tbody>
+            <tfoot>
+              <tr class="total-row">
+                <td></td>
+                <td></td>
+                <td class="text-center">TOTAL</td>
+                <td></td>
+                <td></td>
+                <td></td>
+                <td></td>
+                <td class="text-end"></td>
+                <td></td>
+              </tr>
+            </tfoot>
           </table>
         </div>
       </div>
@@ -140,6 +151,12 @@
 @push('scripts')
 <script>
 $(document).ready(function () {
+
+  const periodsUrl = @json(route('report.payslip.periods'));
+  const listUrl = @json(route('report.payslip.list'));
+  const downloadUrl = @json(route('report.payslip.download'));
+  const printOneBaseUrl = @json(url('/report/payslip/print'));
+  const printAllUrl = @json(route('report.payslip.printAll'));
 
   const toNum = (v) => {
     const n = Number(String(v ?? 0).replace(/,/g,''));
@@ -158,47 +175,26 @@ $(document).ready(function () {
     autoWidth: false,
     responsive: false,
     scrollX: false,
-    dom:
-      "<'dt-top row mb-2'l>" +
-      "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+  dom:
+  "<'dt-scroll'tr>" +
+  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     columnDefs: [
       { targets: [3,4,5,6,7], className: 'text-end', render: d => money(d) },
       { targets: 8, orderable: false, searchable: false, className: 'text-center' }
     ],
     drawCallback: function () {
-      $('#payslipTable tbody tr.total-row').remove();
-
       const api = this.api();
       const sum = api.column(7,{page:'current'}).data()
         .reduce((a,b)=>toNum(a)+toNum(b),0);
 
-      $(api.table().body()).append(`
-        <tr class="total-row">
-          <td></td>
-          <td></td>
-          <td class="text-center">TOTAL</td>
-          <td></td>
-          <td></td>
-          <td></td>
-          <td></td>
-          <td class="text-end">${money(sum)}</td>
-          <td></td>
-        </tr>
-      `);
+      const $tfoot = $(api.table().footer());
+      const $cells = $tfoot.find('tr.total-row td');
+      $cells.eq(7).html(money(sum));
     }
   });
 
   $('#payslipSearch').on('keyup', function(){
     table.search(this.value).draw();
-  });
-
-  loadPayslips();
-
-  $('#btnPrintPage').on('click', () => window.print());
-
-  $('#btnDownload').on('click', function () {
-    window.location = '/report/payslip/download?' + buildParams();
   });
 
   const select2Config = {
@@ -228,8 +224,35 @@ $(document).ready(function () {
     minimumResultsForSearch: Infinity
   });
 
-  $('#filterBranch, #filterDepartment, #filterMonth, #filterYear, #filterOnHold')
-    .on('change', loadPayslips);
+  $('#filterPeriod').select2({
+    ...select2Config,
+    minimumResultsForSearch: Infinity
+  });
+
+  $('#btnPrintPage').on('click', function(){
+    const periodId = $('#filterPeriod').val();
+    if(!periodId){
+      alert('Please select a payroll period first.');
+      return;
+    }
+
+    window.open(printAllUrl + '?' + buildParams(), '_blank');
+  });
+
+  $('#btnDownload').on('click', function () {
+    const periodId = $('#filterPeriod').val();
+    if(!periodId){
+      alert('Please select a payroll period first.');
+      return;
+    }
+
+    window.location = downloadUrl + '?' + buildParams();
+  });
+
+  $('#filterBranch, #filterDepartment, #filterPeriod, #filterOnHold').on('change', loadPayslips);
+  $('#filterMonth, #filterYear').on('change', loadPeriods);
+
+  loadPeriods();
 
   function buildParams(){
     return $.param({
@@ -237,19 +260,77 @@ $(document).ready(function () {
       department_id: $('#filterDepartment').val(),
       month: $('#filterMonth').val(),
       year: $('#filterYear').val(),
+      period_id: $('#filterPeriod').val(),
       on_hold: $('#filterOnHold').is(':checked') ? 1 : 0
     });
   }
 
-  function loadPayslips() {
+  function loadPeriods(){
     ajaxRequest({
       method: 'GET',
-      url: '/report/payslip/list',
+      url: periodsUrl,
+      data: {
+        month: $('#filterMonth').val(),
+        year: $('#filterYear').val()
+      },
+      successCallback: function (res) {
+        renderPeriods(res.data || []);
+        loadPayslips();
+      },
+      errorCallback: function () {
+        renderPeriods([]);
+        renderTable([]);
+      }
+    });
+  }
+
+  function renderPeriods(rows){
+    const $period = $('#filterPeriod');
+    const prev = $period.val();
+
+    if ($period.hasClass('select2-hidden-accessible')) {
+      $period.select2('destroy');
+    }
+
+    $period.empty();
+
+    if (!rows.length) {
+      $period.append('<option value="">No period</option>');
+    } else {
+      rows.forEach((row, index) => {
+        const selected = prev ? String(prev) === String(row.id) : index === 0;
+        $period.append(
+          $('<option>', {
+            value: row.id,
+            text: row.title,
+            selected
+          })
+        );
+      });
+    }
+
+    $('#filterPeriod').select2({
+      ...select2Config,
+      minimumResultsForSearch: Infinity
+    });
+  }
+
+  function loadPayslips() {
+    const periodId = $('#filterPeriod').val();
+    if(!periodId){
+      renderTable([]);
+      return;
+    }
+
+    ajaxRequest({
+      method: 'GET',
+      url: listUrl,
       data: {
         branch_id: $('#filterBranch').val(),
         department_id: $('#filterDepartment').val(),
         month: $('#filterMonth').val(),
         year: $('#filterYear').val(),
+        period_id: periodId,
         on_hold: $('#filterOnHold').is(':checked') ? 1 : 0
       },
       successCallback: function (res) {
@@ -291,18 +372,16 @@ $(document).ready(function () {
     table.draw();
   }
 
+  window.printPayslip = function(id){
+    const periodId = $('#filterPeriod').val();
+    if(!periodId){
+      alert('Please select a payroll period first.');
+      return;
+    }
+
+    window.open(`${printOneBaseUrl}/${id}?${buildParams()}`, '_blank');
+  };
+
 });
-
-function printPayslip(id){
-  const params = $.param({
-    branch_id: $('#filterBranch').val(),
-    department_id: $('#filterDepartment').val(),
-    month: $('#filterMonth').val(),
-    year: $('#filterYear').val(),
-    on_hold: $('#filterOnHold').is(':checked') ? 1 : 0
-  });
-
-  window.open(`/report/payslip/print/${id}?${params}`, '_blank');
-}
 </script>
 @endpush

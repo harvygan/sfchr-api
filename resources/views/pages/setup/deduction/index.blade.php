@@ -21,6 +21,10 @@
   #contributionModal .modal-content{ border-radius: 12px; }
   #contributionModal .modal-body{ max-height: 70vh; overflow: auto; }
 
+  #contributionSSSModal .modal-dialog { max-width: 1200px; }
+  #contributionSSSModal .modal-content{ border-radius: 12px; }
+  #contributionSSSModal .modal-body{ max-height: 70vh; overflow: auto; }
+
   .contri-input{
     height: 34px; font-size: 13px; padding: 4px 10px;
     text-align: right; font-variant-numeric: tabular-nums;
@@ -42,6 +46,17 @@
     padding: 4px 10px;
     text-align: right;
     font-variant-numeric: tabular-nums;
+  }
+
+  .sss-input{
+    height: 34px;
+    font-size: 13px;
+    padding: 4px 10px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .sss-input::placeholder{
+    text-align: right;
   }
 </style>
 @endpush
@@ -248,7 +263,7 @@
 </div>
 
 <!-- =========================
-     ✅ SSS MODAL (3) - RESERVED
+     SSS MODAL
 ========================== -->
 <div class="modal fade" id="contributionSSSModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
@@ -257,18 +272,45 @@
 
       <div class="modal-header border-0 pb-0">
         <div>
-          <h5 class="modal-title fw-semibold mb-0">Table Contribution (SSS)</h5>
-          <small class="text-muted">Reserved for later (different function & inputs)</small>
+          <h5 class="modal-title fw-semibold mb-0">SSS Contribution Table</h5>
+          <small class="text-muted">Update values; total is computed on screen only</small>
         </div>
 
         <div class="d-flex align-items-center gap-2">
+          @can('create sss table')
+          <button class="btn btn-success btn-sm" type="button" onclick="createSSSDeductionTable()">
+            <i class="fas fa-plus me-1"></i> Add Row
+          </button>
+          @endcan
+
+          @can('view sss table')
+          <button class="btn btn-outline-success btn-sm" type="button"
+                  onclick="contributionSSSModal($('#sss_contribution_id').val())">
+            <i class="fas fa-rotate me-1"></i> Refresh
+          </button>
+          @endcan
+
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
       </div>
 
       <div class="modal-body pt-3">
-        <div class="alert alert-info mb-0">
-          SSS contribution table will be added later. This modal is intentionally reserved.
+        <div class="table-responsive">
+          <table class="table table-bordered align-middle mb-0" id="sssTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th style="width:70px">No.</th>
+                <th style="min-width:160px">Compensation From</th>
+                <th style="min-width:160px">Compensation To</th>
+                <th style="min-width:150px">Monthly Salary Credit</th>
+                <th style="min-width:140px">ER</th>
+                <th style="min-width:140px">EE</th>
+                <th style="min-width:160px">Total</th>
+                <th style="width:90px" class="text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody id="sssContributionTableBody"></tbody>
+          </table>
         </div>
       </div>
 
@@ -335,9 +377,6 @@
 </div>
 
 <script>
-/* =========================================================
-   ✅ PERMISSIONS (SPATIE) – used inside JS to hide/deny actions
-========================================================= */
 const PERMS = {
   viewDeduction: @json(auth()->user()?->can('view deduction')),
   createDeduction: @json(auth()->user()?->can('create deduction')),
@@ -354,11 +393,13 @@ const PERMS = {
   createBracket: @json(auth()->user()?->can('create bracket')),
   updateBracket: @json(auth()->user()?->can('update bracket')),
   updateSalary: @json(auth()->user()?->can('update salary')),
+
+  viewSSSTable: @json(auth()->user()?->can('view sss table')),
+  createSSSTable: @json(auth()->user()?->can('create sss table')),
+  updateSSSTable: @json(auth()->user()?->can('update sss table')),
+  deleteSSSTable: @json(auth()->user()?->can('delete sss table')),
 };
 
-/* =========================================================
-   ✅ LIVE COMMA FORMAT (PAYROLL STYLE)
-========================================================= */
 function unformatNumber(val){
   if(val === null || val === undefined) return '';
   return String(val).replace(/,/g,'').trim();
@@ -386,20 +427,12 @@ function liveFormatInput(el){
   try{ el.setSelectionRange(newPos, newPos); }catch(e){}
 }
 function bindLiveNumberFormatting(){
-  $(document).on('input', '.contri-field, .tax-input', function(){ liveFormatInput(this); });
-  $(document).on('blur',  '.contri-field, .tax-input', function(){ this.value = formatNumber(this.value); });
+  $(document).on('input', '.contri-field, .sss-field, .tax-input', function(){ liveFormatInput(this); });
+  $(document).on('blur',  '.contri-field, .sss-field, .tax-input', function(){ this.value = formatNumber(this.value); });
 }
 
 let DeductionsTable;
 
-/* =========================================================
-   ✅ REAL FIX: DEFINE GLOBAL RENDER FUNCTIONS
-   These must exist because you call:
-   - window.taxNoTable(...)
-   - window.renderSalaryTable(...)
-========================================================= */
-
-// Render "NOH / Exemption / Status" header table
 window.taxNoTable = function(response){
   const headers = response.headers || [];
   const ex = response.exemptionValues || [];
@@ -411,11 +444,9 @@ window.taxNoTable = function(response){
     return;
   }
 
-  // store headers for later salary rendering
   window.__taxHeaders = headers.map(h => parseInt(h,10)).filter(n=>!isNaN(n)).sort((a,b)=>a-b);
 
-  const canEdit = PERMS.addExemption; // your update route uses same permission middleware
-
+  const canEdit = PERMS.addExemption;
   const ths = headers.map(h => `<th class="text-center">NOH ${h}</th>`).join('');
 
   const exTds = headers.map((h,i)=>`
@@ -460,7 +491,6 @@ window.taxNoTable = function(response){
   document.getElementById('contribution-table').innerHTML = html;
 };
 
-// Render Salary Bracket table (brackets x NOH columns)
 window.renderSalaryTable = function(grouped){
   const $theadRow = $('#salary-bracket-table thead tr');
   const $tbody = $('#salary-bracket-table tbody');
@@ -471,7 +501,6 @@ window.renderSalaryTable = function(grouped){
     return;
   }
 
-  // get NOH list (prefer from taxNoTable if already loaded)
   let taxNos = Array.isArray(window.__taxHeaders) && window.__taxHeaders.length
     ? window.__taxHeaders
     : (() => {
@@ -513,15 +542,12 @@ window.renderSalaryTable = function(grouped){
       </td>
     `).join('');
 
-    return `<tr>${`<td>${titleInput}</td>`}${cells}</tr>`;
+    return `<tr><td>${titleInput}</td>${cells}</tr>`;
   }).join('');
 
   $tbody.html(rowsHtml);
 };
 
-/* =========================================================
-   ✅ ACTIONS: Add Exemption/Status + Create Bracket
-========================================================= */
 window.createExemptionStatus = function () {
   if (!PERMS.addExemption) {
     Swal.fire('Denied', 'You do not have permission to add exemption/status.', 'warning');
@@ -576,11 +602,6 @@ window.CreateBracket = function () {
   });
 };
 
-/* =========================================================
-   ✅ TAX INLINE SAVING (EXEMPTION/STATUS, BRACKET TITLE, SALARY)
-========================================================= */
-
-// Exemption/Status update
 $(document).off('change', '#contribution-table .tax-ex-input, #contribution-table .tax-st-input')
 .on('change', '#contribution-table .tax-ex-input, #contribution-table .tax-st-input', function(){
   if(!PERMS.addExemption){
@@ -590,7 +611,7 @@ $(document).off('change', '#contribution-table .tax-ex-input, #contribution-tabl
 
   const deductionId = $('#deduction_id_table').val();
   const noh = $(this).data('noh');
-  const field = $(this).data('field'); // rexem / rstaus
+  const field = $(this).data('field');
   const value = unformatNumber($(this).val());
 
   const payload = { deduction: deductionId, noh: noh };
@@ -599,16 +620,10 @@ $(document).off('change', '#contribution-table .tax-ex-input, #contribution-tabl
   ajaxRequest({
     method: 'PUT',
     url: '{{ route("setup.compensation.update-exemption-status") }}',
-    data: payload,
-    successCallback: function(res){},
-    errorCallback: function(err){
-      Swal.fire('Error', 'Failed to update exemption/status.', 'error');
-      console.error(err);
-    }
+    data: payload
   });
 });
 
-// Bracket title update
 $(document).off('change', '#salary-bracket-table .bracket-title-input')
 .on('change', '#salary-bracket-table .bracket-title-input', function(){
   if(!PERMS.updateBracket){
@@ -622,16 +637,10 @@ $(document).off('change', '#salary-bracket-table .bracket-title-input')
   ajaxRequest({
     method: 'POST',
     url: '{{ route("setup.compensation.update-bracket") }}',
-    data: { id, taxtitle },
-    successCallback: function(res){},
-    errorCallback: function(err){
-      Swal.fire('Error', 'Failed to update bracket.', 'error');
-      console.error(err);
-    }
+    data: { id, taxtitle }
   });
 });
 
-// Salary amount update
 $(document).off('change', '#salary-bracket-table .salary-input')
 .on('change', '#salary-bracket-table .salary-input', function(){
   if(!PERMS.updateSalary){
@@ -646,18 +655,10 @@ $(document).off('change', '#salary-bracket-table .salary-input')
   ajaxRequest({
     method: 'POST',
     url: '{{ route("setup.compensation.update-salary") }}',
-    data: { taxtablename, taxno, sgamt },
-    successCallback: function(res){},
-    errorCallback: function(err){
-      Swal.fire('Error', 'Failed to update salary.', 'error');
-      console.error(err);
-    }
+    data: { taxtablename, taxno, sgamt }
   });
 });
 
-/* =========================================================
-   ✅ INIT
-========================================================= */
 $(document).ready(function () {
   bindLiveNumberFormatting();
 
@@ -667,10 +668,7 @@ $(document).ready(function () {
     searching: true,
     ordering: false,
     lengthChange: true,
-    dom:
-  "<'dt-top row mb-2'l>" +
-  "<'dt-scroll'rt>" +
-  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+    dom: "<'dt-top row mb-2'l>" + "<'dt-scroll'rt>" + "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
     columnDefs: [
       { targets: 7, orderable: false, searchable: false, className: 'text-end' },
       { targets: [4,5,6], orderable: false, searchable: false, className: 'text-center' }
@@ -739,9 +737,6 @@ $(document).ready(function () {
   });
 });
 
-/* =========================
-   LOAD + PARSE MAIN TABLE
-========================== */
 function loadDeductions() {
   ajaxRequest({
     method: 'GET',
@@ -777,7 +772,7 @@ function parseDeduction(res) {
       } else if (dt === "3") {
         contriBtn = `
           <button class="btn btn-sm btn-outline-warning me-1"
-                  title="SSS Contribution (Reserved)"
+                  title="SSS Contribution Table"
                   onclick="contributionSSSModal('${row.id}')">
             <i class="fas fa-table"></i>
           </button>`;
@@ -869,7 +864,6 @@ function parseDeduction(res) {
         method: 'POST',
         url: '{{ route("setup.compensation.update-contribution-deduction") }}',
         data: { id, field, value },
-        successCallback: function(res){},
         errorCallback: function(err){
           $cb.prop('checked', !value);
           Swal.fire('Error', 'Update failed.', 'error');
@@ -878,9 +872,6 @@ function parseDeduction(res) {
     });
 }
 
-/* =========================
-   OPEN DEDUCTION MODAL
-========================== */
 function openDeductionModal(deduction = null) {
   $('#DeductionForm')[0].reset();
 
@@ -913,9 +904,6 @@ function openDeductionModal(deduction = null) {
   $('#deductionModal').modal('show');
 }
 
-/* =========================
-   1/2 MODAL
-========================== */
 function contributionModal(contriId){
   $('#contribution_id').val(contriId);
 
@@ -1000,10 +988,213 @@ function contributionModal(contriId){
   });
 }
 
-function contributionSSSModal(id){
-  $('#sss_contribution_id').val(id);
-  $('#contributionSSSModal').modal('show');
+function contributionSSSModal(contriId){
+  if(!PERMS.viewSSSTable){
+    Swal.fire('Denied', 'You do not have permission to view SSS table.', 'warning');
+    return;
+  }
+
+  $('#sss_contribution_id').val(contriId);
+
+  ajaxRequest({
+    method: 'POST',
+    url: '{{ route("setup.deduction.load-sss-deduction-table") }}',
+    data: { deduction_id: contriId },
+    successCallback: function(res) {
+
+      let rows = '';
+
+      if (res.data.deduction && res.data.deduction.length > 0) {
+        res.data.deduction.forEach((item, index) => {
+          const er = parseFloat(item.ser || 0);
+          const ee = parseFloat(item.see || 0);
+          const totalRaw = (er + ee).toFixed(2);
+
+          rows += `
+            <tr data-id="${item.id}">
+              <td class="text-center">${index + 1}</td>
+
+              <td>
+                <input type="text"
+                       class="form-control form-control-sm sss-input sss-field"
+                       data-field="sgrage1"
+                       value="${formatNumber(item.sgrage1 ?? '')}"
+                       ${PERMS.updateSSSTable ? '' : 'disabled'}>
+              </td>
+
+              <td>
+                <input type="text"
+                       class="form-control form-control-sm sss-input sss-field"
+                       data-field="sgrage2"
+                       value="${formatNumber(item.sgrage2 ?? '')}"
+                       ${PERMS.updateSSSTable ? '' : 'disabled'}>
+              </td>
+
+              <td>
+                <input type="text"
+                       class="form-control form-control-sm sss-input sss-field"
+                       data-field="sg"
+                       value="${formatNumber(item.sg ?? '')}"
+                       ${PERMS.updateSSSTable ? '' : 'disabled'}>
+              </td>
+
+              <td>
+                <input type="text"
+                       class="form-control form-control-sm sss-input sss-field sss-er"
+                       data-field="ser"
+                       value="${formatNumber(item.ser ?? '')}"
+                       ${PERMS.updateSSSTable ? '' : 'disabled'}>
+              </td>
+
+              <td>
+                <input type="text"
+                       class="form-control form-control-sm sss-input sss-field sss-ee"
+                       data-field="see"
+                       value="${formatNumber(item.see ?? '')}"
+                       ${PERMS.updateSSSTable ? '' : 'disabled'}>
+              </td>
+
+              <td>
+                <input type="text"
+                       class="form-control form-control-sm sss-input sss-total"
+                       value="${formatNumber(totalRaw)}"
+                       readonly>
+              </td>
+
+              <td class="text-center">
+                ${PERMS.deleteSSSTable ? `
+                  <button class="btn btn-sm btn-outline-danger btn-action-sm btn-delete-sss-row"
+                          type="button" title="Delete Row">
+                    <i class="fas fa-trash"></i>
+                  </button>
+                ` : ''}
+              </td>
+            </tr>
+          `;
+        });
+      } else {
+        rows = `
+          <tr>
+            <td colspan="8" class="text-center text-muted py-4">
+              No SSS table yet.
+              ${PERMS.createSSSTable ? `Click <strong>Add Row</strong> to create one.` : ''}
+            </td>
+          </tr>
+        `;
+      }
+
+      $('#sssContributionTableBody').html(rows);
+      $('#contributionSSSModal').modal('show');
+    }
+  });
 }
+
+function createSSSDeductionTable(){
+  if(!PERMS.createSSSTable){
+    Swal.fire('Denied', 'You do not have permission to create SSS table rows.', 'warning');
+    return;
+  }
+
+  ajaxRequest({
+    method: 'POST',
+    url: '{{ route("setup.deduction.create-sss-deduction-table") }}',
+    data: { deduction_id : $('#sss_contribution_id').val() },
+    successCallback: function() {
+      contributionSSSModal($('#sss_contribution_id').val());
+    }
+  });
+}
+
+$(document).off('change', '#sssContributionTableBody .sss-field')
+.on('change', '#sssContributionTableBody .sss-field', function(){
+  if(!PERMS.updateSSSTable){
+    Swal.fire('Denied', 'You do not have permission to update SSS table.', 'warning');
+    return;
+  }
+
+  const $row = $(this).closest('tr');
+  const id = $row.data('id');
+
+  const payload = {
+    id: id,
+    sgrage1: unformatNumber($row.find('[data-field="sgrage1"]').val()),
+    sgrage2: unformatNumber($row.find('[data-field="sgrage2"]').val()),
+    sg:      unformatNumber($row.find('[data-field="sg"]').val()),
+    ser:     unformatNumber($row.find('[data-field="ser"]').val()),
+    see:     unformatNumber($row.find('[data-field="see"]').val())
+  };
+
+  ajaxRequest({
+    method: 'POST',
+    url: '{{ route("setup.deduction.update-sss-deduction-table") }}',
+    data: payload,
+    successCallback: function(res){
+      if(res.success){
+        const er = parseFloat(unformatNumber($row.find('[data-field="ser"]').val()) || 0);
+        const ee = parseFloat(unformatNumber($row.find('[data-field="see"]').val()) || 0);
+        const total = er + ee;
+        $row.find('.sss-total').val(formatNumber(total.toFixed(2)));
+      } else {
+        Swal.fire('Error', res.message || 'Failed to update SSS row.', 'error');
+      }
+    },
+    errorCallback: function(err){
+      const msg = err?.responseJSON?.message || err?.responseJSON?.error || 'Failed to update SSS row.';
+      Swal.fire('Error', msg, 'error');
+      console.error(err);
+    }
+  });
+});
+
+$(document).off('click', '#sssContributionTableBody .btn-delete-sss-row')
+.on('click', '#sssContributionTableBody .btn-delete-sss-row', function(){
+  if(!PERMS.deleteSSSTable){
+    Swal.fire('Denied', 'You do not have permission to delete SSS table rows.', 'warning');
+    return;
+  }
+
+  const $row = $(this).closest('tr');
+  const id = $row.data('id');
+
+  Swal.fire({
+    title: 'Delete row?',
+    text: 'This SSS row will be permanently deleted.',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonColor: '#d33',
+    confirmButtonText: 'Yes, delete',
+    cancelButtonText: 'Cancel'
+  }).then((result) => {
+    if(!result.isConfirmed) return;
+
+    ajaxRequest({
+      method: 'POST',
+      url: '{{ route("setup.deduction.delete-sss-deduction-table") }}',
+      data: { id: id },
+      successCallback: function(res){
+        if(res.success){
+          contributionSSSModal($('#sss_contribution_id').val());
+        } else {
+          Swal.fire('Error', res.message || 'Failed to delete row.', 'error');
+        }
+      },
+      errorCallback: function(err){
+        const msg = err?.responseJSON?.message || err?.responseJSON?.error || 'Failed to delete row.';
+        Swal.fire('Error', msg, 'error');
+        console.error(err);
+      }
+    });
+  });
+});
+
+$(document).off('input', '#sssContributionTableBody .sss-er, #sssContributionTableBody .sss-ee')
+.on('input', '#sssContributionTableBody .sss-er, #sssContributionTableBody .sss-ee', function(){
+  const $row = $(this).closest('tr');
+  const er = parseFloat(unformatNumber($row.find('.sss-er').val()) || 0);
+  const ee = parseFloat(unformatNumber($row.find('.sss-ee').val()) || 0);
+  const total = er + ee;
+  $row.find('.sss-total').val(formatNumber(total.toFixed(2)));
+});
 
 $(document).off('change', '#contributionTableBody .contri-field')
 .on('change', '#contributionTableBody .contri-field', function () {
@@ -1084,9 +1275,6 @@ function createDeductionTable(){
   });
 }
 
-/* =========================
-   TAX MODAL (4)
-========================== */
 function contributionTaxModal(id) {
 
   if(!PERMS.viewDeductionArray){
@@ -1097,7 +1285,7 @@ function contributionTaxModal(id) {
   $('#contributionTaxModal').modal('show');
   $('#deduction_id_table').val(id);
 
-  window.__taxHeaders = []; // reset
+  window.__taxHeaders = [];
 
   document.getElementById('contribution-table').innerHTML = '';
   document.querySelector('#salary-bracket-table tbody').innerHTML = '';
@@ -1108,7 +1296,7 @@ function contributionTaxModal(id) {
     url: '{{ route("setup.compensation.post-load-deduction-array") }}',
     data: { deduction_id: id },
     successCallback: function (response) {
-      window.taxNoTable(response); // ✅ now exists
+      window.taxNoTable(response);
     }
   });
 
@@ -1117,14 +1305,11 @@ function contributionTaxModal(id) {
     url: '{{ route("setup.compensation.post-load-deduction-array-bracket") }}',
     data: { deduction_id: id },
     successCallback: function (response) {
-      window.renderSalaryTable(response); // ✅ now exists
+      window.renderSalaryTable(response);
     }
   });
 }
 
-/* =========================
-   DELETE MAIN DEDUCTION
-========================== */
 function deleteDeduction(id, code = '', name = '') {
   if(!PERMS.deleteDeduction){
     Swal.fire('Denied', 'You do not have permission to delete deduction.', 'warning');

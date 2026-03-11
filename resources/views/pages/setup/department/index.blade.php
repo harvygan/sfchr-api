@@ -24,11 +24,11 @@
                 <!-- Custom Search Input  -->
                 <input type="text" id="departmentSearch" class="form-control form-control-sm me-2 table-search"
                        placeholder="Search departments..." style="width: 250px;">
-                @can('create department')
+                @canany(['create department', 'update department'])
                 <button class="btn btn-primary btn-sm px-3" type="button" onclick="openDepartmentModal()">
                     <i class="fas fa-plus me-1"></i> New Department
                 </button>
-                @endcan
+                @endcanany
 
             </div>
         </div>
@@ -106,11 +106,11 @@
           Cancel
         </button>
 
-        @can('create deparment')
+        @canany(['create department', 'update department'])
         <button type="submit" class="btn btn-primary px-4" id="departmentModalSubmit">
           <i class="fas fa-save me-1"></i> Save Department
         </button>
-        @endcan
+        @endcanany
       </div>
 
     </form>

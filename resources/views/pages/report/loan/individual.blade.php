@@ -6,41 +6,32 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 
 <style>
-  /* ===== Header buttons ===== */
-  #loan_individual .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-    white-space:nowrap;
+  #liSearch{
+    width:280px;
   }
 
-  #liSearch{ height:38px; }
+  #employeeModalSearch{
+    width:280px;
+  }
 
-  /* ===== Table sizing ===== */
-  #loanHistoryTable, #employeeTable{
+  #loanHistoryTable,
+  #employeeTable,
+  #paymentHistoryTable{
     width:100% !important;
     margin:0 !important;
   }
 
   #loanHistoryTable th, #loanHistoryTable td,
-  #employeeTable th, #employeeTable td{
+  #employeeTable th, #employeeTable td,
+  #paymentHistoryTable th, #paymentHistoryTable td{
     white-space:nowrap;
     vertical-align:middle;
   }
 
-  /* ===== Filters block ===== */
-  .li-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
+  .li-emp-wrap{
+    max-width:680px;
   }
 
-  /* Shorter employee picker width */
-  .li-emp-wrap{ max-width: 680px; } /* adjust if you want shorter/longer */
   #employeeName{
     height:38px;
   }
@@ -52,19 +43,54 @@
     gap:6px;
   }
 
+  #loanHistoryTable .btn-payment-history{
+    padding:4px 10px;
+    font-size:.875rem;
+    line-height:1.2;
+    white-space:nowrap;
+  }
+
+  .payment-head{
+    font-size:1.05rem;
+    line-height:1.5;
+  }
+
+  .payment-head .employee{
+    font-weight:600;
+    color:#1f2937;
+  }
+
+  .payment-head .loan{
+    color:#374151;
+  }
+
+  #paymentHistoryTable thead th{
+    text-align:center;
+  }
+
+  #paymentHistoryTable tbody td{
+    text-align:right;
+  }
+
+  #paymentHistoryTable tbody td:first-child{
+    text-align:center;
+    font-weight:600;
+  }
+
   @media (max-width: 992px){
-    .li-emp-wrap{ max-width: 100%; }
+    .li-emp-wrap{
+      max-width:100%;
+    }
   }
 </style>
 @endpush
 
 
 @section('content')
-<div class="tab-pane fade show active" id="loan_individual" role="tabpanel">
+<div class="page-section" id="loan_individual" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
-    <!-- HEADER -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Loan Individual</h5>
@@ -72,16 +98,10 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <input type="text" id="liSearch" class="form-control form-control-sm"
-               placeholder="Search..." style="width:280px;">
-
-        <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnPaymentHistory" type="button">
-          <i class="bi bi-eye"></i> Payment History
-        </button>
-
-        <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnRefresh" type="button">
-          <i class="bi bi-arrow-clockwise"></i> Refresh
-        </button>
+        <input type="text"
+               id="liSearch"
+               class="form-control form-control-sm table-search"
+               placeholder="Search...">
 
         <button class="btn btn-primary btn-sm px-3 fw-semibold" id="btnPrint" type="button">
           <i class="bi bi-printer"></i> Print
@@ -95,16 +115,15 @@
 
     <div class="card-body p-3">
 
-      <!-- FILTERS -->
-      <div class="li-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
-          <!-- Employee Name (SHORTER) -->
           <div class="col-lg-8 col-md-12 li-emp-wrap">
             <label class="form-label fw-semibold mb-1">Employee Name</label>
             <div class="input-group">
               <input type="hidden" id="employeeId">
-              <input type="text" class="form-control"
+              <input type="text"
+                     class="form-control"
                      id="employeeName"
                      placeholder="Select an employee..."
                      readonly>
@@ -118,18 +137,16 @@
             </div>
           </div>
 
-          <!-- Right side hint / spacing -->
           <div class="col-lg-4 col-md-12">
             <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
             <div class="text-muted small">
-              Tip: Pick employee then click “Payment History”.
+              Tip: Pick employee to auto-load loan history.
             </div>
           </div>
 
         </div>
       </div>
 
-      <!-- TABLE -->
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="loanHistoryTable">
@@ -144,6 +161,7 @@
                 <th width="150" class="text-end">Loan Amount</th>
                 <th width="150" class="text-end">Amount Paid</th>
                 <th width="150" class="text-end">Balance</th>
+                <th width="180" class="text-center">Action</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -156,18 +174,26 @@
 
 </div>
 
-
-{{-- EMPLOYEE MODAL --}}
 <div class="modal fade" id="employeeModal" tabindex="-1">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0 shadow-lg rounded-3">
 
       <div class="modal-header">
-        <h5 class="modal-title fw-bold">Employee List</h5>
+        <div>
+          <h5 class="modal-title fw-bold mb-0">Employee List</h5>
+          <small class="text-muted">Select an employee to load loan history</small>
+        </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
       <div class="modal-body">
+        <div class="d-flex justify-content-end mb-3">
+          <input type="text"
+                 id="employeeModalSearch"
+                 class="form-control form-control-sm table-search"
+                 placeholder="Search employee...">
+        </div>
+
         <div class="table-responsive">
           <table class="table table-hover align-middle w-100" id="employeeTable">
             <thead class="table-light text-uppercase small">
@@ -189,13 +215,65 @@
     </div>
   </div>
 </div>
+
+<div class="modal fade" id="paymentHistoryModal" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg rounded-3">
+
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Payment Record</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="payment-head mb-3">
+          <div class="employee" id="paymentEmployeeName">-</div>
+          <div class="loan" id="paymentLoanName">-</div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-bordered align-middle w-100" id="paymentHistoryTable">
+            <thead class="table-light">
+              <tr>
+                <th width="90">Year</th>
+                <th width="90">Jan</th>
+                <th width="90">Feb</th>
+                <th width="90">Mar</th>
+                <th width="90">Apr</th>
+                <th width="90">May</th>
+                <th width="90">Jun</th>
+                <th width="90">Jul</th>
+                <th width="90">Aug</th>
+                <th width="90">Sep</th>
+                <th width="90">Oct</th>
+                <th width="90">Nov</th>
+                <th width="90">Dec</th>
+                <th width="110">Total</th>
+              </tr>
+            </thead>
+            <tbody id="paymentHistoryBody">
+              <tr>
+                <td colspan="14" class="text-center text-muted">No payment history found.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
 @endsection
 
 @push('scripts')
 <script>
 $(document).ready(function () {
 
-  // helpers
+  const employeeListUrl   = @json(route('report.employee.list'));
+  const loanHistoryUrl    = @json(route('report.loan.individual.history'));
+  const paymentHistoryUrl = @json(route('report.loan.individual.paymentHistory'));
+  const downloadUrl       = @json(route('report.loan.individual.download'));
+
   const toNum = (v) => {
     const n = Number(String(v ?? 0).replace(/,/g,''));
     return isNaN(n) ? 0 : n;
@@ -218,9 +296,8 @@ $(document).ready(function () {
     "<'dt-scroll'rt>" +
     "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>";
 
-  // Main table
   const loanTable = $('#loanHistoryTable').DataTable({
-    processing: true,
+    processing: false,
     paging: true,
     searching: true,
     ordering: false,
@@ -229,19 +306,21 @@ $(document).ready(function () {
     responsive: false,
     scrollX: false,
     dom: dtDom,
+    language: {
+      emptyTable: 'No loan history found.'
+    },
     columnDefs: [
-      { targets: [6,7,8], className: 'text-end', render: d => money(d) }
+      { targets: [6,7,8], className: 'text-end', render: d => money(d) },
+      { targets: [9], className: 'text-center', orderable: false, searchable: false }
     ]
   });
 
-  // header search filters loan history only
   $('#liSearch').on('keyup', function(){
     loanTable.search(this.value).draw();
   });
 
-  // Employee modal table
   const empTable = $('#employeeTable').DataTable({
-    processing: true,
+    processing: false,
     paging: true,
     searching: true,
     ordering: true,
@@ -250,35 +329,43 @@ $(document).ready(function () {
     responsive: false,
     scrollX: false,
     dom: dtDom,
+    language: {
+      emptyTable: 'No employees found.'
+    },
     columnDefs: [{ targets: -1, orderable: false, searchable: false, className:'text-center' }]
   });
 
-  // Modal instance (Bootstrap 5)
+  $('#employeeModalSearch').on('keyup', function(){
+    empTable.search(this.value).draw();
+  });
+
   const empModalEl = document.getElementById('employeeModal');
   const empModal = new bootstrap.Modal(empModalEl);
 
-  // Open modal
+  const paymentModalEl = document.getElementById('paymentHistoryModal');
+  const paymentModal = new bootstrap.Modal(paymentModalEl);
+
   $('#btnOpenEmployeeModal').on('click', function(){
     empModal.show();
     loadEmployees();
   });
 
-  // Payment history button (header)
-  $('#btnPaymentHistory').on('click', loadLoanHistory);
-
-  // Header actions
-  $('#btnRefresh').on('click', loadLoanHistory);
   $('#btnPrint').on('click', () => window.print());
+
   $('#btnDownload').on('click', function(){
     const empId = $('#employeeId').val();
-    if(!empId){ alert('Please select an employee first.'); return; }
-    window.location = '/report/loan/individual/download?' + $.param({ employee_id: empId });
+    if(!empId){
+      alert('Please select an employee first.');
+      return;
+    }
+
+    window.location = downloadUrl + '?' + $.param({ employee_id: empId });
   });
 
   function loadEmployees(){
     ajaxRequest({
       method: 'GET',
-      url: '/report/employee/list',
+      url: employeeListUrl,
       data: {},
       successCallback: function(res){
         renderEmployees(res.data || []);
@@ -317,7 +404,6 @@ $(document).ready(function () {
     empTable.draw();
   }
 
-  // Select employee from modal
   $('#employeeTable tbody').on('click', 'button[data-pick="1"]', function(){
     const id = $(this).data('id');
     const name = $(this).data('name');
@@ -327,20 +413,20 @@ $(document).ready(function () {
 
     empModal.hide();
 
-    // optional auto load after selection:
-    // loadLoanHistory();
+    loadLoanHistory();
   });
 
   function loadLoanHistory(){
     const empId = $('#employeeId').val();
+
     if(!empId){
-      alert('Please select an employee first.');
+      loanTable.clear().draw();
       return;
     }
 
     ajaxRequest({
       method: 'GET',
-      url: '/report/loan/individual/history',
+      url: loanHistoryUrl,
       data: { employee_id: empId },
       successCallback: function(res){
         renderLoanHistory(res.data || []);
@@ -356,7 +442,7 @@ $(document).ready(function () {
 
     rows.forEach((r, i) => {
       loanTable.row.add([
-        i + 1,
+        r.no ?? (i + 1),
         r.date ?? r.trans_date ?? '',
         r.loan_name ?? r.loan ?? '',
         r.no_of_month ?? r.month_count ?? '',
@@ -364,11 +450,91 @@ $(document).ready(function () {
         r.pay_end ?? r.end_date ?? '',
         toNum(r.loan_amount ?? 0),
         toNum(r.amount_paid ?? 0),
-        toNum(r.balance ?? 0)
+        toNum(r.balance ?? 0),
+        `<button type="button"
+                 class="btn btn-primary btn-sm btn-payment-history"
+                 data-loan-id="${r.loan_id}"
+                 data-loan-name="${escapeHtml(r.loan_name ?? '')}">
+            <i class="bi bi-upload"></i> Payment History
+         </button>`
       ]);
     });
 
     loanTable.draw();
+  }
+
+  $('#loanHistoryTable tbody').on('click', '.btn-payment-history', function(){
+    const empId = $('#employeeId').val();
+    const fallbackEmpName = $('#employeeName').val();
+    const loanId = $(this).data('loan-id');
+    const fallbackLoanName = $(this).data('loan-name');
+
+    if(!empId || !loanId){
+      alert('Unable to load payment history.');
+      return;
+    }
+
+    $('#paymentEmployeeName').text(fallbackEmpName || '-');
+    $('#paymentLoanName').text(fallbackLoanName || '-');
+    $('#paymentHistoryBody').html(`
+      <tr>
+        <td colspan="14" class="text-center text-muted">Loading...</td>
+      </tr>
+    `);
+
+    paymentModal.show();
+
+    ajaxRequest({
+      method: 'GET',
+      url: paymentHistoryUrl,
+      data: {
+        employee_id: empId,
+        loan_id: loanId
+      },
+      successCallback: function(res){
+        $('#paymentEmployeeName').text(res.employee_name || fallbackEmpName || '-');
+        $('#paymentLoanName').text(res.loan_name || fallbackLoanName || '-');
+        renderPaymentHistoryRows(res.data || []);
+      },
+      errorCallback: function(){
+        renderPaymentHistoryRows([]);
+      }
+    });
+  });
+
+  function renderPaymentHistoryRows(rows){
+    const $body = $('#paymentHistoryBody');
+    $body.empty();
+
+    if(!rows.length){
+      $body.html(`
+        <tr>
+          <td colspan="14" class="text-center text-muted">No payment history found.</td>
+        </tr>
+      `);
+      return;
+    }
+
+    rows.forEach((r) => {
+      $body.append(`
+        <tr>
+          <td>${escapeHtml(r.year ?? '')}</td>
+          <td>${money(r.jan ?? 0)}</td>
+          <td>${money(r.feb ?? 0)}</td>
+          <td>${money(r.mar ?? 0)}</td>
+          <td>${money(r.apr ?? 0)}</td>
+          <td>${money(r.may ?? 0)}</td>
+          <td>${money(r.jun ?? 0)}</td>
+          <td>${money(r.jul ?? 0)}</td>
+          <td>${money(r.aug ?? 0)}</td>
+          <td>${money(r.sep ?? 0)}</td>
+          <td>${money(r.oct ?? 0)}</td>
+          <td>${money(r.nov ?? 0)}</td>
+          <td>${money(r.dec ?? 0)}</td>
+          <td class="fw-semibold">${money(r.total ?? 0)}</td>
+        </tr>
+      `);
+    });
   }
 
 });

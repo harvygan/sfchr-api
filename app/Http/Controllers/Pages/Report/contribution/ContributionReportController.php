@@ -14,6 +14,11 @@ use App\Models\DeductionModel;
 
 class ContributionReportController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
         $branches = ComBranch::orderBy('name', 'asc')->get();

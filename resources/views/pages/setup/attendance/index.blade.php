@@ -24,11 +24,11 @@
                 <!-- Custom Search Input -->
                 <input type="text" id="attendanceSearch" class="form-control form-control-sm me-2 table-search"
                        placeholder="Search attendance..." style="width: 250px;">
-                @can('create attendance')
+                @canany(['update attendance', 'create attendance'])
                 <button class="btn btn-primary btn-sm px-3" type="button" onclick="openAttendanceModal()">
                     <i class="fas fa-plus me-1"></i> Add Attendance
                 </button>
-                @endcan
+                @endcanany
             </div>
         </div>
 
@@ -113,11 +113,11 @@
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
                     Cancel
                 </button>
-                @can('create atendance')
+                @canany(['update attendance', 'create attendance'])
                 <button type="submit" class="btn btn-primary px-4" id="attendanceModalSubmit">
                     <i class="fas fa-save me-1"></i> Save
                 </button>
-                @endcan
+                @endcanany
             </div>
 
         </form>
