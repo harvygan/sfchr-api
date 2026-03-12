@@ -231,6 +231,20 @@ $(document).ready(function () {
     dropdownAutoWidth: false
   };
 
+  function handleAjaxError(xhr){
+    if (xhr && xhr.status === 401) {
+      alert('Your session has expired. Please log in again.');
+      window.location.reload();
+      return;
+    }
+
+    if (xhr && xhr.status === 422) {
+      return;
+    }
+
+    alert('An error occurred while loading payroll data.');
+  }
+
   $('#filterBranch').select2({
     ...select2Config,
     placeholder: 'All Branch',
@@ -414,10 +428,11 @@ $(document).ready(function () {
         const rows = Array.isArray(res?.data) ? res.data : [];
         renderPeriods(rows);
       },
-      errorCallback: function () {
+      errorCallback: function (xhr) {
         renderPeriods([]);
         renderTable([], [], {});
         renderExpenseSummary([]);
+        handleAjaxError(xhr);
       }
     });
   }
@@ -508,9 +523,10 @@ $(document).ready(function () {
           []
         );
       },
-      errorCallback: function () {
+      errorCallback: function (xhr) {
         renderTable([], [], {});
         renderExpenseSummary([]);
+        handleAjaxError(xhr);
       }
     });
   }

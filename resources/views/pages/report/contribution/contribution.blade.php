@@ -43,7 +43,7 @@
       <div>
         <h5 class="mb-0 fw-semibold">Contribution</h5>
         <small class="text-muted">
-          Generate contribution reports by branch, department, contribution type, period, and cut-off.
+          Generate contribution reports by branch, department, contribution type, month, year, and cutoff.
         </small>
       </div>
 
@@ -102,9 +102,9 @@
             <label class="form-label">Monthly Period</label>
             <div class="d-flex gap-2 contrib-period">
               <select class="form-select" id="filterMonth">
-                @for($m=1;$m<=12;$m++)
-                  <option value="{{ str_pad($m,2,'0',STR_PAD_LEFT) }}">
-                    {{ DateTime::createFromFormat('!m',$m)->format('F') }}
+                @for($m = 1; $m <= 12; $m++)
+                  <option value="{{ $m }}" @selected($m === (int) now()->format('n'))>
+                    {{ DateTime::createFromFormat('!m', $m)->format('F') }}
                   </option>
                 @endfor
               </select>
@@ -112,7 +112,7 @@
               @php $currentYear = now()->year; @endphp
               <select class="form-select" id="filterYear">
                 @for($year = $currentYear; $year >= $currentYear - 15; $year--)
-                  <option value="{{ $year }}">{{ $year }}</option>
+                  <option value="{{ $year }}" @selected($year === $currentYear)>{{ $year }}</option>
                 @endfor
               </select>
             </div>
@@ -121,9 +121,9 @@
           <div class="col-lg-3 col-md-6">
             <label class="form-label">Cutoff</label>
             <select class="form-select" id="filterCutoff">
-              <option value="1">1st of the Month</option>
-              <option value="15" selected>15th of the Month</option>
-              <option value="30">End of the Month</option>
+              <option value="1">1st Cutoff (1–15)</option>
+              <option value="2" selected>2nd Cutoff (16–End)</option>
+              <option value="3">Whole Month</option>
             </select>
           </div>
 
@@ -155,6 +155,9 @@
 <script>
 $(document).ready(function () {
 
+  const listUrl = @json(route('report.contribution.list'));
+  const downloadUrl = @json(route('report.contribution.download'));
+
   const toNum = (v) => {
     const n = Number(String(v ?? 0).replace(/,/g,''));
     return isNaN(n) ? 0 : n;
@@ -179,12 +182,11 @@ $(document).ready(function () {
     searching:true,
     ordering:false,
     lengthChange:true,
-    dom:
-      "<'dt-top row mb-2'l>" +
-      "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+     dom:
+        "<'dt-scroll'tr>" +
+        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     columnDefs:[
-      { targets:[3,4,5], className:'text-end', render:d=>money(d) }
+      { targets:[3,4,5], className:'text-end', render:d => money(d) }
     ],
     drawCallback:function(){
       $('#contributionTable tbody tr.total-row').remove();
@@ -228,7 +230,7 @@ $(document).ready(function () {
       cutoff: $('#filterCutoff').val()
     });
 
-    window.location = "{{ route('report.contribution.download') }}" + "?" + params;
+    window.location = downloadUrl + '?' + params;
   });
 
   loadContribution();
@@ -236,7 +238,7 @@ $(document).ready(function () {
   function loadContribution(){
     $.ajax({
       method:'GET',
-      url:"{{ route('report.contribution.list') }}",
+      url:listUrl,
       data:{
         branch_id: $('#filterBranch').val(),
         department_id: $('#filterDepartment').val(),
@@ -249,7 +251,7 @@ $(document).ready(function () {
         render(res.data || []);
       },
       error:function(xhr){
-        console.error("Contribution load error:", xhr.responseText);
+        console.error('Contribution load error:', xhr.responseText);
         render([]);
       }
     });
@@ -259,7 +261,7 @@ $(document).ready(function () {
     table.clear();
     rows.forEach((r,i)=>{
       table.row.add([
-        i+1,
+        i + 1,
         r.id_number ?? '',
         r.employee_name ?? '',
         toNum(r.employer_share ?? 0),

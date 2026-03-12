@@ -5,13 +5,27 @@ namespace App\Http\Controllers\Pages\Report;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Models\ComBranch;
+use App\Models\System\LogHistory;
 
 class PayrollController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
-        $branches = DB::table('combranch')->orderBy('name')->get(['id', 'name']);
-        $departments = DB::table('comoffice')->orderBy('name')->get(['id', 'name']);
+        $branches = ComBranch::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $departments = DB::table('comoffice')
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $this->logHistory('View Payroll Report Page', 'View');
 
         return view('pages.report.payroll', compact('branches', 'departments'));
     }
@@ -44,6 +58,11 @@ class PayrollController extends Controller
             })
             ->values();
 
+        $this->logHistory(
+            "Load Payroll Periods: Month={$month}, Year={$year}",
+            'View'
+        );
+
         return response()->json([
             'success' => true,
             'data'    => $rows,
@@ -53,6 +72,18 @@ class PayrollController extends Controller
     public function list(Request $request)
     {
         $payload = $this->buildPayload($request);
+
+        $this->logHistory(
+            'Load Payroll List: ' . json_encode([
+                'branch_id'     => $request->branch_id,
+                'department_id' => $request->department_id,
+                'month'         => $request->month,
+                'year'          => $request->year,
+                'period_id'     => $request->period_id,
+                'on_hold'       => $request->on_hold,
+            ]),
+            'View'
+        );
 
         return response()->json([
             'success' => true,
@@ -68,8 +99,16 @@ class PayrollController extends Controller
         $year     = (int) ($request->year ?? date('Y'));
         $periodId = (int) ($request->period_id ?? 0);
 
-        $periodTitle = DB::table('payperiordrec')->where('id', $periodId)->value('title') ?? 'Payroll';
+        $periodTitle = DB::table('payperiordrec')
+            ->where('id', $periodId)
+            ->value('title') ?? 'Payroll';
+
         $filename = sprintf('payroll_%d_%02d_%d.csv', $year, $month, $periodId);
+
+        $this->logHistory(
+            "Download Payroll Report: Month={$month}, Year={$year}, Period={$periodId}, Title={$periodTitle}",
+            'Download'
+        );
 
         return response()->streamDownload(function () use ($payload, $periodTitle, $month, $year) {
             $out = fopen('php://output', 'w');
@@ -116,7 +155,10 @@ class PayrollController extends Controller
 
             fputcsv($out, []);
             foreach ($payload['expenses'] as $expense) {
-                fputcsv($out, [$expense['label'], number_format((float) $expense['amount'], 2, '.', '')]);
+                fputcsv($out, [
+                    $expense['label'],
+                    number_format((float) $expense['amount'], 2, '.', '')
+                ]);
             }
 
             fclose($out);
@@ -143,7 +185,6 @@ class PayrollController extends Controller
     $periodId     = (int) $validated['period_id'];
     $onHold       = (int) ($validated['on_hold'] ?? 0);
 
-    // OLD-PS STYLE: employee set comes from released payroll rows
     $baseRows = DB::table('payrelease as pr')
         ->join('employee as e', 'e.id', '=', 'pr.emid')
         ->where('pr.lmnth', $month)
@@ -194,8 +235,6 @@ class PayrollController extends Controller
 
     $employeeMap = [];
     $totals = $this->emptyTotals($columns);
-    $expenseSalary = 0.0;
-    $expenseBenefits = 0.0;
 
     foreach ($baseRows as $row) {
         $employeeId = (int) $row->emid;
@@ -205,26 +244,22 @@ class PayrollController extends Controller
 
         if (!isset($employeeMap[$employeeId])) {
             $employeeMap[$employeeId] = [
-                'employee_id' => $employeeId,
-                'employee_code' => $row->ecode ?? '',
-                'acct_no' => $row->bankacc ?? '',
-                'employee_name' => $this->formatEmployeeName(
+                'employee_id'     => $employeeId,
+                'employee_code'   => $row->ecode ?? '',
+                'acct_no'         => $row->bankacc ?? '',
+                'employee_name'   => $this->formatEmployeeName(
                     $row->lname ?? '',
                     $row->fname ?? '',
                     $row->mname ?? ''
                 ),
-                'cells' => [],
-                'salary_total' => 0.0,
-                'benefit_total' => 0.0,
+                'cells'           => [],
+                'salary_total'    => 0.0,
+                'benefit_total'   => 0.0,
                 'deduction_total' => 0.0,
             ];
         }
 
-        if ($payType === 1) {
-            $key = 'salary';
-        } else {
-            $key = 'p' . $payType . '_' . $payId;
-        }
+        $key = $payType === 1 ? 'salary' : 'p' . $payType . '_' . $payId;
 
         $employeeMap[$employeeId]['cells'][$key] =
             ($employeeMap[$employeeId]['cells'][$key] ?? 0) + $amount;
@@ -235,13 +270,9 @@ class PayrollController extends Controller
 
         if ($payType === 1) {
             $employeeMap[$employeeId]['salary_total'] += $amount;
-            $expenseSalary += $amount;
         } elseif (in_array($payType, [2, 3], true)) {
             $employeeMap[$employeeId]['benefit_total'] += $amount;
-            if ($payType === 3) {
-                $expenseBenefits += $amount;
-            }
-        } elseif (in_array($payType, [4,5,6,7], true)) {
+        } elseif (in_array($payType, [4, 5, 6, 7], true)) {
             $employeeMap[$employeeId]['deduction_total'] += $amount;
         }
     }
@@ -249,7 +280,7 @@ class PayrollController extends Controller
     $rows = [];
     $index = 1;
 
-    foreach ($employeeMap as $employeeId => $item) {
+    foreach ($employeeMap as $item) {
         $totalDeduction = round((float) $item['deduction_total'], 2);
         $total = round(
             ((float) $item['salary_total'] + (float) $item['benefit_total']) - (float) $item['deduction_total'],
@@ -260,14 +291,14 @@ class PayrollController extends Controller
         $totals['total'] += $total;
 
         $rows[] = [
-            'no' => $index++,
-            'employee_id' => $item['employee_id'],
-            'employee_code' => $item['employee_code'],
-            'acct_no' => $item['acct_no'],
-            'employee_name' => $item['employee_name'],
-            'cells' => array_map(fn ($v) => round((float) $v, 2), $item['cells']),
+            'no'              => $index++,
+            'employee_id'     => $item['employee_id'],
+            'employee_code'   => $item['employee_code'],
+            'acct_no'         => $item['acct_no'],
+            'employee_name'   => $item['employee_name'],
+            'cells'           => array_map(fn ($v) => round((float) $v, 2), $item['cells']),
             'total_deduction' => $totalDeduction,
-            'total' => $total,
+            'total'           => $total,
         ];
     }
 
@@ -275,121 +306,135 @@ class PayrollController extends Controller
         $totals[$key] = round((float) $value, 2);
     }
 
+    $expenseSalary = round((float) ($totals['salary'] ?? 0), 2);
+
+    $expenseBenefits = collect($columns)
+        ->filter(fn ($col) => ($col['kind'] ?? null) === 'benefit')
+        ->sum(fn ($col) => (float) ($totals[$col['key']] ?? 0));
+
+    $expenseBenefits = round((float) $expenseBenefits, 2);
+
     return [
         'columns'  => $columns,
         'rows'     => $rows,
         'totals'   => $totals,
         'expenses' => [
-            ['label' => 'EXPENSE - SALARIES & WAGES', 'amount' => round($expenseSalary, 2)],
-            ['label' => 'EXPENSE - STAFF BENEFIT (OTHERS)', 'amount' => round($expenseBenefits, 2)],
+            ['label' => 'EXPENSE - SALARIES & WAGES', 'amount' => $expenseSalary],
+            ['label' => 'EXPENSE - STAFF BENEFIT (OTHERS)', 'amount' => $expenseBenefits],
         ],
     ];
 }
 
     private function buildColumns(int $month, int $year, int $periodId, ?int $branchId, ?int $departmentId, int $onHold): array
-{
-    $rawColumns = DB::table('payrelease as pr')
-        ->join('employee as e', 'e.id', '=', 'pr.emid')
-        ->where('pr.lmnth', $month)
-        ->where('pr.lyr', $year)
-        ->where('pr.payprd', $periodId)
-        ->when($onHold === 0, fn ($q) => $q->where('pr.onhold', 0))
-        ->when($branchId, fn ($q) => $q->where('e.branch', $branchId))
-        ->when($departmentId, fn ($q) => $q->where('e.dept', $departmentId))
-        ->groupBy('pr.paytype', 'pr.payid')
-        ->orderBy('pr.paytype')
-        ->orderBy('pr.payid')
-        ->get([
-            'pr.paytype',
-            'pr.payid',
-        ]);
+    {
+        $rawColumns = DB::table('payrelease as pr')
+            ->join('employee as e', 'e.id', '=', 'pr.emid')
+            ->where('pr.lmnth', $month)
+            ->where('pr.lyr', $year)
+            ->where('pr.payprd', $periodId)
+            ->where('e.emrem', 1)
+            ->when($onHold === 0, fn ($q) => $q->where('pr.onhold', 0))
+            ->when($branchId, fn ($q) => $q->where('e.branch', $branchId))
+            ->when($departmentId, fn ($q) => $q->where('e.dept', $departmentId))
+            ->groupBy('pr.paytype', 'pr.payid')
+            ->orderBy('pr.paytype')
+            ->orderBy('pr.payid')
+            ->get([
+                'pr.paytype',
+                'pr.payid',
+            ]);
 
-    $benefitNames = DB::table('benefit')
-        ->pluck('name', 'id')
-        ->mapWithKeys(fn ($v, $k) => [(int) $k => $v])
-        ->all();
+        $benefitNames = DB::table('benefit')
+            ->pluck('name', 'id')
+            ->mapWithKeys(fn ($v, $k) => [(int) $k => $v])
+            ->all();
 
-    $deductionNames = DB::table('deduction')
-        ->pluck('name', 'id')
-        ->mapWithKeys(fn ($v, $k) => [(int) $k => $v])
-        ->all();
+        $deductionNames = DB::table('deduction')
+            ->pluck('name', 'id')
+            ->mapWithKeys(fn ($v, $k) => [(int) $k => $v])
+            ->all();
 
-    $columns = [];
-    $seen = [];
+        $columns = [];
+        $seen = [];
 
-    foreach ($rawColumns as $col) {
-        $payType = (int) $col->paytype;
-        $payId   = (int) $col->payid;
+        foreach ($rawColumns as $col) {
+            $payType = (int) $col->paytype;
+            $payId   = (int) $col->payid;
 
-        if ($payType === 1) {
-            if (!isset($seen['salary'])) {
-                $columns[] = [
-                    'key'     => 'salary',
-                    'name'    => 'Salary',
-                    'kind'    => 'salary',
-                    'paytype' => 1,
-                    'payid'   => 0,
-                ];
-                $seen['salary'] = true;
+            if ($payType === 1) {
+                if (!isset($seen['salary'])) {
+                    $columns[] = [
+                        'key'     => 'salary',
+                        'name'    => 'Salary',
+                        'kind'    => 'salary',
+                        'paytype' => 1,
+                        'payid'   => 0,
+                    ];
+                    $seen['salary'] = true;
+                }
+                continue;
             }
-            continue;
+
+            if (in_array($payType, [2, 3], true)) {
+                $key = 'p' . $payType . '_' . $payId;
+
+                if (!isset($seen[$key])) {
+                    $columns[] = [
+                        'key'     => $key,
+                        'name'    => $benefitNames[$payId] ?? ('Benefit #' . $payId),
+                        'kind'    => 'benefit',
+                        'paytype' => $payType,
+                        'payid'   => $payId,
+                    ];
+                    $seen[$key] = true;
+                }
+
+                continue;
+            }
+
+            if (in_array($payType, [4, 5, 6, 7], true)) {
+                $key = 'p' . $payType . '_' . $payId;
+
+                if (!isset($seen[$key])) {
+                    $columns[] = [
+                        'key'     => $key,
+                        'name'    => $deductionNames[$payId] ?? ('Deduction #' . $payId),
+                        'kind'    => 'deduction',
+                        'paytype' => $payType,
+                        'payid'   => $payId,
+                    ];
+                    $seen[$key] = true;
+                }
+            }
         }
 
-        if (in_array($payType, [2, 3], true)) {
-            $key = 'p' . $payType . '_' . $payId;
-            if (!isset($seen[$key])) {
-                $columns[] = [
-                    'key'     => $key,
-                    'name'    => $benefitNames[$payId] ?? ('Benefit #' . $payId),
-                    'kind'    => 'benefit',
-                    'paytype' => $payType,
-                    'payid'   => $payId,
-                ];
-                $seen[$key] = true;
-            }
-            continue;
-        }
+        $columns[] = [
+            'key'     => 'total_deduction',
+            'name'    => 'Total Deduction',
+            'kind'    => 'computed',
+            'paytype' => 0,
+            'payid'   => 0,
+        ];
 
-        if (in_array($payType, [4, 5, 6, 7], true)) {
-            $key = 'p' . $payType . '_' . $payId;
-            if (!isset($seen[$key])) {
-                $columns[] = [
-                    'key'     => $key,
-                    'name'    => $deductionNames[$payId] ?? ('Deduction #' . $payId),
-                    'kind'    => 'deduction',
-                    'paytype' => $payType,
-                    'payid'   => $payId,
-                ];
-                $seen[$key] = true;
-            }
-        }
+        $columns[] = [
+            'key'     => 'total',
+            'name'    => 'Total',
+            'kind'    => 'computed',
+            'paytype' => 0,
+            'payid'   => 0,
+        ];
+
+        return $columns;
     }
-
-    $columns[] = [
-        'key'     => 'total_deduction',
-        'name'    => 'Total Deduction',
-        'kind'    => 'computed',
-        'paytype' => 0,
-        'payid'   => 0,
-    ];
-
-    $columns[] = [
-        'key'     => 'total',
-        'name'    => 'Total',
-        'kind'    => 'computed',
-        'paytype' => 0,
-        'payid'   => 0,
-    ];
-
-    return $columns;
-}
 
     private function emptyTotals(array $columns): array
     {
         $totals = [];
+
         foreach ($columns as $col) {
             $totals[$col['key']] = 0;
         }
+
         return $totals;
     }
 
@@ -420,5 +465,19 @@ class PayrollController extends Controller
             12 => 'December',
             default => '',
         };
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            // Do not break payroll page if logging fails
+        }
     }
 }

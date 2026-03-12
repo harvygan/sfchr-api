@@ -1,0 +1,257 @@
+ :root{
+    --oc-primary:#0d6efd;
+    --oc-primary-soft:#eef4ff;
+    --oc-border:#e9ecef;
+    --oc-border-strong:#dbe3ea;
+    --oc-soft:#f8fafc;
+    --oc-text:#1f2937;
+    --oc-heading:#111827;
+    --oc-muted:#6c757d;
+    --oc-shadow:0 12px 32px rgba(15,23,42,.08);
+    --oc-shadow-lg:0 20px 48px rgba(15,23,42,.12);
+    --oc-radius-xl:22px;
+    --oc-radius-lg:18px;
+  }
+
+  #ocSearch{
+    width:260px;
+  }
+
+  #employeeOTClaim .table-wrap{
+    background:#fff;
+    border:1px solid var(--oc-border);
+    border-radius:16px;
+    padding:14px;
+  }
+
+  .oc-action-btn{
+    width:34px;
+    height:34px;
+    padding:0;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    border-radius:8px;
+  }
+
+  .status-text{
+    white-space:normal;
+    min-width:140px;
+  }
+
+  /* =========================
+     OVERTIME CLAIM MODAL
+  ========================= */
+  #ocModal .modal-dialog{
+    max-width:1040px;
+  }
+
+  #ocModal .modal-content{
+    border:0;
+    border-radius:var(--oc-radius-xl);
+    overflow:hidden;
+    box-shadow:var(--oc-shadow-lg);
+    background:#fff;
+  }
+
+  #ocModal .modal-header{
+    padding:18px 22px;
+    border-bottom:1px solid var(--oc-border);
+    background:#fff;
+  }
+
+  #ocModal .modal-body{
+    background:linear-gradient(180deg,#fbfcff 0%, #f5f8fc 100%);
+    padding:20px 22px;
+    max-height:calc(100vh - 170px);
+    overflow-y:auto;
+  }
+
+  #ocModal .modal-footer{
+    padding:16px 22px;
+    border-top:1px solid var(--oc-border);
+    background:#fff;
+  }
+
+  .oc-modal-title{
+    display:flex;
+    align-items:flex-start;
+    gap:12px;
+  }
+
+  .oc-modal-title-icon{
+    width:42px;
+    height:42px;
+    border-radius:12px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    background:var(--oc-primary-soft);
+    color:var(--oc-primary);
+    font-size:1.1rem;
+    flex:0 0 auto;
+  }
+
+  .oc-layout{
+    display:grid;
+    grid-template-columns:44% 56%;
+    gap:18px;
+    align-items:start;
+  }
+
+  .oc-stack{
+    display:grid;
+    gap:18px;
+  }
+
+  .oc-card{
+    background:#fff;
+    border:1px solid var(--oc-border);
+    border-radius:var(--oc-radius-lg);
+    box-shadow:var(--oc-shadow);
+    overflow:hidden;
+  }
+
+  .oc-card-head{
+    padding:14px 18px;
+    background:linear-gradient(180deg,#ffffff 0%,#f9fbff 100%);
+    border-bottom:1px solid var(--oc-border);
+    display:flex;
+    align-items:flex-start;
+    gap:10px;
+  }
+
+  .oc-card-head-icon{
+    width:34px;
+    height:34px;
+    border-radius:10px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    background:var(--oc-primary-soft);
+    color:var(--oc-primary);
+    flex:0 0 auto;
+  }
+
+  .oc-card-head h6{
+    margin:0;
+    font-weight:700;
+    font-size:1rem;
+    color:#344054;
+  }
+
+  .oc-card-head small{
+    color:var(--oc-muted);
+  }
+
+  .oc-card-body{
+    padding:18px;
+  }
+
+  #ocModal .form-label{
+    font-weight:600;
+    color:#344054;
+    margin-bottom:7px;
+  }
+
+  #ocModal .form-control,
+  #ocModal .input-group-text{
+    min-height:42px;
+    border-radius:12px;
+    border-color:var(--oc-border-strong);
+    box-shadow:none;
+  }
+
+  #ocModal .form-control:focus{
+    border-color:#9dc0ff;
+    box-shadow:0 0 0 .18rem rgba(13,110,253,.10);
+  }
+
+  #ocModal textarea.form-control{
+    min-height:130px;
+    resize:vertical;
+  }
+
+  #ocModal input[readonly]{
+    background:#f8f9fa;
+  }
+
+  .oc-date-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:12px;
+  }
+
+  .oc-info-box{
+    border:1px solid var(--oc-border);
+    border-radius:16px;
+    background:#fbfcfe;
+    padding:16px;
+  }
+
+  .oc-info-box + .oc-info-box{
+    margin-top:12px;
+  }
+
+  .oc-note{
+    color:#dc3545;
+    font-style:italic;
+    font-size:.88rem;
+  }
+
+  .oc-inline-note{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    flex-wrap:wrap;
+    margin-bottom:12px;
+  }
+
+  .oc-pill{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-height:32px;
+    padding:0 12px;
+    border-radius:999px;
+    border:1px solid var(--oc-border);
+    background:#fff;
+    color:#344054;
+    font-weight:600;
+    font-size:.85rem;
+  }
+
+  .modal-btn{
+    min-width:122px;
+    height:42px;
+    border-radius:12px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    font-weight:600;
+  }
+
+  @media (max-width: 991.98px){
+    #ocSearch{
+      width:100%;
+    }
+
+    .oc-layout,
+    .oc-date-grid{
+      grid-template-columns:1fr;
+    }
+
+    #ocModal .modal-dialog{
+      max-width:95vw;
+    }
+
+    #ocModal .modal-body{
+      padding:16px;
+    }
+
+    #ocModal .modal-header,
+    #ocModal .modal-footer{
+      padding:16px;
+    }
+  }

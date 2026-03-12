@@ -165,6 +165,32 @@
             border-color: #cbd5e1;
         }
 
+        /* Edit button (green) */
+        #adjustment_benefit .table-action-edit{
+            border-color:#bbf7d0;
+            background:#f0fdf4;
+            color:#16a34a;
+        }
+
+        #adjustment_benefit .table-action-edit:hover{
+            background:#dcfce7;
+            border-color:#86efac;
+            color:#15803d;
+        }
+
+        /* Delete button (red) */
+        #adjustment_benefit .table-action-delete{
+            border-color:#fecaca;
+            background:#fef2f2;
+            color:#dc2626;
+        }
+
+        #adjustment_benefit .table-action-delete:hover{
+            background:#fee2e2;
+            border-color:#fca5a5;
+            color:#b91c1c;
+        }
+
         #adjustment_benefit .period-badge {
             display: inline-flex;
             align-items: center;
@@ -615,6 +641,24 @@
             '12': 'December'
         };
 
+        function toastSuccess(message) {
+            Swal.fire({
+                icon: 'success',
+                title: 'Success',
+                text: message,
+                timer: 1600,
+                showConfirmButton: false
+            });
+        }
+
+        function toastError(message) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Error',
+                text: message
+            });
+        }
+
         function money(value) {
             const num = Number(String(value ?? 0).replace(/,/g, ''));
             return isNaN(num) ? '0.00' : num.toLocaleString(undefined, {
@@ -714,7 +758,7 @@
 
             if (canUpdate) {
                 html += `
-                    <button type="button" class="table-action btn-edit" data-id="${row.id}" title="Edit">
+                    <button type="button" class="table-action table-action-edit btn-edit" data-id="${row.id}" title="Edit">
                         <i class="bi bi-pencil-square"></i>
                     </button>
                 `;
@@ -722,7 +766,7 @@
 
             if (canDelete) {
                 html += `
-                    <button type="button" class="table-action btn-delete" data-id="${row.id}" title="Delete">
+                    <button type="button" class="table-action table-action-delete btn-delete" data-id="${row.id}" title="Delete">
                         <i class="bi bi-trash"></i>
                     </button>
                 `;
@@ -771,12 +815,12 @@
                     renderBenefits([]);
                 },
                 success: function (res) {
-                    console.log('loadBenefits response:', res);
                     renderBenefits(res.data ?? []);
                 },
                 error: function (xhr) {
                     console.error('loadBenefits error:', xhr.responseText || xhr);
                     renderBenefits([]);
+                    toastError(xhr.responseJSON?.message ?? 'Failed to load adjustment benefit records.');
                 }
             });
         }
@@ -797,6 +841,7 @@
                 error: function (xhr) {
                     console.error('loadEmployeeOptions error:', xhr.responseText || xhr);
                     $(targetSelector).html('<option value="">No employee found</option>');
+                    toastError(xhr.responseJSON?.message ?? 'Failed to load employee options.');
                 }
             });
         }
@@ -838,11 +883,11 @@
                 success: function (res) {
                     addBenefitModal.hide();
                     loadBenefits();
-                    alert(res.message ?? 'Record added successfully.');
+                    toastSuccess(res.message ?? 'Record added successfully.');
                 },
                 error: function (xhr) {
                     console.error(xhr);
-                    alert(xhr.responseJSON?.message ?? 'Failed to save record.');
+                    toastError(xhr.responseJSON?.message ?? 'Failed to save record.');
                 }
             });
         });
@@ -868,7 +913,7 @@
                 },
                 error: function (xhr) {
                     console.error(xhr);
-                    alert(xhr.responseJSON?.message ?? 'Failed to fetch record.');
+                    toastError(xhr.responseJSON?.message ?? 'Failed to fetch record.');
                 }
             });
         });
@@ -894,11 +939,11 @@
                 success: function (res) {
                     editBenefitModal.hide();
                     loadBenefits();
-                    alert(res.message ?? 'Record updated successfully.');
+                    toastSuccess(res.message ?? 'Record updated successfully.');
                 },
                 error: function (xhr) {
                     console.error(xhr);
-                    alert(xhr.responseJSON?.message ?? 'Failed to update record.');
+                    toastError(xhr.responseJSON?.message ?? 'Failed to update record.');
                 }
             });
         });
@@ -906,25 +951,33 @@
         $(document).on('click', '.btn-delete', function () {
             const id = $(this).data('id');
 
-            if (!confirm('Are you sure you want to delete this record?')) {
-                return;
-            }
+            Swal.fire({
+                icon: 'warning',
+                title: 'Delete this record?',
+                text: 'This action cannot be undone.',
+                showCancelButton: true,
+                confirmButtonText: 'Yes, delete',
+                cancelButtonText: 'Cancel',
+                reverseButtons: true
+            }).then((result) => {
+                if (!result.isConfirmed) return;
 
-            $.ajax({
-                url: '{{ url("transaction/employee/adjustment_benefits/delete") }}/' + id,
-                method: 'POST',
-                data: {
-                    _token: '{{ csrf_token() }}',
-                    _method: 'DELETE'
-                },
-                success: function (res) {
-                    loadBenefits();
-                    alert(res.message ?? 'Record deleted successfully.');
-                },
-                error: function (xhr) {
-                    console.error(xhr);
-                    alert(xhr.responseJSON?.message ?? 'Failed to delete record.');
-                }
+                $.ajax({
+                    url: '{{ url("transaction/employee/adjustment_benefits/delete") }}/' + id,
+                    method: 'POST',
+                    data: {
+                        _token: '{{ csrf_token() }}',
+                        _method: 'DELETE'
+                    },
+                    success: function (res) {
+                        loadBenefits();
+                        toastSuccess(res.message ?? 'Record deleted successfully.');
+                    },
+                    error: function (xhr) {
+                        console.error(xhr);
+                        toastError(xhr.responseJSON?.message ?? 'Failed to delete record.');
+                    }
+                });
             });
         });
 

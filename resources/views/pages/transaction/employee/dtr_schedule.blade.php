@@ -6,560 +6,704 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 
 <style>
-  /* same control height vibe */
-  .ds-controls .form-select,
-  .ds-controls .form-control,
-  .ds-controls .btn{ height: 38px; }
+    #dtr_schedule {
+        padding-bottom: 10px;
+    }
 
-  .ds-controls .btn{
-    padding: 0 14px;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
+    #dtr_schedule .page-header {
+        background: linear-gradient(135deg, #ffffff 0%, #f8fbff 100%);
+        border: 1px solid #e9eef5;
+        border-radius: 18px;
+        padding: 18px 20px;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+    }
 
-  table.dataTable thead th{ font-weight: 800; vertical-align: middle; }
-  .btn-dtr{
-    background:#45b049 !important;
-    border-color:#45b049 !important;
-    color:#fff !important;
-    font-weight:700;
-    padding: 8px 14px;
-    border-radius: 6px;
-    display:inline-flex;
-    align-items:center;
-    gap:8px;
-    white-space:nowrap;
-  }
+    #dtr_schedule .page-title {
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: #0f172a;
+        margin-bottom: 4px;
+    }
 
-  /* schedule modal table */
-  .sched-table th{ font-weight:800; text-align:center; }
-  .sched-table td{ vertical-align: middle; }
-  .sched-input{
-    height: 36px;
-    border-radius: 6px;
-    text-align: center;
-    background: #fff;
-  }
+    #dtr_schedule .page-subtitle {
+        color: #64748b;
+        font-size: 0.92rem;
+        margin-bottom: 0;
+    }
 
-  /* employee list modal */
-  .emp-controls .form-select{ height: 38px; }
+    #dtr_schedule .btn {
+        height: 40px;
+        border-radius: 10px;
+        padding: 0 16px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 600;
+    }
+
+    #dtr_schedule .btn i {
+        font-size: 0.95rem;
+    }
+
+    #dtr_schedule .btn-soft-primary {
+        background: #eff6ff;
+        color: #0d6efd;
+        border: 1px solid #cfe2ff;
+    }
+
+    #dtr_schedule .btn-soft-primary:hover {
+        background: #dbeafe;
+        color: #0b5ed7;
+    }
+
+    #dtr_schedule .custom-card {
+        border: 1px solid #e9eef5;
+        border-radius: 18px;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+        overflow: hidden;
+    }
+
+    #dtr_schedule .custom-card .card-body {
+        padding: 18px;
+    }
+
+    #dtr_schedule .filter-label {
+        font-size: 0.90rem;
+        font-weight: 600;
+        color: #334155;
+        margin-bottom: 6px;
+    }
+
+    #dtr_schedule .form-select,
+    #dtr_schedule .form-control {
+        height: 42px;
+        border-radius: 10px;
+        border: 1px solid #dbe2ea;
+        box-shadow: none !important;
+    }
+
+    #dtr_schedule .form-select:focus,
+    #dtr_schedule .form-control:focus {
+        border-color: #86b7fe;
+    }
+
+    #dtr_schedule .filter-note {
+        font-size: 0.83rem;
+        color: #64748b;
+    }
+
+    #dtr_schedule .summary-strip {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+    }
+
+    #dtr_schedule .summary-box {
+        background: #ffffff;
+        border: 1px solid #e9eef5;
+        border-radius: 14px;
+        padding: 14px 16px;
+    }
+
+    #dtr_schedule .summary-label {
+        font-size: 0.82rem;
+        color: #64748b;
+        margin-bottom: 4px;
+    }
+
+    #dtr_schedule .summary-value {
+        font-size: 1.10rem;
+        font-weight: 700;
+        color: #0f172a;
+        line-height: 1.2;
+    }
+
+    #dtr_schedule .table-wrap {
+        overflow-x: auto;
+    }
+
+    #dtrTable {
+        width: 100% !important;
+        margin: 0 !important;
+    }
+
+    #dtrTable thead th {
+        background: #f8fafc;
+        color: #334155;
+        font-size: 0.88rem;
+        font-weight: 700;
+        white-space: nowrap;
+        border-bottom: 1px solid #e5e7eb !important;
+    }
+
+    #dtrTable tbody td {
+        vertical-align: middle;
+        white-space: nowrap;
+        color: #334155;
+    }
+
+    #dtrTable tbody tr:hover {
+        background: #fafcff;
+    }
+
+    #dtr_schedule .btn-dtr {
+        background: #45b049 !important;
+        border: 1px solid #45b049 !important;
+        color: #fff !important;
+        font-weight: 700;
+        border-radius: 8px;
+        padding: 7px 14px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        white-space: nowrap;
+    }
+
+    #dtr_schedule .btn-dtr:hover {
+        background: #3a983e !important;
+        border-color: #3a983e !important;
+        color: #fff !important;
+    }
+
+    #dtr_schedule .empty-state {
+        text-align: center;
+        padding: 40px 20px;
+        color: #64748b;
+    }
+
+    #dtr_schedule .empty-state i {
+        font-size: 2rem;
+        color: #cbd5e1;
+        margin-bottom: 10px;
+        display: block;
+    }
+
+    #dtr_schedule .dataTables_wrapper .dataTables_filter input {
+        border: 1px solid #dbe2ea;
+        border-radius: 10px;
+        padding: 6px 10px;
+        margin-left: 6px;
+    }
+
+    #dtr_schedule .dataTables_wrapper .dataTables_length select {
+        border: 1px solid #dbe2ea;
+        border-radius: 10px;
+        padding: 4px 28px 4px 8px;
+    }
+
+    #dtr_schedule .dataTables_wrapper .dataTables_info,
+    #dtr_schedule .dataTables_wrapper .dataTables_paginate {
+        margin-top: 12px;
+    }
+
+    #schedModal .modal-content {
+        border: 0;
+        border-radius: 16px;
+        overflow: hidden;
+    }
+
+    #schedModal .modal-header {
+        background: #f8fafc;
+        border-bottom: 1px solid #e9eef5;
+    }
+
+    #schedModal .modal-footer {
+        background: #f8fafc;
+        border-top: 1px solid #e9eef5;
+    }
+
+    #schedModal .sched-table th,
+    #schedModal .sched-table td {
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+
+    #schedModal .sched-table thead th {
+        background: #f8fafc;
+        text-align: center;
+        font-weight: 700;
+    }
+
+    #schedModal .sched-input {
+        height: 38px;
+        text-align: center;
+        border-radius: 8px;
+        min-width: 120px;
+    }
+
+    @media (max-width: 991.98px) {
+        #dtr_schedule .summary-strip {
+            grid-template-columns: 1fr;
+        }
+    }
 </style>
 @endpush
 
 @section('content')
 <div class="tab-pane fade show active" id="dtr_schedule" role="tabpanel">
 
-  {{-- HEADER (same layout) --}}
-  <div class="payslip-header mb-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div>
-        <h4 class="fw-bold mb-1">DTR Schedule</h4>
-        <small class="text-muted">Filter employees, then open DTR Schedule to view/assign schedules.</small>
-      </div>
+    <div class="page-header mb-3">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <div class="page-title">DTR Schedule</div>
+                <p class="page-subtitle">
+                    View employee DTR schedule records and open the assigned schedule details.
+                </p>
+            </div>
 
-      <div class="d-flex gap-2">
-        <button class="btn btn-primary fw-semibold" id="btnView" type="button">
-          <i class="bi bi-search"></i> View
-        </button>
-      </div>
+            <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-soft-primary" id="btnView" type="button">
+                    <i class="bi bi-search"></i>
+                    <span>View Records</span>
+                </button>
+            </div>
+        </div>
     </div>
-  </div>
 
-  {{-- TOP FILTER BAR (Branch + Department like screenshot) --}}
-  <div class="card shadow-sm filter-card mb-3">
-    <div class="card-body ds-controls">
-      <div class="row g-3 align-items-end">
+    <div class="card custom-card mb-3">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="filter-label">Branch</label>
+                    <select class="form-select" id="filterBranch">
+                        <option value="">-- All Branch --</option>
+                    </select>
+                </div>
 
-        <div class="col-lg-3 col-md-4">
-          <label class="form-label fw-semibold mb-1">Branch</label>
-          <select class="form-select" id="filterBranch">
-            <option value="">-- All Branch --</option>
-          </select>
+                <div class="col-12 col-md-6 col-lg-3">
+                    <label class="filter-label">Department</label>
+                    <select class="form-select" id="filterDepartment">
+                        <option value="">-- All Department --</option>
+                    </select>
+                </div>
+
+                <div class="col-12 col-lg-6">
+                    <div class="filter-note">
+                        Filter employees by branch and department. Click <strong>DTR Schedule</strong> to open the employee schedule details.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="summary-strip mb-3">
+        <div class="summary-box">
+            <div class="summary-label">Selected Branch</div>
+            <div class="summary-value" id="summaryBranch">All Branch</div>
         </div>
 
-        <div class="col-lg-4 col-md-5">
-          <label class="form-label fw-semibold mb-1">Department</label>
-          <select class="form-select" id="filterDepartment">
-            <option value="">-- All Department --</option>
-          </select>
+        <div class="summary-box">
+            <div class="summary-label">Selected Department</div>
+            <div class="summary-value" id="summaryDepartment">All Department</div>
         </div>
 
-      </div>
+        <div class="summary-box">
+            <div class="summary-label">Total Records</div>
+            <div class="summary-value" id="summaryCount">0</div>
+        </div>
     </div>
-  </div>
 
-  {{-- TABLE --}}
-  <div class="card shadow-sm">
-    <div class="card-body">
-      <div class="table-responsive">
-        <table class="table table-hover align-middle w-100" id="dtrTable">
-          <thead class="table-light">
-            <tr>
-              <th width="80" class="text-center">No.</th>
-              <th width="120">DTR ID</th>
-              <th width="120">Code</th>
-              <th>Name</th>
-              <th width="180">Designation</th>
-              <th width="260">Department</th>
-              <th width="240">Branch</th>
-              <th width="220" class="text-center"></th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
+    <div class="card custom-card">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div>
+                    <h6 class="mb-1 fw-bold text-dark">Employee DTR Schedule List</h6>
+                    <small class="text-muted">Displayed records based on the selected branch and department filters.</small>
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table class="table table-hover align-middle" id="dtrTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 70px;">No.</th>
+                            <th style="width: 120px;">DTR ID</th>
+                            <th style="width: 120px;">Code</th>
+                            <th>Name</th>
+                            <th style="width: 180px;">Designation</th>
+                            <th style="width: 240px;">Department</th>
+                            <th style="width: 220px;">Branch</th>
+                            <th style="width: 180px;" class="text-center">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <div id="dtrEmptyState" class="empty-state d-none">
+                <i class="bi bi-inbox"></i>
+                <div class="fw-semibold mb-1">No DTR schedule records found</div>
+                <div class="small">Try changing the selected branch or department.</div>
+            </div>
+        </div>
     </div>
-  </div>
-
 </div>
 
-{{-- ===========================
-   MODAL: REGULAR DTR SCHEDULE
-=========================== --}}
+<!-- Regular DTR Schedule Modal -->
 <div class="modal fade" id="schedModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered">
-    <div class="modal-content">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header px-4 py-3">
+                <div>
+                    <h5 class="modal-title fw-semibold mb-1">Regular DTR Schedule</h5>
+                    <small class="text-muted" id="schedModalSubtitle">Weekly employee schedule</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
 
-      <div class="modal-header">
-        <h4 class="modal-title fw-semibold mb-0">Regular DTR Schedule</h4>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
+            <div class="modal-body px-4 py-4">
+                <input type="hidden" id="schedEmployeeId">
+                <input type="hidden" id="schedDtrId">
 
-      <div class="modal-body">
+                <div class="table-responsive">
+                    <table class="table table-bordered sched-table mb-0">
+                        <thead>
+                            <tr>
+                                <th rowspan="2" style="width: 180px;">Day</th>
+                                <th colspan="2">AM</th>
+                                <th colspan="2">PM</th>
+                            </tr>
+                            <tr>
+                                <th style="width: 160px;">IN</th>
+                                <th style="width: 160px;">OUT</th>
+                                <th style="width: 160px;">IN</th>
+                                <th style="width: 160px;">OUT</th>
+                            </tr>
+                        </thead>
+                        <tbody id="schedBody"></tbody>
+                    </table>
+                </div>
+            </div>
 
-        {{-- hidden current employee --}}
-        <input type="hidden" id="schedEmployeeId">
-        <input type="hidden" id="schedDtrId">
+            <div class="modal-footer px-4 py-3">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
 
-        <div class="table-responsive">
-          <table class="table table-bordered sched-table w-100">
-            <thead class="table-light">
-              <tr>
-                <th rowspan="2" style="width:170px">Day</th>
-                <th colspan="2">AM</th>
-                <th colspan="2">PM</th>
-              </tr>
-              <tr>
-                <th style="width:170px">IN</th>
-                <th style="width:170px">OUT</th>
-                <th style="width:170px">IN</th>
-                <th style="width:170px">OUT</th>
-              </tr>
-            </thead>
-            <tbody id="schedBody">
-              {{-- filled by JS --}}
-            </tbody>
-          </table>
+                @can('update dtr schedule')
+                <button type="button" class="btn btn-primary" id="btnSaveSchedule">
+                    <i class="bi bi-save"></i>
+                    Save Schedule
+                </button>
+                @endcan
+            </div>
         </div>
-
-      </div>
-
-      <div class="modal-footer">
-        <button class="btn btn-primary fw-semibold" type="button" id="btnAssignOther">
-          <i class="bi bi-floppy"></i> Assign to Other
-        </button>
-        <button class="btn btn-warning text-white fw-semibold" type="button" data-bs-dismiss="modal">
-          <i class="bi bi-power"></i> Close
-        </button>
-      </div>
-
     </div>
-  </div>
-</div>
-
-{{-- ===========================
-   MODAL: EMPLOYEE LIST (ASSIGN)
-=========================== --}}
-<div class="modal fade" id="empListModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered">
-    <div class="modal-content">
-
-      <div class="modal-header">
-        <h4 class="modal-title fw-semibold mb-0">Employee List</h4>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-
-      <div class="modal-body">
-
-        <div class="row g-3 align-items-end emp-controls mb-3">
-          <div class="col-lg-4 col-md-5">
-            <label class="form-label fw-semibold mb-1">Branch</label>
-            <select class="form-select" id="empFilterBranch">
-              <option value="">-- All Branch --</option>
-            </select>
-          </div>
-
-          <div class="col-lg-4 col-md-5">
-            <label class="form-label fw-semibold mb-1">Department</label>
-            <select class="form-select" id="empFilterDepartment">
-              <option value="">-- All Department --</option>
-            </select>
-          </div>
-
-          <div class="col-lg-2 col-md-2">
-            <button class="btn btn-primary fw-semibold w-100" type="button" id="btnEmpView">
-              <i class="bi bi-search"></i> View
-            </button>
-          </div>
-        </div>
-
-        <div class="table-responsive">
-          <table class="table table-hover align-middle w-100" id="empTable">
-            <thead class="table-light">
-              <tr>
-                <th width="80" class="text-center">No.</th>
-                <th width="120">DTR ID</th>
-                <th width="110">Em ID</th>
-                <th>Name</th>
-                <th width="180">Designation</th>
-                <th width="260">Department</th>
-                <th width="240">Branch</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-
-      </div>
-
-      <div class="modal-footer">
-        <button class="btn btn-primary fw-semibold" type="button" id="btnEmpApply">
-          <i class="bi bi-floppy"></i> Apply
-        </button>
-        <button class="btn btn-warning text-white fw-semibold" type="button" data-bs-dismiss="modal">
-          <i class="bi bi-power"></i> Close
-        </button>
-      </div>
-
-    </div>
-  </div>
 </div>
 @endsection
 
 @push('scripts')
 <script>
-$(document).ready(function(){
+$(document).ready(function () {
+    const $filterBranch = $('#filterBranch');
+    const $filterDepartment = $('#filterDepartment');
+    const $summaryBranch = $('#summaryBranch');
+    const $summaryDepartment = $('#summaryDepartment');
+    const $summaryCount = $('#summaryCount');
+    const $emptyState = $('#dtrEmptyState');
+    const $schedModalSubtitle = $('#schedModalSubtitle');
 
-  // ===========
-  // Main DT
-  // ===========
-  const dtrDT = $('#dtrTable').DataTable({
-    processing:true,
-    paging:true,
-    searching:true,
-    ordering:true,
-    lengthChange:true,
-    scrollX:true
-  });
+    const schedModalElement = document.getElementById('schedModal');
+    const schedModal = schedModalElement ? new bootstrap.Modal(schedModalElement) : null;
 
-  // ===========
-  // Emp DT (Assign modal)
-  // ===========
-  let empDT = null;
-
-  // ===========
-  // Load dropdowns (change routes to yours)
-  // ===========
-  loadBranches('#filterBranch');
-  loadBranches('#empFilterBranch');
-
-  $('#filterBranch').on('change', function(){ loadDepartments('#filterDepartment', $(this).val()); });
-  $('#empFilterBranch').on('change', function(){ loadDepartments('#empFilterDepartment', $(this).val()); });
-
-  // initial dept
-  loadDepartments('#filterDepartment', $('#filterBranch').val());
-  loadDepartments('#empFilterDepartment', $('#empFilterBranch').val());
-
-  function loadBranches(selector){
-    ajaxRequest({
-      method:'GET',
-      url: "{{ route('setup.branch.load-branch') }}",
-      data:{},
-      successCallback:function(res){
-        const rows = res.data || res || [];
-        const $s = $(selector);
-        $s.empty().append(`<option value="">-- All Branch --</option>`);
-        rows.forEach(r=>{
-          const id = r.id ?? r.branch_id ?? '';
-          const name = r.name ?? r.branch_name ?? '';
-          $s.append(`<option value="${id}">${escapeHtml(name)}</option>`);
-        });
-      }
-    });
-  }
-
-  function loadDepartments(selector, branchId){
-    ajaxRequest({
-      method:'GET',
-      url: "{{ route('setup.department.load-department') }}",
-      data:{ branch_id: branchId || '' },
-      successCallback:function(res){
-        const rows = res.data || res || [];
-        const $s = $(selector);
-        $s.empty().append(`<option value="">-- All Department --</option>`);
-        rows.forEach(r=>{
-          const id = r.id ?? r.department_id ?? '';
-          const name = r.name ?? r.department_name ?? '';
-          $s.append(`<option value="${id}">${escapeHtml(name)}</option>`);
-        });
-      }
-    });
-  }
-
-  // ===========
-  // View main list
-  // ===========
-  $('#btnView').on('click', loadDTRList);
-  loadDTRList();
-
-  function loadDTRList(){
-    ajaxRequest({
-      method:'GET',
-      url:'/report/dtr-schedule/list', // ✅ change to your route
-      data:{
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-      },
-      successCallback:function(res){
-        renderDTRList(res.data || []);
-      },
-      errorCallback:function(){ renderDTRList([]); }
-    });
-  }
-
-  function renderDTRList(rows){
-    dtrDT.clear();
-
-    rows.forEach((r,i)=>{
-      const dtrId = r.dtr_id ?? r.id ?? '';
-      const empId = r.employee_id ?? '';
-      const code  = r.code ?? r.emp_code ?? r.employee_code ?? '';
-      const name  = r.name ?? r.employee_name ?? '';
-      const des   = r.designation ?? r.position ?? '';
-      const dept  = r.department ?? r.department_name ?? '';
-      const br    = r.branch ?? r.branch_name ?? '';
-
-      dtrDT.row.add([
-        `<div class="text-center">${i+1}</div>`,
-        escapeHtml(dtrId),
-        escapeHtml(code),
-        escapeHtml(name),
-        escapeHtml(des),
-        escapeHtml(dept),
-        escapeHtml(br),
-        `<div class="text-center">
-          <button class="btn-dtr btnOpenSched"
-                  data-dtr-id="${escapeHtml(dtrId)}"
-                  data-emp-id="${escapeHtml(empId)}">
-            <i class="bi bi-clock-history"></i> DTR Schedule
-          </button>
-        </div>`
-      ]);
+    const dtrTable = $('#dtrTable').DataTable({
+        processing: true,
+        paging: true,
+        searching: true,
+        ordering: true,
+        info: true,
+        autoWidth: false,
+        scrollX: true,
+        language: {
+            emptyTable: 'No records available for the selected filters.'
+        },
+        columnDefs: [
+            { targets: 0, className: 'text-center' },
+            { targets: 7, className: 'text-center' }
+        ]
     });
 
-    dtrDT.draw();
-  }
-
-  // ===========
-  // Open schedule modal
-  // ===========
-  $(document).on('click', '.btnOpenSched', function(){
-    const dtrId = $(this).data('dtr-id');
-    const empId = $(this).data('emp-id');
-
-    $('#schedDtrId').val(dtrId);
-    $('#schedEmployeeId').val(empId);
-
-    $('#schedModal').modal('show');
-    loadSchedule(dtrId);
-  });
-
-  function loadSchedule(dtrId){
-    ajaxRequest({
-      method:'GET',
-      url:'/report/dtr-schedule/get', // ✅ change
-      data:{ dtr_id: dtrId },
-      successCallback:function(res){
-        const sched = res.data || res || {};
-        renderSchedule(sched);
-      },
-      errorCallback:function(){
-        renderSchedule({});
-      }
-    });
-  }
-
-  function renderSchedule(s){
-    // expected keys per day e.g. s.monday = {am_in:'08:00', am_out:'12:00', pm_in:'13:00', pm_out:'17:00'}
-    const days = [
-      {key:'monday', label:'Monday'},
-      {key:'tuesday', label:'Tuesday'},
-      {key:'wednesday', label:'Wednesday'},
-      {key:'thursday', label:'Thursday'},
-      {key:'friday', label:'Friday'},
-      {key:'saturday', label:'Saturday'},
-      {key:'sunday', label:'Sunday'},
-    ];
-
-    let html = '';
-    days.forEach(d=>{
-      const row = s[d.key] || {};
-      html += `
-        <tr>
-          <td class="fw-semibold">${d.label}</td>
-          <td><input class="form-control sched-input" type="text" readonly value="${fmtTime(row.am_in)}"></td>
-          <td><input class="form-control sched-input" type="text" readonly value="${fmtTime(row.am_out)}"></td>
-          <td><input class="form-control sched-input" type="text" readonly value="${fmtTime(row.pm_in)}"></td>
-          <td><input class="form-control sched-input" type="text" readonly value="${fmtTime(row.pm_out)}"></td>
-        </tr>
-      `;
-    });
-
-    $('#schedBody').html(html);
-  }
-
-  function fmtTime(v){
-    // accept "08:00" / "08:00:00" / already formatted "08:00 AM"
-    if(!v) return '';
-    const str = String(v);
-    if(str.toUpperCase().includes('AM') || str.toUpperCase().includes('PM')) return str;
-
-    // basic HH:mm -> to 12h
-    const parts = str.split(':');
-    let hh = parseInt(parts[0] || '0', 10);
-    let mm = parts[1] || '00';
-    const ampm = hh >= 12 ? 'PM' : 'AM';
-    hh = hh % 12; if(hh === 0) hh = 12;
-    return `${String(hh).padStart(2,'0')}:${mm} ${ampm}`;
-  }
-
-  // ===========
-  // Assign to other -> open employee list modal
-  // ===========
-  $('#btnAssignOther').on('click', function(){
-    $('#empListModal').modal('show');
-    loadEmpList(); // initial
-  });
-
-  $('#btnEmpView').on('click', loadEmpList);
-
-  function loadEmpList(){
-    ajaxRequest({
-      method:'GET',
-      url:'/report/dtr-schedule/employees', // ✅ change
-      data:{
-        branch_id: $('#empFilterBranch').val(),
-        department_id: $('#empFilterDepartment').val(),
-      },
-      successCallback:function(res){
-        renderEmpList(res.data || []);
-      },
-      errorCallback:function(){ renderEmpList([]); }
-    });
-  }
-
-  function renderEmpList(rows){
-    if(empDT){
-      empDT.clear();
-      rows.forEach((r,i)=> empDT.row.add(makeEmpRow(r,i)));
-      empDT.draw();
-      return;
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#039;');
     }
 
-    empDT = $('#empTable').DataTable({
-      processing:true,
-      paging:true,
-      searching:true,
-      ordering:true,
-      lengthChange:true,
-      scrollX:true
-    });
-
-    rows.forEach((r,i)=> empDT.row.add(makeEmpRow(r,i)));
-    empDT.draw();
-  }
-
-  function makeEmpRow(r,i){
-    const dtrId = r.dtr_id ?? r.id ?? '';
-    const empId = r.employee_id ?? r.emp_id ?? '';
-    const code  = r.code ?? r.emp_code ?? r.employee_code ?? '';
-    const name  = r.name ?? r.employee_name ?? '';
-    const des   = r.designation ?? r.position ?? '';
-    const dept  = r.department ?? r.department_name ?? '';
-    const br    = r.branch ?? r.branch_name ?? '';
-
-    return [
-      `<div class="text-center">${i+1}</div>`,
-      `<div class="d-flex align-items-center gap-2">
-         <input type="checkbox" class="form-check-input empPick"
-                data-dtr-id="${escapeHtml(dtrId)}"
-                data-emp-id="${escapeHtml(empId)}">
-         <span>${escapeHtml(dtrId)}</span>
-       </div>`,
-      escapeHtml(code),
-      escapeHtml(name),
-      escapeHtml(des),
-      escapeHtml(dept),
-      escapeHtml(br),
-    ];
-  }
-
-  // Apply assignment
-  $('#btnEmpApply').on('click', function(){
-    const picked = [];
-    $('.empPick:checked').each(function(){
-      picked.push({
-        employee_id: $(this).data('emp-id'),
-        dtr_id: $(this).data('dtr-id'),
-      });
-    });
-
-    if(picked.length === 0){
-      Swal.fire({ icon:'warning', title:'No selection', text:'Please select at least one employee.' });
-      return;
+    function fmtTimeInput(v) {
+        if (!v) return '';
+        return String(v).substring(0, 5);
     }
 
-    ajaxRequest({
-      method:'POST',
-      url:'/report/dtr-schedule/assign', // ✅ change
-      data:{
-        source_dtr_id: $('#schedDtrId').val(),
-        source_employee_id: $('#schedEmployeeId').val(),
-        targets: picked
-      },
-      successCallback:function(res){
-        Swal.fire({
-          icon:'success',
-          title:'Assigned!',
-          text: res.message || 'Schedule assigned successfully.',
-          timer: 1500,
-          showConfirmButton:false
+    function loadBranches() {
+        $.ajax({
+            url: '{{ route('setup.branch.load-branch') }}',
+            method: 'GET',
+            success: function (res) {
+                const rows = res.data || res || [];
+                let options = '<option value="">-- All Branch --</option>';
+
+                rows.forEach(function (row) {
+                    const id = row.id ?? row.branch_id ?? '';
+                    const name = row.name ?? row.branch_name ?? '';
+                    options += `<option value="${id}">${escapeHtml(name)}</option>`;
+                });
+
+                $filterBranch.html(options);
+                loadDepartments();
+            },
+            error: function (xhr) {
+                console.error(xhr);
+                $filterBranch.html('<option value="">-- All Branch --</option>');
+            }
+        });
+    }
+
+    function loadDepartments() {
+        $.ajax({
+            url: '{{ route('setup.department.load-department') }}',
+            method: 'GET',
+            data: {
+                branch_id: $filterBranch.val()
+            },
+            success: function (res) {
+                const rows = res.data || res || [];
+                let options = '<option value="">-- All Department --</option>';
+
+                rows.forEach(function (row) {
+                    const id = row.id ?? row.department_id ?? '';
+                    const name = row.name ?? row.department_name ?? '';
+                    options += `<option value="${id}">${escapeHtml(name)}</option>`;
+                });
+
+                $filterDepartment.html(options);
+            },
+            error: function (xhr) {
+                console.error(xhr);
+                $filterDepartment.html('<option value="">-- All Department --</option>');
+            }
+        });
+    }
+
+    function updateSummary(rows = []) {
+        const branchText = $filterBranch.find('option:selected').text() || 'All Branch';
+        const departmentText = $filterDepartment.find('option:selected').text() || 'All Department';
+
+        $summaryBranch.text($filterBranch.val() ? branchText : 'All Branch');
+        $summaryDepartment.text($filterDepartment.val() ? departmentText : 'All Department');
+        $summaryCount.text(rows.length);
+    }
+
+    function renderRows(rows = []) {
+        dtrTable.clear();
+
+        rows.forEach((row, index) => {
+            const dtrId = row.dtr_id ?? '';
+            const employeeId = row.employee_id ?? '';
+            const code = row.code ?? '';
+            const name = row.name ?? '';
+            const designation = row.designation ?? '';
+            const department = row.department ?? '';
+            const branch = row.branch ?? '';
+
+            dtrTable.row.add([
+                index + 1,
+                escapeHtml(dtrId),
+                escapeHtml(code),
+                escapeHtml(name),
+                escapeHtml(designation),
+                escapeHtml(department),
+                escapeHtml(branch),
+                `
+                <div class="text-center">
+                    <button type="button"
+                            class="btn btn-dtr btnOpenSchedule"
+                            data-employee-id="${employeeId}"
+                            data-dtr-id="${escapeHtml(dtrId)}"
+                            data-name="${escapeHtml(name)}">
+                        <i class="bi bi-clock-history"></i>
+                        DTR Schedule
+                    </button>
+                </div>
+                `
+            ]);
         });
 
-        $('#empListModal').modal('hide');
-        $('#schedModal').modal('hide');
-        loadDTRList();
-      },
-      errorCallback:function(){
-        Swal.fire({ icon:'error', title:'Failed', text:'Unable to assign schedule. Please try again.' });
-      }
+        dtrTable.draw(false);
+        updateSummary(rows);
+
+        if (rows.length === 0) {
+            $emptyState.removeClass('d-none');
+        } else {
+            $emptyState.addClass('d-none');
+        }
+    }
+
+    function loadDtrScheduleList() {
+        $.ajax({
+            url: '{{ route('transaction.employee.dtr-schedule.list') }}',
+            method: 'GET',
+            data: {
+                branch_id: $filterBranch.val(),
+                department_id: $filterDepartment.val()
+            },
+            beforeSend: function () {
+                renderRows([]);
+            },
+            success: function (res) {
+                renderRows(res.data ?? []);
+            },
+            error: function (xhr) {
+                console.error(xhr);
+                renderRows([]);
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error',
+                    text: xhr.responseJSON?.message ?? 'Failed to load DTR schedule records.'
+                });
+            }
+        });
+    }
+
+    function dayName(sday) {
+        const map = {
+            1: 'Monday',
+            2: 'Tuesday',
+            3: 'Wednesday',
+            4: 'Thursday',
+            5: 'Friday',
+            6: 'Saturday',
+            7: 'Sunday'
+        };
+        return map[sday] || '';
+    }
+
+    function scheduleInput(id, key, value) {
+        return `
+            <input type="time"
+                class="form-control sched-input"
+                data-id="${id}"
+                data-key="${key}"
+                value="${fmtTimeInput(value)}"
+                @cannot('update dtr schedule') readonly @endcannot>
+        `;
+    }
+
+    function renderSchedule(rows = []) {
+        let html = '';
+
+        rows.forEach(function (row) {
+            html += `
+                <tr>
+                    <td class="fw-semibold">${dayName(row.sday)}</td>
+                    <td>${scheduleInput(row.id, 'sinam', row.sinam)}</td>
+                    <td>${scheduleInput(row.id, 'soutam', row.soutam)}</td>
+                    <td>${scheduleInput(row.id, 'sinpm', row.sinpm)}</td>
+                    <td>${scheduleInput(row.id, 'soutpm', row.soutpm)}</td>
+                </tr>
+            `;
+        });
+
+        $('#schedBody').html(html);
+    }
+
+    function loadSchedule(employeeId, employeeName, dtrId) {
+        $('#schedEmployeeId').val(employeeId);
+        $('#schedDtrId').val(dtrId);
+        $schedModalSubtitle.text(employeeName || 'Weekly employee schedule');
+
+        $.ajax({
+            url: '{{ route('transaction.employee.dtr-schedule.get-schedule') }}',
+            method: 'GET',
+            data: {
+                employee_id: employeeId
+            },
+            success: function (res) {
+                renderSchedule(res.data ?? []);
+                if (schedModal) {
+                    schedModal.show();
+                }
+            },
+            error: function (xhr) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error',
+                    text: xhr.responseJSON?.message ?? 'Failed to load schedule.'
+                });
+            }
+        });
+    }
+
+    $('#btnSaveSchedule').on('click', function () {
+    const rows = [];
+
+    $('#schedBody tr').each(function () {
+        const inputs = $(this).find('.sched-input');
+        if (!inputs.length) return;
+
+        const id = inputs.first().data('id');
+
+        const rowData = {
+            id: id
+        };
+
+        inputs.each(function () {
+            const key = $(this).data('key');
+            rowData[key] = $(this).val() || '';
+        });
+
+        rows.push(rowData);
     });
-  });
 
-  // ===========
-  // Utilities
-  // ===========
-  function escapeHtml(str){
-    return String(str ?? '')
-      .replaceAll('&','&amp;')
-      .replaceAll('<','&lt;')
-      .replaceAll('>','&gt;')
-      .replaceAll('"','&quot;')
-      .replaceAll("'","&#039;");
-  }
+    $.ajax({
+        url: '{{ route('transaction.employee.dtr-schedule.save-schedule') }}',
+        method: 'POST',
+        data: {
+            _token: '{{ csrf_token() }}',
+            rows: rows
+        },
+        success: function (res) {
+            if (res.status) {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Saved!',
+                    text: res.message || 'Schedule saved successfully.',
+                    timer: 1200,
+                    showConfirmButton: false
+                });
+            } else {
+                Swal.fire('Error', res.message || 'Failed to save schedule.', 'error');
+            }
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr.responseJSON?.message ?? 'Failed to save schedule.', 'error');
+        }
+    });
+});
 
+    $('#btnView').on('click', function () {
+        loadDtrScheduleList();
+    });
+
+    $filterBranch.on('change', function () {
+        loadDepartments();
+        loadDtrScheduleList();
+    });
+
+    $filterDepartment.on('change', function () {
+        loadDtrScheduleList();
+    });
+
+    $(document).on('click', '.btnOpenSchedule', function () {
+        const employeeId = $(this).data('employee-id');
+        const dtrId = $(this).data('dtr-id');
+        const employeeName = $(this).data('name');
+        loadSchedule(employeeId, employeeName, dtrId);
+    });
+
+    loadBranches();
+    loadDtrScheduleList();
 });
 </script>
 @endpush

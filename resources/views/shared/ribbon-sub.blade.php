@@ -3,6 +3,7 @@
 
     <div class="rb-pages">
   {{-- REPORTS --}}
+  @unlessrole('employee')
   <section class="rb-page is-active" data-ribbon-page="reports">
 
     <div class="rb-group">
@@ -318,30 +319,32 @@
         </a>
         @endCan
       </div>
+
     </div>
 
   </section>
+  @endunlessrole
 
 
 
 
 
-
+@hasrole('employee')
   <section class="rb-page" data-ribbon-page="filling">
 
     <div class="rb-group">
       <div class="rb-group-title">Filing</div>
       <div class="rb-group-items">
 
-        <a class="rb-tile" href="{{ url('/setup/attendance') }}">
+        <a class="rb-tile" href="{{ url('/employee_page/filling/leave/index') }}">
           <i class="bi bi-calendar-x"></i><span>Leave</span>
         </a>
 
-        <a class="rb-tile" href="{{ url('/setup/benefits') }}">
+        <a class="rb-tile" href="{{ url('/employee_page/filling/travel_order/index') }}">
           <i class="bi bi-airplane"></i><span>Travel Order</span>
         </a>
 
-        <a class="rb-tile" href="{{ url('/setup/branch') }}">
+        <a class="rb-tile" href="{{ url('/employee_page/filling/official_business/index') }}">
           <i class="bi bi-briefcase"></i><span>Official Business</span>
         </a>
 
@@ -352,11 +355,11 @@
       <div class="rb-group-title">Overtime</div>
       <div class="rb-group-items">
 
-        <a class="rb-tile" href="{{ url('/setup/attendance') }}">
+        <a class="rb-tile" href="{{ url('/employee_page/filling/overtime_request/index') }}">
           <i class="bi bi-clock-history"></i><span>Overtime Request</span>
         </a>
 
-        <a class="rb-tile" href="{{ url('/setup/benefits') }}">
+        <a class="rb-tile" href="{{ url('/employee_page/filling/overtime_claim/index') }}">
           <i class="bi bi-cash-stack"></i><span>Overtime Claim</span>
         </a>
 
@@ -364,5 +367,6 @@
     </div>
 
   </section>
+@endhasrole
 
 </div>

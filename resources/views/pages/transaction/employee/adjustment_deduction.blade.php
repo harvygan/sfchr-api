@@ -165,6 +165,32 @@
         border-color: #cbd5e1;
     }
 
+    /* Edit button (green) */
+    #adjustment_deduction .table-action-edit{
+        border-color:#bbf7d0;
+        background:#f0fdf4;
+        color:#16a34a;
+    }
+
+    #adjustment_deduction .table-action-edit:hover{
+        background:#dcfce7;
+        border-color:#86efac;
+        color:#15803d;
+    }
+
+    /* Delete button (red) */
+    #adjustment_deduction .table-action-delete{
+        border-color:#fecaca;
+        background:#fef2f2;
+        color:#dc2626;
+    }
+
+    #adjustment_deduction .table-action-delete:hover{
+        background:#fee2e2;
+        border-color:#fca5a5;
+        color:#b91c1c;
+    }
+
     #adjustment_deduction .period-badge {
         display: inline-flex;
         align-items: center;
@@ -601,10 +627,37 @@ $(document).ready(function () {
     const editDeductionModal = new bootstrap.Modal(document.getElementById('editDeductionModal'));
 
     const monthNames = {
-        '01': 'January','02': 'February','03': 'March','04': 'April',
-        '05': 'May','06': 'June','07': 'July','08': 'August',
-        '09': 'September','10': 'October','11': 'November','12': 'December'
+        '01': 'January',
+        '02': 'February',
+        '03': 'March',
+        '04': 'April',
+        '05': 'May',
+        '06': 'June',
+        '07': 'July',
+        '08': 'August',
+        '09': 'September',
+        '10': 'October',
+        '11': 'November',
+        '12': 'December'
     };
+
+    function toastSuccess(message) {
+        Swal.fire({
+            icon: 'success',
+            title: 'Success',
+            text: message,
+            timer: 1600,
+            showConfirmButton: false
+        });
+    }
+
+    function toastError(message) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Error',
+            text: message
+        });
+    }
 
     function money(value) {
         const num = Number(String(value ?? 0).replace(/,/g, ''));
@@ -694,7 +747,7 @@ $(document).ready(function () {
 
         if (canUpdate) {
             html += `
-                <button type="button" class="table-action btn-edit" data-id="${row.id}" title="Edit">
+                <button type="button" class="table-action table-action-edit btn-edit" data-id="${row.id}" title="Edit">
                     <i class="bi bi-pencil-square"></i>
                 </button>
             `;
@@ -702,7 +755,7 @@ $(document).ready(function () {
 
         if (canDelete) {
             html += `
-                <button type="button" class="table-action btn-delete" data-id="${row.id}" title="Delete">
+                <button type="button" class="table-action table-action-delete btn-delete" data-id="${row.id}" title="Delete">
                     <i class="bi bi-trash"></i>
                 </button>
             `;
@@ -756,6 +809,7 @@ $(document).ready(function () {
             error: function (xhr) {
                 console.error(xhr);
                 renderDeductions([]);
+                toastError(xhr.responseJSON?.message ?? 'Failed to load adjustment deduction records.');
             }
         });
     }
@@ -773,8 +827,10 @@ $(document).ready(function () {
 
                 $(targetSelector).html(options);
             },
-            error: function () {
+            error: function (xhr) {
+                console.error(xhr);
                 $(targetSelector).html('<option value="">No employee found</option>');
+                toastError(xhr.responseJSON?.message ?? 'Failed to load employee options.');
             }
         });
     }
@@ -816,11 +872,11 @@ $(document).ready(function () {
             success: function (res) {
                 addDeductionModal.hide();
                 loadDeductions();
-                alert(res.message ?? 'Record added successfully.');
+                toastSuccess(res.message ?? 'Record added successfully.');
             },
             error: function (xhr) {
                 console.error(xhr);
-                alert(xhr.responseJSON?.message ?? 'Failed to save record.');
+                toastError(xhr.responseJSON?.message ?? 'Failed to save record.');
             }
         });
     });
@@ -846,7 +902,7 @@ $(document).ready(function () {
             },
             error: function (xhr) {
                 console.error(xhr);
-                alert(xhr.responseJSON?.message ?? 'Failed to fetch record.');
+                toastError(xhr.responseJSON?.message ?? 'Failed to fetch record.');
             }
         });
     });
@@ -872,11 +928,11 @@ $(document).ready(function () {
             success: function (res) {
                 editDeductionModal.hide();
                 loadDeductions();
-                alert(res.message ?? 'Record updated successfully.');
+                toastSuccess(res.message ?? 'Record updated successfully.');
             },
             error: function (xhr) {
                 console.error(xhr);
-                alert(xhr.responseJSON?.message ?? 'Failed to update record.');
+                toastError(xhr.responseJSON?.message ?? 'Failed to update record.');
             }
         });
     });
@@ -884,25 +940,33 @@ $(document).ready(function () {
     $(document).on('click', '.btn-delete', function () {
         const id = $(this).data('id');
 
-        if (!confirm('Are you sure you want to delete this record?')) {
-            return;
-        }
+        Swal.fire({
+            icon: 'warning',
+            title: 'Delete this record?',
+            text: 'This action cannot be undone.',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, delete',
+            cancelButtonText: 'Cancel',
+            reverseButtons: true
+        }).then((result) => {
+            if (!result.isConfirmed) return;
 
-        $.ajax({
-            url: '{{ url("transaction/employee/adjustment_deductions/delete") }}/' + id,
-            method: 'POST',
-            data: {
-                _token: '{{ csrf_token() }}',
-                _method: 'DELETE'
-            },
-            success: function (res) {
-                loadDeductions();
-                alert(res.message ?? 'Record deleted successfully.');
-            },
-            error: function (xhr) {
-                console.error(xhr);
-                alert(xhr.responseJSON?.message ?? 'Failed to delete record.');
-            }
+            $.ajax({
+                url: '{{ url("transaction/employee/adjustment_deductions/delete") }}/' + id,
+                method: 'POST',
+                data: {
+                    _token: '{{ csrf_token() }}',
+                    _method: 'DELETE'
+                },
+                success: function (res) {
+                    loadDeductions();
+                    toastSuccess(res.message ?? 'Record deleted successfully.');
+                },
+                error: function (xhr) {
+                    console.error(xhr);
+                    toastError(xhr.responseJSON?.message ?? 'Failed to delete record.');
+                }
+            });
         });
     });
 

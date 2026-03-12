@@ -101,7 +101,7 @@
 <script>
 $(document).ready(function () {
 
-  const s2 = { width: '100%', dropdownAutoWidth: true };
+  const s2 = { width: 'resolve', dropdownAutoWidth: false };
   if($.fn.select2){
     $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
     $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });

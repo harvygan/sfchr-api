@@ -44,41 +44,40 @@
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-4 col-md-6">
-            <label class="form-label fw-semibold mb-1">Post Period</label>
-            <div class="d-flex gap-2">
-
-              <select class="form-select" id="filterMonth" style="min-width:160px;">
-                @foreach([
-                  '01'=>'January','02'=>'February','03'=>'March','04'=>'April',
-                  '05'=>'May','06'=>'June','07'=>'July','08'=>'August',
-                  '09'=>'September','10'=>'October','11'=>'November','12'=>'December'
-                ] as $val => $label)
-                  <option value="{{ $val }}" {{ $val == now()->format('m') ? 'selected' : '' }}>
-                    {{ $label }}
-                  </option>
-                @endforeach
-              </select>
-
-              @php $currentYear = now()->year; @endphp
-              <select class="form-select" id="filterYear" style="min-width:120px;">
-                @for($year = $currentYear; $year >= $currentYear - 10; $year--)
-                  <option value="{{ $year }}" {{ $year == $currentYear ? 'selected' : '' }}>
-                    {{ $year }}
-                  </option>
-                @endfor
-              </select>
-
+              <label class="form-label fw-semibold mb-1">Post Period</label>
+              <div class="d-flex gap-2">
+            
+                <select class="form-select" id="filterMonth" style="min-width:160px;">
+                  <option value="">All Month</option>
+                  @foreach([
+                    1=>'January',2=>'February',3=>'March',4=>'April',
+                    5=>'May',6=>'June',7=>'July',8=>'August',
+                    9=>'September',10=>'October',11=>'November',12=>'December'
+                  ] as $val => $label)
+                    <option value="{{ $val }}">{{ $label }}</option>
+                  @endforeach
+                </select>
+            
+                @php $currentYear = now()->year; @endphp
+                <select class="form-select" id="filterYear" style="min-width:120px;">
+                  <option value="">All Year</option>
+                  @for($year = $currentYear; $year >= $currentYear - 10; $year--)
+                    <option value="{{ $year }}">{{ $year }}</option>
+                  @endfor
+                </select>
+            
+              </div>
             </div>
-          </div>
-
-          <div class="col-lg-3 col-md-6">
-            <label class="form-label fw-semibold mb-1">Cutoff</label>
-            <select class="form-select" id="filterCutoff">
-              <option value="15" selected>15th of the Month</option>
-              <option value="30">30th of the Month</option>
-              <option value="1530">15th &amp; 30th of the Month</option>
-            </select>
-          </div>
+            
+            <div class="col-lg-3 col-md-6">
+              <label class="form-label fw-semibold mb-1">Cutoff</label>
+              <select class="form-select" id="filterCutoff">
+                <option value="">All Cutoff</option>
+                <option value="15">15th of the Month</option>
+                <option value="30">30th of the Month</option>
+                <option value="1530">15th &amp; 30th of the Month</option>
+              </select>
+            </div>
 
         </div>
       </div>
@@ -132,9 +131,8 @@ $(document).ready(function () {
     autoWidth: false,
     responsive: false,
     dom:
-      "<'dt-top row mb-2'l>" +
-      "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+      "<'dt-scroll'tr>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     columnDefs: [
       { targets: [2], className: 'text-end', render: d => money(d) }
     ]

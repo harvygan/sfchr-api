@@ -5,82 +5,148 @@ namespace App\Http\Controllers\Pages\Report\DtrPost;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Models\System\LogHistory;
 
 class DtrPostDeductionSalaryController extends Controller
 {
-    /**
-     * List employee deductions
-     */
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
+    public function index()
+    {
+        $this->logHistory('View DTR Post - Salary Deduction Page', 'View');
+
+        return view('pages.report.DTRPost.DeductionSalary');
+    }
+
     public function list(Request $request)
     {
-        $rows = $this->query($request)->get()->map(function ($r) {
+        $validated = $request->validate([
+            'month'  => ['nullable', 'integer', 'between:1,12'],
+            'year'   => ['nullable', 'integer', 'between:2000,2100'],
+            'cutoff' => ['nullable', 'string', 'in:15,30,1530'],
+        ]);
+
+        $rows = $this->query($validated)->get()->map(function ($row) {
             return [
-                'employee_name'  => $r->employee_name ?? 'N/A',
-                'amount'         => $r->amount ?? 0,
-                'deduction_name' => $r->deduction_name ?? 'N/A',
+                'employee_name'  => $row->employee_name ?? 'N/A',
+                'amount'         => (float) ($row->amount ?? 0),
+                'deduction_name' => $row->deduction_name ?? 'N/A',
             ];
         });
 
-        return response()->json(['data' => $rows]);
+        $this->logHistory(
+            'Load DTR Post - Salary Deduction List: ' . json_encode($validated),
+            'View'
+        );
+
+        return response()->json([
+            'status' => true,
+            'data'   => $rows,
+        ]);
     }
 
-    /**
-     * Download deductions as CSV
-     */
     public function download(Request $request)
     {
-        $rows = $this->query($request)->get();
+        $validated = $request->validate([
+            'month'  => ['nullable', 'integer', 'between:1,12'],
+            'year'   => ['nullable', 'integer', 'between:2000,2100'],
+            'cutoff' => ['nullable', 'string', 'in:15,30,1530'],
+        ]);
 
-        return response()->stream(function () use ($rows) {
+        $rows = $this->query($validated)->get();
+
+        $monthPart = !empty($validated['month'])
+            ? str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT)
+            : 'all';
+
+        $yearPart = !empty($validated['year'])
+            ? (string) $validated['year']
+            : 'all';
+
+        $cutoffPart = !empty($validated['cutoff'])
+            ? $validated['cutoff']
+            : 'all';
+
+        $filename = "dtr_deduction_salary_{$yearPart}_{$monthPart}_{$cutoffPart}.csv";
+
+        $this->logHistory(
+            'Download DTR Post - Salary Deduction: ' . json_encode($validated),
+            'Download'
+        );
+
+        return response()->streamDownload(function () use ($rows) {
             $file = fopen('php://output', 'w');
+            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
             fputcsv($file, ['Name', 'Amount', 'Deduction']);
 
-            foreach ($rows as $r) {
+            foreach ($rows as $row) {
                 fputcsv($file, [
-                    $r->employee_name ?? 'N/A',
-                    $r->amount ?? 0,
-                    $r->deduction_name ?? 'N/A',
+                    $row->employee_name ?? 'N/A',
+                    number_format((float) ($row->amount ?? 0), 2, '.', ''),
+                    $row->deduction_name ?? 'N/A',
                 ]);
             }
 
             fclose($file);
-        }, 200, [
-            'Content-Type'        => 'text/csv',
-            'Content-Disposition' => 'attachment; filename=dtr_deductions.csv',
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }
 
-    /**
-     * Base query for deductions
-     *
-     * IMPORTANT:
-     * Your DB emdeduc.dperiod stores "gtype" (1/2/3),
-     * not YYYYMMDD. So we map the UI cutoff to gtype:
-     * 15  -> 1 (1–15)
-     * 30  -> 2 (16–end)
-     * 1530-> 3 (1–end)
-     */
-    private function query(Request $request)
+    private function query(array $filters)
     {
-        $cutoff = (string) ($request->cutoff ?? '15');
+        $query = DB::table('emlatededuc as eld')
+            ->join('employee as e', 'e.id', '=', 'eld.emid')
+            ->join('deduction as d', 'd.id', '=', 'eld.deducid')
+            ->where('eld.postad', 1)
+            ->selectRaw("
+                CONCAT(
+                    e.lname, ', ', e.fname,
+                    IF(e.mname IS NOT NULL AND e.mname <> '', CONCAT(', ', e.mname), '')
+                ) as employee_name,
+                COALESCE(eld.payeeamt, 0) as amount,
+                d.name as deduction_name
+            ")
+            ->orderBy('e.lname')
+            ->orderBy('e.fname')
+            ->orderBy('e.mname');
 
-        $gtype = match ($cutoff) {
-            '15'   => 1,
-            '30'   => 2,
-            '1530' => 3,
-            default => 1,
-        };
+        if (!empty($filters['month'])) {
+            $query->where('eld.paymonpost', (int) $filters['month']);
+        }
 
-        return DB::table('emdeduc')
-            ->join('employee', 'employee.id', '=', 'emdeduc.emid')
-            ->join('deduction', 'deduction.id', '=', 'emdeduc.deducid')
-            ->where('emdeduc.dperiod', $gtype)
-            ->selectRaw('
-                CONCAT(employee.lname, ", ", employee.fname) as employee_name,
-                emdeduc.eeamt as amount,
-                deduction.name as deduction_name
-            ')
-            ->orderBy('employee.lname');
+        if (!empty($filters['year'])) {
+            $query->where('eld.payyrpost', (int) $filters['year']);
+        }
+
+        if (!empty($filters['cutoff'])) {
+            $payTypePost = match ((string) $filters['cutoff']) {
+                '15'   => 1,
+                '30'   => 2,
+                '1530' => 3,
+            };
+
+            $query->where('eld.paytypepost', $payTypePost);
+        }
+
+        return $query;
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            // do not break page if logging fails
+        }
     }
 }

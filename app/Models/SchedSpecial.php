@@ -4,12 +4,10 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-use App\Models\EmployeeModel;
-use App\Models\SchedSpecialDetModel;
-
 class SchedSpecial extends Model
 {
     protected $table = 'schedspecial';
+    protected $primaryKey = 'id';
     public $timestamps = false;
 
     protected $fillable = [
@@ -19,12 +17,13 @@ class SchedSpecial extends Model
         'lyr'
     ];
 
-    public function employee(){
-        return $this->belongsTo(EmployeeModel::class, 'emid', 'id');
+    public function employee()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'emid', 'dtrid');
     }
 
-    public function schedspecialdet(){
-        return $this->hasMany(SchedSpecialDetModel::class, 'id', 'id');
+    public function details()
+    {
+        return $this->hasMany(SchedSpecialDetModel::class, 'schedspec', 'id');
     }
-
 }

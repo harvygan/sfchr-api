@@ -6,344 +6,557 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 
 <style>
-  /* keep controls aligned like your other pages */
-  .eb-controls .form-select,
-  .eb-controls .form-control,
-  .eb-controls .btn { height: 38px; }
+    #employeeBenefits .card{
+        border: 0;
+        border-radius: 18px;
+        overflow: hidden;
+    }
 
-  .eb-controls .btn{
-    padding: 0 14px;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
+    #employeeBenefits .card-header .btn,
+    #employeeBenefits .filter-bar .form-select,
+    #employeeBenefits .filter-bar .form-control{
+        height: 38px;
+    }
 
-  /* datatable look like your screenshot */
-  table.dataTable thead th{
-    font-weight: 800;
-    vertical-align: bottom;
-    white-space: normal; /* allow wrap for long headers */
-  }
+    #employeeBenefits .card-header .btn{
+        padding: 0 14px;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: 10px;
+    }
 
-  /* input fields inside table */
-  .benefit-input{
-    height: 34px;
-    padding: 6px 10px;
-    text-align: right;
-    min-width: 110px;
-  }
+    .filter-card{
+        border-radius: 16px;
+        border: 1px solid rgba(15,23,42,.06);
+        background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    }
 
-  .benefit-input[readonly]{
-    background: #f8fafc;
-    cursor: not-allowed;
-  }
+    .filter-label{
+        font-size: .80rem;
+        font-weight: 700;
+        color: #475569;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        margin-bottom: 6px;
+    }
 
-  /* make name column wider */
-  #benefitsTable td.name-col{ white-space: nowrap; }
+    .benefits-toolbar{
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+    }
+
+    .benefits-toolbar .dataTables_filter{
+        display: none !important;
+    }
+
+    .benefits-table-wrap{
+        border: 1px solid #e5e7eb;
+        border-radius: 14px;
+        overflow: auto;
+        max-height: 62vh;
+        background: #fff;
+    }
+
+    #benefitsTable{
+        width: max-content;
+        min-width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        margin: 0 !important;
+    }
+
+    #benefitsTable thead th{
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: #f8fafc !important;
+        font-weight: 800;
+        font-size: .92rem;
+        color: #1f2937;
+        vertical-align: bottom;
+        white-space: normal;
+        border-bottom: 1px solid #dbe3ee !important;
+        box-shadow: inset 0 -1px 0 #dbe3ee;
+    }
+
+    #benefitsTable th,
+    #benefitsTable td{
+        white-space: nowrap;
+        vertical-align: middle;
+        border-right: 1px solid #edf2f7;
+    }
+
+    #benefitsTable tbody td{
+        background: #fff;
+    }
+
+    #benefitsTable tbody tr:hover td{
+        background: #f8fbff;
+    }
+
+    /* Sticky first 2 columns */
+    #benefitsTable th.sticky-col-1,
+    #benefitsTable td.sticky-col-1{
+        position: sticky;
+        left: 0;
+        z-index: 25;
+        background: #fff;
+        min-width: 90px;
+        max-width: 90px;
+        box-shadow: 1px 0 0 #e5e7eb;
+    }
+
+    #benefitsTable th.sticky-col-2,
+    #benefitsTable td.sticky-col-2{
+        position: sticky;
+        left: 90px;
+        z-index: 25;
+        background: #fff;
+        min-width: 280px;
+        max-width: 280px;
+        box-shadow: 1px 0 0 #e5e7eb;
+    }
+
+    #benefitsTable thead th.sticky-col-1,
+    #benefitsTable thead th.sticky-col-2{
+        z-index: 30;
+        background: #f8fafc !important;
+    }
+
+    .name-cell{
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-weight: 600;
+        color: #0f172a;
+    }
+
+    .benefit-input{
+        min-width: 120px;
+        height: 34px;
+        text-align: right;
+        border-radius: 10px;
+        border: 1px solid #d7dee8;
+        padding: 6px 10px;
+        background: #fff;
+    }
+
+    .benefit-input:focus{
+        border-color: #3b82f6;
+        box-shadow: 0 0 0 .2rem rgba(59,130,246,.12);
+    }
+
+    .benefit-input.is-saving{
+        background: #fff7ed;
+        border-color: #fdba74;
+    }
+
+    .benefit-input.is-saved{
+        background: #ecfdf5;
+        border-color: #86efac;
+    }
+
+    .benefit-input.is-error{
+        background: #fef2f2;
+        border-color: #fca5a5;
+    }
+
+    .head-benefit{
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 130px;
+    }
+
+    .head-benefit .title{
+        font-weight: 700;
+        line-height: 1.15;
+    }
+
+    .head-benefit .meta{
+        font-size: .72rem;
+        color: #64748b;
+        font-weight: 600;
+    }
+
+    .text-total{
+        font-weight: 800;
+        color: #0f172a;
+    }
+
+    .mini-note{
+        font-size: .80rem;
+        color: #64748b;
+    }
+
+    .table-empty{
+        padding: 30px 16px;
+        text-align: center;
+        color: #64748b;
+        font-weight: 600;
+    }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="employee_benefits" role="tabpanel">
+<div class="tab-pane fade show active" id="employeeBenefits" role="tabpanel">
 
-  {{-- HEADER (same layout as your other pages) --}}
-  <div class="payslip-header mb-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div>
-        <h4 class="fw-bold mb-1">Employee Benefits</h4>
-        <small class="text-muted">Filter by branch and department, then update employee benefit amounts.</small>
-      </div>
+    <div class="card shadow-sm mb-3">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-3 px-3 py-3">
+            <div>
+                <h5 class="mb-1 fw-semibold">Employee Benefits</h5>
+                <small class="text-muted">Manage employee benefit amounts per scheduled payroll period.</small>
+            </div>
 
-      <div class="d-flex gap-2">
-        <button class="btn btn-primary fw-semibold" id="btnView" type="button">
-          <i class="bi bi-search"></i> View
-        </button>
-
-        <button class="btn btn-success fw-semibold" id="btnSaveAll" type="button">
-          <i class="bi bi-save2"></i> Save All
-        </button>
-      </div>
-    </div>
-  </div>
-
-  {{-- TOP FILTER BAR --}}
-  <div class="card shadow-sm filter-card mb-3">
-    <div class="card-body eb-controls">
-      <div class="row g-3 align-items-end">
-
-        {{-- Branch --}}
-        <div class="col-lg-3 col-md-4">
-          <label class="form-label fw-semibold mb-1">Branch</label>
-          <select class="form-select" id="filterBranch">
-            <option value="">-- All Branch --</option>
-            {{-- filled by ajax --}}
-          </select>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <input type="text" id="benefitsSearch" class="form-control form-control-sm" placeholder="Search employee..." style="width:260px;">
+                <button class="btn btn-primary btn-sm" type="button" id="btnLoadBenefits">
+                    <i class="bi bi-search"></i> View
+                </button>
+            </div>
         </div>
 
-        {{-- Department --}}
-        <div class="col-lg-4 col-md-5">
-          <label class="form-label fw-semibold mb-1">Department</label>
-          <select class="form-select" id="filterDepartment">
-            <option value="">-- All Department --</option>
-            {{-- filled by ajax --}}
-          </select>
+        <div class="card-body p-3">
+            <div class="card filter-card shadow-sm mb-3">
+                <div class="card-body filter-bar">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-lg-3 col-md-6">
+                            <label class="filter-label">Branch</label>
+                            <select class="form-select" id="filterBranch">
+                                <option value="">-- All Branch --</option>
+                            </select>
+                        </div>
+
+                        <div class="col-lg-3 col-md-6">
+                            <label class="filter-label">Department</label>
+                            <select class="form-select" id="filterDepartment">
+                                <option value="">-- All Department --</option>
+                            </select>
+                        </div>
+
+                        <div class="col-lg-3 col-md-6">
+                            <label class="filter-label">Schedule Type</label>
+                            <select class="form-select" id="filterPeriod">
+                                <option value="1">15th of the Month</option>
+                                <option value="2">30th of the Month</option>
+                                <option value="3">15th and 30th of the Month</option>
+                            </select>
+                        </div>
+
+                        <div class="col-lg-3 col-md-6">
+                            <div class="mini-note">
+                                Changes are saved automatically after you stop typing.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="benefits-toolbar">
+                <div class="mini-note">
+                    Sticky columns: <b>ID</b> and <b>Name</b>
+                </div>
+                <div class="mini-note" id="benefitsSummary">Ready.</div>
+            </div>
+
+            <div class="benefits-table-wrap">
+                <table class="table table-hover align-middle mb-0" id="benefitsTable">
+                    <thead>
+                        <tr id="headerRow">
+                            <th class="sticky-col-1 text-center">ID</th>
+                            <th class="sticky-col-2">Name</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td colspan="2" class="table-empty">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
-
-      </div>
     </div>
-  </div>
-
-  {{-- TABLE --}}
-  <div class="card shadow-sm">
-    <div class="card-body">
-      <div class="table-responsive">
-        <table class="table table-hover align-middle w-100" id="benefitsTable">
-          <thead class="table-light">
-            <tr id="headerRow">
-              <th width="80">No.</th>
-              <th width="280">Name</th>
-              {{-- Headers will be injected here --}}
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-
-      <small class="text-muted d-block mt-2">
-        Tip: You can edit values directly in the table then click <b>Save All</b>.
-      </small>
-    </div>
-  </div>
 
 </div>
 @endsection
 
 @push('scripts')
 <script>
-  let benefitsDT;
-$(document).ready(function () {
+    let benefitsDT = null;
+    let saveTimer = null;
 
-  // =============================
-  // Helpers
-  // =============================
-  const money = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
-    const val = isNaN(n) ? 0 : n;
-    return val.toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2});
-  };
+    $(document).ready(function () {
+        loadBranches();
+        loadDepartments();
+        loadBenefits();
 
-  const toNumber = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
-    return isNaN(n) ? 0 : n;
-  };
-
-  function escapeHtml(str){
-    return String(str ?? '')
-      .replaceAll('&','&amp;')
-      .replaceAll('<','&lt;')
-      .replaceAll('>','&gt;')
-      .replaceAll('"','&quot;')
-      .replaceAll("'","&#039;");
-  }
-
-  // =============================
-  // DataTable
-  // =============================
-  const benefitsDT = $('#benefitsTable').DataTable({
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    scrollX: true,
-    // optional: add vertical scroll like screenshot
-    scrollY: '420px',
-    scrollCollapse: true,
-    columnDefs: [
-      { targets: [2], className: 'text-end', render: d => money(d) },
-      { targets: [0], className: 'text-center' },
-    ]
-  });
-
-  // =============================
-  // Load dropdowns
-  // =============================
-  loadBranches();
-
-  function loadBranches(){
-    ajaxRequest({
-      method: 'GET',
-      url: '/branches/list', // ✅ change to your branch route
-      data: {},
-      successCallback: function(res){
-        const rows = res.data || res || [];
-        const $b = $('#filterBranch');
-        $b.empty().append(`<option value="">-- All Branch --</option>`);
-        rows.forEach(r=>{
-          const id = r.id ?? r.branch_id ?? '';
-          const name = r.name ?? r.branch_name ?? '';
-          $b.append(`<option value="${id}">${escapeHtml(name)}</option>`);
+        $('#benefitsSearch').on('keyup', function () {
+            if (benefitsDT) {
+                benefitsDT.search(this.value).draw();
+            }
         });
-        loadDepartments(); // initial
-      },
-      errorCallback: function(){ /* ignore */ }
+
+        $('#filterBranch').on('change', function () {
+            loadDepartments();
+        });
+
+        $('#btnLoadBenefits, #filterDepartment, #filterPeriod').on('change click', function () {
+            loadBenefits();
+        });
+
+        $(document).on('input', '.benefit-input', function () {
+            const $input = $(this);
+            clearTimeout($input.data('timer'));
+
+            const timer = setTimeout(() => {
+                saveBenefitCell($input);
+            }, 700);
+
+            $input.data('timer', timer);
+        });
+
+        $(document).on('blur', '.benefit-input', function () {
+            const $input = $(this);
+            clearTimeout($input.data('timer'));
+            saveBenefitCell($input);
+        });
     });
-  }
 
-  // if your departments depend on branch, keep this
-  $('#filterBranch').on('change', function(){
-    loadDepartments();
-  });
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#039;');
+    }
 
-  function loadDepartments(){
-    ajaxRequest({
-      method: 'GET',
-      url: '/departments/list', // ✅ change to your department route
-      data: { branch_id: $('#filterBranch').val() },
-      successCallback: function(res){
-        const rows = res.data || res || [];
-        const $d = $('#filterDepartment');
-        $d.empty().append(`<option value="">-- All Department --</option>`);
-        rows.forEach(r=>{
-          const id = r.id ?? r.department_id ?? '';
-          const name = r.name ?? r.department_name ?? '';
-          $d.append(`<option value="${id}">${escapeHtml(name)}</option>`);
-        });
-      },
-      errorCallback: function(){ /* ignore */ }
-    });
-  }
+    function toNumber(value) {
+        const cleaned = String(value ?? '').replace(/,/g, '').trim();
+        const num = parseFloat(cleaned);
+        return isNaN(num) ? 0 : num;
+    }
 
-  // =============================
-  // View (load table)
-  // =============================
-  $('#btnView').on('click', loadBenefits);
-  loadBenefits();
-
-  function loadBenefits(){
-    ajaxRequest({
-      method: 'GET',
-      url: '/reports/employee-benefits/list', // ✅ change to your route
-      data: {
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-      },
-      successCallback: function(res){
-        renderBenefits(res.data || []);
-      },
-      errorCallback: function(){
-        renderBenefits([]);
-      }
-    });
-  }
-
-  function makeInput(employeeId, field, value){
-    const v = toNumber(value);
-    return `
-      <input type="number"
-        class="form-control form-control-sm benefit-input benefit-field"
-        step="0.01" min="0"
-        value="${v}"
-        data-employee-id="${employeeId}"
-        data-field="${field}">
-    `;
-  }
-
-    function renderBenefits(res) {
-        const columns = res.columns || []; // from 'benefit' table
-        const rows = res.data || [];       // from 'employee' + 'embenefit'
-        const headerRow = $('#benefitsTable thead tr');
-
-        // 1. RESET HEADERS: Keep "No." and "Name", remove the rest
-        headerRow.find('th:gt(1)').remove();
-
-        // 2. BUILD DYNAMIC HEADERS
-        columns.forEach(col => {
-            headerRow.append(`<th class="text-end">${escapeHtml(col.name)}</th>`);
-        });
-
-        // 3. DESTROY DATATABLE (Required to change DOM structure)
-        if ($.fn.DataTable.isDataTable('#benefitsTable')) {
-            $('#benefitsTable').DataTable().destroy();
-        }
-        $('#benefitsTable tbody').empty();
-
-        // 4. BUILD ROWS
-        rows.forEach((emp, i) => {
-            let rowHtml = `<tr>
-                <td class="text-center">${i + 1}</td>
-                <td><span class="name-col">${escapeHtml(emp.name)}</span></td>`;
-
-            // Loop through the benefits columns defined in step 2
-            columns.forEach(col => {
-                // emp.benefits is the keyed array [benefitid => amt]
-                const amount = emp.benefits[col.id] || 0; 
-                
-                rowHtml += `<td>
-                    <input type="number" 
-                        class="form-control form-control-sm benefit-input benefit-field" 
-                        step="0.01" 
-                        value="${amount}" 
-                        data-employee-id="${emp.id}" 
-                        data-benefit-id="${col.id}">
-                </td>`;
-            });
-
-            rowHtml += `</tr>`;
-            $('#benefitsTable tbody').append(rowHtml);
-        });
-
-        // 5. RE-INITIALIZE DATATABLE
-        benefitsDT = $('#benefitsTable').DataTable({
-            scrollX: true,
-            scrollY: '450px',
-            scrollCollapse: true,
-            paging: false, // Usually better for "Save All" screens
-            fixedColumns: { left: 2 } // Keep Name visible while scrolling
+    function formatMoney(value) {
+        return toNumber(value).toLocaleString(undefined, {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
         });
     }
 
-  // =============================
-  // Save All (collect edited values)
-  // =============================
-  $('#btnSaveAll').on('click', function(){
-    const payload = {}; // { employeeId: {field:value,...}, ... }
+    function loadBranches() {
+        ajaxRequest({
+            method: 'GET',
+            url: "{{ route('transaction.employee.benefits.branches') }}",
+            data: {},
+            successCallback: function (res) {
+                const rows = res.data || [];
+                const $branch = $('#filterBranch');
 
-    $('.benefit-field').each(function(){
-      const empId = $(this).data('employee-id');
-      const field = $(this).data('field');
-      const value = toNumber($(this).val());
+                $branch.empty().append(`<option value="">-- All Branch --</option>`);
 
-      if(!empId) return;
-      if(!payload[empId]) payload[empId] = {};
-      payload[empId][field] = value;
-    });
-
-    ajaxRequest({
-      method: 'POST',
-      url: '/reports/employee-benefits/save', // ✅ change to your save route
-      data: { items: payload },
-      successCallback: function(res){
-        Swal.fire({
-          icon: 'success',
-          title: 'Saved!',
-          text: res.message || 'Employee benefits updated.',
-          timer: 1600,
-          showConfirmButton: false
+                rows.forEach(row => {
+                    $branch.append(`<option value="${row.id}">${escapeHtml(row.name)}</option>`);
+                });
+            }
         });
-        loadBenefits();
-      },
-      errorCallback: function(){
-        Swal.fire({
-          icon: 'error',
-          title: 'Failed',
-          text: 'Unable to save changes. Please try again.'
-        });
-      }
-    });
-  });
+    }
 
-});
+    function loadDepartments() {
+        ajaxRequest({
+            method: 'GET',
+            url: "{{ route('transaction.employee.benefits.departments') }}",
+            data: {
+                branch_id: $('#filterBranch').val()
+            },
+            successCallback: function (res) {
+                const rows = res.data || [];
+                const $department = $('#filterDepartment');
+
+                $department.empty().append(`<option value="">-- All Department --</option>`);
+
+                rows.forEach(row => {
+                    $department.append(`<option value="${row.id}">${escapeHtml(row.name)}</option>`);
+                });
+            }
+        });
+    }
+
+    function loadBenefits() {
+        ajaxRequest({
+            method: 'GET',
+            url: "{{ route('transaction.employee.benefits.list') }}",
+            data: {
+                branch_id: $('#filterBranch').val(),
+                department_id: $('#filterDepartment').val(),
+                period: $('#filterPeriod').val()
+            },
+            successCallback: function (res) {
+                renderBenefits(res.data || { headers: [], rows: [] });
+            },
+            errorCallback: function () {
+                renderBenefits({ headers: [], rows: [] });
+                Swal.fire('Error', 'Unable to load employee benefits.', 'error');
+            }
+        });
+    }
+
+    function renderBenefits(payload) {
+        const headers = payload.headers || [];
+        const rows = payload.rows || [];
+
+        const $theadRow = $('#headerRow');
+        const $tbody = $('#benefitsTable tbody');
+
+        $theadRow.find('th.dynamic-col, th.total-col').remove();
+
+        headers.forEach(header => {
+            $theadRow.append(`
+                <th class="dynamic-col text-end">
+                    <div class="head-benefit">
+                        <span class="title">${escapeHtml(header.name)}</span>
+                        <span class="meta">${escapeHtml(header.code || '')}</span>
+                    </div>
+                </th>
+            `);
+        });
+
+        $theadRow.append(`
+            <th class="total-col text-end">
+                <div class="head-benefit">
+                    <span class="title">Total</span>
+                    <span class="meta">Scheduled Benefits</span>
+                </div>
+            </th>
+        `);
+
+        if (benefitsDT) {
+            benefitsDT.destroy();
+            benefitsDT = null;
+        }
+
+        $tbody.empty();
+
+        if (!rows.length) {
+            $tbody.html(`
+                <tr>
+                    <td colspan="${headers.length + 3}" class="table-empty">
+                        No employees found for the selected filter.
+                    </td>
+                </tr>
+            `);
+
+            $('#benefitsSummary').text(`0 employee(s), ${headers.length} scheduled benefit(s).`);
+            return;
+        }
+
+        rows.forEach((emp, index) => {
+            let rowHtml = `
+                <tr>
+                    <td class="sticky-col-1 text-center fw-semibold">${escapeHtml(emp.ecode ?? emp.id)}</td>
+                    <td class="sticky-col-2">
+                        <div class="name-cell">${escapeHtml(emp.name)}</div>
+                    </td>
+            `;
+
+            headers.forEach(header => {
+                const amount = emp.benefits && emp.benefits[header.id] !== undefined
+                    ? emp.benefits[header.id]
+                    : 0;
+
+                rowHtml += `
+                    <td class="text-end">
+                        <input
+                            type="number"
+                            class="form-control form-control-sm benefit-input"
+                            step="0.01"
+                            min="0"
+                            value="${toNumber(amount)}"
+                            data-employee-id="${emp.id}"
+                            data-benefit-id="${header.id}"
+                            data-original="${toNumber(amount)}"
+                        >
+                    </td>
+                `;
+            });
+
+            rowHtml += `
+                    <td class="text-end text-total">${formatMoney(emp.total || 0)}</td>
+                </tr>
+            `;
+
+            $tbody.append(rowHtml);
+        });
+
+        benefitsDT = $('#benefitsTable').DataTable({
+            paging: true,
+            searching: true,
+            ordering: false,
+            lengthChange: true,
+            pageLength: 25,
+            autoWidth: false,
+            info: true,
+            scrollX: false,
+            language: {
+                emptyTable: 'No employee records found.'
+            },
+            columnDefs: [
+                { targets: '_all', defaultContent: '' }
+            ]
+        });
+
+        $('#benefitsSummary').text(`${rows.length} employee(s), ${headers.length} scheduled benefit(s).`);
+    }
+
+    function saveBenefitCell($input) {
+        const employeeId = $input.data('employee-id');
+        const benefitId = $input.data('benefit-id');
+        const value = toNumber($input.val());
+        const original = toNumber($input.attr('data-original'));
+
+        if (!employeeId || !benefitId) return;
+        if (value === original) return;
+
+        $input.removeClass('is-saved is-error').addClass('is-saving');
+
+        ajaxRequest({
+            method: 'POST',
+            url: "{{ route('transaction.employee.benefits.save-cell') }}",
+            data: {
+                _token: "{{ csrf_token() }}",
+                employee_id: employeeId,
+                benefit_id: benefitId,
+                amount: value,
+                period: $('#filterPeriod').val()
+            },
+            successCallback: function (res) {
+                $input.removeClass('is-saving is-error').addClass('is-saved');
+                $input.attr('data-original', value);
+
+                const $row = $input.closest('tr');
+                $row.find('.text-total').text(formatMoney(res.data?.row_total ?? 0));
+
+                setTimeout(() => {
+                    $input.removeClass('is-saved');
+                }, 1200);
+            },
+            errorCallback: function (xhr) {
+                $input.removeClass('is-saving is-saved').addClass('is-error');
+
+                const msg = xhr?.responseJSON?.message || 'Failed to save benefit amount.';
+                Swal.fire('Error', msg, 'error');
+
+                setTimeout(() => {
+                    $input.removeClass('is-error');
+                }, 1800);
+            }
+        });
+    }
 </script>
 @endpush

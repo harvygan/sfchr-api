@@ -4,194 +4,161 @@ namespace App\Http\Controllers\Pages\Report\contribution;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
-use Illuminate\Support\Facades\Schema;
-
 use App\Models\DeductionModel;
+use App\Models\LegacyPayReleaseModel;
+use App\Models\System\LogHistory;
 
 class SummaryController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
-        $contributions = DeductionModel::orderBy('name')->get();
+        $contributions = DeductionModel::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $this->logHistory('View Contribution Summary Page', 'View');
+
         return view('pages.report.contribution.summary', compact('contributions'));
     }
 
-    // AJAX summary data (per branch)
     public function summary(Request $request)
     {
-        $f = $this->validateFilters($request);
+        $filters = $this->validateFilters($request);
+        $rows = $this->buildRows($filters);
 
-        $rows = $this->baseQuery($f)
-            ->groupBy('b.id', 'b.name')
-            ->orderBy('b.name')
-            ->get()
-            ->map(fn($r) => [
-                'branch_id' => $r->branch_id,
-                'branch_name' => $r->branch_name,
-                'employee_share' => (float)($r->employee_share ?? 0),
-                'employer_share' => (float)($r->employer_share ?? 0),
-                'total' => (float)($r->total ?? 0),
-            ]);
+        $this->logHistory(
+            'Load Contribution Summary: ' . json_encode($filters),
+            'View'
+        );
 
-        return response()->json(['data' => $rows]);
+        return response()->json([
+            'status' => true,
+            'data'   => $rows,
+        ]);
     }
 
-    // Download CSV
     public function summaryDownload(Request $request)
     {
-        $f = $this->validateFilters($request);
-
-        $rows = $this->baseQuery($f)
-            ->groupBy('b.id', 'b.name')
-            ->orderBy('b.name')
-            ->get();
+        $filters = $this->validateFilters($request);
+        $rows = $this->buildRows($filters);
 
         $filename = 'contribution_summary.csv';
 
+        $this->logHistory(
+            'Download Contribution Summary: ' . json_encode($filters),
+            'Download'
+        );
+
         return Response::streamDownload(function () use ($rows) {
             $file = fopen('php://output', 'w');
+            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
+
             fputcsv($file, ['Branch', 'Employee', 'Employer', 'Total']);
 
             foreach ($rows as $r) {
                 fputcsv($file, [
                     $r->branch_name ?? 'N/A',
-                    number_format((float)($r->employee_share ?? 0), 2, '.', ''),
-                    number_format((float)($r->employer_share ?? 0), 2, '.', ''),
-                    number_format((float)($r->total ?? 0), 2, '.', ''),
+                    number_format((float) ($r->employee_share ?? 0), 2, '.', ''),
+                    number_format((float) ($r->employer_share ?? 0), 2, '.', ''),
+                    number_format((float) ($r->total ?? 0), 2, '.', ''),
                 ]);
             }
 
             fclose($file);
         }, $filename, [
-            "Content-Type" => "text/csv; charset=UTF-8",
+            'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }
 
-    // -------------------------
-    // Core query builder
-    // -------------------------
-    private function baseQuery(array $f)
+    private function buildRows(array $filters)
     {
-        // ✅ JOIN deduction using whichever FK is used (regdeduc OR deducid)
-        // This matches your old system behavior and avoids “wrong join column” bugs.
-        $joinDeductionExpr = "d.id = COALESCE(ed.regdeduc, ed.deducid)";
+        $contribution = null;
 
-        $q = DB::table('emdeduc as ed')
-            ->join('employee as e', 'e.id', '=', 'ed.emid')
-            ->join('combranch as b', 'b.id', '=', 'e.branch')
-            ->join('deduction as d', function ($join) use ($joinDeductionExpr) {
-                $join->on(DB::raw($joinDeductionExpr), DB::raw(''), DB::raw(''));
-            });
-
-        // NOTE: Laravel's join() doesn't love raw "on" comparisons directly,
-        // so we use whereRaw instead (same effect).
-        // We'll swap the last join to a safe pattern:
-        $q = DB::table('emdeduc as ed')
-            ->join('employee as e', 'e.id', '=', 'ed.emid')
-            ->join('combranch as b', 'b.id', '=', 'e.branch')
-            ->join('deduction as d', DB::raw('1'), '=', DB::raw('1'))
-            ->whereRaw("d.id = COALESCE(ed.regdeduc, ed.deducid)");
-
-        // ✅ select totals
-        $q->select(
-            'b.id as branch_id',
-            'b.name as branch_name',
-            DB::raw('SUM(COALESCE(ed.eeamt,0)) as employee_share'),
-            DB::raw('SUM(COALESCE(ed.eramt,0)) as employer_share'),
-            DB::raw('SUM(COALESCE(ed.eeamt,0) + COALESCE(ed.eramt,0)) as total')
-        );
-
-        // ✅ contribution filter (your select value is NAME)
-        if (!empty($f['contribution'])) {
-            $q->where('d.name', $f['contribution']);
+        if (!empty($filters['contribution_id'])) {
+            $contribution = DeductionModel::query()->find($filters['contribution_id']);
         }
 
-        // ✅ period filter (smart: uses whichever columns exist)
-        $q = $this->applyPeriodFilter($q, $f);
+        $query = LegacyPayReleaseModel::query()
+            ->from('payrelease as pr')
+            ->join('employee as e', 'e.id', '=', 'pr.emid')
+            ->join('combranch as b', 'b.id', '=', 'e.branch')
+            ->where('e.emrem', 1)
+            ->when(
+                !empty($filters['month']),
+                fn ($q) => $q->where('pr.lmnth', (int) $filters['month'])
+            )
+            ->when(
+                !empty($filters['year']),
+                fn ($q) => $q->where('pr.lyr', (int) $filters['year'])
+            )
+            ->when(
+                !empty($filters['cutoff']),
+                fn ($q) => $q->where('pr.payprd', (int) $filters['cutoff'])
+            );
 
-        return $q;
+        if ($contribution) {
+            $isTax = strtoupper(trim($contribution->name)) === 'TAX';
+
+            $query->where('pr.payid', (int) $contribution->id)
+                  ->where('pr.paytype', $isTax ? 7 : 4);
+        } else {
+            $query->whereIn('pr.paytype', [4, 7]);
+        }
+
+        return $query
+            ->groupBy('b.id', 'b.name')
+            ->orderBy('b.name')
+            ->selectRaw("
+                b.id as branch_id,
+                b.name as branch_name,
+                COALESCE(SUM(pr.eeamt),0) as employee_share,
+                COALESCE(SUM(pr.eramt),0) as employer_share,
+                COALESCE(SUM(COALESCE(pr.eeamt,0) + COALESCE(pr.eramt,0)),0) as total
+            ")
+            ->get()
+            ->map(fn ($row) => [
+                'branch_id'      => (int) $row->branch_id,
+                'branch_name'    => $row->branch_name,
+                'employee_share' => (float) $row->employee_share,
+                'employer_share' => (float) $row->employer_share,
+                'total'          => (float) $row->total,
+            ]);
     }
 
     private function validateFilters(Request $request): array
     {
-        $v = $request->validate([
-            'contribution' => ['nullable', 'string'],
-            'month' => ['nullable', 'string'],
-            'year' => ['nullable', 'integer'],
-            'cutoff' => ['nullable', 'integer'],
+        $validated = $request->validate([
+            'contribution_id' => ['nullable', 'integer'],
+            'month'           => ['nullable', 'integer', 'between:1,12'],
+            'year'            => ['nullable', 'integer', 'between:2000,2100'],
+            'cutoff'          => ['nullable', 'integer', 'in:1,2,3'],
         ]);
 
-        $month = $v['month'] ? str_pad((string)((int)$v['month']), 2, '0', STR_PAD_LEFT) : null;
-
         return [
-            'contribution' => $v['contribution'] ?? null,
-            'month' => $month,
-            'year' => $v['year'] ?? null,
-            'cutoff' => $v['cutoff'] ?? null,
+            'contribution_id' => !empty($validated['contribution_id']) ? (int) $validated['contribution_id'] : null,
+            'month'           => !empty($validated['month']) ? (int) $validated['month'] : null,
+            'year'            => !empty($validated['year']) ? (int) $validated['year'] : null,
+            'cutoff'          => !empty($validated['cutoff']) ? (int) $validated['cutoff'] : null,
         ];
     }
 
-    /**
-     * Period filtering that matches YOUR DB:
-     * - If emdeduc has yr/year + month/mon + cutoff columns, use them (most accurate)
-     * - Else fallback to dperiod string matching
-     */
-    private function applyPeriodFilter($q, array $f)
+    private function logHistory(string $activity, string $actionType = 'View'): void
     {
-        $hasYr = Schema::hasColumn('emdeduc', 'yr') || Schema::hasColumn('emdeduc', 'year');
-        $hasMon = Schema::hasColumn('emdeduc', 'mon') || Schema::hasColumn('emdeduc', 'month');
-        $hasCut = Schema::hasColumn('emdeduc', 'cutoff') || Schema::hasColumn('emdeduc', 'paytype');
-        $hasDperiod = Schema::hasColumn('emdeduc', 'dperiod');
-
-        // Prefer structured columns if they exist
-        if ($hasYr || $hasMon || $hasCut) {
-            if (!empty($f['year'])) {
-                $col = Schema::hasColumn('emdeduc', 'yr') ? 'yr' : (Schema::hasColumn('emdeduc', 'year') ? 'year' : null);
-                if ($col) $q->where("ed.$col", (int)$f['year']);
-            }
-            if (!empty($f['month'])) {
-                $col = Schema::hasColumn('emdeduc', 'mon') ? 'mon' : (Schema::hasColumn('emdeduc', 'month') ? 'month' : null);
-                if ($col) $q->where("ed.$col", (int)$f['month']); // store usually int
-            }
-            if (!empty($f['cutoff'])) {
-                $col = Schema::hasColumn('emdeduc', 'cutoff') ? 'cutoff' : (Schema::hasColumn('emdeduc', 'paytype') ? 'paytype' : null);
-                if ($col) $q->where("ed.$col", (int)$f['cutoff']);
-            }
-
-            return $q;
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            // do not break page if logging fails
         }
-
-        // Fallback to dperiod string formats
-        if ($hasDperiod && ($f['year'] || $f['month'] || $f['cutoff'])) {
-            $year = $f['year'];
-            $month = $f['month'];
-            $cutoff = $f['cutoff'];
-
-            $candidates = [];
-
-            if ($year && $month && $cutoff) {
-                $candidates[] = "{$year}-{$month}-{$cutoff}";
-                $candidates[] = "{$year}{$month}{$cutoff}";
-            }
-            if ($year && $month) {
-                $candidates[] = "{$year}-{$month}";
-                $candidates[] = "{$year}{$month}";
-                $candidates[] = "{$month}/{$year}";
-            }
-            if ($year && !$month) {
-                $candidates[] = (string)$year;
-            }
-
-            $q->where(function ($w) use ($candidates) {
-                foreach ($candidates as $p) {
-                    $w->orWhere('ed.dperiod', $p)
-                      ->orWhere('ed.dperiod', 'LIKE', "%{$p}%");
-                }
-            });
-        }
-
-        return $q;
     }
 }

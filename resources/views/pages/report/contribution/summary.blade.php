@@ -56,7 +56,7 @@
             <select class="form-select" id="filterContribution">
               <option value="">All Contribution</option>
               @foreach($contributions as $contri)
-                <option value="{{ $contri->name }}">{{ $contri->name }}</option>
+                <option value="{{ $contri->id }}">{{ $contri->name }}</option>
               @endforeach
             </select>
           </div>
@@ -66,7 +66,7 @@
             <select class="form-select" id="filterMonth">
               <option value="">All Month</option>
               @for($m=1;$m<=12;$m++)
-                <option value="{{ str_pad($m,2,'0',STR_PAD_LEFT) }}">
+                <option value="{{ $m }}" @selected($m === (int) now()->format('n'))>
                   {{ DateTime::createFromFormat('!m',$m)->format('F') }}
                 </option>
               @endfor
@@ -79,7 +79,7 @@
             <select class="form-select" id="filterYear">
               <option value="">All Year</option>
               @for($year = $currentYear; $year >= $currentYear - 10; $year--)
-                <option value="{{ $year }}">{{ $year }}</option>
+                <option value="{{ $year }}" @selected($year === $currentYear)>{{ $year }}</option>
               @endfor
             </select>
           </div>
@@ -88,9 +88,9 @@
             <label class="form-label fw-semibold mb-1">Cutoff</label>
             <select class="form-select" id="filterCutoff">
               <option value="">All Period</option>
-              <option value="1">1st of the Month</option>
-              <option value="15" selected>15th of the Month</option>
-              <option value="30">End of the Month</option>
+              <option value="1">15th of the Month</option>
+              <option value="2" selected>30th of the Month</option>
+              <option value="3">15th & 30th of the Month</option>
             </select>
           </div>
 
@@ -140,13 +140,6 @@ $(document).ready(function () {
   const money = (v) =>
     toNum(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 
-  const titleMap = {
-    SSS:  "SSS Contribution",
-    PHIC: "PhilHealth Contribution",
-    HDMF: "Pag-ibig Contribution",
-    TAX:  "Withholding Tax"
-  };
-
   const table = $('#contributionSummaryTable').DataTable({
     processing: true,
     paging: true,
@@ -154,14 +147,14 @@ $(document).ready(function () {
     ordering: false,
     lengthChange: true,
     dom:
-      "<'dt-top row mb-2'l>" +
-      "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+      "<'dt-scroll'tr>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     columnDefs: [
       { targets:[2], className:'text-end', render: d => money(d) }
     ],
     drawCallback: function(){
       $('#contributionSummaryTable tbody tr.total-row').remove();
+
       const api = this.api();
       const sumTotal = api.column(2,{page:'current'}).data()
         .reduce((a,b)=>toNum(a)+toNum(b),0);
@@ -186,7 +179,7 @@ $(document).ready(function () {
 
   $('#btnDownload').on('click', function(){
     const params = new URLSearchParams({
-      contribution: $('#filterContribution').val(),
+      contribution_id: $('#filterContribution').val(),
       month: $('#filterMonth').val(),
       year: $('#filterYear').val(),
       cutoff: $('#filterCutoff').val()
@@ -198,14 +191,14 @@ $(document).ready(function () {
   loadSummary();
 
   function loadSummary(){
-    const key = $('#filterContribution').val();
-    $('#tblTitle').text(titleMap[key] || 'Contribution Summary');
+    const selectedText = $('#filterContribution option:selected').text().trim();
+    $('#tblTitle').text(selectedText && selectedText !== 'All Contribution' ? selectedText + ' Summary' : 'Contribution Summary');
 
     ajaxRequest({
       method: 'GET',
       url: "{{ route('report.contribution.summary.data') }}",
       data: {
-        contribution: $('#filterContribution').val(),
+        contribution_id: $('#filterContribution').val(),
         month: $('#filterMonth').val(),
         year: $('#filterYear').val(),
         cutoff: $('#filterCutoff').val(),

@@ -1,0 +1,136 @@
+/* =========================
+   EMPLOYEE PICKER MODAL
+========================= */
+
+#employeeModal .modal-dialog{
+  max-width:80%;
+}
+
+/* Modal container */
+#employeeModal .modal-content{
+  border:0;
+  border-radius:20px;
+  overflow:hidden;
+  box-shadow:var(--lv-shadow-lg);
+  background:#fff;
+  height:70vh;
+  max-height:70vh;
+  display:flex;
+  flex-direction:column;
+}
+
+/* Header */
+#employeeModal .modal-header{
+  padding:18px 22px;
+  border-bottom:1px solid var(--lv-border);
+  background:#fff;
+  flex:0 0 auto;
+}
+
+/* Body */
+#employeeModal .modal-body{
+  padding:18px 22px;
+  background:linear-gradient(180deg,#ffffff 0%,#fbfcff 100%);
+  flex:1 1 auto;
+  min-height:0;
+  overflow:hidden;
+}
+
+/* Top area */
+.employee-modal-top{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:14px;
+  margin-bottom:14px;
+  flex-wrap:wrap;
+}
+
+.employee-modal-top .meta small{
+  color:var(--lv-muted);
+}
+
+/* Table container = actual scroll area */
+.employee-table-wrap{
+  border:1px solid var(--lv-border);
+  border-radius:16px;
+  overflow-y:auto;
+  overflow-x:auto;
+  background:#fff;
+  max-height:calc(70vh - 170px);
+}
+
+/* IMPORTANT: remove nested overflow conflict */
+#employeeModal .table-responsive{
+  overflow:visible !important;
+}
+
+/* Table */
+#employeeTable{
+  margin:0 !important;
+}
+
+#employeeTable thead th{
+  position:sticky;
+  top:0;
+  z-index:10;
+  white-space:nowrap;
+  font-size:.8rem;
+  text-transform:uppercase;
+  letter-spacing:.04em;
+  background:#f8f9fa !important;
+  box-shadow:inset 0 -1px 0 #e9ecef;
+}
+
+#employeeTable td,
+#employeeTable th{
+  vertical-align:middle;
+}
+
+#employeeTable tbody tr:hover{
+  background:#f8fbff;
+}
+
+/* Select button */
+.employee-pick-btn{
+  min-width:86px;
+  height:34px;
+  border-radius:10px;
+  font-weight:600;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+}
+
+/* =========================
+   RESPONSIVE
+========================= */
+
+@media (max-width: 991.98px){
+  #employeeModal .modal-dialog{
+    max-width:95vw;
+  }
+
+  #employeeModal .modal-content{
+    height:80vh;
+    max-height:80vh;
+  }
+
+  #employeeModal .modal-body{
+    padding:16px;
+  }
+
+  #employeeModal .modal-header{
+    padding:16px;
+  }
+
+  .employee-table-wrap{
+    max-height:calc(80vh - 160px);
+  }
+
+  #employeeModalSearch{
+    width:100%;
+  }
+}
+  
