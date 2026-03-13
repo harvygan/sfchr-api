@@ -6,7 +6,6 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employeetable.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/travel.css') }}">
-
 @endpush
 
 @section('content')
@@ -68,7 +67,6 @@
 
 </div>
 
-{{-- TRAVEL ORDER MODAL --}}
 <div class="modal fade" id="travelModal" tabindex="-1" aria-labelledby="travelModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <form id="travelForm" class="modal-content">
@@ -90,8 +88,6 @@
 
       <div class="modal-body">
         <div class="travel-layout">
-
-          {{-- LEFT SIDE --}}
           <div class="travel-stack">
             <div class="travel-card">
               <div class="travel-card-head">
@@ -114,18 +110,12 @@
                   <div class="row g-3">
                     <div class="col-md-6">
                       <label class="form-label">AM In</label>
-                      <div class="input-group">
-                        <input type="time" class="form-control" name="am_in" id="am_in" value="08:00" required>
-               
-                      </div>
+                      <input type="time" class="form-control" name="am_in" id="am_in" value="08:00" required>
                     </div>
 
                     <div class="col-md-6">
                       <label class="form-label">AM Out</label>
-                      <div class="input-group">
-                        <input type="time" class="form-control" name="am_out" id="am_out" value="12:00" required>
-               
-                      </div>
+                      <input type="time" class="form-control" name="am_out" id="am_out" value="12:00" required>
                     </div>
                   </div>
                 </div>
@@ -134,18 +124,12 @@
                   <div class="row g-3">
                     <div class="col-md-6">
                       <label class="form-label">PM In</label>
-                      <div class="input-group">
-                        <input type="time" class="form-control" name="pm_in" id="pm_in" value="13:00" required>
-           
-                      </div>
+                      <input type="time" class="form-control" name="pm_in" id="pm_in" value="13:00" required>
                     </div>
 
                     <div class="col-md-6">
                       <label class="form-label">PM Out</label>
-                      <div class="input-group">
-                        <input type="time" class="form-control" name="pm_out" id="pm_out" value="17:00" required>
-                     
-                      </div>
+                      <input type="time" class="form-control" name="pm_out" id="pm_out" value="17:00" required>
                     </div>
                   </div>
                 </div>
@@ -169,12 +153,7 @@
                     <label class="form-label">Checked By</label>
                     <div class="input-group">
                       <input type="hidden" name="checked_by_id" id="checked_by_id">
-                      <input type="text"
-                             class="form-control"
-                             name="checked_by"
-                             id="checked_by"
-                             placeholder="Select employee..."
-                             readonly>
+                      <input type="text" class="form-control" name="checked_by" id="checked_by" placeholder="Select employee..." readonly>
                       <button class="btn btn-outline-secondary" type="button" id="btnPickCheckedBy">
                         <i class="bi bi-search"></i>
                       </button>
@@ -188,12 +167,7 @@
                     <label class="form-label">Approved By</label>
                     <div class="input-group">
                       <input type="hidden" name="approved_by_id" id="approved_by_id">
-                      <input type="text"
-                             class="form-control"
-                             name="approved_by"
-                             id="approved_by"
-                             placeholder="Select employee..."
-                             readonly>
+                      <input type="text" class="form-control" name="approved_by" id="approved_by" placeholder="Select employee..." readonly>
                       <button class="btn btn-outline-secondary" type="button" id="btnPickApprovedBy">
                         <i class="bi bi-search"></i>
                       </button>
@@ -207,7 +181,6 @@
             </div>
           </div>
 
-          {{-- RIGHT SIDE --}}
           <div class="travel-stack">
             <div class="travel-card">
               <div class="travel-card-head">
@@ -224,20 +197,12 @@
                 <div class="row g-3">
                   <div class="col-lg-4">
                     <label class="form-label">Date</label>
-                    <div class="input-group">
-                      <input type="date" class="form-control" name="filing_date" id="filing_date" value="{{ now()->format('Y-m-d') }}" required>
-                
-                    </div>
+                    <input type="date" class="form-control" name="filing_date" id="filing_date" value="{{ now()->format('Y-m-d') }}" required>
                   </div>
 
                   <div class="col-lg-8">
                     <label class="form-label">Name</label>
-                    <input type="text"
-                           class="form-control"
-                           name="employee_name"
-                           id="employee_name"
-                           value="{{ auth()->user()->name ?? '' }}"
-                           readonly>
+                    <input type="text" class="form-control" name="employee_name" id="employee_name" value="{{ $employeeName }}" readonly>
                   </div>
                 </div>
               </div>
@@ -265,18 +230,12 @@
                     <div class="travel-date-grid">
                       <div>
                         <label class="form-label">Date From</label>
-                        <div class="input-group">
-                          <input type="date" class="form-control" name="travel_from" id="travel_from" value="{{ now()->format('Y-m-d') }}" required>
-                   
-                        </div>
+                        <input type="date" class="form-control" name="travel_from" id="travel_from" value="{{ now()->format('Y-m-d') }}" required>
                       </div>
 
                       <div>
                         <label class="form-label">Date To</label>
-                        <div class="input-group">
-                          <input type="date" class="form-control" name="travel_to" id="travel_to" value="{{ now()->format('Y-m-d') }}" required>
-                       
-                        </div>
+                        <input type="date" class="form-control" name="travel_to" id="travel_to" value="{{ now()->format('Y-m-d') }}" required>
                       </div>
                     </div>
                   </div>
@@ -305,11 +264,9 @@
   </div>
 </div>
 
-{{-- EMPLOYEE PICKER MODAL --}}
 <div class="modal fade" id="employeeModal" tabindex="-1" aria-labelledby="employeeModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0">
-
       <div class="modal-header">
         <div class="leave-modal-title">
           <div class="leave-modal-title-icon">
@@ -332,10 +289,7 @@
           </div>
 
           <div>
-            <input type="text"
-                   id="employeeModalSearch"
-                   class="form-control form-control-sm table-search"
-                   placeholder="Search employee...">
+            <input type="text" id="employeeModalSearch" class="form-control form-control-sm table-search" placeholder="Search employee...">
           </div>
         </div>
 
@@ -358,7 +312,6 @@
           </div>
         </div>
       </div>
-
     </div>
   </div>
 </div>
@@ -375,28 +328,31 @@ $(document).ready(function () {
     const listUrl = @json(route('employee_page.filling.travel_order.list'));
     const storeUrl = @json(route('employee_page.filling.travel_order.store'));
     const showUrl = @json(route('employee_page.filling.travel_order.show', ['id' => '__ID__']));
-    const deleteUrl = @json(route('employee_page.filling.travel_order.delete', ['id' => '__ID__']));
-    const employeeListUrl = @json(route('report.employee.list'));
+    const deleteUrl = @json(route('employee_page.filling.travel_order.destroy', ['id' => '__ID__']));
+    const employeeListUrl = @json(route('employee_page.filling.travel_order.employees'));
 
-    function escapeHtml(str){
+    function escapeHtml(str) {
         return String(str ?? '')
-            .replaceAll('&','&amp;')
-            .replaceAll('<','&lt;')
-            .replaceAll('>','&gt;')
-            .replaceAll('"','&quot;')
-            .replaceAll("'","&#039;");
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#039;');
     }
 
-    function time12(value){
-        if(!value) return '';
+    function time12(value) {
+        if (!value) return '';
         const parts = String(value).split(':');
-        if(parts.length < 2) return value;
+        if (parts.length < 2) return value;
+
         let h = parseInt(parts[0], 10);
         const m = parts[1];
         const ampm = h >= 12 ? 'pm' : 'am';
+
         h = h % 12;
-        if(h === 0) h = 12;
-        return `${String(h).padStart(2,'0')}:${m} ${ampm}`;
+        if (h === 0) h = 12;
+
+        return `${String(h).padStart(2, '0')}:${m} ${ampm}`;
     }
 
     travelTable = $('#travelTable').DataTable({
@@ -407,15 +363,13 @@ $(document).ready(function () {
         lengthChange: true,
         autoWidth: false,
         responsive: false,
-        dom:
-          "<'dt-scroll'tr>" +
-          "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         pageLength: 10,
         language: {
             emptyTable: 'No travel order found.'
         },
         columnDefs: [
-            { targets: [3,4,5,6], className: 'text-center' },
+            { targets: [3, 4, 5, 6], className: 'text-center' },
             { targets: [8], orderable: false, searchable: false, className: 'text-end' }
         ]
     });
@@ -428,9 +382,7 @@ $(document).ready(function () {
         lengthChange: true,
         autoWidth: false,
         responsive: false,
-        dom:
-          "<'dt-scroll'tr>" +
-          "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         pageLength: 10,
         language: {
             emptyTable: 'No employees found.'
@@ -446,7 +398,7 @@ $(document).ready(function () {
         travelTable.search(this.value).draw();
     });
 
-    $('#employeeModalSearch').on('keyup', function(){
+    $('#employeeModalSearch').on('keyup', function () {
         employeeModalTable.search(this.value).draw();
     });
 
@@ -454,43 +406,43 @@ $(document).ready(function () {
         loadTravelOrders();
     });
 
-    $('#btnPickCheckedBy').on('click', function(){
+    $('#btnPickCheckedBy').on('click', function () {
         pickerTarget = 'checked_by';
         loadEmployees();
         employeeModalInstance.show();
     });
 
-    $('#btnPickApprovedBy').on('click', function(){
+    $('#btnPickApprovedBy').on('click', function () {
         pickerTarget = 'approved_by';
         loadEmployees();
         employeeModalInstance.show();
     });
 
-    $('#btnClearCheckedBy').on('click', function(){
+    $('#btnClearCheckedBy').on('click', function () {
         $('#checked_by_id').val('');
         $('#checked_by').val('');
     });
 
-    $('#btnClearApprovedBy').on('click', function(){
+    $('#btnClearApprovedBy').on('click', function () {
         $('#approved_by_id').val('');
         $('#approved_by').val('');
     });
 
-    $('#btnNewTravel').on('click', function(){
+    $('#btnNewTravel').on('click', function () {
         resetTravelForm();
         $('#purpose').focus();
     });
 
-    $('#employeeModalTable tbody').on('click', 'button[data-pick="1"]', function(){
-        const id   = $(this).data('id');
+    $('#employeeModalTable tbody').on('click', 'button[data-pick="1"]', function () {
+        const id = $(this).data('id');
         const name = $(this).data('name');
 
-        if(pickerTarget === 'checked_by'){
+        if (pickerTarget === 'checked_by') {
             $('#checked_by_id').val(id);
             $('#checked_by').val(name);
         }
 
-        if(pickerTarget === 'approved_by'){
+        if (pickerTarget === 'approved_by') {
             $('#approved_by_id').val(id);
             $('#approved_by').val(name);
         }
@@ -498,25 +450,23 @@ $(document).ready(function () {
         employeeModalInstance.hide();
     });
 
-    $('#travelTable tbody').on('click', '.btn-edit-travel', function(){
-        const id = $(this).data('id');
-        editTravel(id);
+    $('#travelTable tbody').on('click', '.btn-edit-travel', function () {
+        editTravel($(this).data('id'));
     });
 
-    $('#travelTable tbody').on('click', '.btn-delete-travel', function(){
-        const id = $(this).data('id');
-        deleteTravel(id);
+    $('#travelTable tbody').on('click', '.btn-delete-travel', function () {
+        deleteTravel($(this).data('id'));
     });
 
-    $('#travelForm').on('submit', function(e){
+    $('#travelForm').on('submit', function (e) {
         e.preventDefault();
 
         $.ajax({
             url: storeUrl,
             type: 'POST',
             data: $(this).serialize(),
-            success: function(res){
-                if(res.status || res.success){
+            success: function (res) {
+                if (res.status || res.success) {
                     Swal.fire({
                         icon: 'success',
                         title: res.message || 'Travel order saved successfully.',
@@ -525,17 +475,18 @@ $(document).ready(function () {
                     });
 
                     loadTravelOrders();
-                    $('#travelModal').modal('hide');
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('travelModal')).hide();
                     resetTravelForm();
-                }else{
-                    Swal.fire('Error', res.message || 'Failed to save travel order.', 'error');
+                    return;
                 }
+
+                Swal.fire('Error', res.message || 'Failed to save travel order.', 'error');
             },
-            error: function(xhr){
-                if(xhr.status === 422 && xhr.responseJSON?.errors){
-                    const errs = xhr.responseJSON.errors;
-                    const firstKey = Object.keys(errs)[0];
-                    Swal.fire('Validation Error', errs[firstKey][0], 'warning');
+            error: function (xhr) {
+                if (xhr.status === 422 && xhr.responseJSON?.errors) {
+                    const errors = xhr.responseJSON.errors;
+                    const firstKey = Object.keys(errors)[0];
+                    Swal.fire('Validation Error', errors[firstKey][0], 'warning');
                     return;
                 }
 
@@ -581,82 +532,70 @@ $(document).ready(function () {
         });
     }
 
-    function renderStatus(status){
+    function renderStatus(status) {
         const raw = status ?? 'For approval of immediate superior';
         const value = String(raw).toLowerCase();
 
-        if(value === 'approved'){
+        if (value === 'approved') {
             return '<span class="badge bg-success">Approved</span>';
         }
 
-        if(value === 'pending'){
-            return '<span class="badge bg-warning text-dark">Pending</span>';
-        }
-
-        if(value === 'disapproved' || value === 'rejected'){
-            return '<span class="badge bg-danger">Disapproved</span>';
+        if (value === 'checked') {
+            return '<span class="badge bg-info text-dark">Checked</span>';
         }
 
         return '<div class="status-text text-muted">' + escapeHtml(raw) + '</div>';
     }
 
-    function renderActions(row){
+    function renderActions(row) {
         return `
-          <div class="d-flex justify-content-end gap-1">
-            <button type="button"
-                    class="btn btn-sm btn-outline-warning travel-action-btn btn-edit-travel"
-                    data-id="${row.id}"
-                    title="Edit">
-              <i class="bi bi-pencil-square"></i>
-            </button>
+            <div class="d-flex justify-content-end gap-1">
+                <button type="button"
+                        class="btn btn-sm btn-outline-warning travel-action-btn btn-edit-travel"
+                        data-id="${row.id}"
+                        title="Edit">
+                    <i class="bi bi-pencil-square"></i>
+                </button>
 
-            <button type="button"
-                    class="btn btn-sm btn-outline-danger travel-action-btn btn-delete-travel"
-                    data-id="${row.id}"
-                    title="Delete">
-              <i class="bi bi-x-lg"></i>
-            </button>
-          </div>
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger travel-action-btn btn-delete-travel"
+                        data-id="${row.id}"
+                        title="Delete">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
         `;
     }
 
-    function loadEmployees(){
+    function loadEmployees() {
         $.ajax({
             url: employeeListUrl,
             type: 'GET',
-            data: {},
-            success: function(res){
+            success: function (res) {
                 renderEmployees(res.data || []);
             },
-            error: function(){
+            error: function () {
                 renderEmployees([]);
             }
         });
     }
 
-    function renderEmployees(rows){
+    function renderEmployees(rows) {
         employeeModalTable.clear();
 
-        rows.forEach((r, i) => {
-            const empId = r.id ?? r.employee_id ?? '';
-            const code  = r.code ?? r.emp_code ?? r.id_number ?? '';
-            const name  = r.employee_name ?? r.name ?? '';
-            const desig = r.designation ?? r.position ?? '';
-            const dept  = r.department_name ?? r.department ?? '';
-            const br    = r.branch_name ?? r.branch ?? '';
-
+        rows.forEach((row, index) => {
             employeeModalTable.row.add([
-                i + 1,
-                escapeHtml(code),
-                escapeHtml(name),
-                escapeHtml(desig),
-                escapeHtml(dept),
-                escapeHtml(br),
+                index + 1,
+                escapeHtml(row.code ?? ''),
+                escapeHtml(row.employee_name ?? ''),
+                escapeHtml(row.designation ?? ''),
+                escapeHtml(row.department_name ?? ''),
+                escapeHtml(row.branch_name ?? ''),
                 `<button type="button"
                          class="btn btn-primary btn-sm employee-pick-btn"
                          data-pick="1"
-                         data-id="${empId}"
-                         data-name="${escapeHtml(name)}">
+                         data-id="${row.id}"
+                         data-name="${escapeHtml(row.employee_name ?? '')}">
                     <i class="bi bi-check2"></i> Select
                  </button>`
             ]);
@@ -665,13 +604,14 @@ $(document).ready(function () {
         employeeModalTable.draw();
     }
 
-    function editTravel(id){
+    function editTravel(id) {
         $.ajax({
             url: showUrl.replace('__ID__', id),
             type: 'GET',
-            success: function(res){
+            success: function (res) {
                 const row = res?.data;
-                if(!row){
+
+                if (!row) {
                     Swal.fire('Error', 'Record not found.', 'error');
                     return;
                 }
@@ -681,59 +621,63 @@ $(document).ready(function () {
                 $('#purpose').val(row.purpose ?? '');
                 $('#travel_from').val(row.travel_from ?? '');
                 $('#travel_to').val(row.travel_to ?? '');
-                $('#am_in').val((row.am_in ?? '').slice(0,5));
-                $('#am_out').val((row.am_out ?? '').slice(0,5));
-                $('#pm_in').val((row.pm_in ?? '').slice(0,5));
-                $('#pm_out').val((row.pm_out ?? '').slice(0,5));
+                $('#am_in').val((row.am_in ?? '').slice(0, 5));
+                $('#am_out').val((row.am_out ?? '').slice(0, 5));
+                $('#pm_in').val((row.pm_in ?? '').slice(0, 5));
+                $('#pm_out').val((row.pm_out ?? '').slice(0, 5));
                 $('#checked_by_id').val(row.checked_by_id ?? '');
                 $('#checked_by').val(row.checked_by ?? '');
                 $('#approved_by_id').val(row.approved_by_id ?? '');
                 $('#approved_by').val(row.approved_by ?? '');
 
-                $('#travelModal').modal('show');
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('travelModal')).show();
             },
-            error: function(){
+            error: function () {
                 Swal.fire('Error', 'Unable to load record.', 'error');
             }
         });
     }
 
-    function deleteTravel(id){
+    function deleteTravel(id) {
         Swal.fire({
-            icon:'warning',
-            title:'Delete record?',
-            text:'This action cannot be undone.',
-            showCancelButton:true,
-            confirmButtonText:'Delete',
-            cancelButtonText:'Cancel'
+            icon: 'warning',
+            title: 'Delete record?',
+            text: 'This action cannot be undone.',
+            showCancelButton: true,
+            confirmButtonText: 'Delete',
+            cancelButtonText: 'Cancel'
         }).then((result) => {
-            if(!result.isConfirmed) return;
+            if (!result.isConfirmed) {
+                return;
+            }
 
             $.ajax({
                 url: deleteUrl.replace('__ID__', id),
                 type: 'DELETE',
                 data: { _token: '{{ csrf_token() }}' },
-                success: function(res){
-                    if(res.status || res.success){
+                success: function (res) {
+                    if (res.status || res.success) {
                         Swal.fire({
-                            icon:'success',
-                            title:res.message || 'Deleted successfully.',
-                            timer:1200,
-                            showConfirmButton:false
+                            icon: 'success',
+                            title: res.message || 'Deleted successfully.',
+                            timer: 1200,
+                            showConfirmButton: false
                         });
+
                         loadTravelOrders();
-                    }else{
-                        Swal.fire('Error', res.message || 'Delete failed.', 'error');
+                        return;
                     }
+
+                    Swal.fire('Error', res.message || 'Delete failed.', 'error');
                 },
-                error: function(xhr){
+                error: function (xhr) {
                     Swal.fire('Error', xhr.responseJSON?.message || 'Delete failed.', 'error');
                 }
             });
         });
     }
 
-    function resetTravelForm(){
+    function resetTravelForm() {
         $('#travelForm')[0].reset();
         $('#travel_id').val('');
         $('#filing_date').val(@json(now()->format('Y-m-d')));
@@ -749,9 +693,9 @@ $(document).ready(function () {
         $('#approved_by').val('');
     }
 
-    window.openTravelModal = function(){
+    window.openTravelModal = function () {
         resetTravelForm();
-        $('#travelModal').modal('show');
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('travelModal')).show();
     };
 });
 </script>

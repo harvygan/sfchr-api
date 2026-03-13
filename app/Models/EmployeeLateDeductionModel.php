@@ -9,7 +9,9 @@ class EmployeeLateDeductionModel extends Model
     protected $table = 'emlatededuc';
     public $timestamps = false;
 
-    // protected $primaryKey = 'id';
+    protected $primaryKey = 'emid';
+    public $incrementing = false;
+    protected $keyType = 'int';
 
     protected $fillable = [
         'emid',

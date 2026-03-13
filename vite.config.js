@@ -16,7 +16,11 @@ export default defineConfig({
     cors: true,        // IMPORTANT: fixes CORS
 
     hmr: {
+<<<<<<< HEAD
       host: 'localhost',
+=======
+      host: '192.168.254.109', 
+>>>>>>> 27e3799cd45fa5292bd98828724e079ce4e641d6
       port: 5175,
     },
   },

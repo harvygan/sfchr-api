@@ -50,9 +50,9 @@
               <select class="form-select" id="filterMonth" style="min-width:160px;">
                 <option value="" selected>All Month</option>
                 @foreach([
-                  '01'=>'January','02'=>'February','03'=>'March','04'=>'April','05'=>'May',
-                  '06'=>'June','07'=>'July','08'=>'August','09'=>'September','10'=>'October',
-                  '11'=>'November','12'=>'December'
+                  1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',
+                  6=>'June',7=>'July',8=>'August',9=>'September',10=>'October',
+                  11=>'November',12=>'December'
                 ] as $k=>$m)
                   <option value="{{ $k }}">{{ $m }}</option>
                 @endforeach
@@ -122,9 +122,8 @@ $(document).ready(function () {
     autoWidth: false,
     responsive: false,
     dom:
-      "<'dt-top row mb-2'l>" +
-      "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+      "<'dt-scroll'tr>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     columnDefs: [
       { targets: [2,3], className: 'text-end', render: d => fmt(d) }
     ],

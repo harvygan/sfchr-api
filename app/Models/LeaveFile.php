@@ -1,0 +1,119 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use App\Models\EmployeeModel;
+use App\Models\OBTime;
+use App\Models\Leaveconsume;
+use App\Models\LeaveCreditRecord;
+use App\Models\Leavehrapp;
+use App\Models\Leavesuperapp;
+
+class LeaveFile extends Model
+{
+    protected $table = 'leavefile';
+    protected $primaryKey = 'id';
+    public $timestamps = false;
+
+    protected $fillable = [
+        'id',
+        'emid',
+        'emdtrid',
+        'filingdate',
+        'modleave',
+        'modname',
+        'spentleave',
+        'spentname',
+        'noworkday',
+        'dinctdate',
+        'dincfdate',
+        'slnoday',
+        'vlnoday',
+        'leavenoday',
+        'purpose',
+        'commu',
+        'appday',
+        'appwpay',
+        'appdayname',
+        'appother',
+        'apprec',
+        'apprecname',
+        'hrapp',
+        'headapp',
+        'remslnoday',
+        'remvlnoday',
+        'hrrev',
+    ];
+
+    protected $casts = [
+        'id' => 'integer',
+        'emid' => 'integer',
+        'emdtrid' => 'integer',
+        'modleave' => 'integer',
+        'spentleave' => 'integer',
+        'noworkday' => 'float',
+        'slnoday' => 'float',
+        'vlnoday' => 'float',
+        'leavenoday' => 'float',
+        'commu' => 'integer',
+        'appday' => 'float',
+        'appwpay' => 'float',
+        'appother' => 'float',
+        'apprec' => 'integer',
+        'hrapp' => 'integer',
+        'headapp' => 'integer',
+        'remslnoday' => 'float',
+        'remvlnoday' => 'float',
+        'hrrev' => 'integer',
+        'filingdate' => 'date',
+        'dinctdate' => 'date',
+        'dincfdate' => 'date',
+    ];
+
+    public function employee()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'emid', 'id');
+    }
+
+    public function employeeByDtr()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'emdtrid', 'dtrid');
+    }
+
+    public function hrApprover()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'hrapp', 'id');
+    }
+
+    public function headApprover()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'headapp', 'id');
+    }
+
+    public function obTimes()
+    {
+        return $this->hasMany(OBTime::class, 'leavefile', 'id');
+    }
+
+    public function leaveConsumptions()
+    {
+        return $this->hasMany(Leaveconsume::class, 'leavefile', 'id');
+    }
+
+    public function leaveCreditRecords()
+    {
+        return $this->hasMany(LeaveCreditRecord::class, 'leavefile', 'id');
+    }
+
+    public function hrApprovalRecord()
+    {
+        return $this->hasOne(Leavehrapp::class, 'leavefile', 'id');
+    }
+
+    public function supervisorApprovalRecord()
+    {
+        return $this->hasOne(Leavesuperapp::class, 'leavefile', 'id');
+    }
+
+}

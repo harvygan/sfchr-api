@@ -3,15 +3,15 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\EmployeeModel;
 
 class EmSched extends Model
 {
     protected $table = 'emsched';
-    public $timestamps = false;
     protected $primaryKey = 'id';
+    public $timestamps = false;
 
     protected $fillable = [
-        'id',
         'emid',
         'sday',
         'sinam',
@@ -19,7 +19,17 @@ class EmSched extends Model
         'sinpm',
         'soutpm',
         'sinot',
-        'soutot'    
+        'soutot',
     ];
 
+    protected $casts = [
+        'id' => 'integer',
+        'emid' => 'integer',
+        'sday' => 'integer',
+    ];
+
+    public function employee()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'emid', 'id');
+    }
 }

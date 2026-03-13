@@ -86,9 +86,8 @@
 $(document).ready(function () {
 
   const dtDom =
-    "<'dt-top row mb-2'l>" +
-    "<'dt-scroll'rt>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>";
+    "<'dt-scroll'tr>" +
+    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
   const table = $('#overtimeTable').DataTable({
     deferRender: true,
@@ -103,11 +102,14 @@ $(document).ready(function () {
     dom: dtDom,
   });
 
-  try{
-    const today = new Date().toISOString().split('T')[0];
-    if(!$('#filterFrom').val()) $('#filterFrom').val(today);
-    if(!$('#filterTo').val()) $('#filterTo').val(today);
-  }catch(e){}
+  const today = new Date();
+  const yyyy = today.getFullYear();
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
+  const todayStr = `${yyyy}-${mm}-${dd}`;
+
+  $('#filterFrom').val(todayStr);
+  $('#filterTo').val(todayStr);
 
   let tmr = null;
   function debounceLoad(){
@@ -163,7 +165,9 @@ $(document).ready(function () {
     table.draw();
 
     const kw = $('#otSearch').val();
-    if(kw) table.search(kw).draw(false);
+    if (kw) {
+      table.search(kw).draw(false);
+    }
   }
 
 });

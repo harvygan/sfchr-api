@@ -6,7 +6,6 @@ use Illuminate\Database\Eloquent\Model;
 
 use App\Models\DepartmentModel;
 use App\Models\ComBranch;
-use App\Models\PositionModel;
 use App\Models\TaxTableNameModel;
 use App\Models\EmployeeBenefitModel;
 use App\Models\EmployeeBenefitAdjustModel;
@@ -18,6 +17,17 @@ use App\Models\EmployeeInformationModel;
 use App\Models\EmployeeStatusModel;
 use App\Models\ChildrenModel;
 use App\Models\EmprevDesignationModel;
+use App\Models\Emleaverec;
+use App\Models\LeaveCreditRecord;
+use App\Models\Leaveconsume;
+use App\Models\EmSched;
+use App\Models\LeaveFile;
+use App\Models\OBTime;
+use App\Models\EmployeeSalaryModel;
+use App\Models\EmployeePositionModel;
+use App\Models\LateRecordPost;
+use App\Models\EmployeeRemarkModel;
+
 
 class EmployeeModel extends Model
 {
@@ -67,9 +77,22 @@ class EmployeeModel extends Model
         'emrem' => 'integer',
     ];
 
+    protected $appends = ['full_name'];
+
+    public function getFullNameAttribute(): string
+    {
+        return trim(collect([$this->fname, $this->mname, $this->lname])->filter()->implode(' '));
+    }
+
+
     public function department()
     {
         return $this->belongsTo(DepartmentModel::class, 'dept', 'id');
+    }
+
+    public function position()
+    {
+        return $this->belongsTo(EmployeePositionModel::class, 'empos', 'id');
     }
 
     public function branchDetail()
@@ -80,11 +103,6 @@ class EmployeeModel extends Model
     public function previousDesignations()
     {
         return $this->hasMany(EmprevDesignationModel::class, 'emid', 'id');
-    }
-
-    public function position()
-    {
-        return $this->belongsTo(PositionModel::class, 'empos', 'id');
     }
 
     public function taxExemption()
@@ -141,4 +159,85 @@ class EmployeeModel extends Model
     {
         return $this->hasMany(EmployeeOvertimeAddModel::class, 'emid', 'id');
     }
+
+        public function leaveFiles()
+    {
+        return $this->hasMany(LeaveFile::class, 'emid', 'id');
+    }
+
+    public function filedObTimes()
+    {
+        return $this->hasMany(OBTime::class, 'dtremid', 'dtrid');
+    }
+
+    public function leaveCreditBalance()
+    {
+        return $this->hasOne(Emleaverec::class, 'emid', 'dtrid');
+    }
+
+    public function leaveCreditRecords()
+    {
+        return $this->hasMany(LeaveCreditRecord::class, 'emdtrid', 'dtrid');
+    }
+
+    public function leaveConsumptions()
+    {
+        return $this->hasMany(Leaveconsume::class, 'emid', 'id');
+    }
+
+    public function salary()
+    {
+        return $this->hasOne(EmployeeSalaryModel::class, 'emid', 'id');
+    }
+
+    public function schedules()
+    {
+        return $this->hasMany(EmSched::class, 'emid', 'id');
+    }
+
+    public function supervisedEmployees()
+    {
+        return $this->hasMany(EmployeeModel::class, 'superid', 'id');
+    }
+
+    public function hrApprovedLeaveFiles()
+    {
+        return $this->hasMany(LeaveFile::class, 'hrapp', 'id');
+    }
+
+    public function headApprovedLeaveFiles()
+    {
+        return $this->hasMany(LeaveFile::class, 'headapp', 'id');
+    }
+    
+    public function leaveFilesByDtr()
+    {
+        return $this->hasMany(LeaveFile::class, 'emdtrid', 'dtrid');
+    }
+
+    public function notedObTimes()
+    {
+        return $this->hasMany(OBTime::class, 'noteid', 'id');
+    }
+
+    public function approvedObTimes()
+    {
+        return $this->hasMany(OBTime::class, 'approvid', 'id');
+    }
+
+    public function supervisedObTimes()
+    {
+        return $this->hasMany(OBTime::class, 'superid', 'id');
+    }
+
+    public function lateRecordPosts()
+    {
+        return $this->hasMany(LateRecordPost::class, 'emid', 'dtrid');
+    }
+
+        public function remark()
+    {
+        return $this->belongsTo(EmployeeRemarkModel::class, 'emremark', 'id');
+    }
+
 }

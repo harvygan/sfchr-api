@@ -4,41 +4,38 @@ namespace App\Http\Controllers\Pages\Report\employee;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use App\Models\EmployeeLateDeductionModel;
+use App\Models\System\LogHistory;
 
 class DeductionLeaveController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
+        $this->logHistory('View Employees Deduction (Leave) Page', 'View');
+
         return view('pages.report.employee.DeductionLeave');
     }
 
     private function formatMinutesToDayHourMin($minutes): string
-    {
-        $minutes = (int) $minutes;
+{
+    $minutes = (int) $minutes;
 
-        $day = floor($minutes / 480);
-        $hour = floor(($minutes - ($day * 480)) / 60);
-        $min = $minutes - ($day * 480) - ($hour * 60);
+    $day = floor($minutes / 480);
+    $hour = floor(($minutes % 480) / 60);
+    $min = $minutes % 60;
 
-        if ($day > 0) {
-            return $day . 'd ' . $hour . 'h ' . $min . 'm';
-        }
-
-        if ($hour > 0) {
-            return $hour . 'h ' . $min . 'm';
-        }
-
-        if ($min > 0) {
-            return $min . 'm';
-        }
-
-        return '0';
-    }
+    return $day . 'd ' . $hour . 'h ' . $min . 'm';
+}
 
     private function baseQuery(Request $request)
     {
-        return DB::table('emlatededuc as eld')
+        return EmployeeLateDeductionModel::query()
+            ->from('emlatededuc as eld')
             ->join('employee as e', 'e.id', '=', 'eld.emid')
             ->join('deduction as d', 'd.id', '=', 'eld.deducid')
             ->select(
@@ -50,6 +47,7 @@ class DeductionLeaveController extends Controller
                 'eld.payyrpost',
                 'eld.paytypepost',
                 'eld.postad',
+                'eld.deducid',
                 'e.dtrid',
                 'e.lname',
                 'e.fname',
@@ -57,7 +55,7 @@ class DeductionLeaveController extends Controller
                 'd.name as deduction_name',
                 'd.code as deduction_code'
             )
-            ->where('eld.postad', '1')
+            ->where('eld.postad', 1)
             ->when($request->filled('month'), function ($q) use ($request) {
                 $q->where('eld.paymonpost', $request->month);
             })
@@ -81,7 +79,8 @@ class DeductionLeaveController extends Controller
             })
             ->orderBy('e.lname')
             ->orderBy('e.fname')
-            ->orderBy('e.mname');
+            ->orderBy('e.mname')
+            ->orderBy('eld.emid');
     }
 
     private function transformRows($rows)
@@ -90,8 +89,12 @@ class DeductionLeaveController extends Controller
             $employeeName = trim(
                 ($row->lname ?? '') . ', ' .
                 ($row->fname ?? '') .
-                (!empty($row->mname) ? ', ' . $row->mname : '')
+                (!empty($row->mname) ? ' ' . $row->mname : '')
             );
+
+            if ($employeeName === '' || $employeeName === ',') {
+                $employeeName = 'DTR ID: ' . ($row->dtrid ?? $row->emdtrid ?? '-');
+            }
 
             return [
                 'employee_name' => $employeeName,
@@ -104,23 +107,59 @@ class DeductionLeaveController extends Controller
 
     public function list(Request $request)
     {
+        $request->validate([
+            'month'  => ['nullable', 'numeric'],
+            'year'   => ['nullable', 'numeric'],
+            'cutoff' => ['nullable', 'numeric'],
+            'search' => ['nullable', 'string'],
+        ]);
+
         try {
             $rows = $this->baseQuery($request)->get();
 
+            $this->logHistory(
+                'Load Employees Deduction (Leave): ' . json_encode([
+                    'month'  => $request->month,
+                    'year'   => $request->year,
+                    'cutoff' => $request->cutoff,
+                    'search' => $request->search,
+                ]),
+                'View'
+            );
+
             return response()->json([
-                'data' => $this->transformRows($rows)
+                'status' => true,
+                'data'   => $this->transformRows($rows),
             ]);
         } catch (\Throwable $e) {
             return response()->json([
+                'status'  => false,
                 'message' => $e->getMessage(),
-                'data' => []
+                'data'    => [],
             ], 500);
         }
     }
 
     public function download(Request $request)
     {
+        $request->validate([
+            'month'  => ['nullable', 'numeric'],
+            'year'   => ['nullable', 'numeric'],
+            'cutoff' => ['nullable', 'numeric'],
+            'search' => ['nullable', 'string'],
+        ]);
+
         $rows = $this->transformRows($this->baseQuery($request)->get());
+
+        $this->logHistory(
+            'Download Employees Deduction (Leave): ' . json_encode([
+                'month'  => $request->month,
+                'year'   => $request->year,
+                'cutoff' => $request->cutoff,
+                'search' => $request->search,
+            ]),
+            'Download'
+        );
 
         $filename = 'employees_deduction_leave_' . now()->format('Ymd_His') . '.csv';
 
@@ -156,5 +195,19 @@ class DeductionLeaveController extends Controller
         };
 
         return response()->stream($callback, 200, $headers);
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            // ignore logging failure
+        }
     }
 }

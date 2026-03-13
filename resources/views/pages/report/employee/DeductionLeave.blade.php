@@ -46,15 +46,13 @@
           <div class="col-lg-2 col-md-3">
             <label class="form-label fw-semibold mb-1">Month</label>
             <select class="form-select" id="filterMonth">
-              @php $currentMonth = now()->format('m'); @endphp
+              <option value="" selected>All Month</option>
               @foreach([
                 '01'=>'January','02'=>'February','03'=>'March','04'=>'April',
                 '05'=>'May','06'=>'June','07'=>'July','08'=>'August',
                 '09'=>'September','10'=>'October','11'=>'November','12'=>'December'
               ] as $val=>$label)
-                <option value="{{ $val }}" {{ $currentMonth === $val ? 'selected' : '' }}>
-                  {{ $label }}
-                </option>
+                <option value="{{ $val }}">{{ $label }}</option>
               @endforeach
             </select>
           </div>
@@ -62,11 +60,10 @@
           <div class="col-lg-2 col-md-2">
             <label class="form-label fw-semibold mb-1">Year</label>
             <select class="form-select" id="filterYear">
+              <option value="" selected>All Year</option>
               @php $currentYear = now()->year; @endphp
-              @for($y = $currentYear; $y >= $currentYear - 8; $y--)
-                <option value="{{ $y }}" {{ $y == $currentYear ? 'selected' : '' }}>
-                  {{ $y }}
-                </option>
+              @for($y = $currentYear; $y >= $currentYear - 12; $y--)
+                <option value="{{ $y }}">{{ $y }}</option>
               @endfor
             </select>
           </div>
@@ -74,7 +71,8 @@
           <div class="col-lg-3 col-md-3">
             <label class="form-label fw-semibold mb-1">Cutoff</label>
             <select class="form-select" id="filterCutoff">
-              <option value="1" selected>15th of the Month</option>
+              <option value="" selected>All Cutoff</option>
+              <option value="1">15th of the Month</option>
               <option value="2">30th of the Month</option>
               <option value="3">15th &amp; 30th of the Month</option>
             </select>
@@ -128,9 +126,8 @@ $(document).ready(function () {
     autoWidth: false,
     scrollX: false,
     dom:
-      "<'dt-top row mb-2'l>" +
-      "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+      "<'dt-scroll'tr>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     columnDefs: [
       { targets:[2], className:'text-center' },
       { targets:[4], className:'text-end' }
@@ -142,14 +139,14 @@ $(document).ready(function () {
 
   const s2 = { width:'resolve', dropdownAutoWidth:false };
   if($.fn.select2){
-    $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
-    $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
-    $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
+    $('#filterMonth').select2({ ...s2, placeholder:'All Month', allowClear:true });
+    $('#filterYear').select2({ ...s2, placeholder:'All Year', allowClear:true });
+    $('#filterCutoff').select2({ ...s2, placeholder:'All Cutoff', allowClear:true });
   }
 
-  $('#leaveSearch').on('keyup', function(){
-    table.search(this.value).draw();
-  });
+  $('#leaveSearch').on('keyup', debounce(function(){
+    loadLeaveDeductions();
+  }, 300));
 
   const autoReload = debounce(loadLeaveDeductions, 300);
   $('#filterMonth, #filterYear, #filterCutoff').on('change', autoReload);
@@ -158,10 +155,10 @@ $(document).ready(function () {
 
   $('#btnDownload').on('click', function(){
     const params = new URLSearchParams({
-      month: $('#filterMonth').val(),
-      year: $('#filterYear').val(),
-      cutoff: $('#filterCutoff').val(),
-      search: $('#leaveSearch').val()
+      month: $('#filterMonth').val() || '',
+      year: $('#filterYear').val() || '',
+      cutoff: $('#filterCutoff').val() || '',
+      search: $('#leaveSearch').val() || ''
     });
 
     window.location.href =
@@ -175,10 +172,10 @@ $(document).ready(function () {
       method: 'GET',
       url: `{{ route('report.employee.DeductionLeave.list') }}`,
       data: {
-        month: $('#filterMonth').val(),
-        year: $('#filterYear').val(),
-        cutoff: $('#filterCutoff').val(),
-        search: $('#leaveSearch').val()
+        month: $('#filterMonth').val() || '',
+        year: $('#filterYear').val() || '',
+        cutoff: $('#filterCutoff').val() || '',
+        search: $('#leaveSearch').val() || ''
       },
       successCallback: function(res){
         renderTable(res.data || []);
@@ -204,6 +201,11 @@ $(document).ready(function () {
     });
 
     table.draw();
+
+    const kw = $('#leaveSearch').val();
+    if (kw) {
+      table.search(kw).draw(false);
+    }
   }
 
 });

@@ -7,12 +7,10 @@ use Illuminate\Database\Eloquent\Model;
 class EmployeeOvertimeAddModel extends Model
 {
     protected $table = 'emotadd';
+    protected $primaryKey = 'id';
     public $timestamps = false;
 
-    protected $primaryKey = 'id';
-
     protected $fillable = [
-        'id',
         'emid',
         'emdtrid',
         'paymon',
@@ -23,6 +21,27 @@ class EmployeeOvertimeAddModel extends Model
         'monot',
         'yrot',
         'typeot',
-        'beneid'
+        'benid',
     ];
+
+    protected $casts = [
+        'id'         => 'integer',
+        'emid'       => 'integer',
+        'emdtrid'    => 'integer',
+        'paytype'    => 'integer',
+        'payeeamt'   => 'float',
+        'payrelease' => 'integer',
+        'typeot'     => 'integer',
+        'benid'      => 'integer',
+    ];
+
+    public function employee()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'emid', 'id');
+    }
+
+    public function benefit()
+    {
+        return $this->belongsTo(BenefitModel::class, 'benid', 'id');
+    }
 }

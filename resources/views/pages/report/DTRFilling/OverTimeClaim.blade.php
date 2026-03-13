@@ -87,14 +87,12 @@ $(document).ready(function () {
   $.fn.dataTable.ext.errMode = 'none';
 
   const dtDom =
-    "<'dt-top row mb-2'l>" +
-    "<'dt-scroll'rt>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>";
+    "<'dt-scroll'tr>" +
+    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
   const table = $('#overtimeTable').DataTable({
-    deferRender: true,
+     deferRender: true,
     processing: true,
-    serverSide: true,
     paging: true,
     searching: true,
     ordering: false,
@@ -103,6 +101,7 @@ $(document).ready(function () {
     responsive: false,
     scrollX: false,
     dom: dtDom,
+
     ajax: function(data, callback) {
 
       const from = $('#filterFrom').val();
@@ -159,18 +158,23 @@ $(document).ready(function () {
     ]
   });
 
-  try{
-    const d = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    const today = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  /* AUTO SET TODAY DATE */
 
-    $('#filterFrom').val(today);
-    $('#filterTo').val(today);
+  const today = new Date();
+  const yyyy = today.getFullYear();
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
+  const todayStr = `${yyyy}-${mm}-${dd}`;
 
-    table.ajax.reload();
-  }catch(e){}
+  $('#filterFrom').val(todayStr);
+  $('#filterTo').val(todayStr);
+
+  table.ajax.reload();
+
+  /* SEARCH */
 
   let tmr = null;
+
   function debounceReload(){
     clearTimeout(tmr);
     tmr = setTimeout(function () {

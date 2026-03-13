@@ -124,21 +124,64 @@ Route::prefix('employee_page')
                 Route::prefix('leave')
                     ->name('leave.')
                     ->group(function () {
-                        Route::get('index', [EmployeeLeaveController::class, 'index'])->name('index');
-                        Route::get('list', [EmployeeLeaveController::class, 'list'])->name('list');
-                        Route::get('create', [EmployeeLeaveController::class, 'create'])->name('create');
-                        Route::post('store', [EmployeeLeaveController::class, 'store'])->name('store');
-                        Route::post('dtr-store', [EmployeeLeaveController::class, 'dtrStore'])->name('dtr-store');
+                        Route::get('/', [EmployeeLeaveController::class, 'index'])
+                            ->name('index')
+                            ->middleware('permission:view employee leave');
+
+                        Route::get('/list', [EmployeeLeaveController::class, 'list'])
+                            ->name('list')
+                            ->middleware('permission:view employee leave');
+
+                        Route::get('/balance', [EmployeeLeaveController::class, 'balance'])
+                            ->name('balance')
+                            ->middleware('permission:view employee leave');
+
+                        Route::get('/employees', [EmployeeLeaveController::class, 'employees'])
+                            ->name('employees')
+                            ->middleware('permission:create employee leave|edit employee leave');
+
+                        Route::post('/store', [EmployeeLeaveController::class, 'store'])
+                            ->name('store')
+                            ->middleware('permission:create employee leave');
+
+                        Route::get('/{leave}/dtr-form', [EmployeeLeaveController::class, 'dtrForm'])
+                            ->name('dtr-form')
+                            ->middleware('permission:set leave dtr');
+
+                        Route::post('/{leave}/dtr-save', [EmployeeLeaveController::class, 'saveDtr'])
+                            ->name('dtr-save')
+                            ->middleware('permission:set leave dtr');
+
+                        Route::get('/{leave}', [EmployeeLeaveController::class, 'show'])
+                            ->name('show')
+                            ->middleware('permission:edit employee leave');
+
+                        Route::put('/{leave}', [EmployeeLeaveController::class, 'update'])
+                            ->name('update')
+                            ->middleware('permission:edit employee leave');
+
+                        Route::delete('/{leave}', [EmployeeLeaveController::class, 'destroy'])
+                            ->name('destroy')
+                            ->middleware('permission:delete employee leave');
                     });
 
                 Route::prefix('travel_order')
                     ->name('travel_order.')
+                    ->middleware('permission:employee filling travel order')
                     ->group(function () {
-                        Route::get('index', [EmployeeTravelOrderController::class, 'index'])->name('index');
-                        Route::get('list', [EmployeeTravelOrderController::class, 'list'])->name('list');
-                        Route::get('show/{id}', [EmployeeTravelOrderController::class, 'show'])->name('show');
-                        Route::post('store', [EmployeeTravelOrderController::class, 'store'])->name('store');
-                        Route::delete('delete/{id}', [EmployeeTravelOrderController::class, 'delete'])->name('delete');
+                        Route::get('/', [EmployeeTravelOrderController::class, 'index'])->name('index');
+                        Route::get('/list', [EmployeeTravelOrderController::class, 'list'])->name('list');
+                        Route::get('/employees', [EmployeeTravelOrderController::class, 'employees'])->name('employees');
+
+                        Route::get('/show/{id}', [EmployeeTravelOrderController::class, 'show'])
+                            ->whereNumber('id')
+                            ->name('show');
+
+                        Route::post('/store', [EmployeeTravelOrderController::class, 'store'])->name('store');
+
+                        Route::delete('/delete/{id}', [EmployeeTravelOrderController::class, 'destroy'])
+                            ->whereNumber('id')
+                            ->name('destroy');
                     });
                     
                 Route::prefix('official_business')
@@ -177,6 +220,9 @@ Route::prefix('employee_page')
 Route::prefix('report')
 ->name('report.')
 ->group(function () {
+
+        // =========FOR EMPLOYEE LIST MODAL=========
+    Route::get('employee/list', [ReportEmployeeController::class, 'list'])->name('employee.list'); 
 
     // =====================================================
     // PAYROLL
@@ -246,12 +292,11 @@ Route::prefix('report')
         Route::get('DTRLateSummary/list', [DtrPostDtrLateSummaryController::class, 'list'])->name('DTRLateSummary.list');
         Route::get('DTRLateSummary/download', [DtrPostDtrLateSummaryController::class, 'download'])->name('DTRLateSummary.download');
         
-
         // ========= LEAVE CREDIT =========
-        Route::get('LeaveCredit', fn() => view('pages.report.DTRPost.LeaveCredit'))->name('LeaveCredit');
+        Route::get('LeaveCredit', [DtrPostLeaveCreditController::class, 'index'])->name('LeaveCredit');
         Route::get('LeaveCredit/list', [DtrPostLeaveCreditController::class, 'list'])->name('LeaveCredit.list');
         Route::get('LeaveCredit/download', [DtrPostLeaveCreditController::class, 'download'])->name('LeaveCredit.download');
-
+        
        // ========= OVERTIME SALARY =========
         Route::get('OvertimeSalary', [DtrPostOvertimeSalary::class, 'index'])->name('OvertimeSalary');
         Route::get('OvertimeSalary/list', [DtrPostOvertimeSalary::class, 'list'])->name('OvertimeSalary.list');
@@ -260,15 +305,16 @@ Route::prefix('report')
         Route::post('OvertimeSalary/delete', [DtrPostOvertimeSalary::class, 'delete'])->name('OvertimeSalary.delete');
     });
     
-    // =========FOR EMPLOYEE LIST MODAL=========
-     Route::get('employee/list', [ReportEmployeeController::class, 'list'])->name('employee.list'); 
+
         
-        
+    // =====================================================
+    // DTR FILLING
+    // =====================================================
     Route::prefix('DTRFilling')
     ->name('DTRFilling.')
     ->group(function () {
 
-        // ========= DTR FILLING =========
+        // ========= DTR LEAVE =========
         Route::get('leave', [DtrFillingLeaveController::class, 'index'])->name('leave');
         Route::get('leave/list', [DtrFillingLeaveController::class, 'list'])->name('leave.list');
 
@@ -351,8 +397,7 @@ Route::prefix('report')
     // =====================================================
     // LOAN
     // =====================================================
-
-Route::prefix('loan')
+    Route::prefix('loan')
     ->name('loan.')
     ->group(function () {
 
@@ -384,8 +429,8 @@ Route::prefix('loan')
 
 
 Route::prefix('transaction')
-    ->name('transaction.')
-    ->group(function () {
+->name('transaction.')
+->group(function () {
 
         Route::prefix('schedule')
             ->name('schedule.')

@@ -3,89 +3,111 @@
 namespace App\Http\Controllers\Pages\Report\DtrFilling;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use App\Models\System\LogHistory;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class DtrFillingOvertimeClaimController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
+        $this->logHistory('View DTR Overtime Claim Report Page', 'View');
+
         return view('pages.report.DTRFilling.OverTimeClaim');
     }
 
     public function list(Request $request)
     {
-        try {
-            $draw   = (int) $request->input('draw', 1);
-            $start  = max((int) $request->input('start', 0), 0);
-            $length = max((int) $request->input('length', 10), 1);
+        $validated = $request->validate([
+            'draw'     => ['nullable', 'numeric'],
+            'start'    => ['nullable', 'numeric'],
+            'length'   => ['nullable', 'numeric'],
+            'from'     => ['nullable', 'date'],
+            'to'       => ['nullable', 'date'],
+            'employee' => ['nullable', 'string'],
+        ]);
 
-            $baseQuery = DB::table('ovtimereq as ot')
-                ->leftJoin('employee as e', 'e.dtrid', '=', 'ot.emid');
+        $draw   = max((int) ($validated['draw'] ?? 1), 1);
+        $start  = max((int) ($validated['start'] ?? 0), 0);
+        $length = max((int) ($validated['length'] ?? 10), 1);
 
-            $recordsTotal = DB::table('ovtimereq')->count();
+        $baseQuery = DB::table('ovtimereq as ot')
+            ->leftJoin('employee as e', 'e.id', '=', 'ot.emid')
+            ->where('ot.appreq', 1)
+            ->where('ot.hrrec', 1);
 
-            $filteredQuery = $this->applyFilters(clone $baseQuery, $request);
-            $recordsFiltered = (clone $filteredQuery)->count('ot.id');
+        $filteredQuery = $this->applyFilters(clone $baseQuery, $validated);
 
-            $rows = $filteredQuery
-                ->select(
-                    'ot.id',
-                    'ot.emid',
-                    'ot.datefiling',
-                    'ot.dincfdate',
-                    'ot.dinctdate',
-                    'ot.accomplish',
-                    'e.fname',
-                    'e.mname',
-                    'e.lname'
-                )
-                ->orderByDesc('ot.datefiling')
-                ->orderByDesc('ot.id')
-                ->offset($start)
-                ->limit($length)
-                ->get();
+        $recordsTotal = DB::table('ovtimereq as ot')
+            ->where('ot.appreq', 1)
+            ->where('ot.hrrec', 1)
+            ->count();
 
-            $data = $rows->map(function ($row) {
-                return [
-                    'employee_name' => $this->formatEmployeeName(
-                        $row->fname ?? null,
-                        $row->mname ?? null,
-                        $row->lname ?? null,
-                        $row->emid ?? null
-                    ),
-                    'filing_date'    => $this->formatDate($row->datefiling),
-                    'inclusive_date' => $this->buildInclusiveDate($row->dincfdate, $row->dinctdate),
-                    'accomplishment' => $this->nullText($row->accomplish),
-                ];
-            })->values();
+        $recordsFiltered = (clone $filteredQuery)->count('ot.id');
 
-            return response()->json([
-                'draw'            => $draw,
-                'recordsTotal'    => $recordsTotal,
-                'recordsFiltered' => $recordsFiltered,
-                'data'            => $data,
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'draw'            => (int) $request->input('draw', 1),
-                'recordsTotal'    => 0,
-                'recordsFiltered' => 0,
-                'data'            => [],
-                'message'         => $e->getMessage(),
-                'line'            => $e->getLine(),
-                'file'            => $e->getFile(),
-            ], 500);
-        }
+        $rows = $filteredQuery
+            ->select(
+                'ot.id',
+                'ot.emid',
+                'ot.datefiling',
+                'ot.dincfdate',
+                'ot.dinctdate',
+                'ot.accomplish',
+                'e.fname',
+                'e.mname',
+                'e.lname'
+            )
+            ->orderByDesc('ot.datefiling')
+            ->orderByDesc('ot.id')
+            ->offset($start)
+            ->limit($length)
+            ->get();
+
+        $data = $rows->map(function ($row) {
+            return [
+                'employee_name' => $this->formatEmployeeName(
+                    $row->fname ?? null,
+                    $row->mname ?? null,
+                    $row->lname ?? null,
+                    $row->emid ?? null
+                ),
+                'filing_date'    => $this->formatDate($row->datefiling),
+                'inclusive_date' => $this->buildInclusiveDate($row->dincfdate, $row->dinctdate),
+                'accomplishment' => $this->nullText($row->accomplish),
+            ];
+        })->values();
+
+        $this->logHistory(
+            'Load DTR Overtime Claim Report: ' . json_encode([
+                'from'     => $validated['from'] ?? null,
+                'to'       => $validated['to'] ?? null,
+                'employee' => $validated['employee'] ?? null,
+                'start'    => $start,
+                'length'   => $length,
+            ]),
+            'View'
+        );
+
+        return response()->json([
+            'draw'            => $draw,
+            'recordsTotal'    => $recordsTotal,
+            'recordsFiltered' => $recordsFiltered,
+            'data'            => $data,
+        ]);
     }
 
-    private function applyFilters(Builder $query, Request $request): Builder
+    private function applyFilters(Builder $query, array $filters): Builder
     {
-        $from = $request->input('from');
-        $to = $request->input('to');
-        $employee = trim((string) $request->input('employee'));
+        $from = $filters['from'] ?? null;
+        $to = $filters['to'] ?? null;
+        $employee = trim((string) ($filters['employee'] ?? ''));
 
         if (!empty($from)) {
             $query->whereDate('ot.datefiling', '>=', $from);
@@ -96,10 +118,22 @@ class DtrFillingOvertimeClaimController extends Controller
         }
 
         if ($employee !== '') {
-            $query->where(function ($q) use ($employee) {
-                $q->where('e.fname', 'like', "%{$employee}%")
-                  ->orWhere('e.lname', 'like', "%{$employee}%")
-                  ->orWhere('e.mname', 'like', "%{$employee}%");
+            $lname = $employee;
+            $fname = '';
+
+            if (str_contains($employee, ',')) {
+                [$lname, $fname] = array_map('trim', explode(',', $employee, 2));
+            }
+
+            $query->where(function ($q) use ($employee, $lname, $fname) {
+                if ($fname !== '') {
+                    $q->where('e.lname', 'like', $lname . '%')
+                      ->where('e.fname', 'like', $fname . '%');
+                } else {
+                    $q->where('e.fname', 'like', '%' . $employee . '%')
+                      ->orWhere('e.lname', 'like', '%' . $employee . '%')
+                      ->orWhere('e.mname', 'like', '%' . $employee . '%');
+                }
             });
         }
 
@@ -146,9 +180,25 @@ class DtrFillingOvertimeClaimController extends Controller
         }
 
         if ($fromDate !== '-' && $toDate !== '-') {
-            return $fromDate === $toDate ? $fromDate : $fromDate . ' - ' . $toDate;
+            return $fromDate === $toDate
+                ? $fromDate
+                : $fromDate . ' - ' . $toDate;
         }
 
         return $fromDate !== '-' ? $fromDate : $toDate;
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            // ignore logging failure
+        }
     }
 }

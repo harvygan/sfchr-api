@@ -5,17 +5,29 @@ namespace App\Http\Controllers\Pages\Report\DtrFilling;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
-
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\OBTime;
+use App\Models\System\LogHistory;
 
 class DtrFillingOfficialBusiness extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
-        $branches = ComBranch::orderBy('name')->get();
-        $departments = DepartmentModel::orderBy('name')->get();
+        $branches = ComBranch::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $departments = DepartmentModel::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $this->logHistory('View Official Business Time Report Page', 'View');
 
         return view('pages.report.DTRFilling.OfficialBusiness', compact(
             'branches',
@@ -25,89 +37,112 @@ class DtrFillingOfficialBusiness extends Controller
 
     public function list(Request $request)
     {
-        try {
-            $keyword = trim((string) $request->employee);
-            $lname = $keyword;
-            $fname = '';
+        $validated = $request->validate([
+            'date_from'  => ['nullable', 'date'],
+            'date_to'    => ['nullable', 'date'],
+            'branch'     => ['nullable', 'numeric'],
+            'department' => ['nullable', 'numeric'],
+            'employee'   => ['nullable', 'string'],
+        ]);
 
-            if (str_contains($keyword, ',')) {
-                $parts = explode(',', $keyword, 2);
-                $lname = trim($parts[0] ?? '');
-                $fname = trim($parts[1] ?? '');
-            }
+        $rows = $this->buildQuery($validated)->get();
 
-            $rows = OBTime::query()
-                ->with([
-                    'employee:id,dtrid,lname,fname,mname,branch,dept',
-                    'notedEmployee:id,dtrid,lname,fname,mname',
-                ])
-                ->where('typerec', '1')
-                ->where('obtype', '1')
-                ->when(!empty($request->date_from), function ($q) use ($request) {
-                    $q->where('filingdate', '>=', $request->date_from);
-                })
-                ->when(!empty($request->date_to), function ($q) use ($request) {
-                    $q->where('filingdate', '<=', $request->date_to);
-                })
-                ->whereHas('employee', function ($q) use ($request, $lname, $fname) {
-                    if (!empty($request->branch)) {
-                        $q->where('branch', $request->branch);
-                    }
+        $data = $rows->map(function (OBTime $row) {
+            $emp = $row->employee;
+            $sup = $row->notedEmployee;
 
-                    if (!empty($request->department)) {
-                        $q->where('dept', $request->department);
-                    }
+            $employeeName = $emp
+                ? trim(
+                    ($emp->lname ?? '') . ', ' .
+                    ($emp->fname ?? '') .
+                    (!empty($emp->mname) ? ' ' . $emp->mname : '')
+                , ' ,')
+                : ('DTRID: ' . ($row->dtremid ?? 'UNKNOWN'));
 
-                    if ($lname !== '') {
-                        $q->where('lname', 'like', $lname . '%');
-                    }
+            $superiorName = $sup
+                ? trim(
+                    ($sup->lname ?? '') . ', ' .
+                    ($sup->fname ?? '') .
+                    (!empty($sup->mname) ? ' ' . substr($sup->mname, 0, 1) . '.' : '')
+                , ' ,')
+                : ($row->noteid ? ('EMPID: ' . $row->noteid) : '');
 
-                    if ($fname !== '') {
-                        $q->where('fname', 'like', $fname . '%');
-                    }
-                })
-                ->orderByDesc('filingdate')
-                ->get();
+            return [
+                'employee_name' => $employeeName,
+                'date_filed'    => $this->formatDate($row->filingdate),
+                'purpose'       => $row->lpurpos ?? '',
+                'effectivity'   => $this->buildEffectivity($row->dfdate, $row->dtdate),
+                'am_in'         => $this->formatTime($row->tinam),
+                'am_out'        => $this->formatTime($row->toutam),
+                'pm_in'         => $this->formatTime($row->tinpm),
+                'pm_out'        => $this->formatTime($row->toutpm),
+                'superior'      => $superiorName,
+            ];
+        });
 
-            $data = $rows->map(function ($row) {
-                $emp = $row->employee;
-                $sup = $row->notedEmployee;
+        $this->logHistory(
+            'Load Official Business Time Report: ' . json_encode($validated),
+            'View'
+        );
 
-                $employeeName = $emp
-                    ? trim($emp->lname . ', ' . $emp->fname . (!empty($emp->mname) ? ' ' . $emp->mname : ''), " ,")
-                    : '';
-
-                $superiorName = $sup
-                    ? trim($sup->lname . ', ' . $sup->fname . (!empty($sup->mname) ? ' ' . substr($sup->mname, 0, 1) . '.' : ''), " ,")
-                    : '';
-
-                return [
-                    'employee_name' => $employeeName,
-                    'date_filed'    => $this->formatDate($row->filingdate),
-                    'purpose'       => $row->lpurpos ?? '',
-                    'effectivity'   => $this->buildEffectivity($row->dfdate, $row->dtdate),
-                    'am_in'         => $this->formatTime($row->tinam),
-                    'am_out'        => $this->formatTime($row->toutam),
-                    'pm_in'         => $this->formatTime($row->tinpm),
-                    'pm_out'        => $this->formatTime($row->toutpm),
-                    'superior'      => $superiorName,
-                ];
-            });
-
-            return response()->json([
-                'data' => $data
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'data' => [],
-                'message' => $e->getMessage(),
-                'line' => $e->getLine(),
-                'file' => $e->getFile(),
-            ], 500);
-        }
+        return response()->json([
+            'status' => true,
+            'data'   => $data,
+        ]);
     }
 
-    private function formatDate($value)
+    private function buildQuery(array $filters)
+    {
+        $keyword = trim((string) ($filters['employee'] ?? ''));
+        $lname = $keyword;
+        $fname = '';
+
+        if (str_contains($keyword, ',')) {
+            [$lname, $fname] = array_map('trim', explode(',', $keyword, 2));
+        }
+
+        return OBTime::query()
+            ->with([
+                'employee:id,dtrid,lname,fname,mname,branch,dept',
+                'notedEmployee:id,lname,fname,mname',
+            ])
+            ->where('typerec', 1)
+            ->where('obtype', 1)
+            ->when(
+                !empty($filters['date_from']),
+                fn ($q) => $q->whereDate('filingdate', '>=', $filters['date_from'])
+            )
+            ->when(
+                !empty($filters['date_to']),
+                fn ($q) => $q->whereDate('filingdate', '<=', $filters['date_to'])
+            )
+            ->whereHas('employee', function ($q) use ($filters, $keyword, $lname, $fname) {
+                if (!empty($filters['branch'])) {
+                    $q->where('branch', (int) $filters['branch']);
+                }
+
+                if (!empty($filters['department'])) {
+                    $q->where('dept', (int) $filters['department']);
+                }
+
+                if ($keyword !== '') {
+                    $q->where(function ($inner) use ($keyword, $lname, $fname) {
+                        if ($fname !== '') {
+                            $inner->where('lname', 'like', $lname . '%')
+                                  ->where('fname', 'like', $fname . '%');
+                        } else {
+                            $inner->where('lname', 'like', $keyword . '%')
+                                  ->orWhere('fname', 'like', $keyword . '%')
+                                  ->orWhere('mname', 'like', $keyword . '%');
+                        }
+                    });
+                }
+            })
+            ->orderByDesc('filingdate')
+            ->limit(2000);
+    }
+
+    private function formatDate($value): string
     {
         if (empty($value) || $value === '0000-00-00') {
             return '';
@@ -120,7 +155,7 @@ class DtrFillingOfficialBusiness extends Controller
         }
     }
 
-    private function formatTime($value)
+    private function formatTime($value): string
     {
         if (empty($value)) {
             return '-';
@@ -144,7 +179,7 @@ class DtrFillingOfficialBusiness extends Controller
         }
     }
 
-    private function buildEffectivity($from, $to)
+    private function buildEffectivity($from, $to): string
     {
         $fromDate = $this->formatDate($from);
         $toDate = $this->formatDate($to);
@@ -152,9 +187,23 @@ class DtrFillingOfficialBusiness extends Controller
         if ($fromDate && $toDate) {
             return $fromDate === $toDate
                 ? $fromDate
-                : $fromDate . '-' . $toDate;
+                : $fromDate . ' - ' . $toDate;
         }
 
         return $fromDate ?: $toDate;
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            // do not break page if logging fails
+        }
     }
 }

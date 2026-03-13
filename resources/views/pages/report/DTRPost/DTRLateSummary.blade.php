@@ -220,9 +220,8 @@ $(document).ready(function(){
       responsive: false,
       scrollX: false,
       dom:
-        "<'dt-top row mb-2'l>" +
-        "<'dt-scroll'rt>" +
-        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+        "<'dt-scroll'tr>" +
+        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
       language: { emptyTable: "No data available in table" }
     });
   }
@@ -269,14 +268,15 @@ $(document).ready(function(){
     rows.forEach((r, idx)=>{
       const cells = [];
       cells.push(idx+1);
-      cells.push(r.employee_name ?? r.name ?? '');
+      cells.push(r.employee_name ?? '');
 
       for(let d=1; d<=dmax; d++){
-        cells.push('');
-        cells.push('');
+        const dayKey = String(d).padStart(2,'0');
+        cells.push(r.days?.[dayKey]?.am ?? '');
+        cells.push(r.days?.[dayKey]?.pm ?? '');
       }
 
-      cells.push(r.total ?? 0);
+      cells.push(r.total ?? '');
       cells.push(r.days_am ?? 0);
       cells.push(r.days_pm ?? 0);
 

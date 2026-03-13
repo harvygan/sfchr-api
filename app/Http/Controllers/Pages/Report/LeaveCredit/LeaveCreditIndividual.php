@@ -3,75 +3,73 @@
 namespace App\Http\Controllers\Pages\Report\LeaveCredit;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
+use App\Models\Emleaverec;
+use App\Models\LeaveCreditRecord;
+use App\Models\System\LogHistory;
+use Illuminate\Http\Request;
 
 class LeaveCreditIndividual extends Controller
 {
+    public function __construct()
+    {
+        //
+    }
+
     public function index()
     {
-        $branches = ComBranch::orderBy('name')->get();
-        $departments = DepartmentModel::orderBy('name')->get();
+        $branches = ComBranch::query()->orderBy('name')->get();
+        $departments = DepartmentModel::query()->orderBy('name')->get();
+
+        $this->logHistory('View Leave Credit Individual Page', 'View');
 
         return view('pages.report.LeaveCredit.individual', compact('branches', 'departments'));
     }
 
-    private function employeeOrFail($employeeId): EmployeeModel
+    private function employeeOrFail(int $employeeId): EmployeeModel
     {
         return EmployeeModel::query()
             ->select('id', 'dtrid', 'fname', 'mname', 'lname')
             ->findOrFail($employeeId);
     }
 
-    private function employeeName(EmployeeModel $emp): string
+    private function employeeName(EmployeeModel $employee): string
     {
         return trim(
-            ($emp->lname ?? '') . ', ' .
-            ($emp->fname ?? '') .
-            (!empty($emp->mname) ? ', ' . $emp->mname : '')
+            ($employee->lname ?? '') . ', ' .
+            ($employee->fname ?? '') .
+            (!empty($employee->mname) ? ' ' . $employee->mname : '')
         );
     }
 
-    private function getLeaveSetup(int $employeeId, int $year): object
+    private function currentReferenceMonth(): int
     {
-        if (!Schema::hasTable('emleaverec')) {
-            return (object) [
-                'vacleave'  => 0,
-                'sickleave' => 0,
-                'remvleave' => 0,
-                'remsleave' => 0,
-            ];
-        }
+        return (int) now()->month;
+    }
 
-        $row = DB::table('emleaverec')
-            ->where('emid', $employeeId)
+    private function getLeaveSetup(int $employeeDtrId, int $year): object
+    {
+        $row = Emleaverec::query()
+            ->where('emid', $employeeDtrId)
             ->where('yrleave', $year)
             ->first();
 
         return (object) [
-            'vacleave'  => (float) ($row->vacleave ?? 0),
-            'sickleave' => (float) ($row->sickleave ?? 0),
-            'remvleave' => (float) ($row->remvleave ?? 0),
-            'remsleave' => (float) ($row->remsleave ?? 0),
+            'vacleave'    => (float) ($row->vacleave ?? 0),
+            'sickleave'   => (float) ($row->sickleave ?? 0),
+            'remvleave'   => (float) ($row->remvleave ?? 0),
+            'remsleave'   => (float) ($row->remsleave ?? 0),
+            'montheffect' => (int) ($row->montheffect ?? 0),
         ];
     }
 
-    private function getUsedLeave(string $dtrId, int $year): object
+    private function getUsedLeave(int $employeeDtrId, int $year): object
     {
-        if (!Schema::hasTable('leavecreditrec')) {
-            return (object) [
-                'used_vl' => 0,
-                'used_sl' => 0,
-            ];
-        }
-
-        $row = DB::table('leavecreditrec')
-            ->selectRaw('COALESCE(SUM(vacrec),0) as used_vl, COALESCE(SUM(sickrec),0) as used_sl')
-            ->where('emdtrid', $dtrId)
+        $row = LeaveCreditRecord::query()
+            ->selectRaw('COALESCE(SUM(vacrec), 0) as used_vl, COALESCE(SUM(sickrec), 0) as used_sl')
+            ->where('emdtrid', $employeeDtrId)
             ->where('yrlv', $year)
             ->first();
 
@@ -81,12 +79,20 @@ class LeaveCreditIndividual extends Controller
         ];
     }
 
+    private function earnedMonths(int $monthEffect): int
+    {
+        $months = $this->currentReferenceMonth() - $monthEffect;
+
+        return max($months, 0);
+    }
+
     private function buildSummary(int $employeeId, int $year): array
     {
-        $emp = $this->employeeOrFail($employeeId);
+        $employee = $this->employeeOrFail($employeeId);
+        $employeeDtrId = (int) $employee->dtrid;
 
-        $setup = $this->getLeaveSetup($employeeId, $year);
-        $used  = $this->getUsedLeave((string) $emp->dtrid, $year);
+        $setup = $this->getLeaveSetup($employeeDtrId, $year);
+        $used  = $this->getUsedLeave($employeeDtrId, $year);
 
         $prevRemVl = (float) $setup->remvleave;
         $prevRemSl = (float) $setup->remsleave;
@@ -94,12 +100,15 @@ class LeaveCreditIndividual extends Controller
         $monthlyVl = (float) $setup->vacleave;
         $monthlySl = (float) $setup->sickleave;
 
-        $annualVl = $monthlyVl * 12;
-        $annualSl = $monthlySl * 12;
-        $annually = $annualVl + $annualSl;
+        $earnedMonths = $this->earnedMonths((int) $setup->montheffect);
 
-        $totalVl = $prevRemVl + $annualVl;
-        $totalSl = $prevRemSl + $annualSl;
+        $earnedVl = $monthlyVl * $earnedMonths;
+        $earnedSl = $monthlySl * $earnedMonths;
+
+        $annually = $earnedVl + $earnedSl;
+
+        $totalVl = $prevRemVl + $earnedVl;
+        $totalSl = $prevRemSl + $earnedSl;
         $total   = $totalVl + $totalSl;
 
         $usedVl = (float) $used->used_vl;
@@ -110,8 +119,8 @@ class LeaveCreditIndividual extends Controller
         $remaining   = $remainingVl + $remainingSl;
 
         return [
-            'employee_id'   => $emp->id,
-            'employee_name' => $this->employeeName($emp),
+            'employee_id'   => $employee->id,
+            'employee_name' => $this->employeeName($employee),
             'year'          => $year,
 
             'prev_rem_vl'   => round($prevRemVl, 2),
@@ -129,24 +138,33 @@ class LeaveCreditIndividual extends Controller
             'remaining_vl'  => round($remainingVl, 2),
             'remaining_sl'  => round($remainingSl, 2),
             'rem_leave'     => round($remaining, 2),
+
+            'montheffect'   => (int) $setup->montheffect,
+            'earned_months' => $earnedMonths,
         ];
     }
 
     public function summary(Request $request)
     {
         $request->validate([
-            'employee_id' => ['required', 'integer'],
-            'year' => ['required', 'integer'],
+            'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'year'        => ['required', 'integer'],
         ]);
 
         try {
+            $data = [$this->buildSummary((int) $request->employee_id, (int) $request->year)];
+
+            $this->logHistory('Load Leave Credit Individual Summary', 'View');
+
             return response()->json([
-                'data' => [$this->buildSummary((int) $request->employee_id, (int) $request->year)]
+                'status' => true,
+                'data'   => $data,
             ]);
         } catch (\Throwable $e) {
             return response()->json([
+                'status'  => false,
                 'message' => $e->getMessage(),
-                'data' => []
+                'data'    => [],
             ], 500);
         }
     }
@@ -154,23 +172,27 @@ class LeaveCreditIndividual extends Controller
     public function sick(Request $request)
     {
         $request->validate([
-            'employee_id' => ['required', 'integer'],
-            'year' => ['required', 'integer'],
+            'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'year'        => ['required', 'integer'],
         ]);
 
         try {
             $summary = $this->buildSummary((int) $request->employee_id, (int) $request->year);
 
+            $this->logHistory('Load Leave Credit Individual Sick Leave', 'View');
+
             return response()->json([
-                'data' => [[
+                'status' => true,
+                'data'   => [[
                     'employee_name' => $summary['employee_name'],
                     'sick_leave'    => $summary['remaining_sl'],
-                ]]
+                ]],
             ]);
         } catch (\Throwable $e) {
             return response()->json([
+                'status'  => false,
                 'message' => $e->getMessage(),
-                'data' => []
+                'data'    => [],
             ], 500);
         }
     }
@@ -178,23 +200,27 @@ class LeaveCreditIndividual extends Controller
     public function vacation(Request $request)
     {
         $request->validate([
-            'employee_id' => ['required', 'integer'],
-            'year' => ['required', 'integer'],
+            'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'year'        => ['required', 'integer'],
         ]);
 
         try {
             $summary = $this->buildSummary((int) $request->employee_id, (int) $request->year);
 
+            $this->logHistory('Load Leave Credit Individual Vacation Leave', 'View');
+
             return response()->json([
-                'data' => [[
-                    'employee_name'   => $summary['employee_name'],
-                    'vacation_leave'  => $summary['remaining_vl'],
-                ]]
+                'status' => true,
+                'data'   => [[
+                    'employee_name'  => $summary['employee_name'],
+                    'vacation_leave' => $summary['remaining_vl'],
+                ]],
             ]);
         } catch (\Throwable $e) {
             return response()->json([
+                'status'  => false,
                 'message' => $e->getMessage(),
-                'data' => []
+                'data'    => [],
             ], 500);
         }
     }
@@ -202,15 +228,16 @@ class LeaveCreditIndividual extends Controller
     public function download(Request $request)
     {
         $request->validate([
-            'employee_id' => ['required', 'integer'],
-            'year' => ['required', 'integer'],
-            'tab' => ['nullable', 'string'],
+            'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'year'        => ['required', 'integer'],
+            'tab'         => ['nullable', 'string'],
         ]);
 
         $tab = $request->tab ?: 'summary';
         $summary = $this->buildSummary((int) $request->employee_id, (int) $request->year);
-
         $filename = 'leave_credit_individual_' . $tab . '_' . now()->format('Ymd_His') . '.csv';
+
+        $this->logHistory('Download Leave Credit Individual Report', 'Download');
 
         return response()->streamDownload(function () use ($summary, $tab) {
             $file = fopen('php://output', 'w');
@@ -234,7 +261,7 @@ class LeaveCreditIndividual extends Controller
                     'Total',
                     'Used VL',
                     'Used SL',
-                    'Rem. Leave'
+                    'Rem. Leave',
                 ]);
 
                 fputcsv($file, [
@@ -256,5 +283,19 @@ class LeaveCreditIndividual extends Controller
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            // logging errors should not break the system
+        }
     }
 }
