@@ -3,107 +3,140 @@
 namespace App\Http\Controllers\Pages\Report\DtrFilling;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
+use App\Models\OBTime;
+use App\Models\System\LogHistory;
+use Illuminate\Http\Request;
 
 class DtrFillingLeaveController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
-        $branches = ComBranch::orderBy('name')->get();
+        $branches = ComBranch::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
 
-        // Department table = comoffice
-        $departments = DepartmentModel::orderBy('name')->get();
+        $departments = DepartmentModel::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $this->logHistory('View DTR Filing - Leave Report Page', 'View');
 
         return view('pages.report.DTRFilling.leave', compact('branches', 'departments'));
     }
 
     public function list(Request $request)
     {
-        $dateFrom = $request->date_from;
-        $dateTo   = $request->date_to;
-        $branchId = $request->branch;
-        $deptId   = $request->department;
+        $validated = $request->validate([
+            'date_from'  => ['nullable', 'date'],
+            'date_to'    => ['nullable', 'date'],
+            'branch'     => ['nullable', 'numeric'],
+            'department' => ['nullable', 'numeric'],
+            'employee'   => ['nullable', 'string'],
+        ]);
 
-        $empId    = $request->employee_id;
-        $empName  = $request->employee;
-
-        $q = DB::table('leavefile as l')
-            ->join('employee as e', 'e.id', '=', 'l.emid')
-            ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
-            ->leftJoin('combranch as b', 'b.id', '=', 'e.branch')
-            ->select([
-                'l.id',
-                'l.filingdate', // ✅ correct column
-                'l.purpose',
-                'l.dinctdate',
-                'l.dincfdate',
-                'l.leavenoday',
-                DB::raw("
-                    TRIM(CONCAT(
-                        COALESCE(e.lname,''), ', ',
-                        COALESCE(e.fname,''), ' ',
-                        COALESCE(e.mname,'')
-                    )) as employee_name
-                "),
-                DB::raw("COALESCE(d.name,'') as department_name"),
-                DB::raw("COALESCE(b.name,'') as branch_name"),
-                DB::raw("
-                    CASE
-                        WHEN l.leavenoday IS NOT NULL AND l.leavenoday <> 0
-                            THEN l.leavenoday
-                        WHEN l.dinctdate IS NOT NULL AND l.dincfdate IS NOT NULL
-                            THEN DATEDIFF(l.dincfdate, l.dinctdate) + 1
-                        ELSE 0
-                    END as no_of_days
-                "),
-            ]);
-
-        if (!empty($dateFrom)) {
-            $q->whereDate('l.filingdate', '>=', $dateFrom);
-        }
-
-        if (!empty($dateTo)) {
-            $q->whereDate('l.filingdate', '<=', $dateTo);
-        }
-
-        if (!empty($branchId)) {
-            $q->where('e.branch', $branchId);
-        }
-
-        if (!empty($deptId)) {
-            $q->where('e.dept', $deptId);
-        }
-
-        if (!empty($empId)) {
-            $q->where('e.id', $empId);
-        } elseif (!empty($empName)) {
-            $q->where(function ($w) use ($empName) {
-                $w->where('e.lname', 'like', "%{$empName}%")
-                  ->orWhere('e.fname', 'like', "%{$empName}%")
-                  ->orWhere('e.mname', 'like', "%{$empName}%");
-            });
-        }
-
-        $rows = $q->orderByDesc('l.filingdate')
-            ->limit(2000)
+        $rows = $this->buildQuery($validated)
             ->get()
-            ->map(function ($r) {
+            ->map(function (OBTime $row) {
+                $employee = $row->employee;
+
+                $employeeName = $employee
+                    ? trim(
+                        ($employee->lname ?? '') . ', ' .
+                        ($employee->fname ?? '') .
+                        (empty($employee->mname) ? '' : ' ' . $employee->mname)
+                    )
+                    : ('DTRID: ' . ($row->dtremid ?? 'UNKNOWN'));
+
                 return [
-                    'employee_name' => $r->employee_name ?? '',
-                    'filing_date'   => $r->filingdate ?? null,
-                    'purpose'       => $r->purpose ?? '',
-                    'date_from'     => $r->dinctdate ?? null,
-                    'date_to'       => $r->dincfdate ?? null,
-                    'no_of_days'    => $r->no_of_days ?? 0,
+                    'employee_name' => $employeeName,
+                    'filing_date'   => optional($row->filingdate)->format('Y-m-d') ?: $row->filingdate,
+                    'purpose'       => $row->lpurpos ?? '',
+                    'date_from'     => optional($row->dfdate)->format('Y-m-d') ?: $row->dfdate,
+                    'date_to'       => optional($row->dtdate)->format('Y-m-d') ?: $row->dtdate,
+                    'no_of_days'    => $row->noday ?? 0,
                 ];
             });
 
+        $this->logHistory(
+            'Load DTR Filing - Leave Report: ' . json_encode($validated),
+            'View'
+        );
+
         return response()->json([
-            'data' => $rows
+            'status' => true,
+            'data'   => $rows,
         ]);
+    }
+
+    private function buildQuery(array $filters)
+    {
+        $employeeSearch = trim((string) ($filters['employee'] ?? ''));
+
+        if (str_contains($employeeSearch, ',')) {
+            [$lname, $fname] = array_map('trim', explode(',', $employeeSearch, 2));
+        } else {
+            $lname = $employeeSearch;
+            $fname = '';
+        }
+
+        return OBTime::query()
+            ->with([
+                'employee:id,dtrid,lname,fname,mname,branch,dept',
+            ])
+            ->where('typerec', 2)
+            ->where('obtype', 1)
+            ->when(
+                !empty($filters['date_from']),
+                fn ($q) => $q->whereDate('filingdate', '>=', $filters['date_from'])
+            )
+            ->when(
+                !empty($filters['date_to']),
+                fn ($q) => $q->whereDate('filingdate', '<=', $filters['date_to'])
+            )
+            ->whereHas('employee', function ($q) use ($filters, $lname, $fname, $employeeSearch) {
+                if (!empty($filters['branch'])) {
+                    $q->where('branch', (int) $filters['branch']);
+                }
+
+                if (!empty($filters['department'])) {
+                    $q->where('dept', (int) $filters['department']);
+                }
+
+                if ($employeeSearch !== '') {
+                    $q->where(function ($inner) use ($lname, $fname, $employeeSearch) {
+                        if ($fname !== '') {
+                            $inner->where('lname', 'like', $lname . '%')
+                                  ->where('fname', 'like', $fname . '%');
+                        } else {
+                            $inner->where('lname', 'like', $employeeSearch . '%')
+                                  ->orWhere('fname', 'like', $employeeSearch . '%')
+                                  ->orWhere('mname', 'like', $employeeSearch . '%');
+                        }
+                    });
+                }
+            })
+            ->orderByDesc('filingdate')
+            ->limit(2000);
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            // do not break page if logging fails
+        }
     }
 }

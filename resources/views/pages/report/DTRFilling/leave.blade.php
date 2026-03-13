@@ -108,9 +108,8 @@ $(document).ready(function () {
   }
 
   const dtDom =
-    "<'dt-top row mb-2'l>" +
-    "<'dt-scroll'rt>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>";
+    "<'dt-scroll'tr>" +
+    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
   const table = $('#leaveTable').DataTable({
     deferRender: true,

@@ -3,136 +3,267 @@
 namespace App\Http\Controllers\Pages\Report\DtrPost;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use App\Models\ComBranch;
-use App\Models\DepartmentModel; // table = comoffice
+use App\Models\DepartmentModel;
+use App\Models\EmployeeModel;
+use App\Models\EvalTime;
+use App\Models\System\LogHistory;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
 
 class DtrPostDtrLateSummaryController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
-        // ✅ correct tables based on your models
-        $branches = ComBranch::orderBy('name')->get();          // combranch
-        $departments = DepartmentModel::orderBy('name')->get(); // comoffice (NOT departments)
+        $branches = ComBranch::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $departments = DepartmentModel::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $this->logHistory('View DTR Late Records Page', 'View');
 
         return view('pages.report.DTRPost.DTRLateSummary', compact('branches', 'departments'));
     }
 
-    private function normalizeMonth(?string $m): ?string
+    private function normalizeMonth(?string $month): string
     {
-        if ($m === null || $m === '') return null;
-        $mi = (int)$m;
-        if ($mi <= 0) return null;
-        return str_pad((string)$mi, 2, '0', STR_PAD_LEFT);
+        $value = (int) ($month ?: now()->format('m'));
+        $value = $value > 0 ? $value : (int) now()->format('m');
+
+        return str_pad((string) $value, 2, '0', STR_PAD_LEFT);
     }
 
-    private function normalizeYear(?string $y): ?string
+    private function normalizeYear(?string $year): string
     {
-        if ($y === null || $y === '') return null;
-        $yi = (int)$y;
-        if ($yi <= 0) return null;
-        return (string)$yi;
+        $value = (int) ($year ?: now()->format('Y'));
+        $value = $value > 0 ? $value : (int) now()->format('Y');
+
+        return (string) $value;
     }
 
-    /**
-     * ✅ LATE SUMMARY source table:
-     * laterecordpost (emid, recmon, recyr, rtype, nolate, nod, ...)
-     *
-     * We return totals + AM/PM days counts.
-     * (Your DB does not store per-day grid values, so the grid will be blank per day like the old system,
-     * but totals + day counts will show.)
-     */
-    private function getLateSummary(Request $request): array
+    private function formatMinutes(int $minutes): string
     {
-        $month  = $this->normalizeMonth($request->month) ?? now()->format('m');
-        $year   = $this->normalizeYear($request->year) ?? now()->format('Y');
-        $branch = $request->branch_id ?: null;
-        $dept   = $request->department_id ?: null;
+        if ($minutes <= 0) {
+            return '';
+        }
 
-        // ✅ employees table based on your dump: `employee` has fields `branch` and `dept`
-        $employees = DB::table('employee as e')
-            ->when($branch, fn($q) => $q->where('e.branch', $branch))
-            ->when($dept, fn($q) => $q->where('e.dept', $dept))
-            ->select('e.id', 'e.lname', 'e.fname', 'e.mname')
-            ->orderBy('e.lname')
+        $hours = intdiv($minutes, 60);
+        $mins  = $minutes % 60;
+
+        if ($hours < 1) {
+            return $mins . ' Min';
+        }
+
+        if ($mins < 1) {
+            return $hours . ' Hr';
+        }
+
+        return sprintf('%d.%02d Hr', $hours, $mins);
+    }
+
+    private function getLateSummary(array $filters): array
+    {
+        $month    = $this->normalizeMonth($filters['month'] ?? null);
+        $year     = $this->normalizeYear($filters['year'] ?? null);
+        $branchId = !empty($filters['branch_id']) ? (int) $filters['branch_id'] : null;
+        $deptId   = !empty($filters['department_id']) ? (int) $filters['department_id'] : null;
+
+        $startDate = Carbon::createFromFormat('Y-m-d', "{$year}-{$month}-01")->startOfMonth();
+        $endDate   = $startDate->copy()->endOfMonth();
+
+        $employees = EmployeeModel::query()
+            ->select(['id', 'dtrid', 'lname', 'fname', 'mname', 'branch', 'dept', 'emrem'])
+            ->where('emrem', 1)
+            ->when($branchId, fn ($q) => $q->where('branch', $branchId))
+            ->when($deptId, fn ($q) => $q->where('dept', $deptId))
+            ->orderBy('lname')
+            ->orderBy('fname')
+            ->orderBy('mname')
             ->get();
 
-        if ($employees->isEmpty()) return [];
+        if ($employees->isEmpty()) {
+            return [];
+        }
 
-        $empIds = $employees->pluck('id')->all();
+        $dtrIds = $employees->pluck('dtrid')->filter()->values()->all();
 
-        // ✅ aggregate from laterecordpost for that month/year
-        $lateAgg = DB::table('laterecordpost')
-            ->whereIn('emid', $empIds)
-            ->where('recmon', $month)
-            ->where('recyr', $year)
-            ->selectRaw("
-                emid,
-                SUM(COALESCE(nolate,0)) as total_minutes,
-                SUM(CASE WHEN rtype = 1 THEN COALESCE(nod,0) ELSE 0 END) as days_am,
-                SUM(CASE WHEN rtype = 2 THEN COALESCE(nod,0) ELSE 0 END) as days_pm
-            ")
-            ->groupBy('emid')
-            ->get()
-            ->keyBy('emid');
+        $evalRows = EvalTime::query()
+            ->whereIn('emdtrid', $dtrIds)
+            ->whereBetween('ddate', [$startDate->toDateString(), $endDate->toDateString()])
+            ->get([
+                'emdtrid',
+                'ddate',
+                'nlateam',
+                'nlateoutam',
+                'nlatepm',
+                'nlateoutpm',
+            ]);
 
-        $data = [];
-        foreach ($employees as $e) {
-            $a = $lateAgg->get($e->id);
+        $evalMap = [];
+        foreach ($evalRows as $row) {
+            $date = Carbon::parse($row->ddate)->format('d');
 
-            $name = trim(($e->lname ?? '') . ', ' . ($e->fname ?? '') . (empty($e->mname) ? '' : ' ' . $e->mname));
+            $am = $row->am_late_minutes;
+            $pm = $row->pm_late_minutes;
 
-            $data[] = [
-                'employee_id'   => $e->id,
-                'employee_name' => $name ?: 'N/A',
-                'total'         => (int)($a->total_minutes ?? 0),
-                'days_am'       => (int)($a->days_am ?? 0),
-                'days_pm'       => (int)($a->days_pm ?? 0),
-
-                // optional: keep this so your JS doesn't error if it expects it
-                'days'          => new \stdClass(), // no per-day stored in this table
+            $evalMap[$row->emdtrid][$date] = [
+                'am_minutes' => $am,
+                'pm_minutes' => $pm,
             ];
         }
 
-        return $data;
+        $rows = [];
+
+        foreach ($employees as $employee) {
+            $days = [];
+            $totalMinutes = 0;
+            $daysAm = 0;
+            $daysPm = 0;
+
+            for ($day = 1; $day <= $endDate->day; $day++) {
+                $dayKey = str_pad((string) $day, 2, '0', STR_PAD_LEFT);
+
+                $amMinutes = (int) ($evalMap[$employee->dtrid][$dayKey]['am_minutes'] ?? 0);
+                $pmMinutes = (int) ($evalMap[$employee->dtrid][$dayKey]['pm_minutes'] ?? 0);
+
+                if ($amMinutes > 0) {
+                    $daysAm++;
+                }
+
+                if ($pmMinutes > 0) {
+                    $daysPm++;
+                }
+
+                $totalMinutes += $amMinutes + $pmMinutes;
+
+                $days[$dayKey] = [
+                    'am' => $this->formatMinutes($amMinutes),
+                    'pm' => $this->formatMinutes($pmMinutes),
+                ];
+            }
+
+            $employeeName = trim(
+                ($employee->lname ?? '') . ', ' .
+                ($employee->fname ?? '') .
+                (empty($employee->mname) ? '' : ' ' . $employee->mname)
+            );
+
+            $rows[] = [
+                'employee_id'   => (int) $employee->id,
+                'employee_name' => $employeeName !== '' ? $employeeName : ('DTRID: ' . ($employee->dtrid ?? $employee->id)),
+                'total'         => $this->formatMinutes($totalMinutes),
+                'days_am'       => $daysAm,
+                'days_pm'       => $daysPm,
+                'days'          => $days,
+            ];
+        }
+
+        return $rows;
     }
 
     public function list(Request $request)
     {
-        try {
-            return response()->json([
-                'status' => true,
-                'data'   => $this->getLateSummary($request),
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'status'  => false,
-                'message' => $e->getMessage(),
-            ], 500);
-        }
+        $validated = $request->validate([
+    'branch_id'     => ['nullable','numeric'],
+    'department_id' => ['nullable','numeric'],
+    'month'         => ['nullable','numeric'],
+    'year'          => ['nullable','numeric'],
+]);
+
+        $data = $this->getLateSummary($validated);
+
+        $this->logHistory(
+            'Load DTR Late Records List: ' . json_encode($validated),
+            'View'
+        );
+
+        return response()->json([
+            'status' => true,
+            'data'   => $data,
+        ]);
     }
 
     public function download(Request $request)
     {
-        $rows = $this->getLateSummary($request);
-        $filename = 'dtr_late_summary.csv';
+       $validated = $request->validate([
+    'branch_id'     => ['nullable','numeric'],
+    'department_id' => ['nullable','numeric'],
+    'month'         => ['nullable','numeric'],
+    'year'          => ['nullable','numeric'],
+]);
 
-        return response()->streamDownload(function () use ($rows) {
-            $h = fopen('php://output', 'w');
+        $month = $this->normalizeMonth($request->month);
+        $year  = $this->normalizeYear($request->year);
+        $daysInMonth = Carbon::createFromFormat('Y-m-d', "{$year}-{$month}-01")->endOfMonth()->day;
 
-            fputcsv($h, ['Employee', 'Total Late Minutes', 'AM Days', 'PM Days']);
+        $rows = $this->getLateSummary($validated);
 
-            foreach ($rows as $r) {
-                fputcsv($h, [
-                    $r['employee_name'] ?? 'N/A',
-                    $r['total'] ?? 0,
-                    $r['days_am'] ?? 0,
-                    $r['days_pm'] ?? 0,
-                ]);
+        $filename = "dtr_late_summary_{$year}_{$month}.csv";
+
+        $this->logHistory(
+            'Download DTR Late Records: ' . json_encode($validated),
+            'Download'
+        );
+
+        return response()->streamDownload(function () use ($rows, $daysInMonth) {
+            $handle = fopen('php://output', 'w');
+            fprintf($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
+
+            $header = ['No.', 'Name'];
+            for ($day = 1; $day <= $daysInMonth; $day++) {
+                $header[] = sprintf('%02d AM', $day);
+                $header[] = sprintf('%02d PM', $day);
+            }
+            $header[] = 'Total';
+            $header[] = 'AM Days';
+            $header[] = 'PM Days';
+
+            fputcsv($handle, $header);
+
+            foreach ($rows as $index => $row) {
+                $line = [
+                    $index + 1,
+                    $row['employee_name'] ?? '',
+                ];
+
+                for ($day = 1; $day <= $daysInMonth; $day++) {
+                    $dayKey = str_pad((string) $day, 2, '0', STR_PAD_LEFT);
+                    $line[] = $row['days'][$dayKey]['am'] ?? '';
+                    $line[] = $row['days'][$dayKey]['pm'] ?? '';
+                }
+
+                $line[] = $row['total'] ?? '';
+                $line[] = $row['days_am'] ?? 0;
+                $line[] = $row['days_pm'] ?? 0;
+
+                fputcsv($handle, $line);
             }
 
-            fclose($h);
-        }, $filename, ['Content-Type' => 'text/csv']);
+            fclose($handle);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            // do not break page if logging fails
+        }
     }
 }

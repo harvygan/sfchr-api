@@ -4,17 +4,30 @@ namespace App\Http\Controllers\Pages\Report\DtrFilling;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
+use App\Models\OBTime;
+use App\Models\System\LogHistory;
 
 class DtrFillingTravelOrderController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
-        $branches = ComBranch::orderBy('name')->get();
-        $departments = DepartmentModel::orderBy('name')->get();
+        $branches = ComBranch::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $departments = DepartmentModel::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $this->logHistory('View Travel Order Report Page', 'View');
 
         return view('pages.report.DTRFilling.TravelOrder', compact(
             'branches',
@@ -24,72 +37,31 @@ class DtrFillingTravelOrderController extends Controller
 
     public function list(Request $request)
     {
+        $validated = $request->validate([
+            'date_from'  => ['nullable', 'date'],
+            'date_to'    => ['nullable', 'date'],
+            'branch'     => ['nullable', 'numeric'],
+            'department' => ['nullable', 'numeric'],
+            'employee'   => ['nullable', 'string'],
+        ]);
+
         try {
-            $query = DB::table('obtime as t')
-                ->leftJoin('employee as e', 'e.dtrid', '=', 't.dtremid')
-                ->leftJoin('employee as s', 's.id', '=', 't.noteid')
-                ->select(
-                    't.id',
-                    't.dtremid',
-                    't.noteid',
-                    't.typerec',
-                    't.obtype',
-                    't.filingdate',
-                    't.dfdate',
-                    't.dtdate',
-                    't.lpurpos',
-                    't.tinam',
-                    't.toutam',
-                    't.tinpm',
-                    't.toutpm',
-                    'e.fname as efname',
-                    'e.mname as emname',
-                    'e.lname as elname',
-                    'e.branch as ebranch',
-                    'e.dept as edept',
-                    's.fname as sfname',
-                    's.mname as smname',
-                    's.lname as slname'
-                );
-
-            if (!empty($request->date_from)) {
-                $query->whereDate('t.filingdate', '>=', $request->date_from);
-            }
-
-            if (!empty($request->date_to)) {
-                $query->whereDate('t.filingdate', '<=', $request->date_to);
-            }
-
-            if (!empty($request->branch)) {
-                $query->where('e.branch', $request->branch);
-            }
-
-            if (!empty($request->department)) {
-                $query->where('e.dept', $request->department);
-            }
-
-            if (!empty($request->employee)) {
-                $kw = trim((string) $request->employee);
-                $query->where(function ($q) use ($kw) {
-                    $q->where('e.fname', 'like', "%{$kw}%")
-                      ->orWhere('e.mname', 'like', "%{$kw}%")
-                      ->orWhere('e.lname', 'like', "%{$kw}%");
-                });
-            }
-
-            $rows = $query
-                ->orderBy('t.filingdate', 'desc')
-                ->orderBy('t.id', 'desc')
+            $rows = $this->buildQuery($validated)
+                ->orderByDesc('filingdate')
+                ->orderByDesc('id')
                 ->limit(500)
                 ->get();
 
-            $data = $rows->map(function ($row) {
+            $data = $rows->map(function (OBTime $row) {
+                $employee = $row->employee;
+                $superior = $row->notedEmployee;
+
                 return [
                     'employee_name' => $this->formatEmployeeName(
-                        $row->efname ?? null,
-                        $row->emname ?? null,
-                        $row->elname ?? null,
-                        $row->dtremid ?? null
+                        $employee?->fname,
+                        $employee?->mname,
+                        $employee?->lname,
+                        $row->dtremid
                     ),
                     'date_filed'  => $this->formatDate($row->filingdate),
                     'purpose'     => $this->nullText($row->lpurpos),
@@ -99,25 +71,81 @@ class DtrFillingTravelOrderController extends Controller
                     'pm_in'       => $this->formatTime($row->tinpm),
                     'pm_out'      => $this->formatTime($row->toutpm),
                     'superior'    => $this->formatSuperiorName(
-                        $row->sfname ?? null,
-                        $row->smname ?? null,
-                        $row->slname ?? null,
-                        $row->noteid ?? null
+                        $superior?->fname,
+                        $superior?->mname,
+                        $superior?->lname,
+                        $row->noteid
                     ),
                 ];
             })->values();
 
+            $this->logHistory(
+                'Load Travel Order Report: ' . json_encode($validated),
+                'View'
+            );
+
             return response()->json([
-                'data' => $data
+                'status' => true,
+                'data' => $data,
             ]);
         } catch (\Throwable $e) {
             return response()->json([
+                'status'  => false,
                 'data'    => [],
                 'message' => $e->getMessage(),
                 'line'    => $e->getLine(),
                 'file'    => $e->getFile(),
             ], 500);
         }
+    }
+
+    private function buildQuery(array $filters)
+    {
+        $keyword = trim((string) ($filters['employee'] ?? ''));
+        $lname = $keyword;
+        $fname = '';
+
+        if (str_contains($keyword, ',')) {
+            [$lname, $fname] = array_map('trim', explode(',', $keyword, 2));
+        }
+
+        return OBTime::query()
+            ->with([
+                'employee:id,dtrid,fname,mname,lname,branch,dept',
+                'notedEmployee:id,fname,mname,lname',
+            ])
+            ->where('typerec', 3)
+            ->where('obtype', 1)
+            ->when(
+                !empty($filters['date_from']),
+                fn ($q) => $q->whereDate('filingdate', '>=', $filters['date_from'])
+            )
+            ->when(
+                !empty($filters['date_to']),
+                fn ($q) => $q->whereDate('filingdate', '<=', $filters['date_to'])
+            )
+            ->whereHas('employee', function ($q) use ($filters, $keyword, $lname, $fname) {
+                if (!empty($filters['branch'])) {
+                    $q->where('branch', (int) $filters['branch']);
+                }
+
+                if (!empty($filters['department'])) {
+                    $q->where('dept', (int) $filters['department']);
+                }
+
+                if ($keyword !== '') {
+                    $q->where(function ($inner) use ($keyword, $lname, $fname) {
+                        if ($fname !== '') {
+                            $inner->where('lname', 'like', $lname . '%')
+                                  ->where('fname', 'like', $fname . '%');
+                        } else {
+                            $inner->where('fname', 'like', '%' . $keyword . '%')
+                                  ->orWhere('mname', 'like', '%' . $keyword . '%')
+                                  ->orWhere('lname', 'like', '%' . $keyword . '%');
+                        }
+                    });
+                }
+            });
     }
 
     private function formatEmployeeName(?string $fname, ?string $mname, ?string $lname, $fallbackId): string
@@ -205,5 +233,19 @@ class DtrFillingTravelOrderController extends Controller
     {
         $text = trim((string) ($value ?? ''));
         return $text !== '' ? $text : $fallback;
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            // do not break page if logging fails
+        }
     }
 }

@@ -47,8 +47,8 @@
             <label class="form-label fw-semibold mb-1">Status</label>
             <select class="form-select" id="filterStatus">
               <option value="">All</option>
-              <option value="1">Active</option>
-              <option value="0">Inactive</option>
+              <option value="1" selected>Active</option>
+              <option value="2">Inactive</option>
             </select>
           </div>
 
@@ -140,8 +140,8 @@ $(document).ready(function () {
   }
 
   function pick(obj, keys, fallback=''){
-    for(const k of keys){
-      if(obj && obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== ''){
+    for (const k of keys) {
+      if (obj && obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== '') {
         return obj[k];
       }
     }
@@ -167,9 +167,8 @@ $(document).ready(function () {
     responsive: false,
     scrollX: false,
     dom:
-      "<'dt-top row mb-2'l>" +
-      "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+      "<'dt-scroll'tr>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     columnDefs: [
       { targets:[9,13,14,15], className:'text-end' }
     ],

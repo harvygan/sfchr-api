@@ -3,92 +3,149 @@
 namespace App\Http\Controllers\Pages\Report\DtrPost;
 
 use App\Http\Controllers\Controller;
+use App\Models\LateRecordPost;
+use App\Models\System\LogHistory;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class DtrPostLeaveCreditController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
+    public function index()
+    {
+        $this->logHistory('View DTR Post - Leave Credits Page', 'View');
+
+        return view('pages.report.DTRPost.LeaveCredit');
+    }
+
     public function list(Request $request)
     {
-        $month = $request->month;
-        $year  = $request->year;
+        $validated = $request->validate([
+            'month' => ['nullable', 'integer', 'between:1,12'],
+            'year'  => ['nullable', 'integer', 'between:2000,2100'],
+        ]);
 
-        // ✅ FIX: Many leavecreditrec rows have leavefile=0, but recid holds the leavefile id.
-        // Join leavefile using IF(leavefile>0, leavefile, recid)
-        $query = DB::table('leavecreditrec as lcr')
-            ->join('leavefile as lf', function ($join) {
-                $join->on('lf.id', '=', DB::raw('IF(lcr.leavefile > 0, lcr.leavefile, lcr.recid)'));
-            })
-            ->join('employee as e', 'e.id', '=', 'lf.emid')
-            ->selectRaw("
-                e.id as employee_id,
-                e.lname,
-                e.fname,
-                e.mname,
-                lcr.sickrec,
-                lcr.vacrec,
-                lcr.postad,
-                lf.filingdate
-            ")
-            ->when($month, fn($q) => $q->whereMonth('lf.filingdate', $month))
-            ->when($year, fn($q) => $q->whereYear('lf.filingdate', $year));
+        $rows = $this->baseQuery($validated)
+            ->get()
+            ->map(function (LateRecordPost $post, int $index) {
+                $employee = $post->employee;
+                $leaveCredit = $post->leaveCreditRecords->first();
 
-        $data = $query->orderBy('e.lname')->get()->map(function ($r) {
-            $name = trim(($r->lname ?? '') . ', ' . ($r->fname ?? '') . (empty($r->mname) ? '' : ', ' . $r->mname));
-            return [
-                'employee_name'  => $name ?: 'N/A',
-                'sick_leave'     => $r->sickrec ?? 0,
-                'vacation_leave' => $r->vacrec ?? 0,
-                'post_date'      => $r->filingdate ?? null,
-                'postad'         => $r->postad ?? 0,
-            ];
-        });
+               $employeeName = $employee
+                ? trim(
+                    ($employee->lname ?? '') . ', ' .
+                    ($employee->fname ?? '') .
+                    (empty($employee->mname) ? '' : ', ' . $employee->mname)
+                )
+                : ('DTRID: ' . ($post->emid ?? 'UNKNOWN'));
 
-        return response()->json(['data' => $data]);
+                return [
+                    'no'             => $index + 1,
+                    'employee_name'  => $employeeName ?: 'N/A',
+                    'sick_leave'     => (float) ($leaveCredit->sickrec ?? 0),
+                    'vacation_leave' => (float) ($leaveCredit->vacrec ?? 0),
+                ];
+            });
+
+        $this->logHistory(
+            'Load DTR Post - Leave Credits List: ' . json_encode($validated),
+            'View'
+        );
+
+        return response()->json([
+            'status' => true,
+            'data'   => $rows,
+        ]);
     }
 
     public function download(Request $request)
     {
-        $month = $request->query('month');
-        $year  = $request->query('year');
+        $validated = $request->validate([
+            'month' => ['nullable', 'integer', 'between:1,12'],
+            'year'  => ['nullable', 'integer', 'between:2000,2100'],
+        ]);
 
-        $query = DB::table('leavecreditrec as lcr')
-            ->join('leavefile as lf', function ($join) {
-                $join->on('lf.id', '=', DB::raw('IF(lcr.leavefile > 0, lcr.leavefile, lcr.recid)'));
-            })
-            ->join('employee as e', 'e.id', '=', 'lf.emid')
-            ->selectRaw("
-                e.lname,
-                e.fname,
-                e.mname,
-                lcr.sickrec,
-                lcr.vacrec,
-                lf.filingdate
-            ")
-            ->when($month, fn($q) => $q->whereMonth('lf.filingdate', $month))
-            ->when($year, fn($q) => $q->whereYear('lf.filingdate', $year))
-            ->orderBy('e.lname');
+        $rows = $this->baseQuery($validated)->get();
 
-        $rows = $query->get();
+        $monthPart = !empty($validated['month'])
+            ? str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT)
+            : 'all';
 
-        return response()->stream(function () use ($rows) {
+        $yearPart = !empty($validated['year'])
+            ? (string) $validated['year']
+            : 'all';
+
+        $filename = "leave_credits_{$yearPart}_{$monthPart}.csv";
+
+        $this->logHistory(
+            'Download DTR Post - Leave Credits: ' . json_encode($validated),
+            'Download'
+        );
+
+        return response()->streamDownload(function () use ($rows) {
             $file = fopen('php://output', 'w');
-            fputcsv($file, ['Employee Name', 'Sick Leave', 'Vacation Leave', 'Filing Date']);
+            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
-            foreach ($rows as $r) {
-                $name = trim(($r->lname ?? '') . ', ' . ($r->fname ?? '') . (empty($r->mname) ? '' : ', ' . $r->mname));
+            fputcsv($file, ['Employee Name', 'Sick Leave', 'Vacation Leave']);
+
+            foreach ($rows as $post) {
+                $employee = $post->employee;
+                $leaveCredit = $post->leaveCreditRecords->first();
+
+               $employeeName = $employee
+                ? trim(
+                    ($employee->lname ?? '') . ', ' .
+                    ($employee->fname ?? '') .
+                    (empty($employee->mname) ? '' : ', ' . $employee->mname)
+                )
+                : ('DTRID: ' . ($post->emid ?? 'UNKNOWN'));
+
                 fputcsv($file, [
-                    $name ?: 'N/A',
-                    $r->sickrec ?? 0,
-                    $r->vacrec ?? 0,
-                    $r->filingdate ?? '',
+                    $employeeName ?: 'N/A',
+                    number_format((float) ($leaveCredit->sickrec ?? 0), 2, '.', ''),
+                    number_format((float) ($leaveCredit->vacrec ?? 0), 2, '.', ''),
                 ]);
             }
 
             fclose($file);
-        }, 200, [
-            'Content-Type'        => 'text/csv',
-            'Content-Disposition' => 'attachment; filename=leave_credits.csv',
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    private function baseQuery(array $filters)
+    {
+        return LateRecordPost::query()
+            ->with([
+                'employee:id,dtrid,lname,fname,mname',
+                'leaveCreditRecords:id,recid,sickrec,vacrec',
+            ])
+            ->where('postad', 1)
+            ->where('postype', 2)
+            ->when(
+                !empty($filters['month']),
+                fn ($q) => $q->where('recmon', str_pad((string) $filters['month'], 2, '0', STR_PAD_LEFT))
+            )
+            ->when(
+                !empty($filters['year']),
+                fn ($q) => $q->where('recyr', (string) $filters['year'])
+            );
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            // do not break page if logging fails
+        }
     }
 }

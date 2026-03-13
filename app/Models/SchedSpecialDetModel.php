@@ -3,15 +3,15 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\SchedSpecial;
 
 class SchedSpecialDetModel extends Model
 {
     protected $table = 'schedspecialdet';
-    public $timestamps = false;
     protected $primaryKey = 'id';
+    public $timestamps = false;
 
     protected $fillable = [
-        'id',
         'schedspec',
         'specdate',
         'amintime',
@@ -21,6 +21,17 @@ class SchedSpecialDetModel extends Model
         'aminottime',
         'amoutottime',
         'pminottime',
-        'pmoutottime'
+        'pmoutottime',
     ];
+
+    protected $casts = [
+        'id' => 'integer',
+        'schedspec' => 'integer',
+        'specdate' => 'date',
+    ];
+
+    public function scheduleSpecial()
+    {
+        return $this->belongsTo(SchedSpecial::class, 'schedspec', 'id');
+    }
 }

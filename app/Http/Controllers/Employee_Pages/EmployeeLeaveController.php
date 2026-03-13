@@ -3,48 +3,658 @@
 namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
+use App\Models\EmSched;
+use App\Models\EmployeeModel;
+use App\Models\EmployeeSalaryModel;
+use App\Models\Leaveconsume;
+use App\Models\LeaveFile;
+use App\Models\OBTime;
+use Carbon\Carbon;
+use Carbon\CarbonPeriod;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class EmployeeLeaveController extends Controller
 {
     public function index()
     {
-        return view('pages.employee_page.filling.leave.index');
+        abort_unless(auth()->user()?->can('view employee leave'), 403);
+
+        $employee = $this->currentEmployee();
+
+        return view('pages.employee_page.filling.leave.index', [
+            'employeeName'   => $this->employeeFullName($employee),
+            'supervisorId'   => $employee->supervisor?->id,
+            'supervisorName' => $employee->supervisor ? $this->employeeFullName($employee->supervisor) : '',
+        ]);
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
-        $from = $request->get('from');
-        $to   = $request->get('to');
+        abort_unless(auth()->user()?->can('view employee leave'), 403);
 
-        // replace this later with your real Leave model query
-        $rows = [];
+        $employee = $this->currentEmployee();
+
+        $validated = $request->validate([
+            'from' => ['nullable', 'date'],
+            'to'   => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+
+        $query = LeaveFile::with([
+                'headApprover',
+                'hrApprovalRecord',
+                'supervisorApprovalRecord',
+            ])
+            ->where('emid', $employee->id);
+
+        if (!empty($validated['from'])) {
+            $query->whereDate('filingdate', '>=', $validated['from']);
+        }
+
+        if (!empty($validated['to'])) {
+            $query->whereDate('filingdate', '<=', $validated['to']);
+        }
+
+        $rows = $query->orderByDesc('id')
+            ->get()
+            ->map(function (LeaveFile $leave) {
+                $status = $this->resolveStatus($leave);
+
+                return [
+                    'id'             => $leave->id,
+                    'filing_date'    => $leave->filingdate ? Carbon::parse($leave->filingdate)->format('Y-m-d') : '',
+                    'inclusive_date' => $this->formatInclusiveDate($leave->dincfdate, $leave->dinctdate),
+                    'nwd'            => (float) $leave->noworkday,
+                    'leave_day'      => (float) $leave->leavenoday,
+                    'status'         => $status,
+                    'editable'       => $status === 'Pending',
+                    'deletable'      => $status === 'Pending',
+                    'can_set_dtr' => auth()->user()?->can('set leave dtr'),
+                ];
+            });
 
         return response()->json([
             'success' => true,
-            'data' => $rows
+            'data'    => $rows,
         ]);
     }
 
-    public function create()
+    public function employees(): JsonResponse
     {
-        return view('employee_pages.filling.leave.create');
+        abort_unless(
+            auth()->user()?->can('create employee leave') || auth()->user()?->can('edit employee leave'),
+            403
+        );
+
+        $employee = $this->currentEmployee();
+
+        $rows = EmployeeModel::with(['department', 'branchDetail'])
+            ->where('id', '!=', $employee->id)
+            ->orderBy('lname')
+            ->orderBy('fname')
+            ->get()
+            ->map(function (EmployeeModel $row) {
+                return [
+                    'id'          => $row->id,
+                    'code'        => $row->ecode,
+                    'name'        => $this->employeeFullName($row),
+                    'designation' => $row->designation ?? '',
+                    'department'  => $row->department?->name ?? '',
+                    'branch'      => $row->branchDetail?->name ?? '',
+                ];
+            });
+
+        return response()->json([
+            'success' => true,
+            'data'    => $rows,
+        ]);
     }
 
-    public function store(Request $request)
+    public function balance(Request $request): JsonResponse
     {
-        $request->validate([
-            'date_from'   => ['required', 'date'],
-            'date_to'     => ['required', 'date', 'after_or_equal:date_from'],
-            'leave_day'   => ['required', 'string', 'max:50'],
-            'reason'      => ['nullable', 'string', 'max:1000'],
+        abort_unless(auth()->user()?->can('view employee leave'), 403);
+
+        $employee = $this->currentEmployee();
+
+        $validated = $request->validate([
+            'filing_date' => ['nullable', 'date'],
+            'leave_id'    => ['nullable', 'integer'],
         ]);
 
-        // save logic here
+        $filingDate = !empty($validated['filing_date'])
+            ? Carbon::parse($validated['filing_date'])->toDateString()
+            : now()->toDateString();
 
-        return redirect()
-            ->route('employee_page.filling.leave.index')
-            ->with('success', 'Leave application submitted successfully.');
+        [$remainingSl, $remainingVl] = $this->computeBalanceValues(
+            $employee,
+            $filingDate,
+            !empty($validated['leave_id']) ? (int) $validated['leave_id'] : null
+        );
+
+        return response()->json([
+            'success' => true,
+            'data'    => [
+                'remaining_sl'    => $remainingSl,
+                'remaining_vl'    => $remainingVl,
+                'remaining_total' => $remainingSl + $remainingVl,
+                'balance_as_of'   => Carbon::parse($filingDate)->format('M-Y'),
+            ],
+        ]);
+    }
+
+    public function show(LeaveFile $leave): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('edit employee leave'), 403);
+
+        $employee = $this->currentEmployee();
+        abort_if((int) $leave->emid !== (int) $employee->id, 403);
+
+        $status = $this->resolveStatus($leave);
+        abort_if($status !== 'Pending', 422, 'Only pending leave records can be edited.');
+
+        $leave->load([
+            'headApprover',
+            'hrApprovalRecord',
+            'supervisorApprovalRecord',
+        ]);
+
+        [$remainingSl, $remainingVl] = $this->computeBalanceValues(
+            $employee,
+            Carbon::parse($leave->filingdate)->toDateString(),
+            $leave->id
+        );
+
+        $typeInfo = $this->decodeLeaveType($leave->modleave, $leave->modname);
+
+        return response()->json([
+            'success' => true,
+            'data'    => [
+                'id'                       => $leave->id,
+                'filing_date'              => $leave->filingdate ? Carbon::parse($leave->filingdate)->format('Y-m-d') : '',
+                'leave_type'               => $typeInfo['leave_type'],
+                'leave_type_other'         => $typeInfo['leave_type_other'],
+                'spentleave_code'          => (int) ($leave->spentleave ?? 0),
+                'spentname'                => $leave->spentname ?? '',
+                'nwd'                      => (float) $leave->noworkday,
+                'inclusive_from'           => $leave->dincfdate ? Carbon::parse($leave->dincfdate)->format('Y-m-d') : '',
+                'inclusive_to'             => $leave->dinctdate ? Carbon::parse($leave->dinctdate)->format('Y-m-d') : '',
+                'purpose'                  => $leave->purpose ?? '',
+                'commutation'              => $this->decodeCommutation($leave->commu),
+                'apply_sl'                 => (float) $leave->slnoday,
+                'apply_vl'                 => (float) $leave->vlnoday,
+                'apply_total'              => (float) $leave->leavenoday,
+                'recommended_by_id'        => $leave->headapp,
+                'recommended_by'           => $leave->headApprover ? $this->employeeFullName($leave->headApprover) : '',
+                'approved_with_pay'        => (float) $leave->appday,
+                'approved_without_pay'     => (float) $leave->appwpay,
+                'approved_others'          => (float) $leave->appother,
+                'approved_others_text'     => $leave->appdayname ?? '',
+                'disapproved_reason'       => ((int) $leave->apprec === 2) ? ($leave->apprecname ?? '') : '',
+                'final_disapproved_reason' => ((int) $leave->apprec === 2) ? ($leave->apprecname ?? '') : '',
+                'remaining_sl'             => $remainingSl,
+                'remaining_vl'             => $remainingVl,
+                'remaining_total'          => $remainingSl + $remainingVl,
+                'balance_as_of'            => $leave->filingdate ? Carbon::parse($leave->filingdate)->format('M-Y') : '',
+            ],
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('create employee leave'), 403);
+
+        $employee = $this->currentEmployee();
+        $validated = $this->validateLeave($request);
+
+        $applySl = (float) ($validated['apply_sl'] ?? 0);
+        $applyVl = (float) ($validated['apply_vl'] ?? 0);
+        $applyTotal = $applySl + $applyVl;
+
+        [$remainingSl, $remainingVl] = $this->computeBalanceValues($employee, $validated['filing_date']);
+
+        DB::transaction(function () use ($validated, $employee, $applySl, $applyVl, $applyTotal, $remainingSl, $remainingVl) {
+            [$modleave, $modname] = $this->mapLeaveType(
+                $validated['leave_type'],
+                $validated['leave_type_other'] ?? null
+            );
+
+            [$spentleave, $spentname] = $this->mapSpentLeave($validated);
+
+            LeaveFile::create([
+                'emid'       => $employee->id,
+                'emdtrid'    => $employee->dtrid,
+                'filingdate' => $validated['filing_date'],
+                'modleave'   => $modleave,
+                'modname'    => $modname,
+                'spentleave' => $spentleave,
+                'spentname'  => $spentname,
+                'noworkday'  => $validated['nwd'],
+                'dincfdate'  => $validated['inclusive_from'],
+                'dinctdate'  => $validated['inclusive_to'],
+                'slnoday'    => $applySl,
+                'vlnoday'    => $applyVl,
+                'leavenoday' => $applyTotal,
+                'purpose'    => $validated['purpose'] ?? '',
+                'commu'      => $this->mapCommutation($validated['commutation'] ?? null),
+                'appday'     => 0,
+                'appwpay'    => 0,
+                'appdayname' => '',
+                'appother'   => 0,
+                'apprec'     => 0,
+                'apprecname' => '',
+                'hrapp'      => 0,
+                'headapp'    => $validated['recommended_by_id'] ?? $employee->superid ?? 0,
+                'remslnoday' => $remainingSl,
+                'remvlnoday' => $remainingVl,
+                'hrrev'      => 0,
+            ]);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Leave application submitted successfully.',
+        ]);
+    }
+
+    public function update(Request $request, LeaveFile $leave): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('edit employee leave'), 403);
+
+        $employee = $this->currentEmployee();
+        abort_if((int) $leave->emid !== (int) $employee->id, 403);
+
+        $status = $this->resolveStatus($leave);
+        abort_if($status !== 'Pending', 422, 'Only pending leave records can be edited.');
+
+        $validated = $this->validateLeave($request);
+
+        $applySl = (float) ($validated['apply_sl'] ?? 0);
+        $applyVl = (float) ($validated['apply_vl'] ?? 0);
+        $applyTotal = $applySl + $applyVl;
+
+        [$remainingSl, $remainingVl] = $this->computeBalanceValues(
+            $employee,
+            $validated['filing_date'],
+            $leave->id
+        );
+
+        DB::transaction(function () use ($validated, $employee, $leave, $applySl, $applyVl, $applyTotal, $remainingSl, $remainingVl) {
+            [$modleave, $modname] = $this->mapLeaveType(
+                $validated['leave_type'],
+                $validated['leave_type_other'] ?? null
+            );
+
+            [$spentleave, $spentname] = $this->mapSpentLeave($validated);
+
+            $leave->update([
+                'filingdate' => $validated['filing_date'],
+                'modleave'   => $modleave,
+                'modname'    => $modname,
+                'spentleave' => $spentleave,
+                'spentname'  => $spentname,
+                'noworkday'  => $validated['nwd'],
+                'dincfdate'  => $validated['inclusive_from'],
+                'dinctdate'  => $validated['inclusive_to'],
+                'slnoday'    => $applySl,
+                'vlnoday'    => $applyVl,
+                'leavenoday' => $applyTotal,
+                'purpose'    => $validated['purpose'] ?? '',
+                'commu'      => $this->mapCommutation($validated['commutation'] ?? null),
+                'headapp'    => $validated['recommended_by_id'] ?? $employee->superid ?? 0,
+                'remslnoday' => $remainingSl,
+                'remvlnoday' => $remainingVl,
+            ]);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Leave application updated successfully.',
+        ]);
+    }
+
+    public function destroy(LeaveFile $leave): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('delete employee leave'), 403);
+
+        $employee = $this->currentEmployee();
+        abort_if((int) $leave->emid !== (int) $employee->id, 403);
+
+        $status = $this->resolveStatus($leave);
+        abort_if($status !== 'Pending', 422, 'Only pending leave records can be deleted.');
+
+        DB::transaction(function () use ($leave) {
+            $obTimeIds = OBTime::where('leavefile', $leave->id)->pluck('id');
+
+            if ($obTimeIds->isNotEmpty()) {
+                DB::table('obtimerec')->whereIn('obtimeid', $obTimeIds)->delete();
+                OBTime::whereIn('id', $obTimeIds)->delete();
+            }
+
+            Leaveconsume::where('leavefile', $leave->id)->delete();
+            $leave->delete();
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Leave application deleted successfully.',
+        ]);
+    }
+
+    public function dtrForm(LeaveFile $leave): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('set leave dtr'), 403);
+
+        $employee = $this->currentEmployee();
+
+        abort_if((int) $leave->emid !== (int) $employee->id, 403);
+
+        $schedule = EmSched::where('emid', $employee->id)
+            ->where('sday', Carbon::parse($leave->dincfdate)->dayOfWeekIso)
+            ->first();
+
+        $resumeDate = Carbon::parse($leave->dinctdate)->addDay();
+        while ($resumeDate->isWeekend()) {
+            $resumeDate->addDay();
+        }
+
+        return response()->json([
+            'success' => true,
+            'data'    => [
+                'id'             => $leave->id,
+                'inclusive_from' => $leave->dincfdate ? Carbon::parse($leave->dincfdate)->format('Y-m-d') : '',
+                'inclusive_to'   => $leave->dinctdate ? Carbon::parse($leave->dinctdate)->format('Y-m-d') : '',
+                'resume_date'    => $resumeDate->format('Y-m-d'),
+                'in_am'          => substr((string) ($schedule->sinam ?? '08:00'), 0, 5),
+                'out_am'         => substr((string) ($schedule->soutam ?? '12:00'), 0, 5),
+                'in_pm'          => substr((string) ($schedule->sinpm ?? '13:00'), 0, 5),
+                'out_pm'         => substr((string) ($schedule->soutpm ?? '17:00'), 0, 5),
+            ],
+        ]);
+    }
+
+    public function saveDtr(Request $request, LeaveFile $leave): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('set leave dtr'), 403);
+
+        $employee = $this->currentEmployee();
+
+        abort_if((int) $leave->emid !== (int) $employee->id, 403);
+
+        $validated = $request->validate([
+            'resume_date' => ['required', 'date'],
+            'in_am'       => ['required', 'date_format:H:i'],
+            'out_am'      => ['required', 'date_format:H:i'],
+            'in_pm'       => ['required', 'date_format:H:i'],
+            'out_pm'      => ['required', 'date_format:H:i'],
+        ]);
+
+        DB::transaction(function () use ($employee, $leave, $validated) {
+            $salary = EmployeeSalaryModel::where('emid', $employee->id)->first();
+            $isActive = (int) ($salary->emstat ?? 0) === 1;
+
+            $obTime = OBTime::updateOrCreate(
+                ['leavefile' => $leave->id],
+                [
+                    'dtremid'      => $employee->dtrid,
+                    'filingdate'   => $leave->filingdate,
+                    'dfdate'       => $leave->dincfdate,
+                    'dtdate'       => $leave->dinctdate,
+                    'lpurpos'      => $leave->purpose,
+                    'typerec'      => 2,
+                    'noday'        => $leave->leavenoday,
+                    'slnoday'      => $leave->slnoday,
+                    'vlnoday'      => $leave->vlnoday,
+                    'tinam'        => $isActive ? $validated['in_am'] : '00:00',
+                    'toutam'       => $isActive ? $validated['out_am'] : '00:00',
+                    'tinpm'        => $isActive ? $validated['in_pm'] : '00:00',
+                    'toutpm'       => $isActive ? $validated['out_pm'] : '00:00',
+                    'leavefileapp' => 0,
+                    'aplv'         => $leave->leavenoday > 0 ? 1 : 2,
+                    'klev'         => 0,
+                    'obtype'       => 0,
+                    'emreq'        => 1,
+                    'superid'      => $leave->headapp,
+                    'saplv'        => 1,
+                    'typeofleave'  => 2,
+                    'dateresume'   => $validated['resume_date'],
+                    'placevisit'   => '',
+                ]
+            );
+
+            DB::table('obtimerec')->where('obtimeid', $obTime->id)->delete();
+
+            $period = CarbonPeriod::create($leave->dincfdate, $leave->dinctdate);
+            $rows = [];
+
+            foreach ($period as $date) {
+                $rows[] = [
+                    'emdtrid'  => $employee->dtrid,
+                    'obtimeid' => $obTime->id,
+                    'typerec'  => 2,
+                    'ddate'    => $date->format('Y-m-d'),
+                    'tinam'    => $isActive ? $validated['in_am'] : '00:00',
+                    'toutam'   => $isActive ? $validated['out_am'] : '00:00',
+                    'tinpm'    => $isActive ? $validated['in_pm'] : '00:00',
+                    'toutpm'   => $isActive ? $validated['out_pm'] : '00:00',
+                    'obtype'   => 0,
+                ];
+            }
+
+            if (!empty($rows)) {
+                DB::table('obtimerec')->insert($rows);
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'DTR schedule saved successfully.',
+        ]);
+    }
+
+    private function currentEmployee(): EmployeeModel
+    {
+        $user = Auth::user();
+        $employee = null;
+
+        if (!empty($user->employee_id)) {
+            $employee = EmployeeModel::with(['supervisor'])->find($user->employee_id);
+        }
+
+        if (!$employee && !empty($user->username)) {
+            $employee = EmployeeModel::with(['supervisor'])
+                ->where('accname', $user->username)
+                ->first();
+        }
+
+        if (!$employee && !empty($user->uname)) {
+            $employee = EmployeeModel::with(['supervisor'])
+                ->where('accname', $user->uname)
+                ->first();
+        }
+
+        abort_if(!$employee, 404, 'Employee record not found.');
+
+        return $employee;
+    }
+
+    private function validateLeave(Request $request): array
+    {
+        $validated = $request->validate([
+            'filing_date'                => ['required', 'date'],
+            'leave_type'                 => ['required', 'string', 'in:Vacation Leave,Sick Leave,Maternity/Paternity,Forced Leave,Others'],
+            'leave_type_other'           => ['nullable', 'string', 'max:255'],
+            'leave_spent_vacation'       => ['nullable', 'string', 'max:255'],
+            'leave_spent_vacation_note'  => ['nullable', 'string'],
+            'leave_spent_sick'           => ['nullable', 'string', 'max:255'],
+            'leave_spent_sick_note'      => ['nullable', 'string'],
+            'leave_spent_maternity_note' => ['nullable', 'string'],
+            'leave_spent_forced_note'    => ['nullable', 'string'],
+            'leave_spent_other_note'     => ['nullable', 'string'],
+            'nwd'                        => ['required', 'numeric', 'min:0.01'],
+            'inclusive_from'             => ['required', 'date'],
+            'inclusive_to'               => ['required', 'date', 'after_or_equal:inclusive_from'],
+            'purpose'                    => ['nullable', 'string'],
+            'commutation'                => ['nullable', 'string', 'in:Requested,Not Requested'],
+            'apply_sl'                   => ['nullable', 'numeric', 'min:0'],
+            'apply_vl'                   => ['nullable', 'numeric', 'min:0'],
+            'apply_total'                => ['nullable', 'numeric', 'min:0'],
+            'recommended_by_id'          => ['nullable', 'integer', 'exists:employee,id'],
+        ]);
+
+        $applySl = (float) ($validated['apply_sl'] ?? 0);
+        $applyVl = (float) ($validated['apply_vl'] ?? 0);
+        $applyTotal = round($applySl + $applyVl, 2);
+        $nwd = round((float) $validated['nwd'], 2);
+
+        if ($validated['leave_type'] === 'Others' && empty($validated['leave_type_other'])) {
+            throw ValidationException::withMessages([
+                'leave_type_other' => 'Other leave type is required.',
+            ]);
+        }
+
+        if ($applyTotal <= 0) {
+            throw ValidationException::withMessages([
+                'apply_total' => 'Applied leave total must be greater than zero.',
+            ]);
+        }
+
+        if ($applyTotal > $nwd) {
+            throw ValidationException::withMessages([
+                'apply_total' => 'Applied leave total cannot be greater than number of working days.',
+            ]);
+        }
+
+        return $validated;
+    }
+
+    private function resolveStatus(LeaveFile $leave): string
+    {
+        if ((int) $leave->apprec === 2) {
+            return 'Disapproved';
+        }
+
+        if ((int) $leave->apprec === 1) {
+            return 'Approved';
+        }
+
+        if (((float) $leave->appday + (float) $leave->appwpay + (float) $leave->appother) > 0) {
+            return 'Approved';
+        }
+
+        if ($leave->relationLoaded('hrApprovalRecord') && $leave->hrApprovalRecord) {
+            if (((float) ($leave->hrApprovalRecord->slapp ?? 0) + (float) ($leave->hrApprovalRecord->vlapp ?? 0)) > 0) {
+                return 'Approved';
+            }
+        }
+
+        return 'Pending';
+    }
+
+    private function formatInclusiveDate($from, $to): string
+    {
+        $fromDate = $from ? Carbon::parse($from)->format('Y-m-d') : '';
+        $toDate = $to ? Carbon::parse($to)->format('Y-m-d') : '';
+
+        return $fromDate === $toDate ? $fromDate : $fromDate . ' - ' . $toDate;
+    }
+
+    private function mapLeaveType(string $leaveType, ?string $other): array
+    {
+        return match ($leaveType) {
+            'Vacation Leave'      => [1, 'Vacation Leave'],
+            'Sick Leave'          => [2, 'Sick Leave'],
+            'Maternity/Paternity' => [3, 'Maternity/Paternity'],
+            'Forced Leave'        => [4, 'Forced Leave'],
+            'Others'              => [5, $other ?: 'Others'],
+            default               => [5, $other ?: $leaveType],
+        };
+    }
+
+    private function decodeLeaveType($modleave, $modname): array
+    {
+        return match ((int) $modleave) {
+            1       => ['leave_type' => 'Vacation Leave', 'leave_type_other' => ''],
+            2       => ['leave_type' => 'Sick Leave', 'leave_type_other' => ''],
+            3       => ['leave_type' => 'Maternity/Paternity', 'leave_type_other' => ''],
+            4       => ['leave_type' => 'Forced Leave', 'leave_type_other' => ''],
+            5       => ['leave_type' => 'Others', 'leave_type_other' => (string) $modname],
+            default => ['leave_type' => 'Others', 'leave_type_other' => (string) $modname],
+        };
+    }
+
+    private function mapSpentLeave(array $validated): array
+    {
+        if ($validated['leave_type'] === 'Vacation Leave') {
+            $code = ($validated['leave_spent_vacation'] ?? '') === 'Abroad' ? 2 : 1;
+            return [$code, $validated['leave_spent_vacation_note'] ?? ''];
+        }
+
+        if ($validated['leave_type'] === 'Sick Leave') {
+            $code = ($validated['leave_spent_sick'] ?? '') === 'Out Patient' ? 4 : 3;
+            return [$code, $validated['leave_spent_sick_note'] ?? ''];
+        }
+
+        if ($validated['leave_type'] === 'Maternity/Paternity') {
+            return [0, $validated['leave_spent_maternity_note'] ?? ''];
+        }
+
+        if ($validated['leave_type'] === 'Forced Leave') {
+            return [0, $validated['leave_spent_forced_note'] ?? ''];
+        }
+
+        return [0, $validated['leave_spent_other_note'] ?? ''];
+    }
+
+    private function mapCommutation(?string $value): int
+    {
+        return match ($value) {
+            'Requested'     => 1,
+            'Not Requested' => 2,
+            default         => 0,
+        };
+    }
+
+    private function decodeCommutation($value): ?string
+    {
+        return match ((int) $value) {
+            1       => 'Requested',
+            2       => 'Not Requested',
+            default => null,
+        };
+    }
+
+    private function computeBalanceValues(EmployeeModel $employee, string $filingDate, ?int $excludeLeaveId = null): array
+    {
+        $credit = $employee->leaveCreditBalance;
+
+        $baseSl = (float) ($credit->remsleave ?? 0);
+        $baseVl = (float) ($credit->remvleave ?? 0);
+
+        $consumeSlQuery = Leaveconsume::where('emid', $employee->id)
+            ->whereDate('dateeffect', '<=', $filingDate);
+
+        $consumeVlQuery = Leaveconsume::where('emid', $employee->id)
+            ->whereDate('dateeffect', '<=', $filingDate);
+
+        if ($excludeLeaveId) {
+            $consumeSlQuery->where('leavefile', '!=', $excludeLeaveId);
+            $consumeVlQuery->where('leavefile', '!=', $excludeLeaveId);
+        }
+
+        $consumedSl = (float) $consumeSlQuery->sum('sl');
+        $consumedVl = (float) $consumeVlQuery->sum('vl');
+
+        return [
+            max(0, $baseSl - $consumedSl),
+            max(0, $baseVl - $consumedVl),
+        ];
+    }
+
+    private function employeeFullName(EmployeeModel $employee): string
+    {
+        return trim($employee->fname . ' ' . $employee->mname . ' ' . $employee->lname);
     }
 }

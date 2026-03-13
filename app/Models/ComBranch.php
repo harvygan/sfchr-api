@@ -2,33 +2,40 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use App\Models\UserManagement\UserModel;
-
+use Illuminate\Database\Eloquent\Model;
 
 class ComBranch extends Model
 {
-
-
     protected $table = 'combranch';
     protected $primaryKey = 'id';
+    public $timestamps = false;
 
-    //protected $keyType = 'string';
-    
     protected $fillable = [
-        'id',
         'code',
         'name',
         'address',
         'telno',
-        'headid'
+        'headid',
     ];
 
-    public $timestamps = false;
+    protected $casts = [
+        'id' => 'integer',
+        'headid' => 'integer',
+    ];
 
     public function head()
     {
-        // branch.headid references users.id
         return $this->belongsTo(UserModel::class, 'headid', 'id');
+    }
+
+    public function employees()
+    {
+        return $this->hasMany(EmployeeModel::class, 'branch', 'id');
+    }
+
+    public function departments()
+    {
+        return $this->hasMany(DepartmentModel::class, 'combranch', 'id');
     }
 }

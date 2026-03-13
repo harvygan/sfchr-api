@@ -7,14 +7,19 @@ use Illuminate\Database\Eloquent\Model;
 class LogHistory extends Model
 {
     protected $table = 'ulog';
+    protected $primaryKey = 'logid';
+    public $timestamps = false;
 
     protected $fillable = [
-        'logid',
         'uid',
         'activity',
         'logdate',
-        'actionType'
+        'actionType',
     ];
 
-    public $timestamps = false;
+    protected $casts = [
+        'logid' => 'integer',
+        'uid' => 'integer',
+        'logdate' => 'datetime',
+    ];
 }

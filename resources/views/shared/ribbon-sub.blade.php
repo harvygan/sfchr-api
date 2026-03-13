@@ -336,11 +336,11 @@
       <div class="rb-group-title">Filing</div>
       <div class="rb-group-items">
 
-        <a class="rb-tile" href="{{ url('/employee_page/filling/leave/index') }}">
+        <a class="rb-tile" href="{{ url('/employee_page/filling/leave') }}">
           <i class="bi bi-calendar-x"></i><span>Leave</span>
         </a>
 
-        <a class="rb-tile" href="{{ url('/employee_page/filling/travel_order/index') }}">
+        <a class="rb-tile" href="{{ url('/employee_page/filling/travel_order') }}">
           <i class="bi bi-airplane"></i><span>Travel Order</span>
         </a>
 

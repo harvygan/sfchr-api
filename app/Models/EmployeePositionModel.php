@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\EmployeeModel;
 
 class EmployeePositionModel extends Model
 {
@@ -14,4 +15,10 @@ class EmployeePositionModel extends Model
         'id',
         'title'
     ];
+
+    public function employees()
+    {
+        return $this->hasMany(EmployeeModel::class, 'empos', 'id');
+    }
+
 }
