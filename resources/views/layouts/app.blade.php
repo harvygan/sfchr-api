@@ -14,34 +14,43 @@
   <script src="{{ asset('assets/js/custom/utils.js') }}"></script>
   <script src="{{ asset('/assets/js/vendor/DataTables/datatables.min.js') }}"></script>
   <script src="{{ asset('assets/js/sweetalert.min.js') }}"></script>
-  
-  <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+  <script src="{{ asset('theme/js/select2.min.js') }}"></script>
+{{-- FOR DESIGN --}}
+    <link href="{{ asset('assets/js/vendor/DataTables/datatables.min.css') }}" rel="stylesheet">
+    <link href="{{ asset('theme/css/bootstrap.min.css') }}" rel="stylesheet" />
+    <link href="{{ asset('theme/css/dataTables.bootstrap5.min.css') }}" rel="stylesheet" />
+    <link href="{{ asset('theme/css/responsive.bootstrap5.min.css') }}" rel="stylesheet" />
+    <script src="{{ asset('theme/js/dataTables.responsive.min.js') }}"></script>
+    <script src="{{ asset('theme/js/responsive.bootstrap5.min.js') }}"></script>
+    <link href="{{ asset('theme/css/fixedHeader.dataTables.min.css') }}" rel="stylesheet" />
+    <script src="{{ asset('theme/js/dataTables.fixedHeader.min.js') }}"></script>
+     <link href="{{ asset('theme/css/select2.min.css') }}" rel="stylesheet" />
+   <link href="{{ asset('theme/css/all.min.css') }}" rel="stylesheet" />
+   <link href="{{ asset('theme/css/bootstrap-icons.css') }}" rel="stylesheet" />
+   <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 
-  <link href="{{ asset('assets/js/vendor/DataTables/datatables.min.css') }}" rel="stylesheet">
-
+  {{-- <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script> --}}
   <!-- Bootstrap 5 CSS -->
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-
+  {{-- <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet"> --}}
   <!-- DataTables CSS -->
-  <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet">
-  <link href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css" rel="stylesheet">
-  <script src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script>
-  <script src="https://cdn.datatables.net/responsive/2.5.0/js/responsive.bootstrap5.min.js"></script>   
-  
+  {{-- <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet"> --}}
+
+  {{-- <link href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css" rel="stylesheet"> --}}
+  {{-- <script src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script> --}}
+  {{-- <script src="https://cdn.datatables.net/responsive/2.5.0/js/responsive.bootstrap5.min.js"></script> --}}
   <!-- ✅ FixedHeader extension -->
-<link rel="stylesheet" href="https://cdn.datatables.net/fixedheader/3.4.0/css/fixedHeader.dataTables.min.css">
-<script src="https://cdn.datatables.net/fixedheader/3.4.0/js/dataTables.fixedHeader.min.js"></script>
-
+{{-- <link rel="stylesheet" href="https://cdn.datatables.net/fixedheader/3.4.0/css/fixedHeader.dataTables.min.css"> --}}
+{{-- <script src="https://cdn.datatables.net/fixedheader/3.4.0/js/dataTables.fixedHeader.min.js"></script> --}}
     <!-- Dropdown Select -->
-   <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
-
+   {{-- <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" /> --}}
+ {{-- <link href="{{ asset('theme/css/font-awesome.min.css') }}" rel="stylesheet" /> --}}
   <!-- Font Awesome & Bootstrap Icons -->
-  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
+  {{-- <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet"> --}}
+  {{-- <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet"> --}}
 
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
-  <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+
 
   {{-- Your Vite assets --}}
   @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -75,5 +84,7 @@
 
   {{-- Page-specific JS --}}
   @stack('scripts')
+
+   @yield('scripts')
 </body>
 </html>
