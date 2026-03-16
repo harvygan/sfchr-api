@@ -177,3 +177,7 @@
 .page-filters .select2-container{
   width:100% !important;
 }
+
+.table-search{
+  height: 38px;
+}

@@ -1,0 +1,322 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Employee_Pages;
+
+use App\Http\Controllers\Controller;
+use App\Models\EmployeeModel;
+use App\Models\OBTime;
+use App\Models\System\LogHistory;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+class EmployeeTravelOrderApprovalController extends Controller
+{
+    public function index()
+    {
+        abort_unless(auth()->user()?->can('employee approval travel order'), 403);
+
+        return view('pages.employee_page.approval.travel_order.index');
+    }
+
+    public function list(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('employee approval travel order'), 403);
+
+        $approver = $this->currentEmployee();
+
+        $validated = $request->validate([
+            'from'   => ['nullable', 'date'],
+            'to'     => ['nullable', 'date', 'after_or_equal:from'],
+            'status' => ['nullable', 'in:pending,approved,disapproved,all'],
+        ]);
+
+        $query = OBTime::query()
+            ->travelOrder()
+            ->with([
+                'employee:id,dtrid,ecode,fname,mname,lname,designation,empos,dept,branch',
+                'employee.position:id,title',
+                'employee.department:id,name',
+                'employee.branchDetail:id,name',
+                'notedEmployee:id,fname,mname,lname,empos',
+                'notedEmployee.position:id,title',
+                'approvedBy:id,fname,mname,lname,empos',
+                'approvedBy.position:id,title',
+            ])
+            ->where(function ($query) use ($approver) {
+                $query->where('noteid', $approver->id)
+                    ->orWhere('approvid', $approver->id)
+                    ->orWhere('superid', $approver->id);
+            })
+            ->orderByDesc('id');
+
+        if (!empty($validated['from'])) {
+            $query->whereDate('filingdate', '>=', $validated['from']);
+        }
+
+        if (!empty($validated['to'])) {
+            $query->whereDate('filingdate', '<=', $validated['to']);
+        }
+
+        $status = $validated['status'] ?? 'pending';
+
+        if ($status === 'pending') {
+            $query->whereIn('saplv', [1, 2]);
+        } elseif ($status === 'approved') {
+            $query->where('saplv', 0);
+        } elseif ($status === 'disapproved') {
+            $query->whereIn('saplv', [8, 9]);
+        }
+
+        $rows = $query->get()->map(function (OBTime $row) {
+            return [
+                'id'               => $row->id,
+                'employee_name'    => $row->employee?->full_name ?? '',
+                'employee_code'    => $row->employee?->ecode ?? '',
+                'filing_date'      => $row->filingdate ? Carbon::parse($row->filingdate)->format('Y-m-d') : '',
+                'travel_from'      => $row->dfdate ? Carbon::parse($row->dfdate)->format('Y-m-d') : '',
+                'travel_to'        => $row->dtdate ? Carbon::parse($row->dtdate)->format('Y-m-d') : '',
+                'purpose'          => $row->lpurpos ?? '',
+                'checked_by'       => $row->notedEmployee?->full_name ?? '',
+                'approved_by'      => $row->approvedBy?->full_name ?? '',
+                'status'           => $this->resolveStatus($row),
+                'can_approve'      => in_array((int) $row->saplv, [1, 2], true),
+                'can_disapprove'   => in_array((int) $row->saplv, [1, 2], true),
+            ];
+        });
+
+        return response()->json([
+            'status' => true,
+            'data'   => $rows,
+        ]);
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('employee approval travel order'), 403);
+
+        $approver = $this->currentEmployee();
+
+        $travelOrder = OBTime::query()
+            ->travelOrder()
+            ->with([
+                'employee:id,dtrid,ecode,fname,mname,lname,designation,empos,dept,branch',
+                'employee.position:id,title',
+                'employee.department:id,name',
+                'employee.branchDetail:id,name',
+                'notedEmployee:id,fname,mname,lname,empos',
+                'notedEmployee.position:id,title',
+                'approvedBy:id,fname,mname,lname,empos',
+                'approvedBy.position:id,title',
+                'travelItineraries',
+                'dailyRecords',
+            ])
+            ->where('id', $id)
+            ->where(function ($query) use ($approver) {
+                $query->where('noteid', $approver->id)
+                    ->orWhere('approvid', $approver->id)
+                    ->orWhere('superid', $approver->id);
+            })
+            ->first();
+
+        if (!$travelOrder) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'Travel order not found.',
+            ], 404);
+        }
+
+        return response()->json([
+            'status' => true,
+            'data'   => [
+                'id'             => $travelOrder->id,
+                'employee_name'  => $travelOrder->employee?->full_name ?? '',
+                'employee_code'  => $travelOrder->employee?->ecode ?? '',
+                'position'       => $travelOrder->employee?->position?->title ?? $travelOrder->employee?->designation ?? '',
+                'department'     => $travelOrder->employee?->department?->name ?? '',
+                'branch'         => $travelOrder->employee?->branchDetail?->name ?? '',
+                'filing_date'    => $travelOrder->filingdate ? Carbon::parse($travelOrder->filingdate)->format('Y-m-d') : '',
+                'travel_from'    => $travelOrder->dfdate ? Carbon::parse($travelOrder->dfdate)->format('Y-m-d') : '',
+                'travel_to'      => $travelOrder->dtdate ? Carbon::parse($travelOrder->dtdate)->format('Y-m-d') : '',
+                'purpose'        => $travelOrder->lpurpos ?? '',
+                'am_in'          => $this->normalizeTime($travelOrder->tinam),
+                'am_out'         => $this->normalizeTime($travelOrder->toutam),
+                'pm_in'          => $this->normalizeTime($travelOrder->tinpm),
+                'pm_out'         => $this->normalizeTime($travelOrder->toutpm),
+                'checked_by'     => $travelOrder->notedEmployee?->full_name ?? '',
+                'approved_by'    => $travelOrder->approvedBy?->full_name ?? '',
+                'status'         => $this->resolveStatus($travelOrder),
+                'itineraries'    => $travelOrder->travelItineraries->map(function ($row) {
+                    return [
+                        'id'             => $row->id,
+                        'datetravel'     => $row->datetravel ? Carbon::parse($row->datetravel)->format('Y-m-d') : '',
+                        'placevisit'     => $row->placevisit ?? '',
+                        'departime'      => $this->normalizeTime($row->departime),
+                        'arrivaltime'    => $this->normalizeTime($row->arrivaltime),
+                        'meanstransport' => $row->meanstransport ?? '',
+                        'transportation' => $row->transportation ?? '',
+                        'allowance'      => $row->allowance ?? '',
+                        'totalamnt'      => $row->totalamnt ?? '',
+                    ];
+                })->values(),
+            ],
+        ]);
+    }
+
+    public function approve(int $id): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('employee approval travel order'), 403);
+
+        $approver = $this->currentEmployee();
+
+        $travelOrder = OBTime::query()
+            ->travelOrder()
+            ->where('id', $id)
+            ->where(function ($query) use ($approver) {
+                $query->where('noteid', $approver->id)
+                    ->orWhere('approvid', $approver->id)
+                    ->orWhere('superid', $approver->id);
+            })
+            ->first();
+
+        abort_if(!$travelOrder, 404, 'Travel order not found.');
+        abort_if(!in_array((int) $travelOrder->saplv, [1, 2], true), 422, 'Only pending travel orders can be approved.');
+
+        DB::transaction(function () use ($travelOrder, $approver) {
+            $travelOrder->suppapp = $approver->id;
+            $travelOrder->saplv = 0;
+            $travelOrder->noteapp = 0;
+            $travelOrder->aplv = 0;
+            $travelOrder->obtype = 1;
+            $travelOrder->save();
+
+            DB::table('obtimerec')
+                ->where('obtimeid', $travelOrder->id)
+                ->update([
+                    'obtype' => 1,
+                ]);
+        });
+
+        $this->logHistory(sprintf(
+            '%s: approved employee travel order, record id %s',
+            session('acc_name', Auth::user()?->name ?? 'System'),
+            $travelOrder->id
+        ));
+
+        return response()->json([
+            'status'  => true,
+            'message' => 'Travel order approved successfully.',
+        ]);
+    }
+
+    public function disapprove(int $id): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('employee approval travel order'), 403);
+
+        $approver = $this->currentEmployee();
+
+        $travelOrder = OBTime::query()
+            ->travelOrder()
+            ->where('id', $id)
+            ->where(function ($query) use ($approver) {
+                $query->where('noteid', $approver->id)
+                    ->orWhere('approvid', $approver->id)
+                    ->orWhere('superid', $approver->id);
+            })
+            ->first();
+
+        abort_if(!$travelOrder, 404, 'Travel order not found.');
+        abort_if(!in_array((int) $travelOrder->saplv, [1, 2], true), 422, 'Only pending travel orders can be disapproved.');
+
+        DB::transaction(function () use ($travelOrder) {
+            $travelOrder->obtype = 9;
+            $travelOrder->superid = 0;
+            $travelOrder->saplv = ((int) $travelOrder->saplv === 2) ? 9 : 8;
+            $travelOrder->save();
+        });
+
+        $this->logHistory(sprintf(
+            '%s: disapproved employee travel order, record id %s',
+            session('acc_name', Auth::user()?->name ?? 'System'),
+            $travelOrder->id
+        ));
+
+        return response()->json([
+            'status'  => true,
+            'message' => 'Travel order disapproved successfully.',
+        ]);
+    }
+
+    private function currentEmployee(): EmployeeModel
+    {
+        $user = Auth::user();
+        $employee = null;
+
+        if (!empty($user->employee_id)) {
+            $employee = EmployeeModel::query()->find($user->employee_id);
+        }
+
+        if (!$employee && !empty($user->username)) {
+            $employee = EmployeeModel::query()
+                ->where('accname', $user->username)
+                ->first();
+        }
+
+        if (!$employee && !empty($user->uname)) {
+            $employee = EmployeeModel::query()
+                ->where('accname', $user->uname)
+                ->first();
+        }
+
+        abort_if(!$employee, 403, 'Employee record not found.');
+
+        return $employee;
+    }
+
+    private function normalizeTime($value): ?string
+    {
+        if (blank($value)) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+
+        foreach (['H:i:s', 'H:i', 'g:i A', 'g:iA', 'g:i a', 'g:ia'] as $format) {
+            try {
+                return Carbon::createFromFormat($format, $value)->format('H:i:s');
+            } catch (\Throwable $e) {
+            }
+        }
+
+        if (preg_match('/^\d{1,2}:\d{2}$/', $value)) {
+            return $value . ':00';
+        }
+
+        return $value;
+    }
+
+    private function resolveStatus(OBTime $row): string
+    {
+        return match ((int) ($row->saplv ?? 0)) {
+            1 => 'For approval of immediate superior',
+            2 => 'For approval of head superior',
+            8 => 'Disapproved by immediate superior',
+            9 => 'Disapproved by head superior',
+            0 => 'Approved',
+            default => 'Approved',
+        };
+    }
+
+    private function logHistory(string $activity): void
+    {
+        LogHistory::query()->create([
+            'uid'      => (string) (session('acc_id') ?? Auth::id() ?? 0),
+            'activity' => $activity,
+            'logdate'  => now()->format('Y-m-d h:i:s A'),
+        ]);
+    }
+}

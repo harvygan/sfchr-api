@@ -1,10 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use App\Models\OBTime;
 use App\Models\EmployeeModel;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 
 class Obtimerec extends Model
 {
@@ -35,6 +39,30 @@ class Obtimerec extends Model
     public function employee()
     {
         return $this->belongsTo(EmployeeModel::class, 'emdtrid', 'dtrid');
+    }
+
+        public function department()
+    {
+        return $this->hasOneThrough(
+            DepartmentModel::class,
+            EmployeeModel::class,
+            'dtrid',   // employee.dtrid
+            'id',      // comoffice.id
+            'emdtrid', // obtimerec.emdtrid
+            'dept'     // employee.dept
+        );
+    }
+
+    public function branch()
+    {
+        return $this->hasOneThrough(
+            ComBranch::class,
+            EmployeeModel::class,
+            'dtrid',   // employee.dtrid
+            'id',      // combranch.id
+            'emdtrid', // obtimerec.emdtrid
+            'branch'   // employee.branch
+        );
     }
 
 }

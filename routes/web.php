@@ -95,6 +95,9 @@ use App\Http\Controllers\Employee_Pages\EmployeeTravelOrderController;
 use App\Http\Controllers\Employee_Pages\EmployeeOfficialBusinessController;
 use App\Http\Controllers\Employee_Pages\EmployeeOvertimeRequestController;
 use App\Http\Controllers\Employee_Pages\EmployeeOvertimeClaimController;
+use App\Http\Controllers\Employee_Pages\EmployeeTravelOrderApprovalController;
+use App\Http\Controllers\Employee_Pages\EmployeeLeaveApprovalController;
+use App\Http\Controllers\Employee_Pages\EmployeeOfficialBusinessApprovalController;
 
 // test model
 use App\Http\Controllers\TestModelController;
@@ -170,7 +173,9 @@ Route::prefix('employee_page')
                     ->middleware('permission:employee filling travel order')
                     ->group(function () {
                         Route::get('/', [EmployeeTravelOrderController::class, 'index'])->name('index');
+                        
                         Route::get('/list', [EmployeeTravelOrderController::class, 'list'])->name('list');
+                        
                         Route::get('/employees', [EmployeeTravelOrderController::class, 'employees'])->name('employees');
 
                         Route::get('/show/{id}', [EmployeeTravelOrderController::class, 'show'])
@@ -182,16 +187,47 @@ Route::prefix('employee_page')
                         Route::delete('/delete/{id}', [EmployeeTravelOrderController::class, 'destroy'])
                             ->whereNumber('id')
                             ->name('destroy');
+
+                        Route::get('/{id}/itineraries', [EmployeeTravelOrderController::class, 'itineraries'])
+                            ->name('itineraries');
+
+                        Route::post('/{id}/itineraries', [EmployeeTravelOrderController::class, 'storeItinerary'])
+                            ->name('itineraries.store');
+
+                        Route::delete('/{id}/itineraries/{itineraryId}', [EmployeeTravelOrderController::class, 'destroyItinerary'])
+                            ->name('itineraries.destroy');
+
+                        Route::get('/{id}/print', [EmployeeTravelOrderController::class, 'print'])
+                            ->name('print');
+                        
                     });
+
                     
                 Route::prefix('official_business')
                     ->name('official_business.')
+                    ->middleware(['auth'])
                     ->group(function () {
-                        Route::get('index', [EmployeeOfficialBusinessController::class, 'index'])->name('index');
-                        Route::get('list', [EmployeeOfficialBusinessController::class, 'list'])->name('list');
-                        Route::get('show/{id}', [EmployeeOfficialBusinessController::class, 'show'])->name('show');
-                        Route::post('store', [EmployeeOfficialBusinessController::class, 'store'])->name('store');
-                        Route::delete('delete/{id}', [EmployeeOfficialBusinessController::class, 'delete'])->name('delete');
+                        Route::get('index', [EmployeeOfficialBusinessController::class, 'index'])
+                            ->name('index')
+                            ->middleware('permission:view employee official business');
+
+                        Route::get('list', [EmployeeOfficialBusinessController::class, 'list'])
+                            ->name('list')
+                            ->middleware('permission:view employee official business');
+
+                        Route::get('show/{id}', [EmployeeOfficialBusinessController::class, 'show'])
+                            ->whereNumber('id')
+                            ->name('show')
+                            ->middleware('permission:view employee official business');
+
+                        Route::post('store', [EmployeeOfficialBusinessController::class, 'store'])
+                            ->name('store')
+                            ->middleware('permission:employee filling official business');
+
+                        Route::delete('delete/{id}', [EmployeeOfficialBusinessController::class, 'delete'])
+                            ->whereNumber('id')
+                            ->name('delete')
+                            ->middleware('permission:employee filling official business');
                     });
                     
                 Route::prefix('overtime_request')
@@ -215,6 +251,56 @@ Route::prefix('employee_page')
                     });
 
             });
+
+                    Route::prefix('approval/travel_order')
+                                ->name('approval.travel_order.')
+                                ->middleware('permission:employee approval travel order')
+                                ->group(function () {
+                                    Route::get('/', [EmployeeTravelOrderApprovalController::class, 'index'])->name('index');
+                                    Route::get('/list', [EmployeeTravelOrderApprovalController::class, 'list'])->name('list');
+
+                                    Route::get('/show/{id}', [EmployeeTravelOrderApprovalController::class, 'show'])
+                                        ->whereNumber('id')
+                                        ->name('show');
+
+                                    Route::post('/approve/{id}', [EmployeeTravelOrderApprovalController::class, 'approve'])
+                                        ->whereNumber('id')
+                                        ->name('approve');
+
+                                    Route::post('/disapprove/{id}', [EmployeeTravelOrderApprovalController::class, 'disapprove'])
+                                        ->whereNumber('id')
+                                        ->name('disapprove');
+                                });
+                    Route::prefix('approval/leave')
+                        ->name('approval.leave.')
+                        ->middleware('permission:employee approval leave')
+                        ->group(function () {
+                            Route::get('/', [EmployeeLeaveApprovalController::class, 'index'])->name('index');
+                            Route::get('/list', [EmployeeLeaveApprovalController::class, 'list'])->name('list');
+                            Route::get('/{leave}', [EmployeeLeaveApprovalController::class, 'show'])->name('show');
+                            Route::post('/{leave}/approve', [EmployeeLeaveApprovalController::class, 'approve'])->name('approve');
+                            Route::post('/{leave}/disapprove', [EmployeeLeaveApprovalController::class, 'disapprove'])->name('disapprove');
+                        });
+
+                    Route::prefix('approval/official_business')
+                        ->name('approval.official_business.')
+                        ->middleware(['auth', 'permission:employee approval official business'])
+                        ->group(function () {
+                            Route::get('/', [EmployeeOfficialBusinessApprovalController::class, 'index'])->name('index');
+                            Route::get('/list', [EmployeeOfficialBusinessApprovalController::class, 'list'])->name('list');
+
+                            Route::get('/show/{id}', [EmployeeOfficialBusinessApprovalController::class, 'show'])
+                                ->whereNumber('id')
+                                ->name('show');
+
+                            Route::post('/note/{id}', [EmployeeOfficialBusinessApprovalController::class, 'note'])
+                                ->whereNumber('id')
+                                ->name('note');
+
+                            Route::post('/disapprove/{id}', [EmployeeOfficialBusinessApprovalController::class, 'disapprove'])
+                                ->whereNumber('id')
+                                ->name('disapprove');
+                        });
     });
 
 Route::prefix('report')

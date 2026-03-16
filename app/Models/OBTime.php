@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
@@ -8,6 +10,10 @@ use App\Models\LeaveFile;
 use App\Models\Obtimerec;
 use App\Models\LeaveCreditRecord;
 use App\Models\Obtimetravel;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
+use App\Models\EmployeeInformationModel;
+use App\Models\EmployeePositionModel;
 
 
 class OBTime extends Model
@@ -80,6 +86,55 @@ class OBTime extends Model
         return $this->belongsTo(EmployeeModel::class, 'dtremid', 'dtrid');
     }
 
+    
+    public function employeeDepartment()
+    {
+        return $this->hasOneThrough(
+            DepartmentModel::class,
+            EmployeeModel::class,
+            'dtrid',   // employee.dtrid
+            'id',      // comoffice.id
+            'dtremid', // obtime.dtremid
+            'dept'     // employee.dept
+        );
+    }
+
+        public function employeeBranch()
+    {
+        return $this->hasOneThrough(
+            ComBranch::class,
+            EmployeeModel::class,
+            'dtrid',    // employee.dtrid
+            'id',       // combranch.id
+            'dtremid',  // obtime.dtremid
+            'branch'    // employee.branch
+        );
+    }
+
+        public function employeePosition()
+    {
+        return $this->hasOneThrough(
+            EmployeePositionModel::class,
+            EmployeeModel::class,
+            'dtrid',   // employee.dtrid
+            'id',      // emposition.id
+            'dtremid', // obtime.dtremid
+            'empos'    // employee.empos
+        );
+    }
+
+        public function employeeInformation()
+    {
+        return $this->hasOneThrough(
+            EmployeeInformationModel::class,
+            EmployeeModel::class,
+            'dtrid',   // employee.dtrid
+            'id',      // eminfo.id
+            'dtremid', // obtime.dtremid
+            'id'       // employee.id
+        );
+    }
+
     /**
      * Noted by employee
      */
@@ -116,9 +171,70 @@ class OBTime extends Model
         return $this->hasMany(LeaveCreditRecord::class, 'recid', 'id');
     }
 
-        public function travelDetails()
+    public function travelItineraries()
     {
         return $this->hasMany(Obtimetravel::class, 'obtime', 'id');
+    }
+
+    public function scopeTravelOrder($query)
+    {
+        return $query->where('typerec', 3);
+    }
+
+    public function isEmployeeEditable(): bool
+    {
+        return (int) $this->emreq === 1
+            && (int) $this->noteapp > 0
+            && (int) $this->noteapp <= 7;
+    }
+
+    public function scopePendingTravelApproval($query)
+    {
+        return $query
+            ->where('typerec', 3)
+            ->whereIn('saplv', [1, 2]);
+    }
+
+    public function isPendingTravelApproval(): bool
+    {
+        return in_array((int) $this->saplv, [1, 2], true);
+    }
+
+    public function isApprovedTravelOrder(): bool
+    {
+        return (int) $this->saplv === 0;
+    }
+
+    public function isDisapprovedTravelOrder(): bool
+    {
+        return in_array((int) $this->saplv, [8, 9], true);
+    }
+
+    public function scopeOfficialBusiness($query)
+    {
+        return $query->where('typerec', 1);
+    }
+
+    public function scopePendingOfficialBusinessApproval($query)
+    {
+        return $query
+            ->where('typerec', 1)
+            ->whereIn('noteapp', [1, 2]);
+    }
+
+    public function isPendingOfficialBusinessApproval(): bool
+    {
+        return in_array((int) $this->noteapp, [1, 2], true);
+    }
+
+    public function isApprovedOfficialBusiness(): bool
+    {
+        return (int) $this->noteapp === 0;
+    }
+
+    public function isDisapprovedOfficialBusiness(): bool
+    {
+        return in_array((int) $this->noteapp, [8, 9], true);
     }
 
 }

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\EmLoanModel;
 use App\Models\LegacyPayReleaseModel;
+use App\Models\System\LogHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -18,39 +19,58 @@ class IndividualController extends Controller
 
     public function history(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
         ]);
 
-        $employeeId = (int) $request->employee_id;
+        $employeeId = (int) $validated['employee_id'];
 
+        /*
+         * Legacy PS source:
+         * includes/emloan.php -> emloanindi($emid)
+         *
+         * Legacy join conditions:
+         * - emloan.employee = payrelease.emid
+         * - emloan.id = payrelease.lnid
+         * - emloan.deduction = payrelease.payid
+         */
         $rows = EmLoanModel::query()
             ->from('emloan as l')
-            ->leftJoin('deduction as d', 'd.id', '=', 'l.deduction')
-            ->leftJoin('payrelease as pr', function ($join) {
+            ->join('employee as e', 'e.id', '=', 'l.employee')
+            ->join('deduction as d', 'd.id', '=', 'l.deduction')
+            ->join('payrelease as pr', function ($join) {
                 $join->on('pr.emid', '=', 'l.employee')
-                     ->on('pr.lnid', '=', 'l.id');
+                    ->on('pr.lnid', '=', 'l.id')
+                    ->on('pr.payid', '=', 'l.deduction');
             })
-            ->where('l.employee', $employeeId)
+            ->where('e.id', $employeeId)
             ->groupBy(
+                'e.id',
                 'l.id',
-                'l.ldate',
+                'e.lname',
+                'e.fname',
+                'e.mname',
                 'd.name',
+                'l.loanamt',
                 'l.nomnth',
                 'l.smnth',
                 'l.emnth',
-                'l.loanamt'
+                'l.ldate'
             )
             ->orderBy('l.ldate', 'asc')
             ->orderBy('l.id', 'asc')
             ->get([
+                'e.id as employee_id',
                 'l.id as loan_id',
-                'l.ldate as date',
+                'e.lname',
+                'e.fname',
+                'e.mname',
                 'd.name as loan_name',
+                'l.loanamt as loan_amount',
                 'l.nomnth as no_of_month',
                 'l.smnth as start',
                 'l.emnth as pay_end',
-                'l.loanamt as loan_amount',
+                'l.ldate as date',
                 DB::raw('COALESCE(SUM(pr.eeamt), 0) as amount_paid'),
                 DB::raw('(COALESCE(l.loanamt, 0) - COALESCE(SUM(pr.eeamt), 0)) as balance'),
             ])
@@ -64,11 +84,13 @@ class IndividualController extends Controller
                     'no_of_month' => (int) ($row->no_of_month ?? 0),
                     'start'       => $row->start ?? '',
                     'pay_end'     => $row->pay_end ?? '',
-                    'loan_amount' => round((float) ($row->loan_amount ?? 0), 2),
-                    'amount_paid' => round((float) ($row->amount_paid ?? 0), 2),
-                    'balance'     => round((float) ($row->balance ?? 0), 2),
+                    'loan_amount' => (float) ($row->loan_amount ?? 0),
+                    'amount_paid' => (float) ($row->amount_paid ?? 0),
+                    'balance'     => (float) ($row->balance ?? 0),
                 ];
             });
+
+        $this->logHistory('Load Loan Individual History', 'View');
 
         return response()->json([
             'data' => $rows,
@@ -77,13 +99,13 @@ class IndividualController extends Controller
 
     public function paymentHistory(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
             'loan_id'     => ['required', 'integer', 'exists:emloan,id'],
         ]);
 
-        $employeeId = (int) $request->employee_id;
-        $loanId = (int) $request->loan_id;
+        $employeeId = (int) $validated['employee_id'];
+        $loanId = (int) $validated['loan_id'];
 
         $employee = EmployeeModel::query()
             ->select('id', 'fname', 'mname', 'lname')
@@ -95,6 +117,27 @@ class IndividualController extends Controller
             ->where('employee', $employeeId)
             ->firstOrFail();
 
+        /*
+         * Legacy PS source:
+         * includes/emloan.php
+         * - emloanindiyr($loanId)
+         * - emloanindimon($loanId)
+         * - emloanindiamtmon($loanId, $month, $year)
+         *
+         * Base structure comes from emloansched.
+         */
+        $scheduleRows = DB::table('emloansched as s')
+            ->join('emloan as l', 'l.id', '=', 's.emloan')
+            ->where('l.id', $loanId)
+            ->where('l.employee', $employeeId)
+            ->groupBy('s.lyr', 's.lmnth')
+            ->orderBy('s.lyr', 'asc')
+            ->orderBy('s.lmnth', 'asc')
+            ->get([
+                's.lyr',
+                's.lmnth',
+            ]);
+
         $paymentRows = LegacyPayReleaseModel::query()
             ->where('emid', $employeeId)
             ->where('lnid', $loanId)
@@ -105,14 +148,19 @@ class IndividualController extends Controller
                 'lyr',
                 'lmnth',
                 DB::raw('COALESCE(SUM(eeamt), 0) as amount'),
-            ]);
+            ])
+            ->keyBy(function ($row) {
+                return $row->lyr . '-' . $row->lmnth;
+            });
 
         $yearMap = [];
 
-        foreach ($paymentRows as $row) {
-            $year  = (int) $row->lyr;
+        foreach ($scheduleRows as $row) {
+            $year = (int) $row->lyr;
             $month = (int) $row->lmnth;
-            $amt   = round((float) ($row->amount ?? 0), 2);
+            $key = $year . '-' . $month;
+
+            $amt = (float) ($paymentRows[$key]->amount ?? 0);
 
             if (!isset($yearMap[$year])) {
                 $yearMap[$year] = [
@@ -157,10 +205,12 @@ class IndividualController extends Controller
 
         $rows = array_values(array_map(function ($row) {
             foreach (['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec','total'] as $field) {
-                $row[$field] = round((float) $row[$field], 2);
+                $row[$field] = (float) $row[$field];
             }
             return $row;
         }, $yearMap));
+
+        $this->logHistory('Load Loan Individual Payment History', 'View');
 
         return response()->json([
             'employee_name' => $this->employeeName($employee),
@@ -171,11 +221,11 @@ class IndividualController extends Controller
 
     public function download(Request $request)
     {
-        $request->validate([
+        $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
         ]);
 
-        $employeeId = (int) $request->employee_id;
+        $employeeId = (int) $validated['employee_id'];
 
         $employee = EmployeeModel::query()
             ->select('id', 'fname', 'mname', 'lname')
@@ -183,20 +233,26 @@ class IndividualController extends Controller
 
         $rows = EmLoanModel::query()
             ->from('emloan as l')
-            ->leftJoin('deduction as d', 'd.id', '=', 'l.deduction')
-            ->leftJoin('payrelease as pr', function ($join) {
+            ->join('employee as e', 'e.id', '=', 'l.employee')
+            ->join('deduction as d', 'd.id', '=', 'l.deduction')
+            ->join('payrelease as pr', function ($join) {
                 $join->on('pr.emid', '=', 'l.employee')
-                     ->on('pr.lnid', '=', 'l.id');
+                    ->on('pr.lnid', '=', 'l.id')
+                    ->on('pr.payid', '=', 'l.deduction');
             })
-            ->where('l.employee', $employeeId)
+            ->where('e.id', $employeeId)
             ->groupBy(
+                'e.id',
                 'l.id',
-                'l.ldate',
+                'e.lname',
+                'e.fname',
+                'e.mname',
                 'd.name',
+                'l.loanamt',
                 'l.nomnth',
                 'l.smnth',
                 'l.emnth',
-                'l.loanamt'
+                'l.ldate'
             )
             ->orderBy('l.ldate', 'asc')
             ->orderBy('l.id', 'asc')
@@ -212,6 +268,8 @@ class IndividualController extends Controller
             ]);
 
         $filename = 'loan_individual_' . $employeeId . '_' . now()->format('Ymd_His') . '.csv';
+
+        $this->logHistory('Download Loan Individual History', 'Download');
 
         return response()->streamDownload(function () use ($rows, $employee) {
             $out = fopen('php://output', 'w');
@@ -240,9 +298,9 @@ class IndividualController extends Controller
                     $row->no_of_month,
                     $row->start,
                     $row->pay_end,
-                    number_format((float) $row->loan_amount, 2, '.', ''),
-                    number_format((float) $row->amount_paid, 2, '.', ''),
-                    number_format((float) $row->balance, 2, '.', ''),
+                    $this->formatAmount($row->loan_amount),
+                    $this->formatAmount($row->amount_paid),
+                    $this->formatAmount($row->balance),
                 ]);
             }
 
@@ -250,6 +308,17 @@ class IndividualController extends Controller
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    private function formatAmount($value): string
+    {
+        $number = (float) ($value ?? 0);
+
+        if ($number == 0.0) {
+            return '0';
+        }
+
+        return number_format($number, 3, '.', '');
     }
 
     private function employeeName(EmployeeModel $employee): string
@@ -264,5 +333,19 @@ class IndividualController extends Controller
         $firstMiddle = trim($parts[1] . ' ' . $parts[2]);
 
         return trim($last . ', ' . $firstMiddle, ' ,');
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            //
+        }
     }
 }

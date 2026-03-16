@@ -73,6 +73,22 @@
   #tblVL_wrapper{
     width:100%;
   }
+
+  #tblSL_wrapper .dataTables_scroll,
+  #tblVL_wrapper .dataTables_scroll{
+    width:100%;
+  }
+
+  #tblSL_wrapper .dataTables_scrollHeadInner,
+  #tblVL_wrapper .dataTables_scrollHeadInner{
+    width:max-content !important;
+  }
+
+  #tblSL_wrapper table,
+  #tblVL_wrapper table{
+    width:max-content !important;
+    min-width:100%;
+  }
 </style>
 @endpush
 
@@ -132,15 +148,15 @@
             <label class="form-label fw-semibold mb-1">Monthly Period</label>
             <div class="d-flex gap-2">
               <select class="form-select" id="filterMonth" style="min-width:160px;">
-                <option value="01">January</option>
-                <option value="02">February</option>
-                <option value="03">March</option>
-                <option value="04">April</option>
-                <option value="05">May</option>
-                <option value="06">June</option>
-                <option value="07">July</option>
-                <option value="08">August</option>
-                <option value="09">September</option>
+                <option value="1">January</option>
+                <option value="2">February</option>
+                <option value="3">March</option>
+                <option value="4">April</option>
+                <option value="5">May</option>
+                <option value="6">June</option>
+                <option value="7">July</option>
+                <option value="8">August</option>
+                <option value="9">September</option>
                 <option value="10">October</option>
                 <option value="11">November</option>
                 <option value="12">December</option>
@@ -240,7 +256,7 @@
 @push('scripts')
 <script>
 $(document).ready(function () {
-  const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
+  const currentMonth = String(new Date().getMonth() + 1);
   $('#filterMonth').val(currentMonth);
 
   const monthName = (m) => ({
@@ -268,7 +284,7 @@ $(document).ready(function () {
   function buildDailyHead(type){
     const m = $('#filterMonth').val();
     const y = $('#filterYear').val();
-    const dn = daysInMonth(m,y);
+    const dn = daysInMonth(m, y);
 
     let html = `
       <tr>
@@ -283,13 +299,19 @@ $(document).ready(function () {
       </tr>
       <tr>
     `;
-    for(let d=1; d<=dn; d++) html += `<th class="lc-day">${d}</th>`;
+
+    for (let d = 1; d <= dn; d++) {
+      html += `<th class="lc-day">${d}</th>`;
+    }
+
     html += `<th class="lc-day">ST</th></tr>`;
+
     return html;
   }
 
   function refreshTitles(){
     const m = $('#filterMonth').val();
+
     $('#summaryTitle').text(`MONITORING OF LEAVE CREDITS FOR THE MONTH OF ${monthName(m).toUpperCase()}`);
     $('#slHead').html(buildDailyHead('SL'));
     $('#vlHead').html(buildDailyHead('VL'));
@@ -301,7 +323,6 @@ $(document).ready(function () {
     }
 
     return $('#tblSummary').DataTable({
-      processing: true,
       paging: true,
       searching: true,
       ordering: false,
@@ -320,14 +341,13 @@ $(document).ready(function () {
     }
 
     return $(selector).DataTable({
-      processing: true,
       paging: true,
       searching: true,
       ordering: false,
       lengthChange: true,
       autoWidth: false,
       responsive: false,
-      scrollX: false,
+      scrollX: true,
       dom: dtDom,
       destroy: true
     });
@@ -347,8 +367,8 @@ $(document).ready(function () {
 
   function activeTable(){
     const id = document.querySelector('#lcTabs .nav-link.active')?.id;
-    if(id === 'tab-sl') return dtSL;
-    if(id === 'tab-vl') return dtVL;
+    if (id === 'tab-sl') return dtSL;
+    if (id === 'tab-vl') return dtVL;
     return dtSummary;
   }
 
@@ -362,7 +382,7 @@ $(document).ready(function () {
   });
 
   const s2 = { width:'resolve', dropdownAutoWidth:false };
-  if($.fn.select2){
+  if ($.fn.select2) {
     $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
     $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
     $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
@@ -381,8 +401,9 @@ $(document).ready(function () {
   $('#btnDownload').on('click', function(){
     const activeId = document.querySelector('#lcTabs .nav-link.active')?.id;
     let tab = 'summary';
-    if(activeId === 'tab-sl') tab = 'sl';
-    if(activeId === 'tab-vl') tab = 'vl';
+
+    if (activeId === 'tab-sl') tab = 'sl';
+    if (activeId === 'tab-vl') tab = 'vl';
 
     window.location = `{{ route('report.LeaveCredit.monitoring.download') }}?` + $.param({
       branch_id: $('#filterBranch').val(),
@@ -476,7 +497,7 @@ $(document).ready(function () {
         fmt(r.beg_incurred ?? 0)
       ];
 
-      for(let d = 1; d <= dn; d++){
+      for (let d = 1; d <= dn; d++) {
         row.push(r[`day_${d}`] ?? '');
       }
 
@@ -487,6 +508,7 @@ $(document).ready(function () {
     });
 
     dt.draw(false);
+    dt.columns.adjust();
   }
 
   loadAll();

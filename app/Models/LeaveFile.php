@@ -116,4 +116,30 @@ class LeaveFile extends Model
         return $this->hasOne(Leavesuperapp::class, 'leavefile', 'id');
     }
 
+
+    public function scopePendingApproval($query)
+    {
+        return $query->where(function ($query) {
+            $query->whereNull('apprec')
+                ->orWhere('apprec', 0);
+        });
+    }
+
+    public function isPendingApproval(): bool
+    {
+        return (int) ($this->apprec ?? 0) === 0
+            && ((float) ($this->appday ?? 0) + (float) ($this->appwpay ?? 0) + (float) ($this->appother ?? 0)) <= 0;
+    }
+
+    public function isApproved(): bool
+    {
+        return (int) ($this->apprec ?? 0) === 1
+            || ((float) ($this->appday ?? 0) + (float) ($this->appwpay ?? 0) + (float) ($this->appother ?? 0)) > 0;
+    }
+
+    public function isDisapproved(): bool
+    {
+        return (int) ($this->apprec ?? 0) === 2;
+    }
+
 }

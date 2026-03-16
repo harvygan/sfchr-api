@@ -54,6 +54,24 @@
 
     {{-- RIGHT: user --}}
     <div class="rb-right">
+        @can('employee approval travel order')
+        <a class="rb-tile" href="{{ route('employee_page.approval.travel_order.index') }}">
+            <i class="bi bi-globe"></i><span>Travel Order Approval</span>
+        </a>
+        @endcan
+
+        @can('employee approval leave')
+        <a class="rb-tile" href="{{ route('employee_page.approval.leave.index') }}">
+            <i class="bi bi-calendar2-check"></i><span>Leave Approval</span>
+        </a>
+        @endcan
+
+        @can('employee approval official business')
+        <a class="rb-tile" href="{{ route('employee_page.approval.official_business.index') }}">
+            <i class="bi bi-briefcase"></i><span>Official Business Approval</span>
+        </a>
+        @endcan
+
       <div class="rb-user">
         <button class="rb-userbtn" type="button" id="rbUserBtn" aria-haspopup="true" aria-expanded="false">
           <span class="rb-avatar">

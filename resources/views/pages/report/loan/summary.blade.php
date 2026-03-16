@@ -113,8 +113,18 @@ $(document).ready(function () {
     return isNaN(n) ? 0 : n;
   };
 
-  const money = (v) =>
-    toNum(v).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2});
+  const money = (v) => {
+    const n = toNum(v);
+
+    if (n === 0) {
+      return '0';
+    }
+
+    return n.toLocaleString(undefined, {
+      minimumFractionDigits: 3,
+      maximumFractionDigits: 3
+    });
+  };
 
   const table = $('#loanSummaryTable').DataTable({
     processing: true,
@@ -142,6 +152,7 @@ $(document).ready(function () {
   });
 
   const s2 = { width:'resolve', dropdownAutoWidth:false };
+
   if($.fn.select2){
     $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
     $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });

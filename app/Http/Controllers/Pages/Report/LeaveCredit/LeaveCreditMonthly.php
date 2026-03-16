@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\DepartmentModel;
+use App\Models\System\LogHistory;
 
 class LeaveCreditMonthly extends Controller
 {
@@ -13,53 +14,180 @@ class LeaveCreditMonthly extends Controller
     {
         $departments = DepartmentModel::orderBy('name')->get(['id', 'name']);
 
+        $this->logHistory('View Leave Credit Monthly Page');
+
         return view('pages.report.LeaveCredit.monthly', compact('departments'));
+    }
+
+    private function truncate($value, int $precision = 3): float
+    {
+        $value = (float) ($value ?? 0);
+        $factor = 10 ** $precision;
+
+        if ($value >= 0) {
+            return floor($value * $factor) / $factor;
+        }
+
+        return ceil($value * $factor) / $factor;
+    }
+
+    private function validateFilters(Request $request): array
+    {
+        return $request->validate([
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'month'         => ['nullable', 'integer', 'between:1,12'],
+            'year'          => ['nullable', 'integer', 'digits:4'],
+        ]);
+    }
+
+    private function rows(Request $request)
+    {
+        $validated = $this->validateFilters($request);
+
+        $departmentId = $validated['department_id'] ?? null;
+        $month = isset($validated['month']) && $validated['month'] !== '' ? (int) $validated['month'] : null;
+        $year = isset($validated['year']) && $validated['year'] !== '' ? (int) $validated['year'] : null;
+
+        /*LEAVECONSUME + LEAVEFILE*/
+        $leaveConsume = DB::table('leaveconsume as lc')
+            ->join('leavefile as lf', 'lf.id', '=', 'lc.leavefile')
+            ->join('employee as e', 'e.id', '=', 'lf.emid')
+            ->when($departmentId, function ($q) use ($departmentId) {
+                $q->where('e.dept', $departmentId);
+            })
+            ->when($year, function ($q) use ($year) {
+                $q->whereYear('lc.datefile', $year);
+            })
+            ->when($month, function ($q) use ($month) {
+                $q->whereMonth('lc.datefile', $month);
+            })
+            ->selectRaw('
+                e.id as employee_id,
+                COALESCE(SUM(lc.vl), 0) as vl,
+                COALESCE(SUM(lc.sl), 0) as sl
+            ')
+            ->groupBy('e.id')
+            ->get()
+            ->keyBy('employee_id');
+
+        /*
+        OBTIME + LEAVECREDITREC
+        | - employee matched by dtrid
+        | - typerec = 2
+        | - obtype = 1
+        | - leavefileapp = 1
+        | - leavecreditrec typerec = 1
+        */
+        $obtimeRows = DB::table('obtime as o')
+            ->leftJoin('leavecreditrec as lcr', function ($join) {
+                $join->on('lcr.recid', '=', 'o.id')
+                    ->where('lcr.typerec', '=', '1');
+            })
+            ->join('employee as e', 'e.dtrid', '=', 'o.dtremid')
+            ->when($departmentId, function ($q) use ($departmentId) {
+                $q->where('e.dept', $departmentId);
+            })
+            ->when($year, function ($q) use ($year) {
+                $q->whereYear('o.dtdate', $year);
+            })
+            ->when($month, function ($q) use ($month) {
+                $q->whereMonth('o.dtdate', $month);
+            })
+            ->where('o.typerec', '2')
+            ->where('o.obtype', '1')
+            ->where('o.leavefileapp', '1')
+            ->select([
+                'e.id as employee_id',
+                'o.aplv',
+                'lcr.vacrec',
+                'lcr.sickrec',
+                'lcr.vacrecnot',
+                'lcr.sickrecnot',
+            ])
+            ->get();
+
+        $obtime = [];
+        foreach ($obtimeRows as $row) {
+            $employeeId = (int) $row->employee_id;
+
+            if (!isset($obtime[$employeeId])) {
+                $obtime[$employeeId] = ['vl' => 0, 'sl' => 0];
+            }
+
+            if ((int) $row->aplv <= 1) {
+                $obtime[$employeeId]['vl'] += (float) ($row->vacrec ?? 0);
+                $obtime[$employeeId]['sl'] += (float) ($row->sickrec ?? 0);
+            } elseif ((int) $row->aplv === 2) {
+                $obtime[$employeeId]['vl'] += (float) ($row->vacrecnot ?? 0);
+                $obtime[$employeeId]['sl'] += (float) ($row->sickrecnot ?? 0);
+            }
+        }
+
+        /* LATERECORDPOST + LEAVECREDITREC*/
+        $latepost = DB::table('laterecordpost as lp')
+            ->join('leavecreditrec as lcr', function ($join) {
+                $join->on('lcr.recid', '=', 'lp.id')
+                    ->where('lcr.typerec', '=', '5');
+            })
+            ->join('employee as e', 'e.dtrid', '=', 'lp.emid')
+            ->when($departmentId, function ($q) use ($departmentId) {
+                $q->where('e.dept', $departmentId);
+            })
+            ->when($year, function ($q) use ($year) {
+                $q->whereYear('lp.postdate', $year);
+            })
+            ->when($month, function ($q) use ($month) {
+                $q->whereMonth('lp.postdate', $month);
+            })
+            ->where('lp.crtype', '2')
+            ->selectRaw('
+                e.id as employee_id,
+                COALESCE(SUM(lcr.vacrec), 0) as vl,
+                COALESCE(SUM(lcr.sickrec), 0) as sl
+            ')
+            ->groupBy('e.id')
+            ->get()
+            ->keyBy('employee_id');
+
+        /*EMPLOYEE LIST*/
+        $employees = DB::table('employee as e')
+            ->when($departmentId, function ($q) use ($departmentId) {
+                $q->where('e.dept', $departmentId);
+            })
+            ->orderBy('e.lname')
+            ->orderBy('e.fname')
+            ->select('e.id', 'e.lname', 'e.fname', 'e.mname')
+            ->get();
+
+        return $employees->map(function ($emp) use ($leaveConsume, $obtime, $latepost) {
+            $lc = $leaveConsume[$emp->id] ?? null;
+            $ob = $obtime[$emp->id] ?? ['vl' => 0, 'sl' => 0];
+            $lp = $latepost[$emp->id] ?? null;
+
+            $vl = (float) ($lc->vl ?? 0)
+                + (float) ($ob['vl'] ?? 0)
+                + (float) ($lp->vl ?? 0);
+
+            $sl = (float) ($lc->sl ?? 0)
+                + (float) ($ob['sl'] ?? 0)
+                + (float) ($lp->sl ?? 0);
+
+            $middle = $emp->mname ? ' ' . $emp->mname : '';
+
+            return [
+                'employee_id'    => $emp->id,
+                'employee_name'  => trim($emp->lname . ', ' . $emp->fname . $middle),
+                'vacation_leave' => $this->truncate($vl, 3),
+                'sick_leave'     => $this->truncate($sl, 3),
+            ];
+        })->values();
     }
 
     public function list(Request $request)
     {
-        $request->validate([
-            'department_id' => ['nullable', 'integer'],
-            'month' => ['nullable', 'digits:2'],
-            'year' => ['nullable', 'digits:4'],
-        ]);
+        $data = $this->rows($request);
 
-        $departmentId = $request->department_id;
-        $month = $request->month ?: now()->format('m');
-        $year = $request->year ?: now()->format('Y');
-
-        $rows = DB::table('leaveconsume as lc')
-            ->join('leavefile as lf', 'lf.id', '=', 'lc.leavefile')
-            ->join('employee as e', 'e.id', '=', 'lf.emid')
-            ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
-            ->when($departmentId, function ($query) use ($departmentId) {
-                $query->where('e.dept', $departmentId);
-            })
-            ->whereYear('lc.datefile', $year)
-            ->whereMonth('lc.datefile', $month)
-            ->groupBy('lf.emid', 'e.id', 'e.lname', 'e.fname', 'e.mname')
-            ->orderBy('e.lname')
-            ->orderBy('e.fname')
-            ->selectRaw('
-                e.id as employee_id,
-                e.lname,
-                e.fname,
-                e.mname,
-                COALESCE(SUM(lc.vl), 0) as vacation_leave,
-                COALESCE(SUM(lc.sl), 0) as sick_leave
-            ')
-            ->get();
-
-        $data = $rows->map(function ($row) {
-            $middle = $row->mname ? ' ' . $row->mname : '';
-
-            return [
-                'employee_id' => $row->employee_id,
-                'employee_name' => trim($row->lname . ', ' . $row->fname . $middle),
-                'vacation_leave' => (float) $row->vacation_leave,
-                'sick_leave' => (float) $row->sick_leave,
-            ];
-        });
+        $this->logHistory('Load Leave Credit Monthly List');
 
         return response()->json([
             'data' => $data,
@@ -68,60 +196,52 @@ class LeaveCreditMonthly extends Controller
 
     public function download(Request $request)
     {
-        $request->validate([
-            'department_id' => ['nullable', 'integer'],
-            'month' => ['nullable', 'digits:2'],
-            'year' => ['nullable', 'digits:4'],
-        ]);
+        $data = $this->rows($request);
 
-        $departmentId = $request->department_id;
-        $month = $request->month ?: now()->format('m');
-        $year = $request->year ?: now()->format('Y');
+        $month = $request->filled('month') ? str_pad((string) ((int) $request->month), 2, '0', STR_PAD_LEFT) : 'all';
+        $year = $request->filled('year') ? (string) $request->year : 'all';
 
-        $rows = DB::table('leaveconsume as lc')
-            ->join('leavefile as lf', 'lf.id', '=', 'lc.leavefile')
-            ->join('employee as e', 'e.id', '=', 'lf.emid')
-            ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
-            ->when($departmentId, function ($query) use ($departmentId) {
-                $query->where('e.dept', $departmentId);
-            })
-            ->whereYear('lc.datefile', $year)
-            ->whereMonth('lc.datefile', $month)
-            ->groupBy('lf.emid', 'e.id', 'e.lname', 'e.fname', 'e.mname')
-            ->orderBy('e.lname')
-            ->orderBy('e.fname')
-            ->selectRaw('
-                e.id as employee_id,
-                e.lname,
-                e.fname,
-                e.mname,
-                COALESCE(SUM(lc.vl), 0) as vacation_leave,
-                COALESCE(SUM(lc.sl), 0) as sick_leave
-            ')
-            ->get();
+        $filename = "leave_credit_monthly_{$year}_{$month}.csv";
 
-        $fileName = 'leave_credit_monthly_' . $year . '_' . $month . '.csv';
+        $this->logHistory('Download Leave Credit Monthly Report', 'Download');
 
-        return response()->streamDownload(function () use ($rows) {
+        return response()->streamDownload(function () use ($data) {
             $handle = fopen('php://output', 'w');
+            fprintf($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
-            fputcsv($handle, ['No.', 'Employee Name', 'Vacation Leave', 'Sick Leave']);
+            fputcsv($handle, [
+                'No.',
+                'Employee Name',
+                'Vacation Leave',
+                'Sick Leave',
+            ]);
 
-            foreach ($rows as $index => $row) {
-                $middle = $row->mname ? ' ' . $row->mname : '';
-                $employeeName = trim($row->lname . ', ' . $row->fname . $middle);
-
+            foreach ($data as $index => $row) {
                 fputcsv($handle, [
                     $index + 1,
-                    $employeeName,
-                    (float) $row->vacation_leave,
-                    (float) $row->sick_leave,
+                    $row['employee_name'],
+                    number_format((float) $row['vacation_leave'], 3, '.', ''),
+                    number_format((float) $row['sick_leave'], 3, '.', ''),
                 ]);
             }
 
             fclose($handle);
-        }, $fileName, [
-            'Content-Type' => 'text/csv',
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            //
+        }
     }
 }

@@ -4,9 +4,10 @@ namespace App\Http\Controllers\Pages\Transactions\Employee;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use App\Models\EmployeeDeductionAdjustModel;
-use App\Models\EmployeeModel;
 use App\Models\DeductionModel;
+use App\Models\System\LogHistory;
 
 class AdjustmentDeductionController extends Controller
 {
@@ -15,6 +16,8 @@ class AdjustmentDeductionController extends Controller
         abort_unless(auth()->user()?->can('view adjustment deduction'), 403);
 
         $deductions = DeductionModel::orderBy('id')->get();
+
+        $this->logHistory('View Adjustment Deduction Page', 'View');
 
         return view('pages.transaction.employee.adjustment_deduction', compact('deductions'));
     }
@@ -74,40 +77,47 @@ class AdjustmentDeductionController extends Controller
                 ];
             });
 
+        $this->logHistory('Load Adjustment Deduction List', 'View');
+
         return response()->json([
             'success' => true,
             'data'    => $rows
         ]);
     }
 
-    public function employeeList()
+    public function employeeList(Request $request)
     {
         abort_unless(auth()->user()?->can('view adjustment deduction'), 403);
 
-        $employees = EmployeeModel::query()
-            ->select('id', 'fname', 'mname', 'lname')
-            ->orderBy('lname')
-            ->orderBy('fname')
-            ->orderBy('mname')
-            ->get()
-            ->map(function ($emp) {
-                $middleInitial = '';
+        $branch = $request->branch_id;
+        $dept   = $request->department_id;
 
-                if (!empty($emp->mname)) {
-                    $middleInitial = ' ' . strtoupper(substr($emp->mname, 0, 1)) . '.';
-                }
+        $rows = DB::table('employee as e')
+            ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
+            ->leftJoin('combranch as b', 'b.id', '=', 'e.branch')
+            ->leftJoin('emposition as p', 'p.id', '=', 'e.empos')
+            ->selectRaw("
+                e.id,
+                e.ecode as code,
+                e.branch as branch_id,
+                e.dept as department_id,
+                TRIM(CONCAT(COALESCE(e.lname,''), ', ', COALESCE(e.fname,''), IFNULL(CONCAT(' ', e.mname), ''))) as employee_name,
+                p.title as designation,
+                d.name as department,
+                b.name as branch
+            ")
+            ->when($branch, fn ($q) => $q->where('e.branch', $branch))
+            ->when($dept, fn ($q) => $q->where('e.dept', $dept))
+            ->orderBy('e.lname')
+            ->orderBy('e.fname')
+            ->limit(2000)
+            ->get();
 
-                $fullname = trim(($emp->lname ?? '') . ', ' . ($emp->fname ?? '') . $middleInitial);
-
-                return [
-                    'id'       => $emp->id,
-                    'fullname' => $fullname,
-                ];
-            });
+        $this->logHistory('Load Adjustment Deduction Employee Picker', 'View');
 
         return response()->json([
             'success' => true,
-            'data'    => $employees
+            'data'    => $rows
         ]);
     }
 
@@ -115,18 +125,32 @@ class AdjustmentDeductionController extends Controller
     {
         abort_unless(auth()->user()?->can('view adjustment deduction'), 403);
 
-        $row = EmployeeDeductionAdjustModel::findOrFail($id);
+        $row = EmployeeDeductionAdjustModel::with(['employee', 'deduction'])->findOrFail($id);
+
+        $employeeName = '';
+        if ($row->employee) {
+            $employeeName = trim(
+                ($row->employee->lname ?? '') . ', ' .
+                ($row->employee->fname ?? '') .
+                (!empty($row->employee->mname)
+                    ? ' ' . strtoupper(substr($row->employee->mname, 0, 1)) . '.'
+                    : '')
+            );
+        }
+
+        $this->logHistory('View Adjustment Deduction Record', 'View');
 
         return response()->json([
             'success' => true,
             'data'    => [
-                'id'      => $row->id,
-                'deducid' => $row->deducid,
-                'emid'    => $row->emid,
-                'amt'     => $row->amt,
-                'period'  => $row->period,
-                'mnth'    => $row->mnth,
-                'yr'      => $row->yr,
+                'id'            => $row->id,
+                'deducid'       => $row->deducid,
+                'emid'          => $row->emid,
+                'amt'           => $row->amt,
+                'period'        => $row->period,
+                'mnth'          => $row->mnth,
+                'yr'            => $row->yr,
+                'employee_name' => $employeeName,
             ]
         ]);
     }
@@ -152,6 +176,8 @@ class AdjustmentDeductionController extends Controller
             'mnth'    => $validated['mnth'],
             'yr'      => $validated['yr'],
         ]);
+
+        $this->logHistory('Create Adjustment Deduction Record', 'Create');
 
         return response()->json([
             'success' => true,
@@ -184,6 +210,8 @@ class AdjustmentDeductionController extends Controller
             'yr'      => $validated['yr'],
         ]);
 
+        $this->logHistory('Update Adjustment Deduction Record', 'Update');
+
         return response()->json([
             'success' => true,
             'message' => 'Adjustment deduction updated successfully.',
@@ -198,9 +226,24 @@ class AdjustmentDeductionController extends Controller
         $row = EmployeeDeductionAdjustModel::findOrFail($id);
         $row->delete();
 
+        $this->logHistory('Delete Adjustment Deduction Record', 'Delete');
+
         return response()->json([
             'success' => true,
             'message' => 'Adjustment deduction deleted successfully.'
         ]);
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+        }
     }
 }

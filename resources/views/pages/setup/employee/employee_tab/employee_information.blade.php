@@ -4,25 +4,19 @@
 
 @push('styles')
 <style>
-#superiorModal .dataTables_wrapper { width:100% !important; }
+  #employeeModalSearch{
+    width:280px;
+  }
 
-#superiorModal .dataTables_scrollBody{
-  max-height: 55vh !important;
-}
+  #superiorTable th,
+  #superiorTable td{
+    white-space:nowrap;
+    vertical-align:middle;
+  }
 
-#superiorModal .dataTables_scrollHead{
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  background: #fff;
-}
-
-.btn-select-superior{
-  height:34px;
-  padding:0 14px;
-  border-radius:10px;
-  font-weight:600;
-}
+  .btn-select-superior{
+    font-weight:600;
+  }
 </style>
 @endpush
 
@@ -449,64 +443,58 @@
 {{-- =========================================================
    SUPERIOR LIST MODAL
 ========================================================= --}}
-<div class="modal fade" id="superiorModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="superiorModal" tabindex="-1">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content border-0 shadow-lg rounded-4">
+    <div class="modal-content border-0 shadow-lg rounded-3">
 
-      <div class="modal-header px-4 py-3">
+      <div class="modal-header">
         <div>
-          <h5 class="modal-title fw-semibold mb-0">
-            <i class="fa-solid fa-users me-2 text-primary"></i> Employee List
-          </h5>
+          <h5 class="modal-title fw-bold mb-0">Employee List</h5>
           <small class="text-muted">Select an employee as Immediate Superior</small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
-      <div class="modal-body px-4 py-3 bg-light">
-
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-          <div class="d-flex align-items-center gap-2">
-            <span class="text-muted small">Show</span>
-            <select id="supLen" class="form-select form-select-sm" style="width:90px;height:36px;">
-              <option value="10" selected>10</option>
-              <option value="25">25</option>
-              <option value="50">50</option>
+      <div class="modal-body">
+        <div class="row g-3 align-items-end mb-3">
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Branch</label>
+            <select class="form-select" id="employeeFilterBranch">
+              <option value="">All Branch</option>
             </select>
-            <span class="text-muted small">entries</span>
           </div>
 
-          <div class="d-flex align-items-center gap-2">
-            <span class="text-muted small">Search:</span>
-            <input id="supSearch" type="text" class="form-control form-control-sm"
-                   style="width:240px;height:36px;" placeholder="Search code / name / branch...">
+          <div class="col-lg-4 col-md-6">
+            <label class="form-label fw-semibold">Department</label>
+            <select class="form-select" id="employeeFilterDepartment">
+              <option value="">All Department</option>
+            </select>
+          </div>
+
+          <div class="col-lg-5 col-md-12 d-flex justify-content-end">
+            <input type="text"
+                   id="employeeModalSearch"
+                   class="form-control form-control-sm table-search"
+                   placeholder="Search employee...">
           </div>
         </div>
 
-        <div class="bg-white rounded-3 shadow-sm border" style="overflow:hidden;">
-          <table class="table table-hover align-middle mb-0 w-100" id="superiorTable">
-            <thead class="table-light">
+        <div class="table-responsive">
+          <table class="table table-hover align-middle w-100" id="superiorTable">
+            <thead class="table-light text-uppercase small">
               <tr>
                 <th width="70">No.</th>
                 <th width="140">Code</th>
                 <th>Name</th>
-                <th width="220">Branch</th>
+                <th width="200">Designation</th>
+                <th width="240">Department</th>
+                <th width="200">Branch</th>
                 <th width="120" class="text-center">Action</th>
               </tr>
             </thead>
             <tbody></tbody>
           </table>
         </div>
-
-        <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
-          <div id="supInfo" class="small text-muted"></div>
-          <div id="supPager"></div>
-        </div>
-
-      </div>
-
-      <div class="modal-footer px-4 py-3 border-top">
-        <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
       </div>
 
     </div>
@@ -515,87 +503,189 @@
 
 <script>
 let superiorDT = null;
+let SUPERIOR_MODAL_ROWS = [];
+const superiorListUrl = @json(route('report.employee.list'));
 
 function openSuperiorModal(){
+  const q = ($('#superior_name').val() || '').trim();
+
+  $('#employeeModalSearch').val(q);
+  $('#employeeFilterBranch').val('').trigger('change.select2');
+  $('#employeeFilterDepartment').val('').trigger('change.select2');
+
   $('#superiorModal').modal('show');
 
   if(!superiorDT){
     superiorDT = $('#superiorTable').DataTable({
-      deferRender: true,
-      processing: false,
-      paging: true,
-      searching: true,
-      ordering: false,
-      lengthChange: false,
-      pageLength: 10,
-      autoWidth: false,
-      dom: "rt",
-      scrollY: "55vh",
-      scrollCollapse: true,
-      columnDefs: [{ targets: [0,4], className: 'text-center' }]
+      processing:false,
+      paging:true,
+      searching:true,
+      ordering:true,
+      lengthChange:true,
+      autoWidth:false,
+      responsive:false,
+      scrollX:false,
+      dom:
+        "<'dt-scroll'tr>" +
+        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+      language:{
+        emptyTable:'No employees found.'
+      },
+      columnDefs:[
+        { targets:-1, orderable:false, searchable:false, className:'text-center' }
+      ]
     });
 
-    $('#supSearch').on('keyup', function(){
+    $('#employeeModalSearch').on('keyup', function(){
       superiorDT.search(this.value).draw();
     });
 
-    $('#supLen').on('change', function(){
-      superiorDT.page.len(parseInt(this.value,10)).draw();
+    $('#employeeFilterBranch, #employeeFilterDepartment').on('change', function(){
+      renderSuperiorTable(SUPERIOR_MODAL_ROWS);
     });
 
-    superiorDT.on('draw', function(){
-      updateSuperiorFooter();
+    $('#superiorTable tbody').on('click', 'button[data-pick="1"]', function(){
+      const id = $(this).data('id');
+      const name = $(this).data('name');
+      selectSuperior(id, name);
     });
   }
 
-  loadSuperiorList();
+  loadSuperiorList(q);
 }
 
 $('#superiorModal').on('shown.bs.modal', function(){
   if(superiorDT){
     superiorDT.columns.adjust().draw(false);
-    updateSuperiorFooter();
+  }
+
+  if($.fn.select2){
+    const s2Base = { width:'resolve', dropdownAutoWidth:false };
+
+    if(!$('#employeeFilterBranch').hasClass('select2-hidden-accessible')){
+      $('#employeeFilterBranch').select2({
+        ...s2Base,
+        placeholder:'All Branch',
+        allowClear:true,
+        dropdownParent: $('#superiorModal')
+      });
+    }
+
+    if(!$('#employeeFilterDepartment').hasClass('select2-hidden-accessible')){
+      $('#employeeFilterDepartment').select2({
+        ...s2Base,
+        placeholder:'All Department',
+        allowClear:true,
+        dropdownParent: $('#superiorModal')
+      });
+    }
   }
 });
 
-function loadSuperiorList(){
+function loadSuperiorList(q = ''){
   ajaxRequest({
     method: 'GET',
-    url: "{{ route('setup.employee.load-employee') }}",
-    data: null,
+    url: superiorListUrl,
+    data: {
+      branch_id: '',
+      department_id: ''
+    },
     successCallback: function(res){
-      const rows = res.data?.Employee || [];
+      const rows = res.data || [];
+      SUPERIOR_MODAL_ROWS = rows;
+      hydrateSuperiorFilters(rows);
       renderSuperiorTable(rows);
+
+      if(superiorDT){
+        superiorDT.search(q).draw();
+      }
     },
     errorCallback: function(){
+      SUPERIOR_MODAL_ROWS = [];
       renderSuperiorTable([]);
     }
   });
 }
 
+function hydrateSuperiorFilters(rows){
+  const currentBranch = $('#employeeFilterBranch').val();
+  const currentDept = $('#employeeFilterDepartment').val();
+
+  $('#employeeFilterBranch').find('option:not(:first)').remove();
+  $('#employeeFilterDepartment').find('option:not(:first)').remove();
+
+  const seenBranches = new Set();
+  const seenDepts = new Set();
+
+  rows.forEach(r => {
+    const branchId = String(r.branch_id ?? r.branchId ?? '');
+    const branchName = r.branch ?? r.branch_name ?? '';
+    if(branchId && branchName && !seenBranches.has(branchId)){
+      seenBranches.add(branchId);
+      $('#employeeFilterBranch').append(new Option(branchName, branchId, false, false));
+    }
+
+    const deptId = String(r.department_id ?? r.dept_id ?? r.departmentId ?? '');
+    const deptName = r.department ?? r.department_name ?? '';
+    if(deptId && deptName && !seenDepts.has(deptId)){
+      seenDepts.add(deptId);
+      $('#employeeFilterDepartment').append(new Option(deptName, deptId, false, false));
+    }
+  });
+
+  if(currentBranch && $('#employeeFilterBranch option[value="' + currentBranch + '"]').length){
+    $('#employeeFilterBranch').val(currentBranch);
+  } else {
+    $('#employeeFilterBranch').val('');
+  }
+
+  if(currentDept && $('#employeeFilterDepartment option[value="' + currentDept + '"]').length){
+    $('#employeeFilterDepartment').val(currentDept);
+  } else {
+    $('#employeeFilterDepartment').val('');
+  }
+
+  $('#employeeFilterBranch').trigger('change.select2');
+  $('#employeeFilterDepartment').trigger('change.select2');
+}
+
 function renderSuperiorTable(rows){
   if (!superiorDT) return;
 
+  const branchId = $('#employeeFilterBranch').val();
+  const deptId = $('#employeeFilterDepartment').val();
+
+  const filtered = rows.filter(r => {
+    const rowBranch = String(r.branch_id ?? r.branchId ?? '');
+    const rowDept = String(r.department_id ?? r.dept_id ?? r.departmentId ?? '');
+
+    if(branchId && rowBranch !== String(branchId)) return false;
+    if(deptId && rowDept !== String(deptId)) return false;
+
+    return true;
+  });
+
   superiorDT.clear();
 
-  rows.forEach((r, idx) => {
-    const fullName = `${r.lname ?? ''}, ${r.fname ?? ''} ${r.mname ?? ''}`.trim();
-    const branch = (r.branch_detail?.name || r.branchDetail?.name || '');
-
+  filtered.forEach((r, idx) => {
     superiorDT.row.add([
       idx + 1,
-      r.ecode ?? '',
-      escapeHtml(fullName),
-      escapeHtml(branch),
-      `<button type="button" class="btn btn-sm btn-primary btn-select-superior"
-        onclick="selectSuperior('${r.id}','${escapeJs(fullName)}')">
+      r.code ?? '',
+      r.employee_name ?? '',
+      r.designation ?? '',
+      r.department_name ?? r.department ?? '',
+      r.branch_name ?? r.branch ?? '',
+      `<button type="button"
+        class="btn btn-sm btn-outline-primary fw-semibold"
+        data-pick="1"
+        data-id="${r.id ?? ''}"
+        data-name="${escapeHtml(r.employee_name ?? '')}">
         Select
       </button>`
     ]);
   });
 
   superiorDT.draw(false);
-  updateSuperiorFooter();
 }
 
 function addDependent(){
@@ -660,19 +750,9 @@ function addDesignation(){
   $('#designationTo').val('');
 }
 
-function updateSuperiorFooter(){
-  if(!superiorDT) return;
-
-  const info = superiorDT.page.info();
-  $('#supInfo').text(`Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay} entries`);
-
-  const $paginate = $(superiorDT.table().container()).find('.dataTables_paginate');
-  $('#supPager').empty().append($paginate);
-}
-
 function selectSuperior(id, name){
   $('#superid').val(id);
-  $('#superior_name').val(name);
+  $('#superior_name').val($('<div>').html(name).text());
   $('#superiorModal').modal('hide');
 }
 

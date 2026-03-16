@@ -32,7 +32,7 @@
         <div class="row g-3 align-items-end">
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Filing Date From</label>
-            <input type="date" class="form-control" id="dateFrom" value="{{ now()->format('Y-m-d') }}">
+            <input type="date" class="form-control" id="dateFrom" value="{{ now()->startOfMonth()->format('Y-m-d') }}">
           </div>
 
           <div class="col-lg-3 col-md-6">
@@ -55,7 +55,7 @@
                 <th width="100" class="text-center">PM In</th>
                 <th width="100" class="text-center">PM Out</th>
                 <th>Status</th>
-                <th width="140" class="text-end">Action</th>
+                <th width="190" class="text-end">Action</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -315,6 +315,110 @@
     </div>
   </div>
 </div>
+
+<div class="modal fade" id="itineraryModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Travel Itinerary</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="itinerary_travel_order_id">
+
+        <div class="d-flex justify-content-end mb-3">
+          <button type="button" class="btn btn-success btn-sm" id="btnAddItineraryRow">
+            <i class="bi bi-plus-lg"></i> Add
+          </button>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-bordered align-middle text-center" id="itineraryTable">
+            <thead>
+              <tr>
+                <th>Travel Date</th>
+                <th>Place Visited</th>
+                <th>Departure</th>
+                <th>Arrival</th>
+                <th>Means of Transportation</th>
+                <th>Transportation</th>
+                <th>Daily Allowance</th>
+                <th>Total Amount</th>
+                <th width="120">Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="itineraryEntryModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form id="itineraryEntryForm" class="modal-content">
+      @csrf
+      <input type="hidden" id="itinerary_id" name="itinerary_id">
+
+      <div class="modal-header">
+        <h5 class="modal-title">Travel Itinerary</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="mb-2">
+          <label class="form-label">Travel Date</label>
+          <input type="date" class="form-control" name="datetravel" id="datetravel" required>
+        </div>
+
+        <div class="mb-2">
+          <label class="form-label">Place Visited</label>
+          <input type="text" class="form-control" name="placevisit" id="placevisit" required>
+        </div>
+
+        <div class="mb-2">
+          <label class="form-label">Departure</label>
+          <input type="time" class="form-control" name="departime" id="departime">
+        </div>
+
+        <div class="mb-2">
+          <label class="form-label">Arrival</label>
+          <input type="time" class="form-control" name="arrivaltime" id="arrivaltime">
+        </div>
+ 
+        <div class="mb-2">
+          <label class="form-label">Means of Transportation</label>
+          <input type="text" class="form-control" name="meanstransport" id="meanstransport">
+        </div>
+
+        <div class="mb-2">
+          <label class="form-label">Transportation</label>
+          <input type="number" step="0.01" min="0" class="form-control" name="transportation" id="transportation">
+        </div>
+
+        <div class="mb-2">
+          <label class="form-label">Daily Allowance</label>
+          <input type="number" step="0.01" min="0" class="form-control" name="allowance" id="allowance">
+        </div>
+
+        <div class="mb-2">
+          <label class="form-label">Total Amount</label>
+          <input type="number" step="0.01" min="0" class="form-control" name="totalamnt" id="totalamnt">
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="submit" class="btn btn-info">
+          <i class="bi bi-save"></i> Save
+        </button>
+        <button type="button" class="btn btn-warning" data-bs-dismiss="modal">
+          <i class="bi bi-x-circle"></i> Close
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -322,6 +426,9 @@
 let travelTable = null;
 let employeeModalTable = null;
 let employeeModalInstance = null;
+let travelModalInstance = null;
+let itineraryModalInstance = null;
+let itineraryEntryModalInstance = null;
 let pickerTarget = null;
 
 $(document).ready(function () {
@@ -330,6 +437,16 @@ $(document).ready(function () {
     const showUrl = @json(route('employee_page.filling.travel_order.show', ['id' => '__ID__']));
     const deleteUrl = @json(route('employee_page.filling.travel_order.destroy', ['id' => '__ID__']));
     const employeeListUrl = @json(route('employee_page.filling.travel_order.employees'));
+
+    const itineraryListUrl = @json(route('employee_page.filling.travel_order.itineraries', ['id' => '__ID__']));
+    const itineraryStoreUrl = @json(route('employee_page.filling.travel_order.itineraries.store', ['id' => '__ID__']));
+    const itineraryDeleteUrl = @json(route('employee_page.filling.travel_order.itineraries.destroy', ['id' => '__ID__', 'itineraryId' => '__ITEM__']));
+    const printUrl = @json(route('employee_page.filling.travel_order.print', ['id' => '__ID__']));
+
+    employeeModalInstance = new bootstrap.Modal(document.getElementById('employeeModal'));
+    travelModalInstance = new bootstrap.Modal(document.getElementById('travelModal'));
+    itineraryModalInstance = new bootstrap.Modal(document.getElementById('itineraryModal'));
+    itineraryEntryModalInstance = new bootstrap.Modal(document.getElementById('itineraryEntryModal'));
 
     function escapeHtml(str) {
         return String(str ?? '')
@@ -340,19 +457,34 @@ $(document).ready(function () {
             .replaceAll("'", '&#039;');
     }
 
-    function time12(value) {
+    function formatDisplayTime(value) {
         if (!value) return '';
-        const parts = String(value).split(':');
-        if (parts.length < 2) return value;
 
-        let h = parseInt(parts[0], 10);
-        const m = parts[1];
-        const ampm = h >= 12 ? 'pm' : 'am';
+        const text = String(value).trim();
+        const match = text.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
 
-        h = h % 12;
-        if (h === 0) h = 12;
+        if (!match) {
+            return text;
+        }
 
-        return `${String(h).padStart(2, '0')}:${m} ${ampm}`;
+        let hour = parseInt(match[1], 10);
+        const minute = match[2];
+        const suffix = hour >= 12 ? 'pm' : 'am';
+
+        hour = hour % 12;
+        if (hour === 0) {
+            hour = 12;
+        }
+
+        return `${String(hour).padStart(2, '0')}:${minute} ${suffix}`;
+    }
+
+    function routeWithId(template, id) {
+        return template.replace('__ID__', id);
+    }
+
+    function routeWithIds(template, id, itineraryId) {
+        return template.replace('__ID__', id).replace('__ITEM__', itineraryId);
     }
 
     travelTable = $('#travelTable').DataTable({
@@ -391,8 +523,6 @@ $(document).ready(function () {
             { targets: [6], orderable: false, searchable: false, className: 'text-center' }
         ]
     });
-
-    employeeModalInstance = new bootstrap.Modal(document.getElementById('employeeModal'));
 
     $('#travelSearch').on('keyup', function () {
         travelTable.search(this.value).draw();
@@ -433,6 +563,12 @@ $(document).ready(function () {
         $('#purpose').focus();
     });
 
+    $('#btnAddItineraryRow').on('click', function () {
+        resetItineraryEntryForm();
+        $('#datetravel').val($('#travel_from').val() || @json(now()->format('Y-m-d')));
+        itineraryEntryModalInstance.show();
+    });
+
     $('#employeeModalTable tbody').on('click', 'button[data-pick="1"]', function () {
         const id = $(this).data('id');
         const name = $(this).data('name');
@@ -458,6 +594,19 @@ $(document).ready(function () {
         deleteTravel($(this).data('id'));
     });
 
+    $('#travelTable tbody').on('click', '.btn-itinerary-travel', function () {
+        openItineraryModal($(this).data('id'));
+    });
+
+    $('#travelTable tbody').on('click', '.btn-print-travel', function () {
+        const id = $(this).data('id');
+        printTravelOrder(id);
+    });
+
+    $('#itineraryTable tbody').on('click', '.btn-delete-itinerary', function () {
+        deleteItinerary($(this).data('travel-id'), $(this).data('id'));
+    });
+
     $('#travelForm').on('submit', function (e) {
         e.preventDefault();
 
@@ -475,7 +624,7 @@ $(document).ready(function () {
                     });
 
                     loadTravelOrders();
-                    bootstrap.Modal.getOrCreateInstance(document.getElementById('travelModal')).hide();
+                    travelModalInstance.hide();
                     resetTravelForm();
                     return;
                 }
@@ -495,7 +644,77 @@ $(document).ready(function () {
         });
     });
 
+    $('#itineraryEntryForm').on('submit', function (e) {
+        e.preventDefault();
+
+        const travelOrderId = $('#itinerary_travel_order_id').val();
+
+        $.ajax({
+            url: routeWithId(itineraryStoreUrl, travelOrderId),
+            type: 'POST',
+            data: $(this).serialize(),
+            success: function (res) {
+                if (res.status || res.success) {
+                    itineraryEntryModalInstance.hide();
+                    resetItineraryEntryForm();
+                    loadItineraries(travelOrderId);
+
+                    Swal.fire({
+                        icon: 'success',
+                        title: res.message || 'Travel itinerary saved successfully.',
+                        timer: 1200,
+                        showConfirmButton: false
+                    });
+                    return;
+                }
+
+                Swal.fire('Error', res.message || 'Failed to save itinerary.', 'error');
+            },
+            error: function (xhr) {
+                if (xhr.status === 422 && xhr.responseJSON?.errors) {
+                    const errors = xhr.responseJSON.errors;
+                    const firstKey = Object.keys(errors)[0];
+                    Swal.fire('Validation Error', errors[firstKey][0], 'warning');
+                    return;
+                }
+
+                Swal.fire('Error', xhr.responseJSON?.message || 'Failed to save itinerary.', 'error');
+            }
+        });
+    });
+
     loadTravelOrders();
+
+
+    function printTravelOrder(id) {
+      const url = routeWithId(printUrl, id);
+
+      let iframe = document.getElementById('travelPrintFrame');
+
+      if (!iframe) {
+          iframe = document.createElement('iframe');
+          iframe.id = 'travelPrintFrame';
+          iframe.style.position = 'fixed';
+          iframe.style.right = '0';
+          iframe.style.bottom = '0';
+          iframe.style.width = '0';
+          iframe.style.height = '0';
+          iframe.style.border = '0';
+          iframe.style.visibility = 'hidden';
+          document.body.appendChild(iframe);
+      }
+
+      iframe.onload = function () {
+          try {
+              iframe.contentWindow.focus();
+              iframe.contentWindow.print();
+          } catch (e) {
+              Swal.fire('Error', 'Unable to open print dialog.', 'error');
+          }
+      };
+
+      iframe.src = url + '?t=' + new Date().getTime();
+  }
 
     function loadTravelOrders() {
         $.ajax({
@@ -514,10 +733,10 @@ $(document).ready(function () {
                         index + 1,
                         escapeHtml(row.employee_name ?? ''),
                         escapeHtml(row.filing_date ?? ''),
-                        escapeHtml(time12(row.am_in ?? '')),
-                        escapeHtml(time12(row.am_out ?? '')),
-                        escapeHtml(time12(row.pm_in ?? '')),
-                        escapeHtml(time12(row.pm_out ?? '')),
+                        escapeHtml(formatDisplayTime(row.am_in ?? '')),
+                        escapeHtml(formatDisplayTime(row.am_out ?? '')),
+                        escapeHtml(formatDisplayTime(row.pm_in ?? '')),
+                        escapeHtml(formatDisplayTime(row.pm_out ?? '')),
                         renderStatus(row.status),
                         renderActions(row)
                     ]);
@@ -540,10 +759,6 @@ $(document).ready(function () {
             return '<span class="badge bg-success">Approved</span>';
         }
 
-        if (value === 'checked') {
-            return '<span class="badge bg-info text-dark">Checked</span>';
-        }
-
         return '<div class="status-text text-muted">' + escapeHtml(raw) + '</div>';
     }
 
@@ -558,10 +773,24 @@ $(document).ready(function () {
                 </button>
 
                 <button type="button"
+                        class="btn btn-sm btn-outline-primary travel-action-btn btn-itinerary-travel"
+                        data-id="${row.id}"
+                        title="Travel Itinerary">
+                    <i class="bi bi-airplane"></i>
+                </button>
+
+                <button type="button"
                         class="btn btn-sm btn-outline-danger travel-action-btn btn-delete-travel"
                         data-id="${row.id}"
                         title="Delete">
                     <i class="bi bi-x-lg"></i>
+                </button>
+
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary travel-action-btn btn-print-travel"
+                        data-id="${row.id}"
+                        title="Print">
+                    <i class="bi bi-printer"></i>
                 </button>
             </div>
         `;
@@ -606,7 +835,7 @@ $(document).ready(function () {
 
     function editTravel(id) {
         $.ajax({
-            url: showUrl.replace('__ID__', id),
+            url: routeWithId(showUrl, id),
             type: 'GET',
             success: function (res) {
                 const row = res?.data;
@@ -630,7 +859,7 @@ $(document).ready(function () {
                 $('#approved_by_id').val(row.approved_by_id ?? '');
                 $('#approved_by').val(row.approved_by ?? '');
 
-                bootstrap.Modal.getOrCreateInstance(document.getElementById('travelModal')).show();
+                travelModalInstance.show();
             },
             error: function () {
                 Swal.fire('Error', 'Unable to load record.', 'error');
@@ -652,7 +881,7 @@ $(document).ready(function () {
             }
 
             $.ajax({
-                url: deleteUrl.replace('__ID__', id),
+                url: routeWithId(deleteUrl, id),
                 type: 'DELETE',
                 data: { _token: '{{ csrf_token() }}' },
                 success: function (res) {
@@ -665,6 +894,101 @@ $(document).ready(function () {
                         });
 
                         loadTravelOrders();
+                        return;
+                    }
+
+                    Swal.fire('Error', res.message || 'Delete failed.', 'error');
+                },
+                error: function (xhr) {
+                    Swal.fire('Error', xhr.responseJSON?.message || 'Delete failed.', 'error');
+                }
+            });
+        });
+    }
+
+    function openItineraryModal(id) {
+        $('#itinerary_travel_order_id').val(id);
+        loadItineraries(id);
+        itineraryModalInstance.show();
+    }
+
+    function loadItineraries(id) {
+        $.ajax({
+            url: routeWithId(itineraryListUrl, id),
+            type: 'GET',
+            success: function (res) {
+                let html = '';
+
+                (res.data || []).forEach(function (row) {
+                    html += `
+                        <tr>
+                            <td>${escapeHtml(row.datetravel ?? '')}</td>
+                            <td>${escapeHtml(row.placevisit ?? '')}</td>
+                            <td>${escapeHtml(formatDisplayTime(row.departime ?? ''))}</td>
+                            <td>${escapeHtml(formatDisplayTime(row.arrivaltime ?? ''))}</td>
+                            <td>${escapeHtml(row.meanstransport ?? '')}</td>
+                            <td>${escapeHtml(row.transportation ?? '')}</td>
+                            <td>${escapeHtml(row.allowance ?? '')}</td>
+                            <td>${escapeHtml(row.totalamnt ?? '')}</td>
+                            <td>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-danger btn-delete-itinerary"
+                                        data-travel-id="${id}"
+                                        data-id="${row.id}"
+                                        title="Delete">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                });
+
+                if (!html) {
+                    html = `
+                        <tr>
+                            <td colspan="9" class="text-center text-muted">No itinerary records found.</td>
+                        </tr>
+                    `;
+                }
+
+                $('#itineraryTable tbody').html(html);
+            },
+            error: function () {
+                $('#itineraryTable tbody').html(`
+                    <tr>
+                        <td colspan="9" class="text-center text-danger">Failed to load itineraries.</td>
+                    </tr>
+                `);
+            }
+        });
+    }
+
+    function deleteItinerary(travelOrderId, itineraryId) {
+        Swal.fire({
+            icon: 'warning',
+            title: 'Delete itinerary?',
+            showCancelButton: true,
+            confirmButtonText: 'Delete',
+            cancelButtonText: 'Cancel'
+        }).then((result) => {
+            if (!result.isConfirmed) {
+                return;
+            }
+
+            $.ajax({
+                url: routeWithIds(itineraryDeleteUrl, travelOrderId, itineraryId),
+                type: 'DELETE',
+                data: { _token: '{{ csrf_token() }}' },
+                success: function (res) {
+                    if (res.status || res.success) {
+                        loadItineraries(travelOrderId);
+
+                        Swal.fire({
+                            icon: 'success',
+                            title: res.message || 'Travel itinerary deleted successfully.',
+                            timer: 1200,
+                            showConfirmButton: false
+                        });
                         return;
                     }
 
@@ -691,11 +1015,19 @@ $(document).ready(function () {
         $('#checked_by').val('');
         $('#approved_by_id').val('');
         $('#approved_by').val('');
+        $('#purpose').val('');
+    }
+
+    function resetItineraryEntryForm() {
+        $('#itineraryEntryForm')[0].reset();
+        $('#itinerary_id').val('');
+        $('#departime').val('');
+        $('#arrivaltime').val('');
     }
 
     window.openTravelModal = function () {
         resetTravelForm();
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('travelModal')).show();
+        travelModalInstance.show();
     };
 });
 </script>

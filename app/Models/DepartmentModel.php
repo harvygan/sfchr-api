@@ -1,9 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use App\Models\UserManagement\UserModel;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\OBTime;
+use App\Models\EmployeeModel;
 
 class DepartmentModel extends Model
 {
@@ -37,5 +41,17 @@ class DepartmentModel extends Model
     public function employees()
     {
         return $this->hasMany(EmployeeModel::class, 'dept', 'id');
+    }
+
+        public function officialBusinessFiles()
+    {
+        return $this->hasManyThrough(
+            OBTime::class,
+            EmployeeModel::class,
+            'dept',    // employee.dept
+            'dtremid', // obtime.dtremid
+            'id',      // comoffice.id
+            'dtrid'    // employee.dtrid
+        )->where('obtime.typerec', 2);
     }
 }

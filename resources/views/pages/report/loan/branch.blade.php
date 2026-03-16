@@ -67,26 +67,27 @@
           <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Monthly Period</label>
             <div class="d-flex gap-2">
-              @php $currentMonth = (int) now()->format('n'); @endphp
               <select class="form-select" id="filterMonth" style="min-width:160px;">
-                <option value="1"  {{ $currentMonth === 1 ? 'selected' : '' }}>January</option>
-                <option value="2"  {{ $currentMonth === 2 ? 'selected' : '' }}>February</option>
-                <option value="3"  {{ $currentMonth === 3 ? 'selected' : '' }}>March</option>
-                <option value="4"  {{ $currentMonth === 4 ? 'selected' : '' }}>April</option>
-                <option value="5"  {{ $currentMonth === 5 ? 'selected' : '' }}>May</option>
-                <option value="6"  {{ $currentMonth === 6 ? 'selected' : '' }}>June</option>
-                <option value="7"  {{ $currentMonth === 7 ? 'selected' : '' }}>July</option>
-                <option value="8"  {{ $currentMonth === 8 ? 'selected' : '' }}>August</option>
-                <option value="9"  {{ $currentMonth === 9 ? 'selected' : '' }}>September</option>
-                <option value="10" {{ $currentMonth === 10 ? 'selected' : '' }}>October</option>
-                <option value="11" {{ $currentMonth === 11 ? 'selected' : '' }}>November</option>
-                <option value="12" {{ $currentMonth === 12 ? 'selected' : '' }}>December</option>
+                <option value="">All Month</option>
+                <option value="1">January</option>
+                <option value="2">February</option>
+                <option value="3">March</option>
+                <option value="4">April</option>
+                <option value="5">May</option>
+                <option value="6">June</option>
+                <option value="7">July</option>
+                <option value="8">August</option>
+                <option value="9">September</option>
+                <option value="10">October</option>
+                <option value="11">November</option>
+                <option value="12">December</option>
               </select>
 
               @php $currentYear = now()->year; @endphp
               <select class="form-select" id="filterYear" style="min-width:120px;">
+                <option value="">All Year</option>
                 @for($year = $currentYear; $year >= $currentYear - 15; $year--)
-                  <option value="{{ $year }}" {{ $year === $currentYear ? 'selected' : '' }}>{{ $year }}</option>
+                  <option value="{{ $year }}">{{ $year }}</option>
                 @endfor
               </select>
             </div>
@@ -95,9 +96,9 @@
           <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Cutoff</label>
             <select class="form-select" id="filterCutoff">
+              <option value="both" selected>15th &amp; 30th of the month</option>
               <option value="15">15th of the month</option>
               <option value="30">30th of the month</option>
-              <option value="both">15th &amp; 30th of the month</option>
             </select>
           </div>
 
@@ -138,11 +139,18 @@ $(document).ready(function () {
     return isNaN(n) ? 0 : n;
   };
 
-  const money = (v) =>
-    toNum(v).toLocaleString(undefined, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
+  const money = (v) => {
+    const n = toNum(v);
+
+    if (n === 0) {
+      return '0';
+    }
+
+    return n.toLocaleString(undefined, {
+      minimumFractionDigits: 3,
+      maximumFractionDigits: 3
     });
+  };
 
   const table = $('#loanBranchTable').DataTable({
     processing: true,
@@ -154,9 +162,8 @@ $(document).ready(function () {
     responsive: false,
     scrollX: false,
     dom:
-      "<'dt-top row mb-2'l>" +
-      "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+        "<'dt-scroll'tr>" +
+        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     language: {
       emptyTable: 'No branch totals found.'
     },
@@ -182,8 +189,8 @@ $(document).ready(function () {
   function initSelect2(){
     if ($.fn.select2) {
       $('#filterLoan').select2({ ...select2Config, placeholder: 'All', allowClear: true });
-      $('#filterMonth').select2({ ...select2Config, minimumResultsForSearch: Infinity });
-      $('#filterYear').select2({ ...select2Config, minimumResultsForSearch: Infinity });
+      $('#filterMonth').select2({ ...select2Config, placeholder: 'All Month', allowClear: true, minimumResultsForSearch: Infinity });
+      $('#filterYear').select2({ ...select2Config, placeholder: 'All Year', allowClear: true, minimumResultsForSearch: Infinity });
       $('#filterCutoff').select2({ ...select2Config, minimumResultsForSearch: Infinity });
     }
   }
@@ -244,6 +251,7 @@ $(document).ready(function () {
       );
     });
 
+    $loan.val('');
     initSelect2();
   }
 

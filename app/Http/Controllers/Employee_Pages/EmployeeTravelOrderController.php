@@ -7,6 +7,9 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
+use App\Models\Obtimerec;
+use App\Models\Obtimetravel;
+use App\Models\System\LogHistory;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
@@ -39,6 +42,7 @@ class EmployeeTravelOrderController extends Controller
         ]);
 
         $query = OBTime::query()
+            ->travelOrder()
             ->with([
                 'employee:id,dtrid,fname,mname,lname',
                 'notedEmployee:id,fname,mname,lname',
@@ -59,10 +63,10 @@ class EmployeeTravelOrderController extends Controller
             return [
                 'id'             => $row->id,
                 'employee_name'  => $row->employee?->full_name ?? '',
-                'filing_date'    => optional($row->filingdate)->format('Y-m-d'),
+                'filing_date'    => $row->filingdate ? Carbon::parse($row->filingdate)->format('Y-m-d') : '',
                 'purpose'        => $row->lpurpos,
-                'travel_from'    => optional($row->dfdate)->format('Y-m-d'),
-                'travel_to'      => optional($row->dtdate)->format('Y-m-d'),
+                'travel_from'    => $row->dfdate ? Carbon::parse($row->dfdate)->format('Y-m-d') : '',
+                'travel_to'      => $row->dtdate ? Carbon::parse($row->dtdate)->format('Y-m-d') : '',
                 'am_in'          => $this->normalizeTime($row->tinam),
                 'am_out'         => $this->normalizeTime($row->toutam),
                 'pm_in'          => $this->normalizeTime($row->tinpm),
@@ -99,7 +103,7 @@ class EmployeeTravelOrderController extends Controller
                     'id'              => $employee->id,
                     'code'            => $employee->ecode,
                     'employee_name'   => $employee->full_name,
-                    'designation'     => $employee->position?->title ?? '',
+                    'designation'     => $employee->position?->title ?? $employee->designation ?? '',
                     'department_name' => $employee->department?->name ?? '',
                     'branch_name'     => $employee->branchDetail?->name ?? '',
                 ];
@@ -118,6 +122,7 @@ class EmployeeTravelOrderController extends Controller
         $employee = $this->currentEmployee();
 
         $row = OBTime::query()
+            ->travelOrder()
             ->with([
                 'employee:id,dtrid,fname,mname,lname',
                 'notedEmployee:id,fname,mname,lname',
@@ -139,10 +144,10 @@ class EmployeeTravelOrderController extends Controller
             'data'   => [
                 'id'             => $row->id,
                 'employee_name'  => $row->employee?->full_name ?? '',
-                'filing_date'    => optional($row->filingdate)->format('Y-m-d'),
+                'filing_date'    => $row->filingdate ? Carbon::parse($row->filingdate)->format('Y-m-d') : '',
                 'purpose'        => $row->lpurpos,
-                'travel_from'    => optional($row->dfdate)->format('Y-m-d'),
-                'travel_to'      => optional($row->dtdate)->format('Y-m-d'),
+                'travel_from'    => $row->dfdate ? Carbon::parse($row->dfdate)->format('Y-m-d') : '',
+                'travel_to'      => $row->dtdate ? Carbon::parse($row->dtdate)->format('Y-m-d') : '',
                 'am_in'          => $this->normalizeTime($row->tinam),
                 'am_out'         => $this->normalizeTime($row->toutam),
                 'pm_in'          => $this->normalizeTime($row->tinpm),
@@ -176,21 +181,32 @@ class EmployeeTravelOrderController extends Controller
             'approved_by_id' => ['nullable', 'integer', 'exists:employee,id'],
         ]);
 
-        DB::transaction(function () use ($validated, $employee) {
+        $travelOrder = DB::transaction(function () use ($validated, $employee) {
             $travelOrder = null;
 
             if (!empty($validated['id'])) {
                 $travelOrder = OBTime::query()
+                    ->travelOrder()
                     ->where('id', $validated['id'])
                     ->where('dtremid', $employee->dtrid)
                     ->first();
 
                 abort_if(!$travelOrder, 404, 'Record not found.');
+                abort_if(!$travelOrder->isEmployeeEditable(), 422, 'This travel order can no longer be edited.');
             }
 
             if (!$travelOrder) {
                 $travelOrder = new OBTime();
                 $travelOrder->dtremid = $employee->dtrid;
+                $travelOrder->typerec = 3;
+                $travelOrder->obtype = 0;      // legacy-compatible main travel order
+                $travelOrder->aplv = 2;
+                $travelOrder->klev = 0;
+                $travelOrder->emreq = 1;
+                $travelOrder->superid = 0;     // legacy behavior
+                $travelOrder->noteapp = 1;
+                $travelOrder->saplv = 1;
+                $travelOrder->approapp = 0;
             }
 
             $travelOrder->filingdate = $validated['filing_date'];
@@ -201,39 +217,58 @@ class EmployeeTravelOrderController extends Controller
             $travelOrder->toutam = $validated['am_out'] . ':00';
             $travelOrder->tinpm = $validated['pm_in'] . ':00';
             $travelOrder->toutpm = $validated['pm_out'] . ':00';
-            $travelOrder->noteid = $validated['checked_by_id'] ?? null;
-            $travelOrder->approvid = $validated['approved_by_id'] ?? null;
-            $travelOrder->superid = $employee->superid;
-            $travelOrder->typerec = 2;
-            $travelOrder->obtype = 1;
+            $travelOrder->placevisit = '';
+            $travelOrder->noteid = $validated['checked_by_id'] ?? 0;
+            $travelOrder->approvid = $validated['approved_by_id'] ?? 0;
             $travelOrder->save();
 
-            DB::table('obtimerec')
+            Obtimerec::query()
                 ->where('obtimeid', $travelOrder->id)
                 ->delete();
 
             $period = CarbonPeriod::create($validated['travel_from'], $validated['travel_to']);
 
             foreach ($period as $date) {
-                DB::table('obtimerec')->insert([
+                Obtimerec::query()->create([
                     'emdtrid'  => $employee->dtrid,
                     'obtimeid' => $travelOrder->id,
-                    'typerec'  => 2,
+                    'typerec'  => 3,
                     'ddate'    => $date->format('Y-m-d'),
                     'tinam'    => $validated['am_in'] . ':00',
                     'toutam'   => $validated['am_out'] . ':00',
                     'tinpm'    => $validated['pm_in'] . ':00',
                     'toutpm'   => $validated['pm_out'] . ':00',
-                    'obtype'   => 1,
+                    'obtype'   => 0, // legacy-compatible DTR mirror row
                 ]);
             }
+
+            return $travelOrder;
         });
+
+        $this->logHistory(
+            !empty($validated['id'])
+                ? sprintf(
+                    '%s: edit employee obtime, %s, %s-%s edit record',
+                    session('acc_name', Auth::user()?->name ?? 'System'),
+                    $employee->dtrid,
+                    $validated['travel_from'],
+                    $validated['travel_to']
+                )
+                : sprintf(
+                    '%s: add employee obtime, %s, %s-%s add record',
+                    session('acc_name', Auth::user()?->name ?? 'System'),
+                    $employee->dtrid,
+                    $validated['travel_from'],
+                    $validated['travel_to']
+                )
+        );
 
         return response()->json([
             'status'  => true,
             'message' => !empty($validated['id'])
                 ? 'Travel order updated successfully.'
                 : 'Travel order saved successfully.',
+            'id'      => $travelOrder->id,
         ]);
     }
 
@@ -244,6 +279,7 @@ class EmployeeTravelOrderController extends Controller
         $employee = $this->currentEmployee();
 
         $travelOrder = OBTime::query()
+            ->travelOrder()
             ->where('id', $id)
             ->where('dtremid', $employee->dtrid)
             ->first();
@@ -255,17 +291,21 @@ class EmployeeTravelOrderController extends Controller
             ], 404);
         }
 
+        abort_if(!$travelOrder->isEmployeeEditable(), 422, 'This travel order can no longer be deleted.');
+
         DB::transaction(function () use ($travelOrder) {
-            DB::table('obtimerec')
-                ->where('obtimeid', $travelOrder->id)
-                ->delete();
-
-            DB::table('obtimetravel')
-                ->where('obtime', $travelOrder->id)
-                ->delete();
-
+            Obtimerec::query()->where('obtimeid', $travelOrder->id)->delete();
+            Obtimetravel::query()->where('obtime', $travelOrder->id)->delete();
             $travelOrder->delete();
         });
+
+        $this->logHistory(
+            sprintf(
+                '%s: delete employee obtime, %s delete record',
+                session('acc_name', Auth::user()?->name ?? 'System'),
+                $travelOrder->dtremid
+            )
+        );
 
         return response()->json([
             'status'  => true,
@@ -273,38 +313,261 @@ class EmployeeTravelOrderController extends Controller
         ]);
     }
 
+    public function itineraries(int $id): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('employee filling travel order'), 403);
+
+        $employee = $this->currentEmployee();
+
+        $travelOrder = OBTime::query()
+            ->travelOrder()
+            ->where('id', $id)
+            ->where('dtremid', $employee->dtrid)
+            ->first();
+
+        abort_if(!$travelOrder, 404, 'Travel order not found.');
+
+        $rows = Obtimetravel::query()
+            ->where('obtime', $travelOrder->id)
+            ->orderBy('datetravel')
+            ->orderBy('id')
+            ->get()
+            ->map(function (Obtimetravel $row) {
+                return [
+                    'id'             => $row->id,
+                    'datetravel'     => $this->normalizeLegacyDate($row->datetravel),
+                    'placevisit'     => $row->placevisit,
+                    'departime'      => $this->normalizeTime($row->departime),
+                    'arrivaltime'    => $this->normalizeTime($row->arrivaltime),
+                    'meanstransport' => $row->meanstransport,
+                    'transportation' => $row->transportation,
+                    'allowance'      => $row->allowance,
+                    'totalamnt'      => $row->totalamnt,
+                ];
+            });
+
+        return response()->json([
+            'status' => true,
+            'data'   => $rows,
+        ]);
+    }
+
+    public function storeItinerary(Request $request, int $id): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('employee filling travel order'), 403);
+
+        $employee = $this->currentEmployee();
+
+        $travelOrder = OBTime::query()
+            ->travelOrder()
+            ->where('id', $id)
+            ->where('dtremid', $employee->dtrid)
+            ->first();
+
+        abort_if(!$travelOrder, 404, 'Travel order not found.');
+        abort_if(!$travelOrder->isEmployeeEditable(), 422, 'This travel order can no longer be edited.');
+
+        $validated = $request->validate([
+            'itinerary_id'      => ['nullable', 'integer'],
+            'datetravel'        => ['required', 'date'],
+            'placevisit'        => ['required', 'string', 'max:255'],
+            'departime'         => ['nullable', 'date_format:H:i'],
+            'arrivaltime'       => ['nullable', 'date_format:H:i'],
+            'meanstransport'    => ['nullable', 'string', 'max:255'],
+            'transportation'    => ['nullable', 'numeric', 'min:0'],
+            'allowance'         => ['nullable', 'numeric', 'min:0'],
+            'totalamnt'         => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $itinerary = null;
+
+        if (!empty($validated['itinerary_id'])) {
+            $itinerary = Obtimetravel::query()
+                ->where('id', $validated['itinerary_id'])
+                ->where('obtime', $travelOrder->id)
+                ->first();
+
+            abort_if(!$itinerary, 404, 'Itinerary not found.');
+        }
+
+        if (!$itinerary) {
+            $itinerary = new Obtimetravel();
+            $itinerary->obtime = $travelOrder->id;
+            $itinerary->obtype = 1; // legacy-compatible itinerary row
+        }
+
+        $itinerary->datetravel = Carbon::parse($validated['datetravel'])->format('Y-m-d');
+        $itinerary->placevisit = $validated['placevisit'];
+        $itinerary->departime = !empty($validated['departime']) ? $validated['departime'] . ':00' : null;
+        $itinerary->arrivaltime = !empty($validated['arrivaltime']) ? $validated['arrivaltime'] . ':00' : null;
+        $itinerary->meanstransport = $validated['meanstransport'] ?? '';
+        $itinerary->transportation = (string) ($validated['transportation'] ?? 0);
+        $itinerary->allowance = (string) ($validated['allowance'] ?? 0);
+        $itinerary->totalamnt = (string) ($validated['totalamnt'] ?? 0);
+        $itinerary->save();
+
+        $this->logHistory(
+            !empty($validated['itinerary_id'])
+                ? sprintf(
+                    '%s: edit itinerary travel, %s, %s-%s edit record',
+                    session('acc_name', Auth::user()?->name ?? 'System'),
+                    $travelOrder->id,
+                    $validated['datetravel'],
+                    $validated['placevisit']
+                )
+                : sprintf(
+                    '%s: add itinerary travel, %s, %s-%s add record',
+                    session('acc_name', Auth::user()?->name ?? 'System'),
+                    $travelOrder->id,
+                    $validated['datetravel'],
+                    $validated['placevisit']
+                )
+        );
+
+        return response()->json([
+            'status'  => true,
+            'message' => 'Travel itinerary saved successfully.',
+        ]);
+    }
+
+    public function destroyItinerary(int $id, int $itineraryId): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('employee filling travel order'), 403);
+
+        $employee = $this->currentEmployee();
+
+        $travelOrder = OBTime::query()
+            ->travelOrder()
+            ->where('id', $id)
+            ->where('dtremid', $employee->dtrid)
+            ->first();
+
+        abort_if(!$travelOrder, 404, 'Travel order not found.');
+        abort_if(!$travelOrder->isEmployeeEditable(), 422, 'This travel order can no longer be edited.');
+
+        $itinerary = Obtimetravel::query()
+            ->where('id', $itineraryId)
+            ->where('obtime', $travelOrder->id)
+            ->first();
+
+        abort_if(!$itinerary, 404, 'Itinerary not found.');
+
+        $itinerary->delete();
+
+        return response()->json([
+            'status'  => true,
+            'message' => 'Travel itinerary deleted successfully.',
+        ]);
+    }
+
+    public function print(int $id)
+    {
+        abort_unless(auth()->user()?->can('employee filling travel order'), 403);
+
+        $employee = $this->currentEmployee();
+
+        $travelOrder = OBTime::query()
+            ->travelOrder()
+            ->with([
+                'employee.position',
+                'employee.department',
+                'employee.branchDetail',
+                'notedEmployee.position',
+                'approvedBy.position',
+                'travelItineraries',
+            ])
+            ->where('id', $id)
+            ->where('dtremid', $employee->dtrid)
+            ->firstOrFail();
+
+        return view('pages.employee_page.filling.travel_order.print', [
+            'travelOrder' => $travelOrder,
+        ]);
+    }
+
     private function currentEmployee(): EmployeeModel
     {
         $user = Auth::user();
+        $employee = null;
 
-        $employee = EmployeeModel::query()
-            ->with(['supervisor'])
-            ->find($user->employee_id);
+        if (!empty($user->employee_id)) {
+            $employee = EmployeeModel::query()
+                ->with(['supervisor'])
+                ->find($user->employee_id);
+        }
+
+        if (!$employee && !empty($user->username)) {
+            $employee = EmployeeModel::query()
+                ->with(['supervisor'])
+                ->where('accname', $user->username)
+                ->first();
+        }
+
+        if (!$employee && !empty($user->uname)) {
+            $employee = EmployeeModel::query()
+                ->with(['supervisor'])
+                ->where('accname', $user->uname)
+                ->first();
+        }
 
         abort_if(!$employee, 403, 'Employee record not found.');
 
         return $employee;
     }
 
-    private function normalizeTime(?string $value): ?string
+    private function normalizeTime($value): ?string
     {
         if (blank($value)) {
             return null;
         }
 
-        return Carbon::createFromFormat('H:i:s', substr($value, 0, 8))->format('H:i:s');
+        $value = trim((string) $value);
+
+        foreach (['H:i:s', 'H:i', 'g:i A', 'g:iA', 'g:i a', 'g:ia'] as $format) {
+            try {
+                return Carbon::createFromFormat($format, $value)->format('H:i:s');
+            } catch (\Throwable $e) {
+            }
+        }
+
+        if (preg_match('/^\d{1,2}:\d{2}$/', $value)) {
+            return $value . ':00';
+        }
+
+        return $value;
+    }
+
+    private function normalizeLegacyDate(?string $value): string
+    {
+        if (blank($value)) {
+            return '';
+        }
+
+        try {
+            return Carbon::parse($value)->format('Y-m-d');
+        } catch (\Throwable $e) {
+            return (string) $value;
+        }
     }
 
     private function resolveStatus(OBTime $row): string
     {
-        if ((int) ($row->approapp ?? 0) > 0) {
-            return 'Approved';
-        }
+        return match ((int) ($row->saplv ?? 0)) {
+            1 => 'For approval of immediate superior',
+            2 => 'For approval of head superior',
+            8 => 'Disapproved by immediate superior',
+            9 => 'Disapproved by head superior',
+            0 => 'Approved',
+            default => 'Approved',
+        };
+    }
 
-        if ((int) ($row->noteapp ?? 0) > 0) {
-            return 'Checked';
-        }
-
-        return 'For approval of immediate superior';
+    private function logHistory(string $activity): void
+    {
+        LogHistory::query()->create([
+            'uid'      => (string) (session('acc_id') ?? Auth::id() ?? 0),
+            'activity' => $activity,
+            'logdate'  => now()->format('Y-m-d h:i:s A'),
+        ]);
     }
 }

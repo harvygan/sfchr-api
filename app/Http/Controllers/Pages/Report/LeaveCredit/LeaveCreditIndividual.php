@@ -9,19 +9,16 @@ use App\Models\EmployeeModel;
 use App\Models\Emleaverec;
 use App\Models\LeaveCreditRecord;
 use App\Models\System\LogHistory;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LeaveCreditIndividual extends Controller
 {
-    public function __construct()
-    {
-        //
-    }
-
     public function index()
     {
-        $branches = ComBranch::query()->orderBy('name')->get();
-        $departments = DepartmentModel::query()->orderBy('name')->get();
+        $branches = ComBranch::query()->orderBy('name')->get(['id', 'name']);
+        $departments = DepartmentModel::query()->orderBy('name')->get(['id', 'name']);
 
         $this->logHistory('View Leave Credit Individual Page', 'View');
 
@@ -44,14 +41,18 @@ class LeaveCreditIndividual extends Controller
         );
     }
 
-    private function currentReferenceMonth(): int
-    {
-        return (int) now()->month;
-    }
-
     private function getLeaveSetup(int $employeeDtrId, int $year): object
     {
         $row = Emleaverec::query()
+            ->select([
+                'emid',
+                'yrleave',
+                'vacleave',
+                'sickleave',
+                'remvleave',
+                'remsleave',
+                'montheffect',
+            ])
             ->where('emid', $employeeDtrId)
             ->where('yrleave', $year)
             ->first();
@@ -79,14 +80,17 @@ class LeaveCreditIndividual extends Controller
         ];
     }
 
-    private function earnedMonths(int $monthEffect): int
-    {
-        $months = $this->currentReferenceMonth() - $monthEffect;
-
-        return max($months, 0);
-    }
-
-    private function buildSummary(int $employeeId, int $year): array
+    /**
+     * Legacy source:
+     * ps/modules/rptleavecredit/summary/view.php
+     *
+     * Business rule:
+     * - annual multiplier is fixed at 12
+     * - montheffect is not used in summary computation
+     * - usage comes from leavecreditrec
+     * - no negative clamping in summary
+     */
+    private function buildLegacySummary(int $employeeId, int $year): array
     {
         $employee = $this->employeeOrFail($employeeId);
         $employeeDtrId = (int) $employee->dtrid;
@@ -100,23 +104,18 @@ class LeaveCreditIndividual extends Controller
         $monthlyVl = (float) $setup->vacleave;
         $monthlySl = (float) $setup->sickleave;
 
-        $earnedMonths = $this->earnedMonths((int) $setup->montheffect);
+        $annualMultiplier = 12;
 
-        $earnedVl = $monthlyVl * $earnedMonths;
-        $earnedSl = $monthlySl * $earnedMonths;
-
-        $annually = $earnedVl + $earnedSl;
-
-        $totalVl = $prevRemVl + $earnedVl;
-        $totalSl = $prevRemSl + $earnedSl;
-        $total   = $totalVl + $totalSl;
+        // exact legacy summary behavior
+        $annually = ($monthlyVl + $monthlySl) * $annualMultiplier;
+        $total = $prevRemVl + $prevRemSl + $annually;
 
         $usedVl = (float) $used->used_vl;
         $usedSl = (float) $used->used_sl;
 
-        $remainingVl = $totalVl - $usedVl;
-        $remainingSl = $totalSl - $usedSl;
-        $remaining   = $remainingVl + $remainingSl;
+        $remainingVl = ($prevRemVl + ($monthlyVl * $annualMultiplier)) - $usedVl;
+        $remainingSl = ($prevRemSl + ($monthlySl * $annualMultiplier)) - $usedSl;
+        $remLeave = $total - ($usedVl + $usedSl);
 
         return [
             'employee_id'   => $employee->id,
@@ -137,24 +136,28 @@ class LeaveCreditIndividual extends Controller
 
             'remaining_vl'  => round($remainingVl, 2),
             'remaining_sl'  => round($remainingSl, 2),
-            'rem_leave'     => round($remaining, 2),
+            'rem_leave'     => round($remLeave, 2),
 
+            // kept for compatibility with the current frontend
             'montheffect'   => (int) $setup->montheffect,
-            'earned_months' => $earnedMonths,
+            'earned_months' => $annualMultiplier,
         ];
     }
 
-    public function summary(Request $request)
+    public function summary(Request $request): JsonResponse
     {
-        $request->validate([
+        $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
-            'year'        => ['required', 'integer'],
+            'year'        => ['required', 'integer', 'digits:4'],
         ]);
 
         try {
-            $data = [$this->buildSummary((int) $request->employee_id, (int) $request->year)];
+            $data = [$this->buildLegacySummary((int) $validated['employee_id'], (int) $validated['year'])];
 
-            $this->logHistory('Load Leave Credit Individual Summary', 'View');
+            $this->logHistory(
+                'Load Leave Credit Individual Summary: employee_id=' . $validated['employee_id'] . ', year=' . $validated['year'],
+                'View'
+            );
 
             return response()->json([
                 'status' => true,
@@ -169,21 +172,25 @@ class LeaveCreditIndividual extends Controller
         }
     }
 
-    public function sick(Request $request)
+    public function sick(Request $request): JsonResponse
     {
-        $request->validate([
+        $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
-            'year'        => ['required', 'integer'],
+            'year'        => ['required', 'integer', 'digits:4'],
         ]);
 
         try {
-            $summary = $this->buildSummary((int) $request->employee_id, (int) $request->year);
+            $summary = $this->buildLegacySummary((int) $validated['employee_id'], (int) $validated['year']);
 
-            $this->logHistory('Load Leave Credit Individual Sick Leave', 'View');
+            $this->logHistory(
+                'Load Leave Credit Individual Sick Leave: employee_id=' . $validated['employee_id'] . ', year=' . $validated['year'],
+                'View'
+            );
 
             return response()->json([
                 'status' => true,
                 'data'   => [[
+                    'employee_id'   => $summary['employee_id'],
                     'employee_name' => $summary['employee_name'],
                     'sick_leave'    => $summary['remaining_sl'],
                 ]],
@@ -197,23 +204,27 @@ class LeaveCreditIndividual extends Controller
         }
     }
 
-    public function vacation(Request $request)
+    public function vacation(Request $request): JsonResponse
     {
-        $request->validate([
+        $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
-            'year'        => ['required', 'integer'],
+            'year'        => ['required', 'integer', 'digits:4'],
         ]);
 
         try {
-            $summary = $this->buildSummary((int) $request->employee_id, (int) $request->year);
+            $summary = $this->buildLegacySummary((int) $validated['employee_id'], (int) $validated['year']);
 
-            $this->logHistory('Load Leave Credit Individual Vacation Leave', 'View');
+            $this->logHistory(
+                'Load Leave Credit Individual Vacation Leave: employee_id=' . $validated['employee_id'] . ', year=' . $validated['year'],
+                'View'
+            );
 
             return response()->json([
                 'status' => true,
                 'data'   => [[
-                    'employee_name'  => $summary['employee_name'],
-                    'vacation_leave' => $summary['remaining_vl'],
+                    'employee_id'     => $summary['employee_id'],
+                    'employee_name'   => $summary['employee_name'],
+                    'vacation_leave'  => $summary['remaining_vl'],
                 ]],
             ]);
         } catch (\Throwable $e) {
@@ -225,19 +236,22 @@ class LeaveCreditIndividual extends Controller
         }
     }
 
-    public function download(Request $request)
+    public function download(Request $request): StreamedResponse
     {
-        $request->validate([
+        $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
-            'year'        => ['required', 'integer'],
-            'tab'         => ['nullable', 'string'],
+            'year'        => ['required', 'integer', 'digits:4'],
+            'tab'         => ['nullable', 'string', 'in:summary,sl,vl'],
         ]);
 
-        $tab = $request->tab ?: 'summary';
-        $summary = $this->buildSummary((int) $request->employee_id, (int) $request->year);
+        $tab = $validated['tab'] ?? 'summary';
+        $summary = $this->buildLegacySummary((int) $validated['employee_id'], (int) $validated['year']);
         $filename = 'leave_credit_individual_' . $tab . '_' . now()->format('Ymd_His') . '.csv';
 
-        $this->logHistory('Download Leave Credit Individual Report', 'Download');
+        $this->logHistory(
+            'Download Leave Credit Individual Report: employee_id=' . $validated['employee_id'] . ', year=' . $validated['year'] . ', tab=' . $tab,
+            'Download'
+        );
 
         return response()->streamDownload(function () use ($summary, $tab) {
             $file = fopen('php://output', 'w');
@@ -253,8 +267,8 @@ class LeaveCreditIndividual extends Controller
                 fputcsv($file, [
                     'No.',
                     'Name',
-                    'Prev. Rem. VL',
-                    'Prev. Rem. SL',
+                    ($summary['year'] - 1) . ' Rem. VL',
+                    ($summary['year'] - 1) . ' Rem. SL',
                     'Monthly VL',
                     'Monthly SL',
                     'Annually',
@@ -295,7 +309,7 @@ class LeaveCreditIndividual extends Controller
                 'actionType' => $actionType,
             ]);
         } catch (\Throwable $e) {
-            // logging errors should not break the system
+            // do not break report flow
         }
     }
 }

@@ -6,29 +6,22 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 
 <style>
-  #leave_credit_individual .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-    white-space:nowrap;
-  }
-  #lciSearch{ height:38px; }
-
-  #leave_credit_individual .dataTables_wrapper,
-  #leave_credit_individual .dataTables_scroll,
-  #leave_credit_individual .dataTables_scrollBody{
-    width:100% !important;
-  }
-  #leave_credit_individual .dataTables_scrollBody{
-    overflow: visible !important;
+  #lciSearch{
+    width:280px;
   }
 
-  #summaryTable, #sickTable, #vacationTable, #employeeTable{
+  #employeeModalSearch{
+    width:280px;
+  }
+
+  #summaryTable,
+  #sickTable,
+  #vacationTable,
+  #employeeTable{
     width:100% !important;
     margin:0 !important;
   }
+
   #summaryTable th, #summaryTable td,
   #sickTable th, #sickTable td,
   #vacationTable th, #vacationTable td,
@@ -37,16 +30,13 @@
     vertical-align:middle;
   }
 
-  .lci-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
+  .lci-emp-wrap{
+    max-width:680px;
   }
 
-  .lci-emp-wrap{ max-width: 680px; }
-  #employeeName{ height:38px; }
+  #employeeName{
+    height:38px;
+  }
 
   .lci-pick-btn{
     height:38px;
@@ -55,16 +45,20 @@
     gap:6px;
   }
 
-  @media (max-width: 992px){
-    .lci-emp-wrap{ max-width: 100%; }
+  .lci-tabs .nav-link{
+    font-weight:600;
   }
 
-  .lci-tabs .nav-link{ font-weight:600; }
+  @media (max-width: 992px){
+    .lci-emp-wrap{
+      max-width:100%;
+    }
+  }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="leave_credit_individual" role="tabpanel">
+<div class="page-section" id="leave_credit_individual" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
@@ -75,8 +69,12 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
-        <input type="text" id="lciSearch" class="form-control form-control-sm"
-               placeholder="Search..." style="width:280px;">
+        <input
+          type="text"
+          id="lciSearch"
+          class="form-control form-control-sm table-search"
+          placeholder="Search..."
+        >
 
         <button class="btn btn-primary btn-sm px-3 fw-semibold" id="btnPrint" type="button">
           <i class="bi bi-printer"></i> Print
@@ -90,18 +88,27 @@
 
     <div class="card-body p-3">
 
-      <div class="lci-filters">
+      <div class="page-filters">
         <div class="row g-3 align-items-end">
 
           <div class="col-lg-8 col-md-12 lci-emp-wrap">
             <label class="form-label fw-semibold mb-1">Employee Name</label>
             <div class="input-group">
               <input type="hidden" id="employeeId" value="">
-              <input type="text" class="form-control" id="employeeName"
-                     placeholder="Select an employee..." readonly>
+              <input
+                type="text"
+                class="form-control"
+                id="employeeName"
+                placeholder="Select an employee..."
+                readonly
+              >
 
-              <button type="button" class="btn btn-outline-primary lci-pick-btn"
-                      id="btnPickEmployee" title="Search employee">
+              <button
+                type="button"
+                class="btn btn-outline-primary lci-pick-btn"
+                id="btnPickEmployee"
+                title="Search employee"
+              >
                 <i class="bi bi-search"></i> Pick
               </button>
             </div>
@@ -211,65 +218,62 @@
   </div>
 </div>
 
-<div class="modal fade" id="employeeModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="employeeModal" tabindex="-1">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0 shadow-lg rounded-3">
 
       <div class="modal-header">
-        <h5 class="modal-title fw-bold">Employee List</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <div>
+          <h5 class="modal-title fw-bold mb-0">Employee List</h5>
+          <small class="text-muted">Select an employee to load leave credit</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
       <div class="modal-body">
-
         <div class="row g-3 align-items-end mb-3">
-          <div class="col-lg-4">
+          <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">Branch</label>
             <select class="form-select" id="empFilterBranch">
-              <option value="">All</option>
-              @foreach($branches as $branch)
-                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-              @endforeach
+              <option value="">All Branch</option>
             </select>
           </div>
 
-          <div class="col-lg-4">
+          <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold">Department</label>
             <select class="form-select" id="empFilterDepartment">
-              <option value="">All</option>
-              @foreach($departments as $department)
-                <option value="{{ $department->id }}">{{ $department->name }}</option>
-              @endforeach
+              <option value="">All Department</option>
             </select>
           </div>
 
-          <div class="col-lg-4 d-flex justify-content-lg-end">
-            <button class="btn btn-outline-secondary" id="btnEmpRefresh" type="button">
-              <i class="bi bi-arrow-clockwise"></i> Refresh
-            </button>
+          <div class="col-lg-5 col-md-12 d-flex justify-content-end">
+            <input
+              type="text"
+              id="employeeModalSearch"
+              class="form-control form-control-sm table-search"
+              placeholder="Search employee..."
+            >
           </div>
         </div>
 
         <div class="table-responsive">
-          <div class="table-scroll">
-            <table class="table table-hover align-middle w-100" id="employeeTable">
-              <thead class="table-light text-uppercase small">
-                <tr>
-                  <th width="80">No.</th>
-                  <th width="140">Code</th>
-                  <th>Name</th>
-                  <th width="180">Designation</th>
-                  <th width="240">Department</th>
-                  <th width="200">Branch</th>
-                  <th width="120" class="text-center">Action</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
+          <table class="table table-hover align-middle w-100" id="employeeTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th width="70">No.</th>
+                <th width="140">Code</th>
+                <th>Name</th>
+                <th width="200">Designation</th>
+                <th width="240">Department</th>
+                <th width="200">Branch</th>
+                <th width="120" class="text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
         </div>
-
       </div>
+
     </div>
   </div>
 </div>
@@ -372,14 +376,14 @@ $(document).ready(function () {
 
     $('#empFilterBranch').select2({
       ...s2,
-      placeholder:'All',
+      placeholder:'All Branch',
       allowClear:true,
       dropdownParent: $('#employeeModal')
     });
 
     $('#empFilterDepartment').select2({
       ...s2,
-      placeholder:'All',
+      placeholder:'All Department',
       allowClear:true,
       dropdownParent: $('#employeeModal')
     });
@@ -389,8 +393,9 @@ $(document).ready(function () {
   const empModal = new bootstrap.Modal(empModalEl);
 
   function updateSummaryHeaders(){
-    $('#hdrPrevVl').text('Prev. Rem. VL');
-    $('#hdrPrevSl').text('Prev. Rem. SL');
+    const y = parseInt($('#filterYear').val(), 10) || new Date().getFullYear();
+    $('#hdrPrevVl').text((y - 1) + ' Rem. VL');
+    $('#hdrPrevSl').text((y - 1) + ' Rem. SL');
   }
   updateSummaryHeaders();
 
@@ -453,16 +458,19 @@ $(document).ready(function () {
   });
 
   $('#btnPickEmployee').on('click', function(){
+    $('#employeeModalSearch').val('');
+    $('#empFilterBranch').val('').trigger('change.select2');
+    $('#empFilterDepartment').val('').trigger('change.select2');
     loadEmployees();
     empModal.show();
   });
 
-  $('#btnEmpRefresh').on('click', function(){
+  $('#empFilterBranch, #empFilterDepartment').on('change', function(){
     loadEmployees();
   });
 
-  $('#empFilterBranch, #empFilterDepartment').on('change', function(){
-    loadEmployees();
+  $('#employeeModalSearch').on('keyup', function(){
+    employeeTable.search(this.value).draw();
   });
 
   function loadSummary(){
@@ -589,17 +597,17 @@ $(document).ready(function () {
         r.code ?? r.emp_code ?? r.employee_code ?? r.id_number ?? '',
         name,
         r.designation ?? r.position ?? '',
-        r.department ?? r.department_name ?? '',
-        r.branch ?? r.branch_name ?? '',
+        r.department_name ?? r.department ?? '',
+        r.branch_name ?? r.branch ?? '',
         `<button
-  type="button"
-  class="btn btn-sm btn-outline-primary fw-semibold"
-  data-pick-emp="1"
-  data-id="${id}"
-  data-name="${escapeHtml(name)}"
->
-  Select
-</button>`
+          type="button"
+          class="btn btn-sm btn-outline-primary fw-semibold"
+          data-pick-emp="1"
+          data-id="${id}"
+          data-name="${escapeHtml(name)}"
+        >
+          Select
+        </button>`
       ]);
     });
 

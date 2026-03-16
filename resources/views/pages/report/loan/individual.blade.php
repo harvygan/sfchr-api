@@ -187,11 +187,27 @@
       </div>
 
       <div class="modal-body">
-        <div class="d-flex justify-content-end mb-3">
-          <input type="text"
-                 id="employeeModalSearch"
-                 class="form-control form-control-sm table-search"
-                 placeholder="Search employee...">
+        <div class="row g-3 align-items-end mb-3">
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Branch</label>
+            <select class="form-select" id="employeeFilterBranch">
+              <option value="">All Branch</option>
+            </select>
+          </div>
+
+          <div class="col-lg-4 col-md-6">
+            <label class="form-label fw-semibold">Department</label>
+            <select class="form-select" id="employeeFilterDepartment">
+              <option value="">All Department</option>
+            </select>
+          </div>
+
+          <div class="col-lg-5 col-md-12 d-flex justify-content-end">
+            <input type="text"
+                   id="employeeModalSearch"
+                   class="form-control form-control-sm table-search"
+                   placeholder="Search employee...">
+          </div>
         </div>
 
         <div class="table-responsive">
@@ -279,8 +295,18 @@ $(document).ready(function () {
     return isNaN(n) ? 0 : n;
   };
 
-  const money = (v) =>
-    toNum(v).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2});
+  const money = (v) => {
+    const n = toNum(v);
+
+    if (n === 0) {
+      return '0';
+    }
+
+    return n.toLocaleString(undefined, {
+      minimumFractionDigits: 3,
+      maximumFractionDigits: 3
+    });
+  };
 
   function escapeHtml(str){
     return String(str ?? '')
@@ -292,9 +318,8 @@ $(document).ready(function () {
   }
 
   const dtDom =
-    "<'dt-top row mb-2'l>" +
-    "<'dt-scroll'rt>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>";
+        "<'dt-scroll'tr>" +
+        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
   const loanTable = $('#loanHistoryTable').DataTable({
     processing: false,
@@ -345,8 +370,32 @@ $(document).ready(function () {
   const paymentModalEl = document.getElementById('paymentHistoryModal');
   const paymentModal = new bootstrap.Modal(paymentModalEl);
 
+  const select2Config = { width: 'resolve', dropdownAutoWidth: false };
+
+  if ($.fn.select2) {
+    $('#employeeFilterBranch').select2({
+      ...select2Config,
+      placeholder: 'All Branch',
+      allowClear: true
+    });
+
+    $('#employeeFilterDepartment').select2({
+      ...select2Config,
+      placeholder: 'All Department',
+      allowClear: true
+    });
+  }
+
   $('#btnOpenEmployeeModal').on('click', function(){
     empModal.show();
+
+    $('#employeeFilterBranch').val('').trigger('change.select2');
+    $('#employeeFilterDepartment').val('').trigger('change.select2');
+
+    loadEmployees();
+  });
+
+  $('#employeeFilterBranch, #employeeFilterDepartment').on('change', function(){
     loadEmployees();
   });
 
@@ -366,7 +415,10 @@ $(document).ready(function () {
     ajaxRequest({
       method: 'GET',
       url: employeeListUrl,
-      data: {},
+      data: {
+        branch_id: $('#employeeFilterBranch').val(),
+        department_id: $('#employeeFilterDepartment').val()
+      },
       successCallback: function(res){
         renderEmployees(res.data || []);
       },
@@ -387,6 +439,14 @@ $(document).ready(function () {
       const dept  = r.department_name ?? r.department ?? '';
       const br    = r.branch_name ?? r.branch ?? '';
 
+      if (br && !$('#employeeFilterBranch option[value="' + (r.branch_id ?? '') + '"]').length && r.branch_id) {
+        $('#employeeFilterBranch').append(new Option(br, r.branch_id, false, false));
+      }
+
+      if (dept && !$('#employeeFilterDepartment option[value="' + (r.department_id ?? '') + '"]').length && r.department_id) {
+        $('#employeeFilterDepartment').append(new Option(dept, r.department_id, false, false));
+      }
+
       empTable.row.add([
         i + 1,
         code,
@@ -394,7 +454,7 @@ $(document).ready(function () {
         desig,
         dept,
         br,
-        `<button type="button" class="btn btn-sm btn-link fw-semibold"
+        `<button type="button"  class="btn btn-sm btn-outline-primary fw-semibold"
                  data-pick="1"
                  data-id="${empId}"
                  data-name="${escapeHtml(name)}">Select</button>`

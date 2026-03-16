@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Pages\Report\loan;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\System\LogHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -10,7 +12,7 @@ class ReportSummaryController extends Controller
 {
     public function index()
     {
-        $branches = DB::table('combranch')
+        $branches = ComBranch::query()
             ->select('id', 'name')
             ->orderBy('name', 'asc')
             ->get();
@@ -27,6 +29,8 @@ class ReportSummaryController extends Controller
             ->orderBy('d.name', 'asc')
             ->get();
 
+        $this->logHistory('View Loan Summary Page', 'View');
+
         return view('pages.report.loan.summary', compact('branches', 'departments', 'loans'));
     }
 
@@ -39,6 +43,8 @@ class ReportSummaryController extends Controller
             $filters['department_id'],
             $filters['loan_id']
         );
+
+        $this->logHistory('Load Loan Summary Report', 'View');
 
         return response()->json([
             'data' => $rows,
@@ -57,22 +63,31 @@ class ReportSummaryController extends Controller
 
         $branchName = 'All Branch';
         if (!empty($filters['branch_id'])) {
-            $branchName = DB::table('combranch')->where('id', $filters['branch_id'])->value('name') ?? 'All Branch';
+            $branchName = DB::table('combranch')
+                ->where('id', $filters['branch_id'])
+                ->value('name') ?? 'All Branch';
         }
 
         $departmentName = 'All Department';
         if (!empty($filters['department_id'])) {
-            $departmentName = DB::table('comoffice')->where('id', $filters['department_id'])->value('name') ?? 'All Department';
+            $departmentName = DB::table('comoffice')
+                ->where('id', $filters['department_id'])
+                ->value('name') ?? 'All Department';
         }
 
         $loanName = 'All Loan';
         if (!empty($filters['loan_id'])) {
-            $loanName = DB::table('deduction')->where('id', $filters['loan_id'])->value('name') ?? 'All Loan';
+            $loanName = DB::table('deduction')
+                ->where('id', $filters['loan_id'])
+                ->value('name') ?? 'All Loan';
         }
 
         $filename = 'loan_summary_' . now()->format('Ymd_His') . '.csv';
 
+        $this->logHistory('Download Loan Summary Report', 'Download');
+
         return response()->streamDownload(function () use ($rows, $branchName, $departmentName, $loanName) {
+
             $out = fopen('php://output', 'w');
             fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
@@ -94,13 +109,14 @@ class ReportSummaryController extends Controller
                 fputcsv($out, [
                     $row['no'],
                     $row['employee_name'],
-                    number_format((float) $row['loan_amount'], 2, '.', ''),
-                    number_format((float) $row['amount_paid'], 2, '.', ''),
-                    number_format((float) $row['balance'], 2, '.', ''),
+                    $this->formatAmount($row['loan_amount']),
+                    $this->formatAmount($row['amount_paid']),
+                    $this->formatAmount($row['balance']),
                 ]);
             }
 
             fclose($out);
+
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
@@ -109,9 +125,9 @@ class ReportSummaryController extends Controller
     private function validatedFilters(Request $request): array
     {
         $validated = $request->validate([
-            'branch_id'     => ['nullable', 'integer'],
-            'department_id' => ['nullable', 'integer'],
-            'loan_id'       => ['nullable', 'integer'],
+            'branch_id'     => ['nullable', 'integer', 'exists:combranch,id'],
+            'department_id' => ['nullable', 'integer', 'exists:comoffice,id'],
+            'loan_id'       => ['nullable', 'integer', 'exists:deduction,id'],
         ]);
 
         return [
@@ -123,120 +139,67 @@ class ReportSummaryController extends Controller
 
     private function buildRows(?int $branchId, ?int $departmentId, ?int $loanId): array
     {
-        /**
-         * First level = exact legacy-style loan record summary
-         * This mirrors old PS:
-         * emloan + employee + payrelease
-         * grouped by emloan.id
+        /*
+         * EXACT OLD PS LOGIC
+         *
+         * emloan
+         * join employee
+         * join payrelease
+         * group by emloan.id
+         * balance = loanamt - SUM(eeamt)
+         * show only balance > 0
          */
-        $loanLevel = DB::table('emloan as l')
+
+        $query = DB::table('emloan as l')
             ->join('employee as e', 'e.id', '=', 'l.employee')
             ->join('payrelease as pr', function ($join) {
                 $join->on('pr.emid', '=', 'l.employee')
-                    ->on('pr.lnid', '=', 'l.id');
+                     ->on('pr.lnid', '=', 'l.id');
             })
-            ->when($branchId, function ($query) use ($branchId) {
-                $query->where('e.branch', $branchId);
+            ->when(!empty($branchId), function ($q) use ($branchId) {
+                $q->where('e.branch', $branchId);
             })
-            ->when($departmentId, function ($query) use ($departmentId) {
-                $query->where('e.dept', $departmentId);
+            ->when(!empty($departmentId), function ($q) use ($departmentId) {
+                $q->where('e.dept', $departmentId);
             })
-            ->when($loanId, function ($query) use ($loanId) {
-                $query->where('l.deduction', $loanId);
+            ->when(!empty($loanId), function ($q) use ($loanId) {
+                $q->where('l.deduction', $loanId);
             })
             ->groupBy(
                 'l.id',
                 'l.employee',
+                'l.loanamt',
                 'e.lname',
                 'e.fname',
-                'e.mname',
-                'e.branch',
-                'e.dept',
-                'l.loanamt'
+                'e.mname'
             )
             ->havingRaw('(COALESCE(l.loanamt,0) - COALESCE(SUM(pr.eeamt),0)) > 0')
+            ->orderBy('e.lname','asc')
+            ->orderBy('e.fname','asc')
             ->get([
                 'l.id as loan_id',
                 'l.employee as employee_id',
                 'e.lname',
                 'e.fname',
                 'e.mname',
-                'e.branch',
-                'e.dept',
                 'l.loanamt as loan_amount',
                 DB::raw('COALESCE(SUM(pr.eeamt),0) as amount_paid'),
                 DB::raw('(COALESCE(l.loanamt,0) - COALESCE(SUM(pr.eeamt),0)) as balance'),
             ]);
 
-        /**
-         * If a specific loan is selected, keep old-PS style rows
-         * one row per loan record.
-         *
-         * If no loan is selected, aggregate remaining open loans
-         * per employee so the UI "All Loan" still makes sense.
-         */
-        if (!empty($loanId)) {
-            return $loanLevel
-                ->sortBy([
-                    ['lname', 'asc'],
-                    ['fname', 'asc'],
-                    ['mname', 'asc'],
-                    ['loan_id', 'asc'],
-                ])
-                ->values()
-                ->map(function ($row, $index) {
-                    return [
-                        'no' => $index + 1,
-                        'employee_id' => (int) $row->employee_id,
-                        'loan_id' => (int) $row->loan_id,
-                        'employee_name' => $this->employeeName($row),
-                        'loan_amount' => round((float) ($row->loan_amount ?? 0), 2),
-                        'amount_paid' => round((float) ($row->amount_paid ?? 0), 2),
-                        'balance' => round((float) ($row->balance ?? 0), 2),
-                    ];
-                })
-                ->all();
-        }
+        return $query->values()->map(function ($row, $index) {
 
-        $grouped = [];
-
-        foreach ($loanLevel as $row) {
-            $key = (string) $row->employee_id;
-
-            if (!isset($grouped[$key])) {
-                $grouped[$key] = [
-                    'employee_id' => (int) $row->employee_id,
-                    'lname' => $row->lname ?? '',
-                    'fname' => $row->fname ?? '',
-                    'mname' => $row->mname ?? '',
-                    'loan_amount' => 0,
-                    'amount_paid' => 0,
-                    'balance' => 0,
-                ];
-            }
-
-            $grouped[$key]['loan_amount'] += (float) ($row->loan_amount ?? 0);
-            $grouped[$key]['amount_paid'] += (float) ($row->amount_paid ?? 0);
-            $grouped[$key]['balance'] += (float) ($row->balance ?? 0);
-        }
-
-        $rows = array_values($grouped);
-
-        usort($rows, function ($a, $b) {
-            return [$a['lname'], $a['fname'], $a['mname']]
-                <=> [$b['lname'], $b['fname'], $b['mname']];
-        });
-
-        return array_map(function ($row, $index) {
             return [
-                'no' => $index + 1,
-                'employee_id' => $row['employee_id'],
-                'employee_name' => $this->employeeName((object) $row),
-                'loan_amount' => round((float) $row['loan_amount'], 2),
-                'amount_paid' => round((float) $row['amount_paid'], 2),
-                'balance' => round((float) $row['balance'], 2),
+                'no'            => $index + 1,
+                'loan_id'       => (int) $row->loan_id,
+                'employee_id'   => (int) $row->employee_id,
+                'employee_name' => $this->employeeName($row),
+                'loan_amount'   => (float) ($row->loan_amount ?? 0),
+                'amount_paid'   => (float) ($row->amount_paid ?? 0),
+                'balance'       => (float) ($row->balance ?? 0),
             ];
-        }, $rows, array_keys($rows));
+
+        })->all();
     }
 
     private function employeeName(object $row): string
@@ -246,5 +209,29 @@ class ReportSummaryController extends Controller
         $mname = trim((string) ($row->mname ?? ''));
 
         return trim($lname . ', ' . $fname . ($mname !== '' ? ' ' . $mname : ''), ' ,');
+    }
+
+    private function formatAmount($value): string
+    {
+        $number = (float) ($value ?? 0);
+
+        if ($number == 0.0) {
+            return '0';
+        }
+
+        return number_format($number, 3, '.', '');
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+        }
     }
 }

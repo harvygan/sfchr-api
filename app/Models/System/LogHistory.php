@@ -1,8 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models\System;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\UserManagement\UserModel;
 
 class LogHistory extends Model
 {
@@ -22,4 +25,9 @@ class LogHistory extends Model
         'uid' => 'integer',
         'logdate' => 'datetime',
     ];
+
+    public function user()
+    {
+        return $this->belongsTo(UserModel::class, 'uid', 'id');
+    }
 }

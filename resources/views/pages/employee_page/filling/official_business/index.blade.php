@@ -21,9 +21,11 @@
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <input type="text" id="obSearch" class="form-control form-control-sm table-search" placeholder="Search official business...">
 
+        @can('employee filling official business')
         <button type="button" class="btn btn-primary btn-sm px-3" onclick="openOBModal()">
           <i class="bi bi-plus-lg"></i> Add New
         </button>
+        @endcan
       </div>
     </div>
 
@@ -32,7 +34,7 @@
         <div class="row g-3 align-items-end">
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Filing Date From</label>
-            <input type="date" class="form-control" id="dateFrom" value="{{ now()->format('Y-m-d') }}">
+            <input type="date" class="form-control" id="dateFrom" value="{{ now()->format('Y-m-01') }}">
           </div>
 
           <div class="col-lg-3 col-md-6">
@@ -67,7 +69,6 @@
 
 </div>
 
-{{-- OFFICIAL BUSINESS MODAL --}}
 <div class="modal fade" id="obModal" tabindex="-1" aria-labelledby="obModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <form id="obForm" class="modal-content">
@@ -90,7 +91,6 @@
       <div class="modal-body">
         <div class="ob-layout">
 
-          {{-- LEFT SIDE --}}
           <div class="ob-stack">
             <div class="ob-card">
               <div class="ob-card-head">
@@ -155,11 +155,12 @@
                   <div class="ob-input-block">
                     <label class="form-label">Noted By</label>
                     <div class="input-group">
-                      <input type="hidden" name="noted_by_id" id="noted_by_id">
+                      <input type="hidden" name="noted_by_id" id="noted_by_id" value="{{ $supervisorId ?? '' }}">
                       <input type="text"
                              class="form-control"
                              name="noted_by"
                              id="noted_by"
+                             value="{{ $supervisorName ?? '' }}"
                              placeholder="Select employee..."
                              readonly>
                       <button class="btn btn-outline-secondary" type="button" id="btnPickNotedBy">
@@ -175,7 +176,6 @@
             </div>
           </div>
 
-          {{-- RIGHT SIDE --}}
           <div class="ob-stack">
             <div class="ob-card">
               <div class="ob-card-head">
@@ -201,7 +201,7 @@
                            class="form-control"
                            name="employee_name"
                            id="employee_name"
-                           value="{{ auth()->user()->name ?? '' }}"
+                           value="{{ $employeeName }}"
                            readonly>
                   </div>
                 </div>
@@ -269,7 +269,6 @@
   </div>
 </div>
 
-{{-- EMPLOYEE PICKER MODAL --}}
 <div class="modal fade" id="employeeModal" tabindex="-1" aria-labelledby="employeeModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0">
@@ -341,6 +340,8 @@ $(document).ready(function () {
     const showUrl = @json(route('employee_page.filling.official_business.show', ['id' => '__ID__']));
     const deleteUrl = @json(route('employee_page.filling.official_business.delete', ['id' => '__ID__']));
     const employeeListUrl = @json(route('report.employee.list'));
+    const defaultSupervisorId = @json($supervisorId ?? '');
+    const defaultSupervisorName = @json($supervisorName ?? '');
 
     function escapeHtml(str){
         return String(str ?? '')
@@ -547,23 +548,35 @@ $(document).ready(function () {
     }
 
     function renderActions(row){
-        return `
-          <div class="d-flex justify-content-end gap-1">
-            <button type="button"
-                    class="btn btn-sm btn-outline-warning ob-action-btn btn-edit-ob"
-                    data-id="${row.id}"
-                    title="Edit">
-              <i class="bi bi-pencil-square"></i>
-            </button>
+        let buttons = '';
 
-            <button type="button"
-                    class="btn btn-sm btn-outline-danger ob-action-btn btn-delete-ob"
-                    data-id="${row.id}"
-                    title="Delete">
-              <i class="bi bi-x-lg"></i>
-            </button>
-          </div>
-        `;
+        if (row.can_edit) {
+            buttons += `
+                <button type="button"
+                        class="btn btn-sm btn-outline-warning ob-action-btn btn-edit-ob"
+                        data-id="${row.id}"
+                        title="Edit">
+                  <i class="bi bi-pencil-square"></i>
+                </button>
+            `;
+        }
+
+        if (row.can_delete) {
+            buttons += `
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger ob-action-btn btn-delete-ob"
+                        data-id="${row.id}"
+                        title="Delete">
+                  <i class="bi bi-x-lg"></i>
+                </button>
+            `;
+        }
+
+        if (!buttons) {
+            buttons = '<span class="text-muted small">No action</span>';
+        }
+
+        return `<div class="d-flex justify-content-end gap-1">${buttons}</div>`;
     }
 
     function loadEmployees(){
@@ -622,6 +635,11 @@ $(document).ready(function () {
                     return;
                 }
 
+                if(row.can_edit === false){
+                    Swal.fire('Warning', 'This official business record can no longer be edited.', 'warning');
+                    return;
+                }
+
                 $('#ob_id').val(row.id ?? '');
                 $('#filing_date').val(row.filing_date ?? '');
                 $('#purpose').val(row.purpose ?? '');
@@ -637,8 +655,8 @@ $(document).ready(function () {
 
                 $('#obModal').modal('show');
             },
-            error: function(){
-                Swal.fire('Error', 'Unable to load record.', 'error');
+            error: function(xhr){
+                Swal.fire('Error', xhr.responseJSON?.message || 'Unable to load record.', 'error');
             }
         });
     }
@@ -688,8 +706,9 @@ $(document).ready(function () {
         $('#am_out').val('12:00');
         $('#pm_in').val('13:00');
         $('#pm_out').val('17:00');
-        $('#noted_by_id').val('');
-        $('#noted_by').val('');
+        $('#noted_by_id').val(defaultSupervisorId ?? '');
+        $('#noted_by').val(defaultSupervisorName ?? '');
+        $('#employee_name').val(@json($employeeName));
     }
 
     window.openOBModal = function(){

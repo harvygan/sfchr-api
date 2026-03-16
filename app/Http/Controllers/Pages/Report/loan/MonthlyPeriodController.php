@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Pages\Report\loan;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\EmLoanModel;
+use App\Models\System\LogHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -10,23 +13,27 @@ class MonthlyPeriodController extends Controller
 {
     public function index()
     {
-        $branches = DB::table('combranch')
+        $branches = ComBranch::query()
             ->select('id', 'name')
             ->orderBy('name', 'asc')
             ->get();
 
+        // Verified from old PS: Department class uses comoffice
         $departments = DB::table('comoffice')
             ->select('id', 'name')
             ->orderBy('name', 'asc')
             ->get();
+
+        $this->logHistory('View Loan Monthly Period Page', 'View');
 
         return view('pages.report.loan.MonthlyPeriod', compact('branches', 'departments'));
     }
 
     public function loans()
     {
-        $rows = DB::table('deduction as d')
-            ->join('emloan as l', 'l.deduction', '=', 'd.id')
+        $rows = EmLoanModel::query()
+            ->from('emloan as l')
+            ->join('deduction as d', 'd.id', '=', 'l.deduction')
             ->select('d.id', 'd.name')
             ->groupBy('d.id', 'd.name')
             ->orderBy('d.name', 'asc')
@@ -57,6 +64,8 @@ class MonthlyPeriodController extends Controller
             $filters['cutoff']
         );
 
+        $this->logHistory('Load Loan Monthly Period Report', 'View');
+
         return response()->json([
             'data' => $rows,
         ]);
@@ -77,20 +86,28 @@ class MonthlyPeriodController extends Controller
 
         $branchName = 'All Branch';
         if (!empty($filters['branch_id'])) {
-            $branchName = DB::table('combranch')->where('id', $filters['branch_id'])->value('name') ?? 'All Branch';
+            $branchName = ComBranch::query()
+                ->where('id', $filters['branch_id'])
+                ->value('name') ?? 'All Branch';
         }
 
         $departmentName = 'All Department';
         if (!empty($filters['department_id'])) {
-            $departmentName = DB::table('comoffice')->where('id', $filters['department_id'])->value('name') ?? 'All Department';
+            $departmentName = DB::table('comoffice')
+                ->where('id', $filters['department_id'])
+                ->value('name') ?? 'All Department';
         }
 
         $loanName = 'All';
         if (!empty($filters['loan_id'])) {
-            $loanName = DB::table('deduction')->where('id', $filters['loan_id'])->value('name') ?? 'All';
+            $loanName = DB::table('deduction')
+                ->where('id', $filters['loan_id'])
+                ->value('name') ?? 'All';
         }
 
         $filename = 'loan_monthly_period_' . now()->format('Ymd_His') . '.csv';
+
+        $this->logHistory('Download Loan Monthly Period Report', 'Download');
 
         return response()->streamDownload(function () use ($rows, $filters, $branchName, $departmentName, $loanName) {
             $out = fopen('php://output', 'w');
@@ -100,8 +117,8 @@ class MonthlyPeriodController extends Controller
             fputcsv($out, ['Branch', $branchName]);
             fputcsv($out, ['Department', $departmentName]);
             fputcsv($out, ['Loan', $loanName]);
-            fputcsv($out, ['Month', $this->monthName((int) $filters['month'])]);
-            fputcsv($out, ['Year', $filters['year']]);
+            fputcsv($out, ['Month', $this->monthName($filters['month'])]);
+            fputcsv($out, ['Year', $filters['year'] ?: 'All Year']);
             fputcsv($out, ['Cutoff', $this->cutoffLabel($filters['cutoff'])]);
             fputcsv($out, []);
 
@@ -121,7 +138,7 @@ class MonthlyPeriodController extends Controller
                     $row['account_no'],
                     $row['begin_month'],
                     $row['remaining_month'],
-                    number_format((float) $row['amount'], 2, '.', ''),
+                    $this->formatAmount($row['amount']),
                 ]);
             }
 
@@ -134,21 +151,22 @@ class MonthlyPeriodController extends Controller
     private function validatedFilters(Request $request): array
     {
         $validated = $request->validate([
-            'branch_id'     => ['nullable', 'integer'],
-            'department_id' => ['nullable', 'integer'],
+            'branch_id'     => ['nullable', 'integer', 'exists:combranch,id'],
+            // Verified from old PS department.php
+            'department_id' => ['nullable', 'integer', 'exists:comoffice,id'],
             'loan_id'       => ['nullable', 'integer'],
-            'month'         => ['required', 'integer', 'between:1,12'],
-            'year'          => ['required', 'integer', 'between:2000,2100'],
-            'cutoff'        => ['required', 'in:15,30,both'],
+            'month'         => ['nullable', 'integer', 'between:1,12'],
+            'year'          => ['nullable', 'integer', 'between:2000,2100'],
+            'cutoff'        => ['nullable', 'in:15,30,both'],
         ]);
 
         return [
             'branch_id'     => !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null,
             'department_id' => !empty($validated['department_id']) ? (int) $validated['department_id'] : null,
             'loan_id'       => !empty($validated['loan_id']) ? (int) $validated['loan_id'] : null,
-            'month'         => (int) $validated['month'],
-            'year'          => (int) $validated['year'],
-            'cutoff'        => (string) $validated['cutoff'],
+            'month'         => !empty($validated['month']) ? (int) $validated['month'] : null,
+            'year'          => !empty($validated['year']) ? (int) $validated['year'] : null,
+            'cutoff'        => !empty($validated['cutoff']) ? (string) $validated['cutoff'] : 'both',
         ];
     }
 
@@ -156,80 +174,112 @@ class MonthlyPeriodController extends Controller
         ?int $branchId,
         ?int $departmentId,
         ?int $loanId,
-        int $month,
-        int $year,
+        ?int $month,
+        ?int $year,
         string $cutoff
     ): array {
-        $periodFilterSql = match ($cutoff) {
-            '15' => '= 1',
-            '30' => '= 2',
-            'both' => 'IN (1,2)',
-            default => '= 1',
-        };
+        /*
+         * VERIFIED FROM OLD PS:
+         * emloanlistmon / emloanlistbranchmon / emloanlistdeptmon / emloanlistbranchdeptmon
+         *
+         * Old PS joins:
+         * emloan.employee = employee.id
+         * emloan.employee = payrelease.emid
+         * emloan.id = payrelease.lnid
+         *
+         * Old PS filters:
+         * employee.branch
+         * employee.dept
+         * emloan.deduction
+         * payrelease.lmnth
+         * payrelease.lyr
+         * payrelease.payprd
+         *
+         * Old PS row amount:
+         * payrelease.eeamt
+         */
 
-        $selectedAmountSub = DB::table('payrelease as pr')
-            ->selectRaw('pr.lnid, SUM(COALESCE(pr.eeamt,0)) as selected_amount')
-            ->where('pr.paytype', 5)
-            ->where('pr.lmnth', $month)
-            ->where('pr.lyr', $year);
+        $payreleaseSub = DB::table('payrelease as pr')
+            ->selectRaw('pr.emid, pr.lnid, SUM(COALESCE(pr.eeamt, 0)) as period_amount')
+            ->when(!empty($month), function ($query) use ($month) {
+                $query->where('pr.lmnth', $month);
+            })
+            ->when(!empty($year), function ($query) use ($year) {
+                $query->where('pr.lyr', $year);
+            });
 
         if ($cutoff === '15') {
-            $selectedAmountSub->where('pr.payprd', 1);
+            $payreleaseSub->where('pr.payprd', 1);
         } elseif ($cutoff === '30') {
-            $selectedAmountSub->where('pr.payprd', 2);
+            $payreleaseSub->where('pr.payprd', 2);
         } else {
-            $selectedAmountSub->whereIn('pr.payprd', [1, 2]);
+            // legacy "3" option is broken; correct it here
+            $payreleaseSub->whereIn('pr.payprd', [1, 2]);
         }
 
-        $selectedAmountSub->groupBy('pr.lnid');
+        $payreleaseSub->groupBy('pr.emid', 'pr.lnid');
 
-        $rows = DB::table('emloan as l')
+        /*
+         * VERIFIED FROM remloanmonthcnt():
+         * count distinct month/year from payrelease by employee + loan
+         */
+        $paidMonthCountSub = DB::table('payrelease as pr')
+            ->selectRaw("pr.emid, pr.lnid, COUNT(DISTINCT CONCAT(pr.lyr, '-', LPAD(pr.lmnth, 2, '0'))) as paid_month_count")
+            ->groupBy('pr.emid', 'pr.lnid');
+
+        $rows = EmLoanModel::query()
+            ->from('emloan as l')
             ->join('employee as e', 'e.id', '=', 'l.employee')
-            ->leftJoin('deduction as d', 'd.id', '=', 'l.deduction')
-            ->leftJoinSub($selectedAmountSub, 'sel', function ($join) {
-                $join->on('sel.lnid', '=', 'l.id');
+            ->joinSub($payreleaseSub, 'p', function ($join) {
+                $join->on('p.emid', '=', 'l.employee')
+                    ->on('p.lnid', '=', 'l.id');
             })
-            ->when($branchId, function ($query) use ($branchId) {
-                $query->where('e.branch', $branchId);
+            ->leftJoinSub($paidMonthCountSub, 'pm', function ($join) {
+                $join->on('pm.emid', '=', 'l.employee')
+                    ->on('pm.lnid', '=', 'l.id');
             })
-            ->when($departmentId, function ($query) use ($departmentId) {
-                $query->where('e.office', $departmentId);
-            })
-            ->when($loanId, function ($query) use ($loanId) {
+            ->when(!empty($loanId), function ($query) use ($loanId) {
                 $query->where('l.deduction', $loanId);
             })
-            ->where(function ($query) {
-                $query->whereNotNull('sel.selected_amount')
-                      ->orWhere(function ($sub) {
-                          $sub->whereNotNull('l.loanamt')
-                              ->where('l.loanamt', '<>', 0);
-                      });
+            ->when(!empty($branchId), function ($query) use ($branchId) {
+                $query->where('e.branch', $branchId);
+            })
+            ->when(!empty($departmentId), function ($query) use ($departmentId) {
+                // Verified from old PS emloanlistdeptmon(): employee.dept
+                $query->where('e.dept', $departmentId);
             })
             ->orderBy('e.lname', 'asc')
             ->orderBy('e.fname', 'asc')
+            ->orderBy('e.mname', 'asc')
             ->orderBy('l.id', 'asc')
             ->get([
                 'l.id as loan_id',
-                'e.id as employee_id',
-                'e.fname',
-                'e.mname',
-                'e.lname',
+                'l.employee as employee_id',
                 'l.accntno as account_no',
                 'l.smnth as begin_month',
-                'l.emnth as remaining_month',
-                DB::raw('COALESCE(sel.selected_amount, 0) as amount'),
+                'l.nomnth as total_months',
+                'e.lname',
+                'e.fname',
+                'e.mname',
+                DB::raw('COALESCE(p.period_amount, 0) as amount'),
+                DB::raw('COALESCE(pm.paid_month_count, 0) as paid_month_count'),
             ]);
 
         return $rows->values()->map(function ($row, $index) {
+            $remainingMonth = max(
+                (int) ($row->total_months ?? 0) - (int) ($row->paid_month_count ?? 0),
+                0
+            );
+
             return [
-                'no' => $index + 1,
-                'loan_id' => (int) $row->loan_id,
-                'employee_id' => (int) $row->employee_id,
-                'employee_name' => $this->employeeName($row),
-                'account_no' => $row->account_no ?? '',
-                'begin_month' => $row->begin_month ?? '',
-                'remaining_month' => $row->remaining_month ?? '',
-                'amount' => round((float) ($row->amount ?? 0), 2),
+                'no'              => $index + 1,
+                'loan_id'         => (int) $row->loan_id,
+                'employee_id'     => (int) $row->employee_id,
+                'employee_name'   => $this->employeeName($row),
+                'account_no'      => $row->account_no ?? '',
+                'begin_month'     => $row->begin_month ?? '',
+                'remaining_month' => $remainingMonth,
+                'amount'          => (float) ($row->amount ?? 0),
             ];
         })->all();
     }
@@ -240,12 +290,29 @@ class MonthlyPeriodController extends Controller
         $fname = trim((string) ($row->fname ?? ''));
         $mname = trim((string) ($row->mname ?? ''));
 
-        $full = trim($lname . ', ' . $fname . ($mname !== '' ? ' ' . $mname : ''));
+        // verified from viewlist.php
+        $full = trim($lname . ', ' . $fname . ($mname !== '' ? ' ' . strtoupper(substr($mname, 0, 1)) . '.' : ''));
+
         return trim($full, ' ,');
     }
 
-    private function monthName(int $month): string
+    private function formatAmount($value): string
     {
+        $number = (float) ($value ?? 0);
+
+        if ($number == 0.0) {
+            return '0';
+        }
+
+        return number_format($number, 3, '.', '');
+    }
+
+    private function monthName(?int $month): string
+    {
+        if (empty($month)) {
+            return 'All Month';
+        }
+
         return match ($month) {
             1 => 'January',
             2 => 'February',
@@ -271,5 +338,19 @@ class MonthlyPeriodController extends Controller
             'both' => '15th & 30th of the month',
             default => '',
         };
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            //
+        }
     }
 }

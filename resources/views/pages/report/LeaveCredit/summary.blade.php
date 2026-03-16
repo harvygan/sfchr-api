@@ -134,8 +134,18 @@ $(document).ready(function () {
     return isNaN(n) ? 0 : n;
   };
 
-  const numFmt = (v) =>
-    toNum(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  const numFmt = (v) => {
+    const n = toNum(v);
+
+    if (n === 0) {
+      return '0';
+    }
+
+    return n.toLocaleString(undefined, {
+      minimumFractionDigits: 3,
+      maximumFractionDigits: 3
+    });
+  };
 
   const table = $('#leaveCreditSummaryTable').DataTable({
     processing: true,
@@ -160,8 +170,8 @@ $(document).ready(function () {
 
       const api = this.api();
 
-      const sumTotal = api.column(7,{page:'current'}).data()
-        .reduce((a,b)=>toNum(a)+toNum(b),0);
+      const sumTotal = api.column(7, { page: 'current' }).data()
+        .reduce((a, b) => toNum(a) + toNum(b), 0);
 
       $(api.table().body()).append(`
         <tr class="total-row">
@@ -218,27 +228,27 @@ $(document).ready(function () {
   }
 
   function loadSummary(){
-  const year = $('#filterYear').val();
+    const year = Number($('#filterYear').val());
 
-  $('#thPrevRemVl').html(Number(year) + '<br>Rem.<br>VL');
-  $('#thPrevRemSl').html(Number(year) + '<br>Rem.<br>SL');
+    $('#thPrevRemVl').html((year - 1) + '<br>Rem.<br>VL');
+    $('#thPrevRemSl').html((year - 1) + '<br>Rem.<br>SL');
 
-  ajaxRequest({
-    method: 'GET',
-    url: "{{ route('report.LeaveCredit.summary.list') }}",
-    data: {
-      branch_id: $('#filterBranch').val(),
-      department_id: $('#filterDepartment').val(),
-      year: $('#filterYear').val(),
-    },
-    successCallback: function(res){
-      render(res.data || []);
-    },
-    errorCallback: function(){
-      render([]);
-    }
-  });
-}
+    ajaxRequest({
+      method: 'GET',
+      url: "{{ route('report.LeaveCredit.summary.list') }}",
+      data: {
+        branch_id: $('#filterBranch').val(),
+        department_id: $('#filterDepartment').val(),
+        year: $('#filterYear').val(),
+      },
+      successCallback: function(res){
+        render(res.data || []);
+      },
+      errorCallback: function(){
+        render([]);
+      }
+    });
+  }
 
   function render(rows){
     table.clear();

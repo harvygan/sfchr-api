@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
@@ -83,7 +85,6 @@ class EmployeeModel extends Model
     {
         return trim(collect([$this->fname, $this->mname, $this->lname])->filter()->implode(' '));
     }
-
 
     public function department()
     {
@@ -238,6 +239,12 @@ class EmployeeModel extends Model
         public function remark()
     {
         return $this->belongsTo(EmployeeRemarkModel::class, 'emremark', 'id');
+    }
+
+    public function travelOrders()
+    {
+        return $this->hasMany(OBTime::class, 'dtremid', 'dtrid')
+            ->where('typerec', 3);
     }
 
 }

@@ -544,12 +544,6 @@ class EmployeeLeaveController extends Controller
             return 'Approved';
         }
 
-        if ($leave->relationLoaded('hrApprovalRecord') && $leave->hrApprovalRecord) {
-            if (((float) ($leave->hrApprovalRecord->slapp ?? 0) + (float) ($leave->hrApprovalRecord->vlapp ?? 0)) > 0) {
-                return 'Approved';
-            }
-        }
-
         return 'Pending';
     }
 
