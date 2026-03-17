@@ -4,6 +4,7 @@ namespace App\Models\UserManagement;
 
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Spatie\Permission\Traits\HasRoles;
+use App\Models\EmployeeModel;
 
 
 class UserModel extends Authenticatable
@@ -36,5 +37,10 @@ class UserModel extends Authenticatable
     public function getAuthPassword()
     {
         return $this->spassword;
+    }
+
+        public function employee()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'employee_id', 'id');
     }
 }

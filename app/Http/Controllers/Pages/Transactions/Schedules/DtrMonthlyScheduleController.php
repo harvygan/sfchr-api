@@ -9,6 +9,7 @@ use App\Models\SchedSpecialDetModel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class DtrMonthlyScheduleController extends Controller
 {
@@ -16,7 +17,33 @@ class DtrMonthlyScheduleController extends Controller
     {
         abort_unless(auth()->user()?->can('transched dtrmonthsched'), 403);
 
-        return view('pages.transaction.schedule.dtr_monthly_schedule');
+        $lookupEmployees = EmployeeModel::query()
+            ->with([
+                'department:id,name',
+                'branchDetail:id,name',
+            ])
+            ->select([
+                'id',
+                'dept',
+                'branch',
+            ])
+            ->get();
+
+        $branches = $lookupEmployees
+            ->pluck('branchDetail')
+            ->filter(fn ($item) => $item && !empty($item->id) && !empty($item->name))
+            ->unique('id')
+            ->sortBy('name')
+            ->values();
+
+        $departments = $lookupEmployees
+            ->pluck('department')
+            ->filter(fn ($item) => $item && !empty($item->id) && !empty($item->name))
+            ->unique('id')
+            ->sortBy('name')
+            ->values();
+
+        return view('pages.transaction.schedule.dtr_monthly_schedule', compact('branches', 'departments'));
     }
 
     public function load(Request $request): JsonResponse
@@ -65,8 +92,10 @@ class DtrMonthlyScheduleController extends Controller
         abort_unless(auth()->user()?->can('transched dtrmonthsched add'), 403);
 
         $validated = $request->validate([
-            'month' => 'nullable|integer|between:1,12',
-            'year'  => 'nullable|integer|min:2000|max:2100',
+            'month'         => 'nullable|integer|between:1,12',
+            'year'          => 'nullable|integer|min:2000|max:2100',
+            'branch_id'     => 'nullable',
+            'department_id' => 'nullable',
         ]);
 
         $month = isset($validated['month']) ? (int) $validated['month'] : null;
@@ -76,7 +105,7 @@ class DtrMonthlyScheduleController extends Controller
             ->with([
                 'department:id,name',
                 'branchDetail:id,name',
-                'position:id,title'
+                'position:id,title',
             ])
             ->select([
                 'id',
@@ -88,7 +117,7 @@ class DtrMonthlyScheduleController extends Controller
                 'designation',
                 'dept',
                 'branch',
-                'empos'
+                'empos',
             ])
             ->orderBy('lname')
             ->orderBy('fname');
@@ -105,6 +134,14 @@ class DtrMonthlyScheduleController extends Controller
             if (!empty($existingDtrIds)) {
                 $query->whereNotIn('dtrid', $existingDtrIds);
             }
+        }
+
+        if (!empty($validated['branch_id'])) {
+            $query->where('branch', $validated['branch_id']);
+        }
+
+        if (!empty($validated['department_id'])) {
+            $query->where('dept', $validated['department_id']);
         }
 
         $employees = $query->get();
@@ -195,12 +232,7 @@ class DtrMonthlyScheduleController extends Controller
             for ($day = 1; $day <= $daysInMonth; $day++) {
                 $detailRows[] = [
                     'schedspec'   => $schedule->id,
-                    'specdate'    => sprintf(
-                        '%04d-%02d-%02d',
-                        (int) $validated['year'],
-                        (int) $validated['month'],
-                        $day
-                    ),
+                    'specdate'    => sprintf('%04d-%02d-%02d', (int) $validated['year'], (int) $validated['month'], $day),
                     'amintime'    => null,
                     'amouttime'   => null,
                     'pmintime'    => null,
@@ -227,6 +259,11 @@ class DtrMonthlyScheduleController extends Controller
         } catch (\Throwable $e) {
             DB::rollBack();
 
+            Log::error('DTR monthly addEmployee failed', [
+                'message' => $e->getMessage(),
+                'trace'   => $e->getTraceAsString(),
+            ]);
+
             return response()->json([
                 'status'  => false,
                 'message' => 'Failed to add employee schedule.',
@@ -239,51 +276,68 @@ class DtrMonthlyScheduleController extends Controller
         abort_unless(auth()->user()?->can('transched dtrmonthsched'), 403);
 
         $validated = $request->validate([
-            'emp_id' => 'required|integer|exists:schedspecial,id',
+            'emp_id' => 'required|integer',
             'month'  => 'required|integer|between:1,12',
             'year'   => 'required|integer|min:2000|max:2100',
         ]);
 
-        $schedule = SchedSpecial::query()
-            ->where('id', (int) $validated['emp_id'])
-            ->where('lmnth', (int) $validated['month'])
-            ->where('lyr', (int) $validated['year'])
-            ->first();
+        try {
+            $schedule = SchedSpecial::query()
+                ->where('id', (int) $validated['emp_id'])
+                ->where('lmnth', (int) $validated['month'])
+                ->where('lyr', (int) $validated['year'])
+                ->first();
 
-        if (!$schedule) {
+            if (!$schedule) {
+                return response()->json([
+                    'status'  => false,
+                    'message' => 'Schedule not found.',
+                ], 404);
+            }
+
+            $details = SchedSpecialDetModel::query()
+                ->where('schedspec', $schedule->id)
+                ->orderBy('specdate')
+                ->get();
+
+            $mapped = [];
+
+            foreach ($details as $detail) {
+                $dateKey = $detail->specdate instanceof \Carbon\Carbon
+                    ? $detail->specdate->format('Y-m-d')
+                    : date('Y-m-d', strtotime((string) $detail->specdate));
+
+                $mapped[$dateKey] = [
+                    'amintime'    => $this->displayTime($detail->amintime),
+                    'amouttime'   => $this->displayTime($detail->amouttime),
+                    'pmintime'    => $this->displayTime($detail->pmintime),
+                    'pmouttime'   => $this->displayTime($detail->pmouttime),
+                    'aminottime'  => $this->displayTime($detail->aminottime),
+                    'amoutottime' => $this->displayTime($detail->amoutottime),
+                    'pminottime'  => $this->displayTime($detail->pminottime),
+                    'pmoutottime' => $this->displayTime($detail->pmoutottime),
+                ];
+            }
+
+            return response()->json([
+                'status' => true,
+                'data'   => [
+                    'sched_id' => $schedule->id,
+                    'schedule' => $mapped,
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('DTR monthly loadSchedule failed', [
+                'payload' => $request->all(),
+                'message' => $e->getMessage(),
+                'trace'   => $e->getTraceAsString(),
+            ]);
+
             return response()->json([
                 'status'  => false,
-                'message' => 'Schedule not found.',
-            ], 404);
+                'message' => $e->getMessage(),
+            ], 500);
         }
-
-        $details = SchedSpecialDetModel::query()
-            ->where('schedspec', $schedule->id)
-            ->orderBy('specdate')
-            ->get();
-
-        $mapped = $details->mapWithKeys(function ($detail) {
-            return [
-                $detail->specdate => [
-                    'amintime'    => $detail->amintime,
-                    'amouttime'   => $detail->amouttime,
-                    'pmintime'    => $detail->pmintime,
-                    'pmouttime'   => $detail->pmouttime,
-                    'aminottime'  => $detail->aminottime,
-                    'amoutottime' => $detail->amoutottime,
-                    'pminottime'  => $detail->pminottime,
-                    'pmoutottime' => $detail->pmoutottime,
-                ],
-            ];
-        });
-
-        return response()->json([
-            'status' => true,
-            'data'   => [
-                'sched_id' => $schedule->id,
-                'schedule' => $mapped,
-            ],
-        ]);
     }
 
     public function saveSchedule(Request $request): JsonResponse
@@ -291,53 +345,72 @@ class DtrMonthlyScheduleController extends Controller
         abort_unless(auth()->user()?->can('transched dtrmonthsched upd'), 403);
 
         $validated = $request->validate([
-            'emp_id' => 'required|integer|exists:schedspecial,id',
+            'emp_id' => 'required|integer',
             'month'  => 'required|integer|between:1,12',
             'year'   => 'required|integer|min:2000|max:2100',
             'rows'   => 'required',
         ]);
 
-        $schedule = SchedSpecial::query()
-            ->where('id', (int) $validated['emp_id'])
-            ->where('lmnth', (int) $validated['month'])
-            ->where('lyr', (int) $validated['year'])
-            ->first();
-
-        if (!$schedule) {
-            return response()->json([
-                'status'  => false,
-                'message' => 'Schedule not found for the selected period.',
-            ], 404);
-        }
-
-        $rows = is_array($request->rows)
-            ? $request->rows
-            : json_decode($request->rows, true);
-
-        if (!is_array($rows)) {
-            return response()->json([
-                'status'  => false,
-                'message' => 'Invalid schedule rows payload.',
-            ], 422);
-        }
-
-        DB::beginTransaction();
-
         try {
+            $schedule = SchedSpecial::query()
+                ->where('id', (int) $validated['emp_id'])
+                ->where('lmnth', (int) $validated['month'])
+                ->where('lyr', (int) $validated['year'])
+                ->first();
+
+            if (!$schedule) {
+                return response()->json([
+                    'status'  => false,
+                    'message' => 'Schedule not found for the selected period.',
+                ], 404);
+            }
+
+            $rows = is_array($request->rows)
+                ? $request->rows
+                : json_decode($request->rows, true);
+
+            if (!is_array($rows)) {
+                return response()->json([
+                    'status'  => false,
+                    'message' => 'Invalid schedule rows payload.',
+                ], 422);
+            }
+
+            DB::beginTransaction();
+
             foreach ($rows as $row) {
-                if (!isset($row['date'])) {
+                $date = $row['date'] ?? null;
+
+                if (!$date) {
                     continue;
                 }
 
-                SchedSpecialDetModel::query()
+                $existing = SchedSpecialDetModel::query()
                     ->where('schedspec', $schedule->id)
-                    ->where('specdate', $row['date'])
-                    ->update([
+                    ->whereDate('specdate', $date)
+                    ->first();
+
+                if ($existing) {
+                    $existing->update([
                         'amintime'  => $this->nullableTime($row['am_in'] ?? null),
                         'amouttime' => $this->nullableTime($row['am_out'] ?? null),
                         'pmintime'  => $this->nullableTime($row['pm_in'] ?? null),
                         'pmouttime' => $this->nullableTime($row['pm_out'] ?? null),
                     ]);
+                } else {
+                    SchedSpecialDetModel::query()->create([
+                        'schedspec'   => $schedule->id,
+                        'specdate'    => $date,
+                        'amintime'    => $this->nullableTime($row['am_in'] ?? null),
+                        'amouttime'   => $this->nullableTime($row['am_out'] ?? null),
+                        'pmintime'    => $this->nullableTime($row['pm_in'] ?? null),
+                        'pmouttime'   => $this->nullableTime($row['pm_out'] ?? null),
+                        'aminottime'  => null,
+                        'amoutottime' => null,
+                        'pminottime'  => null,
+                        'pmoutottime' => null,
+                    ]);
+                }
             }
 
             DB::commit();
@@ -349,9 +422,15 @@ class DtrMonthlyScheduleController extends Controller
         } catch (\Throwable $e) {
             DB::rollBack();
 
+            Log::error('DTR monthly saveSchedule failed', [
+                'payload' => $request->all(),
+                'message' => $e->getMessage(),
+                'trace'   => $e->getTraceAsString(),
+            ]);
+
             return response()->json([
                 'status'  => false,
-                'message' => 'Failed to save schedule.',
+                'message' => $e->getMessage(),
             ], 500);
         }
     }
@@ -396,6 +475,11 @@ class DtrMonthlyScheduleController extends Controller
         } catch (\Throwable $e) {
             DB::rollBack();
 
+            Log::error('DTR monthly deleteEmployee failed', [
+                'message' => $e->getMessage(),
+                'trace'   => $e->getTraceAsString(),
+            ]);
+
             return response()->json([
                 'status'  => false,
                 'message' => 'Failed to delete schedule.',
@@ -407,6 +491,27 @@ class DtrMonthlyScheduleController extends Controller
     {
         $value = trim((string) $value);
 
-        return $value === '' ? null : $value;
+        if ($value === '') {
+            return null;
+        }
+
+        if (preg_match('/^\d{2}:\d{2}$/', $value)) {
+            return $value . ':00';
+        }
+
+        if (preg_match('/^\d{2}:\d{2}:\d{2}$/', $value)) {
+            return $value;
+        }
+
+        return null;
+    }
+
+    private function displayTime($value): ?string
+    {
+        if (!$value) {
+            return null;
+        }
+
+        return substr((string) $value, 0, 5);
     }
 }

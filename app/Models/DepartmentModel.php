@@ -8,6 +8,7 @@ use App\Models\UserManagement\UserModel;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\OBTime;
 use App\Models\EmployeeModel;
+use App\Models\Ovtimereq;
 
 class DepartmentModel extends Model
 {
@@ -53,5 +54,17 @@ class DepartmentModel extends Model
             'id',      // comoffice.id
             'dtrid'    // employee.dtrid
         )->where('obtime.typerec', 2);
+    }
+
+    public function overtimeRequests()
+    {
+        return $this->hasManyThrough(
+            Ovtimereq::class,
+            EmployeeModel::class,
+            'dept',     // employee.dept
+            'emdtrid',  // ovtimereq.emdtrid
+            'id',       // comoffice.id
+            'dtrid'     // employee.dtrid
+        );
     }
 }

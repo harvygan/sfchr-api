@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use App\Models\EmployeeModel;
+use App\Models\Ovtimereq;
 
 class Evaluatorleave extends Model
 {
@@ -24,4 +25,10 @@ class Evaluatorleave extends Model
     {
         return $this->belongsTo(EmployeeModel::class, 'emid', 'id');
     }
+
+    public function hrHeadOvertimeRequests()
+    {
+        return $this->hasMany(Ovtimereq::class, 'hrhead', 'emid');
+    }
+
 }

@@ -359,7 +359,7 @@
           <i class="bi bi-clock-history"></i><span>Overtime Request</span>
         </a>
 
-        <a class="rb-tile" href="{{ url('/employee_page/filling/overtime_claim/index') }}">
+        <a class="rb-tile" href="{{ url('/employee_page/filling/overtime_claim') }}">
           <i class="bi bi-cash-stack"></i><span>Overtime Claim</span>
         </a>
 

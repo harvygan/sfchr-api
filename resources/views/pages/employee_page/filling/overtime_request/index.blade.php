@@ -6,379 +6,344 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employeetable.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/overtimerequest.css') }}">
-
 @endpush
 
 @section('content')
 <div class="page-section" id="employeeOT" role="tabpanel">
 
-  <div class="card border-0 shadow-sm">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div>
-        <h5 class="mb-0 fw-semibold">Overtime Request</h5>
-        <small class="text-muted">Manage employee overtime requests.</small>
-      </div>
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h5 class="mb-0 fw-semibold">Overtime Request</h5>
+                <small class="text-muted">Manage employee overtime requests.</small>
+            </div>
 
-      <div class="d-flex align-items-center gap-2 flex-wrap">
-        <input type="text" id="otSearch" class="form-control form-control-sm table-search" placeholder="Search overtime request...">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <input type="text" id="otSearch" class="form-control form-control-sm table-search" placeholder="Search overtime request...">
 
-        <button type="button" class="btn btn-primary btn-sm px-3" onclick="openOTModal()">
-          <i class="bi bi-plus-lg"></i> Add New
-        </button>
-      </div>
-    </div>
-
-    <div class="card-body p-3">
-      <div class="page-filters mb-3">
-        <div class="row g-3 align-items-end">
-          <div class="col-lg-3 col-md-6">
-            <label class="form-label fw-semibold mb-1">Filing Date</label>
-            <input type="date" class="form-control" id="dateFrom" value="{{ now()->format('Y-m-d') }}">
-          </div>
-
-          <div class="col-lg-3 col-md-6">
-            <label class="form-label fw-semibold mb-1">To</label>
-            <input type="date" class="form-control" id="dateTo" value="{{ now()->format('Y-m-d') }}">
-          </div>
+                @can('employee filling overtime request')
+                <button type="button" class="btn btn-primary btn-sm px-3" onclick="openOTModal()">
+                    <i class="bi bi-plus-lg"></i> Add New
+                </button>
+                @endcan
+            </div>
         </div>
-      </div>
 
-      <div class="table-wrap">
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0 w-100" id="otTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="70">No.</th>
-                <th width="130">Filing Date</th>
-                <th>Inclusive Date</th>
-                <th>Purpose</th>
-                <th width="250">Action</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+        <div class="card-body p-3">
+            <div class="page-filters mb-3">
+                <div class="row g-3 align-items-end">
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold mb-1">Filing Date From</label>
+                        <input type="date" class="form-control" id="dateFrom" value="{{ now()->startOfMonth()->format('Y-m-d') }}">
+                    </div>
+
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold mb-1">To</label>
+                        <input type="date" class="form-control" id="dateTo" value="{{ now()->format('Y-m-d') }}">
+                    </div>
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 w-100" id="otTable">
+                        <thead class="table-light text-uppercase small">
+                            <tr>
+                                <th width="70">No.</th>
+                                <th width="130">Filing Date</th>
+                                <th width="180">Inclusive Date</th>
+                                <th>Purpose</th>
+                                <th width="230">Status</th>
+                                <th width="170" class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
         </div>
-      </div>
     </div>
-  </div>
 
 </div>
 
-{{-- OVERTIME MODAL --}}
+@can('employee filling overtime request')
 <div class="modal fade" id="otModal" tabindex="-1" aria-labelledby="otModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-    <form id="otForm" class="modal-content">
-      @csrf
-      <input type="hidden" name="id" id="ot_id">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form id="otForm" class="modal-content">
+            @csrf
+            <input type="hidden" name="id" id="ot_id">
 
-      <div class="modal-header">
-        <div class="ot-modal-title">
-          <div class="ot-modal-title-icon">
-            <i class="bi bi-clock"></i>
-          </div>
-          <div>
-            <h4 class="modal-title fw-semibold mb-0" id="otModalLabel">Overtime Request</h4>
-            <small>Create or update an overtime request.</small>
-          </div>
-        </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-
-      <div class="modal-body">
-        <div class="ot-layout">
-
-          {{-- LEFT SIDE --}}
-          <div class="ot-stack">
-            <div class="ot-card">
-              <div class="ot-card-head">
-                <div class="ot-card-head-icon">
-                  <i class="bi bi-clock-history"></i>
-                </div>
-                <div>
-                  <h6>Inclusive Hours</h6>
-                  <small>Overtime schedule and covered time</small>
-                </div>
-              </div>
-
-              <div class="ot-card-body">
-                <div class="ot-inline-note">
-                  <span class="ot-pill">24-hour format</span>
-                  <span class="ot-note">Set the covered overtime hours clearly</span>
-                </div>
-
-                <div class="ot-time-box">
-                  <div class="row g-3">
-                    <div class="col-md-6">
-                      <label class="form-label">AM In</label>
-                      <input type="time" class="form-control" name="am_in" id="am_in" value="08:00">
+            <div class="modal-header">
+                <div class="ot-modal-title">
+                    <div class="ot-modal-title-icon">
+                        <i class="bi bi-clock"></i>
                     </div>
-
-                    <div class="col-md-6">
-                      <label class="form-label">AM Out</label>
-                      <input type="time" class="form-control" name="am_out" id="am_out" value="12:00">
+                    <div>
+                        <h4 class="modal-title fw-semibold mb-0" id="otModalLabel">Overtime Request</h4>
+                        <small>Create or update an overtime request.</small>
                     </div>
-                  </div>
                 </div>
-
-                <div class="ot-time-box">
-                  <div class="row g-3">
-                    <div class="col-md-6">
-                      <label class="form-label">PM In</label>
-                      <input type="time" class="form-control" name="pm_in" id="pm_in" value="13:00">
-                    </div>
-
-                    <div class="col-md-6">
-                      <label class="form-label">PM Out</label>
-                      <input type="time" class="form-control" name="pm_out" id="pm_out" value="17:00">
-                    </div>
-                  </div>
-                </div>
-              </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
 
-            <div class="ot-card">
-              <div class="ot-card-head">
-                <div class="ot-card-head-icon">
-                  <i class="bi bi-person-check"></i>
+            <div class="modal-body">
+                <div class="ot-layout">
+
+                    <div class="ot-stack">
+                        <div class="ot-card">
+                            <div class="ot-card-head">
+                                <div class="ot-card-head-icon">
+                                    <i class="bi bi-clock-history"></i>
+                                </div>
+                                <div>
+                                    <h6>Inclusive Hours</h6>
+                                    <small>Covered overtime schedule</small>
+                                </div>
+                            </div>
+
+                            <div class="ot-card-body">
+                                <div class="ot-inline-note">
+                                    <span class="ot-pill">24-hour format</span>
+                                    <span class="ot-note">Set the overtime hours clearly</span>
+                                </div>
+
+                                <div class="ot-time-box">
+                                    <div class="row g-3">
+                                        <div class="col-md-6">
+                                            <label class="form-label">AM In</label>
+                                            <input type="time" class="form-control" name="am_in" id="am_in" value="08:00">
+                                        </div>
+
+                                        <div class="col-md-6">
+                                            <label class="form-label">AM Out</label>
+                                            <input type="time" class="form-control" name="am_out" id="am_out" value="12:00">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="ot-time-box">
+                                    <div class="row g-3">
+                                        <div class="col-md-6">
+                                            <label class="form-label">PM In</label>
+                                            <input type="time" class="form-control" name="pm_in" id="pm_in" value="13:00">
+                                        </div>
+
+                                        <div class="col-md-6">
+                                            <label class="form-label">PM Out</label>
+                                            <input type="time" class="form-control" name="pm_out" id="pm_out" value="17:00">
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="ot-card">
+                            <div class="ot-card-head">
+                                <div class="ot-card-head-icon">
+                                    <i class="bi bi-person-check"></i>
+                                </div>
+                                <div>
+                                    <h6>Approval Routing</h6>
+                                    <small>Assign employees involved in the routing</small>
+                                </div>
+                            </div>
+
+                            <div class="ot-card-body">
+                                <div class="ot-routing-grid">
+                                    <div class="ot-input-block">
+                                        <label class="form-label">Filed By</label>
+                                        <div class="input-group">
+                                            <input type="hidden" name="filed_by_id" id="filed_by_id" value="{{ $employeeId }}">
+                                            <input type="text" class="form-control" id="filed_by" value="{{ $employeeName }}" readonly>
+                                        </div>
+                                    </div>
+
+                                    <div class="ot-input-block">
+                                        <label class="form-label">Immediate Superior</label>
+                                        <div class="input-group">
+                                            <input type="hidden" name="immediate_superior_id" id="immediate_superior_id">
+                                            <input type="text" class="form-control" id="immediate_superior" placeholder="Select employee..." readonly>
+                                            <button class="btn btn-outline-secondary" type="button" id="btnPickImmediateSuperior">
+                                                <i class="bi bi-search"></i>
+                                            </button>
+                                            <button class="btn btn-outline-danger" type="button" id="btnClearImmediateSuperior">
+                                                <i class="bi bi-x-lg"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="ot-input-block">
+                                        <label class="form-label">HRAD</label>
+                                        <div class="input-group">
+                                            <input type="hidden" name="hrad_id" id="hrad_id">
+                                            <input type="text" class="form-control" id="hrad" placeholder="Select employee..." readonly>
+                                            <button class="btn btn-outline-secondary" type="button" id="btnPickHrad">
+                                                <i class="bi bi-search"></i>
+                                            </button>
+                                            <button class="btn btn-outline-danger" type="button" id="btnClearHrad">
+                                                <i class="bi bi-x-lg"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="ot-input-block">
+                                        <label class="form-label">Approved By</label>
+                                        <div class="input-group">
+                                            <input type="hidden" name="approved_by_id" id="approved_by_id">
+                                            <input type="text" class="form-control" id="approved_by" placeholder="Select employee..." readonly>
+                                            <button class="btn btn-outline-secondary" type="button" id="btnPickApprovedBy">
+                                                <i class="bi bi-search"></i>
+                                            </button>
+                                            <button class="btn btn-outline-danger" type="button" id="btnClearApprovedBy">
+                                                <i class="bi bi-x-lg"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="ot-stack">
+                        <div class="ot-card">
+                            <div class="ot-card-head">
+                                <div class="ot-card-head-icon">
+                                    <i class="bi bi-person-badge"></i>
+                                </div>
+                                <div>
+                                    <h6>Basic Information</h6>
+                                    <small>Employee and filing details</small>
+                                </div>
+                            </div>
+
+                            <div class="ot-card-body">
+                                <div class="row g-3">
+                                    <div class="col-lg-4">
+                                        <label class="form-label">Filing Date</label>
+                                        <input type="date" class="form-control" name="filing_date" id="filing_date" value="{{ now()->format('Y-m-d') }}" required>
+                                    </div>
+
+                                    <div class="col-lg-8">
+                                        <label class="form-label">Employee Name</label>
+                                        <input type="text" class="form-control" id="employee_name" value="{{ $employeeName }}" readonly>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="ot-card">
+                            <div class="ot-card-head">
+                                <div class="ot-card-head-icon">
+                                    <i class="bi bi-file-earmark-text"></i>
+                                </div>
+                                <div>
+                                    <h6>Overtime Details</h6>
+                                    <small>Purpose and inclusive date range</small>
+                                </div>
+                            </div>
+
+                            <div class="ot-card-body">
+                                <div class="row g-3">
+                                    <div class="col-12">
+                                        <label class="form-label">Purpose</label>
+                                        <textarea class="form-control" rows="3" name="purpose" id="purpose" placeholder="Enter purpose" required></textarea>
+                                    </div>
+
+                                    <div class="col-12">
+                                        <div class="ot-date-grid">
+                                            <div>
+                                                <label class="form-label">Date From</label>
+                                                <input type="date" class="form-control" name="inclusive_from" id="inclusive_from" value="{{ now()->format('Y-m-d') }}" required>
+                                            </div>
+
+                                            <div>
+                                                <label class="form-label">Date To</label>
+                                                <input type="date" class="form-control" name="inclusive_to" id="inclusive_to" value="{{ now()->format('Y-m-d') }}" required>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-12">
+                                        <label class="form-label">Target Accomplishment</label>
+                                        <textarea class="form-control" rows="3" name="target_accomplishment" id="target_accomplishment" placeholder="Enter target accomplishment"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                 </div>
-                <div>
-                  <h6>Approval Routing</h6>
-                  <small>Assign employees involved in the request flow</small>
-                </div>
-              </div>
-
-              <div class="ot-card-body">
-                <div class="ot-routing-grid">
-                  <div class="ot-input-block">
-                    <label class="form-label">Filed By</label>
-                    <div class="input-group">
-                      <input type="hidden" name="filed_by_id" id="filed_by_id" value="{{ auth()->id() }}">
-                      <input type="text"
-                             class="form-control"
-                             name="filed_by"
-                             id="filed_by"
-                             value="{{ auth()->user()->name ?? '' }}"
-                             readonly>
-                      <button class="btn btn-outline-secondary" type="button" id="btnPickFiledBy">
-                        <i class="bi bi-search"></i>
-                      </button>
-                      <button class="btn btn-outline-danger" type="button" id="btnClearFiledBy">
-                        <i class="bi bi-x-lg"></i>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div class="ot-input-block">
-                    <label class="form-label">Immediate Superior</label>
-                    <div class="input-group">
-                      <input type="hidden" name="immediate_superior_id" id="immediate_superior_id">
-                      <input type="text"
-                             class="form-control"
-                             name="immediate_superior"
-                             id="immediate_superior"
-                             placeholder="Select employee..."
-                             readonly>
-                      <button class="btn btn-outline-secondary" type="button" id="btnPickImmediateSuperior">
-                        <i class="bi bi-search"></i>
-                      </button>
-                      <button class="btn btn-outline-danger" type="button" id="btnClearImmediateSuperior">
-                        <i class="bi bi-x-lg"></i>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div class="ot-input-block">
-                    <label class="form-label">HRAD</label>
-                    <div class="input-group">
-                      <input type="hidden" name="hrad_id" id="hrad_id">
-                      <input type="text"
-                             class="form-control"
-                             name="hrad"
-                             id="hrad"
-                             placeholder="Select employee..."
-                             readonly>
-                      <button class="btn btn-outline-secondary" type="button" id="btnPickHrad">
-                        <i class="bi bi-search"></i>
-                      </button>
-                      <button class="btn btn-outline-danger" type="button" id="btnClearHrad">
-                        <i class="bi bi-x-lg"></i>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div class="ot-input-block">
-                    <label class="form-label">Approved By</label>
-                    <div class="input-group">
-                      <input type="hidden" name="approved_by_id" id="approved_by_id">
-                      <input type="text"
-                             class="form-control"
-                             name="approved_by"
-                             id="approved_by"
-                             placeholder="Select employee..."
-                             readonly>
-                      <button class="btn btn-outline-secondary" type="button" id="btnPickApprovedBy">
-                        <i class="bi bi-search"></i>
-                      </button>
-                      <button class="btn btn-outline-danger" type="button" id="btnClearApprovedBy">
-                        <i class="bi bi-x-lg"></i>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
             </div>
-          </div>
 
-          {{-- RIGHT SIDE --}}
-          <div class="ot-stack">
-            <div class="ot-card">
-              <div class="ot-card-head">
-                <div class="ot-card-head-icon">
-                  <i class="bi bi-person-badge"></i>
-                </div>
-                <div>
-                  <h6>Basic Information</h6>
-                  <small>Employee and filing details</small>
-                </div>
-              </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
+                    <i class="bi bi-x-lg"></i> Cancel
+                </button>
 
-              <div class="ot-card-body">
-                <div class="row g-3">
-                  <div class="col-lg-4">
-                    <label class="form-label">Filing Date</label>
-                    <input type="date" class="form-control" name="filing_date" id="filing_date" value="{{ now()->format('Y-m-d') }}" required>
-                  </div>
+                <button type="button" class="btn btn-light border modal-btn" id="btnNewOT">
+                    <i class="bi bi-arrow-clockwise"></i> Reset
+                </button>
 
-                  <div class="col-lg-8">
-                    <label class="form-label">Name</label>
-                    <input type="text"
-                           class="form-control"
-                           name="employee_name"
-                           id="employee_name"
-                           value="{{ auth()->user()->name ?? '' }}"
-                           readonly>
-                  </div>
-                </div>
-              </div>
+                <button type="submit" class="btn btn-primary modal-btn">
+                    <i class="bi bi-check2-circle"></i> Save Overtime Request
+                </button>
             </div>
-
-            <div class="ot-card">
-              <div class="ot-card-head">
-                <div class="ot-card-head-icon">
-                  <i class="bi bi-file-earmark-text"></i>
-                </div>
-                <div>
-                  <h6>Overtime Details</h6>
-                  <small>Purpose, inclusive dates and target accomplishment</small>
-                </div>
-              </div>
-
-              <div class="ot-card-body">
-                <div class="row g-3">
-                  <div class="col-12">
-                    <label class="form-label">Purpose</label>
-                    <textarea class="form-control" rows="3" name="purpose" id="purpose" placeholder="Enter purpose" required></textarea>
-                  </div>
-
-                  <div class="col-12">
-                    <div class="ot-date-grid">
-                      <div>
-                        <label class="form-label">Date From</label>
-                        <input type="date" class="form-control" name="inclusive_from" id="inclusive_from" value="{{ now()->format('Y-m-d') }}" required>
-                      </div>
-
-                      <div>
-                        <label class="form-label">Date To</label>
-                        <input type="date" class="form-control" name="inclusive_to" id="inclusive_to" value="{{ now()->format('Y-m-d') }}" required>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="col-12">
-                    <label class="form-label">Target Accomplishment</label>
-                    <textarea class="form-control" rows="3" name="target_accomplishment" id="target_accomplishment" placeholder="Enter target accomplishment"></textarea>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-        </div>
-      </div>
-
-      <div class="modal-footer">
-        <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
-          <i class="bi bi-x-lg"></i> Cancel
-        </button>
-
-        <button type="button" class="btn btn-light border modal-btn" id="btnNewOT">
-          <i class="bi bi-arrow-clockwise"></i> Reset
-        </button>
-
-        <button type="submit" class="btn btn-primary modal-btn">
-          <i class="bi bi-check2-circle"></i> Save Overtime Request
-        </button>
-      </div>
-    </form>
-  </div>
-</div>
-
-{{-- EMPLOYEE PICKER MODAL --}}
-<div class="modal fade" id="employeeModal" tabindex="-1" aria-labelledby="employeeModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content border-0">
-
-      <div class="modal-header">
-        <div class="leave-modal-title">
-          <div class="leave-modal-title-icon">
-            <i class="bi bi-people"></i>
-          </div>
-          <div>
-            <h5 class="modal-title fw-bold mb-0" id="employeeModalLabel">Select Employee</h5>
-            <small class="text-muted">Choose employee for overtime routing</small>
-          </div>
-        </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-
-      <div class="modal-body">
-        <div class="employee-modal-top">
-          <div class="meta">
-            <div class="fw-semibold">Employee List</div>
-            <small>Search by code, name, designation, department, or branch.</small>
-          </div>
-
-          <div>
-            <input type="text"
-                   id="employeeModalSearch"
-                   class="form-control form-control-sm table-search"
-                   placeholder="Search employee...">
-          </div>
-        </div>
-
-        <div class="employee-table-wrap">
-          <div class="table-responsive">
-            <table class="table table-hover align-middle w-100 mb-0" id="employeeModalTable">
-              <thead class="table-light">
-                <tr>
-                  <th width="70">No.</th>
-                  <th width="140">Code</th>
-                  <th>Name</th>
-                  <th width="200">Designation</th>
-                  <th width="240">Department</th>
-                  <th width="200">Branch</th>
-                  <th width="120" class="text-center">Action</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
+        </form>
     </div>
-  </div>
 </div>
+
+<div class="modal fade" id="employeeModal" tabindex="-1" aria-labelledby="employeeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0">
+            <div class="modal-header">
+                <div class="leave-modal-title">
+                    <div class="leave-modal-title-icon">
+                        <i class="bi bi-people"></i>
+                    </div>
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0" id="employeeModalLabel">Select Employee</h5>
+                        <small class="text-muted">Choose employee for routing</small>
+                    </div>
+                </div>
+
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="employee-modal-top">
+                    <div class="meta">
+                        <div class="fw-semibold">Employee List</div>
+                        <small>Search by code, name, designation, department, or branch.</small>
+                    </div>
+
+                    <div>
+                        <input type="text" id="employeeModalSearch" class="form-control form-control-sm table-search" placeholder="Search employee...">
+                    </div>
+                </div>
+
+                <div class="employee-table-wrap">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle w-100 mb-0" id="employeeModalTable">
+                            <thead class="table-light">
+                                <tr>
+                                    <th width="70">No.</th>
+                                    <th width="140">Code</th>
+                                    <th>Name</th>
+                                    <th width="200">Designation</th>
+                                    <th width="240">Department</th>
+                                    <th width="200">Branch</th>
+                                    <th width="120" class="text-center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+@endcan
 @endsection
 
 @push('scripts')
@@ -386,22 +351,53 @@
 let otTable = null;
 let employeeModalTable = null;
 let employeeModalInstance = null;
+let otModalInstance = null;
 let pickerTarget = null;
 
 $(document).ready(function () {
+    const canManage = @json(auth()->user()?->can('employee filling overtime request'));
     const listUrl = @json(route('employee_page.filling.overtime_request.list'));
     const storeUrl = @json(route('employee_page.filling.overtime_request.store'));
     const showUrl = @json(route('employee_page.filling.overtime_request.show', ['id' => '__ID__']));
     const deleteUrl = @json(route('employee_page.filling.overtime_request.delete', ['id' => '__ID__']));
-    const employeeListUrl = @json(route('report.employee.list'));
+    const employeeListUrl = @json(route('employee_page.filling.overtime_request.employees'));
 
-    function escapeHtml(str){
+    employeeModalInstance = new bootstrap.Modal(document.getElementById('employeeModal'));
+    otModalInstance = new bootstrap.Modal(document.getElementById('otModal'));
+
+    function escapeHtml(str) {
         return String(str ?? '')
-            .replaceAll('&','&amp;')
-            .replaceAll('<','&lt;')
-            .replaceAll('>','&gt;')
-            .replaceAll('"','&quot;')
-            .replaceAll("'","&#039;");
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#039;');
+    }
+
+    function formatDisplayTime(value) {
+        if (!value) return '';
+
+        const text = String(value).trim();
+        const match = text.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+
+        if (!match) {
+            return text;
+        }
+
+        let hour = parseInt(match[1], 10);
+        const minute = match[2];
+        const suffix = hour >= 12 ? 'pm' : 'am';
+
+        hour = hour % 12;
+        if (hour === 0) {
+            hour = 12;
+        }
+
+        return `${String(hour).padStart(2, '0')}:${minute} ${suffix}`;
+    }
+
+    function routeWithId(template, id) {
+        return template.replace('__ID__', id);
     }
 
     otTable = $('#otTable').DataTable({
@@ -412,15 +408,13 @@ $(document).ready(function () {
         lengthChange: true,
         autoWidth: false,
         responsive: false,
-        dom:
-          "<'dt-scroll'tr>" +
-          "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         pageLength: 10,
         language: {
             emptyTable: 'No overtime request found.'
         },
         columnDefs: [
-            { targets: [4], orderable: false, searchable: false }
+            { targets: [5], orderable: false, searchable: false, className: 'text-end' }
         ]
     });
 
@@ -432,9 +426,7 @@ $(document).ready(function () {
         lengthChange: true,
         autoWidth: false,
         responsive: false,
-        dom:
-          "<'dt-scroll'tr>" +
-          "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         pageLength: 10,
         language: {
             emptyTable: 'No employees found.'
@@ -444,13 +436,11 @@ $(document).ready(function () {
         ]
     });
 
-    employeeModalInstance = new bootstrap.Modal(document.getElementById('employeeModal'));
-
     $('#otSearch').on('keyup', function () {
         otTable.search(this.value).draw();
     });
 
-    $('#employeeModalSearch').on('keyup', function(){
+    $('#employeeModalSearch').on('keyup', function () {
         employeeModalTable.search(this.value).draw();
     });
 
@@ -458,75 +448,59 @@ $(document).ready(function () {
         loadOTRequests();
     });
 
-    $('#btnPickFiledBy').on('click', function(){
-        pickerTarget = 'filed_by';
-        loadEmployees();
-        employeeModalInstance.show();
-    });
-
-    $('#btnPickImmediateSuperior').on('click', function(){
+    $('#btnPickImmediateSuperior').on('click', function () {
         pickerTarget = 'immediate_superior';
         loadEmployees();
         employeeModalInstance.show();
     });
 
-    $('#btnPickHrad').on('click', function(){
+    $('#btnPickHrad').on('click', function () {
         pickerTarget = 'hrad';
         loadEmployees();
         employeeModalInstance.show();
     });
 
-    $('#btnPickApprovedBy').on('click', function(){
+    $('#btnPickApprovedBy').on('click', function () {
         pickerTarget = 'approved_by';
         loadEmployees();
         employeeModalInstance.show();
     });
 
-    $('#btnClearFiledBy').on('click', function(){
-        $('#filed_by_id').val('');
-        $('#filed_by').val('');
-    });
-
-    $('#btnClearImmediateSuperior').on('click', function(){
+    $('#btnClearImmediateSuperior').on('click', function () {
         $('#immediate_superior_id').val('');
         $('#immediate_superior').val('');
     });
 
-    $('#btnClearHrad').on('click', function(){
+    $('#btnClearHrad').on('click', function () {
         $('#hrad_id').val('');
         $('#hrad').val('');
     });
 
-    $('#btnClearApprovedBy').on('click', function(){
+    $('#btnClearApprovedBy').on('click', function () {
         $('#approved_by_id').val('');
         $('#approved_by').val('');
     });
 
-    $('#btnNewOT').on('click', function(){
+    $('#btnNewOT').on('click', function () {
         resetOTForm();
         $('#purpose').focus();
     });
 
-    $('#employeeModalTable tbody').on('click', 'button[data-pick="1"]', function(){
-        const id   = $(this).data('id');
+    $('#employeeModalTable tbody').on('click', 'button[data-pick="1"]', function () {
+        const id = $(this).data('id');
         const name = $(this).data('name');
 
-        if(pickerTarget === 'filed_by'){
-            $('#filed_by_id').val(id);
-            $('#filed_by').val(name);
-        }
-
-        if(pickerTarget === 'immediate_superior'){
+        if (pickerTarget === 'immediate_superior') {
             $('#immediate_superior_id').val(id);
             $('#immediate_superior').val(name);
         }
 
-        if(pickerTarget === 'hrad'){
+        if (pickerTarget === 'hrad') {
             $('#hrad_id').val(id);
             $('#hrad').val(name);
         }
 
-        if(pickerTarget === 'approved_by'){
+        if (pickerTarget === 'approved_by') {
             $('#approved_by_id').val(id);
             $('#approved_by').val(name);
         }
@@ -534,23 +508,23 @@ $(document).ready(function () {
         employeeModalInstance.hide();
     });
 
-    $('#otTable tbody').on('click', '.btn-edit-ot', function(){
+    $('#otTable tbody').on('click', '.btn-edit-ot', function () {
         editOT($(this).data('id'));
     });
 
-    $('#otTable tbody').on('click', '.btn-delete-ot', function(){
+    $('#otTable tbody').on('click', '.btn-delete-ot', function () {
         deleteOT($(this).data('id'));
     });
 
-    $('#otForm').on('submit', function(e){
+    $('#otForm').on('submit', function (e) {
         e.preventDefault();
 
         $.ajax({
             url: storeUrl,
             type: 'POST',
             data: $(this).serialize(),
-            success: function(res){
-                if(res.status || res.success){
+            success: function (res) {
+                if (res.status || res.success) {
                     Swal.fire({
                         icon: 'success',
                         title: res.message || 'Overtime request saved successfully.',
@@ -559,17 +533,18 @@ $(document).ready(function () {
                     });
 
                     loadOTRequests();
-                    $('#otModal').modal('hide');
+                    otModalInstance.hide();
                     resetOTForm();
-                }else{
-                    Swal.fire('Error', res.message || 'Failed to save overtime request.', 'error');
+                    return;
                 }
+
+                Swal.fire('Error', res.message || 'Failed to save overtime request.', 'error');
             },
-            error: function(xhr){
-                if(xhr.status === 422 && xhr.responseJSON?.errors){
-                    const errs = xhr.responseJSON.errors;
-                    const firstKey = Object.keys(errs)[0];
-                    Swal.fire('Validation Error', errs[firstKey][0], 'warning');
+            error: function (xhr) {
+                if (xhr.status === 422 && xhr.responseJSON?.errors) {
+                    const errors = xhr.responseJSON.errors;
+                    const firstKey = Object.keys(errors)[0];
+                    Swal.fire('Validation Error', errors[firstKey][0], 'warning');
                     return;
                 }
 
@@ -595,9 +570,10 @@ $(document).ready(function () {
                 rows.forEach((row, index) => {
                     otTable.row.add([
                         index + 1,
-                        escapeHtml(row.filing_date ?? ''),
-                        escapeHtml((row.inclusive_from ?? '') + (row.inclusive_to ? ' - ' + row.inclusive_to : '')),
+                        escapeHtml(row.filling_date ?? ''),
+                        escapeHtml((row.inclusive_from ?? '') + ((row.inclusive_to ?? '') ? ' - ' + row.inclusive_to : '')),
                         escapeHtml(row.purpose ?? ''),
+                        renderStatus(row.status),
                         renderActions(row)
                     ]);
                 });
@@ -611,74 +587,92 @@ $(document).ready(function () {
         });
     }
 
-    function renderActions(row){
-        const statusText = escapeHtml(row.status ?? 'Please wait for the approval of your immediate superior!');
+    function renderStatus(status) {
+        const raw = status ?? 'For approval of immediate superior';
+        const value = String(raw).toLowerCase();
 
-        return `
-          <div class="d-flex align-items-center justify-content-between gap-2">
-            <div class="status-text text-muted">${statusText}</div>
-            <div class="d-flex gap-1">
-              <button type="button"
-                      class="btn btn-sm btn-outline-warning ot-action-btn btn-edit-ot"
-                      data-id="${row.id}"
-                      title="Edit">
-                <i class="bi bi-pencil-square"></i>
-              </button>
+        if (value === 'approved') {
+            return '<span class="badge bg-success">Approved</span>';
+        }
 
-              <button type="button"
-                      class="btn btn-sm btn-outline-success ot-action-btn"
-                      title="Print">
-                <i class="bi bi-printer"></i>
-              </button>
-
-              <button type="button"
-                      class="btn btn-sm btn-outline-danger ot-action-btn btn-delete-ot"
-                      data-id="${row.id}"
-                      title="Delete">
-                <i class="bi bi-x-lg"></i>
-              </button>
-            </div>
-          </div>
-        `;
+        return '<div class="status-text text-muted">' + escapeHtml(raw) + '</div>';
     }
 
-    function loadEmployees(){
+    function renderActions(row) {
+        let html = `
+            <div class="d-flex justify-content-end gap-1">
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary ot-action-btn"
+                        onclick="window.print()"
+                        title="Print">
+                    <i class="bi bi-printer"></i>
+                </button>
+        `;
+
+        if (canManage && row.can_edit) {
+            html += `
+                <button type="button"
+                        class="btn btn-sm btn-outline-warning ot-action-btn btn-edit-ot"
+                        data-id="${row.id}"
+                        title="Edit">
+                    <i class="bi bi-pencil-square"></i>
+                </button>
+            `;
+        }
+
+        if (canManage && row.can_delete) {
+            html += `
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger ot-action-btn btn-delete-ot"
+                        data-id="${row.id}"
+                        title="Delete">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            `;
+        }
+
+        html += `</div>`;
+        return html;
+    }
+
+    function loadEmployees() {
         $.ajax({
             url: employeeListUrl,
             type: 'GET',
-            data: {},
-            success: function(res){
+            success: function (res) {
+                console.log('employees response:', res);
                 renderEmployees(res.data || []);
             },
-            error: function(){
+            error: function (xhr) {
+                console.error('employees error:', xhr);
+
+                Swal.fire(
+                    'Error',
+                    xhr.responseJSON?.message || xhr.responseText || 'Failed to load employee list.',
+                    'error'
+                );
+
                 renderEmployees([]);
             }
         });
     }
 
-    function renderEmployees(rows){
+    function renderEmployees(rows) {
         employeeModalTable.clear();
 
-        rows.forEach((r, i) => {
-            const empId = r.id ?? r.employee_id ?? '';
-            const code  = r.code ?? r.emp_code ?? r.id_number ?? '';
-            const name  = r.employee_name ?? r.name ?? '';
-            const desig = r.designation ?? r.position ?? '';
-            const dept  = r.department_name ?? r.department ?? '';
-            const br    = r.branch_name ?? r.branch ?? '';
-
+        rows.forEach((row, index) => {
             employeeModalTable.row.add([
-                i + 1,
-                escapeHtml(code),
-                escapeHtml(name),
-                escapeHtml(desig),
-                escapeHtml(dept),
-                escapeHtml(br),
+                index + 1,
+                escapeHtml(row.code ?? ''),
+                escapeHtml(row.employee_name ?? ''),
+                escapeHtml(row.designation ?? ''),
+                escapeHtml(row.department_name ?? ''),
+                escapeHtml(row.branch_name ?? ''),
                 `<button type="button"
                          class="btn btn-primary btn-sm employee-pick-btn"
                          data-pick="1"
-                         data-id="${empId}"
-                         data-name="${escapeHtml(name)}">
+                         data-id="${row.id}"
+                         data-name="${escapeHtml(row.employee_name ?? '')}">
                     <i class="bi bi-check2"></i> Select
                  </button>`
             ]);
@@ -687,80 +681,94 @@ $(document).ready(function () {
         employeeModalTable.draw();
     }
 
-    function editOT(id){
+    function editOT(id) {
         $.ajax({
-            url: showUrl.replace('__ID__', id),
+            url: routeWithId(showUrl, id),
             type: 'GET',
-            success: function(res){
+            success: function (res) {
                 const row = res?.data;
-                if(!row){
+
+                if (!row) {
                     Swal.fire('Error', 'Record not found.', 'error');
                     return;
                 }
 
+                if (row.can_edit === false) {
+                    Swal.fire('Warning', 'This overtime request can no longer be edited.', 'warning');
+                    return;
+                }
+
                 $('#ot_id').val(row.id ?? '');
-                $('#filing_date').val(row.filing_date ?? '');
+                $('#filing_date').val(row.filling_date ?? '');
                 $('#purpose').val(row.purpose ?? '');
                 $('#inclusive_from').val(row.inclusive_from ?? '');
                 $('#inclusive_to').val(row.inclusive_to ?? '');
-                $('#am_in').val((row.am_in ?? '').slice(0,5));
-                $('#am_out').val((row.am_out ?? '').slice(0,5));
-                $('#pm_in').val((row.pm_in ?? '').slice(0,5));
-                $('#pm_out').val((row.pm_out ?? '').slice(0,5));
+                $('#am_in').val((row.am_in ?? '').slice(0, 5));
+                $('#am_out').val((row.am_out ?? '').slice(0, 5));
+                $('#pm_in').val((row.pm_in ?? '').slice(0, 5));
+                $('#pm_out').val((row.pm_out ?? '').slice(0, 5));
                 $('#target_accomplishment').val(row.target_accomplishment ?? '');
-                $('#filed_by_id').val(row.filed_by_id ?? '');
-                $('#filed_by').val(row.filed_by ?? '');
+
+                $('#filed_by_id').val(row.filed_by_id ?? @json($employeeId));
+                $('#filed_by').val(row.filed_by ?? @json($employeeName));
+
                 $('#immediate_superior_id').val(row.immediate_superior_id ?? '');
                 $('#immediate_superior').val(row.immediate_superior ?? '');
+
                 $('#hrad_id').val(row.hrad_id ?? '');
                 $('#hrad').val(row.hrad ?? '');
+
                 $('#approved_by_id').val(row.approved_by_id ?? '');
                 $('#approved_by').val(row.approved_by ?? '');
 
-                $('#otModal').modal('show');
+                otModalInstance.show();
             },
-            error: function(){
+            error: function () {
                 Swal.fire('Error', 'Unable to load record.', 'error');
             }
         });
     }
 
-    function deleteOT(id){
+    function deleteOT(id) {
         Swal.fire({
-            icon:'warning',
-            title:'Delete record?',
-            text:'This action cannot be undone.',
-            showCancelButton:true,
-            confirmButtonText:'Delete',
-            cancelButtonText:'Cancel'
+            icon: 'warning',
+            title: 'Delete record?',
+            text: 'This action cannot be undone.',
+            showCancelButton: true,
+            confirmButtonText: 'Delete',
+            cancelButtonText: 'Cancel'
         }).then((result) => {
-            if(!result.isConfirmed) return;
+            if (!result.isConfirmed) {
+                return;
+            }
 
             $.ajax({
-                url: deleteUrl.replace('__ID__', id),
+                url: routeWithId(deleteUrl, id),
                 type: 'DELETE',
                 data: { _token: '{{ csrf_token() }}' },
-                success: function(res){
-                    if(res.status || res.success){
+                success: function (res) {
+                    if (res.status || res.success) {
                         Swal.fire({
-                            icon:'success',
-                            title:res.message || 'Deleted successfully.',
-                            timer:1200,
-                            showConfirmButton:false
+                            icon: 'success',
+                            title: res.message || 'Deleted successfully.',
+                            timer: 1200,
+                            showConfirmButton: false
                         });
+
                         loadOTRequests();
-                    }else{
-                        Swal.fire('Error', res.message || 'Delete failed.', 'error');
+                        return;
                     }
+
+                    Swal.fire('Error', res.message || 'Delete failed.', 'error');
                 },
-                error: function(xhr){
+                error: function (xhr) {
                     Swal.fire('Error', xhr.responseJSON?.message || 'Delete failed.', 'error');
                 }
             });
         });
     }
 
-    function resetOTForm(){
+    function resetOTForm() {
         $('#otForm')[0].reset();
         $('#ot_id').val('');
         $('#filing_date').val(@json(now()->format('Y-m-d')));
@@ -770,19 +778,26 @@ $(document).ready(function () {
         $('#am_out').val('12:00');
         $('#pm_in').val('13:00');
         $('#pm_out').val('17:00');
-        $('#filed_by_id').val(@json(auth()->id()));
-        $('#filed_by').val(@json(auth()->user()->name ?? ''));
-        $('#immediate_superior_id').val('');
-        $('#immediate_superior').val('');
+        $('#target_accomplishment').val('');
+
+        $('#filed_by_id').val(@json($employeeId));
+        $('#filed_by').val(@json($employeeName));
+
+        $('#immediate_superior_id').val(@json($supervisorId));
+        $('#immediate_superior').val(@json($supervisorName));
+
         $('#hrad_id').val('');
         $('#hrad').val('');
+
         $('#approved_by_id').val('');
         $('#approved_by').val('');
+
+        $('#purpose').val('');
     }
 
-    window.openOTModal = function(){
+    window.openOTModal = function () {
         resetOTForm();
-        $('#otModal').modal('show');
+        otModalInstance.show();
     };
 });
 </script>

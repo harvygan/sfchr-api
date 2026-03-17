@@ -8,6 +8,7 @@ use App\Models\UserManagement\UserModel;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\OBTime;
 use App\Models\EmployeeModel;
+use App\Models\Ovtimereq;
 
 class ComBranch extends Model
 {
@@ -53,6 +54,18 @@ class ComBranch extends Model
             'id',      // combranch.id
             'dtrid'    // employee.dtrid
         )->where('obtime.typerec', 2);
+    }
+
+        public function overtimeRequests()
+    {
+        return $this->hasManyThrough(
+            Ovtimereq::class,
+            EmployeeModel::class,
+            'branch',   // employee.branch
+            'emdtrid',  // ovtimereq.emdtrid
+            'id',       // combranch.id
+            'dtrid'     // employee.dtrid
+        );
     }
 
 }

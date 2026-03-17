@@ -728,7 +728,7 @@ $(document).ready(function () {
     if (canUpdate) {
       html += `
         <button type="button" class="btn btn-sm btn-outline-success action-btn btn-edit" data-id="${row.id}" title="Edit">
-          <i class="bi bi-pencil-square"></i>
+          <i class="fa fa-edit"></i>
         </button>
       `;
     }
@@ -736,7 +736,7 @@ $(document).ready(function () {
     if (canDelete) {
       html += `
         <button type="button" class="btn btn-sm btn-outline-danger action-btn btn-delete" data-id="${row.id}" title="Delete">
-          <i class="bi bi-trash"></i>
+          <i class="fas fa-trash"></i>
         </button>
       `;
     }

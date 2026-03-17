@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages\Transactions\Employee;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmSched;
+use App\Models\System\LogHistory;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,8 @@ class DtrScheduleController extends Controller
     public function index()
     {
         abort_unless(auth()->user()?->can('view dtr schedule'), 403);
+
+        $this->logHistory('View DTR Schedule Page', 'View');
 
         return view('pages.transaction.employee.dtr_schedule');
     }
@@ -71,6 +74,8 @@ class DtrScheduleController extends Controller
             ->orderBy('e.fname')
             ->orderBy('e.mname')
             ->get();
+
+        $this->logHistory('Load DTR Schedule List', 'View');
 
         return response()->json([
             'status' => true,
@@ -133,46 +138,11 @@ class DtrScheduleController extends Controller
             ];
         });
 
+        $this->logHistory('View Employee DTR Schedule', 'View');
+
         return response()->json([
             'status' => true,
             'data'   => $mapped,
-        ]);
-    }
-
-    public function updateSchedule(Request $request): JsonResponse
-    {
-        abort_unless(auth()->user()?->can('update dtr schedule'), 403);
-
-        $validated = $request->validate([
-            'id'    => 'required|integer|exists:emsched,id',
-            'type'  => 'required|integer|in:1,2,3,4',
-            'time'  => 'required|date_format:H:i',
-        ]);
-
-        $schedule = EmSched::findOrFail((int) $validated['id']);
-
-        switch ((int) $validated['type']) {
-            case 1:
-                $schedule->sinam = $validated['time'];
-                break;
-            case 2:
-                $schedule->soutam = $validated['time'];
-                break;
-            case 3:
-                $schedule->sinpm = $validated['time'];
-                break;
-            case 4:
-                $schedule->soutpm = $validated['time'];
-                break;
-        }
-
-
-
-        $schedule->save();
-
-        return response()->json([
-            'status'  => true,
-            'message' => 'Schedule updated successfully.',
         ]);
     }
 
@@ -199,16 +169,20 @@ class DtrScheduleController extends Controller
                 $schedule->soutam = $row['soutam'] ?: null;
                 $schedule->sinpm = $row['sinpm'] ?: null;
                 $schedule->soutpm = $row['soutpm'] ?: null;
+
                 $schedule->save();
             }
 
             DB::commit();
+
+            $this->logHistory('Update Employee DTR Schedule', 'Update');
 
             return response()->json([
                 'status' => true,
                 'message' => 'Schedule saved successfully.',
             ]);
         } catch (\Throwable $e) {
+
             DB::rollBack();
 
             return response()->json([
@@ -218,4 +192,16 @@ class DtrScheduleController extends Controller
         }
     }
 
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+        }
+    }
 }

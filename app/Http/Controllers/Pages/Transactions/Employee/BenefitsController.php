@@ -10,12 +10,15 @@ use App\Models\BenefitScheduleModel;
 use App\Models\EmployeeBenefitModel;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
+use App\Models\System\LogHistory;
 
 class BenefitsController extends Controller
 {
     public function index()
     {
         abort_unless(auth()->user()?->can('view employee benefits'), 403);
+
+        $this->logHistory('View Employee Benefits Page', 'View');
 
         return view('pages.transaction.employee.benefits');
     }
@@ -27,6 +30,8 @@ class BenefitsController extends Controller
         $branches = ComBranch::query()
             ->orderBy('name')
             ->get(['id', 'name']);
+
+        $this->logHistory('Load Employee Benefits Branch List', 'View');
 
         return response()->json([
             'status' => true,
@@ -43,12 +48,13 @@ class BenefitsController extends Controller
         $query = DepartmentModel::query()
             ->orderBy('name');
 
-        // important: department table uses combranch
         if ($branchId > 0) {
             $query->where('combranch', $branchId);
         }
 
         $departments = $query->get(['id', 'name']);
+
+        $this->logHistory('Load Employee Benefits Department List', 'View');
 
         return response()->json([
             'status' => true,
@@ -70,7 +76,6 @@ class BenefitsController extends Controller
         $branchId     = (int) ($validated['branch_id'] ?? 0);
         $departmentId = (int) ($validated['department_id'] ?? 0);
 
-        // scheduled benefit headers
         $scheduledBenefits = BenefitScheduleModel::query()
             ->with('benefit:id,code,name')
             ->where('schedtype', $period)
@@ -91,7 +96,6 @@ class BenefitsController extends Controller
 
         $benefitIds = $headers->pluck('id')->all();
 
-        // employee rows
         $employeeQuery = EmployeeModel::query()
             ->select('id', 'ecode', 'lname', 'fname', 'mname', 'branch', 'dept')
             ->orderBy('lname')
@@ -107,7 +111,6 @@ class BenefitsController extends Controller
 
         $employees = $employeeQuery->get();
 
-        // current employee benefit values
         $benefitRows = EmployeeBenefitModel::query()
             ->when(!empty($benefitIds), fn ($q) => $q->whereIn('benefitid', $benefitIds))
             ->when($employees->isNotEmpty(), fn ($q) => $q->whereIn('emid', $employees->pluck('id')->all()))
@@ -137,6 +140,8 @@ class BenefitsController extends Controller
             ];
         })->values();
 
+        $this->logHistory('Load Employee Benefits List', 'View');
+
         return response()->json([
             'status' => true,
             'data'   => [
@@ -162,7 +167,6 @@ class BenefitsController extends Controller
         $amount     = round((float) $validated['amount'], 2);
         $period     = (int) $validated['period'];
 
-        // make sure the benefit belongs to selected schedule period
         $isScheduled = BenefitScheduleModel::query()
             ->where('schedtype', $period)
             ->where('beneid', $benefitId)
@@ -175,7 +179,6 @@ class BenefitsController extends Controller
             ], 422);
         }
 
-        // save or delete if zero
         if ($amount <= 0) {
             EmployeeBenefitModel::query()
                 ->where('emid', $employeeId)
@@ -193,7 +196,6 @@ class BenefitsController extends Controller
             );
         }
 
-        // recompute total only for selected period scheduled headers
         $scheduledBenefitIds = BenefitScheduleModel::query()
             ->where('schedtype', $period)
             ->pluck('beneid');
@@ -202,6 +204,8 @@ class BenefitsController extends Controller
             ->where('emid', $employeeId)
             ->whereIn('benefitid', $scheduledBenefitIds)
             ->sum('amt');
+
+        $this->logHistory('Update Employee Benefit Amount', 'Update');
 
         return response()->json([
             'status'  => true,
@@ -229,5 +233,18 @@ class BenefitsController extends Controller
         }
 
         return trim(preg_replace('/\s+/', ' ', $full));
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+        }
     }
 }

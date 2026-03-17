@@ -647,7 +647,7 @@ $(document).ready(function () {
         data-id="${row.id}"
         title="Edit"
       >
-        <i class="bi bi-pencil-square"></i>
+        <i class="fas fa-edit"></i>
       </button>
     `;
     @endcan
@@ -660,7 +660,7 @@ $(document).ready(function () {
         data-id="${row.id}"
         title="Delete"
       >
-        <i class="bi bi-trash"></i>
+        <i class="fas fa-trash"></i>
       </button>
     `;
     @endcan

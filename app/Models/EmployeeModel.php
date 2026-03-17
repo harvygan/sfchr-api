@@ -29,6 +29,8 @@ use App\Models\EmployeeSalaryModel;
 use App\Models\EmployeePositionModel;
 use App\Models\LateRecordPost;
 use App\Models\EmployeeRemarkModel;
+use App\Models\Ovtimereq;
+use App\Models\UserManagement\UserModel;
 
 
 class EmployeeModel extends Model
@@ -245,6 +247,41 @@ class EmployeeModel extends Model
     {
         return $this->hasMany(OBTime::class, 'dtremid', 'dtrid')
             ->where('typerec', 3);
+    }
+
+    public function overtimeRequests()
+    {
+        return $this->hasMany(Ovtimereq::class, 'emid', 'id');
+    }
+
+    public function overtimeRequestsByDtr()
+    {
+        return $this->hasMany(Ovtimereq::class, 'emdtrid', 'dtrid');
+    }
+
+    public function requestedOvertimeRequests()
+    {
+        return $this->hasMany(Ovtimereq::class, 'reqby', 'id');
+    }
+
+    public function notedOvertimeRequests()
+    {
+        return $this->hasMany(Ovtimereq::class, 'notedby', 'id');
+    }
+
+    public function hrHeadOvertimeRequests()
+    {
+        return $this->hasMany(Ovtimereq::class, 'hrhead', 'id');
+    }
+
+    public function approvedOvertimeRequests()
+    {
+        return $this->hasMany(Ovtimereq::class, 'appro', 'id');
+    }
+
+    public function userAccount()
+    {
+        return $this->hasOne(UserModel::class, 'employee_id', 'id');
     }
 
 }

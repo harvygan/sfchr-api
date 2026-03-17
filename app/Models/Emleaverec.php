@@ -9,8 +9,10 @@ class Emleaverec extends Model
 {
     protected $table = 'emleaverec';
     protected $primaryKey = 'id';
+
+    public $timestamps = false;
+
     protected $fillable = [
-        'id',
         'emid',
         'vacleave',
         'sickleave',
@@ -35,5 +37,4 @@ class Emleaverec extends Model
     {
         return $this->belongsTo(EmployeeModel::class, 'emid', 'dtrid');
     }
-
 }

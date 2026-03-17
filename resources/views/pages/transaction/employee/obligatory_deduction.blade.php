@@ -6,129 +6,203 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 
 <style>
-  /* controls aligned like your other pages */
-  .od-controls .form-select,
-  .od-controls .form-control,
-  .od-controls .btn{ height: 38px; }
-
-  .od-controls .btn{
-    padding: 0 14px;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+  #odSearch{
+    width:260px;
   }
 
-  table.dataTable thead th{ font-weight: 800; vertical-align: middle; }
+  #obligatory_deduction .card-header .btn,
+  #obligatory_deduction .modal-footer .btn,
+  #obligatory_deduction .modal-header .btn{
+    height:38px;
+    padding:0 14px;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    white-space:nowrap;
+  }
+
+  #obligTable,
+  #additionalTable{
+    width:100% !important;
+    margin:0 !important;
+  }
+
+  #obligTable th, #obligTable td,
+  #additionalTable th, #additionalTable td{
+    white-space:nowrap;
+    vertical-align:middle;
+  }
+
+  #obligatory_deduction .dataTables_wrapper,
+  #obligatory_deduction .dataTables_scroll,
+  #obligatory_deduction .dataTables_scrollBody{
+    width:100% !important;
+  }
+
+  #obligatory_deduction .dataTables_scrollBody{
+    overflow:visible !important;
+  }
+
+  .od-filters{
+    background:#f8fafc;
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:12px;
+    padding:14px;
+    margin-bottom:14px;
+  }
+
+  .od-filters .form-select,
+  .od-filters .form-control{
+    height:38px;
+  }
+
+  .od-filters .form-label{
+    margin:0;
+    font-size:.85rem;
+    font-weight:600;
+    color:#475569;
+  }
+
   .od-input{
-    height: 34px;
-    padding: 6px 10px;
-    text-align: right;
-    min-width: 140px;
+    height:34px;
+    min-width:140px;
+    text-align:right;
+    padding:6px 10px;
+  }
+
+  .od-modal-note{
+    font-size:.83rem;
+    color:#64748b;
+  }
+
+  .od-status{
+    font-size:.82rem;
+    color:#64748b;
+  }
+
+  .od-money{
+    text-align:right;
+    font-variant-numeric:tabular-nums;
   }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="obligatory_deduction" role="tabpanel">
+<div class="page-section" id="obligatory_deduction" role="tabpanel">
 
-  {{-- ✅ HEADER (buttons must be here) --}}
-  <div class="payslip-header mb-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <div class="card border-0 shadow-sm">
+
+    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
-        <h4 class="fw-bold mb-1">Obligatory Deduction</h4>
-        <small class="text-muted">Filter employees then update obligatory deductions or add additional benefit entries.</small>
+        <h5 class="mb-0 fw-semibold">Obligatory Deduction</h5>
+        <small class="text-muted">Legacy PS behavior: BS + dynamic deduction columns. Additional entries are editable.</small>
       </div>
 
-      <div class="d-flex gap-2">
-        <button class="btn btn-warning fw-semibold" id="btnUpdate" type="button">
-          <i class="bi bi-pencil-square"></i> Update
-        </button>
+      <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+        <div class="od-status" id="odStatus">Ready</div>
 
-        <button type="button" class="btn btn-success fw-semibold" id="btnAdditional">
+        <input
+          type="text"
+          id="odSearch"
+          class="form-control form-control-sm table-search"
+          placeholder="Search employee..."
+        >
+
+        <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnAdditional" type="button">
           <i class="bi bi-plus-circle"></i> Additional
         </button>
       </div>
     </div>
-  </div>
 
-  {{-- FILTER BAR (Branch, Department, Monthly Period) --}}
-  <div class="card shadow-sm filter-card mb-3">
-    <div class="card-body od-controls">
-      <div class="row g-3 align-items-end">
+    <div class="card-body p-3">
 
-        <div class="col-lg-3 col-md-4">
-          <label class="form-label fw-semibold mb-1">Branch</label>
-          <select class="form-select" id="filterBranch">
-            <option value="">-- All Branch --</option>
-            {{-- ajax --}}
-          </select>
+      <div class="od-filters">
+        <div class="row g-3 align-items-end">
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Branch</label>
+            <select class="form-select" id="filterBranch">
+              <option value="">All Branch</option>
+            </select>
+          </div>
+
+          <div class="col-lg-4 col-md-6">
+            <label class="form-label fw-semibold mb-1">Department</label>
+            <select class="form-select" id="filterDepartment">
+              <option value="">All Department</option>
+            </select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Monthly Period</label>
+            <select class="form-select" id="filterPeriod">
+              <option value="15" selected>15th of the Month</option>
+              <option value="30">30th of the Month</option>
+              <option value="3">15th &amp; 30th of the Month</option>
+            </select>
+          </div>
+
+          <div class="col-lg-2 col-md-6">
+            <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
+            <div class="text-muted small">
+              Auto-load on filter change
+            </div>
+          </div>
+
         </div>
-
-        <div class="col-lg-4 col-md-5">
-          <label class="form-label fw-semibold mb-1">Department</label>
-          <select class="form-select" id="filterDepartment">
-            <option value="">-- All Department --</option>
-            {{-- ajax --}}
-          </select>
-        </div>
-
-        <div class="col-lg-3 col-md-4">
-          <label class="form-label fw-semibold mb-1">Monthly Period</label>
-          <select class="form-select" id="filterPeriod">
-            <option value="1">1st of the Month</option>
-            <option value="15" selected>15th of the Month</option>
-            <option value="30">End of the Month</option>
-          </select>
-        </div>
-
       </div>
-    </div>
-  </div>
 
-  {{-- TABLE --}}
-  <div class="card shadow-sm">
-    <div class="card-body">
       <div class="table-responsive">
-        <table class="table table-hover align-middle w-100" id="obligTable">
-          <thead class="table-light">
-            <tr>
+        <table class="table table-hover align-middle mb-0 w-100" id="obligTable">
+          <thead class="table-light text-uppercase small">
+            <tr id="obligHeadRow">
               <th width="80" class="text-center">No.</th>
               <th>Name</th>
               <th width="160" class="text-center">BS</th>
-              <th width="220" class="text-center">PhilHealthNew</th>
-              <th width="260" class="text-center">SSS New Contribution</th>
             </tr>
           </thead>
           <tbody></tbody>
         </table>
       </div>
+
     </div>
   </div>
 
 </div>
 
-{{-- ==========================
-   MODAL: ADDITIONAL BENEFIT
-========================== --}}
 <div class="modal fade" id="additionalModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered">
-    <div class="modal-content">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg rounded-3">
 
       <div class="modal-header">
-        <h4 class="modal-title fw-semibold mb-0">Additional Benefit</h4>
+        <div>
+          <h5 class="modal-title fw-bold mb-0">Additional Deduction</h5>
+        </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
       <div class="modal-body">
+        <div class="row g-3 align-items-end mb-3">
+          <div class="col-lg-8 col-md-12">
+          </div>
+
+          <div class="col-lg-4 col-md-12 d-flex justify-content-end">
+            <input
+              type="text"
+              id="additionalSearch"
+              class="form-control form-control-sm table-search"
+              placeholder="Search employee..."
+              style="width:260px;"
+            >
+          </div>
+        </div>
+
         <div class="table-responsive">
           <table class="table table-hover align-middle w-100" id="additionalTable">
-            <thead class="table-light">
-              <tr>
+            <thead class="table-light text-uppercase small">
+              <tr id="additionalHeadRow">
                 <th width="80" class="text-center">No.</th>
                 <th>Name</th>
-                <th width="220" class="text-center">PhilHealthNew</th>
-                <th width="260" class="text-center">SSS New Contribution</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -138,7 +212,7 @@
 
       <div class="modal-footer">
         <button class="btn btn-warning fw-semibold" type="button" id="btnAdditionalSave">
-          <i class="bi bi-download"></i> Save
+          <i class="bi bi-save"></i> Save
         </button>
         <button class="btn btn-danger fw-semibold" type="button" data-bs-dismiss="modal">
           <i class="bi bi-x-lg"></i> Close
@@ -152,260 +226,474 @@
 
 @push('scripts')
 <script>
-$(document).ready(function(){
+$(document).ready(function () {
 
-  // helpers
-  const money = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
-    const val = isNaN(n) ? 0 : n;
-    return val.toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2});
-  };
-  const toNumber = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
-    return isNaN(n) ? 0 : n;
-  };
-  function escapeHtml(str){
-    return String(str ?? '')
-      .replaceAll('&','&amp;')
-      .replaceAll('<','&lt;')
-      .replaceAll('>','&gt;')
-      .replaceAll('"','&quot;')
-      .replaceAll("'","&#039;");
-  }
+  const branchesUrl = @json(route('transaction.employee.obligatory_deduction.branches'));
+  const departmentsUrl = @json(route('transaction.employee.obligatory_deduction.departments'));
+  const listUrl = @json(route('transaction.employee.obligatory_deduction.list'));
+  const updateUrl = @json(route('transaction.employee.obligatory_deduction.update'));
+  const additionalListUrl = @json(route('transaction.employee.obligatory_deduction.additional.list'));
+  const additionalSaveUrl = @json(route('transaction.employee.obligatory_deduction.additional.save'));
 
-  // main table
-  const obligDT = $('#obligTable').DataTable({
-    processing:true,
-    paging:true,
-    searching:true,
-    ordering:true,
-    lengthChange:true,
-    scrollX:true,
-    columnDefs:[
-      { targets:[2,3,4], className:'text-end' }
-    ]
-  });
+  const additionalModalEl = document.getElementById('additionalModal');
+  const additionalModal = additionalModalEl ? new bootstrap.Modal(additionalModalEl) : null;
 
-  // modal table
+  let obligDT = null;
   let addDT = null;
+  let currentColumns = [];
+  let currentAdditionalColumns = [];
 
-  // load dropdowns (change routes to yours)
-  loadBranches();
-  $('#filterBranch').on('change', function(){ loadDepartments($(this).val()); });
+  const dtDom =
+    "<'dt-scroll'tr>" +
+    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
-  function loadBranches(){
-    ajaxRequest({
-      method:'GET',
-      url:'/branches/list', // ✅ change
-      data:{},
-      successCallback:function(res){
-        const rows = res.data || res || [];
-        const $b = $('#filterBranch');
-        $b.empty().append(`<option value="">-- All Branch --</option>`);
-        rows.forEach(r=>{
-          const id = r.id ?? r.branch_id ?? '';
-          const name = r.name ?? r.branch_name ?? '';
-          $b.append(`<option value="${id}">${escapeHtml(name)}</option>`);
-        });
-        loadDepartments($b.val());
-        loadObligatory();
-      }
+  function setStatus(message, type = 'idle') {
+    const $status = $('#odStatus');
+    $status.text(message);
+
+    if (type === 'loading') {
+      $status.css('color', '#2563eb');
+    } else if (type === 'success') {
+      $status.css('color', '#16a34a');
+    } else if (type === 'error') {
+      $status.css('color', '#dc2626');
+    } else {
+      $status.css('color', '#64748b');
+    }
+  }
+
+  function money(value) {
+    const number = Number(String(value ?? 0).replace(/,/g, ''));
+    const finalValue = isNaN(number) ? 0 : number;
+
+    return finalValue.toLocaleString(undefined, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
     });
   }
 
-  function loadDepartments(branchId){
-    ajaxRequest({
-      method:'GET',
-      url:'/departments/list', // ✅ change
-      data:{ branch_id: branchId || '' },
-      successCallback:function(res){
-        const rows = res.data || res || [];
-        const $d = $('#filterDepartment');
-        $d.empty().append(`<option value="">-- All Department --</option>`);
-        rows.forEach(r=>{
-          const id = r.id ?? r.department_id ?? '';
-          const name = r.name ?? r.department_name ?? '';
-          $d.append(`<option value="${id}">${escapeHtml(name)}</option>`);
-        });
-      }
+  function toNumber(value) {
+    const number = Number(String(value ?? 0).replace(/,/g, ''));
+    return isNaN(number) ? 0 : number;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#039;');
+  }
+
+  function buildMainHead(columns) {
+    let html = `
+      <tr id="obligHeadRow">
+        <th width="80" class="text-center">No.</th>
+        <th>Name</th>
+        <th width="160" class="text-center">BS</th>
+    `;
+
+    columns.forEach(function (col) {
+      html += `<th class="text-center">${escapeHtml(col.code ?? '')}</th>`;
+    });
+
+    html += `</tr>`;
+    $('#obligHeadRow').replaceWith(html);
+  }
+
+  function buildAdditionalHead(columns) {
+    let html = `
+      <tr id="additionalHeadRow">
+        <th width="80" class="text-center">No.</th>
+        <th>Name</th>
+    `;
+
+    columns.forEach(function (col) {
+      html += `<th class="text-center">${escapeHtml(col.code ?? '')}</th>`;
+    });
+
+    html += `</tr>`;
+    $('#additionalHeadRow').replaceWith(html);
+  }
+
+  function initMainTable() {
+    if ($.fn.DataTable.isDataTable('#obligTable')) {
+      $('#obligTable').DataTable().destroy();
+    }
+
+    obligDT = $('#obligTable').DataTable({
+      paging: true,
+      searching: true,
+      ordering: true,
+      lengthChange: true,
+      autoWidth: false,
+      responsive: false,
+      scrollX: true,
+      dom: dtDom,
+      language: {
+        emptyTable: 'No obligatory deduction records found.'
+      },
+      columnDefs: [
+        { targets: [0], className: 'text-center' },
+        { targets: '_all', defaultContent: '' }
+      ]
     });
   }
 
-  // ===== actions in header
-  $('#btnUpdate').on('click', function(){
-    saveObligatory(); // save what is in table
+  function initAdditionalTable() {
+    if ($.fn.DataTable.isDataTable('#additionalTable')) {
+      $('#additionalTable').DataTable().destroy();
+    }
+
+    addDT = $('#additionalTable').DataTable({
+      paging: true,
+      searching: true,
+      ordering: true,
+      lengthChange: true,
+      autoWidth: false,
+      responsive: false,
+      scrollX: true,
+      dom: dtDom,
+      language: {
+        emptyTable: 'No additional entries found.'
+      },
+      columnDefs: [
+        { targets: [0], className: 'text-center' },
+        { targets: '_all', defaultContent: '' }
+      ]
+    });
+  }
+
+  const s2Base = {
+    width: 'resolve',
+    dropdownAutoWidth: false
+  };
+
+  if ($.fn.select2) {
+    $('#filterBranch').select2({
+      ...s2Base,
+      placeholder: 'All Branch',
+      allowClear: true
+    });
+
+    $('#filterDepartment').select2({
+      ...s2Base,
+      placeholder: 'All Department',
+      allowClear: true
+    });
+
+    $('#filterPeriod').select2({
+      ...s2Base,
+      minimumResultsForSearch: Infinity
+    });
+  }
+
+  $('#odSearch').on('keyup', function () {
+    if (obligDT) {
+      obligDT.search(this.value).draw();
+    }
   });
 
-  $('#btnAdditional').on('click', function(){
-    $('#additionalModal').modal('show');
+  $('#additionalSearch').on('keyup', function () {
+    if (addDT) {
+      addDT.search(this.value).draw();
+    }
+  });
+
+  $('#filterBranch').on('change', function () {
+    loadDepartments($(this).val(), function () {
+      autoUpdateAndLoad();
+    });
+  });
+
+  $('#filterDepartment, #filterPeriod').on('change', function () {
+    autoUpdateAndLoad();
+  });
+
+  $('#btnAdditional').on('click', function () {
+    if (additionalModal) {
+      additionalModal.show();
+    }
+    $('#additionalSearch').val('');
     loadAdditional();
   });
 
-  // reload table when filters change
-  $('#filterDepartment,#filterPeriod').on('change', loadObligatory);
-
-  // initial
-  loadObligatory();
-
-  function makeInput(empId, field, value){
-    return `<input type="number" step="0.01" min="0"
-                  class="form-control form-control-sm od-input od-field"
-                  data-emp-id="${empId}" data-field="${field}"
-                  value="${toNumber(value)}">`;
-  }
-
-  function loadObligatory(){
-    ajaxRequest({
-      method:'GET',
-      url:'/report/obligatory-deduction/list', // ✅ change
-      data:{
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-        period: $('#filterPeriod').val(),
-      },
-      successCallback:function(res){
-        renderObligatory(res.data || []);
-      },
-      errorCallback:function(){ renderObligatory([]); }
-    });
-  }
-
-  function renderObligatory(rows){
-    obligDT.clear();
-
-    rows.forEach((r,i)=>{
-      const empId = r.employee_id ?? r.id ?? '';
-
-      obligDT.row.add([
-        `<div class="text-center">${i+1}</div>`,
-        escapeHtml(r.employee_name ?? r.name ?? ''),
-        `<div class="text-end">${money(r.bs ?? r.basic_salary ?? 0)}</div>`,
-        makeInput(empId, 'philhealth_new', r.philhealth_new ?? r.philHealthNew ?? 0),
-        makeInput(empId, 'sss_new', r.sss_new ?? r.sssNew ?? 0),
-      ]);
-    });
-
-    obligDT.draw();
-  }
-
-  function saveObligatory(){
-    const payload = {};
-
-    $('.od-field').each(function(){
-      const empId = $(this).data('emp-id');
-      const field = $(this).data('field');
-      const value = toNumber($(this).val());
-      if(!payload[empId]) payload[empId] = {};
-      payload[empId][field] = value;
-    });
-
-    ajaxRequest({
-      method:'POST',
-      url:'/report/obligatory-deduction/update', // ✅ change
-      data:{
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-        period: $('#filterPeriod').val(),
-        items: payload
-      },
-      successCallback:function(res){
-        Swal.fire({
-          icon:'success',
-          title:'Updated!',
-          text: res.message || 'Obligatory deductions updated.',
-          timer: 1500,
-          showConfirmButton:false
-        });
-        loadObligatory();
-      },
-      errorCallback:function(){
-        Swal.fire({ icon:'error', title:'Failed', text:'Unable to update. Please try again.' });
-      }
-    });
-  }
-
-  // =============================
-  // Additional modal
-  // =============================
-  function loadAdditional(){
-    ajaxRequest({
-      method:'GET',
-      url:'/report/obligatory-deduction/additional/list', // ✅ change
-      data:{
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-        period: $('#filterPeriod').val(),
-      },
-      successCallback:function(res){
-        renderAdditional(res.data || []);
-      },
-      errorCallback:function(){ renderAdditional([]); }
-    });
-  }
-
-  function renderAdditional(rows){
-    // init datatable once
-    if(!addDT){
-      addDT = $('#additionalTable').DataTable({
-        processing:true,
-        paging:true,
-        searching:true,
-        ordering:true,
-        lengthChange:true,
-        scrollX:true,
-        columnDefs:[{ targets:[2,3], className:'text-end' }]
-      });
-    }
-
-    addDT.clear();
-    rows.forEach((r,i)=>{
-      const empId = r.employee_id ?? r.id ?? '';
-      addDT.row.add([
-        `<div class="text-center">${i+1}</div>`,
-        escapeHtml(r.employee_name ?? r.name ?? ''),
-        makeInput(empId, 'philhealth_new', r.philhealth_new ?? 0),
-        makeInput(empId, 'sss_new', r.sss_new ?? 0),
-      ]);
-    });
-    addDT.draw();
-  }
-
-  $('#btnAdditionalSave').on('click', function(){
-    const payload = {};
-    $('#additionalTable .od-field').each(function(){
-      const empId = $(this).data('emp-id');
-      const field = $(this).data('field');
-      const value = toNumber($(this).val());
-      if(!payload[empId]) payload[empId] = {};
-      payload[empId][field] = value;
-    });
-
-    ajaxRequest({
-      method:'POST',
-      url:'/report/obligatory-deduction/additional/save', // ✅ change
-      data:{
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-        period: $('#filterPeriod').val(),
-        items: payload
-      },
-      successCallback:function(res){
-        Swal.fire({
-          icon:'success',
-          title:'Saved!',
-          text: res.message || 'Additional benefit saved.',
-          timer: 1500,
-          showConfirmButton:false
-        });
-        $('#additionalModal').modal('hide');
-        loadObligatory();
-      },
-      errorCallback:function(){
-        Swal.fire({ icon:'error', title:'Failed', text:'Unable to save additional benefit.' });
-      }
-    });
+  $('#btnAdditionalSave').on('click', function () {
+    saveAdditional();
   });
 
+  $(additionalModalEl).on('shown.bs.modal', function () {
+    if (addDT) {
+      addDT.columns.adjust().draw(false);
+    }
+  });
+
+  function loadBranches() {
+    ajaxRequest({
+      method: 'GET',
+      url: branchesUrl,
+      data: {},
+      successCallback: function (res) {
+        const rows = res.data || [];
+        const $branch = $('#filterBranch');
+
+        $branch.empty().append('<option value="">All Branch</option>');
+
+        rows.forEach(function (row) {
+          $branch.append(`<option value="${row.id}">${escapeHtml(row.name)}</option>`);
+        });
+
+        if ($.fn.select2) {
+          $branch.trigger('change.select2');
+        }
+
+        loadDepartments($branch.val(), function () {
+          autoUpdateAndLoad();
+        });
+      },
+      errorCallback: function () {
+        $('#filterBranch').html('<option value="">All Branch</option>');
+        if ($.fn.select2) {
+          $('#filterBranch').trigger('change.select2');
+        }
+      }
+    });
+  }
+
+  function loadDepartments(branchId, callback = null) {
+    ajaxRequest({
+      method: 'GET',
+      url: departmentsUrl,
+      data: {
+        branch_id: branchId || ''
+      },
+      successCallback: function (res) {
+        const rows = res.data || [];
+        const $department = $('#filterDepartment');
+
+        $department.empty().append('<option value="">All Department</option>');
+
+        rows.forEach(function (row) {
+          $department.append(`<option value="${row.id}">${escapeHtml(row.name)}</option>`);
+        });
+
+        if ($.fn.select2) {
+          $department.trigger('change.select2');
+        }
+
+        if (typeof callback === 'function') {
+          callback();
+        }
+      },
+      errorCallback: function () {
+        $('#filterDepartment').html('<option value="">All Department</option>');
+        if ($.fn.select2) {
+          $('#filterDepartment').trigger('change.select2');
+        }
+
+        if (typeof callback === 'function') {
+          callback();
+        }
+      }
+    });
+  }
+
+  function autoUpdateAndLoad() {
+    setStatus('Updating…', 'loading');
+
+    ajaxRequest({
+      method: 'POST',
+      url: updateUrl,
+      data: {
+        branch_id: $('#filterBranch').val(),
+        department_id: $('#filterDepartment').val(),
+        period: $('#filterPeriod').val(),
+        _token: '{{ csrf_token() }}'
+      },
+      successCallback: function () {
+        loadObligatory();
+      },
+      errorCallback: function (xhr) {
+        setStatus('Update failed', 'error');
+
+        Swal.fire({
+          icon: 'error',
+          title: 'Failed',
+          text: xhr?.responseJSON?.message || 'Unable to update obligatory deductions.'
+        });
+      }
+    });
+  }
+
+  function loadObligatory() {
+    setStatus('Loading…', 'loading');
+
+    ajaxRequest({
+      method: 'GET',
+      url: listUrl,
+      data: {
+        branch_id: $('#filterBranch').val(),
+        department_id: $('#filterDepartment').val(),
+        period: $('#filterPeriod').val()
+      },
+      successCallback: function (res) {
+        currentColumns = res.columns || [];
+        buildMainHead(currentColumns);
+        initMainTable();
+        renderObligatory(res.data || []);
+        setStatus('Loaded', 'success');
+      },
+      errorCallback: function (xhr) {
+        console.error(xhr);
+        buildMainHead([]);
+        initMainTable();
+        renderObligatory([]);
+        setStatus('Failed to load', 'error');
+      }
+    });
+  }
+
+  function renderObligatory(rows) {
+    obligDT.clear();
+
+    rows.forEach(function (row) {
+      const line = [
+        row.no ?? '',
+        escapeHtml(row.employee_name ?? ''),
+        `<div class="od-money">${money(row.bs ?? 0)}</div>`
+      ];
+
+      currentColumns.forEach(function (col) {
+        line.push(`<div class="od-money">${money((row.values || {})[col.id] ?? 0)}</div>`);
+      });
+
+      obligDT.row.add(line);
+    });
+
+    obligDT.draw(false);
+    obligDT.columns.adjust().draw(false);
+  }
+
+  function loadAdditional() {
+    ajaxRequest({
+      method: 'GET',
+      url: additionalListUrl,
+      data: {
+        branch_id: $('#filterBranch').val(),
+        department_id: $('#filterDepartment').val(),
+        period: $('#filterPeriod').val()
+      },
+      successCallback: function (res) {
+        currentAdditionalColumns = res.columns || [];
+        buildAdditionalHead(currentAdditionalColumns);
+        initAdditionalTable();
+        renderAdditional(res.data || []);
+      },
+      errorCallback: function (xhr) {
+        console.error(xhr);
+        buildAdditionalHead([]);
+        initAdditionalTable();
+        renderAdditional([]);
+      }
+    });
+  }
+
+  function makeAdditionalInput(employeeId, deductionId, value) {
+    return `
+      <input
+        type="number"
+        step="0.01"
+        min="0"
+        class="form-control form-control-sm od-input additional-field"
+        data-emp-id="${employeeId}"
+        data-deduction-id="${deductionId}"
+        value="${toNumber(value)}"
+      >
+    `;
+  }
+
+  function renderAdditional(rows) {
+    addDT.clear();
+
+    rows.forEach(function (row) {
+      const line = [
+        row.no ?? '',
+        escapeHtml(row.employee_name ?? '')
+      ];
+
+      currentAdditionalColumns.forEach(function (col) {
+        line.push(
+          makeAdditionalInput(
+            row.employee_id,
+            col.id,
+            (row.values || {})[col.id] ?? 0
+          )
+        );
+      });
+
+      addDT.row.add(line);
+    });
+
+    addDT.draw(false);
+    addDT.columns.adjust().draw(false);
+  }
+
+  function saveAdditional() {
+    const payload = [];
+
+    $('#additionalTable tbody tr').each(function () {
+      const $inputs = $(this).find('.additional-field');
+      if (!$inputs.length) return;
+
+      const employeeId = $inputs.first().data('emp-id');
+      const row = {
+        employee_id: employeeId,
+        values: {}
+      };
+
+      $inputs.each(function () {
+        const deductionId = $(this).data('deduction-id');
+        row.values[deductionId] = toNumber($(this).val());
+      });
+
+      payload.push(row);
+    });
+
+    ajaxRequest({
+      method: 'POST',
+      url: additionalSaveUrl,
+      data: {
+        period: $('#filterPeriod').val(),
+        items: payload,
+        _token: '{{ csrf_token() }}'
+      },
+      successCallback: function (res) {
+        Swal.fire({
+          icon: 'success',
+          title: 'Saved!',
+          text: res.message || 'Additional deduction saved.',
+          timer: 1500,
+          showConfirmButton: false
+        });
+
+        if (additionalModal) {
+          additionalModal.hide();
+        }
+
+        loadObligatory();
+      },
+      errorCallback: function (xhr) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Failed',
+          text: xhr?.responseJSON?.message || 'Unable to save additional deduction.'
+        });
+      }
+    });
+  }
+
+  loadBranches();
 });
 </script>
 @endpush

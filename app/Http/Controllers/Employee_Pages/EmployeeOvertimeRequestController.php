@@ -1,60 +1,97 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
+use App\Models\EmployeeModel;
+use App\Models\Evaluatorleave;
+use App\Models\Ovtimereq;
+use App\Models\System\LogHistory;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 
 class EmployeeOvertimeRequestController extends Controller
 {
     public function index()
     {
-        return view('pages.employee_page.filling.overtime_request.index');
+        abort_unless(auth()->user()?->can('view employee overtime request'), 403);
+
+        $employee = $this->currentEmployee();
+        $hrHead = $this->defaultHrHead();
+
+        return view('pages.employee_page.filling.overtime_request.index', [
+            'employeeName'   => $employee->full_name,
+            'employeeId'     => $employee->id,
+            'employeeDtrId'  => $employee->dtrid,
+            'supervisorId'   => $employee->supervisor?->id,
+            'supervisorName' => $employee->supervisor?->full_name,
+            'hrHeadId'       => $hrHead?->id,
+            'hrHeadName'     => $hrHead?->full_name,
+        ]);
     }
 
-    public function list(Request $request)
+
+    public function list(Request $request): JsonResponse
     {
-        $from = $request->input('from');
-        $to   = $request->input('to');
+        abort_unless(auth()->user()?->can('view employee overtime request'), 403);
 
-        $query = DB::table('employee_overtime_requests')
-            ->where('employee_id', Auth::id());
+        $validated = $request->validate([
+            'from' => ['nullable', 'date'],
+            'to'   => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
 
-        if ($from) {
-            $query->whereDate('filling_date', '>=', $from);
-        }
+        $employee = $this->currentEmployee();
 
-        if ($to) {
-            $query->whereDate('filling_date', '<=', $to);
-        }
-
-        $rows = $query
+        $rows = Ovtimereq::query()
+            ->with([
+                'employee:id,fname,mname,lname,dtrid',
+                'requestedBy:id,fname,mname,lname',
+                'notedBy:id,fname,mname,lname',
+                'hrHeadEmployee:id,fname,mname,lname',
+                'approvedBy:id,fname,mname,lname',
+            ])
+            ->where('emdtrid', $employee->dtrid)
+            ->when(
+                !empty($validated['from']),
+                fn ($query) => $query->whereDate('datefiling', '>=', $validated['from'])
+            )
+            ->when(
+                !empty($validated['to']),
+                fn ($query) => $query->whereDate('datefiling', '<=', $validated['to'])
+            )
             ->orderByDesc('id')
-            ->get([
-                'id',
-                'employee_id',
-                'employee_name',
-                'filling_date',
-                'purpose',
-                'inclusive_from',
-                'inclusive_to',
-                'am_in',
-                'am_out',
-                'pm_in',
-                'pm_out',
-                'target_accomplishment',
-                'filed_by_id',
-                'filed_by',
-                'immediate_superior_id',
-                'immediate_superior',
-                'hrad_id',
-                'hrad',
-                'approved_by_id',
-                'approved_by',
-                'status',
-            ]);
+            ->get()
+            ->map(function (Ovtimereq $row) {
+                return [
+                    'id'                    => (int) $row->id,
+                    'employee_id'           => (int) ($row->emid ?? 0),
+                    'employee_name'         => $row->employee?->full_name ?? '',
+                    'filling_date'          => $row->datefiling,
+                    'purpose'               => $row->purpose,
+                    'inclusive_from'        => $row->dincfdate,
+                    'inclusive_to'          => $row->dinctdate,
+                    'am_in'                 => $this->normalizeTime($row->amin),
+                    'am_out'                => $this->normalizeTime($row->amout),
+                    'pm_in'                 => $this->normalizeTime($row->pmin),
+                    'pm_out'                => $this->normalizeTime($row->pmout),
+                    'target_accomplishment' => $row->targetacc,
+                    'filed_by_id'           => $row->reqby,
+                    'filed_by'              => $row->requestedBy?->full_name ?? '',
+                    'immediate_superior_id' => $row->notedby,
+                    'immediate_superior'    => $row->notedBy?->full_name ?? '',
+                    'hrad_id'               => $row->hrhead,
+                    'hrad'                  => $row->hrHeadEmployee?->full_name ?? '',
+                    'approved_by_id'        => $row->appro,
+                    'approved_by'           => $row->approvedBy?->full_name ?? '',
+                    'status'                => $this->resolveStatus($row),
+                    'can_edit'              => $this->canEdit($row),
+                    'can_delete'            => $this->canDelete($row),
+                ];
+            })
+            ->values();
 
         return response()->json([
             'status' => true,
@@ -62,34 +99,23 @@ class EmployeeOvertimeRequestController extends Controller
         ]);
     }
 
-    public function show($id)
+    public function show(int $id): JsonResponse
     {
-        $row = DB::table('employee_overtime_requests')
+        abort_unless(auth()->user()?->can('view employee overtime request'), 403);
+
+        $employee = $this->currentEmployee();
+
+        $row = Ovtimereq::query()
+            ->with([
+                'employee:id,fname,mname,lname,dtrid',
+                'requestedBy:id,fname,mname,lname',
+                'notedBy:id,fname,mname,lname',
+                'hrHeadEmployee:id,fname,mname,lname',
+                'approvedBy:id,fname,mname,lname',
+            ])
             ->where('id', $id)
-            ->where('employee_id', Auth::id())
-            ->first([
-                'id',
-                'employee_id',
-                'employee_name',
-                'filling_date',
-                'purpose',
-                'inclusive_from',
-                'inclusive_to',
-                'am_in',
-                'am_out',
-                'pm_in',
-                'pm_out',
-                'target_accomplishment',
-                'filed_by_id',
-                'filed_by',
-                'immediate_superior_id',
-                'immediate_superior',
-                'hrad_id',
-                'hrad',
-                'approved_by_id',
-                'approved_by',
-                'status',
-            ]);
+            ->where('emdtrid', $employee->dtrid)
+            ->first();
 
         if (!$row) {
             return response()->json([
@@ -100,76 +126,114 @@ class EmployeeOvertimeRequestController extends Controller
 
         return response()->json([
             'status' => true,
-            'data'   => $row,
+            'data'   => [
+                'id'                    => (int) $row->id,
+                'employee_id'           => (int) ($row->emid ?? 0),
+                'employee_name'         => $row->employee?->full_name ?? '',
+                'filling_date'          => $row->datefiling,
+                'purpose'               => $row->purpose,
+                'inclusive_from'        => $row->dincfdate,
+                'inclusive_to'          => $row->dinctdate,
+                'am_in'                 => $this->normalizeTime($row->amin),
+                'am_out'                => $this->normalizeTime($row->amout),
+                'pm_in'                 => $this->normalizeTime($row->pmin),
+                'pm_out'                => $this->normalizeTime($row->pmout),
+                'target_accomplishment' => $row->targetacc,
+                'filed_by_id'           => $row->reqby,
+                'filed_by'              => $row->requestedBy?->full_name ?? '',
+                'immediate_superior_id' => $row->notedby,
+                'immediate_superior'    => $row->notedBy?->full_name ?? '',
+                'hrad_id'               => $row->hrhead,
+                'hrad'                  => $row->hrHeadEmployee?->full_name ?? '',
+                'approved_by_id'        => $row->appro,
+                'approved_by'           => $row->approvedBy?->full_name ?? '',
+                'status'                => $this->resolveStatus($row),
+                'can_edit'              => $this->canEdit($row),
+                'can_delete'            => $this->canDelete($row),
+            ],
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('employee filling overtime request'), 403);
+
         $validated = $request->validate([
-            'id'                     => ['nullable', 'integer'],
-            'filing_date'            => ['required', 'date'],
-            'purpose'                => ['required', 'string', 'max:1000'],
-            'inclusive_from'         => ['required', 'date'],
-            'inclusive_to'           => ['required', 'date', 'after_or_equal:inclusive_from'],
-            'am_in'                  => ['nullable'],
-            'am_out'                 => ['nullable'],
-            'pm_in'                  => ['nullable'],
-            'pm_out'                 => ['nullable'],
-            'target_accomplishment'  => ['nullable', 'string', 'max:2000'],
-            'filed_by_id'            => ['nullable', 'integer'],
-            'filed_by'               => ['nullable', 'string', 'max:255'],
-            'immediate_superior_id'  => ['nullable', 'integer'],
-            'immediate_superior'     => ['nullable', 'string', 'max:255'],
-            'hrad_id'                => ['nullable', 'integer'],
-            'hrad'                   => ['nullable', 'string', 'max:255'],
-            'approved_by_id'         => ['nullable', 'integer'],
-            'approved_by'            => ['nullable', 'string', 'max:255'],
+            'id'                    => ['nullable', 'integer'],
+            'filing_date'           => ['required', 'date'],
+            'purpose'               => ['required', 'string', 'max:1000'],
+            'inclusive_from'        => ['required', 'date'],
+            'inclusive_to'          => ['required', 'date', 'after_or_equal:inclusive_from'],
+            'am_in'                 => ['nullable', 'date_format:H:i'],
+            'am_out'                => ['nullable', 'date_format:H:i'],
+            'pm_in'                 => ['nullable', 'date_format:H:i'],
+            'pm_out'                => ['nullable', 'date_format:H:i'],
+            'target_accomplishment' => ['nullable', 'string', 'max:2000'],
+            'filed_by_id'           => ['nullable', 'integer', 'exists:employee,id'],
+            'immediate_superior_id' => ['nullable', 'integer', 'exists:employee,id'],
+            'hrad_id'               => ['nullable', 'integer', 'exists:employee,id'],
+            'approved_by_id'        => ['nullable', 'integer', 'exists:employee,id'],
         ]);
 
-        $employeeId   = Auth::id();
-        $employeeName = Auth::user()->name ?? 'Employee';
+        $employee = $this->currentEmployee();
+        $hrHead = $this->defaultHrHead();
 
         $payload = [
-            'employee_id'            => $employeeId,
-            'employee_name'          => $employeeName,
-            'filing_date'            => $validated['filing_date'],
-            'purpose'                => $validated['purpose'],
-            'inclusive_from'         => $validated['inclusive_from'],
-            'inclusive_to'           => $validated['inclusive_to'],
-            'am_in'                  => $validated['am_in'] ?? null,
-            'am_out'                 => $validated['am_out'] ?? null,
-            'pm_in'                  => $validated['pm_in'] ?? null,
-            'pm_out'                 => $validated['pm_out'] ?? null,
-            'target_accomplishment'  => $validated['target_accomplishment'] ?? null,
-            'filed_by_id'            => $validated['filed_by_id'] ?? null,
-            'filed_by'               => $validated['filed_by'] ?? null,
-            'immediate_superior_id'  => $validated['immediate_superior_id'] ?? null,
-            'immediate_superior'     => $validated['immediate_superior'] ?? null,
-            'hrad_id'                => $validated['hrad_id'] ?? null,
-            'hrad'                   => $validated['hrad'] ?? null,
-            'approved_by_id'         => $validated['approved_by_id'] ?? null,
-            'approved_by'            => $validated['approved_by'] ?? null,
-            'status'                 => 'Please wait for the approval of your immediate superior!',
-            'updated_at'             => now(),
+            'emid'        => $employee->id,
+            'emdtrid'     => $employee->dtrid,
+            'datefiling'  => $validated['filing_date'],
+            'purpose'     => trim($validated['purpose']),
+            'dincfdate'   => $validated['inclusive_from'],
+            'dinctdate'   => $validated['inclusive_to'],
+            'targetacc'   => $validated['target_accomplishment'] ?? null,
+            'reqby'       => (string) $employee->id,
+            'notedby'     => isset($validated['immediate_superior_id']) ? (string) $validated['immediate_superior_id'] : ($employee->supervisor?->id ? (string) $employee->supervisor->id : null),
+            'hrhead'      => isset($validated['hrad_id']) ? (string) $validated['hrad_id'] : ($hrHead?->id ? (string) $hrHead->id : null),
+            'appro'       => isset($validated['approved_by_id']) ? (string) $validated['approved_by_id'] : null,
+            'amin'        => $validated['am_in'] ?? null,
+            'amout'       => $validated['am_out'] ?? null,
+            'pmin'        => $validated['pm_in'] ?? null,
+            'pmout'       => $validated['pm_out'] ?? null,
+            'reqrem'      => '0',
+            'accomplish'  => null,
+            'reqfiling'   => $validated['filing_date'],
         ];
 
         if (!empty($validated['id'])) {
-            $existing = DB::table('employee_overtime_requests')
+            $row = Ovtimereq::query()
                 ->where('id', $validated['id'])
-                ->where('employee_id', $employeeId)
+                ->where('emdtrid', $employee->dtrid)
                 ->first();
 
-            if (!$existing) {
+            if (!$row) {
                 return response()->json([
                     'status'  => false,
                     'message' => 'Record not found.',
                 ], 404);
             }
 
-            DB::table('employee_overtime_requests')
-                ->where('id', $validated['id'])
-                ->update($payload);
+            if (!$this->canEdit($row)) {
+                return response()->json([
+                    'status'  => false,
+                    'message' => 'This overtime request can no longer be edited.',
+                ], 422);
+            }
+
+            $payload = array_merge($payload, [
+                'appnoted'    => (string) ($row->appnoted ?? '0'),
+                'apphead'     => (string) ($row->apphead ?? '0'),
+                'appreq'      => (string) ($row->appreq ?? '0'),
+                'reqclaim'    => (string) ($row->reqclaim ?? '0'),
+                'appreqclaim' => (string) ($row->appreqclaim ?? '0'),
+                'delclaim'    => (string) ($row->delclaim ?? '0'),
+                'hrrec'       => (string) ($row->hrrec ?? '0'),
+                'hrrecclaim'  => (string) ($row->hrrecclaim ?? '0'),
+                'reqrem'      => $row->reqrem ?? '0',
+            ]);
+
+            $row->update($payload);
+
+            $this->writeLog('Updated employee overtime request.');
 
             return response()->json([
                 'status'  => true,
@@ -177,9 +241,21 @@ class EmployeeOvertimeRequestController extends Controller
             ]);
         }
 
-        $payload['created_at'] = now();
+        $payload = array_merge($payload, [
+            'appnoted'    => '0',
+            'apphead'     => '0',
+            'appreq'      => '0',
+            'reqclaim'    => '0',
+            'appreqclaim' => '0',
+            'delclaim'    => '0',
+            'hrrec'       => '0',
+            'hrrecclaim'  => '0',
+            'reqrem'      => '0',
+        ]);
 
-        DB::table('employee_overtime_requests')->insert($payload);
+        Ovtimereq::query()->create($payload);
+
+        $this->writeLog('Created employee overtime request.');
 
         return response()->json([
             'status'  => true,
@@ -187,23 +263,160 @@ class EmployeeOvertimeRequestController extends Controller
         ]);
     }
 
-    public function delete($id)
+    public function destroy(int $id): JsonResponse
     {
-        $deleted = DB::table('employee_overtime_requests')
-            ->where('id', $id)
-            ->where('employee_id', Auth::id())
-            ->delete();
+        abort_unless(auth()->user()?->can('employee filling overtime request'), 403);
 
-        if (!$deleted) {
+        $employee = $this->currentEmployee();
+
+        $row = Ovtimereq::query()
+            ->where('id', $id)
+            ->where('emdtrid', $employee->dtrid)
+            ->first();
+
+        if (!$row) {
             return response()->json([
                 'status'  => false,
                 'message' => 'Record not found or already deleted.',
             ], 404);
         }
 
+        if (!$this->canDelete($row)) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'This overtime request can no longer be deleted.',
+            ], 422);
+        }
+
+        $row->delete();
+
+        $this->writeLog('Deleted employee overtime request.');
+
         return response()->json([
             'status'  => true,
             'message' => 'Overtime request deleted successfully.',
         ]);
+    }
+
+    private function currentEmployee(): EmployeeModel
+    {
+        $user = Auth::user();
+
+        $employee = EmployeeModel::query()
+            ->with(['supervisor:id,fname,mname,lname'])
+            ->where('id', $user->employee_id)
+            ->first();
+
+        abort_if(!$employee, 404, 'Employee record not found.');
+
+        return $employee;
+    }
+
+    public function employees(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('view employee overtime request'), 403);
+
+        $search = trim((string) $request->input('search'));
+
+        $rows = EmployeeModel::query()
+            ->with([
+                'department',
+                'position',
+                'branchDetail',
+            ])
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($inner) use ($search) {
+                    $inner->where('ecode', 'like', "%{$search}%")
+                        ->orWhere('fname', 'like', "%{$search}%")
+                        ->orWhere('mname', 'like', "%{$search}%")
+                        ->orWhere('lname', 'like', "%{$search}%");
+                });
+            })
+            ->orderBy('lname')
+            ->orderBy('fname')
+            ->limit(300)
+            ->get()
+            ->map(function (EmployeeModel $employee) {
+                return [
+                    'id'              => (int) $employee->id,
+                    'code'            => $employee->ecode ?? '',
+                    'employee_name'   => $employee->full_name,
+                    'designation'     => $employee->position?->title ?? '',
+                    'department_name' => $employee->department?->name ?? '',
+                    'branch_name'     => $employee->branchDetail?->name ?? '',
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'status' => true,
+            'data'   => $rows,
+        ]);
+    }
+
+    private function defaultHrHead(): ?EmployeeModel
+    {
+        $evaluator = Evaluatorleave::query()
+            ->with('employee')
+            ->first();
+
+        return $evaluator?->employee;
+    }
+
+    private function normalizeTime($value): ?string
+    {
+        if (empty($value)) {
+            return null;
+        }
+
+        return substr((string) $value, 0, 5);
+    }
+
+    private function resolveStatus(Ovtimereq $row): string
+    {
+        if ((int) ($row->delclaim ?? 0) === 1) {
+            return 'Deleted';
+        }
+
+        if ((int) ($row->appreq ?? 0) === 1) {
+            return 'Approved';
+        }
+
+        if ((int) ($row->apphead ?? 0) === 1) {
+            return 'For approval of approving authority';
+        }
+
+        if ((int) ($row->appnoted ?? 0) === 1) {
+            return 'For approval of HRAD';
+        }
+
+        return 'For approval of immediate superior';
+    }
+
+    private function canEdit(Ovtimereq $row): bool
+    {
+        return (int) ($row->appnoted ?? 0) === 0
+            && (int) ($row->apphead ?? 0) === 0
+            && (int) ($row->appreq ?? 0) === 0
+            && (int) ($row->delclaim ?? 0) === 0;
+    }
+
+    private function canDelete(Ovtimereq $row): bool
+    {
+        return $this->canEdit($row);
+    }
+
+    private function writeLog(string $activity): void
+    {
+        try {
+            LogHistory::query()->create([
+                'uid'        => Auth::id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => 'Employee Overtime Request',
+            ]);
+        } catch (\Throwable $e) {
+            // do nothing so it will not affect other modules
+        }
     }
 }
