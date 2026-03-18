@@ -3,126 +3,273 @@
 namespace App\Http\Controllers\Pages\Transactions\DailyTimeRecord;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
+use App\Models\EmployeeModel;
+use App\Models\LateRecord;
+use App\Models\LateRecordPost;
+use App\Models\System\LogHistory;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class DtrLateRecordController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
-        $branches = DB::table('combranch')->orderBy('name')->get();
-        $departments = DB::table('comoffice')->orderBy('name')->get();
+        $branches = ComBranch::query()
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->get();
 
-        return view('pages.transaction.daily_time_record.late_record', compact([
-            'branches', 'departments'
-        ]));
+        $departments = DepartmentModel::query()
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->get();
+
+        $this->logHistory('View DTR Late Record Page', 'View');
+
+        return view('pages.transaction.daily_time_record.late_record', compact(
+            'branches',
+            'departments'
+        ));
     }
 
-public function load(Request $request)
-{
-    $branch     = $request->branch ?? null;
-    $department = $request->department ?? null;
-    $month      = $request->month;
-    $year       = $request->year;
-    $cutoff     = $request->cutoff ?? 1;
+    public function load(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'branch'     => ['nullable', 'integer'],
+            'department' => ['nullable', 'integer'],
+            'month'      => ['required', 'integer', 'between:1,12'],
+            'year'       => ['required', 'integer', 'between:2000,2100'],
+            'cutoff'     => ['nullable', 'string', 'in:1,2,3,15,30,1530'],
+        ]);
 
-    // Determine cutoff period
-    if ($cutoff == 1) {
-        $startDay = 1;
-        $endDay   = 15;
-    } else if ($cutoff == 2) {
-        $startDay = 16;
-        $endDay   = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+        $branch     = $request->filled('branch') ? (int) $request->branch : null;
+        $department = $request->filled('department') ? (int) $request->department : null;
+        $monthInt   = (int) $validated['month'];
+        $yearInt    = (int) $validated['year'];
+        $month      = str_pad((string) $monthInt, 2, '0', STR_PAD_LEFT);
+        $year       = (string) $yearInt;
+        $cutoff     = (string) ($request->cutoff ?? '1');
+
+        [$startDate, $endDate, $legacyPeriod] = $this->resolvePeriod($yearInt, $monthInt, $cutoff);
+
+        $employees = EmployeeModel::query()
+            ->select([
+                'id',
+                'ecode',
+                'dtrid',
+                'lname',
+                'fname',
+                'mname',
+                'branch',
+                'dept',
+                'emrem',
+            ])
+            ->where('emrem', 1)
+            ->when($branch !== null && $department !== null, function ($query) use ($branch, $department) {
+                $query->where('branch', $branch)
+                    ->where('dept', $department);
+            })
+            ->when($branch !== null && $department === null, function ($query) use ($branch) {
+                $query->where('branch', $branch);
+            })
+            ->when($branch === null && $department !== null, function ($query) use ($department) {
+                $query->where('dept', $department);
+            })
+            ->orderBy('lname')
+            ->orderBy('fname')
+            ->orderBy('mname')
+            ->get();
+
+        $dtrIds = $employees->pluck('dtrid')->filter()->values();
+
+        $currentLateMap = DB::table('evaltime')
+            ->selectRaw('emdtrid, COALESCE(SUM(COALESCE(nlateam,0) + COALESCE(nlateoutam,0) + COALESCE(nlatepm,0) + COALESCE(nlateoutpm,0)), 0) AS total_late')
+            ->whereIn('emdtrid', $dtrIds)
+            ->whereBetween('ddate', [$startDate, $endDate])
+            ->groupBy('emdtrid')
+            ->pluck('total_late', 'emdtrid');
+
+        DB::transaction(function () use ($employees, $currentLateMap, $month, $year, $legacyPeriod) {
+            foreach ($employees as $employee) {
+                $dtrid = (int) $employee->dtrid;
+                if ($dtrid <= 0) {
+                    continue;
+                }
+
+                $lateMinutes = (int) ($currentLateMap[$dtrid] ?? 0);
+
+                if ($lateMinutes <= 0) {
+                    continue;
+                }
+
+                [$day, $hour, $minute] = $this->splitMinutes($lateMinutes);
+
+                LateRecord::query()->updateOrCreate(
+                    [
+                        'emid'   => $dtrid,
+                        'recmon' => $month,
+                        'recyr'  => $year,
+                        'rtype'  => $legacyPeriod,
+                    ],
+                    [
+                        'nolate' => $lateMinutes,
+                        'nod'    => $day,
+                        'nohr'   => $hour,
+                        'nomin'  => $minute,
+                    ]
+                );
+            }
+        });
+
+        $yearlyLateMap = LateRecord::query()
+            ->selectRaw('emid, COALESCE(SUM(nolate), 0) AS total_late')
+            ->where('recyr', $year)
+            ->whereIn('emid', $dtrIds)
+            ->groupBy('emid')
+            ->pluck('total_late', 'emid');
+
+        $yearlyPostedMap = LateRecordPost::query()
+            ->selectRaw('emid, COALESCE(SUM(nolate), 0) AS total_posted')
+            ->where('recyr', $year)
+            ->whereIn('emid', $dtrIds)
+            ->groupBy('emid')
+            ->pluck('total_posted', 'emid');
+
+        $list = $employees->map(function (EmployeeModel $employee, int $index) use ($currentLateMap, $yearlyLateMap, $yearlyPostedMap) {
+            $dtrid = (int) $employee->dtrid;
+
+            $currentLate = (int) ($currentLateMap[$dtrid] ?? 0);
+            $postedLate  = (int) ($yearlyPostedMap[$dtrid] ?? 0);
+            $accLate     = (int) ($yearlyLateMap[$dtrid] ?? 0) - $postedLate;
+
+            return [
+                'emp_id'        => $employee->ecode,
+                'employee_row'  => (int) $employee->id,
+                'dtrid'         => $dtrid,
+                'name'          => trim(
+                    ($employee->lname ?? '') . ', ' .
+                    ($employee->fname ?? '') .
+                    (empty($employee->mname) ? '' : ' ' . $employee->mname)
+                ),
+                'no_late'       => $this->formatLegacyDuration($currentLate),
+                'post_late'     => $this->formatLegacyDuration($postedLate),
+                'acc_late'      => $this->formatLegacyDuration($accLate),
+                'late_minutes'  => $currentLate,
+                'posted_minutes'=> $postedLate,
+                'acc_minutes'   => $accLate,
+            ];
+        });
+
+        $this->logHistory(
+            'Load DTR Late Record: ' . json_encode([
+                'branch'      => $branch,
+                'department'  => $department,
+                'month'       => $month,
+                'year'        => $year,
+                'cutoff'      => $cutoff,
+                'legacy_type' => $legacyPeriod,
+                'start_date'  => $startDate,
+                'end_date'    => $endDate,
+            ]),
+            'View'
+        );
+
+        return response()->json([
+            'status' => true,
+            'list'   => $list,
+            'used'   => [
+                'branch'      => $branch,
+                'department'  => $department,
+                'month'       => $month,
+                'year'        => $year,
+                'cutoff'      => $cutoff,
+                'legacy_type' => $legacyPeriod,
+                'start_date'  => $startDate,
+                'end_date'    => $endDate,
+            ],
+        ]);
     }
 
-    // Build the SQL query
-$sql = "
-SELECT 
-    em.id AS emp_id,
-    CONCAT(em.lname, ', ', em.fname, ' ', em.mname) AS emp_name,
-    
-    COALESCE(SUM(et.nlateam + et.nlateoutam + et.nlatepm + et.nlateoutpm),0) AS total_late_minutes,
-    
-    MAX(COALESCE(lr.total_late,0)) AS total_accum_late,
-    MAX(COALESCE(lrp.total_posted_late,0)) AS total_posted_late,
-    MAX(COALESCE(lr.total_late,0)) - MAX(COALESCE(lrp.total_posted_late,0)) AS acc_late_minutes
+    private function resolvePeriod(int $year, int $month, string $cutoff): array
+    {
+        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
 
-FROM employee AS em
-
-LEFT JOIN evaltime AS et 
-    ON et.emdtrid = em.dtrid
-    AND YEAR(et.ddate) = ?
-    AND MONTH(et.ddate) = ?
-    AND DAY(et.ddate) BETWEEN ? AND ?
-
-LEFT JOIN (
-    SELECT emid, SUM(nolate) AS total_late
-    FROM laterecord
-    WHERE recyr = ?
-    GROUP BY emid
-) lr ON lr.emid = em.dtrid
-
-LEFT JOIN (
-    SELECT emid, SUM(nolate) AS total_posted_late
-    FROM laterecordpost
-    WHERE recyr = ?
-    GROUP BY emid
-) lrp ON lrp.emid = em.dtrid
-
-WHERE 1=1
-";
-
-    // Parameters for the placeholders
-    $params = [$year, $month, $startDay, $endDay, $year, $year];
-
-    // Apply optional filters
-    if ($branch) {
-        $sql .= " AND em.branch = ? ";
-        $params[] = $branch;
-    }
-    if ($department) {
-        $sql .= " AND em.dept = ? ";
-        $params[] = $department;
+        return match ($cutoff) {
+            '1', '15' => [
+                sprintf('%04d-%02d-01', $year, $month),
+                sprintf('%04d-%02d-15', $year, $month),
+                1,
+            ],
+            '2', '30' => [
+                sprintf('%04d-%02d-16', $year, $month),
+                sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth),
+                2,
+            ],
+            '3', '1530' => [
+                sprintf('%04d-%02d-01', $year, $month),
+                sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth),
+                3,
+            ],
+            default => [
+                sprintf('%04d-%02d-01', $year, $month),
+                sprintf('%04d-%02d-15', $year, $month),
+                1,
+            ],
+        };
     }
 
-    $sql .= " GROUP BY em.id, em.lname, em.fname, em.mname
-              ORDER BY em.lname, em.fname ";
+    private function splitMinutes(int $minutes): array
+    {
+        $minutes = max(0, $minutes);
 
-    // Execute query
-    $employees = DB::select($sql, $params);
+        $day = intdiv($minutes, 480);
+        $hour = intdiv($minutes - ($day * 480), 60);
+        $minute = $minutes - ($day * 480) - ($hour * 60);
 
-    // Format minutes to 0d 0h 0m style
-    $formatted = collect($employees)->map(function($r) {
-        return [
-            'emp_id'    => $r->emp_id,
-            'name'      => $r->emp_name,
-            'no_late'   => $this->formatMinutes($r->total_late_minutes),
-            'post_late' => $this->formatMinutes($r->total_posted_late),
-            'acc_late'  => $this->formatMinutes($r->acc_late_minutes),
-        ];
-    });
+        return [$day, $hour, $minute];
+    }
 
-    return response()->json([
-        'status' => true,
-        'list'   => $formatted
-    ]);
-}
+    private function formatLegacyDuration(int $minutes): string
+    {
+        if ($minutes <= 0) {
+            return '0';
+        }
 
-/**
- * Convert minutes into 0d 0h 0m format (like old PHP gdayhrmin)
- */
-private function formatMinutes($minutes)
-{
-    $minutes = (int)$minutes;
-    if ($minutes <= 0) return '0d 0h 0m';
+        [$day, $hour, $minute] = $this->splitMinutes($minutes);
 
-    $days = floor($minutes / 480);
-    $hours = floor(($minutes - ($days * 480)) / 60);
-    $mins = $minutes - ($days * 480) - ($hours * 60);
+        if ($day > 0) {
+            return "{$day}d {$hour}h {$minute}m";
+        }
 
-    if($days > 0) return "{$days}d {$hours}h {$mins}m";
-    if($hours > 0) return "{$hours}h {$mins}m";
-    if($mins > 0) return "{$mins}m";
-    return '0d 0h 0m';
-}
+        if ($hour > 0) {
+            return "{$hour}h {$minute}m";
+        }
+
+        if ($minute > 0) {
+            return "{$minute}m";
+        }
+
+        return '0';
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+        }
+    }
 }

@@ -31,6 +31,13 @@ use App\Models\LateRecordPost;
 use App\Models\EmployeeRemarkModel;
 use App\Models\Ovtimereq;
 use App\Models\UserManagement\UserModel;
+use App\Models\Ovtime;
+use App\Models\Ovtimerec;
+use App\Models\Ovtimeset;
+use App\Models\Ovtimereqapp;
+use App\Models\EvalTime;
+use App\Models\LateRecord;
+
 
 
 class EmployeeModel extends Model
@@ -282,6 +289,41 @@ class EmployeeModel extends Model
     public function userAccount()
     {
         return $this->hasOne(UserModel::class, 'employee_id', 'id');
+    }
+    
+    public function evalTimes()
+    {
+        return $this->hasMany(EvalTime::class, 'emdtrid', 'dtrid');
+    }
+    
+    public function lateRecords()
+    {
+        return $this->hasMany(LateRecord::class, 'emid', 'dtrid');
+    }
+    
+    public function lateRecordPost()
+    {
+        return $this->hasMany(LateRecordPost::class, 'emid', 'dtrid');
+    }
+
+    public function overtimeEntries()
+    {
+        return $this->hasMany(Ovtime::class, 'dtremid', 'dtrid');
+    }
+
+    public function overtimeRecords()
+    {
+        return $this->hasMany(Ovtimerec::class, 'dtremid', 'dtrid');
+    }
+
+    public function overtimeSettings()
+    {
+        return $this->hasMany(Ovtimeset::class, 'dtremid', 'dtrid');
+    }
+
+    public function overtimeRequestApprovals()
+    {
+        return $this->hasMany(Ovtimereqapp::class, 'emid', 'id');
     }
 
 }

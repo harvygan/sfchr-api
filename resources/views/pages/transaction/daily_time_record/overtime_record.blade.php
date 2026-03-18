@@ -143,7 +143,7 @@
           <div class="col-lg-2 col-md-6">
             <label class="form-label fw-semibold mb-1">Year</label>
             <select class="form-select" id="otYear">
-              @for($y = $curY - 10; $y <= $curY; $y++)
+              @for($y = $curY; $y >= 2015; $y--)
                 <option value="{{ $y }}" {{ $y === $curY ? 'selected' : '' }}>{{ $y }}</option>
               @endfor
             </select>
@@ -154,6 +154,7 @@
             <select class="form-select" id="otCutoff">
               <option value="15" selected>15th of the Month</option>
               <option value="30">30th of the Month</option>
+              <option value="1530">One Month</option>
             </select>
           </div>
 
@@ -270,14 +271,14 @@ $(document).ready(function () {
       url: loadUrl,
       data: getOtFilters(),
       successCallback: function (res) {
-        const list = res.data?.list || res.list || res.data || [];
+        const list = res.list || res.data?.list || res.data || [];
 
         const rows = list.map(function (r, idx) {
           return [
             idx + 1,
-            escapeHtml(r.emp_id ?? r.em_id ?? r.employee_id ?? ''),
-            escapeHtml(r.name ?? r.emp_name ?? r.employee_name ?? ''),
-            escapeHtml(r.no_ot ?? r.ot_count ?? r.total_ot ?? 0)
+            escapeHtml(r.employee_id ?? ''),
+            escapeHtml(r.name ?? ''),
+            escapeHtml(r.no_ot ?? '0')
           ];
         });
 

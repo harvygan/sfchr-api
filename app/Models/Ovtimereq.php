@@ -4,6 +4,9 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use App\Models\EmployeeModel;
+use App\Models\Ovtimereqapp;
+use App\Models\Ovtime;
+use App\Models\Ovtimerec;
 
 class Ovtimereq extends Model
 {
@@ -116,6 +119,21 @@ class Ovtimereq extends Model
             && (int) ($this->apphead ?? 0) === 1
             && (int) ($this->appreq ?? 0) === 0
             && !$this->isDeleted();
+    }
+
+    public function approvalLogs()
+    {
+        return $this->hasMany(Ovtimereqapp::class, 'reqid', 'id');
+    }
+
+    public function overtimeEntries()
+    {
+        return $this->hasMany(Ovtime::class, 'otreq', 'id');
+    }
+
+    public function overtimeRecords()
+    {
+        return $this->hasMany(Ovtimerec::class, 'otreq', 'id');
     }
 
 }

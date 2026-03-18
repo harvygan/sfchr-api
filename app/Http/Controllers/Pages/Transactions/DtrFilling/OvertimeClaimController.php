@@ -1,143 +1,131 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Transactions\DtrFilling;
 
 use App\Http\Controllers\Controller;
+use App\Models\Ovtimereq;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class OvertimeClaimController extends Controller
 {
-    /**
-     * ✅ Page View
-     */
     public function index()
     {
         return view('pages.transaction.dtr_filling.overtime_claim');
     }
 
-    /**
-     * ✅ Pending Claims
-     */
-    public function load(Request $r)
+    public function load(Request $request): JsonResponse
     {
-        try {
+        $validated = $request->validate([
+            'from' => ['nullable', 'date'],
+            'to'   => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
 
-            $from = $r->from;
-            $to   = $r->to;
+        $list = Ovtimereq::query()
+        ->with(['employee', 'employeeByDtr'])
+        ->where('appnoted', '1')
+        ->where('apphead', '1')
+        ->where('appreq', '1')
+        ->where('reqclaim', '2')
+        ->where('appreqclaim', '2')
+        ->where('delclaim', '0')
+        ->where('hrrec', '1')
+        ->where('hrrecclaim', '0')
+        ->when(! empty($validated['from']), function ($query) use ($validated) {
+            $query->where('reqfiling', '>=', $validated['from']);
+        })
+        ->when(! empty($validated['to']), function ($query) use ($validated) {
+            $query->where('reqfiling', '<=', $validated['to']);
+        })
+        ->orderByDesc('reqfiling')
+        ->orderByDesc('id')
+        ->get()
+        ->map(function (Ovtimereq $row) {
+            return [
+                'id'             => (int) $row->id,
+                'name'           => $row->employeeByDtr?->full_name ?: $row->employee?->full_name,
+                'filing_date'    => $row->reqfiling ?: $row->datefiling,
+                'inclusive_date' => $this->formatInclusiveDate($row->dincfdate, $row->dinctdate),
+                'inclusive_hrs'  => $row->inchr ?? '0.000',
+                'accomplishment' => $row->accomplish ?? '',
+            ];
+        })
+        ->values();
 
-            $query = DB::table('overtime_claims')
-                ->select(
-                    'id',
-                    'employee_name as name',
-                    'filing_date',
-                    'inclusive_date',
-                    'inclusive_hrs',
-                    'accomplishment'
-                )
-                ->where('status', 'PENDING');
-
-            if ($from && $to) {
-                $query->whereBetween('filing_date', [$from, $to]);
-            }
-
-            $list = $query->orderBy('filing_date', 'desc')->get();
-
-            return response()->json([
-                'status' => true,
-                'data'   => ['list' => $list]
-            ]);
-
-        } catch (\Throwable $e) {
-
-            return response()->json([
-                'status'  => false,
-                'message' => 'Failed to load pending claims',
-                'error'   => $e->getMessage()
-            ], 500);
-        }
+        return response()->json([
+            'status' => true,
+            'data'   => ['list' => $list],
+        ]);
     }
 
-    /**
-     * ✅ Approved Claims
-     */
-    public function approved(Request $r)
+    public function approved(Request $request): JsonResponse
     {
-        try {
+        $validated = $request->validate([
+            'from' => ['nullable', 'date'],
+            'to'   => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
 
-            $from = $r->from;
-            $to   = $r->to;
+        $list = Ovtimereq::query()
+        ->with(['employee', 'employeeByDtr'])
+        ->where('appnoted', '1')
+        ->where('apphead', '1')
+        ->where('appreq', '1')
+        ->where('reqclaim', '2')
+        ->where('appreqclaim', '2')
+        ->where('delclaim', '0')
+        ->where('hrrec', '1')
+        ->where('hrrecclaim', '1')
+        ->when(! empty($validated['from']), function ($query) use ($validated) {
+            $query->where('reqfiling', '>=', $validated['from']);
+        })
+        ->when(! empty($validated['to']), function ($query) use ($validated) {
+            $query->where('reqfiling', '<=', $validated['to']);
+        })
+        ->orderByDesc('reqfiling')
+        ->orderByDesc('id')
+        ->get()
+        ->map(function (Ovtimereq $row) {
+            return [
+                'id'             => (int) $row->id,
+                'name'           => $row->employeeByDtr?->full_name ?: $row->employee?->full_name,
+                'filing_date'    => $row->reqfiling ?: $row->datefiling,
+                'inclusive_date' => $this->formatInclusiveDate($row->dincfdate, $row->dinctdate),
+                'accomplishment' => $row->accomplish ?? '',
+            ];
+        })
+        ->values();
 
-            $query = DB::table('overtime_claims')
-                ->select(
-                    'id',
-                    'employee_name as name',
-                    'filing_date',
-                    'inclusive_date',
-                    'accomplishment'
-                )
-                ->where('status', 'APPROVED');
-
-            if ($from && $to) {
-                $query->whereBetween('filing_date', [$from, $to]);
-            }
-
-            $list = $query->orderBy('filing_date', 'desc')->get();
-
-            return response()->json([
-                'status' => true,
-                'data'   => ['list' => $list]
-            ]);
-
-        } catch (\Throwable $e) {
-
-            return response()->json([
-                'status'  => false,
-                'message' => 'Failed to load approved claims',
-                'error'   => $e->getMessage()
-            ], 500);
-        }
+        return response()->json([
+            'status' => true,
+            'data'   => ['list' => $list],
+        ]);
     }
 
-    /**
-     * ✅ Disapproved Claims
-     */
-    public function disapproved(Request $r)
+    public function disapproved(Request $request): JsonResponse
     {
-        try {
+        $request->validate([
+            'from' => ['nullable', 'date'],
+            'to'   => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
 
-            $from = $r->from;
-            $to   = $r->to;
+        return response()->json([
+            'status' => true,
+            'data'   => ['list' => []],
+        ]);
+    }
 
-            $query = DB::table('overtime_claims')
-                ->select(
-                    'id',
-                    'employee_name as name',
-                    'filing_date',
-                    'inclusive_date',
-                    'purpose',
-                    'target'
-                )
-                ->where('status', 'DISAPPROVED');
-
-            if ($from && $to) {
-                $query->whereBetween('filing_date', [$from, $to]);
-            }
-
-            $list = $query->orderBy('filing_date', 'desc')->get();
-
-            return response()->json([
-                'status' => true,
-                'data'   => ['list' => $list]
-            ]);
-
-        } catch (\Throwable $e) {
-
-            return response()->json([
-                'status'  => false,
-                'message' => 'Failed to load disapproved claims',
-                'error'   => $e->getMessage()
-            ], 500);
+    protected function formatInclusiveDate(?string $from, ?string $to): string
+    {
+        if (blank($from) && blank($to)) {
+            return '';
         }
+
+        if ($from === $to || blank($to)) {
+            return (string) $from;
+        }
+
+        return $from . ' - ' . $to;
     }
 }

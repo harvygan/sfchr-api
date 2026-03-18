@@ -6,11 +6,17 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
     #otrequest .card-header .btn{
-        height:38px; padding:0 14px;
+        height:38px;
+        padding:0 14px;
         white-space:nowrap;
-        display:inline-flex; align-items:center; gap:6px;
+        display:inline-flex;
+        align-items:center;
+        gap:6px;
     }
-    #otReqSearch{ height:38px; }
+
+    #otReqSearch{
+        height:38px;
+    }
 
     .nav-tabs .nav-link{
         border:0;
@@ -19,6 +25,7 @@
         font-weight:600;
         padding:.8rem 1rem;
     }
+
     .nav-tabs .nav-link.active{
         color:#0f172a;
         border-bottom-color:#0d6efd;
@@ -32,21 +39,32 @@
         padding:12px;
         margin:12px 0 14px;
     }
-    .otreq-filters .form-control{ height:38px; }
+
+    .otreq-filters .form-control,
+    .otreq-filters .form-select{
+        height:38px;
+    }
+
     .otreq-filters .form-label{
         margin:0;
         font-size:.85rem;
         font-weight:600;
         color:#475569;
     }
+
     .otreq-row{
-        display:flex; align-items:flex-end; gap:12px;
-        flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px;
+        display:flex;
+        align-items:flex-end;
+        gap:12px;
+        flex-wrap:nowrap;
+        overflow-x:auto;
+        padding-bottom:2px;
     }
-    .otreq-row::-webkit-scrollbar{ height:6px; }
-    .otreq-row::-webkit-scrollbar-thumb{ background:rgba(15,23,42,.18); border-radius:999px; }
-    .otreq-row .filter-item{ flex:0 0 auto; min-width:240px; }
-    .otreq-row .filter-item.w-220{ min-width:220px; }
+
+    .otreq-row .filter-item{
+        flex:0 0 auto;
+        min-width:240px;
+    }
 
     #otrequest .table-scroll{
         height:55vh;
@@ -55,21 +73,27 @@
         width:100%;
         border-radius:12px;
     }
-    .otReqTable{ width:100% !important; margin:0 !important; }
-    .otReqTable th, .otReqTable td{ white-space:nowrap; vertical-align:middle; }
+
+    .otReqTable{
+        width:100% !important;
+        margin:0 !important;
+    }
+
+    .otReqTable th,
+    .otReqTable td{
+        white-space:nowrap;
+        vertical-align:middle;
+    }
 </style>
 @endpush
 
 @section('content')
 <div class="tab-pane fade show active" id="otrequest" role="tabpanel">
-
     <div class="card border-0 shadow-sm">
-
-        <!-- HEADER -->
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
                 <h5 class="mb-0 fw-semibold">Approved Overtime Requested</h5>
-                <small class="text-muted">Auto-loads when you change the date range.</small>
+                <small class="text-muted">Process approved overtime requests and mark them ready for claim.</small>
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
@@ -79,8 +103,6 @@
         </div>
 
         <div class="card-body p-3">
-
-            <!-- TABS -->
             <ul class="nav nav-tabs" id="otReqTabs" role="tablist">
                 <li class="nav-item" role="presentation">
                     <button class="nav-link active" id="tab-otr-req"
@@ -98,7 +120,6 @@
                 </li>
             </ul>
 
-            <!-- FILTERS (NO VIEW BUTTON) -->
             @php $today = date('Y-m-d'); @endphp
             <div class="otreq-filters">
                 <div class="otreq-row">
@@ -106,11 +127,13 @@
                         <label class="form-label mb-1">Filing Date (From)</label>
                         <input type="date" id="otrFrom" class="form-control" value="{{ $today }}">
                     </div>
+
                     <div class="filter-item">
                         <label class="form-label mb-1">Filing Date (To)</label>
                         <input type="date" id="otrTo" class="form-control" value="{{ $today }}">
                     </div>
-                    <div class="filter-item w-220">
+
+                    <div class="filter-item">
                         <label class="form-label mb-1">&nbsp;</label>
                         <div class="small text-muted" style="line-height:1.15;">
                             Auto-loads on date change.
@@ -119,10 +142,7 @@
                 </div>
             </div>
 
-            <!-- TAB CONTENT -->
             <div class="tab-content pt-2">
-
-                <!-- TAB 1 -->
                 <div class="tab-pane fade show active" id="pane-otr-req" role="tabpanel">
                     <div class="table-responsive">
                         <div class="table-scroll">
@@ -130,11 +150,13 @@
                                 <thead class="table-light text-uppercase small">
                                 <tr>
                                     <th width="70">No.</th>
-                                    <th style="min-width:260px;">Name</th>
+                                    <th style="min-width:240px;">Name</th>
                                     <th width="140">Filing Date</th>
                                     <th width="180">Inclusive Date</th>
-                                    <th style="min-width:260px;">Purpose</th>
+                                    <th width="120">Inclusive Hrs</th>
+                                    <th style="min-width:240px;">Purpose</th>
                                     <th width="180">Target</th>
+                                    <th width="150" class="text-end">Action</th>
                                 </tr>
                                 </thead>
                                 <tbody></tbody>
@@ -143,7 +165,6 @@
                     </div>
                 </div>
 
-                <!-- TAB 2 -->
                 <div class="tab-pane fade" id="pane-otr-approved" role="tabpanel">
                     <div class="table-responsive">
                         <div class="table-scroll">
@@ -151,10 +172,11 @@
                                 <thead class="table-light text-uppercase small">
                                 <tr>
                                     <th width="70">No.</th>
-                                    <th style="min-width:260px;">Name</th>
+                                    <th style="min-width:240px;">Name</th>
                                     <th width="140">Filing Date</th>
                                     <th width="180">Inclusive Date</th>
-                                    <th style="min-width:260px;">Purpose</th>
+                                    <th width="120">Inclusive Hrs</th>
+                                    <th style="min-width:240px;">Purpose</th>
                                     <th width="180">Target</th>
                                 </tr>
                                 </thead>
@@ -163,119 +185,371 @@
                         </div>
                     </div>
                 </div>
-
-            </div><!-- /tab-content -->
-
+            </div>
         </div>
     </div>
 </div>
 
+<div class="modal fade" id="processModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form id="processForm" class="modal-content">
+            @csrf
+            <input type="hidden" id="process_id">
+
+            <div class="modal-header">
+                <h5 class="modal-title">Process Overtime Request</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label">Name</label>
+                        <input type="text" class="form-control" id="process_employee_name" readonly>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label">Purpose</label>
+                        <textarea class="form-control" id="process_purpose" rows="2" readonly></textarea>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Date From</label>
+                        <input type="date" class="form-control" id="process_date_from" name="date_from" required>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Date To</label>
+                        <input type="date" class="form-control" id="process_date_to" name="date_to" required>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Type of Benefit</label>
+                        <select class="form-select" id="benefit_id" name="benefit_id" required>
+                            <option value="">Select benefit...</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Rate per Hour</label>
+                        <input type="number" step="0.001" min="0" class="form-control" id="rate_per_hour" name="rate_per_hour" required>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">AM In</label>
+                        <input type="time" class="form-control" id="process_am_in" name="am_in">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">AM Out</label>
+                        <input type="time" class="form-control" id="process_am_out" name="am_out">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">PM In</label>
+                        <input type="time" class="form-control" id="process_pm_in" name="pm_in">
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">PM Out</label>
+                        <input type="time" class="form-control" id="process_pm_out" name="pm_out">
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-success">
+                    <i class="bi bi-check2-square"></i> Save
+                </button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                    Close
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+@endsection
+
+@push('scripts')
 <script>
-    const dtOtrReq = $('#otrTableReq').DataTable({
-        deferRender:true,
-        processing:true,
-        paging:true,
-        searching:true, ordering:false,
-        lengthChange:true, autoWidth:false, responsive:false, scrollX:false,
-        dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
-        pageLength: 10
+const dtOtrReq = $('#otrTableReq').DataTable({
+    deferRender: true,
+    processing: true,
+    paging: true,
+    searching: true,
+    ordering: false,
+    lengthChange: true,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
+    pageLength: 10,
+    columnDefs: [
+        { targets: [7], orderable: false, searchable: false, className: 'text-end' }
+    ],
+    language: {
+        emptyTable: 'No overtime requests ready for processing.'
+    }
+});
+
+const dtOtrApproved = $('#otrTableApproved').DataTable({
+    deferRender: true,
+    processing: true,
+    paging: true,
+    searching: true,
+    ordering: false,
+    lengthChange: true,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
+    pageLength: 10,
+    language: {
+        emptyTable: 'No processed overtime requests found.'
+    }
+});
+
+let processModalInstance = null;
+
+$(document).ready(function () {
+    const modalUrl = @json(route('transaction.dtr_filling.overtime_request.modal', ['id' => '__ID__']));
+    const benefitUrl = @json(route('transaction.dtr_filling.overtime_request.benefits'));
+    const processUrl = @json(route('transaction.dtr_filling.overtime_request.process', ['id' => '__ID__']));
+
+    processModalInstance = new bootstrap.Modal(document.getElementById('processModal'));
+
+    $('#otReqSearch').on('keyup', function () {
+        getActiveOtrDT().search(this.value).draw();
     });
 
-    const dtOtrApproved = $('#otrTableApproved').DataTable({
-        deferRender:true, processing:true, paging:true, searching:true, ordering:false,
-        lengthChange:true, autoWidth:false, responsive:false, scrollX:false,
-        dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
-        pageLength: 10
-    });
+    $('#otrFrom, #otrTo').on('change', loadActiveOtrTab);
 
-    $(document).ready(function(){
-
-        // header search applies to active tab table
-        $('#otReqSearch').on('keyup', function(){
-            getActiveOtrDT().search(this.value).draw();
-        });
-
-        // ✅ auto-load on date change
-        $('#otrFrom, #otrTo').on('change', loadActiveOtrTab);
-
-        // load when tab changes
-        document.getElementById('otReqTabs').addEventListener('shown.bs.tab', function(){
-            const v = $('#otReqSearch').val();
-            getActiveOtrDT().search(v).draw();
-            loadActiveOtrTab();
-        });
-
-        // first load
+    document.getElementById('otReqTabs').addEventListener('shown.bs.tab', function () {
+        const value = $('#otReqSearch').val();
+        getActiveOtrDT().search(value).draw();
         loadActiveOtrTab();
     });
 
-    function otrFilters(){
-        return { from: $('#otrFrom').val(), to: $('#otrTo').val() };
-    }
+    $('#otrTableReq tbody').on('click', '.btn-process-otr', function () {
+        openProcessModal($(this).data('id'));
+    });
 
-    function activeOtrKey(){
-        const active = document.querySelector('#otReqTabs .nav-link.active');
-        return (active && active.id === 'tab-otr-approved') ? 'approved' : 'req';
-    }
+    $('#benefit_id').on('change', function () {
+        const rate = $('#benefit_id option:selected').data('rate');
+        if (rate !== undefined && rate !== null && rate !== '') {
+            $('#rate_per_hour').val(rate);
+        }
+    });
 
-    function getActiveOtrDT(){
-        return activeOtrKey() === 'approved' ? dtOtrApproved : dtOtrReq;
-    }
+    $('#processForm').on('submit', function (e) {
+        e.preventDefault();
 
-    function loadActiveOtrTab(){
-        if(activeOtrKey() === 'approved') return loadOtrApproved();
-        return loadOtrReq();
-    }
+        const id = $('#process_id').val();
 
-    function loadOtrReq(){
-        ajaxRequest({
-            method:'GET',
-            url: "{{ route('transaction.dtr_filling.overtime_request.load') }}",
-            data: otrFilters(),
-            successCallback:function(res){
-                const list = res.data?.list || [];
-                const rows = list.map((r,i) => ([
-                    (i+1),
-                    escapeHtml(r.name ?? r.emp_name ?? ''),
-                    escapeHtml(r.filing_date ?? ''),
-                    escapeHtml(r.inclusive_date ?? ''),
-                    escapeHtml(r.purpose ?? ''),
-                    escapeHtml(r.target ?? '')
-                ]));
-                dtOtrReq.clear().rows.add(rows).draw(false);
+        $.ajax({
+            url: processUrl.replace('__ID__', id),
+            type: 'POST',
+            data: {
+                _token: '{{ csrf_token() }}',
+                benefit_id: $('#benefit_id').val(),
+                rate_per_hour: $('#rate_per_hour').val(),
+                date_from: $('#process_date_from').val(),
+                date_to: $('#process_date_to').val(),
+                am_in: $('#process_am_in').val(),
+                am_out: $('#process_am_out').val(),
+                pm_in: $('#process_pm_in').val(),
+                pm_out: $('#process_pm_out').val()
             },
-            errorCallback:function(){ Swal.fire('Error','Unable to load overtime requests.','error'); }
+            success: function (res) {
+                if (res.status || res.success) {
+                    processModalInstance.hide();
+
+                    Swal.fire({
+                        icon: 'success',
+                        title: res.message || 'Processed successfully.',
+                        timer: 1400,
+                        showConfirmButton: false
+                    });
+
+                    loadOtrReq();
+                    loadOtrApproved();
+                    return;
+                }
+
+                Swal.fire('Error', res.message || 'Processing failed.', 'error');
+            },
+            error: function (xhr) {
+                if (xhr.status === 422 && xhr.responseJSON?.errors) {
+                    const errors = xhr.responseJSON.errors;
+                    const firstKey = Object.keys(errors)[0];
+                    Swal.fire('Validation Error', errors[firstKey][0], 'warning');
+                    return;
+                }
+
+                Swal.fire('Error', xhr.responseJSON?.message || 'Processing failed.', 'error');
+            }
+        });
+    });
+
+    loadActiveOtrTab();
+
+    function openProcessModal(id) {
+        $.ajax({
+            url: modalUrl.replace('__ID__', id),
+            type: 'GET',
+            success: function (res) {
+                const row = res?.data || {};
+
+                $('#process_id').val(row.id || '');
+                $('#process_employee_name').val(row.employee_name || '');
+                $('#process_purpose').val(row.purpose || '');
+                $('#process_date_from').val(row.date_from || '');
+                $('#process_date_to').val(row.date_to || '');
+                $('#process_am_in').val((row.am_in || '').slice(0, 5));
+                $('#process_am_out').val((row.am_out || '').slice(0, 5));
+                $('#process_pm_in').val((row.pm_in || '').slice(0, 5));
+                $('#process_pm_out').val((row.pm_out || '').slice(0, 5));
+
+                loadBenefits(benefitUrl);
+                processModalInstance.show();
+            },
+            error: function (xhr) {
+                Swal.fire('Error', xhr.responseJSON?.message || 'Unable to load process record.', 'error');
+            }
         });
     }
 
-    function loadOtrApproved(){
-        ajaxRequest({
-            method:'GET',
-            url: "{{ route('transaction.dtr_filling.overtime_request.approved') }}",
-            data: otrFilters(),
-            successCallback:function(res){
-                const list = res.data?.list || [];
-                const rows = list.map((r,i) => ([
-                    (i+1),
-                    escapeHtml(r.name ?? r.emp_name ?? ''),
-                    escapeHtml(r.filing_date ?? ''),
-                    escapeHtml(r.inclusive_date ?? ''),
-                    escapeHtml(r.purpose ?? ''),
-                    escapeHtml(r.target ?? '')
-                ]));
-                dtOtrApproved.clear().rows.add(rows).draw(false);
+    function loadBenefits(url) {
+        $.ajax({
+            url: url,
+            type: 'GET',
+            success: function (res) {
+                const rows = Array.isArray(res?.data) ? res.data : [];
+                const $benefit = $('#benefit_id');
+
+                $benefit.empty().append('<option value="">Select benefit...</option>');
+
+                rows.forEach((row) => {
+                    $benefit.append(
+                        `<option value="${row.id}" data-rate="${escapeHtml(row.ratebeni ?? '')}">
+                            ${escapeHtml(row.name ?? '')}
+                        </option>`
+                    );
+                });
+
+                $('#rate_per_hour').val('');
             },
-            errorCallback:function(){ Swal.fire('Error','Unable to load approved overtime requests.','error'); }
+            error: function () {
+                $('#benefit_id').empty().append('<option value="">Select benefit...</option>');
+                $('#rate_per_hour').val('');
+            }
         });
     }
+});
 
-    function escapeHtml(str){
-        return String(str ?? '')
-            .replaceAll('&','&amp;')
-            .replaceAll('<','&lt;')
-            .replaceAll('>','&gt;')
-            .replaceAll('"','&quot;')
-            .replaceAll("'","&#039;");
+function otrFilters() {
+    return {
+        from: $('#otrFrom').val(),
+        to: $('#otrTo').val()
+    };
+}
+
+function activeOtrKey() {
+    const active = document.querySelector('#otReqTabs .nav-link.active');
+    return (active && active.id === 'tab-otr-approved') ? 'approved' : 'req';
+}
+
+function getActiveOtrDT() {
+    return activeOtrKey() === 'approved' ? dtOtrApproved : dtOtrReq;
+}
+
+function loadActiveOtrTab() {
+    if (activeOtrKey() === 'approved') {
+        return loadOtrApproved();
     }
+
+    return loadOtrReq();
+}
+
+function loadOtrReq() {
+    ajaxRequest({
+        method: 'GET',
+        url: "{{ route('transaction.dtr_filling.overtime_request.load') }}",
+        data: otrFilters(),
+        successCallback: function (res) {
+            const list = res.data?.list || [];
+            const rows = list.map((r, i) => ([
+                i + 1,
+                escapeHtml(r.name ?? ''),
+                escapeHtml(r.filing_date ?? ''),
+                escapeHtml(r.inclusive_date ?? ''),
+                escapeHtml(r.inclusive_hrs ?? ''),
+                escapeHtml(r.purpose ?? ''),
+                escapeHtml(r.target ?? ''),
+                renderReqAction(r)
+            ]));
+
+            dtOtrReq.clear().rows.add(rows).draw(false);
+        },
+        errorCallback: function () {
+            Swal.fire('Error', 'Unable to load overtime requests.', 'error');
+        }
+    });
+}
+
+function loadOtrApproved() {
+    ajaxRequest({
+        method: 'GET',
+        url: "{{ route('transaction.dtr_filling.overtime_request.approved') }}",
+        data: otrFilters(),
+        successCallback: function (res) {
+            const list = res.data?.list || [];
+            const rows = list.map((r, i) => ([
+                i + 1,
+                escapeHtml(r.name ?? ''),
+                escapeHtml(r.filing_date ?? ''),
+                escapeHtml(r.inclusive_date ?? ''),
+                escapeHtml(r.inclusive_hrs ?? ''),
+                escapeHtml(r.purpose ?? ''),
+                escapeHtml(r.target ?? '')
+            ]));
+
+            dtOtrApproved.clear().rows.add(rows).draw(false);
+        },
+        errorCallback: function () {
+            Swal.fire('Error', 'Unable to load approved overtime requests.', 'error');
+        }
+    });
+}
+
+function renderReqAction(row) {
+    if (!row.can_process) {
+        return `
+            <button type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    disabled>
+                <i class="bi bi-check2-circle"></i>
+            </button>
+        `;
+    }
+
+    return `
+        <button type="button"
+                class="btn btn-sm btn-outline-success btn-process-otr"
+                data-id="${row.id}"
+                title="Process">
+            <i class="bi bi-check2-square"></i> Process
+        </button>
+    `;
+}
+
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+}
 </script>
-@endsection
+@endpush

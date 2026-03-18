@@ -143,7 +143,7 @@
           <div class="col-lg-2 col-md-6">
             <label class="form-label fw-semibold mb-1">Year</label>
             <select class="form-select" id="lateYear">
-              @for($y = $curY - 10; $y <= $curY + 1; $y++)
+              @for($y = $curY; $y >= 2015; $y--)
                 <option value="{{ $y }}" {{ $y === $curY ? 'selected' : '' }}>{{ $y }}</option>
               @endfor
             </select>
@@ -154,6 +154,7 @@
             <select class="form-select" id="lateCutoff">
               <option value="1" selected>15th of the Month</option>
               <option value="2">30th of the Month</option>
+              <option value="3">One Month</option>
             </select>
           </div>
 
@@ -272,16 +273,16 @@ $(document).ready(function () {
       url: loadUrl,
       data: getLateFilters(),
       successCallback: function (res) {
-        const list = res.data?.list || res.list || res.data || [];
+        const list = res.list || res.data?.list || [];
 
         const rows = list.map(function (r, idx) {
           return [
             idx + 1,
-            escapeHtml(r.emp_id ?? r.em_id ?? r.employee_id ?? ''),
-            escapeHtml(r.name ?? r.emp_name ?? r.employee_name ?? ''),
-            escapeHtml(r.no_late ?? r.late_count ?? 0),
-            escapeHtml(r.post_late ?? 0),
-            escapeHtml(r.acc_late ?? r.accumulated_late ?? 0)
+            escapeHtml(r.emp_id ?? ''),
+            escapeHtml(r.name ?? ''),
+            escapeHtml(r.no_late ?? '0'),
+            escapeHtml(r.post_late ?? '0'),
+            escapeHtml(r.acc_late ?? '0')
           ];
         });
 

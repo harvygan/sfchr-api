@@ -24,7 +24,7 @@
             <div class="row g-3 align-items-end mb-3">
                 <div class="col-lg-3 col-md-6">
                     <label class="form-label fw-semibold mb-1">Filing Date From</label>
-                    <input type="date" class="form-control" id="dateFrom" value="{{ now()->startOfMonth()->format('Y-m-d') }}">
+                    <input type="date" class="form-control" id="dateFrom" value="{{ now()->format('Y-m-d') }}">
                 </div>
 
                 <div class="col-lg-3 col-md-6">
@@ -46,6 +46,7 @@
                             <th width="70">No.</th>
                             <th width="140">Filing Date</th>
                             <th width="220">Inclusive Date</th>
+                            <th width="140">Inclusive Hours</th>
                             <th>Target</th>
                             <th>Accomplishment</th>
                             <th width="140">Status</th>
@@ -176,7 +177,7 @@ $(document).ready(function () {
             emptyTable: 'No overtime claim found.'
         },
         columnDefs: [
-            { targets: [6], orderable: false, searchable: false, className: 'text-end' }
+            { targets: [7], orderable: false, searchable: false, className: 'text-end' }
         ]
     });
 
@@ -258,6 +259,7 @@ $(document).ready(function () {
                         index + 1,
                         escapeHtml(row.filing_date ?? ''),
                         escapeHtml(row.inclusive_date ?? ''),
+                        escapeHtml(row.inclusive_hours ?? ''),
                         escapeHtml(row.target ?? ''),
                         escapeHtml(row.accomplishment ?? ''),
                         escapeHtml(row.status ?? ''),
@@ -277,7 +279,7 @@ $(document).ready(function () {
     function renderActions(row) {
         let buttons = '<div class="d-flex justify-content-end gap-1">';
 
-        if (row.is_claimable) {
+        if (row.is_claim_editable) {
             buttons += `
                 <button type="button"
                         class="btn btn-sm btn-outline-primary btn-claim-oc"
@@ -291,7 +293,7 @@ $(document).ready(function () {
                 <button type="button"
                         class="btn btn-sm btn-outline-secondary"
                         disabled
-                        title="Not claimable">
+                        title="Not editable">
                     <i class="bi bi-check2-circle"></i>
                 </button>
             `;
@@ -338,13 +340,15 @@ $(document).ready(function () {
                 $('#hrad').val(row.hrad ?? '');
                 $('#approved_by').val(row.approved_by ?? '');
 
-                if (!row.is_claimable) {
+                if (!row.is_claim_editable) {
                     $('#btnSubmitClaim').prop('disabled', true);
                     $('#accomplishment').prop('readonly', true);
-                    showError('This overtime record is no longer claimable.');
+                    $('#filing_date').prop('readonly', true);
+                    showError('This overtime claim can no longer be edited.');
                 } else {
                     $('#btnSubmitClaim').prop('disabled', false);
                     $('#accomplishment').prop('readonly', false);
+                    $('#filing_date').prop('readonly', false);
                 }
 
                 $('#ocModal').modal('show');

@@ -78,6 +78,12 @@
         </a>
         @endcan
 
+        @can('employee approval overtime claim')
+        <a class="rb-tile" href="{{ route('employee_page.approval.overtime_claim.index') }}">
+            <i class="bi bi-cash-stack"></i><span>Overtime Claim Approval</span>
+        </a>
+        @endcan
+
       <div class="rb-user">
         <button class="rb-userbtn" type="button" id="rbUserBtn" aria-haspopup="true" aria-expanded="false">
           <span class="rb-avatar">

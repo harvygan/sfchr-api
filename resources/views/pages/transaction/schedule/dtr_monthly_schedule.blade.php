@@ -221,7 +221,7 @@
           <div class="col-lg-2 col-md-6">
             <label class="form-label fw-semibold mb-1">Year</label>
             <select class="form-select" id="periodYear">
-              @for($y = $curY - 10; $y <= $curY; $y++)
+              @for($y = $curY - 15; $y <= $curY; $y++)
                 <option value="{{ $y }}" {{ $y === $curY ? 'selected' : '' }}>{{ $y }}</option>
               @endfor
             </select>

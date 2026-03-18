@@ -4,41 +4,78 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+
 <style>
-  #holidaypage .card-header .btn{
-    height:38px; padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex; align-items:center; gap:6px;
+  #holidaySearch{
+    width:280px;
   }
-  #holidaySearch{ height:38px; }
+
+  #holidaypage .card-header .btn{
+    height:38px;
+    padding:0 14px;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    white-space:nowrap;
+  }
+
+  #holidaypage .dataTables_wrapper,
+  #holidaypage .dataTables_scroll,
+  #holidaypage .dataTables_scrollBody{
+    width:100% !important;
+  }
+
+  #holidaypage .dataTables_scrollBody{
+    overflow:visible !important;
+  }
+
+  #holidayTable{
+    width:100% !important;
+    margin:0 !important;
+  }
+
+  #holidayTable th,
+  #holidayTable td{
+    white-space:nowrap;
+    vertical-align:middle;
+    font-size:.9rem;
+  }
+
+  #holidayTable thead th{
+    white-space:nowrap;
+  }
+
+  #holidayTable tbody td:nth-child(3){
+    white-space:normal;
+  }
 
   .holiday-filters{
     background:#f8fafc;
     border:1px solid rgba(15,23,42,.08);
     border-radius:12px;
-    padding:12px;
+    padding:14px;
     margin-bottom:14px;
   }
-  .holiday-filters .form-select,
-  .holiday-filters .form-control{ height:38px; }
 
-  #holidaypage .table-scroll{
-    height:55vh;
-    overflow:auto;
-    width:100%;
-    border-radius:12px;
+  .holiday-filters .form-select,
+  .holiday-filters .form-control{
+    height:38px;
   }
-  #holidayTable{ width:100% !important; margin:0 !important; }
-  #holidayTable th, #holidayTable td{ white-space:nowrap; vertical-align:middle; font-size:.9rem; }
+
+  .holiday-filters .form-label{
+    margin:0;
+    font-size:.85rem;
+    font-weight:600;
+    color:#475569;
+  }
 </style>
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="holidaypage" role="tabpanel">
+<div class="page-section" id="holidaypage" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
 
-    <!-- HEADER -->
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Holiday</h5>
@@ -47,58 +84,67 @@
 
       <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
         @can('transother holiday add')
-        <button class="btn btn-primary" type="button" onclick="openHolidayModal()">
+        <button class="btn btn-primary" type="button" onclick="openHolidayModal(false)">
           <i class="bi bi-plus-circle"></i> Add New
         </button>
-        @endCan
+        @endcan
 
-        <input type="text" id="holidaySearch" class="form-control form-control-sm"
-               placeholder="Search..." style="width:280px;">
+        <input
+          type="text"
+          id="holidaySearch"
+          class="form-control form-control-sm table-search"
+          placeholder="Search..."
+        >
       </div>
     </div>
 
     <div class="card-body p-3">
 
-      <!-- FILTERS -->
       <div class="holiday-filters">
-        <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:end;">
-          <div style="min-width:200px;">
-            <label class="form-label mb-1">Year</label>
-            <select id="hYear" class="form-select" style="width:120px;">
-                <option value="">All</option>
-                @php $y=(int)date('Y'); @endphp
-                @for($i=$y-5; $i<=$y+1; $i++)
-                    <option value="{{ $i }}" @selected($i===$y)>{{ $i }}</option>
-                @endfor
+        <div class="row g-3 align-items-end">
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Year</label>
+            <select id="hYear" class="form-select">
+              <option value="">All</option>
+              @php $y = (int) date('Y'); @endphp
+              @for($i = $y - 15; $i <= $y + 1; $i++)
+                <option value="{{ $i }}" @selected($i === $y)>{{ $i }}</option>
+              @endfor
             </select>
+          </div>
+
+          <div class="col-lg-9 col-md-6">
+            <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
+            <div class="text-muted small">
+              Tip: Change year to auto-load holiday records.
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- TABLE -->
       <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="holidayTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th style="display:none;">No</th>
-                <th style="width:120px;">Type</th>
-                <th>Description</th>
-                <th style="width:140px;">Branch</th>
-                <th style="width:120px;">Date</th>
-                <th style="width:100px;">Actions</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
+        <table class="table table-hover align-middle mb-0 w-100" id="holidayTable">
+          <thead class="table-light text-uppercase small">
+            <tr>
+              <th style="width:70px;">No.</th>
+              <th style="width:140px;">Type</th>
+              <th>Description</th>
+              <th style="width:180px;">Branch</th>
+              <th style="width:140px;">Date</th>
+              <th style="width:120px;" class="text-center">Action</th>
+              <th style="display:none;">ID</th>
+              <th style="display:none;">BranchID</th>
+              <th style="display:none;">TypeRaw</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
       </div>
 
     </div>
   </div>
 </div>
 
-<!-- HOLIDAY MODAL -->
 <div class="modal fade" id="holidayModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
     <form id="holidayForm" class="modal-content border-0 shadow-lg rounded-3">
@@ -150,39 +196,85 @@
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
           Cancel
         </button>
-        <button type="button" class="btn btn-primary px-4" onclick="updateHoliday()">
-            <i class="bi bi-save me-1"></i> Update Holiday
+
+        <button type="button" class="btn btn-primary px-4" id="holidaySaveBtn">
+          <i class="bi bi-save me-1"></i> Save Holiday
         </button>
       </div>
     </form>
   </div>
 </div>
+@endsection
 
+@push('scripts')
 <script>
+const dtDom =
+  "<'dt-scroll'tr>" +
+  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
+
 const holidayDT = $('#holidayTable').DataTable({
   deferRender:true,
+  processing:false,
   paging:true,
   searching:true,
   ordering:false,
+  lengthChange:true,
   autoWidth:false,
   responsive:false,
-  scrollX:true,
-  columnDefs: [
-    { targets: 0, visible: false } // hide ID column
-  ],
-  dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>rt<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
-  pageLength: 25
+  scrollX:false,
+  dom:dtDom,
+  pageLength:25,
+  language:{
+    emptyTable:'No holiday records found.'
+  },
+  columnDefs:[
+    { targets:[0], className:'text-center' },
+    { targets:[5], className:'text-center', orderable:false, searchable:false },
+    { targets:[6,7,8], visible:false, searchable:false }
+  ]
 });
 
 let hTimer = null;
-function holidayAutoLoad() {
+
+function holidayAutoLoad(){
   clearTimeout(hTimer);
   hTimer = setTimeout(loadHoliday, 150);
 }
 
-$(document).ready(function() {
-  $('#holidaySearch').on('keyup', function(){ holidayDT.search(this.value).draw(); });
-  $('#hYear').on('change', holidayAutoLoad);
+$(document).ready(function () {
+  $('#holidaySearch').on('keyup', function () {
+    holidayDT.search(this.value).draw();
+  });
+
+  $('#hYear').on('change', function () {
+    holidayAutoLoad();
+  });
+
+  const s2Base = {
+    width:'resolve',
+    dropdownAutoWidth:false
+  };
+
+  if($.fn.select2){
+    $('#hYear').select2({
+      ...s2Base,
+      placeholder:'All',
+      allowClear:true
+    });
+
+    $('#h_type').select2({
+      ...s2Base,
+      placeholder:'-- Select Type --',
+      dropdownParent: $('#holidayModal')
+    });
+
+    $('#h_branch').select2({
+      ...s2Base,
+      placeholder:'All',
+      dropdownParent: $('#holidayModal')
+    });
+  }
+
   loadHoliday();
 });
 
@@ -193,175 +285,246 @@ function loadHoliday() {
   ajaxRequest({
     method: 'GET',
     url: "{{ route('transaction.holiday.load') }}",
-    data: { year: $('#hYear').val() },
-    successCallback: function(res) {
-        const list = res.data || [];
-        const rows = list.map((r) => {
-            const holidayType = r.type == 0 ? 'National' : 'Local';
-            return [
-                r.id ?? '',
-                holidayType,
-                r.description ?? '',
-                r.branch ?? '',
-                r.date ?? '',
-                ` 
-                @can('transother holiday upd')
-                  <button class="btn btn-sm btn-warning me-1" data-id="${r.id}" onclick="editHoliday(this)">
-                      <i class="bi bi-pencil"></i>
-                  </button>
-                @endCan
-                @can('transother holiday del')
-                  <button class="btn btn-sm btn-danger" onclick="deleteHoliday(this)">
-                      <i class="bi bi-trash"></i>
-                  </button>
-                @endCan
-                @cannot('transother holiday upd')
-                @cannot('transother holiday del')
-                    No Access
-                @endcannot
-                @endcannot
-                `,
-                r.branchis ?? '',
-                r.type ?? ''
-            ];
-        });
-      holidayDT.clear().rows.add(rows).draw(false);
+    data: {
+      year: $('#hYear').val()
     },
-    errorCallback: function() { Swal.fire('Error','Unable to load holidays.','error'); }
+    successCallback: function(res) {
+      const list = res.data || [];
+
+      const rows = list.map((r, idx) => {
+        const holidayType = String(r.type) === '0' ? 'National' : 'Local';
+
+        const actions = `
+          <div class="d-flex justify-content-center gap-1">
+            @can('transother holiday upd')
+            <button
+              type="button"
+              class="btn btn-sm btn-warning"
+              data-id="${r.id ?? ''}"
+              onclick="editHoliday(this)">
+              <i class="bi bi-pencil"></i>
+            </button>
+            @endcan
+
+            @can('transother holiday del')
+            <button
+              type="button"
+              class="btn btn-sm btn-danger"
+              onclick="deleteHoliday(this)">
+              <i class="bi bi-trash"></i>
+            </button>
+            @endcan
+
+            @cannot('transother holiday upd')
+            @cannot('transother holiday del')
+            <span class="text-muted small">No Access</span>
+            @endcannot
+            @endcannot
+          </div>
+        `;
+
+        return [
+          idx + 1,
+          holidayType,
+          escapeHtml(r.description ?? ''),
+          escapeHtml(r.branch ?? ''),
+          escapeHtml(r.date ?? ''),
+          actions,
+          r.id ?? '',
+          r.branchis ?? 'All',
+          r.type ?? ''
+        ];
+      });
+
+      holidayDT.clear().rows.add(rows).draw(false);
+      holidayDT.columns.adjust().draw(false);
+    },
+    errorCallback: function() {
+      holidayDT.clear().draw(false);
+      Swal.fire('Error','Unable to load holidays.','error');
+    }
   });
 }
 
 // ===============================
-// OPEN MODAL & LOAD BRANCHES
+// MODAL OPEN
 // ===============================
-function openHolidayModal() {
+function openHolidayModal(isEdit = false) {
   resetHolidayModal();
-  $('#holidayModalTitle').text('Add Holiday');
 
-  ajaxRequest({
-    method:'GET',
-    url: "{{ route('transaction.holiday.branch-list') }}",
-    successCallback:function(res){
-      const select = $('#h_branch');
-      select.find('option:not([value="All"])').remove();
-      (res.data || []).forEach(b => select.append(`<option value="${b.id}">${escapeHtml(b.name)}</option>`));
-    },
-    errorCallback:function(){ Swal.fire('Error','Failed to load branches.','error'); }
+  $('#holidayModalTitle').text(isEdit ? 'Edit Holiday' : 'Add Holiday');
+  $('#holidaySaveBtn')
+    .html(isEdit
+      ? '<i class="bi bi-save me-1"></i> Update Holiday'
+      : '<i class="bi bi-save me-1"></i> Save Holiday'
+    )
+    .off('click')
+    .on('click', isEdit ? updateHoliday : saveHoliday);
+
+  loadBranchesForHolidayModal(function () {
+    new bootstrap.Modal(document.getElementById('holidayModal')).show();
   });
-
-  new bootstrap.Modal(document.getElementById('holidayModal')).show();
 }
 
 function resetHolidayModal() {
   $('#holidayForm')[0].reset();
   $('#h_id').val('');
+
+  if($.fn.select2){
+    $('#h_type').val('').trigger('change.select2');
+    $('#h_branch').val('All').trigger('change.select2');
+  }else{
+    $('#h_type').val('');
+    $('#h_branch').val('All');
+  }
+}
+
+function loadBranchesForHolidayModal(callback = null) {
+  ajaxRequest({
+    method:'GET',
+    url:"{{ route('transaction.holiday.branch-list') }}",
+    successCallback:function(res){
+      const select = $('#h_branch');
+      select.find('option:not([value="All"])').remove();
+
+      (res.data || []).forEach(function (b) {
+        select.append(`<option value="${b.id}">${escapeHtml(b.name)}</option>`);
+      });
+
+      if($.fn.select2){
+        select.trigger('change.select2');
+      }
+
+      if(typeof callback === 'function'){
+        callback();
+      }
+    },
+    errorCallback:function(){
+      Swal.fire('Error','Failed to load branches.','error');
+    }
+  });
 }
 
 // ===============================
 // ADD HOLIDAY
 // ===============================
 function saveHoliday() {
-    const payload = {
-        description: $('#h_desc').val(),
-        type: $('#h_type').val(),
-        branch: $('#h_branch').val(),
-        holiday_date: $('#h_date').val()
-    };
+  const payload = {
+    description: $('#h_desc').val(),
+    type: $('#h_type').val(),
+    branch: $('#h_branch').val(),
+    holiday_date: $('#h_date').val()
+  };
 
-    ajaxRequest({
-        method: 'POST',
-        url: "{{ route('transaction.holiday.add') }}",
-        data: payload,
-        successCallback: function(res) {
-            Swal.fire('Added', res.message ?? 'Holiday added.', 'success');
-            bootstrap.Modal.getInstance(document.getElementById('holidayModal'))?.hide();
-            loadHoliday();
-        },
-        errorCallback: function(xhr) {
-            if(xhr.status === 422){
-                let msg = '';
-                Object.values(xhr.responseJSON.errors || {}).forEach(arr => { msg += arr[0] + '<br>'; });
-                Swal.fire('Validation Error', msg, 'error');
-            }
-        }
-    });
+  ajaxRequest({
+    method: 'POST',
+    url: "{{ route('transaction.holiday.add') }}",
+    data: payload,
+    successCallback: function(res) {
+      Swal.fire('Added', res.message ?? 'Holiday added.', 'success');
+      bootstrap.Modal.getInstance(document.getElementById('holidayModal'))?.hide();
+      loadHoliday();
+    },
+    errorCallback: function(xhr) {
+      if(xhr.status === 422){
+        let msg = '';
+        Object.values(xhr.responseJSON.errors || {}).forEach(function (arr) {
+          msg += arr[0] + '<br>';
+        });
+        Swal.fire('Validation Error', msg, 'error');
+      } else {
+        Swal.fire('Error', 'Failed to add holiday.', 'error');
+      }
+    }
+  });
 }
 
 // ===============================
 // EDIT HOLIDAY
 // ===============================
 function editHoliday(btn) {
-    const id = $(btn).data('id');
-    if (!id) { Swal.fire('Error','No holiday selected to update.','error'); return; }
+  const id = $(btn).data('id');
+  if (!id) {
+    Swal.fire('Error','No holiday selected to update.','error');
+    return;
+  }
 
-    const rowData = holidayDT.row($(btn).closest('tr')).data();
-    const description = rowData[2];
-    const holiday_date = rowData[4];
-    const branchId = rowData[6];
-    const type = rowData[7];
+  const rowData = holidayDT.row($(btn).closest('tr')).data();
+  if(!rowData){
+    Swal.fire('Error','Holiday row not found.','error');
+    return;
+  }
+
+  const description = rowData[2];
+  const holidayDate = rowData[4];
+  const branchId = rowData[7];
+  const type = rowData[8];
+
+  resetHolidayModal();
+
+  loadBranchesForHolidayModal(function () {
+    $('#h_id').val(id);
+    $('#h_desc').val($('<div>').html(description).text());
+    $('#h_date').val(holidayDate);
+
+    if($.fn.select2){
+      $('#h_type').val(String(type)).trigger('change.select2');
+      $('#h_branch').val(String(branchId)).trigger('change.select2');
+    }else{
+      $('#h_type').val(String(type));
+      $('#h_branch').val(String(branchId));
+    }
 
     $('#holidayModalTitle').text('Edit Holiday');
-    const modal = new bootstrap.Modal(document.getElementById('holidayModal'));
-    modal.show();
-    $('#holidayForm')[0].reset();
+    $('#holidaySaveBtn')
+      .html('<i class="bi bi-save me-1"></i> Update Holiday')
+      .off('click')
+      .on('click', updateHoliday);
 
-    ajaxRequest({
-        method: 'GET',
-        url: "{{ route('transaction.holiday.branch-list') }}",
-        successCallback: function(res) {
-            const select = $('#h_branch');
-            select.find('option:not([value="All"])').remove();
-            (res.data || []).forEach(b => select.append(`<option value="${b.id}">${escapeHtml(b.name)}</option>`));
-
-            $('#h_id').val(id);
-            $('#h_desc').val(description);
-            $('#h_date').val(holiday_date);
-            $('#h_type').val(type);
-            $('#h_branch').val(branchId);
-        },
-        errorCallback: function() { Swal.fire('Error', 'Failed to load branches.', 'error'); }
-    });
+    new bootstrap.Modal(document.getElementById('holidayModal')).show();
+  });
 }
 
 // ===============================
 // UPDATE HOLIDAY
 // ===============================
 function updateHoliday() {
-    let id = $('#h_id').val();
-    id = parseInt(id);
-    console.log(id);
-    if (isNaN(id)) {
-        Swal.fire('Error','No holiday selected to update.','error');
-        return;
+  const id = parseInt($('#h_id').val(), 10);
+
+  if (isNaN(id)) {
+    Swal.fire('Error','No holiday selected to update.','error');
+    return;
+  }
+
+  const payload = {
+    id: id,
+    description: $('#h_desc').val(),
+    type: $('#h_type').val(),
+    branch: $('#h_branch').val(),
+    holiday_date: $('#h_date').val()
+  };
+
+  ajaxRequest({
+    method: 'POST',
+    url: "{{ route('transaction.holiday.update') }}",
+    data: payload,
+    successCallback: function(res) {
+      Swal.fire('Updated', res.message ?? 'Holiday updated.', 'success');
+      bootstrap.Modal.getInstance(document.getElementById('holidayModal'))?.hide();
+      loadHoliday();
+    },
+    errorCallback: function(xhr) {
+      if(xhr.status === 422){
+        let msg = '';
+        Object.values(xhr.responseJSON.errors || {}).forEach(function (arr) {
+          msg += arr[0] + '<br>';
+        });
+        Swal.fire('Validation Error', msg, 'error');
+      } else {
+        Swal.fire('Error','Failed to update holiday.','error');
+      }
     }
-
-    const payload = {
-        id: parseInt(id),
-        description: $('#h_desc').val(),
-        type: $('#h_type').val(),
-        branch: $('#h_branch').val(),
-        holiday_date: $('#h_date').val()
-    };
-
-    ajaxRequest({
-        method: 'POST',
-        url: "{{ route('transaction.holiday.update') }}",
-        data: payload,
-        successCallback: function(res) {
-            Swal.fire('Updated', res.message ?? 'Holiday updated.', 'success');
-            bootstrap.Modal.getInstance(document.getElementById('holidayModal'))?.hide();
-            loadHoliday();
-        },
-        errorCallback: function(xhr) {
-            if(xhr.status === 422){
-                let msg = '';
-                Object.values(xhr.responseJSON.errors || {}).forEach(arr => { msg += arr[0] + '<br>'; });
-                Swal.fire('Validation Error', msg, 'error');
-            } else {
-                Swal.fire('Error','Failed to update holiday.','error');
-            }
-        }
-    });
+  });
 }
 
 // ===============================
@@ -371,11 +534,11 @@ function deleteHoliday(btn) {
   const rowData = holidayDT.row($(btn).closest('tr')).data();
   if (!rowData) return;
 
-  const id = rowData[0];
+  const id = rowData[6];
 
   Swal.fire({
     title: 'Delete Holiday?',
-    text: "This action cannot be undone.",
+    text: 'This action cannot be undone.',
     icon: 'warning',
     showCancelButton: true,
     confirmButtonColor: '#d33',
@@ -386,12 +549,17 @@ function deleteHoliday(btn) {
       ajaxRequest({
         method: 'DELETE',
         url: "{{ route('transaction.holiday.delete') }}",
-        data: { _token: "{{ csrf_token() }}", id },
+        data: {
+          _token: "{{ csrf_token() }}",
+          id: id
+        },
         successCallback: function(res) {
           Swal.fire('Deleted', res.message ?? 'Holiday deleted.', 'success');
           loadHoliday();
         },
-        errorCallback: function() { Swal.fire('Error','Failed to delete holiday.','error'); }
+        errorCallback: function() {
+          Swal.fire('Error','Failed to delete holiday.','error');
+        }
       });
     }
   });
@@ -409,4 +577,4 @@ function escapeHtml(str){
     .replaceAll("'","&#039;");
 }
 </script>
-@endsection
+@endpush

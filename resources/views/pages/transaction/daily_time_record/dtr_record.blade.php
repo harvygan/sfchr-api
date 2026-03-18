@@ -7,7 +7,7 @@
 
 <style>
   #dtrSearch{
-    width:240px;
+    width:260px;
   }
 
   #dtrrecord .card-header .btn{
@@ -19,39 +19,52 @@
     gap:6px;
   }
 
+  #dtrrecord .dataTables_wrapper,
+  #dtrrecord .dataTables_scroll,
+  #dtrrecord .dataTables_scrollBody{
+    width:100% !important;
+  }
+
+  #dtrrecord .dataTables_scrollBody{
+    overflow:visible !important;
+  }
+
   #dtrTable,
   #monthlyTable,
-  #dtrAllTable{
+  #dtrAllTable,
+  #adjustTable,
+  #otPostTable{
     width:100% !important;
     margin:0 !important;
   }
 
   #dtrTable th, #dtrTable td,
   #monthlyTable th, #monthlyTable td,
-  #dtrAllTable th, #dtrAllTable td{
+  #dtrAllTable th, #dtrAllTable td,
+  #adjustTable th, #adjustTable td,
+  #otPostTable th, #otPostTable td{
     vertical-align:middle;
+  }
+
+  #dtrTable thead th,
+  #monthlyTable thead th,
+  #dtrAllTable thead th,
+  #adjustTable thead th,
+  #otPostTable thead th{
     white-space:nowrap;
   }
 
-  .action-btn{
-    height:34px;
-    padding:0 12px;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-    border-radius:10px;
+  #dtrTable tbody td,
+  #monthlyTable tbody td,
+  #dtrAllTable tbody td,
+  #adjustTable tbody td,
+  #otPostTable tbody td{
     white-space:nowrap;
   }
 
-  .mini-btn{
-    width:28px;
-    height:26px;
-    padding:0;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    border-radius:4px;
-    font-size:11px;
+  #dtrTable tbody td:nth-child(4),
+  #monthlyTable tbody td:nth-child(2){
+    white-space:normal;
   }
 
   .dtr-filters{
@@ -68,15 +81,46 @@
   }
 
   .dtr-filters .form-label{
-    margin:0;
+    margin:0 0 6px;
     font-size:.85rem;
     font-weight:600;
     color:#475569;
+    white-space:nowrap;
+    display:block;
+  }
+
+  .mini-btn{
+    width:30px;
+    height:28px;
+    padding:0;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    border-radius:6px;
+    font-size:12px;
+  }
+
+  .click-stat{
+    color:#0d6efd;
+    text-decoration:underline;
+    cursor:pointer;
+    font-weight:600;
+  }
+
+  .click-stat.disabled{
+    color:#6c757d;
+    text-decoration:none;
+    cursor:default;
+    font-weight:normal;
   }
 
   #importModal .modal-content,
   #monthlyModal .modal-content,
-  #dtrAllModal .modal-content{
+  #dtrAllModal .modal-content,
+  #adjustPasswordModal .modal-content,
+  #adjustModal .modal-content,
+  #latePostModal .modal-content,
+  #otPostModal .modal-content{
     border:0;
     border-radius:16px;
     overflow:hidden;
@@ -84,33 +128,158 @@
 
   #importModal .modal-header,
   #monthlyModal .modal-header,
-  #dtrAllModal .modal-header{
+  #dtrAllModal .modal-header,
+  #adjustPasswordModal .modal-header,
+  #adjustModal .modal-header,
+  #latePostModal .modal-header,
+  #otPostModal .modal-header{
     background:#f8fafc;
     border-bottom:1px solid #e9eef5;
   }
 
   #importModal .modal-footer,
   #monthlyModal .modal-footer,
-  #dtrAllModal .modal-footer{
+  #dtrAllModal .modal-footer,
+  #adjustPasswordModal .modal-footer,
+  #adjustModal .modal-footer,
+  #latePostModal .modal-footer,
+  #otPostModal .modal-footer{
     background:#f8fafc;
     border-top:1px solid #e9eef5;
   }
 
-  .monthly-note{
-    font-size:.82rem;
-    color:#64748b;
+  #dtrAllTitle,
+  #adjustTitle,
+  #latePostEmployeeName,
+  #otPostEmployeeName{
+    word-break:break-word;
   }
 
-  .late-wrap{
+  .filters-flex{
     display:flex;
-    align-items:center;
-    justify-content:space-between;
-    gap:8px;
+    flex-wrap:wrap;
+    gap:12px;
+    align-items:flex-end;
+    width:100%;
   }
 
-  .late-posted{
-    color:#dc2626;
-    font-size:12px;
+  .filters-flex .filter-item{
+    flex:1 1 150px;
+    min-width:140px;
+  }
+
+  .filters-flex .filter-item.branch-col,
+  .filters-flex .filter-item.department-col{
+    flex:1.25 1 180px;
+  }
+
+  .filters-flex .filter-item.month-col{
+    flex:.95 1 140px;
+  }
+
+  .filters-flex .filter-item.year-col{
+    flex:.75 1 110px;
+  }
+
+  .filters-flex .filter-item.cutoff-col{
+    flex:.9 1 125px;
+  }
+
+  .filters-flex .filter-item.base-from-col,
+  .filters-flex .filter-item.base-to-col{
+    flex:1 1 165px;
+  }
+
+  .filters-flex .filter-item > .form-select,
+  .filters-flex .filter-item > .form-control{
+    width:100%;
+  }
+
+  .adjust-input{
+    min-width:90px;
+    height:34px;
+  }
+
+  .post-mini-input{
+    width:80px;
+    height:32px;
+    text-align:right;
+  }
+
+  .late-post-wrap table,
+  .late-post-wrap td,
+  .late-post-wrap th,
+  .ot-post-wrap table,
+  .ot-post-wrap td,
+  .ot-post-wrap th{
+    font-size:.95rem;
+  }
+
+  .late-post-wrap .nav-tabs .nav-link{
+    border-radius:8px 8px 0 0;
+  }
+
+  .late-post-wrap .summary-table td,
+  .late-post-wrap .summary-table th{
+    padding:.45rem .6rem;
+    text-align:center;
+  }
+
+  .late-post-wrap .summary-table td.label-cell,
+  .late-post-wrap .summary-table th.label-cell{
+    text-align:left;
+    width:120px;
+  }
+
+  .late-post-total{
+    font-weight:700;
+  }
+
+  .post-form-actions .form-select,
+  .post-form-actions .form-control{
+    height:38px;
+  }
+
+  .post-value-cell{
+    background:#fff;
+  }
+
+  .ot-post-total-box{
+    font-size:1.4rem;
+    font-weight:700;
+    line-height:1;
+  }
+
+  @media (max-width: 1199.98px){
+    .filters-flex .filter-item{
+      flex:1 1 calc(25% - 12px);
+      min-width:160px;
+    }
+  }
+
+  @media (max-width: 991.98px){
+    .filters-flex .filter-item{
+      flex:1 1 calc(33.333% - 12px);
+      min-width:160px;
+    }
+  }
+
+  @media (max-width: 767.98px){
+    .filters-flex .filter-item{
+      flex:1 1 calc(50% - 12px);
+      min-width:150px;
+    }
+  }
+
+  @media (max-width: 575.98px){
+    .filters-flex .filter-item{
+      flex:1 1 100%;
+      min-width:100%;
+    }
+
+    #dtrSearch{
+      width:100%;
+    }
   }
 </style>
 @endpush
@@ -127,6 +296,26 @@
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap">
+        <button class="btn btn-warning btn-sm" type="button" onclick="openImportModal()">
+          <i class="bi bi-file-earmark-arrow-up"></i> Import DTR
+        </button>
+
+        <button class="btn btn-primary btn-sm" type="button" onclick="openMonthlyModal()">
+          <i class="bi bi-calendar3"></i> Monthly DTR
+        </button>
+
+        <button class="btn btn-info btn-sm text-white" type="button" onclick="printAllDtr()">
+          <i class="bi bi-printer"></i> Print All
+        </button>
+
+        <button class="btn btn-danger btn-sm" type="button" onclick="deleteDtrBatch()">
+          <i class="bi bi-trash"></i> Delete DTR
+        </button>
+
+        <button class="btn btn-success btn-sm" type="button" onclick="evaluateDtrAll()">
+          <i class="bi bi-check2-square"></i> Evaluate DTR
+        </button>
+
         <input
           type="text"
           id="dtrSearch"
@@ -137,86 +326,50 @@
     </div>
 
     <div class="card-body p-3">
-
-      <div class="dtr-filters mb-3">
-        <div class="row g-3 align-items-center">
-
-          <div class="col-lg-2 col-md-12">
-            <button class="btn btn-warning btn-sm fw-semibold w-100" type="button" onclick="openImportModal()">
-              <i class="bi bi-file-earmark-arrow-up"></i> Import DTR
-            </button>
-          </div>
-
-          <div class="col-lg-3 col-md-6">
-            <label class="form-label fw-semibold mb-1">Branch</label>
+      <div class="dtr-filters">
+        <div class="filters-flex">
+          <div class="filter-item branch-col">
+            <label class="form-label">Branch</label>
             <select class="form-select" id="branch">
               <option value="">All Branch</option>
             </select>
           </div>
 
-          <div class="col-lg-3 col-md-6">
-            <label class="form-label fw-semibold mb-1">Department</label>
+          <div class="filter-item department-col">
+            <label class="form-label">Department</label>
             <select class="form-select" id="department">
               <option value="">All Department</option>
             </select>
           </div>
 
-          <div class="col-lg-2 col-md-6">
-            <button class="btn btn-danger btn-sm fw-semibold w-100" type="button" onclick="deleteDtrBatch()">
-              <i class="bi bi-trash"></i> Delete DTR
-            </button>
+          <div class="filter-item month-col">
+            <label class="form-label">Month</label>
+            <select class="form-select" id="periodMonth"></select>
           </div>
 
-          <div class="col-lg-2 col-md-6">
-            <button class="btn btn-primary btn-sm fw-semibold w-100" type="button" onclick="openMonthlyModal()">
-              <i class="bi bi-calendar3"></i> Monthly DTR
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div class="dtr-filters">
-        <div class="row g-3 align-items-end">
-
-          <div class="col-lg-4 col-md-12">
-            <label class="form-label fw-semibold mb-1">Period</label>
-            <div class="d-flex gap-2">
-              <select class="form-select" id="periodMonth"></select>
-              <select class="form-select" id="periodYear"></select>
-              <select class="form-select" id="periodCutoff">
-                <option value="1" selected>15th</option>
-                <option value="2">30th</option>
-                <option value="3">One Month</option>
-              </select>
-            </div>
+          <div class="filter-item year-col">
+            <label class="form-label">Year</label>
+            <select class="form-select" id="periodYear"></select>
           </div>
 
-          <div class="col-lg-4 col-md-12">
-            <label class="form-label fw-semibold mb-1">Base Date</label>
-            <div class="d-flex gap-2">
-              <input type="date" class="form-control" id="baseDateFrom">
-              <input type="date" class="form-control" id="baseDateTo">
-            </div>
+          <div class="filter-item cutoff-col">
+            <label class="form-label">Cutoff</label>
+            <select class="form-select" id="periodCutoff">
+              <option value="1" selected>15th</option>
+              <option value="2">30th</option>
+              <option value="3">One Month</option>
+            </select>
           </div>
 
-          <div class="col-lg-2 col-md-6">
-            <button class="btn btn-success btn-sm fw-semibold w-100" type="button" onclick="loadDtrRecords()">
-              <i class="bi bi-arrow-clockwise"></i> Refresh
-            </button>
+          <div class="filter-item base-from-col">
+            <label class="form-label">Base Date From</label>
+            <input type="date" class="form-control" id="baseDateFrom">
           </div>
 
-          <div class="col-lg-2 col-md-6">
-            <button class="btn btn-primary btn-sm fw-semibold w-100" type="button" onclick="evaluateDtrAll()">
-              <i class="bi bi-check2-square"></i> Evaluate DTR
-            </button>
+          <div class="filter-item base-to-col">
+            <label class="form-label">Base Date To</label>
+            <input type="date" class="form-control" id="baseDateTo">
           </div>
-
-          <div class="col-12">
-            <div class="text-muted small">
-              Tip: Filters auto-refresh the list.
-            </div>
-          </div>
-
         </div>
       </div>
 
@@ -225,13 +378,13 @@
           <thead class="table-light text-uppercase small">
             <tr>
               <th width="70">No.</th>
-              <th>DTR ID</th>
-              <th>Em ID</th>
+              <th width="120">DTR ID</th>
+              <th width="120">Em ID</th>
               <th>Name</th>
-              <th>Status</th>
-              <th width="140">Late</th>
-              <th width="120">OT</th>
-              <th width="180" class="text-center">DTR All</th>
+              <th width="120">Status</th>
+              <th width="100" class="text-center">Late</th>
+              <th width="100" class="text-center">OT</th>
+              <th width="220" class="text-center">Action</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -246,7 +399,6 @@
   <div class="modal-dialog modal-md modal-dialog-centered">
     <form id="importForm" class="modal-content border-0 shadow-lg" enctype="multipart/form-data">
       @csrf
-
       <div class="modal-header px-4 py-3">
         <h5 class="modal-title fw-semibold mb-0">Import Files</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -280,10 +432,6 @@
       </div>
 
       <div class="modal-body px-4 py-3 bg-light">
-        <div class="monthly-note mb-3">
-          The list below uses the current branch, department, month, year, and cutoff filters.
-        </div>
-
         <div class="table-responsive bg-white rounded-3 p-2 shadow-sm">
           <table class="table table-hover align-middle mb-0 w-100" id="monthlyTable">
             <thead class="table-light text-uppercase small">
@@ -314,7 +462,7 @@
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header px-4 py-3">
         <div>
-          <h5 class="modal-title fw-semibold mb-1">DTR All</h5>
+          <h5 class="modal-title fw-semibold mb-1">DTR Detail</h5>
           <small class="text-muted" id="dtrAllTitle">Employee DTR details</small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -348,10 +496,325 @@
     </div>
   </div>
 </div>
+
+<div class="modal fade" id="adjustPasswordModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-sm modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header px-4 py-3">
+        <h5 class="modal-title fw-semibold mb-0">Password Verification</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body px-4 py-3">
+        <input type="hidden" id="adjustDtrid">
+        <input type="hidden" id="adjustEmpName">
+        <label class="form-label fw-semibold mb-1">Password</label>
+        <input type="password" id="adjustPassword" class="form-control" placeholder="Enter password">
+      </div>
+
+      <div class="modal-footer px-4 py-3 border-top">
+        <button type="button" class="btn btn-primary" onclick="submitAdjustPassword()">OK</button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="adjustModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header px-4 py-3">
+        <div>
+          <h5 class="modal-title fw-semibold mb-1">Adjust DTR</h5>
+          <small class="text-muted" id="adjustTitle">Employee DTR adjustment</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body px-4 py-3 bg-light">
+        <div class="table-responsive bg-white rounded-3 p-2 shadow-sm">
+          <table class="table table-hover align-middle mb-0 w-100" id="adjustTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th width="90">Day</th>
+                <th width="120">Date</th>
+                <th width="90">Weekday</th>
+                <th>AM In</th>
+                <th>AM Out</th>
+                <th>PM In</th>
+                <th>PM Out</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-footer px-4 py-3 border-top">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="latePostModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg late-post-wrap">
+      <div class="modal-header px-4 py-3">
+        <h5 class="modal-title fw-semibold mb-0">Post Form</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body px-4 py-3">
+        <div class="fw-semibold mb-2" id="latePostEmployeeName">Employee</div>
+
+        <ul class="nav nav-tabs mb-3" id="latePostTabs" role="tablist">
+          <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="late-salary-tab" data-bs-toggle="tab" data-bs-target="#lateSalaryPane" type="button" role="tab">
+              Salary
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="late-leave-tab" data-bs-toggle="tab" data-bs-target="#lateLeavePane" type="button" role="tab">
+              Leave Credit
+            </button>
+          </li>
+        </ul>
+
+        <div class="tab-content">
+          <div class="tab-pane fade show active" id="lateSalaryPane" role="tabpanel">
+            <div class="table-responsive">
+              <table class="table table-bordered summary-table mb-3">
+                <thead>
+                  <tr>
+                    <th class="label-cell"></th>
+                    <th>Late</th>
+                    <th>Equivalent</th>
+                    <th>Post</th>
+                    <th>Salary</th>
+                    <th>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="label-cell">Day(s)</td>
+                    <td id="lateSalaryLateDays">0</td>
+                    <td id="lateSalaryEqDays">0</td>
+                    <td class="post-value-cell"><input type="number" min="0" step="1" class="form-control form-control-sm post-mini-input" id="lateSalaryPostDays"></td>
+                    <td id="lateSalaryRateDays">0.00</td>
+                    <td id="lateSalaryTotalDays">0.00</td>
+                  </tr>
+                  <tr>
+                    <td class="label-cell">Hour(s)</td>
+                    <td id="lateSalaryLateHours">0</td>
+                    <td id="lateSalaryEqHours">0</td>
+                    <td class="post-value-cell"><input type="number" min="0" step="1" class="form-control form-control-sm post-mini-input" id="lateSalaryPostHours"></td>
+                    <td id="lateSalaryRateHours">0.00</td>
+                    <td id="lateSalaryTotalHours">0.00</td>
+                  </tr>
+                  <tr>
+                    <td class="label-cell">Minute(s)</td>
+                    <td id="lateSalaryLateMinutes">0</td>
+                    <td id="lateSalaryEqMinutes">0</td>
+                    <td class="post-value-cell"><input type="number" min="0" step="0.0001" class="form-control form-control-sm post-mini-input" id="lateSalaryPostMinutesEq"></td>
+                    <td id="lateSalaryRateMinutes">0.00</td>
+                    <td id="lateSalaryTotalMinutes">0.00</td>
+                  </tr>
+                  <tr>
+                    <td colspan="5" class="text-end late-post-total">Total</td>
+                    <td class="late-post-total" id="lateSalaryGrandTotal">0.00</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="row g-2 align-items-end post-form-actions">
+              <div class="col-md-2">
+                <label class="form-label">Post Period</label>
+                <select class="form-select" id="lateSalaryPostMonth"></select>
+              </div>
+              <div class="col-md-2">
+                <label class="form-label">&nbsp;</label>
+                <select class="form-select" id="lateSalaryPostYear"></select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">&nbsp;</label>
+                <select class="form-select" id="lateSalaryPostCutoff">
+                  <option value="1">15th of the Month</option>
+                  <option value="2">30th of the Month</option>
+                  <option value="3">One Month</option>
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Deduction</label>
+                <select class="form-select" id="lateSalaryDeductionType"></select>
+              </div>
+              <div class="col-md-2 d-grid">
+                <button type="button" class="btn btn-success" onclick="submitLateSalaryPost()">Post</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-pane fade" id="lateLeavePane" role="tabpanel">
+            <div class="table-responsive">
+              <table class="table table-bordered summary-table mb-3">
+                <thead>
+                  <tr>
+                    <th>SL Rem: <span id="lateLeaveSlRem">0</span></th>
+                    <th>VL Rem: <span id="lateLeaveVlRem">0</span></th>
+                    <th colspan="3">Total Leave Remaining: <span id="lateLeaveTotalRem">0</span></th>
+                  </tr>
+                  <tr>
+                    <th class="label-cell"></th>
+                    <th>Late</th>
+                    <th>Equivalent</th>
+                    <th>SL Post</th>
+                    <th>VL Post</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="label-cell">Day(s)</td>
+                    <td id="lateLeaveLateDays">0</td>
+                    <td id="lateLeaveEqDays">0</td>
+                    <td class="post-value-cell"><input type="number" min="0" step="1" class="form-control form-control-sm post-mini-input" id="lateLeaveSlDays"></td>
+                    <td class="post-value-cell"><input type="number" min="0" step="1" class="form-control form-control-sm post-mini-input" id="lateLeaveVlDays"></td>
+                  </tr>
+                  <tr>
+                    <td class="label-cell">Hour(s)</td>
+                    <td id="lateLeaveLateHours">0</td>
+                    <td id="lateLeaveEqHours">0</td>
+                    <td class="post-value-cell"><input type="number" min="0" step="1" class="form-control form-control-sm post-mini-input" id="lateLeaveSlHours"></td>
+                    <td class="post-value-cell"><input type="number" min="0" step="1" class="form-control form-control-sm post-mini-input" id="lateLeaveVlHours"></td>
+                  </tr>
+                  <tr>
+                    <td class="label-cell">Minute(s)</td>
+                    <td id="lateLeaveLateMinutes">0</td>
+                    <td id="lateLeaveEqMinutes">0</td>
+                    <td class="post-value-cell"><input type="number" min="0" step="0.0001" class="form-control form-control-sm post-mini-input" id="lateLeaveSlMinutesEq"></td>
+                    <td class="post-value-cell"><input type="number" min="0" step="0.0001" class="form-control form-control-sm post-mini-input" id="lateLeaveVlMinutesEq"></td>
+                  </tr>
+                  <tr>
+                    <td colspan="3" class="text-end late-post-total">Total</td>
+                    <td class="late-post-total" id="lateLeaveSlTotal">0.000</td>
+                    <td class="late-post-total" id="lateLeaveVlTotal">0.000</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="row g-2 align-items-end post-form-actions">
+              <div class="col-md-4">
+                <label class="form-label">Post Date</label>
+                <input type="date" class="form-control" id="lateLeavePostDate">
+              </div>
+              <div class="col-md-2 d-grid">
+                <button type="button" class="btn btn-success" onclick="submitLateLeavePost()">Post</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer px-4 py-3 border-top">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="otPostModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg ot-post-wrap">
+      <div class="modal-header px-4 py-3">
+        <div class="fw-semibold fs-5" id="otPostEmployeeName">Employee</div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body px-4 py-3">
+        <div class="table-responsive mb-3">
+          <table class="table table-bordered align-middle mb-0 w-100" id="otPostTable">
+            <thead class="table-light">
+              <tr>
+                <th width="80">No.</th>
+                <th>Date</th>
+                <th width="140">No of Hr</th>
+                <th width="120">% Rate</th>
+                <th width="140">Rate per Hr</th>
+                <th width="140">Total</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+            <tfoot>
+              <tr>
+                <th colspan="5" class="text-end">Total</th>
+                <th id="otPostGrandTotal">0.00</th>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="row g-3 align-items-end">
+          <div class="col-md-2">
+            <label class="form-label">Post Period</label>
+            <select class="form-select" id="otPostMonth"></select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">&nbsp;</label>
+            <select class="form-select" id="otPostYear"></select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">&nbsp;</label>
+            <select class="form-select" id="otPostCutoff">
+              <option value="1">15th of the Month</option>
+              <option value="2">30th of the Month</option>
+              <option value="3">One Month</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Type of Benefit</label>
+            <select class="form-select" id="otPostBenefitType"></select>
+          </div>
+          <div class="col-md-2">
+            <div class="text-muted small mb-1">Total</div>
+            <div class="ot-post-total-box" id="otPostSummaryAmount">0.00</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer px-4 py-3 border-top">
+        <button type="button" class="btn btn-success" onclick="submitOtPost()">Post</button>
+        <button type="button" class="btn btn-danger" onclick="cancelOtPost()">Cancel</button>
+        <button type="button" class="btn btn-warning text-white" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
 @endsection
 
 @push('scripts')
 <script>
+let dtrAutoTimer = null;
+let importModal = null;
+let monthlyModal = null;
+let dtrAllModal = null;
+let adjustPasswordModal = null;
+let adjustModal = null;
+let latePostModal = null;
+let otPostModal = null;
+
+let latePostState = {
+  dtrid: '',
+  employeeName: '',
+  payload: null
+};
+
+let otPostState = {
+  dtrid: '',
+  employeeName: '',
+  payload: null
+};
+
 const dtDom =
   "<'dt-scroll'tr>" +
   "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
@@ -365,7 +828,7 @@ const dtrTable = $('#dtrTable').DataTable({
   lengthChange: true,
   autoWidth: false,
   responsive: false,
-  scrollX: true,
+  scrollX: false,
   dom: dtDom,
   pageLength: 10,
   language: {
@@ -385,7 +848,7 @@ const monthlyTable = $('#monthlyTable').DataTable({
   lengthChange: true,
   autoWidth: false,
   responsive: false,
-  scrollX: true,
+  scrollX: false,
   dom: dtDom,
   pageLength: 10,
   language: {
@@ -405,7 +868,7 @@ const dtrAllTable = $('#dtrAllTable').DataTable({
   lengthChange: true,
   autoWidth: false,
   responsive: false,
-  scrollX: true,
+  scrollX: false,
   dom: dtDom,
   pageLength: 10,
   language: {
@@ -413,21 +876,63 @@ const dtrAllTable = $('#dtrAllTable').DataTable({
   }
 });
 
-let dtrAutoTimer = null;
-let importModal = null;
-let monthlyModal = null;
-let dtrAllModal = null;
+const adjustTable = $('#adjustTable').DataTable({
+  deferRender: true,
+  processing: true,
+  paging: true,
+  searching: false,
+  ordering: false,
+  lengthChange: false,
+  autoWidth: false,
+  responsive: false,
+  scrollX: false,
+  dom: "t",
+  language: {
+    emptyTable: 'No adjustment records found.'
+  }
+});
+
+const otPostTable = $('#otPostTable').DataTable({
+  deferRender: true,
+  processing: false,
+  paging: false,
+  searching: false,
+  ordering: false,
+  lengthChange: false,
+  autoWidth: false,
+  responsive: false,
+  scrollX: false,
+  info: false,
+  dom: 't',
+  language: {
+    emptyTable: 'No OT posting rows found.'
+  }
+});
 
 $(document).ready(function () {
   importModal = new bootstrap.Modal(document.getElementById('importModal'));
   monthlyModal = new bootstrap.Modal(document.getElementById('monthlyModal'));
   dtrAllModal = new bootstrap.Modal(document.getElementById('dtrAllModal'));
+  adjustPasswordModal = new bootstrap.Modal(document.getElementById('adjustPasswordModal'));
+  adjustModal = new bootstrap.Modal(document.getElementById('adjustModal'));
+  latePostModal = new bootstrap.Modal(document.getElementById('latePostModal'));
+  otPostModal = new bootstrap.Modal(document.getElementById('otPostModal'));
+
+  const s2Base = {
+    width: 'resolve',
+    dropdownAutoWidth: false
+  };
 
   $('#dtrSearch').on('keyup', function () {
     dtrTable.search(this.value).draw();
   });
 
-  $('#branch, #department, #periodMonth, #periodYear, #periodCutoff, #baseDateFrom, #baseDateTo').on('change', function () {
+  $('#branch, #department, #baseDateFrom, #baseDateTo').on('change', function () {
+    autoLoadDtr();
+  });
+
+  $('#periodMonth, #periodYear, #periodCutoff').on('change', function () {
+    syncLegacyBaseDates();
     autoLoadDtr();
   });
 
@@ -469,41 +974,39 @@ $(document).ready(function () {
     });
   });
 
-  const s2Base = {
-    width: 'resolve',
-    dropdownAutoWidth: false
-  };
+  $('#lateSalaryPostDays, #lateSalaryPostHours, #lateSalaryPostMinutesEq').on('input', computeLateSalaryTotals);
+  $('#lateLeaveSlDays, #lateLeaveSlHours, #lateLeaveSlMinutesEq, #lateLeaveVlDays, #lateLeaveVlHours, #lateLeaveVlMinutesEq').on('input', computeLateLeaveTotals);
 
-  if ($.fn.select2) {
-    $('#branch').select2({
-      ...s2Base,
-      placeholder: 'All Branch',
-      allowClear: true
-    });
+  initPage().then(function () {
+    if ($.fn.select2) {
+      $('#branch').select2({
+        ...s2Base,
+        placeholder: 'All Branch',
+        allowClear: true
+      });
 
-    $('#department').select2({
-      ...s2Base,
-      placeholder: 'All Department',
-      allowClear: true
-    });
+      $('#department').select2({
+        ...s2Base,
+        placeholder: 'All Department',
+        allowClear: true
+      });
 
-    $('#periodMonth').select2({
-      ...s2Base,
-      minimumResultsForSearch: Infinity
-    });
+      $('#periodMonth').select2({
+        ...s2Base,
+        minimumResultsForSearch: Infinity
+      });
 
-    $('#periodYear').select2({
-      ...s2Base,
-      minimumResultsForSearch: Infinity
-    });
+      $('#periodYear').select2({
+        ...s2Base,
+        minimumResultsForSearch: Infinity
+      });
 
-    $('#periodCutoff').select2({
-      ...s2Base,
-      minimumResultsForSearch: Infinity
-    });
-  }
-
-  initPage();
+      $('#periodCutoff').select2({
+        ...s2Base,
+        minimumResultsForSearch: Infinity
+      });
+    }
+  });
 });
 
 function autoLoadDtr() {
@@ -514,15 +1017,15 @@ function autoLoadDtr() {
 }
 
 function initPage() {
-  Promise.all([
-    load_Branch(),
-    load_Department(),
+  return Promise.all([
+    loadBranches(),
+    loadDepartments(),
     initPeriodDropdowns()
   ]).then(function () {
-    setDefaultBaseDates();
+    syncLegacyBaseDates();
     loadDtrRecords();
   }).catch(function () {
-    setDefaultBaseDates();
+    syncLegacyBaseDates();
     loadDtrRecords();
   });
 }
@@ -530,132 +1033,175 @@ function initPage() {
 function initPeriodDropdowns() {
   return new Promise(function (resolve) {
     const months = [
-      { v: '01', t: 'January' },
-      { v: '02', t: 'February' },
-      { v: '03', t: 'March' },
-      { v: '04', t: 'April' },
-      { v: '05', t: 'May' },
-      { v: '06', t: 'June' },
-      { v: '07', t: 'July' },
-      { v: '08', t: 'August' },
-      { v: '09', t: 'September' },
-      { v: '10', t: 'October' },
-      { v: '11', t: 'November' },
-      { v: '12', t: 'December' }
+      { v: 1, t: 'January' },
+      { v: 2, t: 'February' },
+      { v: 3, t: 'March' },
+      { v: 4, t: 'April' },
+      { v: 5, t: 'May' },
+      { v: 6, t: 'June' },
+      { v: 7, t: 'July' },
+      { v: 8, t: 'August' },
+      { v: 9, t: 'September' },
+      { v: 10, t: 'October' },
+      { v: 11, t: 'November' },
+      { v: 12, t: 'December' }
     ];
 
     const now = new Date();
-    const curM = String(now.getMonth() + 1).padStart(2, '0');
+    const curM = now.getMonth() + 1;
     const curY = now.getFullYear();
 
-    const $m = $('#periodMonth');
+    const $m = $('#periodMonth, #lateSalaryPostMonth, #otPostMonth');
     $m.empty();
 
     months.forEach(function (x) {
       $m.append(`<option value="${x.v}" ${x.v === curM ? 'selected' : ''}>${x.t}</option>`);
     });
 
-    const $y = $('#periodYear');
+    const $y = $('#periodYear, #lateSalaryPostYear, #otPostYear');
     $y.empty();
 
-    for (let yy = curY - 10; yy <= curY; yy++) {
+    for (let yy = curY; yy >= 2005; yy--) {
       $y.append(`<option value="${yy}" ${yy === curY ? 'selected' : ''}>${yy}</option>`);
     }
 
-    if ($.fn.select2) {
-      $m.trigger('change.select2');
-      $y.trigger('change.select2');
-      $('#periodCutoff').trigger('change.select2');
-    }
+    const deductionOptions = [
+      { value: '', text: 'Select Deduction' },
+      { value: 'salary', text: 'Salary' },
+      { value: 'leave_credit', text: 'Leave Credit' }
+    ];
+
+    const benefitOptions = [
+      { value: '', text: 'Select Benefit Type' },
+      { value: 'overtime', text: 'Overtime Benefit' }
+    ];
+
+    const $ded = $('#lateSalaryDeductionType');
+    $ded.empty();
+    deductionOptions.forEach(function (x) {
+      $ded.append(`<option value="${x.value}">${x.text}</option>`);
+    });
+
+    const $benefit = $('#otPostBenefitType');
+    $benefit.empty();
+    benefitOptions.forEach(function (x) {
+      $benefit.append(`<option value="${x.value}">${x.text}</option>`);
+    });
+
+    $('#lateSalaryPostCutoff').val($('#periodCutoff').val() || '1');
+    $('#otPostCutoff').val($('#periodCutoff').val() || '1');
 
     resolve();
   });
 }
 
+function syncLegacyBaseDates() {
+  const month = parseInt($('#periodMonth').val(), 10);
+  const year = parseInt($('#periodYear').val(), 10);
+  const cutoff = String($('#periodCutoff').val() || '1');
+
+  if (!month || !year) {
+    return;
+  }
+
+  let start;
+
+  if (cutoff === '1') {
+    start = new Date(year, month - 2, 26);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 15);
+
+    $('#baseDateFrom').val(toIsoDate(start));
+    $('#baseDateTo').val(toIsoDate(end));
+    return;
+  }
+
+  if (cutoff === '2') {
+    start = new Date(year, month - 1, 11);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 15);
+
+    $('#baseDateFrom').val(toIsoDate(start));
+    $('#baseDateTo').val(toIsoDate(end));
+    return;
+  }
+
+  const daysInMonth = new Date(year, month, 0).getDate();
+  start = new Date(year, month - 1, 1);
+  const end = new Date(start);
+  end.setDate(end.getDate() + daysInMonth - 1);
+
+  $('#baseDateFrom').val(toIsoDate(start));
+  $('#baseDateTo').val(toIsoDate(end));
+}
+
 function getFilters() {
+  const month = parseInt($('#periodMonth').val(), 10);
+  const year = parseInt($('#periodYear').val(), 10);
+  const cutoff = parseInt($('#periodCutoff').val(), 10);
+
   return {
     branch: $('#branch').val() || '',
     department: $('#department').val() || '',
-    month: $('#periodMonth').val(),
-    year: $('#periodYear').val(),
-    cutoff: $('#periodCutoff').val(),
-    base_from: $('#baseDateFrom').val(),
-    base_to: $('#baseDateTo').val()
+    month: Number.isNaN(month) ? '' : month,
+    year: Number.isNaN(year) ? '' : year,
+    cutoff: Number.isNaN(cutoff) ? '' : cutoff,
+    base_from: $('#baseDateFrom').val() || '',
+    base_to: $('#baseDateTo').val() || ''
   };
 }
 
-function setDefaultBaseDates() {
-  const today = new Date().toISOString().slice(0, 10);
-
-  if (!$('#baseDateFrom').val()) {
-    $('#baseDateFrom').val(today);
-  }
-
-  if (!$('#baseDateTo').val()) {
-    $('#baseDateTo').val(today);
-  }
+function toIsoDate(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
-function load_Branch() {
+function loadBranches() {
   return new Promise(function (resolve) {
     ajaxRequest({
       method: 'GET',
-      url: @json(route('setup.branch.load-branch')),
+      url: @json(route('transaction.daily_time_record.dtr_record.branches')),
       data: null,
       successCallback: function (res) {
-        const branches = res.data?.branches || res.branches || [];
-        const $b = $('#branch');
+        const rows = res.data || [];
+        const $branch = $('#branch');
+        $branch.empty().append('<option value="">All Branch</option>');
 
-        $b.empty().append('<option value="">All Branch</option>');
-
-        branches.forEach(function (x) {
-          $b.append(`<option value="${x.id}">${escapeHtml(x.name ?? '')}</option>`);
+        rows.forEach(function (row) {
+          $branch.append(`<option value="${row.id}">${escapeHtml(row.name ?? '')}</option>`);
         });
-
-        if ($.fn.select2) {
-          $b.trigger('change.select2');
-        }
 
         resolve();
       },
       errorCallback: function () {
         $('#branch').empty().append('<option value="">All Branch</option>');
-        if ($.fn.select2) {
-          $('#branch').trigger('change.select2');
-        }
         resolve();
       }
     });
   });
 }
 
-function load_Department() {
+function loadDepartments() {
   return new Promise(function (resolve) {
     ajaxRequest({
       method: 'GET',
-      url: @json(route('setup.department.load-department')),
+      url: @json(route('transaction.daily_time_record.dtr_record.departments')),
       data: null,
       successCallback: function (res) {
-        const depts = res.data?.department || res.data?.departments || res.department || [];
-        const $d = $('#department');
+        const rows = res.data || [];
+        const $department = $('#department');
+        $department.empty().append('<option value="">All Department</option>');
 
-        $d.empty().append('<option value="">All Department</option>');
-
-        depts.forEach(function (x) {
-          $d.append(`<option value="${x.id}">${escapeHtml(x.name ?? '')}</option>`);
+        rows.forEach(function (row) {
+          $department.append(`<option value="${row.id}">${escapeHtml(row.name ?? '')}</option>`);
         });
-
-        if ($.fn.select2) {
-          $d.trigger('change.select2');
-        }
 
         resolve();
       },
       errorCallback: function () {
         $('#department').empty().append('<option value="">All Department</option>');
-        if ($.fn.select2) {
-          $('#department').trigger('change.select2');
-        }
         resolve();
       }
     });
@@ -665,6 +1211,10 @@ function load_Department() {
 function loadDtrRecords() {
   const f = getFilters();
 
+  if (!f.month || !f.year || !f.cutoff) {
+    return;
+  }
+
   ajaxRequest({
     method: 'GET',
     url: @json(route('transaction.daily_time_record.dtr_record.load')),
@@ -672,26 +1222,46 @@ function loadDtrRecords() {
     successCallback: function (res) {
       const list = res.data?.list || [];
 
-      const rows = list.map(function (r) {
+      const rows = list.map(function (r, idx) {
         const dtrid = r.dtrid || '';
         const empid = r.empid || '';
         const name = r.name || '';
         const status = r.status || '';
         const late = r.late || '0';
         const ot = r.ot || '0';
+        const employeeRowId = r.employee_row_id || '';
+        const lateMinutes = Number(r.late_minutes || 0);
+        const otMinutes = Number(r.ot_minutes || 0);
+
+        const lateHtml = lateMinutes > 0
+          ? `<span class="click-stat" onclick="openLatePostModal('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(late)}</span>`
+          : `<span class="click-stat disabled">${escapeHtml(late)}</span>`;
+
+        const otHtml = otMinutes > 0
+          ? `<span class="click-stat" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(ot)}</span>`
+          : `<span class="click-stat disabled">${escapeHtml(ot)}</span>`;
+
+        const printOneUrl = @json(route('transaction.daily_time_record.dtr_record.print_one')) +
+          '?employee_id=' + encodeURIComponent(employeeRowId) +
+          '&dtrid=' + encodeURIComponent(dtrid) +
+          '&month=' + encodeURIComponent(f.month) +
+          '&year=' + encodeURIComponent(f.year) +
+          '&cutoff=' + encodeURIComponent(f.cutoff) +
+          '&base_from=' + encodeURIComponent(f.base_from || '') +
+          '&base_to=' + encodeURIComponent(f.base_to || '');
 
         const actions = `
           <div class="d-flex justify-content-center gap-1">
-            <button type="button" class="btn btn-warning mini-btn" title="Adjust" onclick="adjustDtr('${escapeJs(dtrid)}','${escapeJs(name)}')">
+            <button type="button" class="btn btn-warning mini-btn" title="Adjust" onclick="openAdjustPassword('${escapeJs(dtrid)}','${escapeJs(name)}')">
               <i class="bi bi-pencil-square"></i>
             </button>
-            <button type="button" class="btn btn-primary mini-btn" title="Evaluate" onclick="evaluateOneMonthly('${escapeJs(dtrid)}')">
+            <button type="button" class="btn btn-primary mini-btn" title="Evaluate" onclick="evaluateOneMonthly('${escapeJs(dtrid)}','${escapeJs(name)}')">
               <i class="bi bi-check2-square"></i>
             </button>
             <button type="button" class="btn btn-primary mini-btn" title="OT Evaluate" onclick="evaluateOneOt('${escapeJs(dtrid)}')">
               <i class="bi bi-check2"></i>
             </button>
-            <button type="button" class="btn btn-success mini-btn" title="Print" onclick="printDtrAll('${escapeJs(dtrid)}','${escapeJs(name)}')">
+            <button type="button" class="btn btn-success mini-btn" title="Print" onclick="window.open('${printOneUrl}', '_blank')">
               <i class="bi bi-printer"></i>
             </button>
             <button type="button" class="btn btn-danger mini-btn" title="Delete" onclick="deleteOneDtr('${escapeJs(dtrid)}','${escapeJs(name)}')">
@@ -701,13 +1271,13 @@ function loadDtrRecords() {
         `;
 
         return [
-          r.no ?? '',
+          r.no ?? (idx + 1),
           escapeHtml(dtrid),
           escapeHtml(empid),
           escapeHtml(name),
           escapeHtml(status),
-          escapeHtml(late),
-          escapeHtml(ot),
+          lateHtml,
+          otHtml,
           actions
         ];
       });
@@ -717,7 +1287,7 @@ function loadDtrRecords() {
     },
     errorCallback: function (xhr) {
       Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load DTR records.', 'error');
-      dtrTable.clear().draw();
+      dtrTable.clear().draw(false);
     }
   });
 }
@@ -732,6 +1302,10 @@ function openMonthlyModal() {
 
   const f = getFilters();
 
+  if (!f.month || !f.year) {
+    return;
+  }
+
   ajaxRequest({
     method: 'GET',
     url: @json(route('transaction.daily_time_record.dtr_record.monthly.list')),
@@ -739,21 +1313,15 @@ function openMonthlyModal() {
     successCallback: function (res) {
       const list = res.data?.list || [];
 
-      const rows = list.map(function (r) {
-        const empId = r.employee_id || '';
-        const name = r.employee_name || '';
-
-        const btn = `
-          <button type="button" class="btn btn-warning btn-sm action-btn"
-                  onclick="evaluateOneMonthly('${escapeJs(empId)}')">
-            <i class="bi bi-clock-history"></i> Evaluate
-          </button>
-        `;
-
+      const rows = list.map(function (r, idx) {
         return [
-          r.no ?? '',
-          escapeHtml(name),
-          `<div class="text-end">${btn}</div>`
+          r.no ?? (idx + 1),
+          escapeHtml(r.employee_name || ''),
+          `<div class="text-end">
+            <button type="button" class="btn btn-warning btn-sm" onclick="evaluateMonthlyOne('${escapeJs(r.employee_id)}')">
+              Evaluate
+            </button>
+          </div>`
         ];
       });
 
@@ -767,12 +1335,12 @@ function openMonthlyModal() {
   });
 }
 
-function adjustDtr(dtrid, name) {
-  openDtrAll(dtrid, name);
-}
-
 function openDtrAll(dtrid, name) {
   const f = getFilters();
+
+  if (!f.month || !f.year || !f.cutoff) {
+    return;
+  }
 
   $('#dtrAllTitle').text(name + ' (' + dtrid + ')');
   dtrAllModal.show();
@@ -809,38 +1377,476 @@ function openDtrAll(dtrid, name) {
   });
 }
 
-function printDtrAll(dtrid, name) {
-  openDtrAll(dtrid, name);
+function openLatePostModal(dtrid, name) {
+  const f = getFilters();
+
+  latePostState.dtrid = dtrid;
+  latePostState.employeeName = name;
+  latePostState.payload = null;
+
+  $('#latePostEmployeeName').text(name);
+  $('#lateSalaryPostMonth').val(f.month);
+  $('#lateSalaryPostYear').val(f.year);
+  $('#lateSalaryPostCutoff').val(f.cutoff);
+  $('#lateLeavePostDate').val(new Date().toISOString().slice(0, 10));
+
+  latePostModal.show();
+
+  ajaxRequest({
+    method: 'GET',
+    url: @json(route('transaction.daily_time_record.dtr_record.late_post_form')),
+    data: Object.assign({ dtrid: dtrid }, f),
+    successCallback: function (res) {
+      latePostState.payload = res.data || null;
+      fillLatePostModal(res.data || {});
+    },
+    errorCallback: function (xhr) {
+      Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load late post form.', 'error');
+    }
+  });
+}
+
+function fillLatePostModal(data) {
+  const salary = data.salary || {};
+  const leave = data.leave || {};
+
+  $('#lateSalaryLateDays').text(salary.days?.late ?? 0);
+  $('#lateSalaryEqDays').text(salary.days?.equivalent ?? 0);
+  $('#lateSalaryPostDays').val(salary.days?.post ?? 0);
+  $('#lateSalaryRateDays').text(formatMoney(salary.days?.rate ?? 0));
+  $('#lateSalaryTotalDays').text(formatMoney(salary.days?.total ?? 0));
+
+  $('#lateSalaryLateHours').text(salary.hours?.late ?? 0);
+  $('#lateSalaryEqHours').text(salary.hours?.equivalent ?? 0);
+  $('#lateSalaryPostHours').val(salary.hours?.post ?? 0);
+  $('#lateSalaryRateHours').text(formatMoney(salary.hours?.rate ?? 0));
+  $('#lateSalaryTotalHours').text(formatMoney(salary.hours?.total ?? 0));
+
+  $('#lateSalaryLateMinutes').text(salary.minutes?.late ?? 0);
+  $('#lateSalaryEqMinutes').text(salary.minutes?.equivalent ?? 0);
+  $('#lateSalaryPostMinutesEq').val(salary.minutes?.post ?? 0);
+  $('#lateSalaryRateMinutes').text(formatMoney(salary.minutes?.rate ?? 0));
+  $('#lateSalaryTotalMinutes').text(formatMoney(salary.minutes?.total ?? 0));
+  $('#lateSalaryGrandTotal').text(formatMoney(salary.grand_total ?? 0));
+
+  $('#lateLeaveSlRem').text(leave.sl_remaining ?? 0);
+  $('#lateLeaveVlRem').text(leave.vl_remaining ?? 0);
+  $('#lateLeaveTotalRem').text(leave.total_remaining ?? 0);
+
+  $('#lateLeaveLateDays').text(leave.days?.late ?? 0);
+  $('#lateLeaveEqDays').text(leave.days?.equivalent ?? 0);
+  $('#lateLeaveSlDays').val(leave.days?.sl_post ?? 0);
+  $('#lateLeaveVlDays').val(leave.days?.vl_post ?? 0);
+
+  $('#lateLeaveLateHours').text(leave.hours?.late ?? 0);
+  $('#lateLeaveEqHours').text(leave.hours?.equivalent ?? 0);
+  $('#lateLeaveSlHours').val(leave.hours?.sl_post ?? 0);
+  $('#lateLeaveVlHours').val(leave.hours?.vl_post ?? 0);
+
+  $('#lateLeaveLateMinutes').text(leave.minutes?.late ?? 0);
+  $('#lateLeaveEqMinutes').text(leave.minutes?.equivalent ?? 0);
+  $('#lateLeaveSlMinutesEq').val(leave.minutes?.sl_post ?? 0);
+  $('#lateLeaveVlMinutesEq').val(leave.minutes?.vl_post ?? 0);
+
+  $('#lateLeaveSlTotal').text(formatLeaveTotal(leave.sl_total ?? 0));
+  $('#lateLeaveVlTotal').text(formatLeaveTotal(leave.vl_total ?? 0));
+
+  computeLateSalaryTotals();
+  computeLateLeaveTotals();
+}
+
+function computeLateSalaryTotals() {
+  const payload = latePostState.payload || {};
+  const salary = payload.salary || {};
+
+  const postDays = parseFloat($('#lateSalaryPostDays').val() || 0);
+  const postHours = parseFloat($('#lateSalaryPostHours').val() || 0);
+  const postMinutesEq = parseFloat($('#lateSalaryPostMinutesEq').val() || 0);
+
+  const dayRate = parseFloat(salary.days?.rate || 0);
+  const hourRate = parseFloat(salary.hours?.rate || 0);
+  const minuteRate = parseFloat(salary.minutes?.rate || 0);
+
+  const totalDays = postDays * dayRate;
+  const totalHours = postHours * hourRate;
+  const totalMinutes = postMinutesEq * minuteRate;
+
+  $('#lateSalaryTotalDays').text(formatMoney(totalDays));
+  $('#lateSalaryTotalHours').text(formatMoney(totalHours));
+  $('#lateSalaryTotalMinutes').text(formatMoney(totalMinutes));
+  $('#lateSalaryGrandTotal').text(formatMoney(totalDays + totalHours + totalMinutes));
+}
+
+function computeLateLeaveTotals() {
+  const slTotal =
+    parseFloat($('#lateLeaveSlDays').val() || 0) +
+    parseFloat($('#lateLeaveSlHours').val() || 0) / 8 +
+    parseFloat($('#lateLeaveSlMinutesEq').val() || 0);
+
+  const vlTotal =
+    parseFloat($('#lateLeaveVlDays').val() || 0) +
+    parseFloat($('#lateLeaveVlHours').val() || 0) / 8 +
+    parseFloat($('#lateLeaveVlMinutesEq').val() || 0);
+
+  $('#lateLeaveSlTotal').text(formatLeaveTotal(slTotal));
+  $('#lateLeaveVlTotal').text(formatLeaveTotal(vlTotal));
+}
+
+function submitLateSalaryPost() {
+  const f = getFilters();
+
+  ajaxRequest({
+    method: 'POST',
+    url: @json(route('transaction.daily_time_record.dtr_record.late_post_salary')),
+    data: {
+      _token: '{{ csrf_token() }}',
+      dtrid: latePostState.dtrid,
+      month: f.month,
+      year: f.year,
+      cutoff: f.cutoff,
+      base_from: f.base_from,
+      base_to: f.base_to,
+      post_month: $('#lateSalaryPostMonth').val(),
+      post_year: $('#lateSalaryPostYear').val(),
+      post_cutoff: $('#lateSalaryPostCutoff').val(),
+      deduction_type: $('#lateSalaryDeductionType').val(),
+      post_days: $('#lateSalaryPostDays').val(),
+      post_hours: $('#lateSalaryPostHours').val(),
+      post_minutes_equivalent: $('#lateSalaryPostMinutesEq').val()
+    },
+    successCallback: function (res) {
+      if (res.status) {
+        Swal.fire({ icon: 'success', title: 'Posted!', timer: 1200, showConfirmButton: false });
+        latePostModal.hide();
+        loadDtrRecords();
+      } else {
+        Swal.fire('Error', res.message || 'Late salary post failed.', 'error');
+      }
+    },
+    errorCallback: function (xhr) {
+      Swal.fire('Error', xhr?.responseJSON?.message || 'Late salary post failed.', 'error');
+    }
+  });
+}
+
+function submitLateLeavePost() {
+  const f = getFilters();
+
+  ajaxRequest({
+    method: 'POST',
+    url: @json(route('transaction.daily_time_record.dtr_record.late_post_leave')),
+    data: {
+      _token: '{{ csrf_token() }}',
+      dtrid: latePostState.dtrid,
+      month: f.month,
+      year: f.year,
+      cutoff: f.cutoff,
+      base_from: f.base_from,
+      base_to: f.base_to,
+      post_date: $('#lateLeavePostDate').val(),
+      sl_days: $('#lateLeaveSlDays').val(),
+      sl_hours: $('#lateLeaveSlHours').val(),
+      sl_minutes_equivalent: $('#lateLeaveSlMinutesEq').val(),
+      vl_days: $('#lateLeaveVlDays').val(),
+      vl_hours: $('#lateLeaveVlHours').val(),
+      vl_minutes_equivalent: $('#lateLeaveVlMinutesEq').val()
+    },
+    successCallback: function (res) {
+      if (res.status) {
+        Swal.fire({ icon: 'success', title: 'Posted!', timer: 1200, showConfirmButton: false });
+        latePostModal.hide();
+        loadDtrRecords();
+      } else {
+        Swal.fire('Error', res.message || 'Late leave post failed.', 'error');
+      }
+    },
+    errorCallback: function (xhr) {
+      Swal.fire('Error', xhr?.responseJSON?.message || 'Late leave post failed.', 'error');
+    }
+  });
+}
+
+function openOtPostModal(dtrid, name) {
+  const f = getFilters();
+
+  otPostState.dtrid = dtrid;
+  otPostState.employeeName = name;
+  otPostState.payload = null;
+
+  $('#otPostEmployeeName').text(name);
+  $('#otPostMonth').val(f.month);
+  $('#otPostYear').val(f.year);
+  $('#otPostCutoff').val(f.cutoff);
+
+  otPostModal.show();
+
+  ajaxRequest({
+    method: 'GET',
+    url: @json(route('transaction.daily_time_record.dtr_record.ot_post_form')),
+    data: Object.assign({ dtrid: dtrid }, f),
+    successCallback: function (res) {
+      otPostState.payload = res.data || null;
+      fillOtPostModal(res.data || {});
+    },
+    errorCallback: function (xhr) {
+      Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load OT post form.', 'error');
+    }
+  });
+}
+
+function fillOtPostModal(data) {
+  const rows = data.rows || [];
+  const tableRows = rows.map(function (r, idx) {
+    return [
+      r.no ?? (idx + 1),
+      escapeHtml(r.date ?? ''),
+      `<input type="number" min="0" step="0.01" class="form-control form-control-sm text-end" value="${escapeHtml(r.hours ?? 0)}" onchange="updateOtRow(${idx}, this.value)">`,
+      escapeHtml(r.rate_percent_text ?? '130.00'),
+      escapeHtml(r.rate_per_hour_text ?? '0.00'),
+      escapeHtml(r.total_text ?? '0.00')
+    ];
+  });
+
+  otPostTable.clear().rows.add(tableRows).draw(false);
+  $('#otPostGrandTotal').text(data.grand_total_text ?? '0.00');
+  $('#otPostSummaryAmount').text(data.grand_total_text ?? '0.00');
+}
+
+function updateOtRow(index, hoursValue) {
+  if (!otPostState.payload || !otPostState.payload.rows || !otPostState.payload.rows[index]) {
+    return;
+  }
+
+  const row = otPostState.payload.rows[index];
+  const hours = parseFloat(hoursValue || 0);
+  row.hours = hours;
+  row.total = hours * parseFloat(row.rate_per_hour || 0) * (parseFloat(row.rate_percent || 0) / 100);
+
+  otPostState.payload.rows[index] = row;
+  otPostState.payload.grand_total = otPostState.payload.rows.reduce(function (sum, x) {
+    return sum + parseFloat(x.total || 0);
+  }, 0);
+  otPostState.payload.grand_total_text = formatMoney(otPostState.payload.grand_total);
+
+  fillOtPostModal(otPostState.payload);
+}
+
+function submitOtPost() {
+  const f = getFilters();
+
+  ajaxRequest({
+    method: 'POST',
+    url: @json(route('transaction.daily_time_record.dtr_record.ot_post_save')),
+    data: {
+      _token: '{{ csrf_token() }}',
+      dtrid: otPostState.dtrid,
+      month: f.month,
+      year: f.year,
+      cutoff: f.cutoff,
+      base_from: f.base_from,
+      base_to: f.base_to,
+      post_month: $('#otPostMonth').val(),
+      post_year: $('#otPostYear').val(),
+      post_cutoff: $('#otPostCutoff').val(),
+      benefit_type: $('#otPostBenefitType').val(),
+      rows: JSON.stringify(otPostState.payload?.rows || [])
+    },
+    successCallback: function (res) {
+      if (res.status) {
+        Swal.fire({ icon: 'success', title: 'Posted!', timer: 1200, showConfirmButton: false });
+        otPostModal.hide();
+        loadDtrRecords();
+      } else {
+        Swal.fire('Error', res.message || 'OT post failed.', 'error');
+      }
+    },
+    errorCallback: function (xhr) {
+      Swal.fire('Error', xhr?.responseJSON?.message || 'OT post failed.', 'error');
+    }
+  });
+}
+
+function cancelOtPost() {
+  otPostModal.hide();
+}
+
+function printAllDtr() {
+  const f = getFilters();
+
+  if (!f.month || !f.year || !f.cutoff) {
+    return;
+  }
+
+  const printAllUrl = @json(route('transaction.daily_time_record.dtr_record.print_all')) +
+    '?branch=' + encodeURIComponent(f.branch || '') +
+    '&department=' + encodeURIComponent(f.department || '') +
+    '&month=' + encodeURIComponent(f.month) +
+    '&year=' + encodeURIComponent(f.year) +
+    '&cutoff=' + encodeURIComponent(f.cutoff) +
+    '&base_from=' + encodeURIComponent(f.base_from || '') +
+    '&base_to=' + encodeURIComponent(f.base_to || '');
+
+  window.open(printAllUrl, '_blank');
+}
+
+function openAdjustPassword(dtrid, name) {
+  $('#adjustDtrid').val(dtrid);
+  $('#adjustEmpName').val(name);
+  $('#adjustPassword').val('');
+  adjustPasswordModal.show();
+}
+
+function submitAdjustPassword() {
+  const password = $('#adjustPassword').val();
+
+  if (!password) {
+    Swal.fire('Validation', 'Please enter password.', 'warning');
+    return;
+  }
+
+  ajaxRequest({
+    method: 'POST',
+    url: @json(route('transaction.daily_time_record.dtr_record.verify_adjust_password')),
+    data: {
+      _token: '{{ csrf_token() }}',
+      password: password
+    },
+    successCallback: function (res) {
+      if (res.status) {
+        adjustPasswordModal.hide();
+        openAdjustModal($('#adjustDtrid').val(), $('#adjustEmpName').val());
+      } else {
+        Swal.fire('Error', 'Password verification failed.', 'error');
+      }
+    },
+    errorCallback: function (xhr) {
+      Swal.fire('Error', xhr?.responseJSON?.message || 'Password verification failed.', 'error');
+    }
+  });
+}
+
+function openAdjustModal(dtrid, name) {
+  const f = getFilters();
+
+  $('#adjustTitle').text(name + ' (' + dtrid + ')');
+  adjustModal.show();
+
+  ajaxRequest({
+    method: 'GET',
+    url: @json(route('transaction.daily_time_record.dtr_record.adjustment_grid')),
+    data: {
+      dtrid: dtrid,
+      month: f.month,
+      year: f.year
+    },
+    successCallback: function (res) {
+      const list = res.data?.list || [];
+
+      const rows = list.map(function (r) {
+        return [
+          escapeHtml(r.day_no ?? ''),
+          escapeHtml(r.date ?? ''),
+          escapeHtml(r.weekday ?? ''),
+          adjustmentInput(r, 'amin'),
+          adjustmentInput(r, 'amout'),
+          adjustmentInput(r, 'pmin'),
+          adjustmentInput(r, 'pmout')
+        ];
+      });
+
+      adjustTable.clear().rows.add(rows).draw(false);
+      adjustTable.columns.adjust().draw(false);
+    },
+    errorCallback: function (xhr) {
+      adjustTable.clear().draw(false);
+      Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load adjustment grid.', 'error');
+    }
+  });
+}
+
+function adjustmentInput(row, field) {
+  const recordId = row.record_id ?? '';
+  const dtrid = $('#adjustDtrid').val() || '';
+  const date = row.date ?? '';
+  const value = row[field] ?? '';
+
+  return `
+    <input
+      type="text"
+      class="form-control form-control-sm adjust-input"
+      value="${escapeHtml(value)}"
+      onchange="saveAdjustment('${escapeJs(recordId)}','${escapeJs(dtrid)}','${escapeJs(date)}','${escapeJs(field)}', this.value)"
+    >
+  `;
+}
+
+function saveAdjustment(recordId, dtrid, date, field, value) {
+  ajaxRequest({
+    method: 'POST',
+    url: @json(route('transaction.daily_time_record.dtr_record.update_adjustment')),
+    data: {
+      _token: '{{ csrf_token() }}',
+      record_id: recordId,
+      dtrid: dtrid,
+      date: date,
+      field: field,
+      value: value
+    },
+    successCallback: function (res) {
+      if (res.status) {
+        loadDtrRecords();
+      } else {
+        Swal.fire('Error', res.message || 'Unable to save adjustment.', 'error');
+      }
+    },
+    errorCallback: function (xhr) {
+      Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to save adjustment.', 'error');
+    }
+  });
 }
 
 function evaluateDtrAll() {
   const f = getFilters();
 
-  ajaxRequest({
-    method: 'POST',
-    url: @json(route('transaction.daily_time_record.dtr_record.evaluate')),
-    data: Object.assign({ _token: '{{ csrf_token() }}' }, f),
-    successCallback: function (res) {
-      if (res.status) {
-        Swal.fire({
-          icon: 'success',
-          title: 'Evaluated!',
-          timer: 1200,
-          showConfirmButton: false
-        });
-        loadDtrRecords();
-      } else {
-        Swal.fire('Error', res.message || 'Evaluate failed.', 'error');
+  if (!f.month || !f.year || !f.cutoff) {
+    return;
+  }
+
+  Swal.fire({
+    icon: 'question',
+    title: 'Evaluate DTR?',
+    text: 'DTR Evaluating may take a while. Continue?',
+    showCancelButton: true,
+    confirmButtonText: 'Yes',
+    cancelButtonText: 'No'
+  }).then(function (r) {
+    if (!r.isConfirmed) return;
+
+    ajaxRequest({
+      method: 'POST',
+      url: @json(route('transaction.daily_time_record.dtr_record.evaluate')),
+      data: Object.assign({ _token: '{{ csrf_token() }}' }, f),
+      successCallback: function (res) {
+        if (res.status) {
+          Swal.fire({ icon: 'success', title: 'Evaluated!', timer: 1200, showConfirmButton: false });
+          loadDtrRecords();
+        } else {
+          Swal.fire('Error', res.message || 'Evaluate failed.', 'error');
+        }
+      },
+      errorCallback: function (xhr) {
+        Swal.fire('Error', xhr?.responseJSON?.message || 'Evaluate failed.', 'error');
       }
-    },
-    errorCallback: function (xhr) {
-      Swal.fire('Error', xhr?.responseJSON?.message || 'Evaluate failed.', 'error');
-    }
+    });
   });
 }
 
 function evaluateMonthlyAll() {
   const f = getFilters();
+
+  if (!f.month || !f.year || !f.cutoff) {
+    return;
+  }
 
   ajaxRequest({
     method: 'POST',
@@ -848,12 +1854,7 @@ function evaluateMonthlyAll() {
     data: Object.assign({ _token: '{{ csrf_token() }}' }, f),
     successCallback: function (res) {
       if (res.status) {
-        Swal.fire({
-          icon: 'success',
-          title: 'Evaluated!',
-          timer: 1200,
-          showConfirmButton: false
-        });
+        Swal.fire({ icon: 'success', title: 'Evaluated!', timer: 1200, showConfirmButton: false });
         monthlyModal.hide();
         loadDtrRecords();
       } else {
@@ -866,21 +1867,20 @@ function evaluateMonthlyAll() {
   });
 }
 
-function evaluateOneMonthly(empId) {
+function evaluateMonthlyOne(empDtrId) {
   const f = getFilters();
 
   ajaxRequest({
     method: 'POST',
     url: @json(route('transaction.daily_time_record.dtr_record.evaluate.one')),
-    data: Object.assign({ _token: '{{ csrf_token() }}', emp_id: empId }, f),
+    data: Object.assign({
+      _token: '{{ csrf_token() }}',
+      emp_id: empDtrId,
+      monthly_mode: 1
+    }, f),
     successCallback: function (res) {
       if (res.status) {
-        Swal.fire({
-          icon: 'success',
-          title: 'Evaluated!',
-          timer: 900,
-          showConfirmButton: false
-        });
+        Swal.fire({ icon: 'success', title: 'Evaluated!', timer: 900, showConfirmButton: false });
         loadDtrRecords();
       } else {
         Swal.fire('Error', res.message || 'Evaluate failed.', 'error');
@@ -892,8 +1892,48 @@ function evaluateOneMonthly(empId) {
   });
 }
 
+function evaluateOneMonthly(dtrid, name) {
+  const f = getFilters();
+
+  if (!f.month || !f.year || !f.cutoff) {
+    return;
+  }
+
+  Swal.fire({
+    icon: 'question',
+    title: 'Evaluate DTR?',
+    text: `Evaluate DTR for ${name}?`,
+    showCancelButton: true,
+    confirmButtonText: 'Yes',
+    cancelButtonText: 'No'
+  }).then(function (r) {
+    if (!r.isConfirmed) return;
+
+    ajaxRequest({
+      method: 'POST',
+      url: @json(route('transaction.daily_time_record.dtr_record.evaluate.one')),
+      data: Object.assign({ _token: '{{ csrf_token() }}', emp_id: dtrid }, f),
+      successCallback: function (res) {
+        if (res.status) {
+          Swal.fire({ icon: 'success', title: 'Evaluated!', timer: 900, showConfirmButton: false });
+          loadDtrRecords();
+        } else {
+          Swal.fire('Error', res.message || 'Evaluate failed.', 'error');
+        }
+      },
+      errorCallback: function (xhr) {
+        Swal.fire('Error', xhr?.responseJSON?.message || 'Evaluate failed.', 'error');
+      }
+    });
+  });
+}
+
 function evaluateOneOt(dtrid) {
   const f = getFilters();
+
+  if (!f.month || !f.year || !f.cutoff) {
+    return;
+  }
 
   ajaxRequest({
     method: 'POST',
@@ -901,12 +1941,7 @@ function evaluateOneOt(dtrid) {
     data: Object.assign({ _token: '{{ csrf_token() }}', emp_id: dtrid }, f),
     successCallback: function (res) {
       if (res.status) {
-        Swal.fire({
-          icon: 'success',
-          title: 'Evaluated!',
-          timer: 900,
-          showConfirmButton: false
-        });
+        Swal.fire({ icon: 'success', title: 'OT Evaluated!', timer: 900, showConfirmButton: false });
         loadDtrRecords();
       } else {
         Swal.fire('Error', res.message || 'OT Evaluate failed.', 'error');
@@ -921,10 +1956,14 @@ function evaluateOneOt(dtrid) {
 function deleteDtrBatch() {
   const f = getFilters();
 
+  if (!f.month || !f.year || !f.cutoff) {
+    return;
+  }
+
   Swal.fire({
     icon: 'warning',
     title: 'Delete DTR?',
-    text: 'This will delete DTR records for the selected filters.',
+    text: 'This will delete DTR records for the selected period.',
     showCancelButton: true,
     confirmButtonText: 'Yes, delete',
     cancelButtonText: 'Cancel'
@@ -937,12 +1976,7 @@ function deleteDtrBatch() {
       data: Object.assign({ _token: '{{ csrf_token() }}' }, f),
       successCallback: function (res) {
         if (res.status) {
-          Swal.fire({
-            icon: 'success',
-            title: 'Deleted!',
-            timer: 1100,
-            showConfirmButton: false
-          });
+          Swal.fire({ icon: 'success', title: 'Deleted!', timer: 1100, showConfirmButton: false });
           loadDtrRecords();
         } else {
           Swal.fire('Error', res.message || 'Delete failed.', 'error');
@@ -958,10 +1992,14 @@ function deleteDtrBatch() {
 function deleteOneDtr(dtrid, name) {
   const f = getFilters();
 
+  if (!f.month || !f.year || !f.cutoff) {
+    return;
+  }
+
   Swal.fire({
     icon: 'warning',
     title: 'Delete employee DTR?',
-    text: 'This will delete the selected employee DTR for the period.',
+    text: `The DTR record of ${name} for the selected period will be deleted. Continue?`,
     showCancelButton: true,
     confirmButtonText: 'Yes, delete',
     cancelButtonText: 'Cancel'
@@ -974,12 +2012,7 @@ function deleteOneDtr(dtrid, name) {
       data: Object.assign({ _token: '{{ csrf_token() }}', dtrid: dtrid }, f),
       successCallback: function (res) {
         if (res.status) {
-          Swal.fire({
-            icon: 'success',
-            title: 'Deleted!',
-            timer: 1100,
-            showConfirmButton: false
-          });
+          Swal.fire({ icon: 'success', title: 'Deleted!', timer: 1100, showConfirmButton: false });
           loadDtrRecords();
         } else {
           Swal.fire('Error', res.message || 'Delete failed.', 'error');
@@ -990,6 +2023,14 @@ function deleteOneDtr(dtrid, name) {
       }
     });
   });
+}
+
+function formatMoney(value) {
+  return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function formatLeaveTotal(value) {
+  return Number(value || 0).toFixed(3);
 }
 
 function escapeHtml(str) {

@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Model;
 use App\Models\OBTime;
 use App\Models\EmployeeModel;
 use App\Models\Ovtimereq;
+use App\Models\Ovtime;
+use App\Models\Ovtimerec;
+use App\Models\Ovtimeset;
 
 class DepartmentModel extends Model
 {
@@ -53,7 +56,7 @@ class DepartmentModel extends Model
             'dtremid', // obtime.dtremid
             'id',      // comoffice.id
             'dtrid'    // employee.dtrid
-        )->where('obtime.typerec', 2);
+        )->where('obtime.typerec', 1);
     }
 
     public function overtimeRequests()
@@ -65,6 +68,42 @@ class DepartmentModel extends Model
             'emdtrid',  // ovtimereq.emdtrid
             'id',       // comoffice.id
             'dtrid'     // employee.dtrid
+        );
+    }
+
+    public function overtimeEntries()
+    {
+        return $this->hasManyThrough(
+            Ovtime::class,
+            EmployeeModel::class,
+            'dept',
+            'dtremid',
+            'id',
+            'dtrid'
+        );
+    }
+
+    public function overtimeRecords()
+    {
+        return $this->hasManyThrough(
+            Ovtimerec::class,
+            EmployeeModel::class,
+            'dept',
+            'dtremid',
+            'id',
+            'dtrid'
+        );
+    }
+
+    public function overtimeSettings()
+    {
+        return $this->hasManyThrough(
+            Ovtimeset::class,
+            EmployeeModel::class,
+            'dept',
+            'dtremid',
+            'id',
+            'dtrid'
         );
     }
 }
