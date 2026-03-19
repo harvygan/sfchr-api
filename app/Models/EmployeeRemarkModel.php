@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use App\Models\EmployeeModel;
+use App\Models\OBTime;
 
 class EmployeeRemarkModel extends Model
 {
@@ -20,5 +21,29 @@ class EmployeeRemarkModel extends Model
     public function employees()
     {
         return $this->hasMany(EmployeeModel::class, 'emremark', 'id');
+    }
+
+    public function travelOrders()
+    {
+        return $this->hasManyThrough(
+            OBTime::class,
+            EmployeeModel::class,
+            'emremark', // employee.emremark
+            'dtremid',  // obtime.dtremid
+            'id',       // emremark.id
+            'dtrid'     // employee.dtrid
+        )->where('obtime.typerec', 3);
+    }
+
+    public function officialBusinesses()
+    {
+        return $this->hasManyThrough(
+            OBTime::class,
+            EmployeeModel::class,
+            'emremark', // employee.emremark
+            'dtremid',  // obtime.dtremid
+            'id',       // emremark.id
+            'dtrid'     // employee.dtrid
+        )->where('obtime.typerec', 1);
     }
 }

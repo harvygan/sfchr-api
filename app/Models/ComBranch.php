@@ -12,6 +12,8 @@ use App\Models\Ovtimereq;
 use App\Models\Ovtime;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimeset;
+use App\Models\LeaveFile;
+use App\Models\SchedSpecial;
 
 class ComBranch extends Model
 {
@@ -105,6 +107,42 @@ class ComBranch extends Model
             'id',       // combranch.id
             'dtrid'     // employee.dtrid
         );
+    }
+
+    public function leaveFiles()
+    {
+        return $this->hasManyThrough(
+            LeaveFile::class,
+            EmployeeModel::class,
+            'branch', // employee.branch
+            'emid',   // leavefile.emid
+            'id',     // combranch.id
+            'id'      // employee.id
+        );
+    }
+
+    public function specialSchedules()
+    {
+        return $this->hasManyThrough(
+            SchedSpecial::class,
+            EmployeeModel::class,
+            'branch', // employee.branch
+            'emid',   // schedspecial.emid
+            'id',     // combranch.id
+            'dtrid'   // employee.dtrid
+        );
+    }
+
+    public function travelOrders()
+    {
+        return $this->hasManyThrough(
+            OBTime::class,
+            EmployeeModel::class,
+            'branch',   // employee.branch
+            'dtremid',  // obtime.dtremid
+            'id',       // combranch.id
+            'dtrid'     // employee.dtrid
+        )->where('obtime.typerec', 3);
     }
 
 }

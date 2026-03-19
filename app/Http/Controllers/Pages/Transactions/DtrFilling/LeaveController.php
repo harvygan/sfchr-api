@@ -3,37 +3,286 @@
 namespace App\Http\Controllers\Pages\Transactions\DtrFilling;
 
 use App\Http\Controllers\Controller;
+use App\Models\Leaveconsume;
+use App\Models\LeaveFile;
+use App\Models\Leavehrapp;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class LeaveController extends Controller
 {
     public function index()
     {
+        abort_unless(auth()->user()?->can('transaction leave'), 403);
+
         return view('pages.transaction.dtr_filling.leave');
     }
 
-    public function loadPending(Request $r)
+    public function loadPending(Request $request): JsonResponse
     {
-        return response()->json(['status'=>true,'data'=>['list'=>[]]]);
+        abort_unless(auth()->user()?->can('transaction leave'), 403);
+
+        return response()->json([
+            'status' => true,
+            'data'   => [
+                'list' => $this->getRows($request, 'pending'),
+            ],
+        ]);
     }
 
-    public function loadApproved(Request $r)
+    public function loadApproved(Request $request): JsonResponse
     {
-        return response()->json(['status'=>true,'data'=>['list'=>[]]]);
+        abort_unless(auth()->user()?->can('transaction leave'), 403);
+
+        return response()->json([
+            'status' => true,
+            'data'   => [
+                'list' => $this->getRows($request, 'approved'),
+            ],
+        ]);
     }
 
-    public function loadDisapproved(Request $r)
+    public function loadDisapproved(Request $request): JsonResponse
     {
-        return response()->json(['status'=>true,'data'=>['list'=>[]]]);
+        abort_unless(auth()->user()?->can('transaction leave'), 403);
+
+        return response()->json([
+            'status' => true,
+            'data'   => [
+                'list' => $this->getRows($request, 'disapproved'),
+            ],
+        ]);
     }
 
-    public function approve(Request $r)
+    public function show(LeaveFile $leave): JsonResponse
     {
-        return response()->json(['status'=>true,'message'=>'Approved']);
+        abort_unless(auth()->user()?->can('transaction leave'), 403);
+
+        $leave->load([
+            'employee.department',
+            'employee.branchDetail',
+            'headApprover',
+            'hrApprover',
+            'supervisorApprovalRecord',
+            'hrApprovalRecord',
+        ]);
+
+        return response()->json([
+            'status' => true,
+            'data'   => [
+                'id'                   => $leave->id,
+                'employee_name'        => $leave->employee?->full_name ?? '',
+                'employee_code'        => $leave->employee?->ecode ?? '',
+                'designation'          => $leave->employee?->designation ?? '',
+                'department'           => $leave->employee?->department?->name ?? '',
+                'branch'               => $leave->employee?->branchDetail?->name ?? '',
+                'filing_date'          => $leave->filingdate ? Carbon::parse($leave->filingdate)->format('Y-m-d') : '',
+                'inclusive_from'       => $leave->dincfdate ? Carbon::parse($leave->dincfdate)->format('Y-m-d') : '',
+                'inclusive_to'         => $leave->dinctdate ? Carbon::parse($leave->dinctdate)->format('Y-m-d') : '',
+                'leave_type'           => $leave->modname ?? '',
+                'purpose'              => $leave->purpose ?? '',
+                'nwd'                  => (float) $leave->noworkday,
+                'apply_sl'             => (float) $leave->slnoday,
+                'apply_vl'             => (float) $leave->vlnoday,
+                'apply_total'          => (float) $leave->leavenoday,
+                'commutation'          => $this->decodeCommutation($leave->commu),
+                'spentname'            => $leave->spentname ?? '',
+                'status'               => $this->resolveFinalStatus($leave),
+                'recommended_by'       => $leave->headApprover?->full_name ?? '',
+                'superior_remark'      => $this->resolveSuperiorRemark($leave),
+                'approved_with_pay'    => (float) ($leave->appday ?? 0),
+                'approved_without_pay' => (float) ($leave->appwpay ?? 0),
+                'approved_others'      => (float) ($leave->appother ?? 0),
+                'approved_others_text' => $leave->appdayname ?? '',
+                'hr_remark'            => $leave->apprecname ?? '',
+            ],
+        ]);
     }
 
-    public function disapprove(Request $r)
+    public function approve(Request $request): JsonResponse
     {
-        return response()->json(['status'=>true,'message'=>'Disapproved']);
+        abort_unless(auth()->user()?->can('transaction leave'), 403);
+
+        $validated = $request->validate([
+            'id' => ['required', 'integer', 'exists:leavefile,id'],
+            'approved_with_pay'    => ['nullable', 'numeric', 'min:0'],
+            'approved_without_pay' => ['nullable', 'numeric', 'min:0'],
+            'approved_others'      => ['nullable', 'numeric', 'min:0'],
+            'approved_others_text' => ['nullable', 'string', 'max:255'],
+            'hr_remark'            => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $leave = LeaveFile::findOrFail($validated['id']);
+
+        abort_if((int) ($leave->apprec ?? 0) !== 1, 422, 'Only recommended leave applications can be finally approved.');
+
+        $approvedWithPay = (float) ($validated['approved_with_pay'] ?? 0);
+        $approvedWithoutPay = (float) ($validated['approved_without_pay'] ?? 0);
+        $approvedOthers = (float) ($validated['approved_others'] ?? 0);
+
+        DB::transaction(function () use ($leave, $validated, $approvedWithPay, $approvedWithoutPay, $approvedOthers) {
+            $leave->update([
+                'appday'     => $approvedWithPay,
+                'appwpay'    => $approvedWithoutPay,
+                'appother'   => $approvedOthers,
+                'appdayname' => $validated['approved_others_text'] ?? '',
+                'apprecname' => $validated['hr_remark'] ?? '',
+                'hrrev'      => 1,
+            ]);
+
+            Leavehrapp::updateOrCreate(
+                ['leavefile' => $leave->id],
+                [
+                    'rem'   => 1,
+                    'slapp' => (float) ($leave->slnoday ?? 0),
+                    'vlapp' => (float) ($leave->vlnoday ?? 0),
+                ]
+            );
+
+            Leaveconsume::updateOrCreate(
+                ['leavefile' => $leave->id],
+                [
+                    'datefile'   => $leave->filingdate,
+                    'sl'         => (float) ($leave->slnoday ?? 0),
+                    'vl'         => (float) ($leave->vlnoday ?? 0),
+                    'dateeffect' => $leave->dincfdate,
+                    'emid'       => $leave->emid,
+                ]
+            );
+        });
+
+        return response()->json([
+            'status'  => true,
+            'message' => 'Leave approved successfully.',
+        ]);
+    }
+
+    public function disapprove(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('transaction leave'), 403);
+
+        $validated = $request->validate([
+            'id'        => ['required', 'integer', 'exists:leavefile,id'],
+            'hr_remark' => ['required', 'string', 'max:1000'],
+        ]);
+
+        $leave = LeaveFile::findOrFail($validated['id']);
+
+        abort_if((int) ($leave->apprec ?? 0) !== 1, 422, 'Only recommended leave applications can be finally disapproved.');
+
+        DB::transaction(function () use ($leave, $validated) {
+            $leave->update([
+                'appday'     => 0,
+                'appwpay'    => 0,
+                'appother'   => 0,
+                'appdayname' => '',
+                'apprecname' => $validated['hr_remark'],
+                'hrrev'      => 2,
+            ]);
+
+            Leavehrapp::updateOrCreate(
+                ['leavefile' => $leave->id],
+                [
+                    'rem'   => 2,
+                    'slapp' => 0,
+                    'vlapp' => 0,
+                ]
+            );
+
+            Leaveconsume::where('leavefile', $leave->id)->delete();
+        });
+
+        return response()->json([
+            'status'  => true,
+            'message' => 'Leave disapproved successfully.',
+        ]);
+    }
+
+    private function getRows(Request $request, string $type): array
+    {
+        $validated = $request->validate([
+            'from' => ['nullable', 'date'],
+            'to'   => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+
+        $query = LeaveFile::with(['employee'])
+            ->where('apprec', 1);
+
+        if (!empty($validated['from'])) {
+            $query->whereDate('filingdate', '>=', $validated['from']);
+        }
+
+        if (!empty($validated['to'])) {
+            $query->whereDate('filingdate', '<=', $validated['to']);
+        }
+
+        if ($type === 'pending') {
+            $query->where(function ($q) {
+                $q->whereNull('hrrev')->orWhere('hrrev', 0);
+            });
+        } elseif ($type === 'approved') {
+            $query->where('hrrev', 1);
+        } elseif ($type === 'disapproved') {
+            $query->where('hrrev', 2);
+        }
+
+        return $query->orderByDesc('id')
+            ->get()
+            ->map(function (LeaveFile $row) {
+                return [
+                    'id'             => $row->id,
+                    'filing_date'    => $row->filingdate ? Carbon::parse($row->filingdate)->format('Y-m-d') : '',
+                    'inclusive_date' => $this->formatInclusiveDate($row->dincfdate, $row->dinctdate),
+                    'name'           => $row->employee?->full_name ?? '',
+                    'nwd'            => (float) ($row->noworkday ?? 0),
+                    'leave_day'      => (float) ($row->leavenoday ?? 0),
+                    'status'         => $this->resolveFinalStatus($row),
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    private function resolveFinalStatus(LeaveFile $leave): string
+    {
+        if ((int) ($leave->hrrev ?? 0) === 2) {
+            return 'DISAPPROVED';
+        }
+
+        if ((int) ($leave->hrrev ?? 0) === 1) {
+            return 'APPROVED';
+        }
+
+        return 'PENDING';
+    }
+
+    private function resolveSuperiorRemark(LeaveFile $leave): string
+    {
+        $status = (int) ($leave->supervisorApprovalRecord?->rem ?? 0);
+
+        return match ($status) {
+            1 => 'Recommended by immediate superior',
+            2 => 'Disapproved by immediate superior',
+            default => '',
+        };
+    }
+
+    private function formatInclusiveDate($from, $to): string
+    {
+        $fromDate = $from ? Carbon::parse($from)->format('Y-m-d') : '';
+        $toDate = $to ? Carbon::parse($to)->format('Y-m-d') : '';
+
+        return $fromDate === $toDate ? $fromDate : $fromDate . ' - ' . $toDate;
+    }
+
+    private function decodeCommutation($value): ?string
+    {
+        return match ((int) $value) {
+            1       => 'Requested',
+            2       => 'Not Requested',
+            default => null,
+        };
     }
 }

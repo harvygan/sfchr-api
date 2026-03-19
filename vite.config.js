@@ -17,7 +17,7 @@ export default defineConfig({
 
     hmr: {
       // host: 'localhost',
-      host: '192.168.254.108', 
+      host: '192.168.254.105', 
       port: 5175,
     },
   },

@@ -3,369 +3,624 @@
 namespace App\Http\Controllers\Pages\Transactions;
 
 use App\Http\Controllers\Controller;
+use App\Models\DeductionModel;
+use App\Models\EmployeeModel;
+use App\Models\EmLoanModel;
+use App\Models\EmLoanScheduleModel;
+use App\Models\System\LogHistory;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
-
-use DateTime;
 
 class LoanController extends Controller
 {
     public function index()
     {
-        // blade is inside transaction folder
+        abort_unless(auth()->user()?->can('transother loan'), 403);
+
         return view('pages.transaction.loan');
     }
 
-    /**
-     * ✅ Deductions dropdown
-     * Uses `deduction` table (you already have DeductionModel)
-     */
-    public function deductions()
+    public function deductions(): JsonResponse
     {
-        $list = DB::table('deduction')
+        abort_unless(auth()->user()?->can('transother loan'), 403);
+
+        $list = DeductionModel::query()
             ->select('id', 'name')
             ->orderBy('name')
             ->get();
 
-        return response()->json(['status' => true, 'data' => ['list' => $list]]);
-    }
-
-    
-    public function load(Request $request){
-
-        $from = $request->date_from; // "2026-03-09"
-        $to = $request->date_to;     // "2026-03-09"
-        $deduction = (int) $request->deduction_id; // 77
-
-        $data = DB::select("
-            SELECT
-                el.id AS lid,
-                em.ecode AS em_id,
-                CONCAT(em.lname, ', ', em.fname, ' ', em.mname) AS name,
-                el.accntno AS account_no,
-                el.loanamt AS amount,
-                el.nomnth AS no_months,
-                el.smnth AS start_month,
-                el.emnth AS end_month,
-                em.designation,
-                (el.nomnth - (
-                    SELECT COUNT(*) 
-                    FROM emloansched AS els_sub 
-                    WHERE els_sub.emloan = el.id
-                )) AS rem_months
-            FROM emloan AS el
-            INNER JOIN employee AS em ON em.id = el.employee
-            WHERE el.ldate BETWEEN ? AND ?
-            AND el.deduction = ?
-            ORDER BY em.lname, em.fname
-        ", [$from, $to, $deduction]);
-
         return response()->json([
             'status' => true,
             'data' => [
-                'list' => $data
-            ]
+                'list' => $list,
+            ],
         ]);
-
-        // "name": "Dela Cruz, Juan",
-        // "account_no": "12345-678",
-        // "amount": 5000.00,
-        // "no_months": 12,
-        // "start_month": "2023-01",
-        // "end_month": "2023-12",
-        // "rem_months": 5
     }
 
-    public function get(Request $request){
-
-        $emloan = $request->id;
-
-        $data = DB::select("
-            SELECT 
-                el.id AS lid,
-                el.deduction AS deduction_id,
-                em.id AS em_id,
-                CONCAT(em.lname, ', ', em.fname, ' ', em.mname) AS name,
-                el.accntno AS account_no,
-                el.loanamt AS amount,
-                el.nomnth AS no_months,
-                (el.nomnth - (
-                    SELECT COUNT(*) 
-                    FROM emloansched AS els_sub 
-                    WHERE els_sub.emloan = el.id
-                )) AS rem_months,
-                el.loanstatus AS status,
-                el.ldate AS loan_date
-            FROM emloan AS el
-            INNER JOIN employee AS em ON el.employee = em.id
-            WHERE el.id = ?
-            LIMIT 1;
-        ", [$emloan]);
-
-        return response()->json([
-            'status' => true,
-            'data' => $data
-        ]);
-
-    }
-
-    public function update(Request $request){
-    
-        // account_no":""newnew"
-        // amount:"1212121.00"
-        // deduction_id: "69"
-        // emp_id:"5"
-        // id:"3457"
-        // loan_date:"2026-03-09"
-        // no_months:"2"
-        // status:"2"
-
-        $request->validate([
-            'account_no'   => 'nullable|string|max:50', 
-            'amount'       => 'required|numeric|min:0',
-            'deduction_id' => 'required|exists:deduction,id', 
-            'emp_id'       => 'required|exists:employee,id',
-            'loan_date'    => 'required|date',
-            'no_months'    => 'required|integer|min:1',
-            'status'       => 'required|in:1,2', 
-        ]);
-
-        $entry = DB::table('emloan')
-        ->where('id', $request->id)
-        ->update([
-            'accntno'   => $request->account_no,
-            'loanamt'       => $request->amount,
-            'deduction'    => $request->deduction_id,
-            'employee'     => $request->emp_id,
-            'ldate'        => $request->loan_date,
-            'nomnth'       => $request->no_months,
-            'loanstatus'   => $request->status
-        ]);
-
-        return response()->json([
-            'status' => true,
-            'message' => 'Loan updated successfully'
-        ]);
-
-    }
-
-    public function employees(){
-
-        $data = DB::select("
-            SELECT
-                em.id,
-                em.ecode AS emp_id_no,
-                CONCAT(em.lname, ', ', em.fname, ' ', em.mname) AS name,
-                branch.name AS branch,
-                dept.name AS department,
-                ed.name AS designation
-            FROM employee AS em
-            LEFT JOIN emprevdesig AS ed ON em.designation = ed.id
-            LEFT JOIN combranch AS branch ON branch.id = em.branch
-            LEFT JOIN comoffice AS dept ON dept.id = em.dept
-            ORDER BY em.lname, em.fname, em.mname;
-        ");
-
-        return response()->json([
-            'status' => true,
-            'data' => [
-                'list' => $data
-            ]
-        ]);
-
-    }
-
-
-    public function store(Request $request){
-        $request->validate([
-            'account_no'   => 'nullable|string|max:50', 
-            'amount'       => 'required|numeric|min:0',
-            'deduction_id' => 'required|exists:deduction,id', 
-            'emp_id'       => 'required|exists:employee,id',
-            'loan_date'    => 'required|date',
-            'no_months'    => 'required|integer|min:1',
-            'status'       => 'required|in:1,2', 
-        ]);
-
-        $entry = DB::table('emloan')
-        ->insert([
-            'accntno'   => $request->account_no,
-            'loanamt'       => $request->amount,
-            'deduction'    => $request->deduction_id,
-            'employee'     => $request->emp_id,
-            'ldate'        => $request->loan_date,
-            'nomnth'       => $request->no_months,
-            'loanstatus'   => $request->status
-        ]);    
-
-        return response()->json([
-            'status' => true,
-            'message' => 'Loan added successfully'
-        ]);
-
-    }
-
-    public function loandeducsched(Request $request){
-
-        $id = $request->loan_id;
-
-        $loan = DB::select("
-            SELECT 
-                el.id AS lid,
-                CONCAT(em.lname, '. ', em.fname, ' ', em.mname) AS name,
-                el.accntno AS account_no,
-                el.loanamt AS amount,
-                el.nomnth AS no_months,
-                el.amortization AS monthly_amortization,
-                el.smnth AS start_month,
-                el.emnth AS end_month,
-                el.loanstatus AS period
-            FROM emloan AS el
-            INNER JOIN employee AS em ON em.id = el.employee
-            WHERE el.id = ?
-        ", [$id]);
-
-        $loan = $loan[0] ?? null;
-
-        $schedule = DB::select("
-            SELECT 
-                lmnth AS MONTH,
-                SUM(CASE WHEN lperiod IN (1, 3) THEN amortization ELSE 0 END) AS deduction_15,
-                SUM(CASE WHEN lperiod IN (2, 3) THEN amortization ELSE 0 END) AS deduction_30
-            FROM emloansched
-            WHERE emloan = ?
-            GROUP BY lmnth
-            ORDER BY lmnth
-        ", [$id]);
-
-
-        return response()->json([
-            'status'=>true,
-            'data'=>[
-                'loan'=> $loan,
-                'schedule'=> $schedule
-            ]
-        ]);
-
-
-
-
-
-    //   let rows = schedule.map((r,idx)=>`
-    //     <tr>
-    //       <td>${idx+1}</td>
-    //       <td>${escapeHtml(r.month)}</td>
-    //       <td class="text-end">${money(r.deduction_15)}</td>
-    //       <td class="text-end">${money(r.deduction_30)}</td>
-    //       <td class="text-center">
-    //         <button class="btn btn-sm btn-danger" onclick="deleteSchedRow('${r.id}')">Delete</button>
-    //       </td>
-    //     </tr>
-    //   `).join('');
-
-    }
-
-    public function loandeducschedSave(Request $request) {
+    public function load(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('transother loan'), 403);
 
         $validated = $request->validate([
-            'loan_id'     => 'required|integer|exists:emloan,id',
-            'start_month' => 'required|date_format:Y-m',
-            'amortization'=> 'required|numeric|min:0.01',
-            'period'      => 'required|in:1,2,3',
-            'months' => 'required|integer|min:1'
+            'deduction_id' => ['nullable', 'integer'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
         ]);
 
-        $loan_id      = $validated['loan_id'];
-        $startMonth   = $validated['start_month'];
-        $monthlyAmort = $validated['amortization'];
-        $period       = $validated['period'];
-        $months       = $validated['months'];
+        $query = EmLoanModel::query()
+            ->from('emloan as el')
+            ->join('employee as em', 'em.id', '=', 'el.employee')
+            ->select([
+                'el.id as lid',
+                'el.employee as employee_id',
+                'em.ecode as em_id',
+                DB::raw("CONCAT(em.lname, ', ', em.fname, ' ', COALESCE(em.mname, '')) as name"),
+                'el.accntno as account_no',
+                'el.loanamt as amount',
+                'el.nomnth as no_months',
+                'el.smnth as raw_start_month',
+                'el.emnth as raw_end_month',
+                'el.deduction as deduction_id',
+                'el.loanstatus as status',
+                'el.lperiod as period',
+                'el.ldate as loan_date',
+                DB::raw("(
+                    el.nomnth - (
+                        SELECT COUNT(DISTINCT CONCAT(pr.lyr, '-', LPAD(pr.lmnth, 2, '0')))
+                        FROM payrelease pr
+                        WHERE pr.emid = el.employee
+                          AND pr.lnid = el.id
+                    )
+                ) as rem_months"),
+            ])
+            ->orderBy('em.lname')
+            ->orderBy('em.fname')
+            ->orderBy('em.mname');
 
-
-        // Delete old schedule
-        DB::table('emloansched')->where('emloan', $loan_id)->delete();
-
-        // Get loan info
-        $loan = DB::table('emloan')->where('id', $loan_id)->first();
-        if (!$loan) {
-            return response()->json(['message' => 'Loan not found.'], 404);
+        if (!empty($validated['date_from'])) {
+            $query->whereDate('el.ldate', '>=', $validated['date_from']);
         }
 
-        $loanBalance = $loan->loanamt;
-        $currentDate = new DateTime(datetime: $startMonth . '-01');
-        $monthCounter = 0;
-
-        for ($i = 0; $i < $months; $i++) {
-
-            if ($loanBalance <= 0) break;
-
-            $deduct15 = 0;
-            $deduct30 = 0;
-
-            if ($period == 1) {
-                // Only 15th
-                $deduct15 = min($monthlyAmort, $loanBalance);
-                $loanBalance -= $deduct15;
-
-            } elseif ($period == 2) {
-                // Only 30th
-                $deduct30 = min($monthlyAmort, $loanBalance);
-                $loanBalance -= $deduct30;
-
-            } else {
-
-                // 1. Determine the total amount to pay this month (Safe Cap)
-                $totalForMonth = min($monthlyAmort, $loanBalance);
-
-                // 2. Split it. Rounding the first half ensures no floating point issues.
-                $deduct15 = round($totalForMonth / 2, 2);
-                
-                // 3. Subtract the first half from the total to get the second half
-                $deduct30 = $totalForMonth - $deduct15;
-
-                // 4. Update the actual loan balance
-                $loanBalance -= ($deduct15 + $deduct30);
-
-            }
-
-            DB::table('emloansched')->insert([
-                'emloan'       => $loan_id,
-                'amortization' => $deduct15 + $deduct30,
-                'lmnth'        => (int)$currentDate->format('m'),
-                'lyr'          => (int)$currentDate->format('Y'),
-                'lperiod'      => $period
-            ]);
-
-            $currentDate->modify('+1 month');
+        if (!empty($validated['date_to'])) {
+            $query->whereDate('el.ldate', '<=', $validated['date_to']);
         }
 
-        // Update loan table
-        DB::table('emloan')->where('id', $loan_id)->update([
-            'nomnth'       => $monthCounter,
-            'smnth'        => $startMonth,
-            'nomnth'       => $months,
-            'emnth'        => $currentDate->format('Y-m'),
-            'amortization' => $monthlyAmort,
-            'lperiod'      => $period
-        ]);
+        if (!empty($validated['deduction_id'])) {
+            $query->where('el.deduction', (int) $validated['deduction_id']);
+        }
 
-        return response()->json(['message' => 'Schedule saved successfully.']);
-    }
-
-    public function loandeducschedDel(Request $request){
-
-        $id = $request->loan_id;
-
-        DB::table('emloansched')
-        ->where('emloan', $id)
-        ->delete();
+        $list = $query->get()->map(function ($row) {
+            return [
+                'lid' => (int) $row->lid,
+                'employee_id' => (int) $row->employee_id,
+                'em_id' => $row->em_id,
+                'name' => trim($row->name),
+                'account_no' => $row->account_no,
+                'amount' => (float) $row->amount,
+                'no_months' => (int) $row->no_months,
+                'start_month' => $this->normalizeMonthValue($row->raw_start_month),
+                'end_month' => $this->normalizeMonthValue($row->raw_end_month),
+                'rem_months' => (int) $row->rem_months,
+                'deduction_id' => (int) $row->deduction_id,
+                'status' => (int) $row->status,
+                'period' => $row->period !== null ? (int) $row->period : null,
+                'loan_date' => $row->loan_date,
+            ];
+        });
 
         return response()->json([
             'status' => true,
-            'message' => 'Schedule deleted successfully'
+            'data' => [
+                'list' => $list,
+            ],
         ]);
-
     }
 
+    public function get(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('transother loan upd'), 403);
+
+        $validated = $request->validate([
+            'id' => ['required', 'integer', 'exists:emloan,id'],
+        ]);
+
+        $data = EmLoanModel::query()
+            ->from('emloan as el')
+            ->join('employee as em', 'el.employee', '=', 'em.id')
+            ->select([
+                'el.id as lid',
+                'el.deduction as deduction_id',
+                'em.id as em_id',
+                DB::raw("CONCAT(em.lname, ', ', em.fname, ' ', COALESCE(em.mname, '')) as name"),
+                'el.accntno as account_no',
+                'el.loanamt as amount',
+                'el.nomnth as no_months',
+                'el.loanstatus as status',
+                'el.ldate as loan_date',
+                DB::raw("(
+                    el.nomnth - (
+                        SELECT COUNT(DISTINCT CONCAT(pr.lyr, '-', LPAD(pr.lmnth, 2, '0')))
+                        FROM payrelease pr
+                        WHERE pr.emid = el.employee
+                          AND pr.lnid = el.id
+                    )
+                ) as rem_months"),
+            ])
+            ->where('el.id', (int) $validated['id'])
+            ->first();
+
+        return response()->json([
+            'status' => true,
+            'data' => $data ? [[
+                'lid' => (int) $data->lid,
+                'deduction_id' => (int) $data->deduction_id,
+                'em_id' => (int) $data->em_id,
+                'name' => trim($data->name),
+                'account_no' => $data->account_no,
+                'amount' => (float) $data->amount,
+                'no_months' => (int) $data->no_months,
+                'rem_months' => (int) $data->rem_months,
+                'status' => (int) $data->status,
+                'loan_date' => $data->loan_date,
+            ]] : [],
+        ]);
+    }
+
+    public function employees(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('transother loan'), 403);
+
+        $validated = $request->validate([
+            'q' => ['nullable', 'string'],
+            'branch_id' => ['nullable', 'integer'],
+            'department_id' => ['nullable', 'integer'],
+        ]);
+
+        $q = trim((string) ($validated['q'] ?? ''));
+
+        $query = EmployeeModel::query()
+            ->from('employee as em')
+            ->leftJoin('combranch as branch', 'branch.id', '=', 'em.branch')
+            ->leftJoin('comoffice as dept', 'dept.id', '=', 'em.dept')
+            ->select([
+                'em.id',
+                'em.ecode as emp_id_no',
+                DB::raw("CONCAT(em.lname, ', ', em.fname, ' ', COALESCE(em.mname, '')) as name"),
+                'branch.id as branch_id',
+                'branch.name as branch',
+                'dept.id as department_id',
+                'dept.name as department',
+                'em.designation',
+            ])
+            ->orderBy('em.lname')
+            ->orderBy('em.fname')
+            ->orderBy('em.mname');
+
+        if (!empty($validated['branch_id'])) {
+            $query->where('em.branch', (int) $validated['branch_id']);
+        }
+
+        if (!empty($validated['department_id'])) {
+            $query->where('em.dept', (int) $validated['department_id']);
+        }
+
+        if ($q !== '') {
+            $query->where(function ($sub) use ($q) {
+                $sub->where('em.ecode', 'like', "%{$q}%")
+                    ->orWhere('em.lname', 'like', "%{$q}%")
+                    ->orWhere('em.fname', 'like', "%{$q}%")
+                    ->orWhere('em.mname', 'like', "%{$q}%");
+            });
+        }
+
+        $list = $query->limit(500)->get()->map(function ($row) {
+            return [
+                'id' => (int) $row->id,
+                'emp_id_no' => $row->emp_id_no,
+                'name' => trim($row->name),
+                'branch_id' => $row->branch_id ? (int) $row->branch_id : null,
+                'branch' => $row->branch,
+                'department_id' => $row->department_id ? (int) $row->department_id : null,
+                'department' => $row->department,
+                'designation' => $row->designation,
+            ];
+        });
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'list' => $list,
+            ],
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('transother loan add'), 403);
+
+        $validated = $request->validate([
+            'account_no' => ['nullable', 'string', 'max:50'],
+            'amount' => ['required', 'numeric', 'min:0'],
+            'deduction_id' => ['required', 'integer', 'exists:deduction,id'],
+            'emp_id' => ['required', 'integer', 'exists:employee,id'],
+            'loan_date' => ['required', 'date'],
+            'no_months' => ['required', 'integer', 'min:1'],
+            'status' => ['required', 'in:1,2'],
+        ]);
+
+        $loan = null;
+
+        DB::transaction(function () use (&$loan, $validated) {
+            $loan = EmLoanModel::create([
+                'accntno' => $validated['account_no'] ?? null,
+                'loanamt' => $validated['amount'],
+                'deduction' => (int) $validated['deduction_id'],
+                'employee' => (int) $validated['emp_id'],
+                'ldate' => Carbon::parse($validated['loan_date'])->format('Y-m-d'),
+                'nomnth' => (int) $validated['no_months'],
+                'loanstatus' => (int) $validated['status'],
+            ]);
+
+            LogHistory::create([
+                'uid' => auth()->id(),
+                'activity' => 'Add employee loan: loan_id=' . $loan->id . ', employee=' . $loan->employee . ', deduction=' . $loan->deduction . ', amount=' . $loan->loanamt . ', date=' . $loan->ldate,
+                'logdate' => now(),
+                'actionType' => 'Create',
+            ]);
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Loan added successfully',
+            'data' => [
+                'id' => $loan->id,
+            ],
+        ]);
+    }
+
+    public function update(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('transother loan upd'), 403);
+
+        $validated = $request->validate([
+            'id' => ['required', 'integer', 'exists:emloan,id'],
+            'account_no' => ['nullable', 'string', 'max:50'],
+            'amount' => ['required', 'numeric', 'min:0'],
+            'deduction_id' => ['required', 'integer', 'exists:deduction,id'],
+            'emp_id' => ['required', 'integer', 'exists:employee,id'],
+            'loan_date' => ['required', 'date'],
+            'no_months' => ['required', 'integer', 'min:1'],
+            'status' => ['required', 'in:1,2'],
+        ]);
+
+        $loan = EmLoanModel::findOrFail((int) $validated['id']);
+        $old = $loan->getOriginal();
+
+        DB::transaction(function () use ($loan, $validated, $old) {
+            $loan->update([
+                'accntno' => $validated['account_no'] ?? null,
+                'loanamt' => $validated['amount'],
+                'deduction' => (int) $validated['deduction_id'],
+                'employee' => (int) $validated['emp_id'],
+                'ldate' => Carbon::parse($validated['loan_date'])->format('Y-m-d'),
+                'nomnth' => (int) $validated['no_months'],
+                'loanstatus' => (int) $validated['status'],
+            ]);
+
+            LogHistory::create([
+                'uid' => auth()->id(),
+                'activity' => 'Edit employee loan: loan_id=' . $loan->id . ', old=' . json_encode($old) . ', new=' . json_encode($loan->fresh()->getAttributes()),
+                'logdate' => now(),
+                'actionType' => 'Update',
+            ]);
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Loan updated successfully',
+        ]);
+    }
+
+    public function delete(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('transother loan del'), 403);
+
+        $validated = $request->validate([
+            'id' => ['required', 'integer', 'exists:emloan,id'],
+        ]);
+
+        $loan = EmLoanModel::findOrFail((int) $validated['id']);
+        $snapshot = $loan->getAttributes();
+
+        DB::transaction(function () use ($loan, $snapshot) {
+            EmLoanScheduleModel::query()
+                ->where('emloan', $loan->id)
+                ->delete();
+
+            $loan->delete();
+
+            LogHistory::create([
+                'uid' => auth()->id(),
+                'activity' => 'Delete employee loan: loan_id=' . $snapshot['id'],
+                'logdate' => now(),
+                'actionType' => 'Delete',
+            ]);
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Loan deleted successfully',
+        ]);
+    }
+
+    public function loandeducsched(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('transother loan upd'), 403);
+
+        $validated = $request->validate([
+            'loan_id' => ['required', 'integer', 'exists:emloan,id'],
+        ]);
+
+        $loan = EmLoanModel::query()
+            ->from('emloan as el')
+            ->join('employee as em', 'em.id', '=', 'el.employee')
+            ->select([
+                'el.id as lid',
+                DB::raw("CONCAT(em.lname, ', ', em.fname, ' ', COALESCE(em.mname, '')) as name"),
+                'el.accntno as account_no',
+                'el.loanamt as amount',
+                'el.nomnth as no_months',
+                'el.amortization as monthly_amortization',
+                'el.smnth as raw_start_month',
+                'el.emnth as raw_end_month',
+                'el.lperiod as lperiod',
+            ])
+            ->where('el.id', (int) $validated['loan_id'])
+            ->first();
+
+        $schedule = EmLoanScheduleModel::query()
+            ->from('emloansched as s')
+            ->selectRaw("
+                CONCAT(LPAD(s.lmnth, 2, '0'), '/', s.lyr) as month,
+                s.lmnth,
+                s.lyr,
+                SUM(CASE WHEN s.lperiod = 1 THEN s.amortization ELSE 0 END) as deduction_15,
+                SUM(CASE WHEN s.lperiod = 2 THEN s.amortization ELSE 0 END) as deduction_30
+            ")
+            ->where('s.emloan', (int) $validated['loan_id'])
+            ->groupBy('s.lyr', 's.lmnth')
+            ->orderBy('s.lyr')
+            ->orderBy('s.lmnth')
+            ->get();
+
+        $total15 = $schedule->sum('deduction_15');
+        $total30 = $schedule->sum('deduction_30');
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'loan' => $loan ? [
+                    'lid' => (int) $loan->lid,
+                    'name' => trim($loan->name),
+                    'account_no' => $loan->account_no,
+                    'amount' => (float) $loan->amount,
+                    'no_months' => (int) $loan->no_months,
+                    'monthly_amortization' => $loan->monthly_amortization !== null ? (float) $loan->monthly_amortization : null,
+                    'start_month' => $this->normalizeMonthValue($loan->raw_start_month),
+                    'end_month' => $this->normalizeMonthValue($loan->raw_end_month),
+                    'lperiod' => $loan->lperiod !== null ? (int) $loan->lperiod : 3,
+                    'total_15' => (float) $total15,
+                    'total_30' => (float) $total30,
+                ] : null,
+                'schedule' => $schedule->map(function ($row) {
+                    return [
+                        'month' => $row->month,
+                        'deduction_15' => (float) $row->deduction_15,
+                        'deduction_30' => (float) $row->deduction_30,
+                    ];
+                })->values(),
+            ],
+        ]);
+    }
+
+    public function loandeducschedSave(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('transother loan upd'), 403);
+
+        $validated = $request->validate([
+            'loan_id' => ['required', 'integer', 'exists:emloan,id'],
+            'period' => ['required', 'in:1,2,3'],
+            'months' => ['required', 'integer', 'min:1'],
+            'start_month' => ['required', 'date_format:Y-m'],
+            'end_month' => ['nullable', 'date_format:Y-m'],
+            'amortization' => ['required', 'numeric', 'min:0.01'],
+        ]);
+
+        $loan = EmLoanModel::findOrFail((int) $validated['loan_id']);
+        $period = (int) $validated['period'];
+        $months = (int) $validated['months'];
+        $amortization = round((float) $validated['amortization'], 2);
+        $start = Carbon::createFromFormat('Y-m', $validated['start_month'])->startOfMonth();
+        $end = !empty($validated['end_month'])
+            ? Carbon::createFromFormat('Y-m', $validated['end_month'])->startOfMonth()
+            : $start->copy()->addMonths($months - 1)->startOfMonth();
+
+        DB::transaction(function () use ($loan, $period, $months, $amortization, $start, $end) {
+            EmLoanScheduleModel::query()
+                ->where('emloan', $loan->id)
+                ->delete();
+
+            $loan->update([
+                'nomnth' => $months,
+                'smnth' => $start->format('Y-m'),
+                'emnth' => $end->format('Y-m'),
+                'lperiod' => $period,
+                'amortization' => $amortization,
+            ]);
+
+            for ($x = 0; $x < $months; $x++) {
+                $monthDate = $start->copy()->addMonths($x);
+                $month = (int) $monthDate->format('m');
+                $year = (int) $monthDate->format('Y');
+
+                if ($period === 1) {
+                    EmLoanScheduleModel::create([
+                        'emloan' => $loan->id,
+                        'lperiod' => 1,
+                        'lmnth' => $month,
+                        'lyr' => $year,
+                        'amortization' => $amortization,
+                    ]);
+                } elseif ($period === 2) {
+                    EmLoanScheduleModel::create([
+                        'emloan' => $loan->id,
+                        'lperiod' => 2,
+                        'lmnth' => $month,
+                        'lyr' => $year,
+                        'amortization' => $amortization,
+                    ]);
+                } else {
+                    $firstHalf = round($amortization / 2, 2);
+                    $secondHalf = round($amortization - $firstHalf, 2);
+
+                    EmLoanScheduleModel::create([
+                        'emloan' => $loan->id,
+                        'lperiod' => 1,
+                        'lmnth' => $month,
+                        'lyr' => $year,
+                        'amortization' => $firstHalf,
+                    ]);
+
+                    EmLoanScheduleModel::create([
+                        'emloan' => $loan->id,
+                        'lperiod' => 2,
+                        'lmnth' => $month,
+                        'lyr' => $year,
+                        'amortization' => $secondHalf,
+                    ]);
+                }
+            }
+
+            LogHistory::create([
+                'uid' => auth()->id(),
+                'activity' => 'Save loan deduction schedule: loan_id=' . $loan->id . ', months=' . $months . ', period=' . $period . ', amortization=' . $amortization,
+                'logdate' => now(),
+                'actionType' => 'Update',
+            ]);
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Schedule saved successfully.',
+        ]);
+    }
+
+    public function loandeducschedDel(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('transother loan upd'), 403);
+
+        $validated = $request->validate([
+            'loan_id' => ['required', 'integer', 'exists:emloan,id'],
+        ]);
+
+        DB::transaction(function () use ($validated) {
+            EmLoanScheduleModel::query()
+                ->where('emloan', (int) $validated['loan_id'])
+                ->delete();
+
+            LogHistory::create([
+                'uid' => auth()->id(),
+                'activity' => 'Delete employee schedule loan: loan_id=' . (int) $validated['loan_id'],
+                'logdate' => now(),
+                'actionType' => 'Delete',
+            ]);
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Schedule deleted successfully',
+        ]);
+    }
+
+    public function loandeducschedDelRow(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('transother loan upd'), 403);
+
+        $validated = $request->validate([
+            'loan_id' => ['required', 'integer', 'exists:emloan,id'],
+            'month_label' => ['required', 'string'],
+        ]);
+
+        [$month, $year] = array_pad(explode('/', $validated['month_label']), 2, null);
+
+        if (!$month || !$year) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Invalid month selected.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($validated, $month, $year) {
+            EmLoanScheduleModel::query()
+                ->where('emloan', (int) $validated['loan_id'])
+                ->where('lmnth', (int) $month)
+                ->where('lyr', (int) $year)
+                ->delete();
+
+            LogHistory::create([
+                'uid' => auth()->id(),
+                'activity' => 'Delete loan schedule row: loan_id=' . (int) $validated['loan_id'] . ', month=' . $month . '/' . $year,
+                'logdate' => now(),
+                'actionType' => 'Delete',
+            ]);
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Schedule row deleted successfully',
+        ]);
+    }
+
+    private function normalizeMonthValue($value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+
+        if ($value === '') {
+            return null;
+        }
+
+        if (preg_match('/^\d{4}-\d{2}$/', $value)) {
+            return $value;
+        }
+
+        if (preg_match('/^\d{1,2}\/\d{4}$/', $value)) {
+            [$month, $year] = explode('/', $value);
+            return sprintf('%04d-%02d', (int) $year, (int) $month);
+        }
+
+        if (preg_match('/^\d{1,2}-\d{4}$/', $value)) {
+            [$month, $year] = explode('-', $value);
+            return sprintf('%04d-%02d', (int) $year, (int) $month);
+        }
+
+        if (preg_match('/^\d{4}-\d{1,2}-\d{1,2}$/', $value)) {
+            try {
+                return Carbon::parse($value)->format('Y-m');
+            } catch (\Throwable $e) {
+                return null;
+            }
+        }
+
+        try {
+            return Carbon::parse($value)->format('Y-m');
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
 }

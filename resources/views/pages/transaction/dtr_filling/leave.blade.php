@@ -110,6 +110,22 @@
         border-bottom-color:#0d6efd;
         background:transparent;
     }
+
+    .leave-view-box{
+        border:1px solid #e5e7eb;
+        border-radius:10px;
+        background:#f8fafc;
+        padding:10px 12px;
+        min-height:44px;
+        white-space:pre-wrap;
+    }
+
+    .leave-section-title{
+        font-size:.92rem;
+        font-weight:700;
+        color:#334155;
+        margin-bottom:.75rem;
+    }
 </style>
 @endpush
 
@@ -269,6 +285,111 @@
     </div>
 </div>
 
+<div class="modal fade" id="leaveActionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <form id="leaveActionForm" class="modal-content">
+            @csrf
+            <input type="hidden" id="leave_action_id">
+
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Leave Approval Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body">
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6"><strong>Employee:</strong> <span id="view_employee_name"></span></div>
+                    <div class="col-md-3"><strong>Code:</strong> <span id="view_employee_code"></span></div>
+                    <div class="col-md-3"><strong>Status:</strong> <span id="view_status"></span></div>
+
+                    <div class="col-md-4"><strong>Designation:</strong> <span id="view_designation"></span></div>
+                    <div class="col-md-4"><strong>Department:</strong> <span id="view_department"></span></div>
+                    <div class="col-md-4"><strong>Branch:</strong> <span id="view_branch"></span></div>
+
+                    <div class="col-md-3"><strong>Filing Date:</strong> <span id="view_filing_date"></span></div>
+                    <div class="col-md-3"><strong>Inclusive From:</strong> <span id="view_inclusive_from"></span></div>
+                    <div class="col-md-3"><strong>Inclusive To:</strong> <span id="view_inclusive_to"></span></div>
+                    <div class="col-md-3"><strong>Leave Type:</strong> <span id="view_leave_type"></span></div>
+
+                    <div class="col-md-3"><strong>NWD:</strong> <span id="view_nwd"></span></div>
+                    <div class="col-md-3"><strong>SL:</strong> <span id="view_apply_sl"></span></div>
+                    <div class="col-md-3"><strong>VL:</strong> <span id="view_apply_vl"></span></div>
+                    <div class="col-md-3"><strong>Total:</strong> <span id="view_apply_total"></span></div>
+
+                    <div class="col-md-3"><strong>Commutation:</strong> <span id="view_commutation"></span></div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold mb-1">Spent Leave / Note</label>
+                        <div id="view_spentname" class="leave-view-box"></div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold mb-1">Purpose</label>
+                        <div id="view_purpose" class="leave-view-box"></div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold mb-1">Recommended By</label>
+                        <div id="view_recommended_by" class="leave-view-box"></div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold mb-1">Immediate Superior Remark</label>
+                        <div id="view_superior_remark" class="leave-view-box"></div>
+                    </div>
+                </div>
+
+                <hr>
+
+                <div class="leave-section-title">Final HR / Admin Action</div>
+
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">Approved With Pay</label>
+                        <input type="number" step="0.01" min="0" class="form-control" id="approved_with_pay" name="approved_with_pay">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Approved Without Pay</label>
+                        <input type="number" step="0.01" min="0" class="form-control" id="approved_without_pay" name="approved_without_pay">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label">Approved Others</label>
+                        <input type="number" step="0.01" min="0" class="form-control" id="approved_others" name="approved_others">
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label">Others Text</label>
+                        <input type="text" class="form-control" id="approved_others_text" name="approved_others_text">
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label">HR Remark</label>
+                        <textarea class="form-control" rows="4" id="hr_remark" name="hr_remark"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger" id="btnDisapproveLeave">
+                    <i class="bi bi-x-circle"></i> Disapprove
+                </button>
+
+                <button type="button" class="btn btn-success" id="btnApproveLeave">
+                    <i class="bi bi-check-circle"></i> Approve
+                </button>
+
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    Close
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+@endsection
+
+@push('scripts')
 <script>
 const dtDom =
   "<'dt-scroll'tr>" +
@@ -334,7 +455,10 @@ const dtDisapproved = $('#leaveDisapprovedTable').DataTable({
     ]
 });
 
+let leaveActionModalInstance = null;
+
 $(document).ready(function(){
+    leaveActionModalInstance = new bootstrap.Modal(document.getElementById('leaveActionModal'));
 
     $('#leaveSearch').on('keyup', function(){
         const value = this.value;
@@ -348,6 +472,14 @@ $(document).ready(function(){
     document.getElementById('leaveTabs').addEventListener('shown.bs.tab', function(){
         getActiveDT().search($('#leaveSearch').val()).draw();
         loadActiveLeaveTab();
+    });
+
+    $('#btnApproveLeave').on('click', function () {
+        approveLeave();
+    });
+
+    $('#btnDisapproveLeave').on('click', function () {
+        disapproveLeave();
     });
 
     loadActiveLeaveTab();
@@ -422,10 +554,11 @@ function loadLeavePending(){
                 escapeHtml(r.name ?? ''),
                 escapeHtml(r.nwd ?? ''),
                 escapeHtml(r.leave_day ?? ''),
-                escapeHtml(r.status ?? 'PENDING'),
+                renderStatusBadge(r.status ?? 'PENDING'),
                 `<div class="d-flex justify-content-end gap-1">
-                    <button class="btn btn-sm btn-success" onclick="approveLeave('${escapeHtml(r.id ?? '')}')">Approve</button>
-                    <button class="btn btn-sm btn-danger" onclick="disapproveLeave('${escapeHtml(r.id ?? '')}')">Disapprove</button>
+                    <button class="btn btn-sm btn-primary" onclick="viewLeave('${escapeHtml(r.id ?? '')}')">
+                        <i class="bi bi-eye"></i>
+                    </button>
                 </div>`
             ]);
 
@@ -452,9 +585,11 @@ function loadLeaveApproved(){
                 escapeHtml(r.name ?? ''),
                 escapeHtml(r.nwd ?? ''),
                 escapeHtml(r.leave_day ?? ''),
-                escapeHtml(r.status ?? 'APPROVED'),
-                `<div class="d-flex justify-content-end">
-                    <span class="badge bg-success">Approved</span>
+                renderStatusBadge(r.status ?? 'APPROVED'),
+                `<div class="d-flex justify-content-end gap-1">
+                    <button class="btn btn-sm btn-outline-primary" onclick="viewLeave('${escapeHtml(r.id ?? '')}')">
+                        <i class="bi bi-eye"></i>
+                    </button>
                 </div>`
             ]);
 
@@ -481,9 +616,11 @@ function loadLeaveDisapproved(){
                 escapeHtml(r.name ?? ''),
                 escapeHtml(r.nwd ?? ''),
                 escapeHtml(r.leave_day ?? ''),
-                escapeHtml(r.status ?? 'DISAPPROVED'),
-                `<div class="d-flex justify-content-end">
-                    <span class="badge bg-danger">Dis-Approved</span>
+                renderStatusBadge(r.status ?? 'DISAPPROVED'),
+                `<div class="d-flex justify-content-end gap-1">
+                    <button class="btn btn-sm btn-outline-primary" onclick="viewLeave('${escapeHtml(r.id ?? '')}')">
+                        <i class="bi bi-eye"></i>
+                    </button>
                 </div>`
             ]);
 
@@ -496,7 +633,66 @@ function loadLeaveDisapproved(){
     });
 }
 
-function approveLeave(id){
+function viewLeave(id){
+    if(!id){
+        return;
+    }
+
+    ajaxRequest({
+        method:'GET',
+        url:"{{ route('transaction.dtr_filling.leave.show', ['leave' => '__ID__']) }}".replace('__ID__', id),
+        successCallback:function(res){
+            const row = res.data || {};
+
+            $('#leave_action_id').val(row.id || '');
+            $('#view_employee_name').text(row.employee_name || '');
+            $('#view_employee_code').text(row.employee_code || '');
+            $('#view_designation').text(row.designation || '');
+            $('#view_department').text(row.department || '');
+            $('#view_branch').text(row.branch || '');
+            $('#view_filing_date').text(row.filing_date || '');
+            $('#view_inclusive_from').text(row.inclusive_from || '');
+            $('#view_inclusive_to').text(row.inclusive_to || '');
+            $('#view_leave_type').text(row.leave_type || '');
+            $('#view_nwd').text(row.nwd || '');
+            $('#view_apply_sl').text(row.apply_sl || '');
+            $('#view_apply_vl').text(row.apply_vl || '');
+            $('#view_apply_total').text(row.apply_total || '');
+            $('#view_commutation').text(row.commutation || '');
+            $('#view_spentname').text(row.spentname || '');
+            $('#view_purpose').text(row.purpose || '');
+            $('#view_recommended_by').text(row.recommended_by || '');
+            $('#view_superior_remark').text(row.superior_remark || '');
+            $('#view_status').html(renderStatusBadge(row.status || ''));
+
+            $('#approved_with_pay').val(Number(row.approved_with_pay || 0).toFixed(2));
+            $('#approved_without_pay').val(Number(row.approved_without_pay || 0).toFixed(2));
+            $('#approved_others').val(Number(row.approved_others || 0).toFixed(2));
+            $('#approved_others_text').val(row.approved_others_text || '');
+            $('#hr_remark').val(row.hr_remark || '');
+
+            const pending = String(row.status || '').toUpperCase() === 'PENDING';
+
+            $('#approved_with_pay').prop('readonly', !pending);
+            $('#approved_without_pay').prop('readonly', !pending);
+            $('#approved_others').prop('readonly', !pending);
+            $('#approved_others_text').prop('readonly', !pending);
+            $('#hr_remark').prop('readonly', !pending);
+
+            $('#btnApproveLeave').toggle(pending);
+            $('#btnDisapproveLeave').toggle(pending);
+
+            leaveActionModalInstance.show();
+        },
+        errorCallback:function(xhr){
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Failed to load leave details.', 'error');
+        }
+    });
+}
+
+function approveLeave(){
+    const id = $('#leave_action_id').val();
+
     if(!id){
         return;
     }
@@ -506,19 +702,33 @@ function approveLeave(id){
         url:"{{ route('transaction.dtr_filling.leave.approve') }}",
         data:{
             _token:"{{ csrf_token() }}",
-            id:id
+            id:id,
+            approved_with_pay: $('#approved_with_pay').val(),
+            approved_without_pay: $('#approved_without_pay').val(),
+            approved_others: $('#approved_others').val(),
+            approved_others_text: $('#approved_others_text').val(),
+            hr_remark: $('#hr_remark').val()
         },
-        successCallback:function(){
-            Swal.fire('Approved','Leave has been approved.','success');
+        successCallback:function(res){
+            leaveActionModalInstance.hide();
+            Swal.fire('Approved', res.message || 'Leave has been approved.', 'success');
             loadActiveLeaveTab();
         },
-        errorCallback:function(){
-            Swal.fire('Error','Approve failed.','error');
+        errorCallback:function(xhr){
+            const message = xhr?.responseJSON?.message
+                || xhr?.responseJSON?.errors?.approved_with_pay?.[0]
+                || xhr?.responseJSON?.errors?.approved_without_pay?.[0]
+                || xhr?.responseJSON?.errors?.approved_others?.[0]
+                || xhr?.responseJSON?.errors?.approved_others_text?.[0]
+                || 'Approve failed.';
+            Swal.fire('Error', message, 'error');
         }
     });
 }
 
-function disapproveLeave(id){
+function disapproveLeave(){
+    const id = $('#leave_action_id').val();
+
     if(!id){
         return;
     }
@@ -528,16 +738,35 @@ function disapproveLeave(id){
         url:"{{ route('transaction.dtr_filling.leave.disapprove') }}",
         data:{
             _token:"{{ csrf_token() }}",
-            id:id
+            id:id,
+            hr_remark: $('#hr_remark').val()
         },
-        successCallback:function(){
-            Swal.fire('Done','Leave has been dis-approved.','success');
+        successCallback:function(res){
+            leaveActionModalInstance.hide();
+            Swal.fire('Done', res.message || 'Leave has been dis-approved.', 'success');
             loadActiveLeaveTab();
         },
-        errorCallback:function(){
-            Swal.fire('Error','Disapprove failed.','error');
+        errorCallback:function(xhr){
+            const message = xhr?.responseJSON?.message
+                || xhr?.responseJSON?.errors?.hr_remark?.[0]
+                || 'Disapprove failed.';
+            Swal.fire('Error', message, 'error');
         }
     });
+}
+
+function renderStatusBadge(status){
+    const value = String(status ?? '').toUpperCase();
+
+    if(value === 'APPROVED'){
+        return '<span class="badge bg-success">Approved</span>';
+    }
+
+    if(value === 'DISAPPROVED'){
+        return '<span class="badge bg-danger">Disapproved</span>';
+    }
+
+    return '<span class="badge bg-warning text-dark">Pending</span>';
 }
 
 function escapeHtml(str){
@@ -549,4 +778,4 @@ function escapeHtml(str){
         .replaceAll("'","&#039;");
 }
 </script>
-@endsection
+@endpush

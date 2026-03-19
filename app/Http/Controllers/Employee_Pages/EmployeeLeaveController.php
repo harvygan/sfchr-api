@@ -8,6 +8,7 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeSalaryModel;
 use App\Models\Leaveconsume;
 use App\Models\LeaveFile;
+use App\Models\Leavesuperapp;
 use App\Models\OBTime;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -45,8 +46,9 @@ class EmployeeLeaveController extends Controller
 
         $query = LeaveFile::with([
                 'headApprover',
-                'hrApprovalRecord',
+                'hrApprover',
                 'supervisorApprovalRecord',
+                'hrApprovalRecord',
             ])
             ->where('emid', $employee->id);
 
@@ -70,9 +72,9 @@ class EmployeeLeaveController extends Controller
                     'nwd'            => (float) $leave->noworkday,
                     'leave_day'      => (float) $leave->leavenoday,
                     'status'         => $status,
-                    'editable'       => $status === 'Pending',
-                    'deletable'      => $status === 'Pending',
-                    'can_set_dtr' => auth()->user()?->can('set leave dtr'),
+                    'editable'       => (int) ($leave->apprec ?? 0) === 0,
+                    'deletable'      => (int) ($leave->apprec ?? 0) === 0,
+                    'can_set_dtr'    => auth()->user()?->can('set leave dtr') && $this->isFinalApproved($leave),
                 ];
             });
 
@@ -152,11 +154,11 @@ class EmployeeLeaveController extends Controller
         $employee = $this->currentEmployee();
         abort_if((int) $leave->emid !== (int) $employee->id, 403);
 
-        $status = $this->resolveStatus($leave);
-        abort_if($status !== 'Pending', 422, 'Only pending leave records can be edited.');
+        abort_if((int) ($leave->apprec ?? 0) !== 0, 422, 'Only leave records awaiting superior approval can be edited.');
 
         $leave->load([
             'headApprover',
+            'hrApprover',
             'hrApprovalRecord',
             'supervisorApprovalRecord',
         ]);
@@ -192,12 +194,13 @@ class EmployeeLeaveController extends Controller
                 'approved_without_pay'     => (float) $leave->appwpay,
                 'approved_others'          => (float) $leave->appother,
                 'approved_others_text'     => $leave->appdayname ?? '',
-                'disapproved_reason'       => ((int) $leave->apprec === 2) ? ($leave->apprecname ?? '') : '',
-                'final_disapproved_reason' => ((int) $leave->apprec === 2) ? ($leave->apprecname ?? '') : '',
+                'disapproved_reason'       => (int) ($leave->apprec ?? 0) === 2 ? ($leave->apprecname ?? '') : '',
+                'final_disapproved_reason' => $leave->hrApprovalRecord?->rem ?? '',
                 'remaining_sl'             => $remainingSl,
                 'remaining_vl'             => $remainingVl,
                 'remaining_total'          => $remainingSl + $remainingVl,
                 'balance_as_of'            => $leave->filingdate ? Carbon::parse($leave->filingdate)->format('M-Y') : '',
+                'status'                   => $this->resolveStatus($leave),
             ],
         ]);
     }
@@ -223,7 +226,7 @@ class EmployeeLeaveController extends Controller
 
             [$spentleave, $spentname] = $this->mapSpentLeave($validated);
 
-            LeaveFile::create([
+            $leave = LeaveFile::create([
                 'emid'       => $employee->id,
                 'emdtrid'    => $employee->dtrid,
                 'filingdate' => $validated['filing_date'],
@@ -251,6 +254,11 @@ class EmployeeLeaveController extends Controller
                 'remvlnoday' => $remainingVl,
                 'hrrev'      => 0,
             ]);
+
+            Leavesuperapp::updateOrCreate(
+                ['leavefile' => $leave->id],
+                ['rem' => 0]
+            );
         });
 
         return response()->json([
@@ -265,9 +273,7 @@ class EmployeeLeaveController extends Controller
 
         $employee = $this->currentEmployee();
         abort_if((int) $leave->emid !== (int) $employee->id, 403);
-
-        $status = $this->resolveStatus($leave);
-        abort_if($status !== 'Pending', 422, 'Only pending leave records can be edited.');
+        abort_if((int) ($leave->apprec ?? 0) !== 0, 422, 'Only leave records awaiting superior approval can be edited.');
 
         $validated = $this->validateLeave($request);
 
@@ -281,33 +287,43 @@ class EmployeeLeaveController extends Controller
             $leave->id
         );
 
-        DB::transaction(function () use ($validated, $employee, $leave, $applySl, $applyVl, $applyTotal, $remainingSl, $remainingVl) {
-            [$modleave, $modname] = $this->mapLeaveType(
-                $validated['leave_type'],
-                $validated['leave_type_other'] ?? null
-            );
+        DB::transaction(function () use ($validated, $employee, $applySl, $applyVl, $applyTotal, $remainingSl, $remainingVl) {
+        [$modleave, $modname] = $this->mapLeaveType(
+            $validated['leave_type'],
+            $validated['leave_type_other'] ?? null
+        );
 
-            [$spentleave, $spentname] = $this->mapSpentLeave($validated);
+        [$spentleave, $spentname] = $this->mapSpentLeave($validated);
 
-            $leave->update([
-                'filingdate' => $validated['filing_date'],
-                'modleave'   => $modleave,
-                'modname'    => $modname,
-                'spentleave' => $spentleave,
-                'spentname'  => $spentname,
-                'noworkday'  => $validated['nwd'],
-                'dincfdate'  => $validated['inclusive_from'],
-                'dinctdate'  => $validated['inclusive_to'],
-                'slnoday'    => $applySl,
-                'vlnoday'    => $applyVl,
-                'leavenoday' => $applyTotal,
-                'purpose'    => $validated['purpose'] ?? '',
-                'commu'      => $this->mapCommutation($validated['commutation'] ?? null),
-                'headapp'    => $validated['recommended_by_id'] ?? $employee->superid ?? 0,
-                'remslnoday' => $remainingSl,
-                'remvlnoday' => $remainingVl,
-            ]);
-        });
+        LeaveFile::create([
+            'emid'       => $employee->id,
+            'emdtrid'    => $employee->dtrid,
+            'filingdate' => $validated['filing_date'],
+            'modleave'   => $modleave,
+            'modname'    => $modname,
+            'spentleave' => $spentleave,
+            'spentname'  => $spentname,
+            'noworkday'  => $validated['nwd'],
+            'dincfdate'  => $validated['inclusive_from'],
+            'dinctdate'  => $validated['inclusive_to'],
+            'slnoday'    => $applySl,
+            'vlnoday'    => $applyVl,
+            'leavenoday' => $applyTotal,
+            'purpose'    => $validated['purpose'] ?? '',
+            'commu'      => $this->mapCommutation($validated['commutation'] ?? null),
+            'appday'     => 0,
+            'appwpay'    => 0,
+            'appdayname' => '',
+            'appother'   => 0,
+            'apprec'     => 0,
+            'apprecname' => '',
+            'hrapp'      => 0,
+            'headapp'    => $validated['recommended_by_id'] ?? $employee->superid ?? 0,
+            'remslnoday' => $remainingSl,
+            'remvlnoday' => $remainingVl,
+            'hrrev'      => 0,
+        ]);
+    });
 
         return response()->json([
             'success' => true,
@@ -321,9 +337,7 @@ class EmployeeLeaveController extends Controller
 
         $employee = $this->currentEmployee();
         abort_if((int) $leave->emid !== (int) $employee->id, 403);
-
-        $status = $this->resolveStatus($leave);
-        abort_if($status !== 'Pending', 422, 'Only pending leave records can be deleted.');
+        abort_if((int) ($leave->apprec ?? 0) !== 0, 422, 'Only leave records awaiting superior approval can be deleted.');
 
         DB::transaction(function () use ($leave) {
             $obTimeIds = OBTime::where('leavefile', $leave->id)->pluck('id');
@@ -334,6 +348,10 @@ class EmployeeLeaveController extends Controller
             }
 
             Leaveconsume::where('leavefile', $leave->id)->delete();
+            DB::table('leavecreditrec')->where('leavefile', $leave->id)->delete();
+            DB::table('leavehrapp')->where('leavefile', $leave->id)->delete();
+            DB::table('leavesuperapp')->where('leavefile', $leave->id)->delete();
+
             $leave->delete();
         });
 
@@ -350,6 +368,7 @@ class EmployeeLeaveController extends Controller
         $employee = $this->currentEmployee();
 
         abort_if((int) $leave->emid !== (int) $employee->id, 403);
+        abort_if(!$this->isFinalApproved($leave), 422, 'DTR can only be set after final leave approval.');
 
         $schedule = EmSched::where('emid', $employee->id)
             ->where('sday', Carbon::parse($leave->dincfdate)->dayOfWeekIso)
@@ -382,6 +401,7 @@ class EmployeeLeaveController extends Controller
         $employee = $this->currentEmployee();
 
         abort_if((int) $leave->emid !== (int) $employee->id, 403);
+        abort_if(!$this->isFinalApproved($leave), 422, 'DTR can only be set after final leave approval.');
 
         $validated = $request->validate([
             'resume_date' => ['required', 'date'],
@@ -411,13 +431,13 @@ class EmployeeLeaveController extends Controller
                     'toutam'       => $isActive ? $validated['out_am'] : '00:00',
                     'tinpm'        => $isActive ? $validated['in_pm'] : '00:00',
                     'toutpm'       => $isActive ? $validated['out_pm'] : '00:00',
-                    'leavefileapp' => 0,
-                    'aplv'         => $leave->leavenoday > 0 ? 1 : 2,
+                    'leavefileapp' => 1,
+                    'aplv'         => 1,
                     'klev'         => 0,
                     'obtype'       => 0,
                     'emreq'        => 1,
                     'superid'      => $leave->headapp,
-                    'saplv'        => 1,
+                    'saplv'        => 0,
                     'typeofleave'  => 2,
                     'dateresume'   => $validated['resume_date'],
                     'placevisit'   => '',
@@ -532,19 +552,28 @@ class EmployeeLeaveController extends Controller
 
     private function resolveStatus(LeaveFile $leave): string
     {
-        if ((int) $leave->apprec === 2) {
+        if ((int) ($leave->apprec ?? 0) === 2) {
+            return 'Disapproved by your immediate superior';
+        }
+
+        if ((int) ($leave->hrrev ?? 0) === 2) {
             return 'Disapproved';
         }
 
-        if ((int) $leave->apprec === 1) {
+        if ((int) ($leave->hrrev ?? 0) === 1) {
             return 'Approved';
         }
 
-        if (((float) $leave->appday + (float) $leave->appwpay + (float) $leave->appother) > 0) {
-            return 'Approved';
+        if ((int) ($leave->apprec ?? 0) === 1) {
+            return 'Approved by your immediate superior already';
         }
 
-        return 'Pending';
+        return 'For approval of immediate superior';
+    }
+
+    private function isFinalApproved(LeaveFile $leave): bool
+    {
+        return ((float) $leave->appday + (float) $leave->appwpay + (float) $leave->appother) > 0;
     }
 
     private function formatInclusiveDate($from, $to): string

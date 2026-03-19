@@ -42,9 +42,9 @@ class EmployeeOfficialBusinessController extends Controller
         $employee = $this->currentEmployee();
 
         $query = OBTime::query()
+            ->officialBusiness()
             ->with(['employee', 'notedEmployee', 'supervisor'])
-            ->where('dtremid', $employee->dtrid)
-            ->where('typerec', self::TYPE_OFFICIAL_BUSINESS);
+            ->where('dtremid', $employee->dtrid);
 
         if (!empty($validated['from'])) {
             $query->whereDate('filingdate', '>=', $validated['from']);
@@ -91,10 +91,10 @@ class EmployeeOfficialBusinessController extends Controller
         $employee = $this->currentEmployee();
 
         $row = OBTime::query()
+            ->officialBusiness()
             ->with(['employee', 'notedEmployee'])
             ->where('id', $id)
             ->where('dtremid', $employee->dtrid)
-            ->where('typerec', self::TYPE_OFFICIAL_BUSINESS)
             ->first();
 
         if (!$row) {
@@ -142,22 +142,19 @@ class EmployeeOfficialBusinessController extends Controller
             'am_out'       => ['required', 'date_format:H:i'],
             'pm_in'        => ['required', 'date_format:H:i'],
             'pm_out'       => ['required', 'date_format:H:i'],
-            'noted_by_id'  => ['nullable', 'integer', 'exists:employee,id'],
+            'noted_by_id'  => ['required', 'integer', 'exists:employee,id'],
         ]);
 
         $employee = $this->currentEmployee();
 
-        $notedBy = null;
-        if (!empty($validated['noted_by_id'])) {
-            $notedBy = EmployeeModel::query()->find($validated['noted_by_id']);
-        }
+        $notedBy = EmployeeModel::query()->findOrFail($validated['noted_by_id']);
 
         DB::transaction(function () use ($validated, $employee, $notedBy): void {
             if (!empty($validated['id'])) {
                 $ob = OBTime::query()
+                    ->officialBusiness()
                     ->where('id', $validated['id'])
                     ->where('dtremid', $employee->dtrid)
-                    ->where('typerec', self::TYPE_OFFICIAL_BUSINESS)
                     ->firstOrFail();
 
                 if (!$this->canEdit($ob)) {
@@ -166,8 +163,6 @@ class EmployeeOfficialBusinessController extends Controller
             } else {
                 $ob = new OBTime();
                 $ob->typerec = self::TYPE_OFFICIAL_BUSINESS;
-
-                // match legacy PS values
                 $ob->dtremid = $employee->dtrid;
                 $ob->aplv = 2;
                 $ob->klev = 0;
@@ -184,19 +179,15 @@ class EmployeeOfficialBusinessController extends Controller
             $ob->filingdate = $validated['filing_date'];
             $ob->dfdate = $validated['travel_from'];
             $ob->dtdate = $validated['travel_to'];
-            $ob->lpurpos = $validated['purpose'];
-            $ob->placevisit = $validated['destination'];
+            $ob->lpurpos = trim($validated['purpose']);
+            $ob->placevisit = trim($validated['destination']);
             $ob->tinam = $validated['am_in'] . ':00';
             $ob->toutam = $validated['am_out'] . ':00';
             $ob->tinpm = $validated['pm_in'] . ':00';
             $ob->toutpm = $validated['pm_out'] . ':00';
             $ob->noday = $this->computeNumberOfDays($validated['travel_from'], $validated['travel_to']);
-            $ob->noteid = $notedBy?->id ?? 0;
-
-            if (empty($validated['id'])) {
-                $ob->noteapp = 1;
-            }
-
+            $ob->noteid = $notedBy->id;
+            $ob->noteapp = 1;
             $ob->save();
 
             $ob->dailyRecords()->delete();
@@ -233,9 +224,9 @@ class EmployeeOfficialBusinessController extends Controller
         $employee = $this->currentEmployee();
 
         $row = OBTime::query()
+            ->officialBusiness()
             ->where('id', $id)
             ->where('dtremid', $employee->dtrid)
-            ->where('typerec', self::TYPE_OFFICIAL_BUSINESS)
             ->first();
 
         if (!$row) {
@@ -295,37 +286,21 @@ class EmployeeOfficialBusinessController extends Controller
 
     private function resolveStatus(OBTime $row): string
     {
-        $noteApp = (int) $row->noteapp;
-
-        if ($noteApp === 1) {
-            return 'For approval of immediate superior';
-        }
-
-        if ($noteApp === 2) {
-            return 'For approval of head superior';
-        }
-
-        if ($noteApp === 8) {
-            return 'Disapproved of immediate superior';
-        }
-
-        if ($noteApp === 9) {
-            return 'Disapproved of head superior';
-        }
-
-        return 'Approved';
+        return match ((int) $row->noteapp) {
+            1 => 'For approval of immediate superior',
+            2 => 'For approval of head superior',
+            8 => 'Disapproved of immediate superior',
+            9 => 'Disapproved of head superior',
+            default => 'Approved',
+        };
     }
 
     private function canEdit(OBTime $row): bool
     {
-        if ((int) $row->typerec !== self::TYPE_OFFICIAL_BUSINESS) {
-            return false;
-        }
-
-        $noteApp = (int) $row->noteapp;
-        $emReq = (int) $row->emreq;
-
-        return $emReq === 1 && $noteApp > 0 && $noteApp <= 7;
+        return (int) $row->typerec === self::TYPE_OFFICIAL_BUSINESS
+            && (int) $row->emreq === 1
+            && (int) $row->noteapp > 0
+            && (int) $row->noteapp <= 7;
     }
 
     private function canDelete(OBTime $row): bool

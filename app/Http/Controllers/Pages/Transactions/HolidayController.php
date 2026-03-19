@@ -1,127 +1,219 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Transactions;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\Holiday;
+use App\Models\System\LogHistory;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
-use Symfony\Component\HttpFoundation\Response;
+use Illuminate\Validation\Rule;
 
 class HolidayController extends Controller
 {
     public function index()
     {
         abort_unless(auth()->user()?->can('transother holiday'), 403);
+
         return view('pages.transaction.holiday');
     }
-    public function branches(){
 
-        $data = DB::table('combranch')
-        ->orderBy('name')
-        ->get();
+    public function branches(): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('transother holiday'), 403);
+
+        $data = ComBranch::query()
+            ->orderBy('name')
+            ->get(['id', 'name']);
 
         return response()->json([
             'status' => true,
-            'data'   => $data
+            'data'   => $data,
         ]);
-
     }
 
-    public function load(Request $request){
+    public function load(Request $request): JsonResponse
+    {
         abort_unless(auth()->user()?->can('transother holiday'), 403);
-        $year = $request->year;
 
-        $query = DB::table('holiday as h')
-            ->join('combranch as b', 'b.id', '=', 'h.branchhol')
-            ->select(
-                'h.id as id',
-                'h.typehol AS type',
-                'h.ddate AS date',
-                'h.title AS description',
-                'b.name AS branch',
-                'b.id AS branchis'
-            )
-            ->orderBy('h.ddate');
+        $validated = $request->validate([
+            'year' => ['nullable', 'digits:4'],
+        ]);
 
-        if (!empty($year)) {
-            $query->whereYear('h.ddate', $year);
+        $query = Holiday::query()
+            ->leftJoin('combranch as b', 'b.id', '=', 'holiday.branchhol')
+            ->select([
+                'holiday.id',
+                'holiday.typehol as type',
+                'holiday.ddate',
+                'holiday.title as description',
+                'holiday.branchhol as branchis',
+                DB::raw("CASE WHEN holiday.branchhol = 0 THEN 'All' ELSE COALESCE(b.name, 'Unknown') END as branch"),
+            ])
+            ->orderBy('holiday.ddate', 'asc');
+
+        if (!empty($validated['year'])) {
+            $query->whereYear('holiday.ddate', (int) $validated['year']);
         }
 
-        $data = $query->get();
+        $data = $query->get()->map(function ($row) {
+            return [
+                'id'          => (int) $row->id,
+                'type'        => (int) $row->type,
+                'description' => $row->description,
+                'branch'      => $row->branch,
+                'branchis'    => (int) $row->branchis,
+                'date'        => optional(\Carbon\Carbon::parse($row->ddate))->format('m/d/Y'),
+                'raw_date'    => optional(\Carbon\Carbon::parse($row->ddate))->format('Y-m-d'),
+            ];
+        });
 
         return response()->json([
             'status' => true,
-            'data' => $data
+            'data'   => $data,
         ]);
-
     }
 
-    public function add(Request $request){
+    public function add(Request $request): JsonResponse
+    {
         abort_unless(auth()->user()?->can('transother holiday add'), 403);
 
-        $request->validate([
-            'description'   => 'required|string|max:255',
-            'type'          => 'required|integer',
-            'branch'        => 'required|integer',
-            'holiday_date'  => 'required|date'
+        $validated = $request->validate([
+            'description'  => ['required', 'string'],
+            'type'         => ['required', Rule::in(['0', '1', 0, 1])],
+            'branch'       => ['required'],
+            'holiday_date' => ['required', 'date'],
         ]);
 
-        $stmt = DB::table('holiday')
-        ->insert([
-            'ddate'=> $request->holiday_date,
-            'typehol'=> $request->type,
-            'branchhol'=> $request->branch,
-            'title'=> $request->description
-        ]);
+        $branchId = $this->normalizeBranch($validated['branch']);
 
+        if ($branchId !== 0) {
+            abort_unless(ComBranch::whereKey($branchId)->exists(), 422);
+        }
+
+        $exists = Holiday::query()
+            ->whereDate('ddate', $validated['holiday_date'])
+            ->where('branchhol', $branchId)
+            ->exists();
+
+        if ($exists) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'Holiday date already exists for the selected branch.',
+                'errors'  => [
+                    'holiday_date' => ['Holiday date already exists for the selected branch.'],
+                ],
+            ], 422);
+        }
+
+        $holiday = null;
+
+        DB::transaction(function () use (&$holiday, $validated, $branchId) {
+            $holiday = Holiday::create([
+                'ddate'     => $validated['holiday_date'],
+                'typehol'   => (int) $validated['type'],
+                'branchhol' => $branchId,
+                'title'     => $validated['description'],
+            ]);
+
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => 'Add New Holiday: ID=' . $holiday->id . ', Date=' . $holiday->ddate->format('Y-m-d') . ', Branch=' . $branchId . ', Type=' . $holiday->typehol,
+                'logdate'    => now(),
+                'actionType' => 'Create',
+            ]);
+        });
 
         return response()->json([
-            'status' => true,
-            'message' => 'Holiday added successfully'
+            'status'  => true,
+            'message' => 'Holiday added successfully.',
+            'data'    => [
+                'id' => $holiday->id,
+            ],
         ]);
-
     }
 
-    public function save(Request $request){
+    public function save(Request $request): JsonResponse
+    {
         abort_unless(auth()->user()?->can('transother holiday upd'), 403);
 
-        $request->validate([
-            'id'            => 'required|integer',
-            'description'   => 'required|string|max:255',
-            'type'          => 'required|integer',
-            'branch'        => 'required|integer',
-            'holiday_date'  => 'required|date'
+        $validated = $request->validate([
+            'id'           => ['required', 'integer', 'exists:holiday,id'],
+            'description'  => ['required', 'string'],
+            'type'         => ['required', Rule::in(['0', '1', 0, 1])],
+            'branch'       => ['required'],
+            'holiday_date' => ['required', 'date'],
         ]);
 
-        DB::table('holiday')
-        ->where('id', $request->id)
-        ->update([
-            'ddate'      => $request->holiday_date,
-            'typehol'    => $request->type,
-            'branchhol'  => $request->branch,
-            'title'      => $request->description
-        ]);
+        $branchId = $this->normalizeBranch($validated['branch']);
+
+        if ($branchId !== 0) {
+            abort_unless(ComBranch::whereKey($branchId)->exists(), 422);
+        }
+
+        $holiday = Holiday::findOrFail((int) $validated['id']);
+        $oldData = $holiday->getOriginal();
+
+        DB::transaction(function () use ($holiday, $validated, $branchId, $oldData) {
+            $holiday->update([
+                'ddate'     => $validated['holiday_date'],
+                'typehol'   => (int) $validated['type'],
+                'branchhol' => $branchId,
+                'title'     => $validated['description'],
+            ]);
+
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => 'Update Holiday: ID=' . $holiday->id . ', Old=' . json_encode($oldData) . ', New=' . json_encode($holiday->fresh()->getAttributes()),
+                'logdate'    => now(),
+                'actionType' => 'Update',
+            ]);
+        });
 
         return response()->json([
-            'status' => true,
-            'message' => 'Holiday added successfully'
+            'status'  => true,
+            'message' => 'Holiday updated successfully.',
         ]);
-
     }
 
-    public function destroy(Request $request){
+    public function destroy(Request $request): JsonResponse
+    {
         abort_unless(auth()->user()?->can('transother holiday del'), 403);
 
-        $request->validate([
-            'id' => 'required|integer'
+        $validated = $request->validate([
+            'id' => ['required', 'integer', 'exists:holiday,id'],
         ]);
 
-        DB::table("holiday")
-        ->where('id', $request->id)
-        ->delete();
+        $holiday = Holiday::findOrFail((int) $validated['id']);
+        $oldData = $holiday->getOriginal();
 
+        DB::transaction(function () use ($holiday, $oldData) {
+            $holiday->delete();
 
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => 'Delete Holiday: ID=' . $oldData['id'] . ', Data=' . json_encode($oldData),
+                'logdate'    => now(),
+                'actionType' => 'Delete',
+            ]);
+        });
+
+        return response()->json([
+            'status'  => true,
+            'message' => 'Holiday deleted successfully.',
+        ]);
     }
 
+    private function normalizeBranch(mixed $branch): int
+    {
+        if ($branch === 'All' || $branch === null || $branch === '') {
+            return 0;
+        }
+
+        return (int) $branch;
+    }
 }

@@ -2,6 +2,14 @@
 
 namespace App\Services\DTR;
 
+use App\Models\DtrRec;
+use App\Models\DtrRecPrint;
+use App\Models\EmployeeModel;
+use App\Models\EmSched;
+use App\Models\EvalTime;
+use App\Models\Ovtimerec;
+use App\Models\Ovtimeset;
+use App\Models\SchedSpecial;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -26,105 +34,114 @@ class DtrEvaluationService
 
     public function evaluateEmployee(string $dtrid, string $from, string $to): void
     {
-        $dtrTable = $this->resolveDtrTable();
-        $printTable = $this->resolveDtrPrintTable();
-
-        if (!$dtrTable || !$printTable) {
+        if (!Schema::hasTable('dtrrec') || !Schema::hasTable('dtrrecprint') || !Schema::hasTable('evaltime')) {
             throw new \RuntimeException('DTR output tables not found.');
         }
 
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
+        if (!$employee) {
+            return;
+        }
+
         foreach ($this->dateRange($from, $to) as $date) {
-            $special = $this->resolveSpecialDayRecord($dtrid, $date);
-            $logs = $this->resolveMachineLogsForDate($dtrid, $date);
-            $schedule = $this->resolveEmployeeSchedule($dtrid, $date);
+            $schedule = $this->resolveScheduleForDate((int) $employee->id, $dtrid, $date);
+            $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
 
-            $hasSpecial = $special !== null;
-            $hasLogs = $logs->isNotEmpty();
-
-            // IMPORTANT:
-            // Do not create blank rows for dates with no actual source data.
-            if (!$hasSpecial && !$hasLogs) {
+            if ($special !== null) {
+                $this->persistSpecialRow($dtrid, $date, $special);
+                $dtrRow = $this->resolveCurrentDtrRow($dtrid, $date);
+                $eval = $this->buildEvalPayload($employee, $date, $dtrRow, $schedule, (int) $special['typerec']);
+                $this->persistEvalRow($dtrid, $date, $eval);
                 continue;
             }
 
-            if ($hasSpecial) {
-                $row = $this->buildSpecialRow($special);
-                $eval = $this->buildSpecialEvalRow();
-            } else {
-                $pair = $this->pairLogsPsStyle($logs);
-                $row = $this->buildRegularDtrRow($pair);
-                $eval = $this->buildRegularEvalRow($row, $schedule);
+            $logs = $this->resolveMachineLogsForDate($dtrid, $date);
+            if ($logs->isEmpty()) {
+                continue;
             }
 
-            $this->persistDtrRow($dtrTable, $dtrid, $date, $row);
-            $this->persistDtrRow($printTable, $dtrid, $date, $row);
+            $row = $this->buildRegularRowFromLogs($logs, $schedule);
+            $this->persistRegularRow($dtrid, $date, $row);
+
+            $dtrRow = $this->resolveCurrentDtrRow($dtrid, $date);
+            $eval = $this->buildEvalPayload($employee, $date, $dtrRow, $schedule, null);
             $this->persistEvalRow($dtrid, $date, $eval);
         }
     }
 
-    private function resolveSpecialDayRecord(string $dtrid, string $date): ?array
+    private function resolveApprovedSpecialRecord(string $dtrid, string $date): ?array
     {
-        $specialTables = [
-            ['table' => 'obrec',    'date' => ['datefile', 'ddate', 'dtrdate'], 'employee' => ['emid', 'emdtrid'], 'label' => 'OB'],
-            ['table' => 'torec',    'date' => ['datefile', 'ddate', 'dtrdate'], 'employee' => ['emid', 'emdtrid'], 'label' => 'TO'],
-            ['table' => 'leaverec', 'date' => ['datefile', 'ddate', 'dtrdate'], 'employee' => ['emid', 'emdtrid'], 'label' => 'Leave'],
-            ['table' => 'empleave', 'date' => ['datefile', 'ddate', 'dtrdate'], 'employee' => ['emid', 'emdtrid'], 'label' => 'Leave'],
-        ];
-
-        foreach ($specialTables as $config) {
-            if (!Schema::hasTable($config['table'])) {
-                continue;
-            }
-
-            $dateColumn = $this->firstExistingColumn($config['table'], $config['date']);
-            $employeeColumn = $this->firstExistingColumn($config['table'], $config['employee']);
-
-            if (!$dateColumn || !$employeeColumn) {
-                continue;
-            }
-
-            $row = DB::table($config['table'])
-                ->where($employeeColumn, $dtrid)
-                ->where($dateColumn, $date)
-                ->first();
-
-            if ($row) {
-                return [
-                    'label' => $config['label'],
-                    'raw' => $row,
-                ];
-            }
+        if (!Schema::hasTable('obtimerec')) {
+            return null;
         }
 
-        return null;
-    }
+        $row = DB::table('obtimerec')
+            ->where('emdtrid', $dtrid)
+            ->where('ddate', $date)
+            ->where('obtype', 1)
+            ->orderBy('id')
+            ->first();
 
-    private function buildSpecialRow(array $special): array
-    {
-        $label = $special['label'];
+        if (!$row) {
+            return null;
+        }
 
         return [
-            'amin' => null,
-            'amout' => null,
-            'pmin' => null,
-            'pmout' => null,
-            'otin' => null,
-            'otout' => null,
-            'olev' => $label === 'Leave' ? 1 : 0,
-            'cntprob' => 1,
-            'otdtr' => 0,
+            'typerec' => (int) ($row->typerec ?? 0),
+            'tinam' => $this->normalizeNullableTime($row->tinam ?? null),
+            'toutam' => $this->normalizeNullableTime($row->toutam ?? null),
+            'tinpm' => $this->normalizeNullableTime($row->tinpm ?? null),
+            'toutpm' => $this->normalizeNullableTime($row->toutpm ?? null),
         ];
     }
 
-    private function buildSpecialEvalRow(): array
+    private function persistSpecialRow(string $dtrid, string $date, array $special): void
     {
-        return [
-            'nlateam' => 0,
-            'nlateoutam' => 0,
-            'nlatepm' => 0,
-            'nlateoutpm' => 0,
-            'otime' => 0,
-        ];
+        $cntProb = (int) ($special['typerec'] === 2 ? 0 : 1);
+
+        $dtr = DtrRec::query()->firstOrNew([
+            'emid' => $dtrid,
+            'dtrdate' => $date,
+        ]);
+        $dtr->amin = $special['tinam'];
+        $dtr->amout = $special['toutam'];
+        $dtr->pmin = $special['tinpm'];
+        $dtr->pmout = $special['toutpm'];
+        $dtr->otin = null;
+        $dtr->otout = null;
+        $dtr->olev = $special['typerec'] === 2 ? 1 : 0;
+        $dtr->cntprob = $cntProb;
+        $dtr->otdtr = 0;
+        $dtr->save();
+
+        $print = DtrRecPrint::query()->firstOrNew([
+            'emid' => $dtrid,
+            'dtrdate' => $date,
+        ]);
+
+        if ((int) $special['typerec'] === 4) {
+            $print->amin = $special['tinam'] ?: '0';
+            $print->amout = $special['toutam'] ?: '0';
+            $print->pmin = $special['tinpm'] ?: '0';
+            $print->pmout = $special['toutpm'] ?: '0';
+        } else {
+            $label = match ((int) $special['typerec']) {
+                1 => 'OB',
+                2 => 'Leave',
+                3 => 'TO',
+                default => '0',
+            };
+            $print->amin = $label;
+            $print->amout = $label;
+            $print->pmin = $label;
+            $print->pmout = $label;
+        }
+
+        $print->otin = '0';
+        $print->otout = '0';
+        $print->olev = $special['typerec'] === 2 ? 1 : 0;
+        $print->cntprob = $cntProb;
+        $print->save();
     }
 
     private function resolveMachineLogsForDate(string $dtrid, string $date): Collection
@@ -133,239 +150,377 @@ class DtrEvaluationService
             return collect();
         }
 
-        $dateColumn = $this->firstExistingColumn('dtrmac', ['ddate', 'dtrdate', 'datefile']);
-        $employeeColumn = $this->firstExistingColumn('dtrmac', ['emid', 'emdtrid']);
-        $timeColumn = $this->firstExistingColumn('dtrmac', ['dtime', 'timefile', 'time']);
-
-        if (!$dateColumn || !$employeeColumn || !$timeColumn) {
-            return collect();
-        }
-
         return DB::table('dtrmac')
-            ->where($employeeColumn, $dtrid)
-            ->where($dateColumn, $date)
-            ->orderBy($timeColumn)
-            ->pluck($timeColumn)
-            ->map(fn($value) => $this->normalizeTime($value))
+            ->where('emid', $dtrid)
+            ->where('ddate', $date)
+            ->orderBy('dtime')
+            ->pluck('dtime')
+            ->map(fn ($value) => $this->normalizeNullableTime($value))
             ->filter()
             ->values();
     }
 
-    private function pairLogsPsStyle(Collection $times): array
+    private function resolveScheduleForDate(int $employeeId, string $dtrid, string $date): array
     {
-        $count = $times->count();
+        $special = SchedSpecial::query()
+            ->where('emid', $dtrid)
+            ->where('lmnth', (int) date('m', strtotime($date)))
+            ->where('lyr', (int) date('Y', strtotime($date)))
+            ->first();
 
-        if ($count === 0) {
-            return [
-                'amin' => null,
-                'amout' => null,
-                'pmin' => null,
-                'pmout' => null,
-            ];
+        if ($special) {
+            $detail = $special->details()->where('specdate', $date)->first();
+            if ($detail) {
+                return [
+                    'source' => 'special',
+                    'am_in' => $this->normalizeNullableTime($detail->amintime) ?: '00:00:00',
+                    'am_out' => $this->normalizeNullableTime($detail->amouttime) ?: '00:00:00',
+                    'pm_in' => $this->normalizeNullableTime($detail->pmintime) ?: '00:00:00',
+                    'pm_out' => $this->normalizeNullableTime($detail->pmouttime) ?: '00:00:00',
+                ];
+            }
         }
 
-        if ($count === 1) {
-            return [
-                'amin' => $times[0],
-                'amout' => null,
-                'pmin' => null,
-                'pmout' => null,
-            ];
-        }
+        $map = [
+            'Mon' => 1,
+            'Tue' => 2,
+            'Wed' => 3,
+            'Thu' => 4,
+            'Fri' => 5,
+            'Sat' => 6,
+            'Sun' => 7,
+        ];
 
-        if ($count === 2) {
-            return [
-                'amin' => $times[0],
-                'amout' => $times[1],
-                'pmin' => null,
-                'pmout' => null,
-            ];
-        }
+        $weekday = date('D', strtotime($date));
+        $sday = $map[$weekday] ?? null;
 
-        if ($count === 3) {
-            return [
-                'amin' => $times[0],
-                'amout' => $times[1],
-                'pmin' => $times[2],
-                'pmout' => null,
-            ];
-        }
+        $row = EmSched::query()
+            ->where('emid', $employeeId)
+            ->where('sday', $sday)
+            ->first();
 
         return [
-            'amin' => $times[0] ?? null,
-            'amout' => $times[1] ?? null,
-            'pmin' => $times[2] ?? null,
-            'pmout' => $times[$count - 1] ?? null,
+            'source' => 'regular',
+            'am_in' => $this->normalizeNullableTime($row->sinam ?? null) ?: '00:00:00',
+            'am_out' => $this->normalizeNullableTime($row->soutam ?? null) ?: '00:00:00',
+            'pm_in' => $this->normalizeNullableTime($row->sinpm ?? null) ?: '00:00:00',
+            'pm_out' => $this->normalizeNullableTime($row->soutpm ?? null) ?: '00:00:00',
         ];
     }
 
-    private function resolveEmployeeSchedule(string $dtrid, string $date): array
+    private function buildRegularRowFromLogs(Collection $logs, array $schedule): array
     {
-        $default = [
-            'am_in' => '08:00:00',
-            'am_out' => '12:00:00',
-            'pm_in' => '13:00:00',
-            'pm_out' => '17:00:00',
+        $windows = $this->scheduleWindows($schedule);
+
+        $row = [
+            'amin' => null,
+            'amout' => null,
+            'pmin' => null,
+            'pmout' => null,
         ];
 
-        $weekday = strtolower(date('D', strtotime($date)));
-        $possibleTables = ['empschedule', 'employee_sched', 'schedule', 'sched', 'comschedule'];
-
-        foreach ($possibleTables as $table) {
-            if (!Schema::hasTable($table)) {
+        foreach ($logs as $time) {
+            $ts = strtotime($time);
+            if ($ts === false) {
                 continue;
             }
 
-            $employeeColumn = $this->firstExistingColumn($table, ['emid', 'emdtrid', 'dtrid']);
-            if (!$employeeColumn) {
+            if ($this->betweenWindow($ts, $windows['am_in'])) {
+                if ($row['amin'] === null || strtotime($row['amin']) > $ts) {
+                    $row['amin'] = $time;
+                }
                 continue;
             }
 
-            $query = DB::table($table)->where($employeeColumn, $dtrid);
-
-            $weekdayColumn = $this->firstExistingColumn($table, ['dayname', 'weekday', 'day', 'wday']);
-            if ($weekdayColumn) {
-                $query->where($weekdayColumn, $weekday);
-            }
-
-            $row = $query->first();
-            if (!$row) {
+            if ($this->betweenWindow($ts, $windows['am_out'])) {
+                if ($row['amout'] === null || strtotime($row['amout']) < $ts) {
+                    $row['amout'] = $time;
+                }
                 continue;
             }
 
+            if ($this->betweenWindow($ts, $windows['pm_in'])) {
+                if ($row['pmin'] === null || strtotime($row['pmin']) > $ts) {
+                    $row['pmin'] = $time;
+                }
+                continue;
+            }
+
+            if ($this->betweenWindow($ts, $windows['pm_out'])) {
+                if ($row['pmout'] === null || strtotime($row['pmout']) < $ts) {
+                    $row['pmout'] = $time;
+                }
+            }
+        }
+
+        return $row;
+    }
+
+    private function persistRegularRow(string $dtrid, string $date, array $row): void
+    {
+        $dtr = DtrRec::query()->firstOrNew([
+            'emid' => $dtrid,
+            'dtrdate' => $date,
+        ]);
+        $dtr->amin = $row['amin'];
+        $dtr->amout = $row['amout'];
+        $dtr->pmin = $row['pmin'];
+        $dtr->pmout = $row['pmout'];
+        $dtr->otin = null;
+        $dtr->otout = null;
+        $dtr->olev = 0;
+        $dtr->cntprob = 1;
+        $dtr->otdtr = 0;
+        $dtr->save();
+
+        $print = DtrRecPrint::query()->firstOrNew([
+            'emid' => $dtrid,
+            'dtrdate' => $date,
+        ]);
+        $print->amin = $row['amin'] ?: '0';
+        $print->amout = $row['amout'] ?: '0';
+        $print->pmin = $row['pmin'] ?: '0';
+        $print->pmout = $row['pmout'] ?: '0';
+        $print->otin = '0';
+        $print->otout = '0';
+        $print->olev = 0;
+        $print->cntprob = 1;
+        $print->save();
+    }
+
+    private function resolveCurrentDtrRow(string $dtrid, string $date): ?DtrRec
+    {
+        return DtrRec::query()
+            ->where('emid', $dtrid)
+            ->where('dtrdate', $date)
+            ->first();
+    }
+
+    private function buildEvalPayload(EmployeeModel $employee, string $date, ?DtrRec $row, array $schedule, ?int $specialType): array
+    {
+        $dayCode = date('D', strtotime($date));
+
+        if ($specialType === 2) {
             return [
-                'am_in' => $this->normalizeTime($row->amin ?? $row->am_in ?? $default['am_in']) ?: $default['am_in'],
-                'am_out' => $this->normalizeTime($row->amout ?? $row->am_out ?? $default['am_out']) ?: $default['am_out'],
-                'pm_in' => $this->normalizeTime($row->pmin ?? $row->pm_in ?? $default['pm_in']) ?: $default['pm_in'],
-                'pm_out' => $this->normalizeTime($row->pmout ?? $row->pm_out ?? $default['pm_out']) ?: $default['pm_out'],
+                'nlateam' => 0,
+                'nlateoutam' => 0,
+                'nlatepm' => 0,
+                'nlateoutpm' => 0,
+                'otime' => 0,
+                'nday' => $dayCode,
             ];
         }
 
-        return $default;
-    }
+        $holiday = $this->isHoliday($date, (int) ($employee->branch ?? 0));
+        if ($holiday) {
+            return [
+                'nlateam' => 0,
+                'nlateoutam' => 0,
+                'nlatepm' => 0,
+                'nlateoutpm' => 0,
+                'otime' => $this->computeApprovedOtMinutes($employee, $date, $row, true),
+                'nday' => $dayCode,
+            ];
+        }
 
-    private function buildRegularDtrRow(array $pair): array
-    {
+        $amIn = $this->lateFromIn($row?->amin, $schedule['am_in']);
+        $amOut = $this->lateFromOut($row?->amout, $schedule['am_out']);
+        $pmIn = $this->lateFromIn($row?->pmin, $schedule['pm_in']);
+        $pmOut = $this->lateFromOut($row?->pmout, $schedule['pm_out']);
+
+        if ($amIn === 240 && $amOut === 240) {
+            $amIn = 120;
+            $amOut = 120;
+        }
+
+        if ($pmIn === 240 && $pmOut === 240) {
+            $pmIn = 120;
+            $pmOut = 120;
+        }
+
+        if (($amIn + $amOut + $pmIn + $pmOut) > 480) {
+            $amIn = 120;
+            $amOut = 120;
+            $pmIn = 120;
+            $pmOut = 120;
+        }
+
         return [
-            'amin' => $pair['amin'] ?? null,
-            'amout' => $pair['amout'] ?? null,
-            'pmin' => $pair['pmin'] ?? null,
-            'pmout' => $pair['pmout'] ?? null,
-            'otin' => null,
-            'otout' => null,
-            'olev' => 0,
-            'cntprob' => 1,
-            'otdtr' => 0,
+            'nlateam' => $amIn,
+            'nlateoutam' => $amOut,
+            'nlatepm' => $pmIn,
+            'nlateoutpm' => $pmOut,
+            'otime' => $this->computeApprovedOtMinutes($employee, $date, $row, false),
+            'nday' => $dayCode,
         ];
     }
 
-    private function buildRegularEvalRow(array $row, array $schedule): array
+    private function persistEvalRow(string $dtrid, string $date, array $payload): void
     {
-        $lateAm = $this->minutesLate($row['amin'] ?? null, $schedule['am_in']);
-        $underAm = $this->minutesUnder($row['amout'] ?? null, $schedule['am_out']);
-        $latePm = $this->minutesLate($row['pmin'] ?? null, $schedule['pm_in']);
-        $underPm = $this->minutesUnder($row['pmout'] ?? null, $schedule['pm_out']);
-
-        return [
-            'nlateam' => $lateAm,
-            'nlateoutam' => $underAm,
-            'nlatepm' => $latePm,
-            'nlateoutpm' => $underPm,
-        ];
-    }
-
-    private function persistDtrRow(string $table, string $dtrid, string $date, array $row): void
-    {
-        $employeeColumn = $this->firstExistingColumn($table, ['emid', 'emdtrid']);
-        $dateColumn = $this->firstExistingColumn($table, ['dtrdate', 'ddate', 'datefile']);
-
-        if (!$employeeColumn || !$dateColumn) {
-            throw new \RuntimeException("Invalid structure for table {$table}.");
-        }
-
-        $payload = array_intersect_key($row, array_flip($this->existingColumns($table, [
-            'amin', 'amout', 'pmin', 'pmout', 'otin', 'otout', 'olev', 'cntprob', 'otdtr',
-        ])));
-
-        foreach (['amin', 'amout', 'pmin', 'pmout', 'otin', 'otout'] as $timeField) {
-            if (array_key_exists($timeField, $payload)) {
-                $payload[$timeField] = $this->normalizeNullableTime($payload[$timeField]);
-            }
-        }
-
-        DB::table($table)->updateOrInsert(
+        EvalTime::query()->updateOrCreate(
             [
-                $employeeColumn => $dtrid,
-                $dateColumn => $date,
+                'emdtrid' => $dtrid,
+                'ddate' => $date,
             ],
             $payload
         );
     }
 
-    private function persistEvalRow(string $dtrid, string $date, array $eval): void
+    private function isHoliday(string $date, int $branchId): bool
     {
-        if (!Schema::hasTable('evaltime')) {
-            throw new \RuntimeException('evaltime table not found.');
+        if (!Schema::hasTable('holiday')) {
+            return false;
         }
 
-        $employeeColumn = $this->firstExistingColumn('evaltime', ['emdtrid', 'emid']);
-        $dateColumn = $this->firstExistingColumn('evaltime', ['ddate', 'dtrdate', 'datefile']);
-
-        if (!$employeeColumn || !$dateColumn) {
-            throw new \RuntimeException('Invalid evaltime structure.');
-        }
-
-        $payload = array_intersect_key($eval, array_flip($this->existingColumns('evaltime', [
-            'nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm', 'otime', 'otmin',
-        ])));
-
-        DB::table('evaltime')->updateOrInsert(
-            [
-                $employeeColumn => $dtrid,
-                $dateColumn => $date,
-            ],
-            $payload
-        );
+        return DB::table('holiday')
+            ->where('ddate', $date)
+            ->where('branchhol', $branchId)
+            ->exists();
     }
 
-    private function resolveDtrTable(): ?string
+    private function computeApprovedOtMinutes(EmployeeModel $employee, string $date, ?DtrRec $row, bool $holiday): int
     {
-        if (Schema::hasTable('dtrrec')) {
-            return 'dtrrec';
+        $approved = Ovtimerec::query()
+            ->where('dtremid', $employee->dtrid)
+            ->where('ddate', $date)
+            ->orderBy('id')
+            ->get();
+
+        if ($approved->isEmpty()) {
+            return 0;
         }
 
-        if (Schema::hasTable('dtrrecord')) {
-            return 'dtrrecord';
-        }
+        $total = 0;
+        foreach ($approved as $approval) {
+            $windowTotal = 0;
 
-        return null;
-    }
+            if ($row) {
+                $windowTotal += $this->overlapMinutes($row->amin, $row->amout, $approval->inam, $approval->outam);
+                $windowTotal += $this->overlapMinutes($row->pmin, $row->pmout, $approval->inpm, $approval->outpm);
+            }
 
-    private function resolveDtrPrintTable(): ?string
-    {
-        if (Schema::hasTable('dtrrecprint')) {
-            return 'dtrrecprint';
-        }
+            if ($windowTotal > 0) {
+                $total += $windowTotal;
+                continue;
+            }
 
-        return $this->resolveDtrTable();
-    }
+            $start = $this->normalizeNullableTime($approval->ftime);
+            if ($start === null || !$row) {
+                continue;
+            }
 
-    private function firstExistingColumn(string $table, array $columns): ?string
-    {
-        foreach ($columns as $column) {
-            if (Schema::hasColumn($table, $column)) {
-                return $column;
+            $hour = (int) substr($start, 0, 2);
+            if ($hour >= 17) {
+                $total += max(0, $this->timeDiffMinutes($start, $row->pmout));
+                continue;
+            }
+
+            if ($hour >= 12 && $hour <= 16) {
+                $pmOut = $this->normalizeNullableTime($row->pmout);
+                if ($pmOut !== null && $pmOut >= '17:00:00') {
+                    $pmOut = '17:00:00';
+                }
+                $total += max(0, $this->timeDiffMinutes($start, $pmOut));
+                continue;
+            }
+
+            if ($hour >= 7 && $hour <= 11) {
+                $amOut = $this->normalizeNullableTime($row->amout);
+                if ($amOut !== null && $amOut >= '12:00:00') {
+                    $amOut = '12:00:00';
+                }
+                $pmOut = $this->normalizeNullableTime($row->pmout);
+                if ($pmOut !== null && $pmOut >= '17:00:00') {
+                    $pmOut = '17:00:00';
+                }
+                $total += max(0, $this->timeDiffMinutes($start, $amOut));
+                $total += max(0, $this->timeDiffMinutes($row->pmin, $pmOut));
             }
         }
 
-        return null;
+        return max(0, (int) $total);
     }
 
-    private function existingColumns(string $table, array $columns): array
+    private function overlapMinutes($actualStart, $actualEnd, $windowStart, $windowEnd): int
     {
-        return array_values(array_filter($columns, function ($column) use ($table) {
-            return Schema::hasColumn($table, $column);
-        }));
+        $actualStart = $this->normalizeNullableTime($actualStart);
+        $actualEnd = $this->normalizeNullableTime($actualEnd);
+        $windowStart = $this->normalizeNullableTime($windowStart);
+        $windowEnd = $this->normalizeNullableTime($windowEnd);
+
+        if ($actualStart === null || $actualEnd === null || $windowStart === null || $windowEnd === null) {
+            return 0;
+        }
+
+        $start = max(strtotime($actualStart), strtotime($windowStart));
+        $end = min(strtotime($actualEnd), strtotime($windowEnd));
+
+        if ($end <= $start) {
+            return 0;
+        }
+
+        return (int) floor(($end - $start) / 60);
+    }
+
+    private function lateFromIn($actual, string $official): int
+    {
+        $official = $this->normalizeNullableTime($official);
+        if ($official === null) {
+            return 0;
+        }
+
+        $actual = $this->normalizeNullableTime($actual);
+        if ($actual === null) {
+            return 240;
+        }
+
+        $diff = $this->timeDiffMinutes($official, $actual);
+        return $diff < 1 ? 0 : $diff;
+    }
+
+    private function lateFromOut($actual, string $official): int
+    {
+        $official = $this->normalizeNullableTime($official);
+        if ($official === null) {
+            return 0;
+        }
+
+        $actual = $this->normalizeNullableTime($actual);
+        if ($actual === null) {
+            return 240;
+        }
+
+        $diff = $this->timeDiffMinutes($actual, $official);
+        return $diff < 1 ? 0 : $diff;
+    }
+
+    private function scheduleWindows(array $schedule): array
+    {
+        $special = ($schedule['source'] ?? 'regular') === 'special';
+
+        return [
+            'am_in' => [
+                strtotime('-120 minutes', strtotime($schedule['am_in'])),
+                strtotime('+160 minutes', strtotime($schedule['am_in'])),
+            ],
+            'am_out' => [
+                strtotime('-120 minutes', strtotime($schedule['am_out'])),
+                strtotime($special ? '+29 minutes' : '+30 minutes', strtotime($schedule['am_out'])),
+            ],
+            'pm_in' => [
+                strtotime($special ? '-30 minutes' : '-29 minutes', strtotime($schedule['pm_in'])),
+                strtotime('+120 minutes', strtotime($schedule['pm_in'])),
+            ],
+            'pm_out' => [
+                strtotime('-120 minutes', strtotime($schedule['pm_out'])),
+                strtotime('+300 minutes', strtotime($schedule['pm_out'])),
+            ],
+        ];
+    }
+
+    private function betweenWindow(int $value, array $window): bool
+    {
+        return $value >= $window[0] && $value <= $window[1];
     }
 
     private function dateRange(string $from, string $to): array
@@ -400,38 +555,18 @@ class DtrEvaluationService
     private function normalizeNullableTime($value): ?string
     {
         $normalized = $this->normalizeTime($value);
-        return $normalized === '' ? null : $normalized;
+        return $normalized === '' || $normalized === '00:00:00' ? null : $normalized;
     }
 
-    private function timeDiffMinutes(string $from, string $to): int
+    private function timeDiffMinutes($from, $to): int
     {
-        $f = strtotime($from);
-        $t = strtotime($to);
+        $from = $this->normalizeNullableTime($from);
+        $to = $this->normalizeNullableTime($to);
 
-        if ($f === false || $t === false) {
+        if ($from === null || $to === null) {
             return 0;
         }
 
-        return (int) floor(($t - $f) / 60);
-    }
-
-    private function minutesLate($actual, string $official): int
-    {
-        $actual = $this->normalizeNullableTime($actual);
-        if ($actual === null) {
-            return 0;
-        }
-
-        return max(0, $this->timeDiffMinutes($official, $actual));
-    }
-
-    private function minutesUnder($actual, string $official): int
-    {
-        $actual = $this->normalizeNullableTime($actual);
-        if ($actual === null) {
-            return 0;
-        }
-
-        return max(0, $this->timeDiffMinutes($actual, $official));
+        return (int) floor((strtotime($to) - strtotime($from)) / 60);
     }
 }

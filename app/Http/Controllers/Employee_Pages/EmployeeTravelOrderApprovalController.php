@@ -47,11 +47,6 @@ class EmployeeTravelOrderApprovalController extends Controller
                 'approvedBy:id,fname,mname,lname,empos',
                 'approvedBy.position:id,title',
             ])
-            ->where(function ($query) use ($approver) {
-                $query->where('noteid', $approver->id)
-                    ->orWhere('approvid', $approver->id)
-                    ->orWhere('superid', $approver->id);
-            })
             ->orderByDesc('id');
 
         if (!empty($validated['from'])) {
@@ -65,27 +60,43 @@ class EmployeeTravelOrderApprovalController extends Controller
         $status = $validated['status'] ?? 'pending';
 
         if ($status === 'pending') {
-            $query->whereIn('saplv', [1, 2]);
-        } elseif ($status === 'approved') {
-            $query->where('saplv', 0);
-        } elseif ($status === 'disapproved') {
-            $query->whereIn('saplv', [8, 9]);
+            $query->where(function ($query) use ($approver) {
+                $query->where(function ($q) use ($approver) {
+                    $q->where('saplv', 1)
+                        ->where('noteid', $approver->id);
+                })->orWhere(function ($q) use ($approver) {
+                    $q->where('saplv', 2)
+                        ->where('approvid', $approver->id);
+                });
+            });
+        } else {
+            $query->where(function ($query) use ($approver) {
+                $query->where('noteid', $approver->id)
+                    ->orWhere('approvid', $approver->id)
+                    ->orWhere('suppapp', $approver->id);
+            });
+
+            if ($status === 'approved') {
+                $query->where('saplv', 0);
+            } elseif ($status === 'disapproved') {
+                $query->whereIn('saplv', [8, 9]);
+            }
         }
 
-        $rows = $query->get()->map(function (OBTime $row) {
+        $rows = $query->get()->map(function (OBTime $row) use ($approver) {
             return [
-                'id'               => $row->id,
-                'employee_name'    => $row->employee?->full_name ?? '',
-                'employee_code'    => $row->employee?->ecode ?? '',
-                'filing_date'      => $row->filingdate ? Carbon::parse($row->filingdate)->format('Y-m-d') : '',
-                'travel_from'      => $row->dfdate ? Carbon::parse($row->dfdate)->format('Y-m-d') : '',
-                'travel_to'        => $row->dtdate ? Carbon::parse($row->dtdate)->format('Y-m-d') : '',
-                'purpose'          => $row->lpurpos ?? '',
-                'checked_by'       => $row->notedEmployee?->full_name ?? '',
-                'approved_by'      => $row->approvedBy?->full_name ?? '',
-                'status'           => $this->resolveStatus($row),
-                'can_approve'      => in_array((int) $row->saplv, [1, 2], true),
-                'can_disapprove'   => in_array((int) $row->saplv, [1, 2], true),
+                'id'             => $row->id,
+                'employee_name'  => $row->employee?->full_name ?? '',
+                'employee_code'  => $row->employee?->ecode ?? '',
+                'filing_date'    => $row->filingdate ? Carbon::parse($row->filingdate)->format('Y-m-d') : '',
+                'travel_from'    => $row->dfdate ? Carbon::parse($row->dfdate)->format('Y-m-d') : '',
+                'travel_to'      => $row->dtdate ? Carbon::parse($row->dtdate)->format('Y-m-d') : '',
+                'purpose'        => $row->lpurpos ?? '',
+                'checked_by'     => $row->notedEmployee?->full_name ?? '',
+                'approved_by'    => $row->approvedBy?->full_name ?? '',
+                'status'         => $this->resolveStatus($row),
+                'can_approve'    => $this->canApprove($row, $approver),
+                'can_disapprove' => $this->canApprove($row, $approver),
             ];
         });
 
@@ -119,7 +130,7 @@ class EmployeeTravelOrderApprovalController extends Controller
             ->where(function ($query) use ($approver) {
                 $query->where('noteid', $approver->id)
                     ->orWhere('approvid', $approver->id)
-                    ->orWhere('superid', $approver->id);
+                    ->orWhere('suppapp', $approver->id);
             })
             ->first();
 
@@ -150,6 +161,8 @@ class EmployeeTravelOrderApprovalController extends Controller
                 'checked_by'     => $travelOrder->notedEmployee?->full_name ?? '',
                 'approved_by'    => $travelOrder->approvedBy?->full_name ?? '',
                 'status'         => $this->resolveStatus($travelOrder),
+                'can_approve'    => $this->canApprove($travelOrder, $approver),
+                'can_disapprove' => $this->canApprove($travelOrder, $approver),
                 'itineraries'    => $travelOrder->travelItineraries->map(function ($row) {
                     return [
                         'id'             => $row->id,
@@ -176,29 +189,43 @@ class EmployeeTravelOrderApprovalController extends Controller
         $travelOrder = OBTime::query()
             ->travelOrder()
             ->where('id', $id)
-            ->where(function ($query) use ($approver) {
-                $query->where('noteid', $approver->id)
-                    ->orWhere('approvid', $approver->id)
-                    ->orWhere('superid', $approver->id);
-            })
             ->first();
 
         abort_if(!$travelOrder, 404, 'Travel order not found.');
-        abort_if(!in_array((int) $travelOrder->saplv, [1, 2], true), 422, 'Only pending travel orders can be approved.');
+        abort_if(!$this->canApprove($travelOrder, $approver), 422, 'You are not allowed to approve this record.');
 
         DB::transaction(function () use ($travelOrder, $approver) {
-            $travelOrder->suppapp = $approver->id;
-            $travelOrder->saplv = 0;
-            $travelOrder->noteapp = 0;
-            $travelOrder->aplv = 0;
-            $travelOrder->obtype = 1;
-            $travelOrder->save();
+            if ((int) $travelOrder->saplv === 1 && (int) $travelOrder->noteid === (int) $approver->id) {
+                $travelOrder->suppapp = $approver->id;
+                $travelOrder->noteapp = 0;
+                $travelOrder->aplv = 1;
+                $travelOrder->saplv = 2;
+                $travelOrder->obtype = 0;
+                $travelOrder->save();
 
-            DB::table('obtimerec')
-                ->where('obtimeid', $travelOrder->id)
-                ->update([
-                    'obtype' => 1,
-                ]);
+                DB::table('obtimerec')
+                    ->where('obtimeid', $travelOrder->id)
+                    ->update([
+                        'obtype' => 0,
+                    ]);
+
+                return;
+            }
+
+            if ((int) $travelOrder->saplv === 2 && (int) $travelOrder->approvid === (int) $approver->id) {
+                $travelOrder->suppapp = $approver->id;
+                $travelOrder->noteapp = 0;
+                $travelOrder->aplv = 0;
+                $travelOrder->saplv = 0;
+                $travelOrder->obtype = 1;
+                $travelOrder->save();
+
+                DB::table('obtimerec')
+                    ->where('obtimeid', $travelOrder->id)
+                    ->update([
+                        'obtype' => 1,
+                    ]);
+            }
         });
 
         $this->logHistory(sprintf(
@@ -222,20 +249,17 @@ class EmployeeTravelOrderApprovalController extends Controller
         $travelOrder = OBTime::query()
             ->travelOrder()
             ->where('id', $id)
-            ->where(function ($query) use ($approver) {
-                $query->where('noteid', $approver->id)
-                    ->orWhere('approvid', $approver->id)
-                    ->orWhere('superid', $approver->id);
-            })
             ->first();
 
         abort_if(!$travelOrder, 404, 'Travel order not found.');
-        abort_if(!in_array((int) $travelOrder->saplv, [1, 2], true), 422, 'Only pending travel orders can be disapproved.');
+        abort_if(!$this->canApprove($travelOrder, $approver), 422, 'You are not allowed to disapprove this record.');
 
         DB::transaction(function () use ($travelOrder) {
+            $currentSaplv = (int) $travelOrder->saplv;
+
             $travelOrder->obtype = 9;
             $travelOrder->superid = 0;
-            $travelOrder->saplv = ((int) $travelOrder->saplv === 2) ? 9 : 8;
+            $travelOrder->saplv = $currentSaplv === 2 ? 9 : 8;
             $travelOrder->save();
         });
 
@@ -275,6 +299,14 @@ class EmployeeTravelOrderApprovalController extends Controller
         abort_if(!$employee, 403, 'Employee record not found.');
 
         return $employee;
+    }
+
+    private function canApprove(OBTime $row, EmployeeModel $approver): bool
+    {
+        $saplv = (int) ($row->saplv ?? 0);
+
+        return ($saplv === 1 && (int) $row->noteid === (int) $approver->id)
+            || ($saplv === 2 && (int) $row->approvid === (int) $approver->id);
     }
 
     private function normalizeTime($value): ?string

@@ -48,13 +48,17 @@
       onclick="window.location='{{ url('/setup/attendance') }}'">
         <i class="bi bi-receipt"></i><span>PaySlip</span>
       </button>
+
+      <button class="rb-tab" type="button" data-ribbon="approval" role="tab">
+        <i class="bi bi-check"></i><span>Approval</span>
+      </button>
       @endhasrole
 
     </nav>
 
     {{-- RIGHT: user --}}
     <div class="rb-right">
-        @can('employee approval travel order')
+        <!-- @can('employee approval travel order')
         <a class="rb-tile" href="{{ route('employee_page.approval.travel_order.index') }}">
             <i class="bi bi-globe"></i><span>Travel Order Approval</span>
         </a>
@@ -82,7 +86,7 @@
         <a class="rb-tile" href="{{ route('employee_page.approval.overtime_claim.index') }}">
             <i class="bi bi-cash-stack"></i><span>Overtime Claim Approval</span>
         </a>
-        @endcan
+        @endcan -->
 
       <div class="rb-user">
         <button class="rb-userbtn" type="button" id="rbUserBtn" aria-haspopup="true" aria-expanded="false">

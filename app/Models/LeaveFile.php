@@ -9,6 +9,11 @@ use App\Models\Leaveconsume;
 use App\Models\LeaveCreditRecord;
 use App\Models\Leavehrapp;
 use App\Models\Leavesuperapp;
+use App\Models\DepartmentModel;
+use App\Models\ComBranch;
+use App\Models\EmployeePositionModel;
+use App\Models\EmployeeInformationModel;
+use App\Models\EmployeeSalaryModel;
 
 class LeaveFile extends Model
 {
@@ -140,6 +145,66 @@ class LeaveFile extends Model
     public function isDisapproved(): bool
     {
         return (int) ($this->apprec ?? 0) === 2;
+    }
+
+    public function employeeDepartment()
+    {
+        return $this->hasOneThrough(
+            DepartmentModel::class,
+            EmployeeModel::class,
+            'id',    // employee.id
+            'id',    // comoffice.id
+            'emid',  // leavefile.emid
+            'dept'   // employee.dept
+        );
+    }
+
+    public function employeeBranch()
+    {
+        return $this->hasOneThrough(
+            ComBranch::class,
+            EmployeeModel::class,
+            'id',     // employee.id
+            'id',     // combranch.id
+            'emid',   // leavefile.emid
+            'branch'  // employee.branch
+        );
+    }
+
+    public function employeePosition()
+    {
+        return $this->hasOneThrough(
+            EmployeePositionModel::class,
+            EmployeeModel::class,
+            'id',    // employee.id
+            'id',    // emposition.id
+            'emid',  // leavefile.emid
+            'empos'  // employee.empos
+        );
+    }
+
+    public function employeeInformation()
+    {
+        return $this->hasOneThrough(
+            EmployeeInformationModel::class,
+            EmployeeModel::class,
+            'id',    // employee.id
+            'id',    // eminfo.id
+            'emid',  // leavefile.emid
+            'id'     // employee.id
+        );
+    }
+
+    public function employeeSalary()
+    {
+        return $this->hasOneThrough(
+            EmployeeSalaryModel::class,
+            EmployeeModel::class,
+            'id',    // employee.id
+            'emid',  // emsalary.emid
+            'emid',  // leavefile.emid
+            'id'     // employee.id
+        );
     }
 
 }

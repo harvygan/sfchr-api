@@ -135,6 +135,7 @@
               <th style="display:none;">ID</th>
               <th style="display:none;">BranchID</th>
               <th style="display:none;">TypeRaw</th>
+              <th style="display:none;">DateRaw</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -181,7 +182,7 @@
           <div class="col-md-6">
             <label class="form-label">Branch</label>
             <select class="form-select" id="h_branch" name="branch">
-              <option value="All">All</option>
+              <option value="0">All</option>
             </select>
           </div>
 
@@ -230,7 +231,7 @@ const holidayDT = $('#holidayTable').DataTable({
   columnDefs:[
     { targets:[0], className:'text-center' },
     { targets:[5], className:'text-center', orderable:false, searchable:false },
-    { targets:[6,7,8], visible:false, searchable:false }
+    { targets:[6,7,8,9], visible:false, searchable:false }
   ]
 });
 
@@ -299,19 +300,20 @@ function loadHoliday() {
             @can('transother holiday upd')
             <button
               type="button"
-              class="btn btn-sm btn-warning"
+              class="btn btn-sm btn-outline-success"
               data-id="${r.id ?? ''}"
               onclick="editHoliday(this)">
-              <i class="bi bi-pencil"></i>
+              <i class="fas fa-edit"></i>
             </button>
             @endcan
 
             @can('transother holiday del')
             <button
               type="button"
-              class="btn btn-sm btn-danger"
+              class="btn btn-sm btn-outline-danger"
+              data-id="${r.id ?? ''}"
               onclick="deleteHoliday(this)">
-              <i class="bi bi-trash"></i>
+              <i class="fas fa-trash"></i>
             </button>
             @endcan
 
@@ -331,8 +333,9 @@ function loadHoliday() {
           escapeHtml(r.date ?? ''),
           actions,
           r.id ?? '',
-          r.branchis ?? 'All',
-          r.type ?? ''
+          r.branchis ?? 0,
+          r.type ?? '',
+          r.raw_date ?? ''
         ];
       });
 
@@ -372,10 +375,10 @@ function resetHolidayModal() {
 
   if($.fn.select2){
     $('#h_type').val('').trigger('change.select2');
-    $('#h_branch').val('All').trigger('change.select2');
+    $('#h_branch').val('0').trigger('change.select2');
   }else{
     $('#h_type').val('');
-    $('#h_branch').val('All');
+    $('#h_branch').val('0');
   }
 }
 
@@ -385,7 +388,7 @@ function loadBranchesForHolidayModal(callback = null) {
     url:"{{ route('transaction.holiday.branch-list') }}",
     successCallback:function(res){
       const select = $('#h_branch');
-      select.find('option:not([value="All"])').remove();
+      select.find('option:not([value="0"])').remove();
 
       (res.data || []).forEach(function (b) {
         select.append(`<option value="${b.id}">${escapeHtml(b.name)}</option>`);
@@ -433,7 +436,7 @@ function saveHoliday() {
         });
         Swal.fire('Validation Error', msg, 'error');
       } else {
-        Swal.fire('Error', 'Failed to add holiday.', 'error');
+        Swal.fire('Error', xhr.responseJSON?.message ?? 'Failed to add holiday.', 'error');
       }
     }
   });
@@ -456,16 +459,16 @@ function editHoliday(btn) {
   }
 
   const description = rowData[2];
-  const holidayDate = rowData[4];
   const branchId = rowData[7];
   const type = rowData[8];
+  const rawDate = rowData[9];
 
   resetHolidayModal();
 
   loadBranchesForHolidayModal(function () {
     $('#h_id').val(id);
     $('#h_desc').val($('<div>').html(description).text());
-    $('#h_date').val(holidayDate);
+    $('#h_date').val(rawDate);
 
     if($.fn.select2){
       $('#h_type').val(String(type)).trigger('change.select2');
@@ -521,7 +524,7 @@ function updateHoliday() {
         });
         Swal.fire('Validation Error', msg, 'error');
       } else {
-        Swal.fire('Error','Failed to update holiday.','error');
+        Swal.fire('Error', xhr.responseJSON?.message ?? 'Failed to update holiday.', 'error');
       }
     }
   });
@@ -557,8 +560,8 @@ function deleteHoliday(btn) {
           Swal.fire('Deleted', res.message ?? 'Holiday deleted.', 'success');
           loadHoliday();
         },
-        errorCallback: function() {
-          Swal.fire('Error','Failed to delete holiday.','error');
+        errorCallback: function(xhr) {
+          Swal.fire('Error', xhr.responseJSON?.message ?? 'Failed to delete holiday.', 'error');
         }
       });
     }

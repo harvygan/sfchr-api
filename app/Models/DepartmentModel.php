@@ -12,6 +12,8 @@ use App\Models\Ovtimereq;
 use App\Models\Ovtime;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimeset;
+use App\Models\LeaveFile;
+use App\Models\SchedSpecial;
 
 class DepartmentModel extends Model
 {
@@ -106,4 +108,41 @@ class DepartmentModel extends Model
             'dtrid'
         );
     }
+
+    public function leaveFiles()
+    {
+        return $this->hasManyThrough(
+            LeaveFile::class,
+            EmployeeModel::class,
+            'dept',  // employee.dept
+            'emid',  // leavefile.emid
+            'id',    // comoffice.id
+            'id'     // employee.id
+        );
+    }
+
+    public function specialSchedules()
+    {
+        return $this->hasManyThrough(
+            SchedSpecial::class,
+            EmployeeModel::class,
+            'dept',  // employee.dept
+            'emid',  // schedspecial.emid
+            'id',    // comoffice.id
+            'dtrid'  // employee.dtrid
+        );
+    }
+
+    public function travelOrders()
+    {
+        return $this->hasManyThrough(
+            OBTime::class,
+            EmployeeModel::class,
+            'dept',     // employee.dept
+            'dtremid',  // obtime.dtremid
+            'id',       // comoffice.id
+            'dtrid'     // employee.dtrid
+        )->where('obtime.typerec', 3);
+    }
+    
 }

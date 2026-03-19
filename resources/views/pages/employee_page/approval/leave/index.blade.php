@@ -102,24 +102,9 @@
                 <hr>
 
                 <div class="row g-3">
-                    <div class="col-md-4">
-                        <label class="form-label">Approved With Pay</label>
-                        <input type="number" step="0.01" min="0" class="form-control" id="approved_with_pay" name="approved_with_pay">
-                    </div>
-
-                    <div class="col-md-4">
-                        <label class="form-label">Approved Without Pay</label>
-                        <input type="number" step="0.01" min="0" class="form-control" id="approved_without_pay" name="approved_without_pay">
-                    </div>
-
-                    <div class="col-md-4">
-                        <label class="form-label">Approved Others</label>
-                        <input type="number" step="0.01" min="0" class="form-control" id="approved_others" name="approved_others">
-                    </div>
-
                     <div class="col-12">
-                        <label class="form-label">Others Text</label>
-                        <input type="text" class="form-control" id="approved_others_text" name="approved_others_text">
+                        <label class="form-label">Recommendation Remark</label>
+                        <textarea class="form-control" rows="4" id="recommendation_remark"></textarea>
                     </div>
 
                     <div class="col-12">
@@ -205,15 +190,12 @@ $(document).ready(function () {
             type: 'POST',
             data: {
                 _token: '{{ csrf_token() }}',
-                approved_with_pay: $('#approved_with_pay').val(),
-                approved_without_pay: $('#approved_without_pay').val(),
-                approved_others: $('#approved_others').val(),
-                approved_others_text: $('#approved_others_text').val()
+                recommendation_remark: $('#recommendation_remark').val()
             },
             success: function (res) {
                 if (res.success) {
                     approvalModalInstance.hide();
-                    Swal.fire('Success', res.message || 'Approved successfully.', 'success');
+                    Swal.fire('Success', res.message || 'Recommended successfully.', 'success');
                     loadApprovals();
                     return;
                 }
@@ -292,8 +274,8 @@ $(document).ready(function () {
     function renderStatus(status) {
         const value = String(status ?? '').toLowerCase();
 
-        if (value === 'approved') {
-            return '<span class="badge bg-success">Approved</span>';
+        if (value === 'recommended') {
+            return '<span class="badge bg-success">Recommended</span>';
         }
 
         if (value === 'disapproved') {
@@ -329,11 +311,8 @@ $(document).ready(function () {
                 $('#view_purpose').text(row.purpose || '');
                 $('#view_status').text(row.status || '');
 
-                $('#approved_with_pay').val(row.approved_with_pay || '');
-                $('#approved_without_pay').val(row.approved_without_pay || '');
-                $('#approved_others').val(row.approved_others || '');
-                $('#approved_others_text').val(row.approved_others_text || '');
-                $('#disapprove_reason').val(row.disapproved_reason || '');
+                $('#recommendation_remark').val(row.recommendation_remark || '');
+                $('#disapprove_reason').val('');
 
                 const pending = (row.status || '') === 'Pending';
                 $('#btnApproveLeave').toggle(pending);

@@ -685,36 +685,35 @@ $(document).ready(function () {
 
     loadTravelOrders();
 
-
     function printTravelOrder(id) {
-      const url = routeWithId(printUrl, id);
+        const url = routeWithId(printUrl, id);
 
-      let iframe = document.getElementById('travelPrintFrame');
+        let iframe = document.getElementById('travelPrintFrame');
 
-      if (!iframe) {
-          iframe = document.createElement('iframe');
-          iframe.id = 'travelPrintFrame';
-          iframe.style.position = 'fixed';
-          iframe.style.right = '0';
-          iframe.style.bottom = '0';
-          iframe.style.width = '0';
-          iframe.style.height = '0';
-          iframe.style.border = '0';
-          iframe.style.visibility = 'hidden';
-          document.body.appendChild(iframe);
-      }
+        if (!iframe) {
+            iframe = document.createElement('iframe');
+            iframe.id = 'travelPrintFrame';
+            iframe.style.position = 'fixed';
+            iframe.style.right = '0';
+            iframe.style.bottom = '0';
+            iframe.style.width = '0';
+            iframe.style.height = '0';
+            iframe.style.border = '0';
+            iframe.style.visibility = 'hidden';
+            document.body.appendChild(iframe);
+        }
 
-      iframe.onload = function () {
-          try {
-              iframe.contentWindow.focus();
-              iframe.contentWindow.print();
-          } catch (e) {
-              Swal.fire('Error', 'Unable to open print dialog.', 'error');
-          }
-      };
+        iframe.onload = function () {
+            try {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+            } catch (e) {
+                Swal.fire('Error', 'Unable to open print dialog.', 'error');
+            }
+        };
 
-      iframe.src = url + '?t=' + new Date().getTime();
-  }
+        iframe.src = url + '?t=' + new Date().getTime();
+    }
 
     function loadTravelOrders() {
         $.ajax({
@@ -752,37 +751,45 @@ $(document).ready(function () {
     }
 
     function renderStatus(status) {
-        const raw = status ?? 'For approval of immediate superior';
-        const value = String(raw).toLowerCase();
+        const value = String(status ?? '').toLowerCase();
 
         if (value === 'approved') {
             return '<span class="badge bg-success">Approved</span>';
         }
 
-        return '<div class="status-text text-muted">' + escapeHtml(raw) + '</div>';
+        if (value.includes('disapproved')) {
+            return '<span class="badge bg-danger">' + escapeHtml(status) + '</span>';
+        }
+
+        return '<span class="badge bg-warning text-dark">' + escapeHtml(status ?? 'Filling') + '</span>';
     }
 
     function renderActions(row) {
+        const editable = !!row.editable;
+
         return `
             <div class="d-flex justify-content-end gap-1">
                 <button type="button"
-                        class="btn btn-sm btn-outline-warning travel-action-btn btn-edit-travel"
+                        class="btn btn-sm btn-outline-warning travel-action-btn btn-edit-travel ${editable ? '' : 'disabled'}"
                         data-id="${row.id}"
-                        title="Edit">
+                        title="Edit"
+                        ${editable ? '' : 'disabled'}>
                     <i class="bi bi-pencil-square"></i>
                 </button>
 
                 <button type="button"
-                        class="btn btn-sm btn-outline-primary travel-action-btn btn-itinerary-travel"
+                        class="btn btn-sm btn-outline-primary travel-action-btn btn-itinerary-travel ${editable ? '' : 'disabled'}"
                         data-id="${row.id}"
-                        title="Travel Itinerary">
+                        title="Travel Itinerary"
+                        ${editable ? '' : 'disabled'}>
                     <i class="bi bi-airplane"></i>
                 </button>
 
                 <button type="button"
-                        class="btn btn-sm btn-outline-danger travel-action-btn btn-delete-travel"
+                        class="btn btn-sm btn-outline-danger travel-action-btn btn-delete-travel ${editable ? '' : 'disabled'}"
                         data-id="${row.id}"
-                        title="Delete">
+                        title="Delete"
+                        ${editable ? '' : 'disabled'}>
                     <i class="bi bi-x-lg"></i>
                 </button>
 
@@ -842,6 +849,11 @@ $(document).ready(function () {
 
                 if (!row) {
                     Swal.fire('Error', 'Record not found.', 'error');
+                    return;
+                }
+
+                if (!row.editable) {
+                    Swal.fire('Warning', 'This travel order can no longer be edited.', 'warning');
                     return;
                 }
 

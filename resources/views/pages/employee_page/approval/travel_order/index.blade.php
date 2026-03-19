@@ -304,7 +304,7 @@ $(document).ready(function () {
     function renderStatus(status) {
         const value = String(status ?? '').toLowerCase();
 
-        if (value.includes('approved') && !value.includes('disapproved')) {
+        if (value === 'approved') {
             return '<span class="badge bg-success">Approved</span>';
         }
 
@@ -379,9 +379,8 @@ $(document).ready(function () {
 
                 $('#view_itinerary_rows').html(html);
 
-                const pending = String(row.status ?? '').toLowerCase().includes('for approval');
-                $('#btnApproveTravel').toggle(pending);
-                $('#btnDisapproveTravel').toggle(pending);
+                $('#btnApproveTravel').toggle(!!row.can_approve);
+                $('#btnDisapproveTravel').toggle(!!row.can_disapprove);
 
                 approvalViewModal.show();
             },

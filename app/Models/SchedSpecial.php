@@ -3,6 +3,10 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\EmployeeModel;
+use App\Models\SchedSpecialDetModel;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 
 class SchedSpecial extends Model
 {
@@ -25,5 +29,29 @@ class SchedSpecial extends Model
     public function details()
     {
         return $this->hasMany(SchedSpecialDetModel::class, 'schedspec', 'id');
+    }
+
+    public function branch()
+    {
+        return $this->hasOneThrough(
+            ComBranch::class,
+            EmployeeModel::class,
+            'dtrid',  // employee.dtrid
+            'id',     // combranch.id
+            'emid',   // schedspecial.emid
+            'branch'  // employee.branch
+        );
+    }
+
+    public function department()
+    {
+        return $this->hasOneThrough(
+            DepartmentModel::class,
+            EmployeeModel::class,
+            'dtrid',  // employee.dtrid
+            'id',     // comoffice.id
+            'emid',   // schedspecial.emid
+            'dept'    // employee.dept
+        );
     }
 }

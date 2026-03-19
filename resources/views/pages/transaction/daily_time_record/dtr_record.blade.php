@@ -100,18 +100,47 @@
     font-size:12px;
   }
 
-  .click-stat{
-    color:#0d6efd;
-    text-decoration:underline;
-    cursor:pointer;
+  .click-pill{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:110px;
+    padding:6px 14px;
+    border-radius:999px;
+    font-size:.95rem;
     font-weight:600;
+    background:#eff6ff;
+    color:#2563eb;
+    border:1px solid #bfdbfe;
+    text-decoration:none;
+    cursor:pointer;
+    transition:all .15s ease-in-out;
   }
 
-  .click-stat.disabled{
-    color:#6c757d;
-    text-decoration:none;
+  .click-pill:hover{
+    background:#dbeafe;
+    color:#1d4ed8;
+    border-color:#93c5fd;
+  }
+
+  .click-pill.posted{
+    background:#fef2f2;
+    color:#dc2626;
+    border:1px solid #fecaca;
+  }
+
+  .click-pill.posted:hover{
+    background:#fee2e2;
+    color:#b91c1c;
+    border-color:#fca5a5;
+  }
+
+  .click-pill.disabled{
+    background:#f1f5f9;
+    color:#64748b;
+    border:1px solid #cbd5e1;
     cursor:default;
-    font-weight:normal;
+    text-decoration:none;
   }
 
   #importModal .modal-content,
@@ -120,7 +149,8 @@
   #adjustPasswordModal .modal-content,
   #adjustModal .modal-content,
   #latePostModal .modal-content,
-  #otPostModal .modal-content{
+  #otPostModal .modal-content,
+  #postListModal .modal-content{
     border:0;
     border-radius:16px;
     overflow:hidden;
@@ -132,7 +162,8 @@
   #adjustPasswordModal .modal-header,
   #adjustModal .modal-header,
   #latePostModal .modal-header,
-  #otPostModal .modal-header{
+  #otPostModal .modal-header,
+  #postListModal .modal-header{
     background:#f8fafc;
     border-bottom:1px solid #e9eef5;
   }
@@ -143,7 +174,8 @@
   #adjustPasswordModal .modal-footer,
   #adjustModal .modal-footer,
   #latePostModal .modal-footer,
-  #otPostModal .modal-footer{
+  #otPostModal .modal-footer,
+  #postListModal .modal-footer{
     background:#f8fafc;
     border-top:1px solid #e9eef5;
   }
@@ -600,24 +632,24 @@
                     <td class="label-cell">Day(s)</td>
                     <td id="lateSalaryLateDays">0</td>
                     <td id="lateSalaryEqDays">0</td>
-                    <td class="post-value-cell"><input type="number" min="0" step="1" class="form-control form-control-sm post-mini-input" id="lateSalaryPostDays"></td>
-                    <td id="lateSalaryRateDays">0.00</td>
+                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateSalaryPostDays"></td>
+                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateSalaryRateDays"></td>
                     <td id="lateSalaryTotalDays">0.00</td>
                   </tr>
                   <tr>
                     <td class="label-cell">Hour(s)</td>
                     <td id="lateSalaryLateHours">0</td>
                     <td id="lateSalaryEqHours">0</td>
-                    <td class="post-value-cell"><input type="number" min="0" step="1" class="form-control form-control-sm post-mini-input" id="lateSalaryPostHours"></td>
-                    <td id="lateSalaryRateHours">0.00</td>
+                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateSalaryPostHours"></td>
+                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateSalaryRateHours"></td>
                     <td id="lateSalaryTotalHours">0.00</td>
                   </tr>
                   <tr>
                     <td class="label-cell">Minute(s)</td>
                     <td id="lateSalaryLateMinutes">0</td>
                     <td id="lateSalaryEqMinutes">0</td>
-                    <td class="post-value-cell"><input type="number" min="0" step="0.0001" class="form-control form-control-sm post-mini-input" id="lateSalaryPostMinutesEq"></td>
-                    <td id="lateSalaryRateMinutes">0.00</td>
+                    <td class="post-value-cell"><input type="number" min="0" step="0.0001" class="form-control form-control-sm post-mini-input" id="lateSalaryPostMinutes"></td>
+                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateSalaryRateMinutes"></td>
                     <td id="lateSalaryTotalMinutes">0.00</td>
                   </tr>
                   <tr>
@@ -642,7 +674,6 @@
                 <select class="form-select" id="lateSalaryPostCutoff">
                   <option value="1">15th of the Month</option>
                   <option value="2">30th of the Month</option>
-                  <option value="3">One Month</option>
                 </select>
               </div>
               <div class="col-md-3">
@@ -677,22 +708,22 @@
                     <td class="label-cell">Day(s)</td>
                     <td id="lateLeaveLateDays">0</td>
                     <td id="lateLeaveEqDays">0</td>
-                    <td class="post-value-cell"><input type="number" min="0" step="1" class="form-control form-control-sm post-mini-input" id="lateLeaveSlDays"></td>
-                    <td class="post-value-cell"><input type="number" min="0" step="1" class="form-control form-control-sm post-mini-input" id="lateLeaveVlDays"></td>
+                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateLeaveSlDays"></td>
+                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateLeaveVlDays"></td>
                   </tr>
                   <tr>
                     <td class="label-cell">Hour(s)</td>
                     <td id="lateLeaveLateHours">0</td>
                     <td id="lateLeaveEqHours">0</td>
-                    <td class="post-value-cell"><input type="number" min="0" step="1" class="form-control form-control-sm post-mini-input" id="lateLeaveSlHours"></td>
-                    <td class="post-value-cell"><input type="number" min="0" step="1" class="form-control form-control-sm post-mini-input" id="lateLeaveVlHours"></td>
+                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateLeaveSlHours"></td>
+                    <td class="post-value-cell"><input type="number" min="0" step="any" class="form-control form-control-sm post-mini-input" id="lateLeaveVlHours"></td>
                   </tr>
                   <tr>
                     <td class="label-cell">Minute(s)</td>
                     <td id="lateLeaveLateMinutes">0</td>
                     <td id="lateLeaveEqMinutes">0</td>
-                    <td class="post-value-cell"><input type="number" min="0" step="0.0001" class="form-control form-control-sm post-mini-input" id="lateLeaveSlMinutesEq"></td>
-                    <td class="post-value-cell"><input type="number" min="0" step="0.0001" class="form-control form-control-sm post-mini-input" id="lateLeaveVlMinutesEq"></td>
+                    <td class="post-value-cell"><input type="number" min="0" step="0.0001" class="form-control form-control-sm post-mini-input" id="lateLeaveSlMinutes"></td>
+                    <td class="post-value-cell"><input type="number" min="0" step="0.0001" class="form-control form-control-sm post-mini-input" id="lateLeaveVlMinutes"></td>
                   </tr>
                   <tr>
                     <td colspan="3" class="text-end late-post-total">Total</td>
@@ -768,7 +799,6 @@
             <select class="form-select" id="otPostCutoff">
               <option value="1">15th of the Month</option>
               <option value="2">30th of the Month</option>
-              <option value="3">One Month</option>
             </select>
           </div>
           <div class="col-md-3">
@@ -790,7 +820,29 @@
     </div>
   </div>
 </div>
+
+<div class="modal fade" id="postListModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header px-4 py-3">
+        <div>
+          <h5 class="modal-title fw-semibold mb-1">List</h5>
+          <small class="text-muted" id="postListTitle">Posted records</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body px-4 py-3 bg-light">
+        <div class="fw-semibold mb-2" id="postListEmployeeName"></div>
+        <div class="table-responsive bg-white rounded-3 p-2 shadow-sm" id="postListTableWrap"></div>
+      </div>
+      <div class="modal-footer px-4 py-3 border-top">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
 @endsection
+
 
 @push('scripts')
 <script>
@@ -802,6 +854,8 @@ let adjustPasswordModal = null;
 let adjustModal = null;
 let latePostModal = null;
 let otPostModal = null;
+let postListModal = null;
+let postListMode = 'late';
 
 let latePostState = {
   dtrid: '',
@@ -909,6 +963,38 @@ const otPostTable = $('#otPostTable').DataTable({
   }
 });
 
+let postListTable = null;
+
+function buildPostListTable(mode) {
+  const headHtml = mode === 'late'
+    ? `<tr><th width="70">No.</th><th>Period</th><th width="160">No of Late</th><th width="160">Remark</th><th width="90"></th></tr>`
+    : `<tr><th width="70">No.</th><th>Source Period</th><th>Post Period</th><th width="140">Total</th><th>Benefit</th><th width="90"></th></tr>`;
+
+  $('#postListTableWrap').html(`
+    <table class="table table-hover align-middle mb-0 w-100" id="postListTable">
+      <thead class="table-light text-uppercase small">${headHtml}</thead>
+      <tbody></tbody>
+    </table>
+  `);
+
+  postListTable = $('#postListTable').DataTable({
+    deferRender: true,
+    processing: false,
+    paging: true,
+    searching: false,
+    ordering: false,
+    lengthChange: true,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom: dtDom,
+    pageLength: 10,
+    language: {
+      emptyTable: mode === 'late' ? 'No posted late records found.' : 'No posted OT records found.'
+    }
+  });
+}
+
 $(document).ready(function () {
   importModal = new bootstrap.Modal(document.getElementById('importModal'));
   monthlyModal = new bootstrap.Modal(document.getElementById('monthlyModal'));
@@ -917,6 +1003,8 @@ $(document).ready(function () {
   adjustModal = new bootstrap.Modal(document.getElementById('adjustModal'));
   latePostModal = new bootstrap.Modal(document.getElementById('latePostModal'));
   otPostModal = new bootstrap.Modal(document.getElementById('otPostModal'));
+  postListModal = new bootstrap.Modal(document.getElementById('postListModal'));
+  buildPostListTable('late');
 
   const s2Base = {
     width: 'resolve',
@@ -974,8 +1062,8 @@ $(document).ready(function () {
     });
   });
 
-  $('#lateSalaryPostDays, #lateSalaryPostHours, #lateSalaryPostMinutesEq').on('input', computeLateSalaryTotals);
-  $('#lateLeaveSlDays, #lateLeaveSlHours, #lateLeaveSlMinutesEq, #lateLeaveVlDays, #lateLeaveVlHours, #lateLeaveVlMinutesEq').on('input', computeLateLeaveTotals);
+  $('#lateSalaryPostDays, #lateSalaryPostHours, #lateSalaryPostMinutes, #lateSalaryRateDays, #lateSalaryRateHours, #lateSalaryRateMinutes').on('input', computeLateSalaryTotals);
+  $('#lateLeaveSlDays, #lateLeaveSlHours, #lateLeaveSlMinutes, #lateLeaveVlDays, #lateLeaveVlHours, #lateLeaveVlMinutes').on('input', computeLateLeaveTotals);
 
   initPage().then(function () {
     if ($.fn.select2) {
@@ -1020,7 +1108,9 @@ function initPage() {
   return Promise.all([
     loadBranches(),
     loadDepartments(),
-    initPeriodDropdowns()
+    initPeriodDropdowns(),
+    loadDeductions(),
+    loadBenefits()
   ]).then(function () {
     syncLegacyBaseDates();
     loadDtrRecords();
@@ -1065,31 +1155,12 @@ function initPeriodDropdowns() {
       $y.append(`<option value="${yy}" ${yy === curY ? 'selected' : ''}>${yy}</option>`);
     }
 
-    const deductionOptions = [
-      { value: '', text: 'Select Deduction' },
-      { value: 'salary', text: 'Salary' },
-      { value: 'leave_credit', text: 'Leave Credit' }
-    ];
+    const defaultPostCutoff = ['1', '2'].includes(String($('#periodCutoff').val() || '1'))
+      ? String($('#periodCutoff').val() || '1')
+      : '1';
 
-    const benefitOptions = [
-      { value: '', text: 'Select Benefit Type' },
-      { value: 'overtime', text: 'Overtime Benefit' }
-    ];
-
-    const $ded = $('#lateSalaryDeductionType');
-    $ded.empty();
-    deductionOptions.forEach(function (x) {
-      $ded.append(`<option value="${x.value}">${x.text}</option>`);
-    });
-
-    const $benefit = $('#otPostBenefitType');
-    $benefit.empty();
-    benefitOptions.forEach(function (x) {
-      $benefit.append(`<option value="${x.value}">${x.text}</option>`);
-    });
-
-    $('#lateSalaryPostCutoff').val($('#periodCutoff').val() || '1');
-    $('#otPostCutoff').val($('#periodCutoff').val() || '1');
+    $('#lateSalaryPostCutoff').val(defaultPostCutoff);
+    $('#otPostCutoff').val(defaultPostCutoff);
 
     resolve();
   });
@@ -1173,10 +1244,12 @@ function loadBranches() {
           $branch.append(`<option value="${row.id}">${escapeHtml(row.name ?? '')}</option>`);
         });
 
+        if ($('#branch').hasClass('select2-hidden-accessible')) { $('#branch').trigger('change.select2'); }
         resolve();
       },
       errorCallback: function () {
         $('#branch').empty().append('<option value="">All Branch</option>');
+        if ($('#branch').hasClass('select2-hidden-accessible')) { $('#branch').trigger('change.select2'); }
         resolve();
       }
     });
@@ -1198,10 +1271,65 @@ function loadDepartments() {
           $department.append(`<option value="${row.id}">${escapeHtml(row.name ?? '')}</option>`);
         });
 
+        if ($('#department').hasClass('select2-hidden-accessible')) { $('#department').trigger('change.select2'); }
         resolve();
       },
       errorCallback: function () {
         $('#department').empty().append('<option value="">All Department</option>');
+        if ($('#department').hasClass('select2-hidden-accessible')) { $('#department').trigger('change.select2'); }
+        resolve();
+      }
+    });
+  });
+}
+
+
+function loadDeductions() {
+  return new Promise(function (resolve) {
+    ajaxRequest({
+      method: 'GET',
+      url: @json(route('transaction.daily_time_record.dtr_record.deductions')),
+      data: null,
+      successCallback: function (res) {
+        const rows = res.data || [];
+        const $el = $('#lateSalaryDeductionType');
+        $el.empty().append('<option value="">Select Deduction</option>');
+
+        rows.forEach(function (row) {
+          const label = row.code ? `${row.code} - ${row.name || ''}` : (row.name || '');
+          $el.append(`<option value="${row.id}">${escapeHtml(label)}</option>`);
+        });
+
+        resolve();
+      },
+      errorCallback: function () {
+        $('#lateSalaryDeductionType').empty().append('<option value="">Select Deduction</option>');
+        resolve();
+      }
+    });
+  });
+}
+
+function loadBenefits() {
+  return new Promise(function (resolve) {
+    ajaxRequest({
+      method: 'GET',
+      url: @json(route('transaction.daily_time_record.dtr_record.benefits')),
+      data: null,
+      successCallback: function (res) {
+        const rows = res.data || [];
+        const $el = $('#otPostBenefitType');
+        $el.empty().append('<option value="">Select Benefit Type</option>');
+
+        rows.forEach(function (row) {
+          const label = row.code ? `${row.code} - ${row.name || ''}` : (row.name || '');
+          $el.append(`<option value="${row.id}">${escapeHtml(label)}</option>`);
+        });
+
+        resolve();
+      },
+      errorCallback: function () {
+        $('#otPostBenefitType').empty().append('<option value="">Select Benefit Type</option>');
         resolve();
       }
     });
@@ -1233,13 +1361,23 @@ function loadDtrRecords() {
         const lateMinutes = Number(r.late_minutes || 0);
         const otMinutes = Number(r.ot_minutes || 0);
 
-        const lateHtml = lateMinutes > 0
-          ? `<span class="click-stat" onclick="openLatePostModal('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(late)}</span>`
-          : `<span class="click-stat disabled">${escapeHtml(late)}</span>`;
+        const postedLateMinutes = Number(r.posted_late_minutes || 0);
+        const postedLateCount = Number(r.posted_late_count || 0);
+        const postedLateLabel = r.posted_late || late || '0';
+        const postedOtCount = Number(r.posted_ot_count || 0);
+        const postedOtLabel = r.posted_ot_label || (ot || 'Posted');
 
-        const otHtml = otMinutes > 0
-          ? `<span class="click-stat" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(ot)}</span>`
-          : `<span class="click-stat disabled">${escapeHtml(ot)}</span>`;
+        const lateHtml = postedLateCount > 0
+          ? `<span class="click-pill posted" onclick="openLatePostedList('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(postedLateLabel)}</span>`
+          : (lateMinutes > 0
+              ? `<span class="click-pill" onclick="openLatePostModal('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(late)}</span>`
+              : `<span class="click-pill disabled">${escapeHtml(late)}</span>`);
+
+        const otHtml = postedOtCount > 0
+          ? `<span class="click-pill posted" onclick="openOtPostedList('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(postedOtLabel)}</span>`
+          : (otMinutes > 0
+              ? `<span class="click-pill" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(ot)}</span>`
+              : `<span class="click-pill disabled">${escapeHtml(ot)}</span>`);
 
         const printOneUrl = @json(route('transaction.daily_time_record.dtr_record.print_one')) +
           '?employee_id=' + encodeURIComponent(employeeRowId) +
@@ -1252,6 +1390,9 @@ function loadDtrRecords() {
 
         const actions = `
           <div class="d-flex justify-content-center gap-1">
+            <button type="button" class="btn btn-secondary mini-btn" title="DTR Detail" onclick="openDtrAll('${escapeJs(dtrid)}','${escapeJs(name)}')">
+              <i class="bi bi-list-ul"></i>
+            </button>
             <button type="button" class="btn btn-warning mini-btn" title="Adjust" onclick="openAdjustPassword('${escapeJs(dtrid)}','${escapeJs(name)}')">
               <i class="bi bi-pencil-square"></i>
             </button>
@@ -1387,7 +1528,7 @@ function openLatePostModal(dtrid, name) {
   $('#latePostEmployeeName').text(name);
   $('#lateSalaryPostMonth').val(f.month);
   $('#lateSalaryPostYear').val(f.year);
-  $('#lateSalaryPostCutoff').val(f.cutoff);
+  $('#lateSalaryPostCutoff').val(['1', '2'].includes(String(f.cutoff)) ? String(f.cutoff) : '1');
   $('#lateLeavePostDate').val(new Date().toISOString().slice(0, 10));
 
   latePostModal.show();
@@ -1413,25 +1554,25 @@ function fillLatePostModal(data) {
   $('#lateSalaryLateDays').text(salary.days?.late ?? 0);
   $('#lateSalaryEqDays').text(salary.days?.equivalent ?? 0);
   $('#lateSalaryPostDays').val(salary.days?.post ?? 0);
-  $('#lateSalaryRateDays').text(formatMoney(salary.days?.rate ?? 0));
+  $('#lateSalaryRateDays').val(salary.days?.rate ?? 0);
   $('#lateSalaryTotalDays').text(formatMoney(salary.days?.total ?? 0));
 
   $('#lateSalaryLateHours').text(salary.hours?.late ?? 0);
   $('#lateSalaryEqHours').text(salary.hours?.equivalent ?? 0);
   $('#lateSalaryPostHours').val(salary.hours?.post ?? 0);
-  $('#lateSalaryRateHours').text(formatMoney(salary.hours?.rate ?? 0));
+  $('#lateSalaryRateHours').val(salary.hours?.rate ?? 0);
   $('#lateSalaryTotalHours').text(formatMoney(salary.hours?.total ?? 0));
 
   $('#lateSalaryLateMinutes').text(salary.minutes?.late ?? 0);
   $('#lateSalaryEqMinutes').text(salary.minutes?.equivalent ?? 0);
-  $('#lateSalaryPostMinutesEq').val(salary.minutes?.post ?? 0);
-  $('#lateSalaryRateMinutes').text(formatMoney(salary.minutes?.rate ?? 0));
+  $('#lateSalaryPostMinutes').val(salary.minutes?.post ?? 0);
+  $('#lateSalaryRateMinutes').val(salary.minutes?.rate ?? 0);
   $('#lateSalaryTotalMinutes').text(formatMoney(salary.minutes?.total ?? 0));
   $('#lateSalaryGrandTotal').text(formatMoney(salary.grand_total ?? 0));
 
-  $('#lateLeaveSlRem').text(leave.sl_remaining ?? 0);
-  $('#lateLeaveVlRem').text(leave.vl_remaining ?? 0);
-  $('#lateLeaveTotalRem').text(leave.total_remaining ?? 0);
+  $('#lateLeaveSlRem').text(formatLeaveTotal(leave.sl_remaining ?? 0));
+  $('#lateLeaveVlRem').text(formatLeaveTotal(leave.vl_remaining ?? 0));
+  $('#lateLeaveTotalRem').text(formatLeaveTotal(leave.total_remaining ?? 0));
 
   $('#lateLeaveLateDays').text(leave.days?.late ?? 0);
   $('#lateLeaveEqDays').text(leave.days?.equivalent ?? 0);
@@ -1445,8 +1586,8 @@ function fillLatePostModal(data) {
 
   $('#lateLeaveLateMinutes').text(leave.minutes?.late ?? 0);
   $('#lateLeaveEqMinutes').text(leave.minutes?.equivalent ?? 0);
-  $('#lateLeaveSlMinutesEq').val(leave.minutes?.sl_post ?? 0);
-  $('#lateLeaveVlMinutesEq').val(leave.minutes?.vl_post ?? 0);
+  $('#lateLeaveSlMinutes').val(leave.minutes?.sl_post ?? 0);
+  $('#lateLeaveVlMinutes').val(leave.minutes?.vl_post ?? 0);
 
   $('#lateLeaveSlTotal').text(formatLeaveTotal(leave.sl_total ?? 0));
   $('#lateLeaveVlTotal').text(formatLeaveTotal(leave.vl_total ?? 0));
@@ -1456,20 +1597,17 @@ function fillLatePostModal(data) {
 }
 
 function computeLateSalaryTotals() {
-  const payload = latePostState.payload || {};
-  const salary = payload.salary || {};
-
   const postDays = parseFloat($('#lateSalaryPostDays').val() || 0);
   const postHours = parseFloat($('#lateSalaryPostHours').val() || 0);
-  const postMinutesEq = parseFloat($('#lateSalaryPostMinutesEq').val() || 0);
+  const postMinutes = parseFloat($('#lateSalaryPostMinutes').val() || 0);
 
-  const dayRate = parseFloat(salary.days?.rate || 0);
-  const hourRate = parseFloat(salary.hours?.rate || 0);
-  const minuteRate = parseFloat(salary.minutes?.rate || 0);
+  const dayRate = parseFloat($('#lateSalaryRateDays').val() || 0);
+  const hourRate = parseFloat($('#lateSalaryRateHours').val() || 0);
+  const minuteRate = parseFloat($('#lateSalaryRateMinutes').val() || 0);
 
   const totalDays = postDays * dayRate;
   const totalHours = postHours * hourRate;
-  const totalMinutes = postMinutesEq * minuteRate;
+  const totalMinutes = postMinutes * minuteRate;
 
   $('#lateSalaryTotalDays').text(formatMoney(totalDays));
   $('#lateSalaryTotalHours').text(formatMoney(totalHours));
@@ -1480,13 +1618,13 @@ function computeLateSalaryTotals() {
 function computeLateLeaveTotals() {
   const slTotal =
     parseFloat($('#lateLeaveSlDays').val() || 0) +
-    parseFloat($('#lateLeaveSlHours').val() || 0) / 8 +
-    parseFloat($('#lateLeaveSlMinutesEq').val() || 0);
+    parseFloat($('#lateLeaveSlHours').val() || 0) +
+    parseFloat($('#lateLeaveSlMinutes').val() || 0);
 
   const vlTotal =
     parseFloat($('#lateLeaveVlDays').val() || 0) +
-    parseFloat($('#lateLeaveVlHours').val() || 0) / 8 +
-    parseFloat($('#lateLeaveVlMinutesEq').val() || 0);
+    parseFloat($('#lateLeaveVlHours').val() || 0) +
+    parseFloat($('#lateLeaveVlMinutes').val() || 0);
 
   $('#lateLeaveSlTotal').text(formatLeaveTotal(slTotal));
   $('#lateLeaveVlTotal').text(formatLeaveTotal(vlTotal));
@@ -1509,10 +1647,13 @@ function submitLateSalaryPost() {
       post_month: $('#lateSalaryPostMonth').val(),
       post_year: $('#lateSalaryPostYear').val(),
       post_cutoff: $('#lateSalaryPostCutoff').val(),
-      deduction_type: $('#lateSalaryDeductionType').val(),
+      deduction_id: $('#lateSalaryDeductionType').val(),
       post_days: $('#lateSalaryPostDays').val(),
       post_hours: $('#lateSalaryPostHours').val(),
-      post_minutes_equivalent: $('#lateSalaryPostMinutesEq').val()
+      post_minutes: $('#lateSalaryPostMinutes').val(),
+      salary_day: $('#lateSalaryRateDays').val(),
+      salary_hour: $('#lateSalaryRateHours').val(),
+      salary_minute: $('#lateSalaryRateMinutes').val()
     },
     successCallback: function (res) {
       if (res.status) {
@@ -1546,10 +1687,10 @@ function submitLateLeavePost() {
       post_date: $('#lateLeavePostDate').val(),
       sl_days: $('#lateLeaveSlDays').val(),
       sl_hours: $('#lateLeaveSlHours').val(),
-      sl_minutes_equivalent: $('#lateLeaveSlMinutesEq').val(),
+      sl_minutes: $('#lateLeaveSlMinutes').val(),
       vl_days: $('#lateLeaveVlDays').val(),
       vl_hours: $('#lateLeaveVlHours').val(),
-      vl_minutes_equivalent: $('#lateLeaveVlMinutesEq').val()
+      vl_minutes: $('#lateLeaveVlMinutes').val()
     },
     successCallback: function (res) {
       if (res.status) {
@@ -1576,7 +1717,7 @@ function openOtPostModal(dtrid, name) {
   $('#otPostEmployeeName').text(name);
   $('#otPostMonth').val(f.month);
   $('#otPostYear').val(f.year);
-  $('#otPostCutoff').val(f.cutoff);
+  $('#otPostCutoff').val(['1', '2'].includes(String(f.cutoff)) ? String(f.cutoff) : '1');
 
   otPostModal.show();
 
@@ -1648,7 +1789,7 @@ function submitOtPost() {
       post_month: $('#otPostMonth').val(),
       post_year: $('#otPostYear').val(),
       post_cutoff: $('#otPostCutoff').val(),
-      benefit_type: $('#otPostBenefitType').val(),
+      benefit_id: $('#otPostBenefitType').val(),
       rows: JSON.stringify(otPostState.payload?.rows || [])
     },
     successCallback: function (res) {
@@ -1775,12 +1916,15 @@ function adjustmentInput(row, field) {
       type="text"
       class="form-control form-control-sm adjust-input"
       value="${escapeHtml(value)}"
-      onchange="saveAdjustment('${escapeJs(recordId)}','${escapeJs(dtrid)}','${escapeJs(date)}','${escapeJs(field)}', this.value)"
+      data-prev="${escapeHtml(value)}"
+      onchange="saveAdjustment(this, '${escapeJs(recordId)}','${escapeJs(dtrid)}','${escapeJs(date)}','${escapeJs(field)}')"
     >
   `;
 }
 
-function saveAdjustment(recordId, dtrid, date, field, value) {
+function saveAdjustment(el, recordId, dtrid, date, field) {
+  const value = el.value;
+  const oldValue = el.dataset.prev || '';
   ajaxRequest({
     method: 'POST',
     url: @json(route('transaction.daily_time_record.dtr_record.update_adjustment')),
@@ -1790,10 +1934,12 @@ function saveAdjustment(recordId, dtrid, date, field, value) {
       dtrid: dtrid,
       date: date,
       field: field,
-      value: value
+      value: value,
+      old_value: oldValue
     },
     successCallback: function (res) {
       if (res.status) {
+        el.dataset.prev = value;
         loadDtrRecords();
       } else {
         Swal.fire('Error', res.message || 'Unable to save adjustment.', 'error');
@@ -2013,6 +2159,146 @@ function deleteOneDtr(dtrid, name) {
       successCallback: function (res) {
         if (res.status) {
           Swal.fire({ icon: 'success', title: 'Deleted!', timer: 1100, showConfirmButton: false });
+          loadDtrRecords();
+        } else {
+          Swal.fire('Error', res.message || 'Delete failed.', 'error');
+        }
+      },
+      errorCallback: function (xhr) {
+        Swal.fire('Error', xhr?.responseJSON?.message || 'Delete failed.', 'error');
+      }
+    });
+  });
+}
+
+
+function openLatePostedList(dtrid, name) {
+  postListMode = 'late';
+  $('#postListEmployeeName').text(name);
+  $('#postListTitle').text('Posted late records');
+  buildPostListTable('late');
+  postListModal.show();
+
+  ajaxRequest({
+    method: 'GET',
+    url: @json(route('transaction.daily_time_record.dtr_record.late_post_history')),
+    data: { dtrid: dtrid },
+    successCallback: function (res) {
+      const list = res.data?.list || [];
+      const rows = list.map(function (r) {
+        return [
+          r.no ?? '',
+          escapeHtml(r.period ?? ''),
+          escapeHtml(r.late ?? ''),
+          escapeHtml(r.remark ?? ''),
+          `<div class="text-center"><button type="button" class="btn btn-danger mini-btn" onclick="deleteLatePosted('${escapeJs(dtrid)}','${escapeJs(r.recmon)}','${escapeJs(r.recyr)}','${escapeJs(r.rtype)}','${escapeJs(r.crtype)}')"><i class="bi bi-x-lg"></i></button></div>`
+        ];
+      });
+      postListTable.clear().rows.add(rows).draw(false);
+      postListTable.columns.adjust().draw(false);
+    },
+    errorCallback: function (xhr) {
+      postListTable.clear().draw(false);
+      Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load posted late records.', 'error');
+    }
+  });
+}
+
+function openOtPostedList(dtrid, name) {
+  postListMode = 'ot';
+  otPostState.dtrid = dtrid;
+  $('#postListEmployeeName').text(name);
+  $('#postListTitle').text('Posted OT records');
+  buildPostListTable('ot');
+  postListModal.show();
+
+  ajaxRequest({
+    method: 'GET',
+    url: @json(route('transaction.daily_time_record.dtr_record.ot_post_history')),
+    data: { dtrid: dtrid },
+    successCallback: function (res) {
+      const list = res.data?.list || [];
+      const rows = list.map(function (r) {
+        return [
+          r.no ?? '',
+          escapeHtml(r.source_period ?? ''),
+          escapeHtml(r.post_period ?? ''),
+          escapeHtml(r.total ?? ''),
+          escapeHtml(r.benefit ?? ''),
+          `<div class="text-center"><button type="button" class="btn btn-danger mini-btn" onclick="deleteOtPosted('${escapeJs(r.id)}')"><i class="bi bi-x-lg"></i></button></div>`
+        ];
+      });
+      postListTable.clear().rows.add(rows).draw(false);
+      postListTable.columns.adjust().draw(false);
+    },
+    errorCallback: function (xhr) {
+      postListTable.clear().draw(false);
+      Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load posted OT records.', 'error');
+    }
+  });
+}
+
+
+function deleteLatePosted(dtrid, recmon, recyr, rtype, crtype) {
+  Swal.fire({
+    icon: 'warning',
+    title: 'Delete posted late record?',
+    text: 'This will remove the posted late entry and linked posting record.',
+    showCancelButton: true,
+    confirmButtonText: 'Yes, delete',
+    cancelButtonText: 'Cancel'
+  }).then(function (r) {
+    if (!r.isConfirmed) return;
+
+    ajaxRequest({
+      method: 'DELETE',
+      url: @json(route('transaction.daily_time_record.dtr_record.late_post_history_delete')),
+      data: {
+        _token: '{{ csrf_token() }}',
+        dtrid: dtrid,
+        recmon: recmon,
+        recyr: recyr,
+        rtype: rtype,
+        crtype: crtype
+      },
+      successCallback: function (res) {
+        if (res.status) {
+          Swal.fire({ icon: 'success', title: 'Deleted!', timer: 900, showConfirmButton: false });
+          openLatePostedList(dtrid, $('#postListEmployeeName').text());
+          loadDtrRecords();
+        } else {
+          Swal.fire('Error', res.message || 'Delete failed.', 'error');
+        }
+      },
+      errorCallback: function (xhr) {
+        Swal.fire('Error', xhr?.responseJSON?.message || 'Delete failed.', 'error');
+      }
+    });
+  });
+}
+
+function deleteOtPosted(id) {
+  Swal.fire({
+    icon: 'warning',
+    title: 'Delete posted OT record?',
+    text: 'This will remove the OT posting record.',
+    showCancelButton: true,
+    confirmButtonText: 'Yes, delete',
+    cancelButtonText: 'Cancel'
+  }).then(function (r) {
+    if (!r.isConfirmed) return;
+
+    ajaxRequest({
+      method: 'DELETE',
+      url: @json(route('transaction.daily_time_record.dtr_record.ot_post_history_delete')),
+      data: {
+        _token: '{{ csrf_token() }}',
+        id: id
+      },
+      successCallback: function (res) {
+        if (res.status) {
+          Swal.fire({ icon: 'success', title: 'Deleted!', timer: 900, showConfirmButton: false });
+          openOtPostedList(otPostState.dtrid || $('#adjustDtrid').val() || '', $('#postListEmployeeName').text());
           loadDtrRecords();
         } else {
           Swal.fire('Error', res.message || 'Delete failed.', 'error');

@@ -901,7 +901,7 @@ $(document).ready(function () {
     }
 
     function renderAction(row) {
-    let html = '<div class="d-flex justify-content-end gap-1">';
+        let html = '<div class="d-flex justify-content-end gap-1">';
 
         if (canEdit && row.editable) {
             html += `<button type="button" class="btn btn-warning btn-sm btn-edit-leave" data-id="${row.id}" title="Edit">
@@ -973,11 +973,19 @@ $(document).ready(function () {
             return '<span class="badge bg-success">Approved</span>';
         }
 
-        if (value === 'pending') {
-            return '<span class="badge bg-warning text-dark">Pending</span>';
+        if (value === 'approved by your immediate superior already') {
+            return '<span class="badge bg-info text-dark">Approved by your immediate superior already</span>';
         }
 
-        if (value === 'disapproved' || value === 'rejected') {
+        if (value === 'for approval of immediate superior') {
+            return '<span class="badge bg-warning text-dark">For approval of immediate superior</span>';
+        }
+
+        if (value === 'disapproved by your immediate superior') {
+            return '<span class="badge bg-danger">Disapproved by your immediate superior</span>';
+        }
+
+        if (value === 'disapproved') {
             return '<span class="badge bg-danger">Disapproved</span>';
         }
 

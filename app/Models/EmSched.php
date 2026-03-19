@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use App\Models\EmployeeModel;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 
 class EmSched extends Model
 {
@@ -31,5 +33,29 @@ class EmSched extends Model
     public function employee()
     {
         return $this->belongsTo(EmployeeModel::class, 'emid', 'id');
+    }
+
+    public function branch()
+    {
+        return $this->hasOneThrough(
+            ComBranch::class,
+            EmployeeModel::class,
+            'id',     // employee.id
+            'id',     // combranch.id
+            'emid',   // emsched.emid
+            'branch'  // employee.branch
+        );
+    }
+
+    public function department()
+    {
+        return $this->hasOneThrough(
+            DepartmentModel::class,
+            EmployeeModel::class,
+            'id',    // employee.id
+            'id',    // comoffice.id
+            'emid',  // emsched.emid
+            'dept'   // employee.dept
+        );
     }
 }

@@ -76,6 +76,7 @@ class EmployeeTravelOrderController extends Controller
                 'approved_by_id' => $row->approvid,
                 'approved_by'    => $row->approvedBy?->full_name ?? '',
                 'status'         => $this->resolveStatus($row),
+                'editable'       => $row->isEmployeeEditable(),
             ];
         });
 
@@ -157,6 +158,7 @@ class EmployeeTravelOrderController extends Controller
                 'approved_by_id' => $row->approvid,
                 'approved_by'    => $row->approvedBy?->full_name ?? '',
                 'status'         => $this->resolveStatus($row),
+                'editable'       => $row->isEmployeeEditable(),
             ],
         ]);
     }
@@ -199,16 +201,9 @@ class EmployeeTravelOrderController extends Controller
                 $travelOrder = new OBTime();
                 $travelOrder->dtremid = $employee->dtrid;
                 $travelOrder->typerec = 3;
-                $travelOrder->obtype = 0;      // legacy-compatible main travel order
-                $travelOrder->aplv = 2;
-                $travelOrder->klev = 0;
-                $travelOrder->emreq = 1;
-                $travelOrder->superid = 0;     // legacy behavior
-                $travelOrder->noteapp = 1;
-                $travelOrder->saplv = 1;
-                $travelOrder->approapp = 0;
             }
 
+            // Legacy-aligned reset on create/edit
             $travelOrder->filingdate = $validated['filing_date'];
             $travelOrder->dfdate = $validated['travel_from'];
             $travelOrder->dtdate = $validated['travel_to'];
@@ -218,8 +213,18 @@ class EmployeeTravelOrderController extends Controller
             $travelOrder->tinpm = $validated['pm_in'] . ':00';
             $travelOrder->toutpm = $validated['pm_out'] . ':00';
             $travelOrder->placevisit = '';
-            $travelOrder->noteid = $validated['checked_by_id'] ?? 0;
-            $travelOrder->approvid = $validated['approved_by_id'] ?? 0;
+            $travelOrder->noteid = (int) ($validated['checked_by_id'] ?? 0);
+            $travelOrder->approvid = (int) ($validated['approved_by_id'] ?? 0);
+
+            $travelOrder->aplv = 2;
+            $travelOrder->klev = 0;
+            $travelOrder->obtype = 0;
+            $travelOrder->emreq = 1;
+            $travelOrder->superid = 0;
+            $travelOrder->noteapp = 1;
+            $travelOrder->saplv = 1;
+            $travelOrder->approapp = 0;
+
             $travelOrder->save();
 
             Obtimerec::query()
@@ -238,7 +243,7 @@ class EmployeeTravelOrderController extends Controller
                     'toutam'   => $validated['am_out'] . ':00',
                     'tinpm'    => $validated['pm_in'] . ':00',
                     'toutpm'   => $validated['pm_out'] . ':00',
-                    'obtype'   => 0, // legacy-compatible DTR mirror row
+                    'obtype'   => 0,
                 ]);
             }
 
@@ -393,7 +398,7 @@ class EmployeeTravelOrderController extends Controller
         if (!$itinerary) {
             $itinerary = new Obtimetravel();
             $itinerary->obtime = $travelOrder->id;
-            $itinerary->obtype = 1; // legacy-compatible itinerary row
+            $itinerary->obtype = 1;
         }
 
         $itinerary->datetravel = Carbon::parse($validated['datetravel'])->format('Y-m-d');
@@ -552,14 +557,15 @@ class EmployeeTravelOrderController extends Controller
 
     private function resolveStatus(OBTime $row): string
     {
-        return match ((int) ($row->saplv ?? 0)) {
-            1 => 'For approval of immediate superior',
-            2 => 'For approval of head superior',
-            8 => 'Disapproved by immediate superior',
-            9 => 'Disapproved by head superior',
-            0 => 'Approved',
-            default => 'Approved',
-        };
+        $saplv = (int) ($row->saplv ?? 0);
+
+        if (in_array($saplv, [8, 9], true)) {
+            return $saplv === 8
+                ? 'Disapproved by immediate superior'
+                : 'Disapproved by head superior';
+        }
+
+        return $saplv > 0 ? 'Filling' : 'Approved';
     }
 
     private function logHistory(string $activity): void

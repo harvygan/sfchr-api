@@ -37,6 +37,8 @@ use App\Models\Ovtimeset;
 use App\Models\Ovtimereqapp;
 use App\Models\EvalTime;
 use App\Models\LateRecord;
+use App\Models\SchedSpecial;
+use App\Models\Evaluatorleave;
 
 
 
@@ -324,6 +326,58 @@ class EmployeeModel extends Model
     public function overtimeRequestApprovals()
     {
         return $this->hasMany(Ovtimereqapp::class, 'emid', 'id');
+    }
+
+    public function specialSchedules()
+    {
+        return $this->hasMany(SchedSpecial::class, 'emid', 'dtrid');
+    }
+
+    public function evaluatorLeaveRecord()
+    {
+        return $this->hasOne(Evaluatorleave::class, 'emid', 'id');
+    }
+
+    public function notedTravelOrders()
+    {
+        return $this->hasMany(OBTime::class, 'noteid', 'id')
+            ->where('typerec', 3);
+    }
+
+    public function approvedTravelOrders()
+    {
+        return $this->hasMany(OBTime::class, 'approvid', 'id')
+            ->where('typerec', 3);
+    }
+
+    public function supervisedTravelOrders()
+    {
+        return $this->hasMany(OBTime::class, 'superid', 'id')
+            ->where('typerec', 3);
+    }
+
+    public function officialBusinesses()
+    {
+        return $this->hasMany(OBTime::class, 'dtremid', 'dtrid')
+            ->where('typerec', 1);
+    }
+
+    public function notedOfficialBusinesses()
+    {
+        return $this->hasMany(OBTime::class, 'noteid', 'id')
+            ->where('typerec', 1);
+    }
+
+    public function approvedOfficialBusinesses()
+    {
+        return $this->hasMany(OBTime::class, 'approvid', 'id')
+            ->where('typerec', 1);
+    }
+
+    public function supervisedOfficialBusinesses()
+    {
+        return $this->hasMany(OBTime::class, 'superid', 'id')
+            ->where('typerec', 1);
     }
 
 }

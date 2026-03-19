@@ -109,7 +109,7 @@
                 </button>
 
                 <button type="button" class="btn btn-success" id="btnNoteOB">
-                    <i class="bi bi-check-circle"></i> Noted
+                    <i class="bi bi-check-circle"></i> Approve
                 </button>
 
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
@@ -188,9 +188,9 @@ $(document).ready(function () {
 
         Swal.fire({
             icon: 'question',
-            title: 'Mark this official business request as noted?',
+            title: 'Approve this official business request?',
             showCancelButton: true,
-            confirmButtonText: 'Noted',
+            confirmButtonText: 'Approve',
             cancelButtonText: 'Cancel'
         }).then((result) => {
             if (!result.isConfirmed) return;

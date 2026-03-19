@@ -33,6 +33,7 @@ class EmLoanModel extends Model
         'nomnth' => 'integer',
         'lperiod' => 'integer',
         'loanstatus' => 'integer',
+         'ldate' => 'date:Y-m-d',
     ];
 
     public function employeeDetail()
@@ -48,5 +49,10 @@ class EmLoanModel extends Model
     public function payReleases()
     {
         return $this->hasMany(LegacyPayReleaseModel::class, 'lnid', 'id');
+    }
+    
+    public function schedules()
+    {
+        return $this->hasMany(EmLoanScheduleModel::class, 'emloan', 'id');
     }
 }

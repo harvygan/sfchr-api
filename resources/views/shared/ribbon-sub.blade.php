@@ -333,7 +333,7 @@
   <section class="rb-page" data-ribbon-page="filling">
 
     <div class="rb-group">
-      <div class="rb-group-title">Filing</div>
+      <div class="rb-group-title">Leave</div>
       <div class="rb-group-items">
 
         <a class="rb-tile" href="{{ url('/employee_page/filling/leave') }}">
@@ -362,6 +362,55 @@
         <a class="rb-tile" href="{{ url('/employee_page/filling/overtime_claim') }}">
           <i class="bi bi-cash-stack"></i><span>Overtime Claim</span>
         </a>
+
+      </div>
+    </div>
+
+  </section>
+
+
+  <section class="rb-page" data-ribbon-page="approval">
+
+    <div class="rb-group">
+      <div class="rb-group-title">Leave</div>
+      <div class="rb-group-items">
+
+        @can('employee approval leave')
+        <a class="rb-tile" href="{{ route('employee_page.approval.leave.index') }}">
+            <i class="bi bi-calendar2-check"></i><span>Leave</span>
+        </a>
+        @endcan
+
+        @can('employee approval travel order')
+        <a class="rb-tile" href="{{ route('employee_page.approval.travel_order.index') }}">
+            <i class="bi bi-globe"></i><span>Travel Order</span>
+        </a>
+        @endcan
+
+        @can('employee approval official business')
+        <a class="rb-tile" href="{{ route('employee_page.approval.official_business.index') }}">
+            <i class="bi bi-briefcase"></i><span>Official Business</span>
+        </a>
+        @endcan
+
+      </div>
+    </div>
+
+    <div class="rb-group">
+      <div class="rb-group-title">Overtime</div>
+      <div class="rb-group-items">
+
+        @can('employee approval overtime request')
+        <a class="rb-tile" href="{{ route('employee_page.approval.overtime_request.index') }}">
+            <i class="bi bi-clock-history"></i><span>Overtime Request</span>
+        </a>
+        @endcan
+
+        @can('employee approval overtime claim')
+        <a class="rb-tile" href="{{ route('employee_page.approval.overtime_claim.index') }}">
+            <i class="bi bi-cash-stack"></i><span>Overtime Claim</span>
+        </a>
+        @endcan
 
       </div>
     </div>

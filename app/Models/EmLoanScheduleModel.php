@@ -19,11 +19,12 @@ class EmLoanScheduleModel extends Model
     ];
 
     protected $casts = [
-        'emloan'       => 'integer',
+        'id' => 'integer',
+        'emloan' => 'integer',
         'amortization' => 'decimal:2',
-        'lmnth'        => 'integer',
-        'lyr'          => 'integer',
-        'lperiod'      => 'integer',
+        'lmnth' => 'integer',
+        'lyr' => 'integer',
+        'lperiod' => 'integer',
     ];
 
     public function loan()

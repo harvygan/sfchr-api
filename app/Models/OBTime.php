@@ -237,4 +237,34 @@ class OBTime extends Model
         return in_array((int) $this->noteapp, [8, 9], true);
     }
 
+    public function approvedLeaveFile()
+    {
+        return $this->belongsTo(LeaveFile::class, 'leavefileapp', 'id');
+    }
+
+    public function branch()
+    {
+        return $this->employeeBranch();
+    }
+
+    public function department()
+    {
+        return $this->employeeDepartment();
+    }
+
+    public function position()
+    {
+        return $this->employeePosition();
+    }
+
+    public function employeeInfo()
+    {
+        return $this->employeeInformation();
+    }
+
+    public function approver()
+    {
+        return $this->approvedBy();
+    }
+
 }
