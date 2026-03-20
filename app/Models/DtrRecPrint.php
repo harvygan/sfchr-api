@@ -3,6 +3,9 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\EmployeeModel;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 
 class DtrRecPrint extends Model
 {
@@ -30,4 +33,33 @@ class DtrRecPrint extends Model
         'olev'    => 'integer',
         'cntprob' => 'integer',
     ];
+
+    public function employee()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'emid', 'dtrid');
+    }
+
+    public function branch()
+    {
+        return $this->hasOneThrough(
+            ComBranch::class,
+            EmployeeModel::class,
+            'dtrid',
+            'id',
+            'emid',
+            'branch'
+        );
+    }
+
+    public function department()
+    {
+        return $this->hasOneThrough(
+            DepartmentModel::class,
+            EmployeeModel::class,
+            'dtrid',
+            'id',
+            'emid',
+            'dept'
+        );
+    }
 }

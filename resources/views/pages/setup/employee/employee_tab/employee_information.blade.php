@@ -26,7 +26,6 @@
 <div class="tab-pane fade show active" id="emp_info" role="tabpanel">
   <div class="container-fluid py-3">
 
-    {{-- EMPLOYEE INFORMATION --}}
     <div class="card shadow-sm mb-4">
       <div class="card-header bg-light fw-semibold text-primary">
         <i class="fa-solid fa-id-card me-2"></i>Employee Information
@@ -75,7 +74,6 @@
       </div>
     </div>
 
-    {{-- PERSONAL DETAILS --}}
     <div class="card shadow-sm mb-4">
       <div class="card-header bg-light fw-semibold text-primary">
         <i class="fa-solid fa-user me-2"></i>Personal Details
@@ -100,7 +98,6 @@
       </div>
     </div>
 
-    {{-- GOVERNMENT & TAX DETAILS --}}
     <div class="card shadow-sm mb-4">
       <div class="card-header bg-light fw-semibold text-primary">
         <i class="fa-solid fa-file-invoice me-2"></i>Government &amp; Tax Details
@@ -144,7 +141,6 @@
       </div>
     </div>
 
-    {{-- EMPLOYMENT DETAILS --}}
     <div class="card shadow-sm mb-2">
       <div class="card-header bg-light fw-semibold text-primary">
         <i class="fa-solid fa-briefcase me-2"></i>Employment Details
@@ -500,281 +496,3 @@
     </div>
   </div>
 </div>
-
-<script>
-let superiorDT = null;
-let SUPERIOR_MODAL_ROWS = [];
-const superiorListUrl = @json(route('report.employee.list'));
-
-function openSuperiorModal(){
-  const q = ($('#superior_name').val() || '').trim();
-
-  $('#employeeModalSearch').val(q);
-  $('#employeeFilterBranch').val('').trigger('change.select2');
-  $('#employeeFilterDepartment').val('').trigger('change.select2');
-
-  $('#superiorModal').modal('show');
-
-  if(!superiorDT){
-    superiorDT = $('#superiorTable').DataTable({
-      processing:false,
-      paging:true,
-      searching:true,
-      ordering:true,
-      lengthChange:true,
-      autoWidth:false,
-      responsive:false,
-      scrollX:false,
-      dom:
-        "<'dt-scroll'tr>" +
-        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-      language:{
-        emptyTable:'No employees found.'
-      },
-      columnDefs:[
-        { targets:-1, orderable:false, searchable:false, className:'text-center' }
-      ]
-    });
-
-    $('#employeeModalSearch').on('keyup', function(){
-      superiorDT.search(this.value).draw();
-    });
-
-    $('#employeeFilterBranch, #employeeFilterDepartment').on('change', function(){
-      renderSuperiorTable(SUPERIOR_MODAL_ROWS);
-    });
-
-    $('#superiorTable tbody').on('click', 'button[data-pick="1"]', function(){
-      const id = $(this).data('id');
-      const name = $(this).data('name');
-      selectSuperior(id, name);
-    });
-  }
-
-  loadSuperiorList(q);
-}
-
-$('#superiorModal').on('shown.bs.modal', function(){
-  if(superiorDT){
-    superiorDT.columns.adjust().draw(false);
-  }
-
-  if($.fn.select2){
-    const s2Base = { width:'resolve', dropdownAutoWidth:false };
-
-    if(!$('#employeeFilterBranch').hasClass('select2-hidden-accessible')){
-      $('#employeeFilterBranch').select2({
-        ...s2Base,
-        placeholder:'All Branch',
-        allowClear:true,
-        dropdownParent: $('#superiorModal')
-      });
-    }
-
-    if(!$('#employeeFilterDepartment').hasClass('select2-hidden-accessible')){
-      $('#employeeFilterDepartment').select2({
-        ...s2Base,
-        placeholder:'All Department',
-        allowClear:true,
-        dropdownParent: $('#superiorModal')
-      });
-    }
-  }
-});
-
-function loadSuperiorList(q = ''){
-  ajaxRequest({
-    method: 'GET',
-    url: superiorListUrl,
-    data: {
-      branch_id: '',
-      department_id: ''
-    },
-    successCallback: function(res){
-      const rows = res.data || [];
-      SUPERIOR_MODAL_ROWS = rows;
-      hydrateSuperiorFilters(rows);
-      renderSuperiorTable(rows);
-
-      if(superiorDT){
-        superiorDT.search(q).draw();
-      }
-    },
-    errorCallback: function(){
-      SUPERIOR_MODAL_ROWS = [];
-      renderSuperiorTable([]);
-    }
-  });
-}
-
-function hydrateSuperiorFilters(rows){
-  const currentBranch = $('#employeeFilterBranch').val();
-  const currentDept = $('#employeeFilterDepartment').val();
-
-  $('#employeeFilterBranch').find('option:not(:first)').remove();
-  $('#employeeFilterDepartment').find('option:not(:first)').remove();
-
-  const seenBranches = new Set();
-  const seenDepts = new Set();
-
-  rows.forEach(r => {
-    const branchId = String(r.branch_id ?? r.branchId ?? '');
-    const branchName = r.branch ?? r.branch_name ?? '';
-    if(branchId && branchName && !seenBranches.has(branchId)){
-      seenBranches.add(branchId);
-      $('#employeeFilterBranch').append(new Option(branchName, branchId, false, false));
-    }
-
-    const deptId = String(r.department_id ?? r.dept_id ?? r.departmentId ?? '');
-    const deptName = r.department ?? r.department_name ?? '';
-    if(deptId && deptName && !seenDepts.has(deptId)){
-      seenDepts.add(deptId);
-      $('#employeeFilterDepartment').append(new Option(deptName, deptId, false, false));
-    }
-  });
-
-  if(currentBranch && $('#employeeFilterBranch option[value="' + currentBranch + '"]').length){
-    $('#employeeFilterBranch').val(currentBranch);
-  } else {
-    $('#employeeFilterBranch').val('');
-  }
-
-  if(currentDept && $('#employeeFilterDepartment option[value="' + currentDept + '"]').length){
-    $('#employeeFilterDepartment').val(currentDept);
-  } else {
-    $('#employeeFilterDepartment').val('');
-  }
-
-  $('#employeeFilterBranch').trigger('change.select2');
-  $('#employeeFilterDepartment').trigger('change.select2');
-}
-
-function renderSuperiorTable(rows){
-  if (!superiorDT) return;
-
-  const branchId = $('#employeeFilterBranch').val();
-  const deptId = $('#employeeFilterDepartment').val();
-
-  const filtered = rows.filter(r => {
-    const rowBranch = String(r.branch_id ?? r.branchId ?? '');
-    const rowDept = String(r.department_id ?? r.dept_id ?? r.departmentId ?? '');
-
-    if(branchId && rowBranch !== String(branchId)) return false;
-    if(deptId && rowDept !== String(deptId)) return false;
-
-    return true;
-  });
-
-  superiorDT.clear();
-
-  filtered.forEach((r, idx) => {
-    superiorDT.row.add([
-      idx + 1,
-      r.code ?? '',
-      r.employee_name ?? '',
-      r.designation ?? '',
-      r.department_name ?? r.department ?? '',
-      r.branch_name ?? r.branch ?? '',
-      `<button type="button"
-        class="btn btn-sm btn-outline-primary fw-semibold"
-        data-pick="1"
-        data-id="${r.id ?? ''}"
-        data-name="${escapeHtml(r.employee_name ?? '')}">
-        Select
-      </button>`
-    ]);
-  });
-
-  superiorDT.draw(false);
-}
-
-function addDependent(){
-  const name = $('#dependentName').val().trim();
-  const birth = $('#dependentBirth').val();
-
-  if(!name) return;
-
-  $('#dependentTable').append(`
-    <tr>
-      <td>
-        ${escapeHtml(name)}
-        <input type="hidden" name="children_name[]" value="${escapeHtml(name)}">
-      </td>
-      <td>
-        ${escapeHtml(birth)}
-        <input type="hidden" name="children_bdate[]" value="${escapeHtml(birth)}">
-      </td>
-      <td class="text-center">
-        <button type="button" class="btn btn-sm btn-danger" onclick="$(this).closest('tr').remove()">
-          <i class="fa fa-trash"></i>
-        </button>
-      </td>
-    </tr>
-  `);
-
-  $('#dependentName').val('');
-  $('#dependentBirth').val('');
-}
-
-function addDesignation(){
-  const name = $('#designationName').val().trim();
-  const from = $('#designationFrom').val();
-  const to = $('#designationTo').val();
-
-  if(!name) return;
-
-  $('#designationTable').append(`
-    <tr>
-      <td>
-        ${escapeHtml(name)}
-        <input type="hidden" name="prev_designation_name[]" value="${escapeHtml(name)}">
-      </td>
-      <td>
-        ${escapeHtml(from)}
-        <input type="hidden" name="prev_designation_from[]" value="${escapeHtml(from)}">
-      </td>
-      <td>
-        ${escapeHtml(to)}
-        <input type="hidden" name="prev_designation_to[]" value="${escapeHtml(to)}">
-      </td>
-      <td class="text-center">
-        <button type="button" class="btn btn-sm btn-danger" onclick="$(this).closest('tr').remove()">
-          <i class="fa fa-trash"></i>
-        </button>
-      </td>
-    </tr>
-  `);
-
-  $('#designationName').val('');
-  $('#designationFrom').val('');
-  $('#designationTo').val('');
-}
-
-function selectSuperior(id, name){
-  $('#superid').val(id);
-  $('#superior_name').val($('<div>').html(name).text());
-  $('#superiorModal').modal('hide');
-}
-
-function clearSuperior(){
-  $('#superid').val('');
-  $('#superior_name').val('');
-}
-
-function escapeHtml(str){
-  return String(str || '')
-    .replaceAll('&','&amp;')
-    .replaceAll('<','&lt;')
-    .replaceAll('>','&gt;')
-    .replaceAll('"','&quot;')
-    .replaceAll("'","&#039;");
-}
-function escapeJs(str){
-  return String(str || '')
-    .replaceAll('\\','\\\\')
-    .replaceAll("'","\\'")
-    .replaceAll('"','\\"')
-    .replaceAll('\n',' ')
-    .replaceAll('\r',' ');
-}
-</script>

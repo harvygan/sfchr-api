@@ -56,11 +56,12 @@
                     <table class="table table-hover align-middle mb-0 w-100" id="userTable">
                         <thead class="table-light text-uppercase small">
                         <tr>
-                            <th>User Name</th>
-                            <th>Name</th>
+                            <th width="70">#</th>
+                            <th>Username</th>
+                            <th>Full Name</th>
                             <th>Position</th>
-                            <th>User Role</th>
-                            <th width="120" class="text-end">Action</th>
+                            <th>Role</th>
+                            <th class="text-end">Action</th>
                         </tr>
                         </thead>
                         <tbody></tbody>
@@ -155,262 +156,27 @@
             </form>
         </div>
     </div>
+@endsection
 
-    <script>
-        // ✅ Permission flags available to JS
-        // hhkhkhj
-        const PERM = {
-            view:   @json($canViewUsers),
+@section('scripts')
+<script>
+    window.usernameConfig = {
+        csrfToken: @json(csrf_token()),
+        permissions: {
+            view: @json($canViewUsers),
             create: @json($canCreateUsers),
-            edit:   @json($canEditUsers),
-            del:    @json($canDeleteUsers),
+            edit: @json($canEditUsers),
+            del: @json($canDeleteUsers),
             assign: @json($canAssignRoles),
-        };
-
-        let userTable;
-        let USER_CACHE = [];
-        let USER_ROLES = [];
-
-        $(document).ready(function () {
-            userTable = $('#userTable').DataTable({
-                processing: true,
-                paging: true,
-                searching: true,
-                ordering: false,
-                lengthChange: true,
-                autoWidth: false,
-                responsive: false,
-                   dom:
-  "<'dt-top row mb-2'l>" +
-  "<'dt-scroll'rt>" +
-  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
-                pageLength: 10,
-                columnDefs: [{ targets: [4], orderable:false, searchable:false, className:'text-end' }]
-            });
-
-            if (PERM.view) loadUsers();
-
-            $('#userSearch').on('keyup', function(){ userTable.search(this.value).draw(); });
-
-            // ✅ Add button (only exists if allowed)
-            $('#btnAddUser').on('click', function(){
-                openUserModal(null);
-            });
-
-            // ✅ Event delegation for action buttons (no inline onclick)
-            $('#userTable tbody').on('click', '.btn-edit', function(){
-                const id = $(this).data('id');
-                const row = USER_CACHE.find(u => String(u.id) === String(id));
-                if (!row) return;
-                openUserModal(row);
-            });
-
-            $('#userTable tbody').on('click', '.btn-delete', function(){
-                const id = $(this).data('id');
-                const row = USER_CACHE.find(u => String(u.id) === String(id));
-                if (!row) return;
-                deleteUser(row.id, row.username ?? '');
-            });
-
-            $('#userForm').on('submit', function(e){
-                e.preventDefault();
-                saveUser();
-            });
-        });
-
-        function escapeHtml(str){
-            return String(str ?? '')
-                .replaceAll('&','&amp;')
-                .replaceAll('<','&lt;')
-                .replaceAll('>','&gt;')
-                .replaceAll('"','&quot;')
-                .replaceAll("'","&#039;");
+        },
+        routes: {
+            load: @json(route('setup.username.load-user')),
+            create: @json(route('setup.username.create-user')),
+            update: @json(route('setup.username.update-user')),
+            delete: @json(route('setup.username.delete-user')),
         }
+    };
+</script>
 
-        function loadUsers() {
-            ajaxRequest({
-                method:'GET',
-                url:'{{ route("setup.username.load-user") }}',
-                data:null,
-                successCallback:function(res){
-                    if(!res.success) return;
-                    USER_CACHE = res.data?.users || [];
-                    USER_ROLES = res.data?.levels || [];
-                    fillRoles(USER_ROLES);
-                    renderUsers(USER_CACHE);
-                }
-            });
-        }
-
-        function fillRoles(roles) {
-            const $sel = $('#u_role');
-            $sel.empty().append(`<option value="" disabled selected>Select user role</option>`);
-            roles.forEach(r => $sel.append(`<option value="${escapeHtml(r.name)}">${escapeHtml(r.name)}</option>`));
-        }
-
-        function renderUsers(rows) {
-            userTable.clear().draw();
-
-            const data = rows.map(r => {
-                const username = escapeHtml(r.username);
-                const fullname = escapeHtml(r.fullname);
-                const position = escapeHtml(r.position);
-                const roleName = escapeHtml(r.role_name);
-
-                let actions = `<div class="d-flex justify-content-end gap-1">`;
-
-                if (PERM.edit) {
-                    actions += `
-                        <button class="btn btn-sm btn-outline-success action-btn btn-edit" title="Edit" data-id="${r.id}">
-                            <i class="fa fa-edit"></i>
-                        </button>`;
-                }
-
-                if (PERM.del) {
-                    actions += `
-                        <button class="btn btn-sm btn-outline-danger action-btn btn-delete" title="Delete" data-id="${r.id}">
-                            <i class="fa fa-trash"></i>
-                        </button>`;
-                }
-
-                actions += `</div>`;
-
-                return [username, fullname, position, roleName, actions];
-            });
-
-            userTable.rows.add(data).draw();
-        }
-
-        function openUserModal(row=null) {
-            $('#userForm')[0].reset();
-            $('#u_id').val('');
-            fillRoles(USER_ROLES);
-
-            const isEdit = !!row;
-
-            if(isEdit){
-                $('#userModalTitle').text('Edit Record');
-                $('#u_id').val(row.id);
-                $('#u_role').val(row.role_name ?? '');
-                $('#u_fullname').val(row.fullname ?? '');
-                $('#u_position').val(row.position ?? '');
-                $('#u_username').val(row.username ?? '');
-                $('#pwNote').show();
-
-                // ✅ Password optional on edit
-                $('#u_pass').prop('required', false);
-                $('#u_pass2').prop('required', false);
-
-                // ✅ If cannot assign roles, keep whatever is assigned but don't allow changes
-                if (!PERM.assign) {
-                    $('#u_role').prop('disabled', true);
-                } else {
-                    $('#u_role').prop('disabled', false);
-                }
-            } else {
-                $('#userModalTitle').text('Add Record');
-                $('#pwNote').hide();
-
-                // ✅ Password required on create
-                $('#u_pass').prop('required', true);
-                $('#u_pass2').prop('required', true);
-
-                // ✅ Creating a user requires assign roles too (practically)
-                if (!PERM.assign) {
-                    Swal.fire('Not allowed', 'You do not have permission to assign roles.', 'warning');
-                    return;
-                }
-                $('#u_role').prop('disabled', false);
-            }
-
-            $('#userModal').modal('show');
-        }
-
-        function saveUser() {
-            const isUpdate = $('#u_id').val() !== '';
-
-            // ✅ Client-side permission guard (server still enforces)
-            if (isUpdate && !PERM.edit) {
-                Swal.fire('Not allowed', 'You do not have permission to edit users.', 'warning');
-                return;
-            }
-            if (!isUpdate && !PERM.create) {
-                Swal.fire('Not allowed', 'You do not have permission to create users.', 'warning');
-                return;
-            }
-
-            ajaxRequest({
-                method: isUpdate ? 'PUT' : 'POST',
-                url: isUpdate
-                    ? '{{ route("setup.username.update-user") }}'
-                    : '{{ route("setup.username.create-user") }}',
-                data: $('#userForm').serialize(),
-                successCallback:function(res){
-                    if(!res.success){
-                        Swal.fire('Error', res.message || 'Failed', 'error');
-                        return;
-                    }
-                    Swal.fire({ icon:'success', title: res.message || 'Saved', timer:1200, showConfirmButton:false });
-                    $('#userModal').modal('hide');
-                    loadUsers();
-                },
-                errorCallback:function(xhr){
-                    if(xhr.status === 403){
-                        Swal.fire('Forbidden', 'You are not allowed to do that.', 'error');
-                        return;
-                    }
-                    if(xhr.status === 409){
-                        Swal.fire('Conflict', xhr.responseJSON?.message || 'Conflict', 'warning');
-                        return;
-                    }
-                    if(xhr.status === 422 && xhr.responseJSON?.errors){
-                        const errs = xhr.responseJSON.errors;
-                        Swal.fire('Validation', errs[Object.keys(errs)[0]][0], 'warning');
-                        return;
-                    }
-                    Swal.fire('Server Error', 'Something went wrong.', 'error');
-                }
-            });
-        }
-
-        function deleteUser(id, username) {
-            if (!PERM.del) {
-                Swal.fire('Not allowed', 'You do not have permission to delete users.', 'warning');
-                return;
-            }
-
-            Swal.fire({
-                icon:'warning',
-                title:'Delete user?',
-                html:`<b>${escapeHtml(username)}</b>`,
-                showCancelButton:true,
-                confirmButtonText:'Delete',
-                cancelButtonText:'Cancel',
-                reverseButtons:true
-            }).then(r=>{
-                if(!r.isConfirmed) return;
-
-                ajaxRequest({
-                    method:'POST',
-                    url:'{{ route("setup.username.delete-user") }}',
-                    data:{ _token:'{{ csrf_token() }}', id:id },
-                    successCallback:function(res){
-                        if(res.success){
-                            Swal.fire({ icon:'success', title:'Deleted', timer:1200, showConfirmButton:false });
-                            loadUsers();
-                        }else{
-                            Swal.fire('Error', res.message || 'Delete failed', 'error');
-                        }
-                    },
-                    errorCallback:function(xhr){
-                        if(xhr.status === 403){
-                            Swal.fire('Forbidden', 'You are not allowed to delete users.', 'error');
-                            return;
-                        }
-                        Swal.fire('Error','Delete failed','error');
-                    }
-                });
-            });
-        }
-    </script>
+<script src="{{ asset('js/setup/username.js') }}"></script>
 @endsection

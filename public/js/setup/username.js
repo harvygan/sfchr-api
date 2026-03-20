@@ -1,0 +1,290 @@
+const USERNAME_CFG = window.usernameConfig || {};
+const PERM = USERNAME_CFG.permissions || {};
+const USERNAME_ROUTES = USERNAME_CFG.routes || {};
+const USERNAME_CSRF = USERNAME_CFG.csrfToken || '';
+
+let userTable;
+let USER_CACHE = [];
+let USER_ROLES = [];
+
+$(document).ready(function () {
+    userTable = $('#userTable').DataTable({
+        processing: true,
+        paging: true,
+        searching: true,
+        ordering: false,
+        lengthChange: true,
+        autoWidth: false,
+        responsive: false,
+        dom:
+            "<'dt-top row mb-2'l>" +
+            "<'dt-scroll'rt>" +
+            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+        pageLength: 10,
+        columnDefs: [
+            { targets: 0, orderable: false, searchable: false, className: 'text-center' },
+            { targets: 5, orderable: false, searchable: false, className: 'text-end' }
+        ],
+        drawCallback: function () {
+            const api = this.api();
+            const start = api.page.info().start;
+
+            api.column(0, { page: 'current' }).nodes().each(function (cell, i) {
+                cell.innerHTML = start + i + 1;
+            });
+        }
+    });
+
+    if (PERM.view) {
+        loadUsers();
+    }
+
+    $('#userSearch').on('keyup', function () {
+        userTable.search(this.value).draw();
+    });
+
+    $('#btnAddUser').on('click', function () {
+        openUserModal(null);
+    });
+
+    $('#userTable tbody').on('click', '.btn-edit', function () {
+        const id = $(this).data('id');
+        const row = USER_CACHE.find(u => String(u.id) === String(id));
+        if (!row) return;
+        openUserModal(row);
+    });
+
+    $('#userTable tbody').on('click', '.btn-delete', function () {
+        const id = $(this).data('id');
+        const row = USER_CACHE.find(u => String(u.id) === String(id));
+        if (!row) return;
+        deleteUser(row.id, row.username ?? '');
+    });
+
+    $('#userForm').on('submit', function (e) {
+        e.preventDefault();
+        saveUser();
+    });
+});
+
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+}
+
+function loadUsers() {
+    ajaxRequest({
+        method: 'GET',
+        url: USERNAME_ROUTES.load,
+        data: null,
+        successCallback: function (res) {
+            if (!res.success) return;
+
+            USER_CACHE = res.data?.users || [];
+            USER_ROLES = res.data?.levels || [];
+
+            fillRoles(USER_ROLES);
+            renderUsers(USER_CACHE);
+        }
+    });
+}
+
+function fillRoles(roles) {
+    const $sel = $('#u_role');
+    $sel.empty().append('<option value="" disabled selected>Select user role</option>');
+
+    roles.forEach(r => {
+        $sel.append(`<option value="${escapeHtml(r.name)}">${escapeHtml(r.name)}</option>`);
+    });
+}
+
+function renderUsers(rows) {
+    userTable.clear().draw();
+
+    const data = rows.map(r => {
+        const username = escapeHtml(r.username);
+        const fullname = escapeHtml(r.fullname);
+        const position = escapeHtml(r.position);
+        const roleName = escapeHtml(r.role_name);
+
+        let actions = `<div class="d-flex justify-content-end gap-1">`;
+
+        if (PERM.edit) {
+            actions += `
+                <button class="btn btn-sm btn-outline-success action-btn btn-edit" title="Edit" data-id="${r.id}">
+                    <i class="fa fa-edit"></i>
+                </button>
+            `;
+        }
+
+        if (PERM.del) {
+            actions += `
+                <button class="btn btn-sm btn-outline-danger action-btn btn-delete" title="Delete" data-id="${r.id}">
+                    <i class="fa fa-trash"></i>
+                </button>
+            `;
+        }
+
+        actions += `</div>`;
+
+        return [
+            '',
+            username,
+            fullname,
+            position,
+            roleName,
+            actions
+        ];
+    });
+
+    userTable.rows.add(data).draw();
+}
+
+function openUserModal(row = null) {
+    $('#userForm')[0].reset();
+    $('#u_id').val('');
+    fillRoles(USER_ROLES);
+
+    const isEdit = !!row;
+
+    if (isEdit) {
+        $('#userModalTitle').text('Edit Record');
+        $('#u_id').val(row.id);
+        $('#u_role').val(row.role_name ?? '');
+        $('#u_fullname').val(row.fullname ?? '');
+        $('#u_position').val(row.position ?? '');
+        $('#u_username').val(row.username ?? '');
+        $('#pwNote').show();
+
+        $('#u_pass').prop('required', false);
+        $('#u_pass2').prop('required', false);
+
+        if (!PERM.assign) {
+            $('#u_role').prop('disabled', true);
+        } else {
+            $('#u_role').prop('disabled', false);
+        }
+    } else {
+        $('#userModalTitle').text('Add Record');
+        $('#pwNote').hide();
+
+        $('#u_pass').prop('required', true);
+        $('#u_pass2').prop('required', true);
+
+        if (!PERM.assign) {
+            Swal.fire('Not allowed', 'You do not have permission to assign roles.', 'warning');
+            return;
+        }
+
+        $('#u_role').prop('disabled', false);
+    }
+
+    $('#userModal').modal('show');
+}
+
+function saveUser() {
+    const isUpdate = $('#u_id').val() !== '';
+
+    if (isUpdate && !PERM.edit) {
+        Swal.fire('Not allowed', 'You do not have permission to edit users.', 'warning');
+        return;
+    }
+
+    if (!isUpdate && !PERM.create) {
+        Swal.fire('Not allowed', 'You do not have permission to create users.', 'warning');
+        return;
+    }
+
+    const url = isUpdate ? USERNAME_ROUTES.update : USERNAME_ROUTES.create;
+
+    ajaxRequest({
+        method: isUpdate ? 'PUT' : 'POST',
+        url: url,
+        data: $('#userForm').serialize(),
+        successCallback: function (res) {
+            if (!res.success) {
+                Swal.fire('Error', res.message || 'Failed', 'error');
+                return;
+            }
+
+            Swal.fire({
+                icon: 'success',
+                title: res.message || 'Saved',
+                timer: 1200,
+                showConfirmButton: false
+            });
+
+            $('#userModal').modal('hide');
+            loadUsers();
+        },
+        errorCallback: function (xhr) {
+            if (xhr.status === 403) {
+                Swal.fire('Forbidden', 'You are not allowed to do that.', 'error');
+                return;
+            }
+
+            if (xhr.status === 409) {
+                Swal.fire('Conflict', xhr.responseJSON?.message || 'Conflict', 'warning');
+                return;
+            }
+
+            if (xhr.status === 422 && xhr.responseJSON?.errors) {
+                const errs = xhr.responseJSON.errors;
+                Swal.fire('Validation', errs[Object.keys(errs)[0]][0], 'warning');
+                return;
+            }
+
+            Swal.fire('Server Error', 'Something went wrong.', 'error');
+        }
+    });
+}
+
+function deleteUser(id, username) {
+    if (!PERM.del) {
+        Swal.fire('Not allowed', 'You do not have permission to delete users.', 'warning');
+        return;
+    }
+
+    Swal.fire({
+        icon: 'warning',
+        title: 'Delete user?',
+        html: `<b>${escapeHtml(username)}</b>`,
+        showCancelButton: true,
+        confirmButtonText: 'Delete',
+        cancelButtonText: 'Cancel',
+        reverseButtons: true
+    }).then(r => {
+        if (!r.isConfirmed) return;
+
+        ajaxRequest({
+            method: 'POST',
+            url: USERNAME_ROUTES.delete,
+            data: { _token: USERNAME_CSRF, id: id },
+            successCallback: function (res) {
+                if (res.success) {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Deleted',
+                        timer: 1200,
+                        showConfirmButton: false
+                    });
+                    loadUsers();
+                } else {
+                    Swal.fire('Error', res.message || 'Delete failed', 'error');
+                }
+            },
+            errorCallback: function (xhr) {
+                if (xhr.status === 403) {
+                    Swal.fire('Forbidden', 'You are not allowed to delete users.', 'error');
+                    return;
+                }
+
+                Swal.fire('Error', 'Delete failed', 'error');
+            }
+        });
+    });
+}

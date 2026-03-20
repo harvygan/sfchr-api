@@ -601,7 +601,7 @@ $(document).ready(function () {
             <div class="d-flex justify-content-center gap-1">
               <button
                 type="button"
-                class="btn btn-warning mini-btn"
+                class="btn btn-sm btn-outline-success"
                 title="Post"
                 onclick="window.openLatePostModalFromLateRecord('${escapeJs(r.dtrid ?? '')}','${escapeJs(r.name ?? '')}')"
                 ${hasAcc ? '' : 'disabled'}
@@ -610,7 +610,7 @@ $(document).ready(function () {
               </button>
               <button
                 type="button"
-                class="btn btn-primary mini-btn"
+                class="btn btn-outline-primary mini-btn"
                 title="View List"
                 onclick="window.openLatePostedListFromLateRecord('${escapeJs(r.dtrid ?? '')}','${escapeJs(r.name ?? '')}')"
               >

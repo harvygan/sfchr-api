@@ -14,6 +14,15 @@ class SummaryController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+
+        $this->middleware('permission:view contribution summary report')->only([
+            'index',
+            'summary',
+        ]);
+
+        $this->middleware('permission:download contribution summary report')->only([
+            'summaryDownload',
+        ]);
     }
 
     public function index()
@@ -24,7 +33,11 @@ class SummaryController extends Controller
 
         $this->logHistory('View Contribution Summary Page', 'View');
 
-        return view('pages.report.contribution.summary', compact('contributions'));
+        return view('pages.report.contribution.summary', [
+            'contributions'       => $contributions,
+            'canViewSummary'      => auth()->user()?->can('view contribution summary report') ?? false,
+            'canDownloadSummary'  => auth()->user()?->can('download contribution summary report') ?? false,
+        ]);
     }
 
     public function summary(Request $request)
@@ -63,10 +76,10 @@ class SummaryController extends Controller
 
             foreach ($rows as $r) {
                 fputcsv($file, [
-                    $r->branch_name ?? 'N/A',
-                    number_format((float) ($r->employee_share ?? 0), 2, '.', ''),
-                    number_format((float) ($r->employer_share ?? 0), 2, '.', ''),
-                    number_format((float) ($r->total ?? 0), 2, '.', ''),
+                    $r['branch_name'] ?? 'N/A',
+                    number_format((float) ($r['employee_share'] ?? 0), 2, '.', ''),
+                    number_format((float) ($r['employer_share'] ?? 0), 2, '.', ''),
+                    number_format((float) ($r['total'] ?? 0), 2, '.', ''),
                 ]);
             }
 

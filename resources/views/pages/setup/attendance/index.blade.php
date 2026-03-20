@@ -2,10 +2,10 @@
 
 @section('title', 'Attendance')
 
-
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 @endpush
+
 @section('content')
 <!-- =========================
      ATTENDANCE SECTION
@@ -13,7 +13,6 @@
 <div id="attendance" class="page-section">
 
     <div class="card border-0 shadow-sm">
-        <!-- Header (same style as Branch) -->
         <div class="card-header bg-white d-flex justify-content-between align-items-center">
             <div>
                 <h5 class="mb-0 fw-semibold">Attendance Setup</h5>
@@ -21,9 +20,9 @@
             </div>
 
             <div class="d-flex align-items-center">
-                <!-- Custom Search Input -->
                 <input type="text" id="attendanceSearch" class="form-control form-control-sm me-2 table-search"
                        placeholder="Search attendance..." style="width: 250px;">
+
                 @canany(['update attendance', 'create attendance'])
                 <button class="btn btn-primary btn-sm px-3" type="button" onclick="openAttendanceModal()">
                     <i class="fas fa-plus me-1"></i> Add Attendance
@@ -32,7 +31,6 @@
             </div>
         </div>
 
-        <!-- Table -->
         <div class="card-body p-3">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0 w-100" id="attendanceTable">
@@ -52,7 +50,6 @@
     </div>
 
 </div>
-
 
 <!-- =========================
      ATTENDANCE MODAL
@@ -113,6 +110,7 @@
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
                     Cancel
                 </button>
+
                 @canany(['update attendance', 'create attendance'])
                 <button type="submit" class="btn btn-primary px-4" id="attendanceModalSubmit">
                     <i class="fas fa-save me-1"></i> Save
@@ -123,271 +121,23 @@
         </form>
     </div>
 </div>
+@endsection
 
-
+@section('scripts')
 <script>
-let attendanceTable;
-
-$(document).ready(function() {
-
-    attendanceTable = $('#attendanceTable').DataTable({
-        processing: true,
-        paging: true,
-        searching: true,
-        ordering: false,
-        lengthChange: true,
-           dom:
-  "<'dt-top row mb-2'l>" +
-  "<'dt-scroll'rt>" +
-  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>"
-    });
-
-    loadDeductions();
-    loadTardiness();
-
-    // custom search input like Branch
-    $('#attendanceSearch').on('keyup', function () {
-        attendanceTable.search(this.value).draw();
-    });
-
-    $('#AttendanceForm').submit(function(e) {
-        e.preventDefault();
-
-        const formArray = $(this).serializeArray();
-        const formData = {};
-
-        $.each(formArray, function(_, field) {
-            formData[field.name] = field.value;
-        });
-
-        const isUpdate = formData.id && formData.id !== '';
-        const url = isUpdate
-            ? '{{ route("setup.attendance.update-attendance-tardiness") }}'
-            : '{{ route("setup.attendance.create-attendance-tardiness") }}';
-
-        const method = isUpdate ? 'PUT' : 'POST';
-
-        ajaxRequest({
-            method: method,
-            url: url,
-            data: formData,
-            successCallback: function(res) {
-
-                if (res.success) {
-
-                    $('#attendanceModal').modal('hide');
-
-                    $('#attendanceModal').one('hidden.bs.modal', function () {
-                        Swal.fire({
-                            icon: 'success',
-                            title: isUpdate ? 'Attendance Updated!' : 'Attendance Saved!',
-                            text: res.message,
-                            timer: 2000,
-                            showConfirmButton: false
-                        });
-
-                        loadTardiness();
-                    });
-
-                } else {
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Oops...',
-                        text: res.message || 'Failed to save Attendance'
-                    });
-                }
-            },
-
-            errorCallback: function(err) {
-                if(err.status === 422 && err.responseJSON?.errors){
-                    let errors = '';
-                    $.each(err.responseJSON.errors, function(key, messages){
-                        errors += messages.join(', ') + '\n';
-                    });
-
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Validation Error',
-                        text: errors
-                    });
-                } else {
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Server Error',
-                        text: err?.responseJSON?.error || 'Something went wrong. Please try again later.'
-                    });
-                }
-            }
-        });
-    });
-
-});
-
-
-function loadTardiness(){
-    ajaxRequest({
-        method: 'GET',
-        url: '{{ route('setup.attendance.load-tardiness' )}}',
-        data: null,
-        successCallback: function(response) {
-            parseTardiness(response.data.Tardiness)
-        }
-    });
-}
-
-
-function openAttendanceModal(attendance = null) {
-
-    $('#AttendanceForm')[0].reset();
-
-    if(attendance){
-
-        $('#AttendanceTitle').text('Edit Attendance');
-        $('#attendanceModalSubmit').html('<i class="fas fa-save me-1"></i> Update');
-
-        $('#AttendanceForm input[name="id"]').val(attendance.id);
-        $('#AttendanceForm select[name="deduc"]').val(attendance.deduc);
-        $('#AttendanceForm input[name="tardi"]').val(attendance.tardi);
-        $('#AttendanceForm select[name="tardin"]').val(attendance.tardin);
-        $('#AttendanceForm input[name="tardie"]').val(attendance.tardie);
-        $('#AttendanceForm select[name="tardien"]').val(attendance.tardien);
-
-    } else {
-
-        $('#AttendanceTitle').text('Add Attendance');
-        $('#attendanceModalSubmit').html('<i class="fas fa-save me-1"></i> Save');
-        $('#AttendanceForm input[name="id"]').val('');
-    }
-
-    $('#attendanceModal').modal('show');
-}
-
-
-function loadDeductions(){
-    ajaxRequest({
-        method: 'GET',
-        url: '{{ route('setup.deduction.load-deduction' )}}',
-        data: null,
-        successCallback: function(response) {
-            parseDeduction(response)
-        }
-    });
-}
-
-
-function parseDeduction(res){
-
-    if(res.data.deduction){
-
-        const $dropdown = $('#AttendanceForm select[name="deduc"]');
-        $dropdown.empty();
-        $dropdown.append('<option value="">-- Select Deduction --</option>');
-
-        $.each(res.data.deduction, function(index, deduction){
-            $dropdown.append('<option value="' + deduction.id + '">' + deduction.code + '</option>');
-        });
-
-    }
-}
-
-
-function parseTardiness(res){
-
-    attendanceTable.clear().draw();
-
-    const timeUnits = {
-        1: 'second',
-        2: 'minute',
-        3: 'hour',
-        4: 'absent'
+    window.attendanceRoutes = {
+        loadTardiness: "{{ route('setup.attendance.load-tardiness') }}",
+        create: "{{ route('setup.attendance.create-attendance-tardiness') }}",
+        update: "{{ route('setup.attendance.update-attendance-tardiness') }}",
+        delete: "{{ route('setup.attendance.delete-attendance-tardiness') }}",
+        loadDeduction: "{{ route('setup.deduction.load-deduction') }}"
     };
 
-    if(res && res.length > 0){
-
-        const dataToAdd = res.map(row => {
-
-            const tardiValue = `${row.tardi} ${timeUnits[row.tardin] || ''}`;
-            const tardieValue = `${row.tardie} ${timeUnits[row.tardien] || ''}`;
-
-            const deductionCode = row.deduction?.code ?? '<span class="text-danger fw-semibold">Null</span>';
-
-            return [
-                `${row.id}`,
-                `${deductionCode}`,
-                tardiValue,
-                tardieValue,
-                `
-                  <div class="d-flex justify-content-center gap-1">
-                    @can('update attendance')
-                    <button class="btn btn-sm btn-outline-success" title="Edit"
-                            onclick='openAttendanceModal(${JSON.stringify(row)})'>
-                      <i class="fas fa-edit"></i>
-                    </button>
-                    @endcan
-                    @can('delete attendance')
-                    <button class="btn btn-sm btn-outline-danger" title="Delete"
-                            onclick="deleteAttendance(${row.id}, '${String(deductionCode).replace(/'/g, "\\'")}')">
-                      <i class="fas fa-trash"></i>
-                    </button>
-                    @endcan
-                  </div>
-                `
-            ];
-        });
-
-        attendanceTable.rows.add(dataToAdd).draw();
-    }
-}
-
-/* =========================
-   DELETE ATTENDANCE (GLOBAL)
-========================== */
-function deleteAttendance(id, deductionLabel = '') {
-    Swal.fire({
-        icon: 'warning',
-        title: 'Delete Attendance Rule?',
-        html: `
-          <div class="text-start">
-            <div><strong>Deduction:</strong> ${deductionLabel || '-'}</div>
-            <div class="mt-2 text-muted">This action cannot be undone.</div>
-          </div>
-        `,
-        showCancelButton: true,
-        confirmButtonText: 'Yes, delete',
-        cancelButtonText: 'Cancel',
-        reverseButtons: true
-    }).then((result) => {
-        if (!result.isConfirmed) return;
-
-        ajaxRequest({
-            method: 'POST',
-            url: '{{ route("setup.attendance.delete-attendance-tardiness") }}',
-            data: { id: id },
-            successCallback: function(res) {
-                if (res.success) {
-                    Swal.fire({
-                        icon: 'success',
-                        title: 'Deleted!',
-                        text: res.message || 'Attendance deleted.',
-                        timer: 2000,
-                        showConfirmButton: false
-                    });
-                    loadTardiness();
-                } else {
-                    Swal.fire({ icon: 'error', title: 'Oops...', text: res.message || 'Delete failed' });
-                }
-            },
-            errorCallback: function(err) {
-                const msg = err?.responseJSON?.message || err?.responseJSON?.error || 'Something went wrong.';
-                Swal.fire({ icon: 'error', title: 'Server Error', text: msg });
-                console.error(err);
-            }
-        });
-    });
-}
-
-// make it accessible to onclick
-window.deleteAttendance = deleteAttendance;
+    window.attendancePermissions = {
+        update: @can('update attendance') true @else false @endcan,
+        delete: @can('delete attendance') true @else false @endcan
+    };
 </script>
 
+<script src="{{ asset('js/setup/attendance.js') }}"></script>
 @endsection

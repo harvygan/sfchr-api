@@ -180,19 +180,19 @@ class LoanController extends Controller
 
         $q = trim((string) ($validated['q'] ?? ''));
 
-        $query = EmployeeModel::query()
-            ->from('employee as em')
-            ->leftJoin('combranch as branch', 'branch.id', '=', 'em.branch')
-            ->leftJoin('comoffice as dept', 'dept.id', '=', 'em.dept')
+        $query = DB::table('employee as em')
+            ->leftJoin('combranch as b', 'b.id', '=', 'em.branch')
+            ->leftJoin('comoffice as d', 'd.id', '=', 'em.dept')
+            ->leftJoin('emposition as p', 'p.id', '=', 'em.empos')
             ->select([
                 'em.id',
                 'em.ecode as emp_id_no',
-                DB::raw("CONCAT(em.lname, ', ', em.fname, ' ', COALESCE(em.mname, '')) as name"),
-                'branch.id as branch_id',
-                'branch.name as branch',
-                'dept.id as department_id',
-                'dept.name as department',
-                'em.designation',
+                DB::raw("TRIM(CONCAT(COALESCE(em.lname,''), ', ', COALESCE(em.fname,''), IFNULL(CONCAT(' ', em.mname), ''))) as name"),
+                'em.branch as branch_id',
+                'em.dept as department_id',
+                'b.name as branch',
+                'd.name as department',
+                DB::raw("COALESCE(p.title, em.designation, '') as designation"),
             ])
             ->orderBy('em.lname')
             ->orderBy('em.fname')
@@ -219,12 +219,12 @@ class LoanController extends Controller
             return [
                 'id' => (int) $row->id,
                 'emp_id_no' => $row->emp_id_no,
-                'name' => trim($row->name),
+                'name' => trim((string) $row->name),
                 'branch_id' => $row->branch_id ? (int) $row->branch_id : null,
-                'branch' => $row->branch,
+                'branch' => $row->branch ?? '',
                 'department_id' => $row->department_id ? (int) $row->department_id : null,
-                'department' => $row->department,
-                'designation' => $row->designation,
+                'department' => $row->department ?? '',
+                'designation' => $row->designation ?? '',
             ];
         });
 

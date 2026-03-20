@@ -45,9 +45,8 @@ $(document).ready(function () {
     lengthChange: true,
     pageLength: 10,
     dom:
-      "<'dt-top row mb-2'l>" +
-      "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+      "<'dt-scroll'tr>" +
+  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     columnDefs: [
       { targets: 6, orderable: false, searchable: false, className: 'text-end' }
     ]

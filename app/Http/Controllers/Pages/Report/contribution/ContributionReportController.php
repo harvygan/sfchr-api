@@ -16,6 +16,15 @@ class ContributionReportController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+
+        $this->middleware('permission:view contribution report')->only([
+            'index',
+            'list',
+        ]);
+
+        $this->middleware('permission:download contribution report')->only([
+            'download',
+        ]);
     }
 
     public function index()
@@ -34,11 +43,13 @@ class ContributionReportController extends Controller
 
         $this->logHistory('View Contribution Report Page', 'View');
 
-        return view('pages.report.contribution.contribution', compact(
-            'branches',
-            'departments',
-            'contributions'
-        ));
+        return view('pages.report.contribution.contribution', [
+            'branches'        => $branches,
+            'departments'     => $departments,
+            'contributions'   => $contributions,
+            'canDownload'     => auth()->user()?->can('download contribution report') ?? false,
+            'canViewReport'   => auth()->user()?->can('view contribution report') ?? false,
+        ]);
     }
 
     public function list(Request $request)

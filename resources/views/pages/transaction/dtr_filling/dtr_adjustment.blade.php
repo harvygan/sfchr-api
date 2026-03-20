@@ -62,11 +62,6 @@
     font-weight:700;
   }
 
-  .td-check{
-    width:40px;
-    text-align:center;
-  }
-
   .page-filters{
     background:#f8fafc;
     border:1px solid rgba(15,23,42,.08);
@@ -185,16 +180,12 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">DTR Adjustment</h5>
-        <small class="text-muted">Adjust your time-in and time-out entries within a selected date range.</small>
+        <small class="text-muted">Maintain DTR adjustment entries and apply corrected time logs to official DTR records.</small>
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <button class="btn btn-primary btn-sm px-3 fw-semibold" type="button" onclick="openDtrAdjModal()">
           <i class="bi bi-plus-lg"></i> Add New
-        </button>
-
-        <button class="btn btn-danger btn-sm px-3 fw-semibold" type="button" onclick="deleteSelectedDtrAdj()">
-          <i class="fa fa-trash"></i> Delete
         </button>
 
         <input
@@ -213,12 +204,12 @@
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">From</label>
-            <input type="date" id="dtrAdjFrom" class="form-control" value="{{ now()->format('Y-m-d') }}">
+            <input type="date" id="dtrAdjFrom" class="form-control" value="{{ now()->startOfMonth()->format('Y-m-d') }}">
           </div>
 
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">To</label>
-            <input type="date" id="dtrAdjTo" class="form-control" value="{{ now()->format('Y-m-d') }}">
+            <input type="date" id="dtrAdjTo" class="form-control" value="{{ now()->endOfMonth()->format('Y-m-d') }}">
           </div>
 
           <div class="col-lg-6 col-md-12">
@@ -235,15 +226,12 @@
         <table class="table table-hover align-middle mb-0 w-100" id="dtrAdjTable">
           <thead class="table-light text-uppercase small">
             <tr>
-              <th rowspan="2" class="td-check">
-                <input type="checkbox" id="dtrAdjCheckAll">
-              </th>
               <th rowspan="2" width="70" style="text-align:left;">No.</th>
               <th rowspan="2" style="min-width:260px; text-align:left;">Name</th>
               <th rowspan="2" width="140" style="text-align:left;">Date</th>
               <th colspan="2">AM</th>
               <th colspan="2">PM</th>
-              <th rowspan="2" width="120" class="text-end">Action</th>
+              <th rowspan="2" width="140" class="text-end">Action</th>
             </tr>
             <tr>
               <th width="120">IN</th>
@@ -285,13 +273,13 @@
             <div class="col-12">
               <label class="form-label">Employee</label>
               <div class="input-group">
-                <input type="hidden" name="employee_id" id="dtrAdj_employee_id" value="{{ auth()->id() }}">
+                <input type="hidden" name="employee_id" id="dtrAdj_employee_id" value="">
                 <input
                   type="text"
                   class="form-control"
                   name="name"
                   id="dtrAdj_name"
-                  value="{{ auth()->user()->name ?? '' }}"
+                  value=""
                   placeholder="Search employee..."
                   required
                   readonly
@@ -478,8 +466,7 @@ $(document).ready(function(){
             emptyTable:'No DTR adjustment records found.'
         },
         columnDefs:[
-            { targets:[0], orderable:false, searchable:false, className:'text-center' },
-            { targets:[8], orderable:false, searchable:false, className:'text-end' }
+            { targets:[7], orderable:false, searchable:false, className:'text-end' }
         ]
     });
 
@@ -532,11 +519,6 @@ $(document).ready(function(){
         loadDtrAdjustment();
     });
 
-    $('#dtrAdjCheckAll').on('change', function(){
-        const checked = $(this).is(':checked');
-        $('.dtradj-check').prop('checked', checked);
-    });
-
     $('#btnPickEmployee').on('click', function(){
         loadEmployees();
         employeeModalInstance.show();
@@ -571,6 +553,11 @@ $(document).ready(function(){
         editDtrAdjustment(id);
     });
 
+    $('#dtrAdjTable tbody').on('click', '.btn-delete-dtradj', function(){
+        const id = $(this).data('id');
+        deleteSingleDtrAdj(id);
+    });
+
     $('#employeeModal').on('shown.bs.modal', function(){
         employeeModalTable.columns.adjust().draw(false);
     });
@@ -593,7 +580,6 @@ $(document).ready(function(){
                 const list = res?.data || [];
                 const rows = list.map(function(r, idx){
                     return [
-                        `<input type="checkbox" class="form-check-input dtradj-check" value="${escapeHtml(r.id ?? '')}">`,
                         idx + 1,
                         escapeHtml(r.name ?? r.employee_name ?? ''),
                         escapeHtml(r.date ?? r.adjustment_date ?? ''),
@@ -609,13 +595,19 @@ $(document).ready(function(){
                                   title="Edit">
                             <i class="bi bi-pencil-square"></i>
                           </button>
+
+                          <button type="button"
+                                  class="btn btn-sm btn-outline-danger dtradj-action-btn btn-delete-dtradj"
+                                  data-id="${escapeHtml(r.id ?? '')}"
+                                  title="Delete">
+                            <i class="bi bi-trash"></i>
+                          </button>
                         </div>
                         `
                     ];
                 });
 
                 dtrAdjTable.clear().rows.add(rows).draw(false);
-                $('#dtrAdjCheckAll').prop('checked', false);
             },
             error: function(){
                 dtrAdjTable.clear().draw(false);
@@ -721,7 +713,7 @@ $(document).ready(function(){
                 `<button type="button"
                          class="btn btn-sm btn-outline-primary fw-semibold"
                          data-pick="1"
-                         data-id="${empId}"
+                         data-id="${escapeHtml(empId)}"
                          data-name="${escapeHtml(name)}">Select</button>`
             ]);
         });
@@ -743,6 +735,21 @@ $(document).ready(function(){
             pm_in: $('#dtrAdj_pm_in').val(),
             pm_out: $('#dtrAdj_pm_out').val()
         };
+
+        if (!payload.employee_id) {
+            Swal.fire('Validation Error', 'Please select an employee.', 'warning');
+            return;
+        }
+
+        if (!payload.purpose) {
+            Swal.fire('Validation Error', 'Purpose is required.', 'warning');
+            return;
+        }
+
+        if (!payload.am_in && !payload.am_out && !payload.pm_in && !payload.pm_out) {
+            Swal.fire('Validation Error', 'At least one time entry is required.', 'warning');
+            return;
+        }
 
         $.ajax({
             url: storeUrl,
@@ -801,24 +808,14 @@ $(document).ready(function(){
         });
     }
 
-    window.openDtrAdjModal = function(){
-        resetDtrAdjForm();
-        $('#dtrAdjModalTitle').text('Add DTR Adjustment');
-        new bootstrap.Modal(document.getElementById('dtrAdjModal')).show();
-    };
-
-    window.deleteSelectedDtrAdj = function(){
-        const ids = $('.dtradj-check:checked').map(function(){
-            return this.value;
-        }).get();
-
-        if(ids.length === 0){
-            Swal.fire('Oops', 'Select at least one record to delete.', 'warning');
+    function deleteSingleDtrAdj(id){
+        if(!id){
+            Swal.fire('Error', 'Invalid record.', 'error');
             return;
         }
 
         Swal.fire({
-            title: 'Delete selected?',
+            title: 'Delete record?',
             text: 'This action cannot be undone.',
             icon: 'warning',
             showCancelButton: true,
@@ -830,28 +827,34 @@ $(document).ready(function(){
                 url: deleteUrl,
                 type: 'DELETE',
                 data: {
-                    ids: ids,
+                    ids: [id],
                     _token: "{{ csrf_token() }}"
                 },
                 success: function(res){
                     if(res.status || res.success){
-                        Swal.fire('Deleted', 'Selected records were deleted.', 'success');
+                        Swal.fire('Deleted', res.message || 'Record deleted successfully.', 'success');
                         loadDtrAdjustment();
                     }else{
                         Swal.fire('Error', res.message || 'Delete failed.', 'error');
                     }
                 },
-                error: function(){
-                    Swal.fire('Error', 'Delete failed.', 'error');
+                error: function(xhr){
+                    Swal.fire('Error', xhr.responseJSON?.message || 'Delete failed.', 'error');
                 }
             });
         });
+    }
+
+    window.openDtrAdjModal = function(){
+        resetDtrAdjForm();
+        $('#dtrAdjModalTitle').text('Add DTR Adjustment');
+        new bootstrap.Modal(document.getElementById('dtrAdjModal')).show();
     };
 
     function resetDtrAdjForm(){
         $('#dtrAdj_id').val('');
-        $('#dtrAdj_employee_id').val(@json(auth()->id()));
-        $('#dtrAdj_name').val(@json(auth()->user()->name ?? ''));
+        $('#dtrAdj_employee_id').val('');
+        $('#dtrAdj_name').val('');
         $('#dtrAdj_purpose').val('');
         $('#dtrAdj_date_from').val($('#dtrAdjFrom').val());
         $('#dtrAdj_date_to').val($('#dtrAdjTo').val());

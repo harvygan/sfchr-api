@@ -287,7 +287,16 @@ class EmployeeLeaveController extends Controller
             $leave->id
         );
 
-        DB::transaction(function () use ($validated, $employee, $applySl, $applyVl, $applyTotal, $remainingSl, $remainingVl) {
+        DB::transaction(function () use (
+        $leave,
+        $validated,
+        $employee,
+        $applySl,
+        $applyVl,
+        $applyTotal,
+        $remainingSl,
+        $remainingVl
+    ) {
         [$modleave, $modname] = $this->mapLeaveType(
             $validated['leave_type'],
             $validated['leave_type_other'] ?? null
@@ -295,9 +304,7 @@ class EmployeeLeaveController extends Controller
 
         [$spentleave, $spentname] = $this->mapSpentLeave($validated);
 
-        LeaveFile::create([
-            'emid'       => $employee->id,
-            'emdtrid'    => $employee->dtrid,
+        $leave->update([
             'filingdate' => $validated['filing_date'],
             'modleave'   => $modleave,
             'modname'    => $modname,
@@ -311,17 +318,9 @@ class EmployeeLeaveController extends Controller
             'leavenoday' => $applyTotal,
             'purpose'    => $validated['purpose'] ?? '',
             'commu'      => $this->mapCommutation($validated['commutation'] ?? null),
-            'appday'     => 0,
-            'appwpay'    => 0,
-            'appdayname' => '',
-            'appother'   => 0,
-            'apprec'     => 0,
-            'apprecname' => '',
-            'hrapp'      => 0,
             'headapp'    => $validated['recommended_by_id'] ?? $employee->superid ?? 0,
             'remslnoday' => $remainingSl,
             'remvlnoday' => $remainingVl,
-            'hrrev'      => 0,
         ]);
     });
 
@@ -434,7 +433,7 @@ class EmployeeLeaveController extends Controller
                     'leavefileapp' => 1,
                     'aplv'         => 1,
                     'klev'         => 0,
-                    'obtype'       => 0,
+                    'obtype'       => 1,
                     'emreq'        => 1,
                     'superid'      => $leave->headapp,
                     'saplv'        => 0,
@@ -459,7 +458,7 @@ class EmployeeLeaveController extends Controller
                     'toutam'   => $isActive ? $validated['out_am'] : '00:00',
                     'tinpm'    => $isActive ? $validated['in_pm'] : '00:00',
                     'toutpm'   => $isActive ? $validated['out_pm'] : '00:00',
-                    'obtype'   => 0,
+                    'obtype'   => 1,
                 ];
             }
 
@@ -573,7 +572,7 @@ class EmployeeLeaveController extends Controller
 
     private function isFinalApproved(LeaveFile $leave): bool
     {
-        return ((float) $leave->appday + (float) $leave->appwpay + (float) $leave->appother) > 0;
+        return (int) ($leave->hrrev ?? 0) === 1;
     }
 
     private function formatInclusiveDate($from, $to): string

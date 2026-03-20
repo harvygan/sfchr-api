@@ -39,6 +39,11 @@ use App\Models\EvalTime;
 use App\Models\LateRecord;
 use App\Models\SchedSpecial;
 use App\Models\Evaluatorleave;
+use App\Models\DtrRec;
+use App\Models\DtrRecPrint;
+use App\Models\Obtimerec;
+use App\Models\EmResignedModel;
+
 
 
 
@@ -378,6 +383,26 @@ class EmployeeModel extends Model
     {
         return $this->hasMany(OBTime::class, 'superid', 'id')
             ->where('typerec', 1);
+    }
+
+    public function dtrRecords()
+    {
+        return $this->hasMany(DtrRec::class, 'emid', 'dtrid');
+    }
+
+    public function dtrPrintRecords()
+    {
+        return $this->hasMany(DtrRecPrint::class, 'emid', 'dtrid');
+    }
+
+    public function obTimeRecords()
+    {
+        return $this->hasMany(Obtimerec::class, 'emdtrid', 'dtrid');
+    }
+    
+    public function resignations()
+    {
+        return $this->hasMany(EmResignedModel::class, 'emid', 'id');
     }
 
 }

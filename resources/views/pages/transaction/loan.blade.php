@@ -850,11 +850,11 @@ function loadLoans() {
         const actions = `
           <div class="d-inline-flex gap-1">
             @can('transother loan upd')
-            <button class="btn btn-sm btn-outline-primary table-action" type="button" title="Edit" onclick="editLoan('${r.lid}')">
+            <button class="btn btn-sm btn-outline-success table-action" type="button" title="Edit" onclick="editLoan('${r.lid}')">
               <i class="fas fa-edit"></i>
             </button>
             <button class="btn btn-sm btn-outline-warning table-action" type="button" title="Deduction Schedule" onclick="deductionSchedule('${r.lid}')">
-              <i class="bi bi-calendar-week"></i>
+              <i class="fas fa-calendar-week"></i>
             </button>
             @endcan
 

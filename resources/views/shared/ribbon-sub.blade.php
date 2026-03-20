@@ -21,7 +21,7 @@
     <div class="rb-group">
       <div class="rb-group-title">Contribution</div>
       <div class="rb-group-items">
-        <a class="rb-tile" href="{{ url('/report/contribution/contribution') }}">
+        <a class="rb-tile" href="{{ url('/report/contribution') }}">
           <i class="bi bi-people"></i><span>Contribution</span>
         </a>
         <a class="rb-tile" href="{{ url('/report/contribution/summary') }}">

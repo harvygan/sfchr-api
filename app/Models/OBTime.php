@@ -267,4 +267,9 @@ class OBTime extends Model
         return $this->approvedBy();
     }
 
+    public function adjustmentDetails()
+    {
+        return $this->hasMany(Obtimerec::class, 'obtimeid', 'id');
+    }
+
 }

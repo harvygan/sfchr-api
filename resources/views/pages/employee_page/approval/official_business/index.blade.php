@@ -109,7 +109,7 @@
                 </button>
 
                 <button type="button" class="btn btn-success" id="btnNoteOB">
-                    <i class="bi bi-check-circle"></i> Approve
+                    <i class="bi bi-check-circle"></i> Noted
                 </button>
 
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
@@ -188,9 +188,9 @@ $(document).ready(function () {
 
         Swal.fire({
             icon: 'question',
-            title: 'Approve this official business request?',
+            title: 'Mark this official business request as noted?',
             showCancelButton: true,
-            confirmButtonText: 'Approve',
+            confirmButtonText: 'Noted',
             cancelButtonText: 'Cancel'
         }).then((result) => {
             if (!result.isConfirmed) return;
@@ -339,7 +339,7 @@ $(document).ready(function () {
                 $('#btnDisapproveOB').toggle(pending);
 
                 approvalModalInstance.show();
-            },
+            }, 
             error: function (xhr) {
                 Swal.fire('Error', xhr.responseJSON?.message || 'Failed to load official business details.', 'error');
             }

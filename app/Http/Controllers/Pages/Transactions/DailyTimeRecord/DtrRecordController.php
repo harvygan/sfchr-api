@@ -1474,24 +1474,24 @@ class DtrRecordController extends Controller
     }
 
     private function legacyOtHoursFromMinutes(int $minutes): float
-    {
-        if ($minutes <= 0) {
-            return 0.0;
-        }
-
-        $hour = intdiv($minutes, 60);
-        $min = $minutes % 60;
-
-        if ($hour > 0) {
-            return (float) sprintf('%d.%02d', $hour, $min);
-        }
-
-        if ($min > 0) {
-            return (float) sprintf('0.%02d', $min);
-        }
-
+{
+    if ($minutes <= 0) {
         return 0.0;
     }
+
+    $hour = intdiv($minutes, 60);
+    $min = $minutes % 60;
+
+    if ($hour > 0) {
+        return (float) ($hour . '.' . $min);
+    }
+
+    if ($min > 0) {
+        return (float) ('0.' . $min);
+    }
+
+    return 0.0;
+}
 
     private function resolveOtRatePercent(string $dtrid, string $date): float
     {
@@ -2065,14 +2065,15 @@ class DtrRecordController extends Controller
                 continue;
             }
 
-            $hours = $this->legacyOtHoursFromMinutes($minutes);
-            $ratePercent = $this->resolveOtRatePercent($dtrid, (string) $row->ddate);
+           $hours = $this->legacyOtHoursFromMinutes($minutes);
+            $displayDate = date('Y-m-d', strtotime((string) $row->ddate));
+            $ratePercent = $this->resolveOtRatePercent($dtrid, $displayDate);
             $total = round($hours * $hourlyRate * ($ratePercent / 100), 2);
             $grandTotal += $total;
-
+            
             $rows[] = [
                 'no' => $i++,
-                'date' => (string) $row->ddate,
+                'date' => $displayDate,
                 'hours' => number_format($hours, 2, '.', ''),
                 'rate_percent' => $ratePercent,
                 'rate_percent_text' => number_format($ratePercent, 2),

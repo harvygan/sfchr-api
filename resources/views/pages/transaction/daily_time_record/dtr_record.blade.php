@@ -142,6 +142,8 @@
     cursor:default;
     text-decoration:none;
   }
+  
+  
 
   #importModal .modal-content,
   #monthlyModal .modal-content,
@@ -336,7 +338,7 @@
           <i class="bi bi-calendar3"></i> Monthly DTR
         </button>
 
-        <button class="btn btn-info btn-sm text-white" type="button" onclick="printAllDtr()">
+        <button class="btn btn-success btn-sm text-white" type="button" onclick="printAllDtr()">
           <i class="bi bi-printer"></i> Print All
         </button>
 
@@ -344,7 +346,7 @@
           <i class="bi bi-trash"></i> Delete DTR
         </button>
 
-        <button class="btn btn-success btn-sm" type="button" onclick="evaluateDtrAll()">
+        <button class="btn btn-info btn-sm" type="button" onclick="evaluateDtrAll()">
           <i class="bi bi-check2-square"></i> Evaluate DTR
         </button>
 
@@ -1065,36 +1067,37 @@ $(document).ready(function () {
   $('#lateSalaryPostDays, #lateSalaryPostHours, #lateSalaryPostMinutes, #lateSalaryRateDays, #lateSalaryRateHours, #lateSalaryRateMinutes').on('input', computeLateSalaryTotals);
   $('#lateLeaveSlDays, #lateLeaveSlHours, #lateLeaveSlMinutes, #lateLeaveVlDays, #lateLeaveVlHours, #lateLeaveVlMinutes').on('input', computeLateLeaveTotals);
 
-  initPage().then(function () {
-    if ($.fn.select2) {
-      $('#branch').select2({
-        ...s2Base,
-        placeholder: 'All Branch',
-        allowClear: true
-      });
+initPage().then(function () {
+  if ($.fn.select2) {
 
-      $('#department').select2({
-        ...s2Base,
-        placeholder: 'All Department',
-        allowClear: true
-      });
+   
+    $('#branch').select2({
+      ...s2Base,
+      placeholder: 'All Branch',
+      allowClear: true
+    });
 
-      $('#periodMonth').select2({
-        ...s2Base,
-        minimumResultsForSearch: Infinity
-      });
+    $('#department').select2({
+      ...s2Base,
+      placeholder: 'All Department',
+      allowClear: true
+    });
 
-      $('#periodYear').select2({
-        ...s2Base,
-        minimumResultsForSearch: Infinity
-      });
+    $('#periodMonth, #periodYear, #periodCutoff').select2({
+      ...s2Base  
+    });
 
-      $('#periodCutoff').select2({
-        ...s2Base,
-        minimumResultsForSearch: Infinity
-      });
-    }
-  });
+    $('#lateSalaryPostMonth, #lateSalaryPostYear, #lateSalaryPostCutoff, #lateSalaryDeductionType').select2({
+      ...s2Base,
+      dropdownParent: $('#latePostModal') // required for modal
+    });
+
+    $('#otPostMonth, #otPostYear, #otPostCutoff, #otPostBenefitType').select2({
+      ...s2Base,
+      dropdownParent: $('#otPostModal') // required for modal
+    });
+  }
+});
 });
 
 function autoLoadDtr() {
@@ -1390,23 +1393,23 @@ function loadDtrRecords() {
 
         const actions = `
           <div class="d-flex justify-content-center gap-1">
-            <button type="button" class="btn btn-secondary mini-btn" title="DTR Detail" onclick="openDtrAll('${escapeJs(dtrid)}','${escapeJs(name)}')">
+            <button type="button" class="btn btn-outline-secondary" title="DTR Detail" onclick="openDtrAll('${escapeJs(dtrid)}','${escapeJs(name)}')">
               <i class="bi bi-list-ul"></i>
             </button>
-            <button type="button" class="btn btn-warning mini-btn" title="Adjust" onclick="openAdjustPassword('${escapeJs(dtrid)}','${escapeJs(name)}')">
+            <button type="button" class="btn btn-outline-success " title="Adjust" onclick="openAdjustPassword('${escapeJs(dtrid)}','${escapeJs(name)}')">
               <i class="bi bi-pencil-square"></i>
             </button>
-            <button type="button" class="btn btn-primary mini-btn" title="Evaluate" onclick="evaluateOneMonthly('${escapeJs(dtrid)}','${escapeJs(name)}')">
+            <button type="button" class="btn btn-outline-primary" title="Evaluate" onclick="evaluateOneMonthly('${escapeJs(dtrid)}','${escapeJs(name)}')">
               <i class="bi bi-check2-square"></i>
             </button>
-            <button type="button" class="btn btn-primary mini-btn" title="OT Evaluate" onclick="evaluateOneOt('${escapeJs(dtrid)}')">
+            <button type="button" class="btn btn-outline-primary" title="OT Evaluate" onclick="evaluateOneOt('${escapeJs(dtrid)}')">
               <i class="bi bi-check2"></i>
             </button>
-            <button type="button" class="btn btn-success mini-btn" title="Print" onclick="window.open('${printOneUrl}', '_blank')">
+            <button type="button" class="btn btn-outline-success" title="Print" onclick="window.open('${printOneUrl}', '_blank')">
               <i class="bi bi-printer"></i>
             </button>
-            <button type="button" class="btn btn-danger mini-btn" title="Delete" onclick="deleteOneDtr('${escapeJs(dtrid)}','${escapeJs(name)}')">
-              <i class="bi bi-x-lg"></i>
+            <button type="button" class="btn btn-outline-danger" title="Delete" onclick="deleteOneDtr('${escapeJs(dtrid)}','${escapeJs(name)}')">
+              <i class="fas fa-trash"></i>
             </button>
           </div>
         `;
@@ -1740,7 +1743,7 @@ function fillOtPostModal(data) {
   const tableRows = rows.map(function (r, idx) {
     return [
       r.no ?? (idx + 1),
-      escapeHtml(r.date ?? ''),
+      escapeHtml(String(r.date ?? '').slice(0, 10)),
       `<input type="number" min="0" step="0.01" class="form-control form-control-sm text-end" value="${escapeHtml(r.hours ?? 0)}" onchange="updateOtRow(${idx}, this.value)">`,
       escapeHtml(r.rate_percent_text ?? '130.00'),
       escapeHtml(r.rate_per_hour_text ?? '0.00'),
@@ -2191,7 +2194,7 @@ function openLatePostedList(dtrid, name) {
           escapeHtml(r.period ?? ''),
           escapeHtml(r.late ?? ''),
           escapeHtml(r.remark ?? ''),
-          `<div class="text-center"><button type="button" class="btn btn-danger mini-btn" onclick="deleteLatePosted('${escapeJs(dtrid)}','${escapeJs(r.recmon)}','${escapeJs(r.recyr)}','${escapeJs(r.rtype)}','${escapeJs(r.crtype)}')"><i class="bi bi-x-lg"></i></button></div>`
+          `<div class="text-center"><button type="button" class="btn btn-outline-danger " onclick="deleteLatePosted('${escapeJs(dtrid)}','${escapeJs(r.recmon)}','${escapeJs(r.recyr)}','${escapeJs(r.rtype)}','${escapeJs(r.crtype)}')"><i class="fas fa-trash"></i></button></div>`
         ];
       });
       postListTable.clear().rows.add(rows).draw(false);
@@ -2225,7 +2228,7 @@ function openOtPostedList(dtrid, name) {
           escapeHtml(r.post_period ?? ''),
           escapeHtml(r.total ?? ''),
           escapeHtml(r.benefit ?? ''),
-          `<div class="text-center"><button type="button" class="btn btn-danger mini-btn" onclick="deleteOtPosted('${escapeJs(r.id)}')"><i class="bi bi-x-lg"></i></button></div>`
+          `<div class="text-center"><button type="button" class="btn btn-outline-danger " onclick="deleteOtPosted('${escapeJs(r.id)}')"><i class="fas fa-trash"></i></button></div>`
         ];
       });
       postListTable.clear().rows.add(rows).draw(false);

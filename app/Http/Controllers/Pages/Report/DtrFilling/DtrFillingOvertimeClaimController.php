@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Pages\Report\DtrFilling;
 
 use App\Http\Controllers\Controller;
+use App\Models\Ovtimereq;
 use App\Models\System\LogHistory;
 use Carbon\Carbon;
-use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class DtrFillingOvertimeClaimController extends Controller
 {
@@ -38,49 +38,50 @@ class DtrFillingOvertimeClaimController extends Controller
         $start  = max((int) ($validated['start'] ?? 0), 0);
         $length = max((int) ($validated['length'] ?? 10), 1);
 
-        $baseQuery = DB::table('ovtimereq as ot')
-            ->leftJoin('employee as e', 'e.id', '=', 'ot.emid')
-            ->where('ot.appreq', 1)
-            ->where('ot.hrrec', 1);
+        $baseQuery = Ovtimereq::query()
+            ->with(['employee', 'employeeByDtr'])
+            ->where('reqclaim', '2')
+            ->where('appreqclaim', '2')
+            ->where('hrrecclaim', '1')
+            ->where(function ($query) {
+                $query->whereNull('delclaim')
+                    ->orWhere('delclaim', '0');
+            });
 
         $filteredQuery = $this->applyFilters(clone $baseQuery, $validated);
 
-        $recordsTotal = DB::table('ovtimereq as ot')
-            ->where('ot.appreq', 1)
-            ->where('ot.hrrec', 1)
+        $recordsTotal = Ovtimereq::query()
+            ->where('reqclaim', '2')
+            ->where('appreqclaim', '2')
+            ->where('hrrecclaim', '1')
+            ->where(function ($query) {
+                $query->whereNull('delclaim')
+                    ->orWhere('delclaim', '0');
+            })
             ->count();
 
-        $recordsFiltered = (clone $filteredQuery)->count('ot.id');
+        $recordsFiltered = (clone $filteredQuery)->count();
 
         $rows = $filteredQuery
-            ->select(
-                'ot.id',
-                'ot.emid',
-                'ot.datefiling',
-                'ot.dincfdate',
-                'ot.dinctdate',
-                'ot.accomplish',
-                'e.fname',
-                'e.mname',
-                'e.lname'
-            )
-            ->orderByDesc('ot.datefiling')
-            ->orderByDesc('ot.id')
-            ->offset($start)
-            ->limit($length)
+            ->orderByDesc('datefiling')
+            ->orderByDesc('id')
+            ->skip($start)
+            ->take($length)
             ->get();
 
-        $data = $rows->map(function ($row) {
+        $data = $rows->map(function (Ovtimereq $row) {
+            $employee = $row->employee ?: $row->employeeByDtr;
+
             return [
-                'employee_name' => $this->formatEmployeeName(
-                    $row->fname ?? null,
-                    $row->mname ?? null,
-                    $row->lname ?? null,
-                    $row->emid ?? null
-                ),
-                'filing_date'    => $this->formatDate($row->datefiling),
-                'inclusive_date' => $this->buildInclusiveDate($row->dincfdate, $row->dinctdate),
-                'accomplishment' => $this->nullText($row->accomplish),
+                'id'              => $row->id,
+                'employee_name'   => $this->resolveEmployeeName($row),
+                'filing_date'     => $this->formatDate($row->datefiling),
+                'inclusive_date'  => $this->buildInclusiveDate($row->dincfdate, $row->dinctdate),
+                'purpose'         => $this->nullText($row->purpose),
+                'accomplishment'  => $this->nullText($row->accomplish),
+                'claimed'         => $this->yesNo($row->reqclaim),
+                'employee_id'     => $employee?->id ?? $row->emid,
+                'employee_dtrid'  => $employee?->dtrid ?? $row->emdtrid,
             ];
         })->values();
 
@@ -110,11 +111,11 @@ class DtrFillingOvertimeClaimController extends Controller
         $employee = trim((string) ($filters['employee'] ?? ''));
 
         if (!empty($from)) {
-            $query->whereDate('ot.datefiling', '>=', $from);
+            $query->whereDate('datefiling', '>=', $from);
         }
 
         if (!empty($to)) {
-            $query->whereDate('ot.datefiling', '<=', $to);
+            $query->whereDate('datefiling', '<=', $to);
         }
 
         if ($employee !== '') {
@@ -125,36 +126,70 @@ class DtrFillingOvertimeClaimController extends Controller
                 [$lname, $fname] = array_map('trim', explode(',', $employee, 2));
             }
 
-            $query->where(function ($q) use ($employee, $lname, $fname) {
-                if ($fname !== '') {
-                    $q->where('e.lname', 'like', $lname . '%')
-                      ->where('e.fname', 'like', $fname . '%');
-                } else {
-                    $q->where('e.fname', 'like', '%' . $employee . '%')
-                      ->orWhere('e.lname', 'like', '%' . $employee . '%')
-                      ->orWhere('e.mname', 'like', '%' . $employee . '%');
-                }
+            $query->where(function (Builder $q) use ($employee, $lname, $fname) {
+                $q->whereHas('employee', function (Builder $emp) use ($employee, $lname, $fname) {
+                    $this->applyEmployeeNameFilter($emp, $employee, $lname, $fname);
+                })->orWhereHas('employeeByDtr', function (Builder $emp) use ($employee, $lname, $fname) {
+                    $this->applyEmployeeNameFilter($emp, $employee, $lname, $fname);
+                });
             });
         }
 
         return $query;
     }
 
-    private function formatEmployeeName(?string $fname, ?string $mname, ?string $lname, $emid): string
+    private function applyEmployeeNameFilter(Builder $query, string $employee, string $lname, string $fname): void
     {
-        $fullName = trim(implode(' ', array_filter([
-            $fname ? trim($fname) : null,
-            $mname ? trim($mname) : null,
-            $lname ? trim($lname) : null,
-        ])));
+        if ($fname !== '') {
+            $query->where('lname', 'like', $lname . '%')
+                  ->where('fname', 'like', $fname . '%');
 
-        return $fullName !== '' ? $fullName : 'EMID: ' . ($emid ?? '-');
+            return;
+        }
+
+        $query->where(function (Builder $q) use ($employee) {
+            $q->where('fname', 'like', '%' . $employee . '%')
+              ->orWhere('lname', 'like', '%' . $employee . '%')
+              ->orWhere('mname', 'like', '%' . $employee . '%');
+        });
+    }
+
+    private function resolveEmployeeName(Ovtimereq $row): string
+    {
+        $employee = $row->employee ?: $row->employeeByDtr;
+
+        if ($employee) {
+            $fullName = trim(implode(' ', array_filter([
+                $employee->fname ? trim($employee->fname) : null,
+                $employee->mname ? trim($employee->mname) : null,
+                $employee->lname ? trim($employee->lname) : null,
+            ])));
+
+            if ($fullName !== '') {
+                return $fullName;
+            }
+        }
+
+        if (!empty($row->emid)) {
+            return 'EMID: ' . $row->emid;
+        }
+
+        if (!empty($row->emdtrid)) {
+            return 'DTRID: ' . $row->emdtrid;
+        }
+
+        return '-';
     }
 
     private function nullText($value, string $fallback = '-'): string
     {
         $text = trim((string) ($value ?? ''));
         return $text !== '' ? $text : $fallback;
+    }
+
+    private function yesNo($value): string
+    {
+        return trim((string) $value) === '1' ? 'Yes' : 'No';
     }
 
     private function formatDate($value): string

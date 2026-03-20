@@ -19,6 +19,10 @@
     width:260px;
   }
 
+  #employeeModalSearch{
+    width:280px;
+  }
+
   #member_obligatory_deduction .dataTables_wrapper,
   #member_obligatory_deduction .dataTables_scroll,
   #member_obligatory_deduction .dataTables_scrollBody{
@@ -29,22 +33,27 @@
     overflow:visible !important;
   }
 
-  #deductionsTable{
+  #deductionsTable,
+  #employeeTable{
     width:100% !important;
     margin:0 !important;
   }
 
   #deductionsTable th,
-  #deductionsTable td{
+  #deductionsTable td,
+  #employeeTable th,
+  #employeeTable td{
     white-space:nowrap;
     vertical-align:middle;
   }
 
-  #deductionsTable thead th{
+  #deductionsTable thead th,
+  #employeeTable thead th{
     white-space:nowrap;
   }
 
-  #deductionsTable tbody td:nth-child(2){
+  #deductionsTable tbody td:nth-child(2),
+  #employeeTable tbody td:nth-child(3){
     white-space:normal;
   }
 
@@ -67,11 +76,6 @@
     font-weight:600;
     color:#475569;
   }
-
-  .dependent-select{
-    min-width:220px;
-    height:36px;
-  }
 </style>
 @endpush
 
@@ -83,10 +87,20 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Member Obligatory Deduction</h5>
-        <small class="text-muted">Select deduction then assign dependent per member.</small>
+        <small class="text-muted">Select deduction then assign members.</small>
       </div>
 
-      <div class="d-flex align-items-center gap-2">
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        @can('transother oblideduc upd')
+        <button
+          type="button"
+          class="btn btn-primary"
+          id="btnAddMemberObli"
+        >
+          <i class="bi bi-plus-circle"></i> Add New
+        </button>
+        @endcan
+
         <input
           type="text"
           id="deductionsSearch"
@@ -111,7 +125,7 @@
           <div class="col-lg-8 col-md-6">
             <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
             <div class="text-muted small">
-              Tip: Changing deduction or typing in search will auto-load the list.
+              Tip: Select deduction first, then click Add New to assign employee.
             </div>
           </div>
 
@@ -124,7 +138,7 @@
             <tr>
               <th width="70">No.</th>
               <th>Name</th>
-              <th width="260">Dependent</th>
+              <th width="130" class="text-center">Action</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -135,6 +149,65 @@
   </div>
 
 </div>
+
+<div class="modal fade" id="employeeModal" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg rounded-3">
+
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title fw-bold mb-0">Employee List</h5>
+          <small class="text-muted">Select an employee to add into the selected deduction</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="row g-3 align-items-end mb-3">
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Branch</label>
+            <select class="form-select" id="employeeFilterBranch">
+              <option value="">All Branch</option>
+            </select>
+          </div>
+
+          <div class="col-lg-4 col-md-6">
+            <label class="form-label fw-semibold">Department</label>
+            <select class="form-select" id="employeeFilterDepartment">
+              <option value="">All Department</option>
+            </select>
+          </div>
+
+          <div class="col-lg-5 col-md-12 d-flex justify-content-end">
+            <input
+              type="text"
+              id="employeeModalSearch"
+              class="form-control form-control-sm table-search"
+              placeholder="Search employee..."
+            >
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover align-middle w-100" id="employeeTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th width="70">No.</th>
+                <th width="140">Code</th>
+                <th>Name</th>
+                <th width="240">Department</th>
+                <th width="200">Branch</th>
+                <th width="120" class="text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -143,7 +216,9 @@ $(document).ready(function(){
 
   const deductionsUrl = @json(route('transaction.member_obligatory_deduction.deductions'));
   const loadUrl = @json(route('transaction.member_obligatory_deduction.load'));
+  const employeesUrl = @json(route('transaction.member_obligatory_deduction.employees'));
   const saveUrl = @json(route('transaction.member_obligatory_deduction.save'));
+  const deleteUrl = @json(route('transaction.member_obligatory_deduction.delete'));
 
   const dtDom =
     "<'dt-scroll'tr>" +
@@ -164,7 +239,27 @@ $(document).ready(function(){
       emptyTable:'No member obligatory deduction records found.'
     },
     columnDefs:[
-      { targets:[0], className:'text-center' }
+      { targets:[0,2], className:'text-center' }
+    ]
+  });
+
+  const employeeTable = $('#employeeTable').DataTable({
+    processing:true,
+    paging:true,
+    searching:true,
+    ordering:true,
+    lengthChange:true,
+    autoWidth:false,
+    responsive:false,
+    scrollX:false,
+    dom:dtDom,
+    pageLength:10,
+    language:{
+      emptyTable:'No employees found.'
+    },
+    columnDefs:[
+      { targets:[0,5], className:'text-center' },
+      { targets:[5], orderable:false, searchable:false }
     ]
   });
 
@@ -179,34 +274,70 @@ $(document).ready(function(){
       placeholder:'Deductions',
       allowClear:true
     });
+
+    $('#employeeFilterBranch').select2({
+      ...s2Base,
+      placeholder:'All Branch',
+      allowClear:true,
+      dropdownParent: $('#employeeModal')
+    });
+
+    $('#employeeFilterDepartment').select2({
+      ...s2Base,
+      placeholder:'All Department',
+      allowClear:true,
+      dropdownParent: $('#employeeModal')
+    });
   }
+
+  const employeeModal = new bootstrap.Modal(document.getElementById('employeeModal'));
 
   $('#deductionsSearch').on('keyup', function(){
     deductionsTable.search(this.value).draw();
   });
 
   let searchTimer = null;
-
   $('#deductionsSearch').on('keyup', function(){
     clearTimeout(searchTimer);
     searchTimer = setTimeout(function(){
       loadDeductionsTable();
-    }, 400);
+    }, 300);
   });
 
   $('#deductionsSelect').on('change', function(){
     loadDeductionsTable();
   });
 
-  $('#deductionsTable tbody').on('change', '.dependent-select', function(){
-    const memberId = $(this).data('id');
+  $('#btnAddMemberObli').on('click', function(){
     const deductionId = $('#deductionsSelect').val();
-    const dependentId = $(this).val();
 
     if(!deductionId){
-      Swal.fire('Error','Please select a deduction first.','error');
+      Swal.fire('Warning', 'Please select a deduction first.', 'warning');
       return;
     }
+
+    $('#employeeModalSearch').val('');
+    $('#employeeFilterBranch').val('').trigger('change.select2');
+    $('#employeeFilterDepartment').val('').trigger('change.select2');
+
+    loadEmployeesForPicker(function(){
+      employeeModal.show();
+    });
+  });
+
+  $('#employeeFilterBranch, #employeeFilterDepartment').on('change', function(){
+    loadEmployeesForPicker();
+  });
+
+  $('#employeeModalSearch').on('keyup', function(){
+    loadEmployeesForPicker();
+  });
+
+  $('#employeeTable tbody').on('click', 'button[data-pick-emp="1"]', function(e){
+    e.preventDefault();
+
+    const memberId = $(this).attr('data-id');
+    const deductionId = $('#deductionsSelect').val();
 
     ajaxRequest({
       method:'POST',
@@ -214,24 +345,64 @@ $(document).ready(function(){
       data:{
         _token:"{{ csrf_token() }}",
         member_id: memberId,
-        deduction_id: deductionId,
-        dependent_id: dependentId
+        deduction_id: deductionId
       },
       successCallback:function(res){
-        if(res.status){
-          Swal.fire({
-            icon:'success',
-            title:'Saved!',
-            text:res.message || 'Dependent saved successfully.',
-            timer:1200,
-            showConfirmButton:false
-          });
-        }else{
-          Swal.fire('Error', res.message || 'Save failed.', 'error');
-        }
+        Swal.fire({
+          icon:'success',
+          title:'Added!',
+          text:res.message || 'Employee added successfully.',
+          timer:1200,
+          showConfirmButton:false
+        });
+
+        employeeModal.hide();
+        loadDeductionsTable();
       },
       errorCallback:function(xhr){
+        if(xhr?.status === 422){
+          Swal.fire('Warning', xhr?.responseJSON?.message || 'Employee already assigned.', 'warning');
+          return;
+        }
+
         Swal.fire('Error', xhr?.responseJSON?.message || 'Save failed.', 'error');
+      }
+    });
+  });
+
+  $('#deductionsTable tbody').on('click', 'button[data-del-id]', function(){
+    const id = $(this).attr('data-del-id');
+
+    Swal.fire({
+      title:'Delete record?',
+      text:'This will remove the employee from the selected deduction.',
+      icon:'warning',
+      showCancelButton:true,
+      confirmButtonText:'Yes, delete'
+    }).then((result)=>{
+      if(result.isConfirmed){
+        ajaxRequest({
+          method:'DELETE',
+          url:deleteUrl,
+          data:{
+            _token:"{{ csrf_token() }}",
+            id:id
+          },
+          successCallback:function(res){
+            Swal.fire({
+              icon:'success',
+              title:'Deleted!',
+              text:res.message || 'Record deleted successfully.',
+              timer:1200,
+              showConfirmButton:false
+            });
+
+            loadDeductionsTable();
+          },
+          errorCallback:function(xhr){
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Delete failed.', 'error');
+          }
+        });
       }
     });
   });
@@ -247,9 +418,7 @@ $(document).ready(function(){
         select.empty().append('<option value="">Deductions</option>');
 
         list.forEach(function(d){
-          select.append(
-            `<option value="${d.id}">${escapeHtml(d.name)}</option>`
-          );
+          select.append(`<option value="${d.id}">${escapeHtml(d.name)}</option>`);
         });
 
         if($.fn.select2){
@@ -277,28 +446,25 @@ $(document).ready(function(){
         const list = Array.isArray(res.data) ? res.data : [];
 
         const rows = list.map(function(r, index){
-          const dependentSelect = `
-            <select
-              class="form-select form-select-sm dependent-select"
-              data-id="${r.id}"
-              data-dmid="${r.deducmember_id || ''}"
-              @cannot('transother oblideduc upd') disabled @endcannot
+          const action = `
+            @can('transother oblideduc upd')
+            <button
+              type="button"
+              title="Delete"
+              class="btn btn-sm btn-outline-danger"
+              data-del-id="${r.deducmember_id}"
             >
-              <option value=""></option>
-              ${
-                Array.isArray(r.dependents)
-                  ? r.dependents.map(function(d){
-                      return `<option value="${d.id}" ${d.selected ? 'selected' : ''}>${escapeHtml(d.name)}</option>`;
-                    }).join('')
-                  : ''
-              }
-            </select>
+                 <i class="fas fa-trash"></i>
+            </button>
+            @else
+            <span class="text-muted small">No Access</span>
+            @endcan
           `;
 
           return [
             index + 1,
-            escapeHtml(r.name),
-            dependentSelect
+            escapeHtml(r.name ?? ''),
+            action
           ];
         });
 
@@ -309,6 +475,97 @@ $(document).ready(function(){
         Swal.fire('Error','Failed to load table data.','error');
       }
     });
+  }
+
+  function loadEmployeesForPicker(callback = null){
+    const deductionId = $('#deductionsSelect').val();
+
+    ajaxRequest({
+      method:'GET',
+      url:employeesUrl,
+      data:{
+        deduction_id: deductionId,
+        search: $('#employeeModalSearch').val(),
+        branch_id: $('#employeeFilterBranch').val(),
+        department_id: $('#employeeFilterDepartment').val()
+      },
+      successCallback:function(res){
+        const employees = Array.isArray(res.data?.employees) ? res.data.employees : [];
+        const branches = Array.isArray(res.data?.branches) ? res.data.branches : [];
+        const departments = Array.isArray(res.data?.departments) ? res.data.departments : [];
+
+        hydratePickerFilters(branches, departments);
+        renderEmployeePickerRows(employees);
+
+        if(typeof callback === 'function'){
+          callback();
+        }
+      },
+      errorCallback:function(){
+        renderEmployeePickerRows([]);
+        Swal.fire('Error','Failed to load employees.','error');
+      }
+    });
+  }
+
+  function hydratePickerFilters(branches, departments){
+    const branchVal = $('#employeeFilterBranch').val();
+    const deptVal = $('#employeeFilterDepartment').val();
+
+    $('#employeeFilterBranch').find('option:not(:first)').remove();
+    $('#employeeFilterDepartment').find('option:not(:first)').remove();
+
+    branches.forEach(function(row){
+      $('#employeeFilterBranch').append(new Option(row.name, row.id, false, false));
+    });
+
+    departments.forEach(function(row){
+      $('#employeeFilterDepartment').append(new Option(row.name, row.id, false, false));
+    });
+
+    if(branchVal && $('#employeeFilterBranch option[value="' + branchVal + '"]').length){
+      $('#employeeFilterBranch').val(branchVal);
+    }else{
+      $('#employeeFilterBranch').val('');
+    }
+
+    if(deptVal && $('#employeeFilterDepartment option[value="' + deptVal + '"]').length){
+      $('#employeeFilterDepartment').val(deptVal);
+    }else{
+      $('#employeeFilterDepartment').val('');
+    }
+
+    if($.fn.select2){
+      $('#employeeFilterBranch').trigger('change.select2');
+      $('#employeeFilterDepartment').trigger('change.select2');
+    }
+  }
+
+  function renderEmployeePickerRows(rows){
+    employeeTable.clear();
+
+    rows.forEach(function(r, index){
+      employeeTable.row.add([
+        index + 1,
+        escapeHtml(r.code ?? ''),
+        escapeHtml(r.name ?? ''),
+        escapeHtml(r.department_name ?? ''),
+        escapeHtml(r.branch_name ?? ''),
+        `
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-primary fw-semibold"
+            data-pick-emp="1"
+            data-id="${r.id}"
+          >
+            Select
+          </button>
+        `
+      ]);
+    });
+
+    employeeTable.draw(false);
+    employeeTable.columns.adjust().draw(false);
   }
 
   function escapeHtml(str){
