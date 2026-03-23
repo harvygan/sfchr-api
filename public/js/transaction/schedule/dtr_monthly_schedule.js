@@ -1,0 +1,679 @@
+const CFG = window.pageConfig || {};
+const ROUTES = CFG.routes || {};
+const PERMISSIONS = CFG.permissions || {};
+const CSRF = CFG.csrfToken || '';
+
+const DT_DOM =
+    "<'dt-scroll'tr>" +
+    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
+
+let dtrTable = null;
+let empPickTable = null;
+
+$(document).ready(function () {
+    initTables();
+    initFilters();
+    initEvents();
+    applyPermissionUI();
+
+    if (PERMISSIONS.view) {
+        loadDtrMonthly();
+    } else {
+        renderMonthlyRows([]);
+    }
+});
+
+function initTables() {
+    dtrTable = $('#dtrTable').DataTable({
+        deferRender: true,
+        processing: true,
+        paging: true,
+        searching: true,
+        ordering: false,
+        lengthChange: true,
+        autoWidth: false,
+        responsive: false,
+        scrollX: false,
+        dom: DT_DOM,
+        pageLength: 10,
+        language: {
+            emptyTable: 'No employees found for the selected monthly period.'
+        },
+        columnDefs: [
+            { targets: [2], orderable: false, searchable: false, className: 'text-center' }
+        ]
+    });
+
+    empPickTable = $('#empPickTable').DataTable({
+        deferRender: true,
+        processing: true,
+        paging: true,
+        searching: true,
+        ordering: false,
+        lengthChange: true,
+        autoWidth: false,
+        responsive: false,
+        scrollX: false,
+        dom: DT_DOM,
+        pageLength: 10,
+        language: {
+            emptyTable: 'No available employees for the selected monthly period.'
+        },
+        columnDefs: [
+            { targets: [6], orderable: false, searchable: false, className: 'text-center' }
+        ]
+    });
+}
+
+function initFilters() {
+    if (!$.fn.select2) {
+        return;
+    }
+
+    $('#periodMonth').select2({
+        width: 'resolve',
+        dropdownAutoWidth: false,
+        minimumResultsForSearch: Infinity
+    });
+
+    $('#periodYear').select2({
+        width: 'resolve',
+        dropdownAutoWidth: false,
+        minimumResultsForSearch: Infinity
+    });
+
+    $('#empFilterBranch').select2({
+        width: '100%',
+        placeholder: 'All',
+        allowClear: true,
+        dropdownParent: $('#employeeListModal')
+    });
+
+    $('#empFilterDepartment').select2({
+        width: '100%',
+        placeholder: 'All',
+        allowClear: true,
+        dropdownParent: $('#employeeListModal')
+    });
+}
+
+function initEvents() {
+    $('#dtrSearch').on('keyup', function () {
+        dtrTable.search(this.value).draw();
+    });
+
+    $('#periodMonth, #periodYear').on('change', function () {
+        if (!PERMISSIONS.view) {
+            return;
+        }
+        loadDtrMonthly();
+    });
+
+    $('#btnAddEmployee').on('click', function () {
+        openAddNewEmployee();
+    });
+
+    $('#btnEmpRefresh').on('click', function () {
+        loadEmployeeOptions();
+    });
+
+    $('#empFilterBranch, #empFilterDepartment').on('change', function () {
+        loadEmployeeOptions();
+    });
+
+    $('#scheduleForm').on('submit', function (e) {
+        e.preventDefault();
+
+        if (!PERMISSIONS.update) {
+            return;
+        }
+
+        request({
+            method: 'POST',
+            url: ROUTES.scheduleSave,
+            data: collectSchedulePayload(),
+            success: function (res) {
+                if (res?.status) {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Saved!',
+                        timer: 1200,
+                        showConfirmButton: false
+                    });
+
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('scheduleModal')).hide();
+                    return;
+                }
+
+                Swal.fire('Error', res?.message || 'Save failed.', 'error');
+            },
+            error: function (xhr) {
+                Swal.fire('Error', xhr?.responseJSON?.message || 'Save failed.', 'error');
+            }
+        });
+    });
+
+    $('#employeeListModal').on('shown.bs.modal', function () {
+        empPickTable.columns.adjust().draw(false);
+    });
+
+    $('#scheduleModal').on('shown.bs.modal', function () {
+        const modalTable = document.querySelector('#scheduleModal .sched-table');
+        if (modalTable) {
+            modalTable.style.width = '100%';
+        }
+    });
+
+    $('#empPickTable tbody').on('click', 'button[data-pick-emp="1"]', function (e) {
+        e.preventDefault();
+
+        if (!PERMISSIONS.add) {
+            return;
+        }
+
+        const empId = $(this).attr('data-id');
+        addEmployeeToMonthly(empId);
+    });
+
+    $('#btnAutoFillWeekdays').on('click', function () {
+        fillWeekdaysDefault();
+    });
+
+    $('#btnClearAllTimes').on('click', function () {
+        clearAllTimes();
+    });
+}
+
+function applyPermissionUI() {
+    if (!PERMISSIONS.add) {
+        $('#btnAddEmployee').addClass('d-none');
+    }
+
+    if (!PERMISSIONS.update) {
+        $('#btnAutoFillWeekdays').addClass('d-none');
+        $('#btnClearAllTimes').addClass('d-none');
+        $('#btnSaveSchedule').addClass('d-none');
+    }
+
+    if (!PERMISSIONS.view) {
+        $('#dtrSearch').prop('disabled', true);
+        $('#periodMonth').prop('disabled', true);
+        $('#periodYear').prop('disabled', true);
+    }
+}
+
+function getPeriod() {
+    return {
+        month: $('#periodMonth').val(),
+        year: $('#periodYear').val()
+    };
+}
+
+function loadDtrMonthly() {
+    const period = getPeriod();
+
+    request({
+        method: 'GET',
+        url: ROUTES.load,
+        data: {
+            month: period.month,
+            year: period.year
+        },
+        success: function (res) {
+            const list = Array.isArray(res?.data) ? res.data : (res?.data?.list || []);
+            renderMonthlyRows(list);
+        },
+        error: function () {
+            renderMonthlyRows([]);
+            Swal.fire('Error', 'Unable to load employees.', 'error');
+        }
+    });
+}
+
+function renderMonthlyRows(list) {
+    const rows = list.map(function (row, index) {
+        const name = row.name ?? '';
+        const scheduleId = row.id ?? '';
+
+        const actions = `
+            <div class="d-flex justify-content-center gap-2">
+                <button type="button"
+                        class="btn btn-sm btn-outline-success action-btn shadow-sm"
+                        data-bs-toggle="tooltip"
+                        title="Edit Schedule"
+                        onclick="openScheduleModal('${scheduleId}', '${escapeJs(name)}')">
+                    <i class="bi bi-clock"></i>
+                </button>
+                ${buildDeleteButton(scheduleId, name)}
+            </div>
+        `;
+
+        return [
+            index + 1,
+            escapeHtml(name),
+            actions
+        ];
+    });
+
+    dtrTable.clear().rows.add(rows).draw(false);
+    dtrTable.columns.adjust().draw(false);
+}
+
+function buildDeleteButton(scheduleId, name) {
+    if (!PERMISSIONS.delete) {
+        return `<div class="text-muted small align-self-center">No Access</div>`;
+    }
+
+    return `
+        <button type="button"
+                class="btn btn-sm btn-outline-danger action-btn"
+                title="Delete"
+                onclick="deleteMonthlyEmployee('${scheduleId}', '${escapeJs(name)}')">
+            <i class="fas fa-trash"></i>
+        </button>
+    `;
+}
+
+function openAddNewEmployee() {
+    if (!PERMISSIONS.add) {
+        return;
+    }
+
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('employeeListModal'));
+    modal.show();
+    loadEmployeeOptions();
+}
+
+function loadEmployeeOptions() {
+    if (!PERMISSIONS.add) {
+        return;
+    }
+
+    const period = getPeriod();
+
+    request({
+        method: 'GET',
+        url: ROUTES.employeeOptions,
+        data: {
+            month: period.month,
+            year: period.year,
+            branch_id: $('#empFilterBranch').val(),
+            department_id: $('#empFilterDepartment').val()
+        },
+        success: function (res) {
+            const opts = Array.isArray(res?.data?.employees) ? res.data.employees : [];
+            renderEmployeeOptions(opts);
+        },
+        error: function (xhr) {
+            renderEmployeeOptions([]);
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load employee list.', 'error');
+        }
+    });
+}
+
+function renderEmployeeOptions(opts) {
+    const rows = opts.map(function (employee, index) {
+        const id = employee.id ?? '';
+        const code = employee.code ?? '';
+        const name = employee.name ?? '';
+        const designation = employee.position ?? '';
+        const department = employee.department ?? '';
+        const branch = employee.branch_detail ?? '';
+
+        return [
+            index + 1,
+            escapeHtml(code),
+            escapeHtml(name),
+            escapeHtml(designation),
+            escapeHtml(department),
+            escapeHtml(branch),
+            buildSelectEmployeeButton(id, name)
+        ];
+    });
+
+    empPickTable.clear().rows.add(rows).draw(false);
+    empPickTable.columns.adjust().draw(false);
+}
+
+function buildSelectEmployeeButton(id, name) {
+    if (!PERMISSIONS.add) {
+        return `<div class="text-muted small">No Access</div>`;
+    }
+
+    return `
+        <button
+            type="button"
+            class="btn btn-sm btn-outline-primary fw-semibold"
+            data-pick-emp="1"
+            data-id="${id}"
+            data-name="${escapeHtml(name)}"
+        >
+            Select
+        </button>
+    `;
+}
+
+function addEmployeeToMonthly(empId) {
+    if (!PERMISSIONS.add) {
+        return;
+    }
+
+    const period = getPeriod();
+
+    request({
+        method: 'POST',
+        url: ROUTES.addEmployee,
+        data: {
+            _token: CSRF,
+            emp_id: empId,
+            month: period.month,
+            year: period.year
+        },
+        success: function (res) {
+            if (res?.status) {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Added!',
+                    timer: 1000,
+                    showConfirmButton: false
+                });
+
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('employeeListModal')).hide();
+                loadDtrMonthly();
+                return;
+            }
+
+            Swal.fire('Error', res?.message || 'Failed to add employee.', 'error');
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Failed to add employee.', 'error');
+        }
+    });
+}
+
+window.openScheduleModal = function (scheduleId, empName) {
+    if (!PERMISSIONS.view) {
+        return;
+    }
+
+    const period = getPeriod();
+
+    $('#sched_emp_id').val(scheduleId);
+    $('#sched_month').val(period.month);
+    $('#sched_year').val(period.year);
+    $('#sched_subtitle').text(empName);
+    $('#sched_period_label').text($('#periodMonth option:selected').text() + ' ' + period.year);
+
+    buildScheduleRows(period.month, period.year);
+    clearAllTimes();
+
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('scheduleModal'));
+    modal.show();
+
+    request({
+        method: 'GET',
+        url: ROUTES.scheduleLoad,
+        data: {
+            emp_id: scheduleId,
+            month: period.month,
+            year: period.year
+        },
+        success: function (res) {
+            if (res?.status && res?.data?.schedule) {
+                const schedule = res.data.schedule;
+
+                Object.entries(schedule).forEach(function ([date, time]) {
+                    const row = document.querySelector(`#schedBody tr[data-date="${date}"]`);
+                    if (!row) {
+                        return;
+                    }
+
+                    const dateObj = new Date(date + 'T00:00:00');
+                    const dayOfWeek = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+                    const label = `${date} (${dayOfWeek})`;
+
+                    row.innerHTML = `
+                        <td class="fw-semibold">${label}</td>
+                        <td class="text-center time-cell">${inputHtml('am_in', time.amintime)}</td>
+                        <td class="text-center time-cell">${inputHtml('am_out', time.amouttime)}</td>
+                        <td class="text-center time-cell">${inputHtml('pm_in', time.pmintime)}</td>
+                        <td class="text-center time-cell">${inputHtml('pm_out', time.pmouttime)}</td>
+                    `;
+                });
+            }
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load schedule.', 'error');
+        }
+    });
+};
+
+window.deleteMonthlyEmployee = function (scheduleId, empName) {
+    if (!PERMISSIONS.delete) {
+        return;
+    }
+
+    Swal.fire({
+        icon: 'warning',
+        title: 'Delete ' + empName + '?',
+        text: 'This will remove the employee from the monthly list for this period.',
+        showCancelButton: true,
+        confirmButtonText: 'Yes, delete',
+        cancelButtonText: 'Cancel'
+    }).then(function (result) {
+        if (!result.isConfirmed) {
+            return;
+        }
+
+        const period = getPeriod();
+
+        request({
+            method: 'DELETE',
+            url: String(ROUTES.delete).replace(':id', scheduleId),
+            data: {
+                _token: CSRF,
+                month: period.month,
+                year: period.year
+            },
+            success: function (res) {
+                if (res?.status) {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Deleted!',
+                        timer: 1000,
+                        showConfirmButton: false
+                    });
+
+                    loadDtrMonthly();
+                    return;
+                }
+
+                Swal.fire('Error', res?.message || 'Delete failed.', 'error');
+            },
+            error: function (xhr) {
+                Swal.fire('Error', xhr?.responseJSON?.message || 'Delete failed.', 'error');
+            }
+        });
+    });
+};
+
+function pad2(n) {
+    return String(n).padStart(2, '0');
+}
+
+function isoDate(y, m, d) {
+    return y + '-' + pad2(m) + '-' + pad2(d);
+}
+
+function buildScheduleRows(month, year) {
+    const m = parseInt(month, 10);
+    const y = parseInt(year, 10);
+    const daysInMonth = new Date(y, m, 0).getDate();
+
+    const tbody = document.getElementById('schedBody');
+    tbody.innerHTML = '';
+
+    for (let d = 1; d <= daysInMonth; d++) {
+        const iso = isoDate(y, m, d);
+        const dateObj = new Date(y, m - 1, d);
+        const dayOfWeek = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+        const label = iso + ' (' + dayOfWeek + ')';
+
+        tbody.insertAdjacentHTML('beforeend', `
+            <tr data-date="${iso}">
+                <td class="fw-semibold">${label}</td>
+                ${timeCellHtml('am_in')}
+                ${timeCellHtml('am_out')}
+                ${timeCellHtml('pm_in')}
+                ${timeCellHtml('pm_out')}
+            </tr>
+        `);
+    }
+}
+
+function timeCellHtml(key) {
+    const readOnlyAttr = PERMISSIONS.update ? '' : 'readonly';
+
+    return `
+        <td class="text-center time-cell">
+            <div class="time-wrap">
+                <input type="time"
+                       class="form-control form-control-sm"
+                       data-key="${key}"
+                       ${readOnlyAttr}>
+            </div>
+        </td>
+    `;
+}
+
+function inputHtml(key, value) {
+    const readOnlyAttr = PERMISSIONS.update ? '' : 'readonly';
+
+    return `
+        <div class="time-wrap">
+            <input type="time"
+                   class="form-control form-control-sm"
+                   data-key="${key}"
+                   value="${normalizeTime(value)}"
+                   ${readOnlyAttr}>
+        </div>
+    `;
+}
+
+function collectSchedulePayload() {
+    const empId = $('#sched_emp_id').val();
+    const month = $('#sched_month').val();
+    const year = $('#sched_year').val();
+
+    const data = [];
+    document.querySelectorAll('#schedBody tr').forEach(function (tr) {
+        const date = tr.getAttribute('data-date');
+
+        const getValue = function (key) {
+            const element = tr.querySelector(`input[data-key="${key}"]`);
+            return element ? normalizeTime(element.value || '') : '';
+        };
+
+        data.push({
+            date: date,
+            am_in: getValue('am_in'),
+            am_out: getValue('am_out'),
+            pm_in: getValue('pm_in'),
+            pm_out: getValue('pm_out')
+        });
+    });
+
+    return {
+        _token: CSRF,
+        emp_id: empId,
+        month: month,
+        year: year,
+        rows: JSON.stringify(data)
+    };
+}
+
+function fillWeekdaysDefault() {
+    if (!PERMISSIONS.update) {
+        return;
+    }
+
+    document.querySelectorAll('#schedBody tr').forEach(function (tr) {
+        const date = tr.getAttribute('data-date');
+        const d = new Date(date + 'T00:00:00');
+        const dayOfWeek = d.getDay();
+
+        if (dayOfWeek === 0 || dayOfWeek === 6) {
+            return;
+        }
+
+        const amIn = tr.querySelector('input[data-key="am_in"]');
+        const amOut = tr.querySelector('input[data-key="am_out"]');
+        const pmIn = tr.querySelector('input[data-key="pm_in"]');
+        const pmOut = tr.querySelector('input[data-key="pm_out"]');
+
+        if (amIn) amIn.value = '08:05';
+        if (amOut) amOut.value = '12:00';
+        if (pmIn) pmIn.value = '13:00';
+        if (pmOut) pmOut.value = '17:00';
+    });
+}
+
+function clearAllTimes() {
+    if (!PERMISSIONS.update) {
+        return;
+    }
+
+    document.querySelectorAll('#schedBody input[type="time"]').forEach(function (input) {
+        input.value = '';
+    });
+}
+
+function normalizeTime(value) {
+    const v = String(value || '').trim();
+    if (!v) {
+        return '';
+    }
+
+    return v.length >= 5 ? v.substring(0, 5) : v;
+}
+
+function request(options) {
+    if (typeof window.ajaxRequest === 'function') {
+        return window.ajaxRequest({
+            method: options.method,
+            url: options.url,
+            data: options.data || {},
+            successCallback: options.success,
+            errorCallback: options.error
+        });
+    }
+
+    return $.ajax({
+        type: options.method || 'GET',
+        url: options.url,
+        data: options.data || {},
+        headers: {
+            'X-CSRF-TOKEN': CSRF
+        },
+        success: options.success,
+        error: options.error
+    });
+}
+
+function escapeHtml(str) {
+    return String(str == null ? '' : str)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+}
+
+function escapeJs(str) {
+    return String(str == null ? '' : str)
+        .replaceAll('\\', '\\\\')
+        .replaceAll("'", "\\'")
+        .replaceAll('"', '\\"')
+        .replaceAll('\n', '\\n')
+        .replaceAll('\r', '\\r');
+}

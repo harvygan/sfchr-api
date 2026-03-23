@@ -10,10 +10,29 @@ use App\Models\DeductionModel;
 
 class ScheduleOfDeductions extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:transched deducsched')->only([
+            'index',
+            'load',
+        ]);
+
+        $this->middleware('permission:transched deducsched add')->only([
+            'options',
+            'add',
+        ]);
+
+        $this->middleware('permission:transched deducsched upd')->only([
+            'saveRate',
+        ]);
+
+        $this->middleware('permission:transched deducsched del')->only([
+            'deleteRow',
+        ]);
+    }
 
     public function index()
     {
-        abort_unless(auth()->user()?->can('transched deducsched'), 403);
 
         return view('pages.transaction.schedule.schedule_of_deductions');
     }
@@ -21,7 +40,6 @@ class ScheduleOfDeductions extends Controller
 
     public function load(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transched deducsched'), 403);
 
         $period = (int) $request->period;
 
@@ -50,7 +68,6 @@ class ScheduleOfDeductions extends Controller
 
     public function options(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transched deducsched add'), 403);
 
         $period = (int) ($request->period ?? 1);
 
@@ -73,7 +90,6 @@ class ScheduleOfDeductions extends Controller
 
     public function add(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transched deducsched add'), 403);
 
         $request->validate([
             'deduction_id' => 'required|integer|exists:deduction,id',
@@ -108,7 +124,6 @@ class ScheduleOfDeductions extends Controller
 
     public function saveRate(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transched deducsched upd'), 403);
 
         $request->validate([
             'id'  => 'required|integer|exists:deducsched,id',
@@ -132,7 +147,6 @@ class ScheduleOfDeductions extends Controller
 
     public function deleteRow($id): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transched deducsched del'), 403);
 
         $row = DeductionScheduleModel::find($id);
 

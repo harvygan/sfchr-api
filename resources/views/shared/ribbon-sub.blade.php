@@ -175,7 +175,7 @@
         </a>
         @endCan
 
-        @can('Benefit Schedule')
+        @can('transaction schedule of benefits view')
         <a class="rb-tile" href="{{ url('/transaction/schedule/schedule_of_benefits') }}">
           <i class="bi bi-journal-check"></i><span>Schedule of Benefits</span>
         </a>

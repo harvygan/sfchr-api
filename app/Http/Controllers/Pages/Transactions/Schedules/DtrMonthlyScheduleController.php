@@ -13,9 +13,30 @@ use Illuminate\Support\Facades\Log;
 
 class DtrMonthlyScheduleController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:transched dtrmonthsched')->only([
+            'index',
+            'load',
+            'loadSchedule',
+        ]);
+
+        $this->middleware('permission:transched dtrmonthsched add')->only([
+            'employeeOptions',
+            'addEmployee',
+        ]);
+
+        $this->middleware('permission:transched dtrmonthsched upd')->only([
+            'saveSchedule',
+        ]);
+
+        $this->middleware('permission:transched dtrmonthsched del')->only([
+            'deleteEmployee',
+        ]);
+    }
     public function index()
     {
-        abort_unless(auth()->user()?->can('transched dtrmonthsched'), 403);
+
 
         $lookupEmployees = EmployeeModel::query()
             ->with([
@@ -48,7 +69,6 @@ class DtrMonthlyScheduleController extends Controller
 
     public function load(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transched dtrmonthsched'), 403);
 
         $validated = $request->validate([
             'month' => 'required|integer|between:1,12',
@@ -89,7 +109,6 @@ class DtrMonthlyScheduleController extends Controller
 
     public function employeeOptions(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transched dtrmonthsched add'), 403);
 
         $validated = $request->validate([
             'month'         => 'nullable|integer|between:1,12',
@@ -173,7 +192,6 @@ class DtrMonthlyScheduleController extends Controller
 
     public function addEmployee(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transched dtrmonthsched add'), 403);
 
         $validated = $request->validate([
             'emp_id' => 'required|integer|exists:employee,id',
@@ -273,7 +291,6 @@ class DtrMonthlyScheduleController extends Controller
 
     public function loadSchedule(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transched dtrmonthsched'), 403);
 
         $validated = $request->validate([
             'emp_id' => 'required|integer',
@@ -342,7 +359,6 @@ class DtrMonthlyScheduleController extends Controller
 
     public function saveSchedule(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transched dtrmonthsched upd'), 403);
 
         $validated = $request->validate([
             'emp_id' => 'required|integer',
@@ -437,7 +453,6 @@ class DtrMonthlyScheduleController extends Controller
 
     public function deleteEmployee(Request $request, $empId): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transched dtrmonthsched del'), 403);
 
         $validated = $request->validate([
             'month' => 'required|integer|between:1,12',
