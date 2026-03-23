@@ -24,6 +24,8 @@ class EmployeeInformationController extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('report employee information'), 403);
+
         $branches = ComBranch::orderBy('name')->get();
         $departments = DepartmentModel::orderBy('name')->get();
         $emremarks = EmployeeRemarkModel::orderBy('title')->get();
@@ -39,6 +41,8 @@ class EmployeeInformationController extends Controller
 
     public function list(Request $request)
     {
+        abort_unless(auth()->user()?->can('report employee information'), 403);
+
         $validated = $request->validate([
             'status'     => ['nullable', 'numeric'],
             'type'       => ['nullable', 'numeric'],
@@ -109,6 +113,8 @@ class EmployeeInformationController extends Controller
 
     public function download(Request $request)
     {
+        abort_unless(auth()->user()?->can('report download employee information'), 403);
+
         $validated = $request->validate([
             'status'     => ['nullable', 'numeric'],
             'type'       => ['nullable', 'numeric'],

@@ -4,91 +4,11 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<style>
-    #otrequest .card-header .btn{
-        height:38px;
-        padding:0 14px;
-        white-space:nowrap;
-        display:inline-flex;
-        align-items:center;
-        gap:6px;
-    }
-
-    #otReqSearch{
-        height:38px;
-    }
-
-    .nav-tabs .nav-link{
-        border:0;
-        border-bottom:2px solid transparent;
-        color:#64748b;
-        font-weight:600;
-        padding:.8rem 1rem;
-    }
-
-    .nav-tabs .nav-link.active{
-        color:#0f172a;
-        border-bottom-color:#0d6efd;
-        background:transparent;
-    }
-
-    .otreq-filters{
-        background:#f8fafc;
-        border:1px solid rgba(15,23,42,.08);
-        border-radius:12px;
-        padding:12px;
-        margin:12px 0 14px;
-    }
-
-    .otreq-filters .form-control,
-    .otreq-filters .form-select{
-        height:38px;
-    }
-
-    .otreq-filters .form-label{
-        margin:0;
-        font-size:.85rem;
-        font-weight:600;
-        color:#475569;
-    }
-
-    .otreq-row{
-        display:flex;
-        align-items:flex-end;
-        gap:12px;
-        flex-wrap:nowrap;
-        overflow-x:auto;
-        padding-bottom:2px;
-    }
-
-    .otreq-row .filter-item{
-        flex:0 0 auto;
-        min-width:240px;
-    }
-
-    #otrequest .table-scroll{
-        height:55vh;
-        overflow-y:auto;
-        overflow-x:auto;
-        width:100%;
-        border-radius:12px;
-    }
-
-    .otReqTable{
-        width:100% !important;
-        margin:0 !important;
-    }
-
-    .otReqTable th,
-    .otReqTable td{
-        white-space:nowrap;
-        vertical-align:middle;
-    }
-</style>
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/approvedovertimerequest.css') }}">
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="otrequest" role="tabpanel">
+<div class="page-section" id="otrequest" role="tabpanel">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -97,24 +17,39 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
-                <input type="text" id="otReqSearch" class="form-control form-control-sm"
-                       placeholder="Search name..." style="width:260px;">
+                <input
+                    type="text"
+                    id="otReqSearch"
+                    class="form-control form-control-sm table-search"
+                    placeholder="Search name..."
+                >
             </div>
         </div>
 
         <div class="card-body p-3">
             <ul class="nav nav-tabs" id="otReqTabs" role="tablist">
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link active" id="tab-otr-req"
-                            data-bs-toggle="tab" data-bs-target="#pane-otr-req"
-                            type="button" role="tab">
+                    <button
+                        class="nav-link active"
+                        id="tab-otr-req"
+                        data-bs-toggle="tab"
+                        data-bs-target="#pane-otr-req"
+                        type="button"
+                        role="tab"
+                    >
                         Approved Overtime Requested
                     </button>
                 </li>
+
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="tab-otr-approved"
-                            data-bs-toggle="tab" data-bs-target="#pane-otr-approved"
-                            type="button" role="tab">
+                    <button
+                        class="nav-link"
+                        id="tab-otr-approved"
+                        data-bs-toggle="tab"
+                        data-bs-target="#pane-otr-approved"
+                        type="button"
+                        role="tab"
+                    >
                         List of Approved
                     </button>
                 </li>
@@ -124,18 +59,18 @@
             <div class="otreq-filters">
                 <div class="otreq-row">
                     <div class="filter-item">
-                        <label class="form-label mb-1">Filing Date (From)</label>
+                        <label class="form-label mb-1" for="otrFrom">Filing Date (From)</label>
                         <input type="date" id="otrFrom" class="form-control" value="{{ $today }}">
                     </div>
 
                     <div class="filter-item">
-                        <label class="form-label mb-1">Filing Date (To)</label>
+                        <label class="form-label mb-1" for="otrTo">Filing Date (To)</label>
                         <input type="date" id="otrTo" class="form-control" value="{{ $today }}">
                     </div>
 
                     <div class="filter-item">
-                        <label class="form-label mb-1">&nbsp;</label>
-                        <div class="small text-muted" style="line-height:1.15;">
+                        <label class="form-label mb-1 d-none d-lg-block">&nbsp;</label>
+                        <div class="small text-muted otreq-filter-note">
                             Auto-loads on date change.
                         </div>
                     </div>
@@ -144,44 +79,48 @@
 
             <div class="tab-content pt-2">
                 <div class="tab-pane fade show active" id="pane-otr-req" role="tabpanel">
-                    <div class="table-responsive">
-                        <div class="table-scroll">
-                            <table class="table table-hover align-middle mb-0 otReqTable" id="otrTableReq">
-                                <thead class="table-light text-uppercase small">
-                                <tr>
-                                    <th width="70">No.</th>
-                                    <th style="min-width:240px;">Name</th>
-                                    <th width="140">Filing Date</th>
-                                    <th width="180">Inclusive Date</th>
-                                    <th width="120">Inclusive Hrs</th>
-                                    <th style="min-width:240px;">Purpose</th>
-                                    <th width="180">Target</th>
-                                    <th width="150" class="text-end">Action</th>
-                                </tr>
-                                </thead>
-                                <tbody></tbody>
-                            </table>
+                    <div class="table-wrap">
+                        <div class="table-responsive">
+                            <div class="table-scroll">
+                                <table class="table table-hover align-middle mb-0 otReqTable" id="otrTableReq">
+                                    <thead class="table-light text-uppercase small">
+                                        <tr>
+                                            <th width="70">No.</th>
+                                            <th style="min-width:240px;">Name</th>
+                                            <th width="140">Filing Date</th>
+                                            <th width="180">Inclusive Date</th>
+                                            <th width="120">Inclusive Hrs</th>
+                                            <th style="min-width:240px;">Purpose</th>
+                                            <th width="180">Target</th>
+                                            <th width="150" class="text-end">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 </div>
 
                 <div class="tab-pane fade" id="pane-otr-approved" role="tabpanel">
-                    <div class="table-responsive">
-                        <div class="table-scroll">
-                            <table class="table table-hover align-middle mb-0 otReqTable" id="otrTableApproved">
-                                <thead class="table-light text-uppercase small">
-                                <tr>
-                                    <th width="70">No.</th>
-                                    <th style="min-width:240px;">Name</th>
-                                    <th width="140">Filing Date</th>
-                                    <th width="180">Inclusive Date</th>
-                                    <th width="120">Inclusive Hrs</th>
-                                    <th style="min-width:240px;">Purpose</th>
-                                    <th width="180">Target</th>
-                                </tr>
-                                </thead>
-                                <tbody></tbody>
-                            </table>
+                    <div class="table-wrap">
+                        <div class="table-responsive">
+                            <div class="table-scroll">
+                                <table class="table table-hover align-middle mb-0 otReqTable" id="otrTableApproved">
+                                    <thead class="table-light text-uppercase small">
+                                        <tr>
+                                            <th width="70">No.</th>
+                                            <th style="min-width:240px;">Name</th>
+                                            <th width="140">Filing Date</th>
+                                            <th width="180">Inclusive Date</th>
+                                            <th width="120">Inclusive Hrs</th>
+                                            <th style="min-width:240px;">Purpose</th>
+                                            <th width="180">Target</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -191,77 +130,87 @@
 </div>
 
 <div class="modal fade" id="processModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form id="processForm" class="modal-content">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form id="processForm" class="modal-content process-modal-content">
             @csrf
             <input type="hidden" id="process_id">
 
-            <div class="modal-header">
-                <h5 class="modal-title">Process Overtime Request</h5>
+            <div class="modal-header process-modal-header">
+                <div>
+                    <h5 class="modal-title fw-semibold mb-1">Process Overtime Request</h5>
+                    <small class="text-muted">Set benefit, rate, date coverage, and overtime hours.</small>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
 
-            <div class="modal-body">
-                <div class="row g-3">
-                    <div class="col-12">
-                        <label class="form-label">Name</label>
-                        <input type="text" class="form-control" id="process_employee_name" readonly>
-                    </div>
+            <div class="modal-body process-modal-body">
+                <div class="process-panel">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label">Name</label>
+                            <input type="text" class="form-control" id="process_employee_name" readonly>
+                        </div>
 
-                    <div class="col-12">
-                        <label class="form-label">Purpose</label>
-                        <textarea class="form-control" id="process_purpose" rows="2" readonly></textarea>
-                    </div>
+                        <div class="col-12">
+                            <label class="form-label">Purpose</label>
+                            <textarea class="form-control" id="process_purpose" rows="2" readonly></textarea>
+                        </div>
 
-                    <div class="col-md-6">
-                        <label class="form-label">Date From</label>
-                        <input type="date" class="form-control" id="process_date_from" name="date_from" required>
-                    </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Date From</label>
+                            <input type="date" class="form-control" id="process_date_from" name="date_from" required>
+                        </div>
 
-                    <div class="col-md-6">
-                        <label class="form-label">Date To</label>
-                        <input type="date" class="form-control" id="process_date_to" name="date_to" required>
-                    </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Date To</label>
+                            <input type="date" class="form-control" id="process_date_to" name="date_to" required>
+                        </div>
 
-                    <div class="col-md-6">
-                        <label class="form-label">Type of Benefit</label>
-                        <select class="form-select" id="benefit_id" name="benefit_id" required>
-                            <option value="">Select benefit...</option>
-                        </select>
-                    </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Type of Benefit</label>
+                            <select class="form-select" id="benefit_id" name="benefit_id" required>
+                                <option value="">Select benefit...</option>
+                            </select>
+                        </div>
 
-                    <div class="col-md-6">
-                        <label class="form-label">Rate per Hour</label>
-                        <input type="number" step="0.001" min="0" class="form-control" id="rate_per_hour" name="rate_per_hour" required>
-                    </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Rate per Hour</label>
+                            <input type="number" step="0.001" min="0" class="form-control" id="rate_per_hour" name="rate_per_hour" required>
+                        </div>
 
-                    <div class="col-md-6">
-                        <label class="form-label">AM In</label>
-                        <input type="time" class="form-control" id="process_am_in" name="am_in">
-                    </div>
+                        <div class="col-12">
+                            <hr class="my-2">
+                            <label class="form-label fw-semibold">Hour (24-Hour Format)</label>
+                        </div>
 
-                    <div class="col-md-6">
-                        <label class="form-label">AM Out</label>
-                        <input type="time" class="form-control" id="process_am_out" name="am_out">
-                    </div>
+                        <div class="col-md-6">
+                            <label class="form-label">AM In</label>
+                            <input type="time" class="form-control" id="process_am_in" name="am_in">
+                        </div>
 
-                    <div class="col-md-6">
-                        <label class="form-label">PM In</label>
-                        <input type="time" class="form-control" id="process_pm_in" name="pm_in">
-                    </div>
+                        <div class="col-md-6">
+                            <label class="form-label">AM Out</label>
+                            <input type="time" class="form-control" id="process_am_out" name="am_out">
+                        </div>
 
-                    <div class="col-md-6">
-                        <label class="form-label">PM Out</label>
-                        <input type="time" class="form-control" id="process_pm_out" name="pm_out">
+                        <div class="col-md-6">
+                            <label class="form-label">PM In</label>
+                            <input type="time" class="form-control" id="process_pm_in" name="pm_in">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">PM Out</label>
+                            <input type="time" class="form-control" id="process_pm_out" name="pm_out">
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <div class="modal-footer">
-                <button type="submit" class="btn btn-success">
+            <div class="modal-footer process-modal-footer">
+                <button type="submit" class="btn btn-success modal-btn">
                     <i class="bi bi-check2-square"></i> Save
                 </button>
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
                     Close
                 </button>
             </div>
@@ -272,49 +221,54 @@
 
 @push('scripts')
 <script>
-const dtOtrReq = $('#otrTableReq').DataTable({
-    deferRender: true,
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
-    pageLength: 10,
-    columnDefs: [
-        { targets: [7], orderable: false, searchable: false, className: 'text-end' }
-    ],
-    language: {
-        emptyTable: 'No overtime requests ready for processing.'
-    }
-});
-
-const dtOtrApproved = $('#otrTableApproved').DataTable({
-    deferRender: true,
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>" + "rt" + "<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
-    pageLength: 10,
-    language: {
-        emptyTable: 'No processed overtime requests found.'
-    }
-});
-
+let dtOtrReq = null;
+let dtOtrApproved = null;
 let processModalInstance = null;
 
 $(document).ready(function () {
     const modalUrl = @json(route('transaction.dtr_filling.overtime_request.modal', ['id' => '__ID__']));
     const benefitUrl = @json(route('transaction.dtr_filling.overtime_request.benefits'));
     const processUrl = @json(route('transaction.dtr_filling.overtime_request.process', ['id' => '__ID__']));
+    const dtDom =
+        "<'dt-scroll'tr>" +
+        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
+
+    dtOtrReq = $('#otrTableReq').DataTable({
+        deferRender: true,
+        processing: true,
+        paging: true,
+        searching: true,
+        ordering: false,
+        lengthChange: true,
+        autoWidth: false,
+        responsive: false,
+        scrollX: false,
+        dom: dtDom,
+        pageLength: 10,
+        columnDefs: [
+            { targets: [7], orderable: false, searchable: false, className: 'text-end' }
+        ],
+        language: {
+            emptyTable: 'No overtime requests ready for processing.'
+        }
+    });
+
+    dtOtrApproved = $('#otrTableApproved').DataTable({
+        deferRender: true,
+        processing: true,
+        paging: true,
+        searching: true,
+        ordering: false,
+        lengthChange: true,
+        autoWidth: false,
+        responsive: false,
+        scrollX: false,
+        dom: dtDom,
+        pageLength: 10,
+        language: {
+            emptyTable: 'No processed overtime requests found.'
+        }
+    });
 
     processModalInstance = new bootstrap.Modal(document.getElementById('processModal'));
 
@@ -478,20 +432,21 @@ function loadOtrReq() {
         data: otrFilters(),
         successCallback: function (res) {
             const list = res.data?.list || [];
-            const rows = list.map((r, i) => ([
-                i + 1,
-                escapeHtml(r.name ?? ''),
-                escapeHtml(r.filing_date ?? ''),
-                escapeHtml(r.inclusive_date ?? ''),
-                escapeHtml(r.inclusive_hrs ?? ''),
-                escapeHtml(r.purpose ?? ''),
-                escapeHtml(r.target ?? ''),
-                renderReqAction(r)
+            const rows = list.map((row, index) => ([
+                index + 1,
+                escapeHtml(row.name ?? ''),
+                escapeHtml(row.filing_date ?? ''),
+                escapeHtml(row.inclusive_date ?? ''),
+                escapeHtml(row.inclusive_hrs ?? ''),
+                escapeHtml(row.purpose ?? ''),
+                escapeHtml(row.target ?? ''),
+                renderReqAction(row)
             ]));
 
             dtOtrReq.clear().rows.add(rows).draw(false);
         },
         errorCallback: function () {
+            dtOtrReq.clear().draw(false);
             Swal.fire('Error', 'Unable to load overtime requests.', 'error');
         }
     });
@@ -504,19 +459,20 @@ function loadOtrApproved() {
         data: otrFilters(),
         successCallback: function (res) {
             const list = res.data?.list || [];
-            const rows = list.map((r, i) => ([
-                i + 1,
-                escapeHtml(r.name ?? ''),
-                escapeHtml(r.filing_date ?? ''),
-                escapeHtml(r.inclusive_date ?? ''),
-                escapeHtml(r.inclusive_hrs ?? ''),
-                escapeHtml(r.purpose ?? ''),
-                escapeHtml(r.target ?? '')
+            const rows = list.map((row, index) => ([
+                index + 1,
+                escapeHtml(row.name ?? ''),
+                escapeHtml(row.filing_date ?? ''),
+                escapeHtml(row.inclusive_date ?? ''),
+                escapeHtml(row.inclusive_hrs ?? ''),
+                escapeHtml(row.purpose ?? ''),
+                escapeHtml(row.target ?? '')
             ]));
 
             dtOtrApproved.clear().rows.add(rows).draw(false);
         },
         errorCallback: function () {
+            dtOtrApproved.clear().draw(false);
             Swal.fire('Error', 'Unable to load approved overtime requests.', 'error');
         }
     });
@@ -525,21 +481,25 @@ function loadOtrApproved() {
 function renderReqAction(row) {
     if (!row.can_process) {
         return `
-            <button type="button"
-                    class="btn btn-sm btn-outline-secondary"
-                    disabled>
-                <i class="bi bi-check2-circle"></i>
-            </button>
+            <div class="d-flex justify-content-end gap-1">
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        disabled>
+                    <i class="bi bi-check2-circle"></i>
+                </button>
+            </div>
         `;
     }
 
     return `
-        <button type="button"
-                class="btn btn-sm btn-outline-success btn-process-otr"
-                data-id="${row.id}"
-                title="Process">
-            <i class="bi bi-check2-square"></i> Process
-        </button>
+        <div class="d-flex justify-content-end gap-1">
+            <button type="button"
+                    class="btn btn-sm btn-outline-success btn-process-otr"
+                    data-id="${row.id}"
+                    title="Process">
+                <i class="bi bi-check2-square"></i> Process
+            </button>
+        </div>
     `;
 }
 

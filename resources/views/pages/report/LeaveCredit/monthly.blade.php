@@ -131,131 +131,18 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-
-    const toNum = (v) => {
-        const n = Number(String(v ?? 0).replace(/,/g, ''));
-        return isNaN(n) ? 0 : n;
+    window.pageConfig = {
+        routes: {
+            index: @json(route('report.LeaveCredit.monthly.index')),
+            list: @json(route('report.LeaveCredit.monthly.list')),
+            download: @json(route('report.LeaveCredit.monthly.download'))
+        },
+        csrfToken: @json(csrf_token()),
+        permissions: {
+            view: @json(auth()->user()?->can('report leave credit monthly')),
+            download: @json(auth()->user()?->can('report download leave credit monthly'))
+        }
     };
-
-    const numFmt = (v) => {
-
-    const n = toNum(v);
-
-    if (n === 0) {
-        return '0';
-    }
-
-    return n.toLocaleString(undefined, {
-        minimumFractionDigits: 3,
-        maximumFractionDigits: 3
-    });
-
-};
-
-    const table = $('#leaveCreditMonthlyTable').DataTable({
-        processing: true,
-        paging: true,
-        searching: true,
-        ordering: false,
-        lengthChange: true,
-        autoWidth: false,
-        responsive: false,
-        scrollX: false,
-        dom:
-            "<'dt-top row mb-2'l>" +
-            "<'dt-scroll'rt>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
-        columnDefs: [
-            {
-                targets: [2, 3],
-                className: 'text-end lcm-num',
-                render: d => numFmt(d)
-            }
-        ]
-    });
-
-    $('#lcmSearch').on('keyup', function () {
-        table.search(this.value).draw();
-    });
-
-    const select2Config = {
-        width: 'resolve',
-        dropdownAutoWidth: false
-    };
-
-    if ($.fn.select2) {
-        $('#filterDepartment').select2({
-            ...select2Config,
-            placeholder: 'All Department',
-            allowClear: true
-        });
-
-        $('#filterMonth').select2({
-            ...select2Config,
-            placeholder: 'All Month',
-            allowClear: true,
-            minimumResultsForSearch: Infinity
-        });
-
-        $('#filterYear').select2({
-            ...select2Config,
-            placeholder: 'All Year',
-            allowClear: true,
-            minimumResultsForSearch: Infinity
-        });
-    }
-
-    loadMonthly();
-
-    $('#filterDepartment, #filterMonth, #filterYear').on('change', loadMonthly);
-    $('#btnRefresh').on('click', loadMonthly);
-
-    $('#btnDownload').on('click', function () {
-        window.location = "{{ route('report.LeaveCredit.monthly.download') }}?" + buildParams();
-    });
-
-    function buildParams() {
-        return $.param({
-            department_id: $('#filterDepartment').val(),
-            month: $('#filterMonth').val(),
-            year: $('#filterYear').val(),
-        });
-    }
-
-    function loadMonthly() {
-        ajaxRequest({
-            method: 'GET',
-            url: "{{ route('report.LeaveCredit.monthly.list') }}",
-            data: {
-                department_id: $('#filterDepartment').val(),
-                month: $('#filterMonth').val(),
-                year: $('#filterYear').val(),
-            },
-            successCallback: function (res) {
-                render(res.data || []);
-            },
-            errorCallback: function () {
-                render([]);
-            }
-        });
-    }
-
-    function render(rows) {
-        table.clear();
-
-        rows.forEach((r, i) => {
-            table.row.add([
-                i + 1,
-                r.employee_name ?? '',
-                toNum(r.vacation_leave ?? 0),
-                toNum(r.sick_leave ?? 0),
-            ]);
-        });
-
-        table.draw();
-    }
-
-});
 </script>
+<script src="{{ asset('js/report/LeaveCredit/monthly.js') }}"></script>
 @endpush

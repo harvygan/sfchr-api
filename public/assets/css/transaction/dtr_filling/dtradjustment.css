@@ -1,0 +1,248 @@
+:root{
+  --da-primary:#0d6efd;
+  --da-primary-soft:#eef4ff;
+  --da-border:#e9ecef;
+  --da-border-strong:#dbe3ea;
+  --da-soft:#f8fafc;
+  --da-text:#1f2937;
+  --da-heading:#111827;
+  --da-muted:#6c757d;
+  --da-shadow:0 12px 32px rgba(15,23,42,.08);
+  --da-shadow-lg:0 20px 48px rgba(15,23,42,.12);
+  --da-radius-xl:22px;
+  --da-radius-lg:18px;
+  --da-radius-md:14px;
+}
+
+#dtrAdjSearch{
+  width:260px;
+}
+
+#employeeModalSearch{
+  width:280px;
+}
+
+#employeeDtrAdjustment .card-header .btn{
+  height:38px;
+  padding:0 14px;
+  white-space:nowrap;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+
+#employeeDtrAdjustment .dataTables_wrapper,
+#employeeDtrAdjustment .dataTables_scroll,
+#employeeDtrAdjustment .dataTables_scrollBody{
+  width:100% !important;
+}
+
+#employeeDtrAdjustment .dataTables_scrollBody{
+  overflow:visible !important;
+}
+
+#dtrAdjTable,
+#employeeModalTable{
+  width:100% !important;
+  margin:0 !important;
+}
+
+#dtrAdjTable th,
+#dtrAdjTable td,
+#employeeModalTable th,
+#employeeModalTable td{
+  white-space:nowrap;
+  vertical-align:middle;
+}
+
+#dtrAdjTable thead th{
+  white-space:nowrap;
+}
+
+#dtrAdjTable thead tr:first-child th{
+  text-align:center;
+  vertical-align:middle;
+  font-weight:700;
+}
+
+#dtrAdjTable thead tr:first-child th.text-start{
+  text-align:left !important;
+}
+
+#dtrAdjTable thead tr:last-child th{
+  font-weight:700;
+}
+
+.page-filters{
+  background:#f8fafc;
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  padding:14px;
+  margin-bottom:14px;
+}
+
+.page-filters .form-select,
+.page-filters .form-control{
+  height:38px;
+}
+
+.page-filters .form-label{
+  margin:0;
+  font-size:.85rem;
+  font-weight:600;
+  color:#475569;
+}
+
+.table-wrap{
+  background:#fff;
+  border:1px solid var(--da-border);
+  border-radius:16px;
+  padding:14px;
+}
+
+.dtradj-action-btn{
+  width:34px;
+  height:34px;
+  padding:0;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:8px;
+}
+
+/* DTR Adjustment Modal */
+#dtrAdjModal .modal-dialog{
+  max-width:920px;
+}
+
+#dtrAdjModal .modal-content{
+  border:0;
+  border-radius:var(--da-radius-xl);
+  overflow:hidden;
+  box-shadow:var(--da-shadow-lg);
+  background:#fff;
+}
+
+#dtrAdjModal .modal-header{
+  padding:18px 22px;
+  border-bottom:1px solid var(--da-border);
+  background:#fff;
+}
+
+#dtrAdjModal .modal-body{
+  background:linear-gradient(180deg,#fbfcff 0%, #f5f8fc 100%);
+  padding:20px 22px;
+}
+
+#dtrAdjModal .modal-footer{
+  padding:16px 22px;
+  border-top:1px solid var(--da-border);
+  background:#fff;
+}
+
+.dtradj-modal-title{
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+}
+
+.dtradj-modal-title-icon{
+  width:42px;
+  height:42px;
+  border-radius:12px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  background:var(--da-primary-soft);
+  color:var(--da-primary);
+  font-size:1.1rem;
+  flex:0 0 auto;
+}
+
+.dtradj-panel{
+  background:#fff;
+  border:1px solid var(--da-border);
+  border-radius:var(--da-radius-lg);
+  box-shadow:var(--da-shadow);
+  padding:18px;
+}
+
+#dtrAdjModal .form-label{
+  font-weight:600;
+  color:#374151;
+  margin-bottom:7px;
+}
+
+#dtrAdjModal .form-control,
+#dtrAdjModal .input-group-text,
+#dtrAdjModal .btn{
+  min-height:42px;
+  box-shadow:none !important;
+}
+
+#dtrAdjModal .form-control{
+  border-radius:12px;
+  border:1px solid var(--da-border-strong);
+}
+
+#dtrAdjModal .form-control:focus{
+  border-color:#86b7fe;
+}
+
+#dtrAdjModal textarea.form-control{
+  resize:vertical;
+}
+
+#dtrAdjModal input[readonly]{
+  background:#f8f9fa;
+}
+
+.dtradj-hour-label{
+  font-weight:700;
+  color:#344054;
+  padding-top:4px;
+}
+
+.hour-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:12px;
+}
+
+.modal-btn{
+  min-width:110px;
+  height:42px;
+  border-radius:12px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  font-weight:600;
+}
+
+/* Employee Picker Modal */
+#employeeModalTable th,
+#employeeModalTable td{
+  vertical-align:middle;
+  white-space:nowrap;
+}
+
+@media (max-width: 991.98px){
+  #dtrAdjSearch,
+  #employeeModalSearch{
+    width:100%;
+  }
+
+  .hour-grid{
+    grid-template-columns:1fr;
+  }
+
+  #dtrAdjModal .modal-body{
+    padding:16px;
+  }
+
+  #dtrAdjModal .modal-header,
+  #dtrAdjModal .modal-footer{
+    padding:16px;
+  }
+}

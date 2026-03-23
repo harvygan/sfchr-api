@@ -104,113 +104,18 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-
-  function debounce(fn, delay=350){
-    let t;
-    return function(){
-      clearTimeout(t);
-      const args = arguments;
-      const ctx = this;
-      t = setTimeout(() => fn.apply(ctx, args), delay);
+  window.pageConfig = {
+    csrfToken: @json(csrf_token()),
+    routes: {
+      list: @json(route('report.employee.BirthdayOfTheMonth.list')),
+      download: @json(route('report.employee.BirthdayOfTheMonth.download'))
+    },
+    permissions: {
+      view: @json(auth()->user()?->can('report employee birthday of the month') ?? false),
+      download: @json(auth()->user()?->can('report download employee birthday of the month') ?? false),
+      print: @json(auth()->user()?->can('report download employee birthday of the month') ?? false)
     }
-  }
-
-  const table = $('#birthdayMonthTable').DataTable({
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom:
-        "<'dt-scroll'tr>" +
-        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-    columnDefs: [
-      { targets:[4], className:'text-end' }
-    ],
-    language: {
-      emptyTable: 'No birthday celebrants found.'
-    }
-  });
-
-  const s2 = { width:'resolve', dropdownAutoWidth:false };
-  if($.fn.select2){
-    $('#filterMonth').select2({ ...s2, placeholder:'All Month', allowClear:true });
-    $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
-    $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
-  }
-
-  $('#bomSearch').on('keyup', debounce(function(){
-    loadBirthdays();
-  }, 300));
-
-  const autoReload = debounce(loadBirthdays, 300);
-  $('#filterMonth, #filterBranch, #filterDepartment').on('change', autoReload);
-
-  $('#btnPrint').on('click', () => window.print());
-
-  $('#btnDownload').on('click', function() {
-    const params = new URLSearchParams({
-      month: $('#filterMonth').val() || '',
-      branch: $('#filterBranch').val() || '',
-      department: $('#filterDepartment').val() || '',
-      employee: $('#bomSearch').val() || ''
-    });
-
-    window.location.href =
-      `{{ route('report.employee.BirthdayOfTheMonth.download') }}?${params.toString()}`;
-  });
-
-  loadBirthdays();
-
-  function loadBirthdays() {
-    ajaxRequest({
-      method: 'GET',
-      url: `{{ route('report.employee.BirthdayOfTheMonth.list') }}`,
-      data: {
-        month: $('#filterMonth').val() || null,
-        branch: $('#filterBranch').val() || null,
-        department: $('#filterDepartment').val() || null,
-        employee: $('#bomSearch').val() || null
-      },
-      successCallback: function(res) {
-        renderTable(res.data || []);
-      },
-      errorCallback: function(xhr) {
-        console.error(xhr);
-        renderTable([]);
-      }
-    });
-  }
-
-  function renderTable(rows){
-    table.clear();
-
-    rows.forEach((r, i) => {
-
-      const dob   = r.bdate ?? '';
-      const dtrId = r.dtrid ?? '';
-      const fname = r.fname ?? '';
-      const lname = r.lname ?? '';
-      const name  = `${lname}, ${fname}`.replace(/^,\s*/,'').trim();
-      const age   = r.age ?? '';
-
-      table.row.add([
-        i + 1,
-        dtrId,
-        name,
-        dob,
-        age
-      ]);
-
-    });
-
-    table.draw();
-  }
-
-});
+  };
 </script>
+<script src="{{ asset('js/report/employee/BirthdayOfTheMonth.js') }}"></script>
 @endpush

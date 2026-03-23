@@ -18,6 +18,8 @@ class DtrFillingOvertimeRequestController extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('report overtime request'), 403);
+
         $this->logHistory('View DTR Overtime Request Report Page', 'View');
 
         return view('pages.report.DTRFilling.OverTimeRequest');
@@ -25,6 +27,8 @@ class DtrFillingOvertimeRequestController extends Controller
 
     public function list(Request $request)
     {
+        abort_unless(auth()->user()?->can('report overtime request'), 403);
+
         $validated = $request->validate([
             'from'     => ['nullable', 'date'],
             'to'       => ['nullable', 'date'],

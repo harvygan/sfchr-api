@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
 use Carbon\Carbon;
@@ -22,11 +24,15 @@ class EmployeeOfficialBusinessController extends Controller
         abort_unless(auth()->user()?->can('view employee official business'), 403);
 
         $employee = $this->currentEmployee();
+        $branches = ComBranch::query()->orderBy('name')->get(['id', 'name']);
+        $departments = DepartmentModel::query()->orderBy('name')->get(['id', 'name']);
 
         return view('pages.employee_page.filling.official_business.index', [
             'employeeName'   => $employee->full_name,
             'supervisorId'   => $employee->supervisor?->id,
             'supervisorName' => $employee->supervisor?->full_name,
+            'branches'       => $branches,
+            'departments'    => $departments,
         ]);
     }
 

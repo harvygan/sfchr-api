@@ -51,7 +51,6 @@
 
   <!-- Custom CSS -->
 
-
   {{-- Your Vite assets --}}
   @vite(['resources/css/app.css', 'resources/js/app.js'])
 
@@ -75,12 +74,12 @@
 
   <!-- CSRF setup for AJAX -->
   <script>
-    $.ajaxSetup({
-        headers: {
-            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-        }
-    });
-  </script>
+  $.ajaxSetup({
+      headers: {
+          'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+      }
+  });
+</script>
 
   {{-- Page-specific JS --}}
   @stack('scripts')

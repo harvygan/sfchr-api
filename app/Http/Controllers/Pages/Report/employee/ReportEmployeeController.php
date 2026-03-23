@@ -8,6 +8,11 @@ use Illuminate\Support\Facades\DB;
 
 class ReportEmployeeController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function list(Request $request)
     {
         $branch = $request->branch_id;

@@ -1,0 +1,185 @@
+#travelorder .card-header .btn{
+  height:38px;
+  padding:0 14px;
+  white-space:nowrap;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+
+#toSearch{
+  height:38px;
+  width:280px;
+}
+
+.to-filters{
+  background:#f8fafc;
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  padding:12px;
+  margin-bottom:14px;
+}
+
+.to-filters .form-control,
+.to-filters .form-select{
+  height:38px;
+}
+
+.to-filters .form-label{
+  margin:0;
+  font-size:.85rem;
+  font-weight:600;
+  color:#475569;
+}
+
+.to-row{
+  display:flex;
+  align-items:flex-end;
+  gap:12px;
+  flex-wrap:nowrap;
+  overflow-x:auto;
+  padding-bottom:2px;
+}
+
+.to-row::-webkit-scrollbar{
+  height:6px;
+}
+
+.to-row::-webkit-scrollbar-thumb{
+  background:rgba(15,23,42,.18);
+  border-radius:999px;
+}
+
+.to-row .filter-item{
+  flex:0 0 auto;
+  min-width:260px;
+}
+
+.filter-note-wrap{
+  min-width:220px;
+}
+
+.filter-note-text{
+  line-height:1.15;
+}
+
+.table-wrap{
+  background:#fff;
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  padding:12px;
+}
+
+#travelorder .table-scroll{
+  height:55vh;
+  overflow-y:auto;
+  overflow-x:auto;
+  width:100%;
+  border-radius:12px;
+}
+
+#toTable{
+  width:100% !important;
+  margin:0 !important;
+}
+
+#toTable th,
+#toTable td{
+  white-space:nowrap;
+  vertical-align:middle;
+}
+
+.travel-modal-content{
+  border:0;
+  border-radius:16px;
+  overflow:hidden;
+  box-shadow:0 20px 48px rgba(15,23,42,.12);
+}
+
+.travel-modal-header{
+  background:#fff;
+  border-bottom:1px solid #e9eef5;
+  padding:18px 22px;
+}
+
+.travel-modal-body{
+  background:linear-gradient(180deg,#fbfcff 0%, #f5f8fc 100%);
+  padding:20px 22px;
+}
+
+.travel-modal-footer{
+  background:#fff;
+  border-top:1px solid #e9eef5;
+  padding:16px 22px;
+}
+
+.travel-panel{
+  background:#fff;
+  border:1px solid #e5e7eb;
+  border-radius:14px;
+  padding:16px;
+}
+
+#toModal .form-label{
+  font-size:.9rem;
+  font-weight:600;
+  color:#475569;
+  margin-bottom:7px;
+}
+
+#toModal .form-control,
+#toModal .input-group .btn{
+  min-height:40px;
+}
+
+#toModal textarea.form-control{
+  min-height:70px;
+  resize:vertical;
+}
+
+#toModal .form-control:focus{
+  border-color:#86b7fe;
+  box-shadow:0 0 0 .18rem rgba(13,110,253,.10);
+}
+
+#toModal input[readonly],
+#toModal textarea[readonly]{
+  background:#f8f9fa;
+}
+
+#employeePickerSearchTO{
+  width:280px;
+}
+
+#employeePickerTableTO{
+  width:100% !important;
+  margin:0 !important;
+}
+
+#employeePickerTableTO th,
+#employeePickerTableTO td{
+  white-space:nowrap;
+  vertical-align:middle;
+}
+
+.modal-btn{
+  min-width:110px;
+  height:42px;
+  border-radius:12px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  font-weight:600;
+}
+
+@media (max-width: 991.98px){
+  #toSearch,
+  #employeePickerSearchTO{
+    width:100%;
+  }
+
+  .to-row .filter-item{
+    min-width:220px;
+  }
+}

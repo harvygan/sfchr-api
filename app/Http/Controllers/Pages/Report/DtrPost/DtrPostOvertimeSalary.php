@@ -23,6 +23,8 @@ class DtrPostOvertimeSalary extends Controller
      */
     private function cutoffToPaytype(?string $cutoff): ?int
     {
+        abort_unless(auth()->user()?->can('report dtrpost overtime salary'), 403);
+
         if ($cutoff === null || $cutoff === '') {
             return null;
         }
@@ -61,6 +63,8 @@ class DtrPostOvertimeSalary extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('report dtrpost overtime salary'), 403);
+
         $benefits = BenefitModel::query()
             ->select('id', 'code', 'name')
             ->where(function ($q) {
@@ -77,6 +81,8 @@ class DtrPostOvertimeSalary extends Controller
 
     public function list(Request $request)
     {
+        abort_unless(auth()->user()?->can('report dtrpost overtime salary'), 403);
+
         $validated = $request->validate([
             'month'  => ['nullable', 'integer', 'between:1,12'],
             'year'   => ['nullable', 'integer', 'between:2000,2100'],
@@ -141,6 +147,8 @@ class DtrPostOvertimeSalary extends Controller
 
     public function download(Request $request)
     {
+        abort_unless(auth()->user()?->can('report download dtrpost overtime salary'), 403);
+
         $validated = $request->validate([
             'month'  => ['nullable', 'integer', 'between:1,12'],
             'year'   => ['nullable', 'integer', 'between:2000,2100'],
@@ -206,6 +214,8 @@ class DtrPostOvertimeSalary extends Controller
 
     public function update(Request $request)
     {
+        abort_unless(auth()->user()?->can('report dtrpost update overtime salary'), 403);
+
         $v = Validator::make($request->all(), [
             'id'     => ['required', 'integer'],
             'benid'  => ['nullable', 'integer'],
@@ -269,6 +279,8 @@ class DtrPostOvertimeSalary extends Controller
 
     public function delete(Request $request)
     {
+        abort_unless(auth()->user()?->can('report dtrpost delete overtime salary'), 403);
+
         $validated = $request->validate([
             'id' => ['required', 'integer'],
         ]);

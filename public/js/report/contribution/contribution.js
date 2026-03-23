@@ -6,6 +6,14 @@ $(document).ready(function () {
     const canDownload = Boolean(contributionConfig.canDownload);
     const canViewReport = Boolean(contributionConfig.canViewReport);
 
+    let table = null;
+    let currentDataset = {
+        columns: [],
+        rows: [],
+        totals: {},
+        meta: {}
+    };
+
     const toNum = (v) => {
         const n = Number(String(v ?? 0).replace(/,/g, ''));
         return isNaN(n) ? 0 : n;
@@ -17,6 +25,14 @@ $(document).ready(function () {
             maximumFractionDigits: 2
         });
 
+    const escapeHtml = (value) =>
+        String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+
     const s2 = {
         width: 'resolve',
         dropdownAutoWidth: false
@@ -24,72 +40,37 @@ $(document).ready(function () {
 
     $('#filterBranch').select2({ ...s2, placeholder: 'All Branch', allowClear: true });
     $('#filterDepartment').select2({ ...s2, placeholder: 'All Department', allowClear: true });
-    $('#filterContribution').select2({ ...s2, placeholder: 'All Contribution', allowClear: true });
+    $('#filterContribution').select2({ ...s2, placeholder: 'Select Contribution', allowClear: true });
     $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
     $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
     $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
 
-    const table = $('#contributionTable').DataTable({
-        deferRender: true,
-        processing: true,
-        paging: true,
-        searching: true,
-        ordering: false,
-        lengthChange: true,
-        dom:
-            "<'dt-scroll'tr>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        columnDefs: [
-            {
-                targets: [3, 4, 5],
-                className: 'text-end',
-                render: function (data) {
-                    return money(data);
-                }
-            }
-        ],
-        drawCallback: function () {
-            $('#contributionTable tbody tr.total-row').remove();
-
-            const api = this.api();
-            const sumEmployer = api.column(3, { page: 'current' }).data().reduce((a, b) => toNum(a) + toNum(b), 0);
-            const sumEmployee = api.column(4, { page: 'current' }).data().reduce((a, b) => toNum(a) + toNum(b), 0);
-            const sumTotal = api.column(5, { page: 'current' }).data().reduce((a, b) => toNum(a) + toNum(b), 0);
-
-            $(api.table().body()).append(`
-                <tr class="total-row fw-bold">
-                    <td></td>
-                    <td></td>
-                    <td class="text-center">TOTAL</td>
-                    <td class="text-end">${money(sumEmployer)}</td>
-                    <td class="text-end">${money(sumEmployee)}</td>
-                    <td class="text-end">${money(sumTotal)}</td>
-                </tr>
-            `);
+    $('#contributionSearch').on('keyup', function () {
+        if (table) {
+            table.search(this.value).draw();
         }
     });
 
-    $('#contributionSearch').on('keyup', function () {
-        table.search(this.value).draw();
-    });
-
     if (canViewReport) {
-        $('#btnView').on('click', loadContribution);
 
         $('#filterBranch, #filterDepartment, #filterContribution, #filterMonth, #filterYear, #filterCutoff')
             .on('change', function () {
                 loadContribution();
             });
-
-        loadContribution();
     }
 
     if (canDownload) {
         $('#btnDownload').on('click', function () {
+            const contributionId = $('#filterContribution').val();
+            if (!contributionId) {
+                Swal.fire('Contribution', 'Please select a contribution first.', 'warning');
+                return;
+            }
+
             const params = $.param({
                 branch_id: $('#filterBranch').val(),
                 department_id: $('#filterDepartment').val(),
-                contribution_id: $('#filterContribution').val(),
+                contribution_id: contributionId,
                 month: $('#filterMonth').val(),
                 year: $('#filterYear').val(),
                 cutoff: $('#filterCutoff').val()
@@ -99,42 +80,168 @@ $(document).ready(function () {
         });
     }
 
+    function destroyTable() {
+        if ($.fn.DataTable.isDataTable('#contributionTable')) {
+            $('#contributionTable').DataTable().destroy();
+        }
+
+        table = null;
+        $('#contributionTable thead').empty();
+        $('#contributionTable tbody').empty();
+        $('#contributionTable tfoot').empty();
+    }
+
+    function buildHeader(columns) {
+        const cells = columns.map((column) => {
+            const className = column.class || '';
+            return `<th class="${className}">${escapeHtml(column.label)}</th>`;
+        }).join('');
+
+        return `<tr>${cells}</tr>`;
+    }
+
+    function buildRows(dataset) {
+        const columnCount = dataset.columns.length;
+
+        return (dataset.rows || []).map((row) => {
+            if (row.kind === 'branch_header') {
+                return `
+                    <tr class="group-row">
+                        <td></td>
+                        <td colspan="${Math.max(columnCount - 1, 1)}">${escapeHtml(row.label || '')}</td>
+                    </tr>
+                `;
+            }
+
+            if (row.kind === 'subtotal') {
+                const cells = dataset.columns.map((column) => {
+                    const key = column.key;
+
+                    if (key === 'employee_name') {
+                        return '<td class="text-center">T O T A L</td>';
+                    }
+
+                    if (key === 'no' || key === 'id_number') {
+                        return '<td></td>';
+                    }
+
+                    const value = row.cells?.[key] ?? '';
+                    const className = column.class || '';
+                    return `<td class="${className}">${column.type === 'amount' ? money(value) : escapeHtml(value)}</td>`;
+                }).join('');
+
+                return `<tr class="subtotal-row">${cells}</tr>`;
+            }
+
+            const cells = dataset.columns.map((column) => {
+                const value = row.cells?.[column.key] ?? '';
+                const className = column.class || '';
+                return `<td class="${className}">${column.type === 'amount' ? money(value) : escapeHtml(value)}</td>`;
+            }).join('');
+
+            return `<tr>${cells}</tr>`;
+        }).join('');
+    }
+
+    function buildFooter(dataset) {
+        if (dataset.meta?.grouped) {
+            return '';
+        }
+
+        const cells = dataset.columns.map((column) => {
+            const key = column.key;
+
+            if (key === 'employee_name') {
+                return '<td class="text-center">T O T A L</td>';
+            }
+
+            if (key === 'no' || key === 'id_number') {
+                return '<td></td>';
+            }
+
+            const value = dataset.totals?.[key] ?? '';
+            const className = column.class || '';
+            return `<td class="${className}">${column.type === 'amount' ? money(value) : escapeHtml(value)}</td>`;
+        }).join('');
+
+        return `<tr>${cells}</tr>`;
+    }
+
+    function rebuildTable(dataset) {
+        destroyTable();
+        currentDataset = dataset || { columns: [], rows: [], totals: {}, meta: {} };
+
+        $('#contributionTable thead').html(buildHeader(currentDataset.columns || []));
+        $('#contributionTable tbody').html(buildRows(currentDataset));
+        $('#contributionTable tfoot').html(buildFooter(currentDataset));
+
+        table = $('#contributionTable').DataTable({
+            deferRender: true,
+            processing: false,
+            paging: true,
+            searching: true,
+            ordering: false,
+            lengthChange: true,
+            autoWidth: false,
+            responsive: false,
+            dom:
+                "<'dt-scroll'tr>" +
+                "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            language: {
+                emptyTable: 'No records available for the selected period.'
+            },
+            columnDefs: (currentDataset.columns || []).map((column, index) => ({
+                targets: index,
+                className: column.class || ''
+            }))
+        });
+
+        if ($('#contributionSearch').val()) {
+            table.search($('#contributionSearch').val()).draw();
+        }
+
+        table.columns.adjust().draw(false);
+    }
+
     function loadContribution() {
+        const contributionId = $('#filterContribution').val();
+
+        if (!contributionId) {
+            rebuildTable({
+                columns: [
+                    { key: 'no', label: 'No.', type: 'text', class: 'text-center' },
+                    { key: 'message', label: 'Message', type: 'text' }
+                ],
+                rows: [],
+                totals: {},
+                meta: {}
+            });
+            return;
+        }
+
         $.ajax({
             method: 'GET',
             url: listUrl,
             data: {
                 branch_id: $('#filterBranch').val(),
                 department_id: $('#filterDepartment').val(),
-                contribution_id: $('#filterContribution').val(),
+                contribution_id: contributionId,
                 month: $('#filterMonth').val(),
                 year: $('#filterYear').val(),
                 cutoff: $('#filterCutoff').val()
             },
             success: function (res) {
-                render(res.data || []);
+                rebuildTable(res.data || { columns: [], rows: [], totals: {}, meta: {} });
             },
             error: function (xhr) {
                 console.error('Contribution load error:', xhr.responseText);
-                render([]);
+                rebuildTable({ columns: [], rows: [], totals: {}, meta: {} });
+                Swal.fire('Error', xhr.responseJSON?.message || 'Failed to load contribution report.', 'error');
             }
         });
     }
 
-    function render(rows) {
-        table.clear();
-
-        rows.forEach(function (r, i) {
-            table.row.add([
-                i + 1,
-                r.id_number ?? '',
-                r.employee_name ?? '',
-                toNum(r.employer_share ?? 0),
-                toNum(r.employee_share ?? 0),
-                toNum(r.total ?? 0)
-            ]);
-        });
-
-        table.draw();
+    if (canViewReport) {
+        loadContribution();
     }
 });

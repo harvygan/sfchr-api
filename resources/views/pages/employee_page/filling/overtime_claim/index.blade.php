@@ -4,6 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/overtimeclaim.css') }}">
 @endpush
 
 @section('content')
@@ -16,118 +17,178 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <input type="text" id="ocSearch" class="form-control form-control-sm" placeholder="Search overtime claim...">
+                <input type="text" id="ocSearch" class="form-control form-control-sm table-search" placeholder="Search overtime claim...">
             </div>
         </div>
 
         <div class="card-body p-3">
-            <div class="row g-3 align-items-end mb-3">
-                <div class="col-lg-3 col-md-6">
-                    <label class="form-label fw-semibold mb-1">Filing Date From</label>
-                    <input type="date" class="form-control" id="dateFrom" value="{{ now()->format('Y-m-d') }}">
-                </div>
+            <div class="page-filters mb-3">
+                <div class="row g-3 align-items-end">
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold mb-1">Filing Date From</label>
+                        <input type="date" class="form-control" id="dateFrom" value="{{ now()->format('Y-m-d') }}">
+                    </div>
 
-                <div class="col-lg-3 col-md-6">
-                    <label class="form-label fw-semibold mb-1">To</label>
-                    <input type="date" class="form-control" id="dateTo" value="{{ now()->format('Y-m-d') }}">
-                </div>
-
-                <div class="col-lg-2 col-md-6">
-                    <button type="button" class="btn btn-primary w-100" id="btnViewClaims">
-                        <i class="bi bi-arrow-clockwise"></i> View
-                    </button>
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold mb-1">To</label>
+                        <input type="date" class="form-control" id="dateTo" value="{{ now()->format('Y-m-d') }}">
+                    </div>
                 </div>
             </div>
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 w-100" id="ocTable">
-                    <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th width="70">No.</th>
-                            <th width="140">Filing Date</th>
-                            <th width="220">Inclusive Date</th>
-                            <th width="140">Inclusive Hours</th>
-                            <th>Target</th>
-                            <th>Accomplishment</th>
-                            <th width="140">Status</th>
-                            <th width="170" class="text-end">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+            <div class="table-wrap">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 w-100" id="ocTable">
+                        <thead class="table-light text-uppercase small">
+                            <tr>
+                                <th width="70">No.</th>
+                                <th width="140">Filing Date</th>
+                                <th width="220">Inclusive Date</th>
+                                <th width="140">Inclusive Hours</th>
+                                <th>Target</th>
+                                <th>Accomplishment</th>
+                                <th width="140">Status</th>
+                                <th width="170" class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
 </div>
 
 <div class="modal fade" id="ocModal" tabindex="-1" aria-labelledby="ocModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form id="ocForm" class="modal-content">
             @csrf
 
             <div class="modal-header">
-                <h5 class="modal-title" id="ocModalLabel">Overtime Claim</h5>
+                <div class="oc-modal-title">
+                    <div class="oc-modal-title-icon">
+                        <i class="bi bi-receipt-cutoff"></i>
+                    </div>
+                    <div>
+                        <h4 class="modal-title fw-semibold mb-0" id="ocModalLabel">Overtime Claim</h4>
+                        <small>Review the overtime details and submit your accomplishment.</small>
+                    </div>
+                </div>
+
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
 
             <div class="modal-body">
                 <input type="hidden" id="claim_id">
 
-                <div class="row g-3">
-                    <div class="col-md-4">
-                        <label class="form-label">Filing Date</label>
-                        <input type="date" class="form-control" id="filing_date" name="filing_date" required>
+                <div class="oc-layout">
+                    <div class="oc-stack">
+                        <div class="oc-card">
+                            <div class="oc-card-head">
+                                <div class="oc-card-head-icon">
+                                    <i class="bi bi-person-badge"></i>
+                                </div>
+                                <div>
+                                    <h6>Basic Information</h6>
+                                    <small>Filing and employee details</small>
+                                </div>
+                            </div>
+
+                            <div class="oc-card-body">
+                                <div class="row g-3">
+                                    <div class="col-md-4">
+                                        <label class="form-label">Filing Date</label>
+                                        <input type="date" class="form-control" id="filing_date" name="filing_date" required>
+                                    </div>
+
+                                    <div class="col-md-8">
+                                        <label class="form-label">Name</label>
+                                        <input type="text" class="form-control" id="employee_name" readonly>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="form-label">Inclusive Date</label>
+                                        <input type="text" class="form-control" id="inclusive_date" readonly>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="form-label">Inclusive Hours</label>
+                                        <input type="text" class="form-control" id="inclusive_hours" readonly>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="oc-card">
+                            <div class="oc-card-head">
+                                <div class="oc-card-head-icon">
+                                    <i class="bi bi-diagram-3"></i>
+                                </div>
+                                <div>
+                                    <h6>Approval Routing</h6>
+                                    <small>Employees involved in this overtime claim</small>
+                                </div>
+                            </div>
+
+                            <div class="oc-card-body">
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label">Filed By</label>
+                                        <input type="text" class="form-control" id="filed_by" readonly>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="form-label">Immediate Superior</label>
+                                        <input type="text" class="form-control" id="immediate_superior" readonly>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="form-label">HRAD</label>
+                                        <input type="text" class="form-control" id="hrad" readonly>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="form-label">Approved By</label>
+                                        <input type="text" class="form-control" id="approved_by" readonly>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="col-md-8">
-                        <label class="form-label">Name</label>
-                        <input type="text" class="form-control" id="employee_name" readonly>
-                    </div>
+                    <div class="oc-stack">
+                        <div class="oc-card">
+                            <div class="oc-card-head">
+                                <div class="oc-card-head-icon">
+                                    <i class="bi bi-file-earmark-text"></i>
+                                </div>
+                                <div>
+                                    <h6>Claim Details</h6>
+                                    <small>Target and submitted accomplishment</small>
+                                </div>
+                            </div>
 
-                    <div class="col-12">
-                        <label class="form-label">Accomplishment</label>
-                        <textarea class="form-control" id="accomplishment" name="accomplishment" rows="4" required></textarea>
-                    </div>
+                            <div class="oc-card-body">
+                                <div class="row g-3">
+                                    <div class="col-12">
+                                        <label class="form-label">Accomplishment</label>
+                                        <textarea class="form-control" id="accomplishment" name="accomplishment" rows="5" required></textarea>
+                                    </div>
+                                </div>
 
-                    <div class="col-md-6">
-                        <label class="form-label">Inclusive Date</label>
-                        <input type="text" class="form-control" id="inclusive_date" readonly>
-                    </div>
-
-                    <div class="col-md-6">
-                        <label class="form-label">Inclusive Hours</label>
-                        <input type="text" class="form-control" id="inclusive_hours" readonly>
-                    </div>
-
-                    <div class="col-md-6">
-                        <label class="form-label">Filed By</label>
-                        <input type="text" class="form-control" id="filed_by" readonly>
-                    </div>
-
-                    <div class="col-md-6">
-                        <label class="form-label">Immediate Superior</label>
-                        <input type="text" class="form-control" id="immediate_superior" readonly>
-                    </div>
-
-                    <div class="col-md-6">
-                        <label class="form-label">HRAD</label>
-                        <input type="text" class="form-control" id="hrad" readonly>
-                    </div>
-
-                    <div class="col-md-6">
-                        <label class="form-label">Approved By</label>
-                        <input type="text" class="form-control" id="approved_by" readonly>
+                                <div class="alert alert-danger mt-3 d-none" id="ocErrorBox"></div>
+                            </div>
+                        </div>
                     </div>
                 </div>
-
-                <div class="alert alert-danger mt-3 d-none" id="ocErrorBox"></div>
             </div>
 
             <div class="modal-footer">
-                <button type="submit" class="btn btn-primary" id="btnSubmitClaim">
+                <button type="submit" class="btn btn-primary modal-btn" id="btnSubmitClaim">
                     <i class="bi bi-send"></i> Claim
                 </button>
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+
+                <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
                     <i class="bi bi-x-lg"></i> Close
                 </button>
             </div>
@@ -139,12 +200,16 @@
 @push('scripts')
 <script>
 let ocTable = null;
+let ocModalInstance = null;
 
 $(document).ready(function () {
     const listUrl   = @json(route('employee_page.filling.overtime_claim.list'));
     const modalUrl  = @json(route('employee_page.filling.overtime_claim.modal', ['id' => '__ID__']));
     const claimUrl  = @json(route('employee_page.filling.overtime_claim.claim', ['id' => '__ID__']));
     const deleteUrl = @json(route('employee_page.filling.overtime_claim.destroy', ['id' => '__ID__']));
+
+    const ocModalEl = document.getElementById('ocModal');
+    ocModalInstance = new bootstrap.Modal(ocModalEl);
 
     function escapeHtml(str) {
         return String(str ?? '')
@@ -185,7 +250,7 @@ $(document).ready(function () {
         ocTable.search(this.value).draw();
     });
 
-    $('#btnViewClaims').on('click', function () {
+    $('#dateFrom, #dateTo').on('change', function () {
         loadOTClaims();
     });
 
@@ -221,7 +286,7 @@ $(document).ready(function () {
                         showConfirmButton: false
                     });
 
-                    $('#ocModal').modal('hide');
+                    ocModalInstance.hide();
                     loadOTClaims();
                 } else {
                     showError(res.message || 'Failed to submit overtime claim.');
@@ -262,7 +327,7 @@ $(document).ready(function () {
                         escapeHtml(row.inclusive_hours ?? ''),
                         escapeHtml(row.target ?? ''),
                         escapeHtml(row.accomplishment ?? ''),
-                        escapeHtml(row.status ?? ''),
+                        renderStatus(row.status),
                         renderActions(row)
                     ]);
                 });
@@ -276,13 +341,35 @@ $(document).ready(function () {
         });
     }
 
+    function renderStatus(status) {
+        const raw = String(status ?? '').toLowerCase();
+
+        if (raw === 'approved') {
+            return '<span class="badge bg-success">Approved</span>';
+        }
+
+        if (raw === 'for approval') {
+            return '<span class="badge bg-warning text-dark">For Approval</span>';
+        }
+
+        if (raw === 'for claim') {
+            return '<span class="badge bg-primary">For Claim</span>';
+        }
+
+        if (raw === 'deleted') {
+            return '<span class="badge bg-danger">Deleted</span>';
+        }
+
+        return '<span class="badge bg-secondary">' + escapeHtml(status ?? 'Unknown') + '</span>';
+    }
+
     function renderActions(row) {
         let buttons = '<div class="d-flex justify-content-end gap-1">';
 
         if (row.is_claim_editable) {
             buttons += `
                 <button type="button"
-                        class="btn btn-sm btn-outline-primary btn-claim-oc"
+                        class="btn btn-sm btn-outline-success oc-action-btn btn-claim-oc"
                         data-id="${row.id}"
                         title="Claim">
                     <i class="bi bi-send"></i>
@@ -291,7 +378,7 @@ $(document).ready(function () {
         } else {
             buttons += `
                 <button type="button"
-                        class="btn btn-sm btn-outline-secondary"
+                        class="btn btn-sm btn-outline-secondary oc-action-btn"
                         disabled
                         title="Not editable">
                     <i class="bi bi-check2-circle"></i>
@@ -302,10 +389,10 @@ $(document).ready(function () {
         if (row.can_delete) {
             buttons += `
                 <button type="button"
-                        class="btn btn-sm btn-outline-danger btn-delete-oc"
+                        class="btn btn-sm btn-outline-danger oc-action-btn btn-delete-oc"
                         data-id="${row.id}"
                         title="Delete">
-                    <i class="bi bi-x-lg"></i>
+                    <i class="fas fa-trash"></i>
                 </button>
             `;
         }
@@ -351,7 +438,7 @@ $(document).ready(function () {
                     $('#filing_date').prop('readonly', false);
                 }
 
-                $('#ocModal').modal('show');
+                ocModalInstance.show();
             },
             error: function (xhr) {
                 Swal.fire('Error', xhr.responseJSON?.message || 'Unable to load record.', 'error');

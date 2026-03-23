@@ -15,8 +15,15 @@ use App\Models\System\LogHistory;
 
 class LeaveCreditMonitoring extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
+        abort_unless(auth()->user()?->can('report leave credit monitoring'), 403);
+
         $branches = ComBranch::orderBy('name')->get();
         $departments = DepartmentModel::orderBy('name')->get();
 
@@ -481,6 +488,8 @@ class LeaveCreditMonitoring extends Controller
 
     public function summary(Request $request)
     {
+        abort_unless(auth()->user()?->can('report leave credit monitoring'), 403);
+
         $this->validateFilters($request);
 
         $this->logHistory('Load Leave Credit Monitoring Summary');
@@ -492,6 +501,8 @@ class LeaveCreditMonitoring extends Controller
 
     public function sickLeave(Request $request)
     {
+        abort_unless(auth()->user()?->can('report leave credit monitoring'), 403);
+
         $this->validateFilters($request);
 
         $this->logHistory('Load Leave Credit Monitoring Sick Leave');
@@ -503,6 +514,8 @@ class LeaveCreditMonitoring extends Controller
 
     public function vacationLeave(Request $request)
     {
+        abort_unless(auth()->user()?->can('report leave credit monitoring'), 403);
+
         $this->validateFilters($request);
 
         $this->logHistory('Load Leave Credit Monitoring Vacation Leave');
@@ -514,6 +527,8 @@ class LeaveCreditMonitoring extends Controller
 
     public function download(Request $request)
     {
+        abort_unless(auth()->user()?->can('report download leave credit monitoring'), 403);
+
         $this->validateFilters($request);
 
         [$month, $year] = $this->resolveMonthYear($request);

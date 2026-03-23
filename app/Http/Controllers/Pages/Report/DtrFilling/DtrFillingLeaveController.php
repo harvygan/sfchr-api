@@ -18,6 +18,8 @@ class DtrFillingLeaveController extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('report leave'), 403);
+
         $branches = ComBranch::query()
             ->orderBy('name')
             ->get(['id', 'name']);
@@ -33,6 +35,8 @@ class DtrFillingLeaveController extends Controller
 
     public function list(Request $request)
     {
+        abort_unless(auth()->user()?->can('report leave'), 403);
+
         $validated = $request->validate([
             'date_from'  => ['nullable', 'date'],
             'date_to'    => ['nullable', 'date'],
@@ -77,6 +81,8 @@ class DtrFillingLeaveController extends Controller
 
     private function buildQuery(array $filters)
     {
+        abort_unless(auth()->user()?->can('report leave'), 403);
+
         $employeeSearch = trim((string) ($filters['employee'] ?? ''));
 
         if (str_contains($employeeSearch, ',')) {

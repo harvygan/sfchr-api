@@ -2,15 +2,20 @@
 
 @section('title', 'Leave')
 
+@php
+    $today = now()->format('Y-m-d');
+    $monthStart = now()->startOfMonth()->format('Y-m-d');
+    $balanceMonth = now()->format('M-Y');
+@endphp
+
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employeetable.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/leave.css') }}">
+
 @endpush
 
 @section('content')
 <div class="page-section" id="employeeLeave" role="tabpanel">
-
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -19,7 +24,12 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <input type="text" id="leaveSearch" class="form-control form-control-sm table-search" placeholder="Search leave...">
+                <input
+                    type="text"
+                    id="leaveSearch"
+                    class="form-control form-control-sm table-search"
+                    placeholder="Search leave..."
+                >
 
                 @can('create employee leave')
                     <button type="button" class="btn btn-primary btn-sm px-3" id="btnAddLeave">
@@ -33,13 +43,13 @@
             <div class="page-filters mb-3">
                 <div class="row g-3 align-items-end">
                     <div class="col-lg-3 col-md-6">
-                        <label class="form-label fw-semibold mb-1">From</label>
-                        <input type="date" class="form-control" id="dateFrom" value="{{ now()->startOfMonth()->format('Y-m-d') }}">
+                        <label class="form-label fw-semibold mb-1" for="dateFrom">From</label>
+                        <input type="date" class="form-control" id="dateFrom" value="{{ $monthStart }}">
                     </div>
 
                     <div class="col-lg-3 col-md-6">
-                        <label class="form-label fw-semibold mb-1">To</label>
-                        <input type="date" class="form-control" id="dateTo" value="{{ now()->format('Y-m-d') }}">
+                        <label class="form-label fw-semibold mb-1" for="dateTo">To</label>
+                        <input type="date" class="form-control" id="dateTo" value="{{ $today }}">
                     </div>
                 </div>
             </div>
@@ -64,7 +74,6 @@
             </div>
         </div>
     </div>
-
 </div>
 
 {{-- LEAVE MODAL --}}
@@ -91,7 +100,6 @@
 
             <div class="modal-body">
                 <div class="leave-layout">
-
                     <div class="leave-stack">
                         <div class="leave-card">
                             <div class="leave-card-head">
@@ -107,21 +115,25 @@
                             <div class="leave-card-body">
                                 <div class="row g-3">
                                     <div class="col-lg-4">
-                                        <label class="form-label">Filing Date</label>
-                                        <input type="date"
+                                        <label class="form-label" for="filing_date">Filing Date</label>
+                                        <input
+                                            type="date"
                                             class="form-control"
                                             name="filing_date"
                                             id="filing_date"
-                                            value="{{ now()->format('Y-m-d') }}">
+                                            value="{{ $today }}"
+                                        >
                                     </div>
 
                                     <div class="col-lg-8">
-                                        <label class="form-label">Employee Name</label>
-                                        <input type="text"
+                                        <label class="form-label" for="employee_name">Employee Name</label>
+                                        <input
+                                            type="text"
                                             class="form-control"
                                             id="employee_name"
                                             value="{{ $employeeName ?? '' }}"
-                                            readonly>
+                                            readonly
+                                        >
                                     </div>
                                 </div>
                             </div>
@@ -181,12 +193,14 @@
                                         </div>
 
                                         <div class="mt-3 leave-hidden" id="leaveTypeOtherWrap">
-                                            <label class="form-label">Other Leave Type</label>
-                                            <input type="text"
+                                            <label class="form-label" for="leave_type_other">Other Leave Type</label>
+                                            <input
+                                                type="text"
                                                 class="form-control"
                                                 name="leave_type_other"
                                                 id="leave_type_other"
-                                                placeholder="Enter other leave type">
+                                                placeholder="Enter other leave type"
+                                            >
                                         </div>
                                     </div>
 
@@ -204,10 +218,12 @@
                                                 <label class="form-check-label" for="spent_abroad">Abroad (Specify)</label>
                                             </div>
 
-                                            <textarea class="form-control leave-textarea"
+                                            <textarea
+                                                class="form-control leave-textarea"
                                                 name="leave_spent_vacation_note"
                                                 id="leave_spent_vacation_note"
-                                                placeholder="Specify place / country / address"></textarea>
+                                                placeholder="Specify place / country / address"
+                                            ></textarea>
                                         </div>
 
                                         <div id="leaveSpendSick" class="leave-spend-block leave-hidden">
@@ -223,34 +239,42 @@
                                                 </div>
                                             </div>
 
-                                            <textarea class="form-control leave-textarea"
+                                            <textarea
+                                                class="form-control leave-textarea"
                                                 name="leave_spent_sick_note"
                                                 id="leave_spent_sick_note"
-                                                placeholder="Specify hospital / clinic / address"></textarea>
+                                                placeholder="Specify hospital / clinic / address"
+                                            ></textarea>
                                         </div>
 
                                         <div id="leaveSpendMaternity" class="leave-spend-block leave-hidden">
-                                            <label class="form-label">Details / Notes</label>
-                                            <textarea class="form-control leave-textarea"
+                                            <label class="form-label" for="leave_spent_maternity_note">Details / Notes</label>
+                                            <textarea
+                                                class="form-control leave-textarea"
                                                 name="leave_spent_maternity_note"
                                                 id="leave_spent_maternity_note"
-                                                placeholder="Enter relevant maternity / paternity details"></textarea>
+                                                placeholder="Enter relevant maternity / paternity details"
+                                            ></textarea>
                                         </div>
 
                                         <div id="leaveSpendForced" class="leave-spend-block leave-hidden">
-                                            <label class="form-label">Details / Notes</label>
-                                            <textarea class="form-control leave-textarea"
+                                            <label class="form-label" for="leave_spent_forced_note">Details / Notes</label>
+                                            <textarea
+                                                class="form-control leave-textarea"
                                                 name="leave_spent_forced_note"
                                                 id="leave_spent_forced_note"
-                                                placeholder="Enter relevant forced leave details"></textarea>
+                                                placeholder="Enter relevant forced leave details"
+                                            ></textarea>
                                         </div>
 
                                         <div id="leaveSpendOthers" class="leave-spend-block leave-hidden">
-                                            <label class="form-label">Details / Notes</label>
-                                            <textarea class="form-control leave-textarea"
+                                            <label class="form-label" for="leave_spent_other_note">Details / Notes</label>
+                                            <textarea
+                                                class="form-control leave-textarea"
                                                 name="leave_spent_other_note"
                                                 id="leave_spent_other_note"
-                                                placeholder="Enter where / how the leave will be spent"></textarea>
+                                                placeholder="Enter where / how the leave will be spent"
+                                            ></textarea>
                                         </div>
 
                                         <div id="leaveSpendDefault" class="text-muted small">
@@ -263,29 +287,31 @@
 
                                 <div class="leave-grid-3">
                                     <div>
-                                        <label class="form-label">No. of Working Days Applied For</label>
+                                        <label class="form-label" for="nwd">No. of Working Days Applied For</label>
                                         <input type="number" step="0.01" min="0" class="form-control" name="nwd" id="nwd" placeholder="0.00">
                                     </div>
 
                                     <div>
-                                        <label class="form-label">Inclusive From</label>
-                                        <input type="date" class="form-control" name="inclusive_from" id="inclusive_from" value="{{ now()->format('Y-m-d') }}">
+                                        <label class="form-label" for="inclusive_from">Inclusive From</label>
+                                        <input type="date" class="form-control" name="inclusive_from" id="inclusive_from" value="{{ $today }}">
                                     </div>
 
                                     <div>
-                                        <label class="form-label">Inclusive To</label>
-                                        <input type="date" class="form-control" name="inclusive_to" id="inclusive_to" value="{{ now()->format('Y-m-d') }}">
+                                        <label class="form-label" for="inclusive_to">Inclusive To</label>
+                                        <input type="date" class="form-control" name="inclusive_to" id="inclusive_to" value="{{ $today }}">
                                     </div>
                                 </div>
 
                                 <div class="leave-grid-purpose mt-3">
                                     <div>
-                                        <label class="form-label">Purpose</label>
-                                        <textarea class="form-control"
+                                        <label class="form-label" for="purpose">Purpose</label>
+                                        <textarea
+                                            class="form-control"
                                             rows="4"
                                             name="purpose"
                                             id="purpose"
-                                            placeholder="State the reason or purpose of leave"></textarea>
+                                            placeholder="State the reason or purpose of leave"
+                                        ></textarea>
                                     </div>
 
                                     <div>
@@ -309,7 +335,6 @@
                                         </div>
                                     </div>
                                 </div>
-
                             </div>
                         </div>
                     </div>
@@ -331,7 +356,7 @@
                                     <div class="leave-balance-box">
                                         <div class="d-flex justify-content-between align-items-center mb-2">
                                             <div class="fw-semibold">Balance of Leave as of</div>
-                                            <span class="leave-info-badge" id="balance_as_of">{{ now()->format('M-Y') }}</span>
+                                            <span class="leave-info-badge" id="balance_as_of">{{ $balanceMonth }}</span>
                                         </div>
 
                                         <table class="leave-balance-table">
@@ -353,7 +378,7 @@
                                             </tbody>
                                         </table>
 
-                                        <label class="form-label">No. Apply Leave</label>
+                                        <label class="form-label" for="apply_sl">No. Apply Leave</label>
                                         <div class="row g-2 mb-3">
                                             <div class="col-4">
                                                 <input type="number" step="0.01" min="0" class="form-control" name="apply_sl" id="apply_sl" placeholder="SL">
@@ -380,28 +405,40 @@
                                             <label class="form-check-label">Disapproval / Reason</label>
                                         </div>
 
-                                        <label class="form-label">Immediate Supervisor</label>
-                                        <div class="input-group mb-3">
+                                        <label class="form-label" for="recommended_by">Immediate Supervisor</label>
+                                        <div class="input-group mb-3 leave-supervisor-group">
                                             <input type="hidden" name="recommended_by_id" id="recommended_by_id" value="{{ $supervisorId ?? '' }}">
 
-                                            <input type="text"
+                                            <input
+                                                type="text"
                                                 class="form-control"
                                                 name="recommended_by"
                                                 id="recommended_by"
                                                 value="{{ $supervisorName ?? '' }}"
                                                 placeholder="Select employee..."
-                                                readonly>
+                                                readonly
+                                            >
 
-                                            <button class="btn btn-outline-secondary" type="button" id="btnPickRecommendedBy">
+                                            <button
+                                                type="button"
+                                                class="btn btn-outline-primary leave-supervisor-btn"
+                                                id="btnPickRecommendedBy"
+                                                title="Search employee"
+                                            >
                                                 <i class="bi bi-search"></i>
                                             </button>
 
-                                            <button class="btn btn-outline-danger" type="button" id="btnClearRecommendedBy">
+                                            <button
+                                                type="button"
+                                                class="btn btn-outline-danger leave-supervisor-btn leave-supervisor-btn-clear"
+                                                id="btnClearRecommendedBy"
+                                                title="Clear employee"
+                                            >
                                                 <i class="bi bi-x-lg"></i>
                                             </button>
                                         </div>
 
-                                        <label class="form-label">Disapproved Reason</label>
+                                        <label class="form-label" for="disapproved_reason">Disapproved Reason</label>
                                         <textarea class="form-control" rows="5" id="disapproved_reason" readonly placeholder="This will be filled by approver if needed"></textarea>
                                     </div>
                                 </div>
@@ -448,7 +485,6 @@
                             </div>
                         </div>
                     </div>
-
                 </div>
             </div>
 
@@ -469,6 +505,7 @@
     </div>
 </div>
 
+{{-- LEAVE DTR MODAL --}}
 <div class="modal fade" id="leaveDtrModal" tabindex="-1" aria-labelledby="leaveDtrModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <form id="leaveDtrForm" class="modal-content">
@@ -483,18 +520,19 @@
             <div class="modal-body">
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
-                        <label class="form-label">Inclusive From</label>
+                        <label class="form-label" for="dtr_inclusive_from">Inclusive From</label>
                         <input type="text" class="form-control" id="dtr_inclusive_from" readonly>
                     </div>
+
                     <div class="col-md-6">
-                        <label class="form-label">Inclusive To</label>
+                        <label class="form-label" for="dtr_inclusive_to">Inclusive To</label>
                         <input type="text" class="form-control" id="dtr_inclusive_to" readonly>
                     </div>
                 </div>
 
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
-                        <label class="form-label">Date Resume</label>
+                        <label class="form-label" for="dtr_resume_date">Date Resume</label>
                         <input type="date" class="form-control" id="dtr_resume_date" name="resume_date" required>
                     </div>
                 </div>
@@ -537,10 +575,11 @@
             </div>
 
             <div class="modal-footer">
-                <button type="submit" class="btn btn-success">
+                <button type="submit" class="btn btn-primary">
                     <i class="bi bi-save"></i> Save
                 </button>
-                <button type="button" class="btn btn-warning" data-bs-dismiss="modal">
+
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
                     <i class="bi bi-x-circle"></i> Close
                 </button>
             </div>
@@ -549,56 +588,65 @@
 </div>
 
 {{-- EMPLOYEE PICKER MODAL --}}
-<div class="modal fade" id="employeeModal" tabindex="-1" aria-labelledby="employeeModalLabel" aria-hidden="true">
+<div class="modal fade" id="employeeModal" tabindex="-1">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0">
+        <div class="modal-content border-0 shadow-lg rounded-3">
 
             <div class="modal-header">
-                <div class="leave-modal-title">
-                    <div class="leave-modal-title-icon">
-                        <i class="bi bi-people"></i>
-                    </div>
-                    <div>
-                        <h5 class="modal-title fw-bold mb-0" id="employeeModalLabel">Select Employee</h5>
-                        <small class="text-muted">Choose an employee for recommendation</small>
-                    </div>
+                <div>
+                    <h5 class="modal-title fw-bold mb-0">Employee List</h5>
+                    <small class="text-muted">Select an employee for recommendation</small>
                 </div>
-
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
 
             <div class="modal-body">
-                <div class="employee-modal-top">
-                    <div class="meta">
-                        <div class="fw-semibold">Employee List</div>
-                        <small>Search by code, name, designation, department, or branch.</small>
+                <div class="row g-3 align-items-end mb-3">
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold">Branch</label>
+                        <select class="form-select" id="empFilterBranch">
+                            <option value="">All Branch</option>
+                            @foreach($branches as $branch)
+                                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+                            @endforeach
+                        </select>
                     </div>
 
-                    <div>
-                        <input type="text"
+                    <div class="col-lg-4 col-md-6">
+                        <label class="form-label fw-semibold">Department</label>
+                        <select class="form-select" id="empFilterDepartment">
+                            <option value="">All Department</option>
+                            @foreach($departments as $department)
+                                <option value="{{ $department->id }}">{{ $department->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="col-lg-5 col-md-12 d-flex justify-content-end">
+                        <input
+                            type="text"
                             id="employeeModalSearch"
                             class="form-control form-control-sm table-search"
-                            placeholder="Search employee...">
+                            placeholder="Search employee..."
+                        >
                     </div>
                 </div>
 
-                <div class="employee-table-wrap">
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle w-100 mb-0" id="employeeTable">
-                            <thead class="table-light">
-                                <tr>
-                                    <th width="70">No.</th>
-                                    <th width="140">Code</th>
-                                    <th>Name</th>
-                                    <th width="200">Designation</th>
-                                    <th width="240">Department</th>
-                                    <th width="200">Branch</th>
-                                    <th width="120" class="text-center">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody></tbody>
-                        </table>
-                    </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle w-100" id="employeeTable">
+                        <thead class="table-light text-uppercase small">
+                            <tr>
+                                <th width="70">No.</th>
+                                <th width="140">Code</th>
+                                <th>Name</th>
+                                <th width="200">Designation</th>
+                                <th width="240">Department</th>
+                                <th width="200">Branch</th>
+                                <th width="120" class="text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
                 </div>
             </div>
 
@@ -616,19 +664,36 @@ let leaveModalInstance = null;
 let leaveDtrModalInstance = null;
 
 $(document).ready(function () {
-    const listUrl = @json(route('employee_page.filling.leave.list'));
-    const storeUrl = @json(route('employee_page.filling.leave.store'));
-    const balanceUrl = @json(route('employee_page.filling.leave.balance'));
-    const employeeUrl = @json(route('employee_page.filling.leave.employees'));
-    const showUrlTmpl = @json(route('employee_page.filling.leave.show', ['leave' => '__ID__']));
-    const updateUrlTmpl = @json(route('employee_page.filling.leave.update', ['leave' => '__ID__']));
-    const destroyUrlTmpl = @json(route('employee_page.filling.leave.destroy', ['leave' => '__ID__']));
-    const dtrFormUrlTmpl = @json(route('employee_page.filling.leave.dtr-form', ['leave' => '__ID__']));
-    const dtrSaveUrlTmpl = @json(route('employee_page.filling.leave.dtr-save', ['leave' => '__ID__']));
+    const defaults = {
+        today: @json($today),
+        balanceMonth: @json($balanceMonth),
+        employeeName: @json($employeeName ?? ''),
+        supervisorId: @json($supervisorId ?? ''),
+        supervisorName: @json($supervisorName ?? '')
+    };
 
-    const canEdit = @json(auth()->user()?->can('edit employee leave'));
-    const canDelete = @json(auth()->user()?->can('delete employee leave'));
-    const canSetDtr = @json(auth()->user()?->can('set leave dtr'));
+    const routes = {
+        list: @json(route('employee_page.filling.leave.list')),
+        store: @json(route('employee_page.filling.leave.store')),
+        balance: @json(route('employee_page.filling.leave.balance')),
+        employees: @json(route('employee_page.filling.leave.employees')),
+        show: @json(route('employee_page.filling.leave.show', ['leave' => '__ID__'])),
+        update: @json(route('employee_page.filling.leave.update', ['leave' => '__ID__'])),
+        destroy: @json(route('employee_page.filling.leave.destroy', ['leave' => '__ID__'])),
+        dtrForm: @json(route('employee_page.filling.leave.dtr-form', ['leave' => '__ID__'])),
+        dtrSave: @json(route('employee_page.filling.leave.dtr-save', ['leave' => '__ID__']))
+    };
+
+    const permissions = {
+        canEdit: @json(auth()->user()?->can('edit employee leave')),
+        canDelete: @json(auth()->user()?->can('delete employee leave')),
+        canSetDtr: @json(auth()->user()?->can('set leave dtr'))
+    };
+
+    const $leaveForm = $('#leaveForm');
+    const $leaveDtrForm = $('#leaveDtrForm');
+    const $employeeTableBody = $('#employeeTable tbody');
+    const $leaveTableBody = $('#leaveTable tbody');
 
     const leaveModalEl = document.getElementById('leaveModal');
     const employeeModalEl = document.getElementById('employeeModal');
@@ -647,229 +712,186 @@ $(document).ready(function () {
             .replaceAll("'", '&#039;');
     }
 
-    function apiUrl(tpl, id) {
-        return tpl.replace('__ID__', id);
+    function decodeHtml(str) {
+        return $('<div>').html(str ?? '').text();
     }
 
-    leaveTable = $('#leaveTable').DataTable({
-        processing: true,
-        paging: true,
-        searching: true,
-        ordering: false,
-        lengthChange: true,
-        autoWidth: false,
-        responsive: false,
-        dom: "<'dt-scroll'tr>" + "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        pageLength: 10,
-        language: {
-            emptyTable: 'No data available in table'
-        },
-        columnDefs: [
-            { targets: [6], orderable: false, searchable: false, className: 'text-end' }
-        ]
-    });
+    function apiUrl(template, id) {
+        return template.replace('__ID__', id);
+    }
 
-    employeeTable = $('#employeeTable').DataTable({
-        processing: true,
-        paging: true,
-        searching: true,
-        ordering: false,
-        lengthChange: true,
-        autoWidth: false,
-        responsive: false,
-        dom: "<'dt-scroll'tr>" + "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        pageLength: 10,
-        language: {
-            emptyTable: 'No employees found.'
-        },
-        columnDefs: [
-            { targets: [6], orderable: false, searchable: false, className: 'text-center' }
-        ]
-    });
+    function showAjaxError(xhr, fallbackMessage) {
+        Swal.fire('Error', xhr.responseJSON?.message || fallbackMessage, 'error');
+    }
 
-    $('#leaveSearch').on('keyup', function () {
-        leaveTable.search(this.value).draw();
-    });
+    function resetEmployeePickerFilters() {
+        $('#employeeModalSearch').val('');
+        $('#empFilterBranch').val('');
+        $('#empFilterDepartment').val('');
 
-    $('#employeeModalSearch').on('keyup', function () {
-        employeeTable.search(this.value).draw();
-    });
-
-    $('#dateFrom, #dateTo').on('change', function () {
-        loadLeave();
-        
-    });
-
-    $('#btnAddLeave').on('click', function () {
-        openCreateModal();
-    });
-
-    $('#btnPickRecommendedBy').on('click', function () {
-        loadEmployees();
-        employeeModalInstance.show();
-    });
-
-    $('#btnClearRecommendedBy').on('click', function () {
-        $('#recommended_by_id').val('');
-        $('#recommended_by').val('');
-    });
-
-    $(document).on('change', '.leave-type', function () {
-        renderLeaveSpendPanel($(this).val());
-        autoFillApplyByLeaveType();
-    });
-
-    $('#apply_sl, #apply_vl').on('input', function () {
-        computeApplyTotal();
-    });
-
-    $('#nwd').on('input', function () {
-        autoFillApplyByLeaveType();
-    });
-
-    $('#filing_date').on('change', function () {
-        fetchBalance();
-    });
-
-    $('#leaveResetBtn').on('click', function () {
-        setTimeout(function () {
-            resetLeaveForm();
-        }, 0);
-    });
-
-    $('#employeeTable tbody').on('click', 'button[data-pick-emp="1"]', function (e) {
-        $('#recommended_by_id').val($(this).data('id'));
-        $('#recommended_by').val($(this).data('name'));
-        employeeModalInstance.hide();
-    });
-
-    $('#leaveTable tbody').on('click', '.btn-edit-leave', function () {
-        openEditModal($(this).data('id'));
-    });
-
-    $('#leaveTable tbody').on('click', '.btn-delete-leave', function () {
-        destroyLeave($(this).data('id'));
-    });
-
-    $('#leaveTable tbody').on('click', '.btn-dtr-leave', function () {
-        const id = $(this).data('id');
-
-        $.ajax({
-            url: apiUrl(dtrFormUrlTmpl, id),
-            type: 'GET',
-            success: function (res) {
-                const row = res.data || {};
-
-                $('#dtr_leave_id').val(row.id || '');
-                $('#dtr_inclusive_from').val(row.inclusive_from || '');
-                $('#dtr_inclusive_to').val(row.inclusive_to || '');
-                $('#dtr_resume_date').val(row.resume_date || '');
-                $('#dtr_in_am').val(row.in_am || '');
-                $('#dtr_out_am').val(row.out_am || '');
-                $('#dtr_in_pm').val(row.in_pm || '');
-                $('#dtr_out_pm').val(row.out_pm || '');
-
-                leaveDtrModalInstance.show();
-            },
-            error: function (xhr) {
-                Swal.fire('Error', xhr.responseJSON?.message || 'Failed to load DTR schedule.', 'error');
-            }
-        });
-    });
-
-    $('#leaveForm').on('submit', function (e) {
-        e.preventDefault();
-
-        const leaveId = $('#leave_id').val();
-        const method = $('#form_method').val();
-        let url = storeUrl;
-        let payload = $(this).serialize();
-
-        if (method === 'PUT' && leaveId) {
-            url = apiUrl(updateUrlTmpl, leaveId);
-            payload += '&_method=PUT';
+        if ($.fn.select2) {
+            $('#empFilterBranch').trigger('change.select2');
+            $('#empFilterDepartment').trigger('change.select2');
         }
+    }
 
-        $.ajax({
-            url: url,
-            type: 'POST',
-            data: payload,
-            success: function (res) {
-                if (res.success) {
-                    leaveModalInstance.hide();
+    function initTables() {
+        const dtDom = "<'dt-scroll'tr>" + "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
-                    Swal.fire({
-                        icon: 'success',
-                        title: res.message || 'Leave saved successfully.',
-                        timer: 1200,
-                        showConfirmButton: false
-                    });
-
-                    resetLeaveForm();
-                    loadLeave();
-                    return;
-                }
-
-                Swal.fire('Error', res.message || 'Failed to save leave record.', 'error');
+        leaveTable = $('#leaveTable').DataTable({
+            processing: true,
+            paging: true,
+            searching: true,
+            ordering: false,
+            lengthChange: true,
+            autoWidth: false,
+            responsive: false,
+            dom: dtDom,
+            pageLength: 10,
+            language: {
+                emptyTable: 'No data available in table'
             },
-            error: function (xhr) {
-                if (xhr.status === 422 && xhr.responseJSON?.errors) {
-                    const errs = xhr.responseJSON.errors;
-                    const firstKey = Object.keys(errs)[0];
-                    Swal.fire('Validation Error', errs[firstKey][0], 'warning');
-                    return;
-                }
-
-                Swal.fire('Error', xhr.responseJSON?.message || 'Failed to save leave record.', 'error');
-            }
+            columnDefs: [
+                { targets: [6], orderable: false, searchable: false, className: 'text-end' }
+            ]
         });
-    });
 
-    $('#leaveDtrForm').on('submit', function (e) {
-        e.preventDefault();
-
-        const id = $('#dtr_leave_id').val();
-
-        $.ajax({
-            url: apiUrl(dtrSaveUrlTmpl, id),
-            type: 'POST',
-            data: $(this).serialize(),
-            success: function (res) {
-                if (res.success) {
-                    leaveDtrModalInstance.hide();
-
-                    Swal.fire({
-                        icon: 'success',
-                        title: res.message || 'DTR schedule saved successfully.',
-                        timer: 1200,
-                        showConfirmButton: false
-                    });
-
-                    loadLeave();
-                    return;
-                }
-
-                Swal.fire('Error', res.message || 'Failed to save DTR schedule.', 'error');
+        employeeTable = $('#employeeTable').DataTable({
+            processing: true,
+            paging: true,
+            searching: true,
+            ordering: true,
+            lengthChange: true,
+            autoWidth: false,
+            responsive: false,
+            scrollX: false,
+            dom: dtDom,
+            pageLength: 10,
+            language: {
+                emptyTable: 'No employees found.'
             },
-            error: function (xhr) {
-                if (xhr.status === 422 && xhr.responseJSON?.errors) {
-                    const errs = xhr.responseJSON.errors;
-                    const firstKey = Object.keys(errs)[0];
-                    Swal.fire('Validation Error', errs[firstKey][0], 'warning');
-                    return;
-                }
-
-                Swal.fire('Error', xhr.responseJSON?.message || 'Failed to save DTR schedule.', 'error');
-            }
+            columnDefs: [
+                { targets: [6], orderable: false, searchable: false, className: 'text-center' }
+            ]
         });
-    });
+    }
 
-    loadLeave();
-    resetLeaveForm();
+    function initSelect2() {
+        const s2 = { width: 'resolve', dropdownAutoWidth: false };
+
+        if ($.fn.select2) {
+            $('#empFilterBranch').select2({
+                ...s2,
+                placeholder: 'All Branch',
+                allowClear: true,
+                dropdownParent: $('#employeeModal')
+            });
+
+            $('#empFilterDepartment').select2({
+                ...s2,
+                placeholder: 'All Department',
+                allowClear: true,
+                dropdownParent: $('#employeeModal')
+            });
+        }
+    }
+
+    function bindEvents() {
+        $('#leaveSearch').on('keyup', function () {
+            leaveTable.search(this.value).draw();
+        });
+
+        $('#employeeModalSearch').on('keyup', function () {
+            employeeTable.search(this.value).draw();
+        });
+
+        $('#empFilterBranch, #empFilterDepartment').on('change', function () {
+            loadEmployees();
+        });
+
+        $('#dateFrom, #dateTo').on('change', function () {
+            loadLeave();
+        });
+
+        $('#btnAddLeave').on('click', function () {
+            openCreateModal();
+        });
+
+        $('#btnPickRecommendedBy').on('click', function () {
+            resetEmployeePickerFilters();
+            loadEmployees();
+            employeeModalInstance.show();
+        });
+
+        $('#btnClearRecommendedBy').on('click', function () {
+            $('#recommended_by_id').val('');
+            $('#recommended_by').val('');
+        });
+
+        $(document).on('change', '.leave-type', function () {
+            renderLeaveSpendPanel($(this).val());
+            autoFillApplyByLeaveType();
+        });
+
+        $('#apply_sl, #apply_vl').on('input', function () {
+            computeApplyTotal();
+        });
+
+        $('#nwd').on('input', function () {
+            autoFillApplyByLeaveType();
+        });
+
+        $('#filing_date').on('change', function () {
+            fetchBalance();
+        });
+
+        $('#leaveResetBtn').on('click', function () {
+            setTimeout(function () {
+                resetLeaveForm();
+            }, 0);
+        });
+
+        $employeeTableBody.on('click', 'button[data-pick-emp="1"]', function (e) {
+            e.preventDefault();
+
+            const id = $(this).attr('data-id');
+            const name = $(this).attr('data-name');
+
+            $('#recommended_by_id').val(id);
+            $('#recommended_by').val(decodeHtml(name));
+            employeeModalInstance.hide();
+        });
+
+        $(employeeModalEl).on('shown.bs.modal', function () {
+            employeeTable.columns.adjust().draw(false);
+        });
+
+        $leaveTableBody.on('click', '.btn-edit-leave', function () {
+            openEditModal($(this).data('id'));
+        });
+
+        $leaveTableBody.on('click', '.btn-delete-leave', function () {
+            destroyLeave($(this).data('id'));
+        });
+
+        $leaveTableBody.on('click', '.btn-dtr-leave', function () {
+            openDtrModal($(this).data('id'));
+        });
+
+        $leaveForm.on('submit', function (e) {
+            e.preventDefault();
+            submitLeaveForm();
+        });
+
+        $leaveDtrForm.on('submit', function (e) {
+            e.preventDefault();
+            submitDtrForm();
+        });
+    }
 
     function loadLeave() {
         $.ajax({
-            url: listUrl,
+            url: routes.list,
             type: 'GET',
             data: {
                 from: $('#dateFrom').val(),
@@ -900,36 +922,14 @@ $(document).ready(function () {
         });
     }
 
-    function renderAction(row) {
-        let html = '<div class="d-flex justify-content-end gap-1">';
-
-        if (canEdit && row.editable) {
-            html += `<button type="button" class="btn btn-warning btn-sm btn-edit-leave" data-id="${row.id}" title="Edit">
-                        <i class="bi bi-pencil-square"></i>
-                    </button>`;
-        }
-
-        if (canSetDtr && row.can_set_dtr) {
-            html += `<button type="button" class="btn btn-primary btn-sm btn-dtr-leave" data-id="${row.id}" title="Set DTR Schedule">
-                        <i class="bi bi-clock-history"></i>
-                    </button>`;
-        }
-
-        if (canDelete && row.deletable) {
-            html += `<button type="button" class="btn btn-danger btn-sm btn-delete-leave" data-id="${row.id}" title="Delete">
-                        <i class="bi bi-trash"></i>
-                    </button>`;
-        }
-
-        html += '</div>';
-
-        return html;
-    }
-
     function loadEmployees() {
         $.ajax({
-            url: employeeUrl,
+            url: routes.employees,
             type: 'GET',
+            data: {
+                branch_id: $('#empFilterBranch').val(),
+                department_id: $('#empFilterDepartment').val()
+            },
             success: function (res) {
                 renderEmployees(res.data || []);
             },
@@ -942,27 +942,66 @@ $(document).ready(function () {
     function renderEmployees(rows) {
         employeeTable.clear();
 
-        rows.forEach((r, i) => {
+        rows.forEach((row, index) => {
+            const id = row.id ?? row.employee_id ?? '';
+            const name = row.employee_name ?? row.name ?? '';
+            const code = row.code ?? '';
+            const designation = row.designation ?? '';
+            const department = row.department_name ?? row.department ?? '';
+            const branch = row.branch_name ?? row.branch ?? '';
+
             employeeTable.row.add([
-                i + 1,
-                escapeHtml(r.code),
-                escapeHtml(r.name),
-                escapeHtml(r.designation),
-                escapeHtml(r.department),
-                escapeHtml(r.branch),
+                index + 1,
+                escapeHtml(code),
+                escapeHtml(name),
+                escapeHtml(designation),
+                escapeHtml(department),
+                escapeHtml(branch),
                 `<button
-  type="button"
-  class="btn btn-sm btn-outline-primary fw-semibold"
-  data-pick-emp="1"
-  data-id="${r.id}"
-  data-name="${escapeHtml(r.name)}"
->
-  Select
-</button>`
+                    type="button"
+                    class="btn btn-sm btn-outline-primary fw-semibold"
+                    data-pick-emp="1"
+                    data-id="${id}"
+                    data-name="${escapeHtml(name)}"
+                >
+                    Select
+                </button>`
             ]);
         });
 
-        employeeTable.draw();
+        employeeTable.draw(false);
+        employeeTable.columns.adjust().draw(false);
+    }
+
+    function renderAction(row) {
+        let html = '<div class="d-flex justify-content-end gap-1">';
+
+        if (permissions.canEdit && row.editable) {
+            html += `
+                <button type="button" class="btn btn-success btn-sm btn-edit-leave" data-id="${row.id}" title="Edit">
+                    <i class="fas fa-edit"></i>
+                </button>
+            `;
+        }
+
+        if (permissions.canSetDtr && row.can_set_dtr) {
+            html += `
+                <button type="button" class="btn btn-warning btn-sm btn-dtr-leave" data-id="${row.id}" title="Set DTR Schedule">
+                    <i class="bi bi-clock-history"></i>
+                </button>
+            `;
+        }
+
+        if (permissions.canDelete && row.deletable) {
+            html += `
+                <button type="button" class="btn btn-danger btn-sm btn-delete-leave" data-id="${row.id}" title="Delete">
+                    <i class="fas fa-trash"></i>
+                </button>
+            `;
+        }
+
+        html += '</div>';
+        return html;
     }
 
     function renderStatus(status) {
@@ -1052,7 +1091,7 @@ $(document).ready(function () {
 
     function fetchBalance() {
         $.ajax({
-            url: balanceUrl,
+            url: routes.balance,
             type: 'GET',
             data: {
                 filing_date: $('#filing_date').val(),
@@ -1083,7 +1122,7 @@ $(document).ready(function () {
         resetLeaveForm();
 
         $.ajax({
-            url: apiUrl(showUrlTmpl, id),
+            url: apiUrl(routes.show, id),
             type: 'GET',
             success: function (res) {
                 const row = res.data || {};
@@ -1147,7 +1186,115 @@ $(document).ready(function () {
                 leaveModalInstance.show();
             },
             error: function (xhr) {
-                Swal.fire('Error', xhr.responseJSON?.message || 'Failed to load leave record.', 'error');
+                showAjaxError(xhr, 'Failed to load leave record.');
+            }
+        });
+    }
+
+    function openDtrModal(id) {
+        $.ajax({
+            url: apiUrl(routes.dtrForm, id),
+            type: 'GET',
+            success: function (res) {
+                const row = res.data || {};
+
+                $('#dtr_leave_id').val(row.id || '');
+                $('#dtr_inclusive_from').val(row.inclusive_from || '');
+                $('#dtr_inclusive_to').val(row.inclusive_to || '');
+                $('#dtr_resume_date').val(row.resume_date || '');
+                $('#dtr_in_am').val(row.in_am || '');
+                $('#dtr_out_am').val(row.out_am || '');
+                $('#dtr_in_pm').val(row.in_pm || '');
+                $('#dtr_out_pm').val(row.out_pm || '');
+
+                leaveDtrModalInstance.show();
+            },
+            error: function (xhr) {
+                showAjaxError(xhr, 'Failed to load DTR schedule.');
+            }
+        });
+    }
+
+    function submitLeaveForm() {
+        const leaveId = $('#leave_id').val();
+        const method = $('#form_method').val();
+
+        let url = routes.store;
+        let payload = $leaveForm.serialize();
+
+        if (method === 'PUT' && leaveId) {
+            url = apiUrl(routes.update, leaveId);
+            payload += '&_method=PUT';
+        }
+
+        $.ajax({
+            url: url,
+            type: 'POST',
+            data: payload,
+            success: function (res) {
+                if (res.success) {
+                    leaveModalInstance.hide();
+
+                    Swal.fire({
+                        icon: 'success',
+                        title: res.message || 'Leave saved successfully.',
+                        timer: 1200,
+                        showConfirmButton: false
+                    });
+
+                    resetLeaveForm();
+                    loadLeave();
+                    return;
+                }
+
+                Swal.fire('Error', res.message || 'Failed to save leave record.', 'error');
+            },
+            error: function (xhr) {
+                if (xhr.status === 422 && xhr.responseJSON?.errors) {
+                    const errors = xhr.responseJSON.errors;
+                    const firstKey = Object.keys(errors)[0];
+                    Swal.fire('Validation Error', errors[firstKey][0], 'warning');
+                    return;
+                }
+
+                showAjaxError(xhr, 'Failed to save leave record.');
+            }
+        });
+    }
+
+    function submitDtrForm() {
+        const id = $('#dtr_leave_id').val();
+
+        $.ajax({
+            url: apiUrl(routes.dtrSave, id),
+            type: 'POST',
+            data: $leaveDtrForm.serialize(),
+            success: function (res) {
+                if (res.success) {
+                    leaveDtrModalInstance.hide();
+
+                    Swal.fire({
+                        icon: 'success',
+                        title: res.message || 'DTR schedule saved successfully.',
+                        timer: 1200,
+                        showConfirmButton: false
+                    });
+
+                    loadLeave();
+                    return;
+                }
+
+                Swal.fire('Error', res.message || 'Failed to save DTR schedule.', 'error');
+            },
+            error: function (xhr) {
+                if (xhr.status === 422 && xhr.responseJSON?.errors) {
+                    const errors = xhr.responseJSON.errors;
+                    const firstKey = Object.keys(errors)[0];
+                    Swal.fire('Validation Error', errors[firstKey][0], 'warning');
+                    return;
+                }
+
+                showAjaxError(xhr, 'Failed to save DTR schedule.');
             }
         });
     }
@@ -1165,7 +1312,7 @@ $(document).ready(function () {
             }
 
             $.ajax({
-                url: apiUrl(destroyUrlTmpl, id),
+                url: apiUrl(routes.destroy, id),
                 type: 'POST',
                 data: {
                     _token: $('input[name="_token"]').val(),
@@ -1187,26 +1334,29 @@ $(document).ready(function () {
                     Swal.fire('Error', res.message || 'Delete failed.', 'error');
                 },
                 error: function (xhr) {
-                    Swal.fire('Error', xhr.responseJSON?.message || 'Delete failed.', 'error');
+                    showAjaxError(xhr, 'Delete failed.');
                 }
             });
         });
     }
 
     function resetLeaveForm() {
-        $('#leaveForm')[0].reset();
+        $leaveForm[0].reset();
+
         $('#form_method').val('POST');
         $('#leave_id').val('');
-        $('#filing_date').val(@json(now()->format('Y-m-d')));
-        $('#inclusive_from').val(@json(now()->format('Y-m-d')));
-        $('#inclusive_to').val(@json(now()->format('Y-m-d')));
-        $('#recommended_by_id').val(@json($supervisorId ?? ''));
-        $('#recommended_by').val(@json($supervisorName ?? ''));
-        $('#employee_name').val(@json($employeeName ?? ''));
+        $('#filing_date').val(defaults.today);
+        $('#inclusive_from').val(defaults.today);
+        $('#inclusive_to').val(defaults.today);
+        $('#employee_name').val(defaults.employeeName);
+        $('#recommended_by_id').val(defaults.supervisorId);
+        $('#recommended_by').val(defaults.supervisorName);
+
         $('#remaining_sl').text('0.00');
         $('#remaining_vl').text('0.00');
         $('#remaining_total').text('0.00');
-        $('#balance_as_of').text(@json(now()->format('M-Y')));
+        $('#balance_as_of').text(defaults.balanceMonth);
+
         $('#apply_total').val('');
         $('#approved_with_pay').val('');
         $('#approved_without_pay').val('');
@@ -1214,14 +1364,23 @@ $(document).ready(function () {
         $('#approved_others_text').val('');
         $('#final_disapproved_reason').val('');
         $('#disapproved_reason').val('');
+
         $('#leave_spent_vacation_note').val('');
         $('#leave_spent_sick_note').val('');
         $('#leave_spent_maternity_note').val('');
         $('#leave_spent_forced_note').val('');
         $('#leave_spent_other_note').val('');
+
+        resetEmployeePickerFilters();
         renderLeaveSpendPanel('');
         $('#leaveTypeOtherWrap').addClass('leave-hidden');
     }
+
+    initTables();
+    initSelect2();
+    bindEvents();
+    loadLeave();
+    resetLeaveForm();
 });
 </script>
 @endpush

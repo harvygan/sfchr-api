@@ -27,10 +27,11 @@
                id="otSearch"
                class="form-control form-control-sm table-search"
                placeholder="Search employee...">
-
+        @can('download overtime claim')
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrint" type="button">
           <i class="bi bi-printer"></i> Print
         </button>
+        @endcan
       </div>
     </div>
 
@@ -82,114 +83,16 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-
-  $.fn.dataTable.ext.errMode = 'none';
-
-  const dtDom =
-    "<'dt-scroll'tr>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
-
-  const table = $('#overtimeTable').DataTable({
-     deferRender: true,
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom: dtDom,
-
-    ajax: function(data, callback) {
-
-      const from = $('#filterFrom').val();
-      const to = $('#filterTo').val();
-
-      if (!from || !to) {
-        callback({
-          draw: data.draw,
-          recordsTotal: 0,
-          recordsFiltered: 0,
-          data: []
-        });
-        return;
-      }
-
-      $.ajax({
-        url: '{{ route("report.DTRFilling.OverTimeClaim.list") }}',
-        type: 'GET',
-        dataType: 'json',
-        data: {
-          draw: data.draw,
-          start: data.start,
-          length: data.length,
-          from: from,
-          to: to,
-          employee: $('#otSearch').val()
-        },
-        success: function(res) {
-          callback(res);
-        },
-        error: function(xhr) {
-          console.log('OT CLAIM LIST ERROR:', xhr.status, xhr.responseText);
-          callback({
-            draw: data.draw,
-            recordsTotal: 0,
-            recordsFiltered: 0,
-            data: []
-          });
-        }
-      });
+  window.dtrFilingOverTimeClaimConfig = {
+    csrfToken: @json(csrf_token()),
+    routes: {
+      list: @json(route('report.DTRFilling.OverTimeClaim.list'))
     },
-
-    columns: [
-      {
-        data: null,
-        render: function (data, type, row, meta) {
-          return meta.settings._iDisplayStart + meta.row + 1;
-        }
-      },
-      { data: 'employee_name', defaultContent: 'EMID: -' },
-      { data: 'filing_date', defaultContent: '-' },
-      { data: 'inclusive_date', defaultContent: '-' },
-      { data: 'accomplishment', defaultContent: '-' }
-    ]
-  });
-
-  /* AUTO SET TODAY DATE */
-
-  const today = new Date();
-  const yyyy = today.getFullYear();
-  const mm = String(today.getMonth() + 1).padStart(2, '0');
-  const dd = String(today.getDate()).padStart(2, '0');
-  const todayStr = `${yyyy}-${mm}-${dd}`;
-
-  $('#filterFrom').val(todayStr);
-  $('#filterTo').val(todayStr);
-
-  table.ajax.reload();
-
-  /* SEARCH */
-
-  let tmr = null;
-
-  function debounceReload(){
-    clearTimeout(tmr);
-    tmr = setTimeout(function () {
-      table.ajax.reload();
-    }, 400);
-  }
-
-  $('#otSearch').on('keyup', debounceReload);
-
-  $('#filterFrom, #filterTo').on('change', function () {
-    table.ajax.reload();
-  });
-
-  $('#btnPrint').on('click', () => window.print());
-
-});
+    permissions: {
+      view: @json(auth()->user()?->can('report overtime claim') ?? false),
+      print: @json(auth()->user()?->can('download overtime claim') ?? false)
+    }
+  };
 </script>
+<script src="{{ asset('js/report/DTRFilling/OverTimeClaim.js') }}"></script>
 @endpush

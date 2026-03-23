@@ -127,151 +127,18 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-
-  const toNum = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
-    return isNaN(n) ? 0 : n;
-  };
-
-  const numFmt = (v) => {
-    const n = toNum(v);
-
-    if (n === 0) {
-      return '0';
-    }
-
-    return n.toLocaleString(undefined, {
-      minimumFractionDigits: 3,
-      maximumFractionDigits: 3
-    });
-  };
-
-  const table = $('#leaveCreditSummaryTable').DataTable({
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom:
-      "<'dt-top row mb-2'l>" +
-      "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
-    columnDefs: [
-      { targets: [2,3,4,5,6,7,8,9,10], className: 'text-end lcs-num', render: d => numFmt(d) },
-      { targets: [0], className: 'text-start' },
-      { targets: [1], className: 'text-start' },
-    ],
-    drawCallback: function () {
-      $('#leaveCreditSummaryTable tbody tr.total-row').remove();
-
-      const api = this.api();
-
-      const sumTotal = api.column(7, { page: 'current' }).data()
-        .reduce((a, b) => toNum(a) + toNum(b), 0);
-
-      $(api.table().body()).append(`
-        <tr class="total-row">
-          <td></td>
-          <td class="text-center fw-semibold">TOTAL</td>
-          <td></td><td></td><td></td><td></td><td></td>
-          <td class="text-end fw-semibold">${numFmt(sumTotal)}</td>
-          <td></td><td></td><td></td>
-        </tr>
-      `);
-    }
-  });
-
-  $('#lcsSearch').on('keyup', function(){
-    table.search(this.value).draw();
-  });
-
-  const select2Config = { width: 'resolve', dropdownAutoWidth: false };
-
-  if ($.fn.select2) {
-    $('#filterBranch').select2({
-      ...select2Config,
-      placeholder: 'All Branch',
-      allowClear: true
-    });
-
-    $('#filterDepartment').select2({
-      ...select2Config,
-      placeholder: 'All Department',
-      allowClear: true
-    });
-
-    $('#filterYear').select2({
-      ...select2Config,
-      minimumResultsForSearch: Infinity
-    });
-  }
-
-  loadSummary();
-
-  $('#filterBranch, #filterDepartment, #filterYear').on('change', loadSummary);
-  $('#btnRefresh').on('click', loadSummary);
-
-  $('#btnDownload').on('click', function () {
-    window.location = "{{ route('report.LeaveCredit.summary.download') }}?" + buildParams();
-  });
-
-  function buildParams(){
-    return $.param({
-      branch_id: $('#filterBranch').val(),
-      department_id: $('#filterDepartment').val(),
-      year: $('#filterYear').val(),
-    });
-  }
-
-  function loadSummary(){
-    const year = Number($('#filterYear').val());
-
-    $('#thPrevRemVl').html((year - 1) + '<br>Rem.<br>VL');
-    $('#thPrevRemSl').html((year - 1) + '<br>Rem.<br>SL');
-
-    ajaxRequest({
-      method: 'GET',
-      url: "{{ route('report.LeaveCredit.summary.list') }}",
-      data: {
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-        year: $('#filterYear').val(),
-      },
-      successCallback: function(res){
-        render(res.data || []);
-      },
-      errorCallback: function(){
-        render([]);
-      }
-    });
-  }
-
-  function render(rows){
-    table.clear();
-
-    rows.forEach((r, i) => {
-      table.row.add([
-        i + 1,
-        r.employee_name ?? '',
-        toNum(r.prev_rem_vl ?? 0),
-        toNum(r.prev_rem_sl ?? 0),
-        toNum(r.monthly_vl ?? 0),
-        toNum(r.monthly_sl ?? 0),
-        toNum(r.annually ?? 0),
-        toNum(r.total ?? 0),
-        toNum(r.used_vl ?? 0),
-        toNum(r.used_sl ?? 0),
-        toNum(r.rem_leave ?? 0),
-      ]);
-    });
-
-    table.draw();
-  }
-
-});
+    window.pageConfig = {
+        routes: {
+            index: @json(route('report.LeaveCredit.summary.index')),
+            list: @json(route('report.LeaveCredit.summary.list')),
+            download: @json(route('report.LeaveCredit.summary.download'))
+        },
+        csrfToken: @json(csrf_token()),
+        permissions: {
+            view: @json(auth()->user()?->can('report leave credit summary')),
+            download: @json(auth()->user()?->can('report download leave credit summary'))
+        }
+    };
 </script>
+<script src="{{ asset('js/report/LeaveCredit/summary.js') }}"></script>
 @endpush

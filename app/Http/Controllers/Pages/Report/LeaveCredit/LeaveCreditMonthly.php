@@ -10,8 +10,15 @@ use App\Models\System\LogHistory;
 
 class LeaveCreditMonthly extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
+        abort_unless(auth()->user()?->can('report leave credit monthly'), 403);
+
         $departments = DepartmentModel::orderBy('name')->get(['id', 'name']);
 
         $this->logHistory('View Leave Credit Monthly Page');
@@ -185,6 +192,8 @@ class LeaveCreditMonthly extends Controller
 
     public function list(Request $request)
     {
+        abort_unless(auth()->user()?->can('report leave credit monthly'), 403);
+
         $data = $this->rows($request);
 
         $this->logHistory('Load Leave Credit Monthly List');
@@ -196,6 +205,8 @@ class LeaveCreditMonthly extends Controller
 
     public function download(Request $request)
     {
+        abort_unless(auth()->user()?->can('report download leave credit monthly'), 403);
+
         $data = $this->rows($request);
 
         $month = $request->filled('month') ? str_pad((string) ((int) $request->month), 2, '0', STR_PAD_LEFT) : 'all';

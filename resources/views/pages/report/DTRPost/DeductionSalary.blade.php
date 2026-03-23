@@ -106,92 +106,18 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-
-  const money = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
-    return (isNaN(n) ? 0 : n)
-      .toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  window.dtrPostDeductionSalaryConfig = {
+    csrfToken: @json(csrf_token()),
+    routes: {
+      list: @json(route('report.DTRPost.DeductionSalary.list')),
+      download: @json(route('report.DTRPost.DeductionSalary.download'))
+    },
+    permissions: {
+      view: @json(auth()->user()?->can('report dtrpost deduction salary') ?? false),
+      download: @json(auth()->user()?->can('report download dtrpost deduction salary') ?? false),
+      print: @json(auth()->user()?->can('report download dtrpost deduction salary') ?? false)
+    }
   };
-
-  const s2 = { width: 'resolve', dropdownAutoWidth: false };
-
-  if ($.fn.select2) {
-    $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
-    $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
-    $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
-  }
-
-  const table = $('#deductionTable').DataTable({
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    dom:
-      "<'dt-scroll'tr>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-    columnDefs: [
-      { targets: [2], className: 'text-end', render: d => money(d) }
-    ]
-  });
-
-  $('#deductionSearch').on('keyup', function(){
-    table.search(this.value).draw();
-  });
-
-  $('#btnPrint').on('click', () => window.print());
-
-  $('#btnDownload').on('click', function(){
-    const qs = $.param({
-      month: $('#filterMonth').val(),
-      year: $('#filterYear').val(),
-      cutoff: $('#filterCutoff').val()
-    });
-
-    window.location = "{{ route('report.DTRPost.DeductionSalary.download') }}" + "?" + qs;
-  });
-
-  $('#filterMonth, #filterYear, #filterCutoff').on('change', loadDeductions);
-
-  loadDeductions();
-
-  function loadDeductions(){
-    $.ajax({
-      url: "{{ route('report.DTRPost.DeductionSalary.list') }}",
-      type: 'GET',
-      data: {
-        month: $('#filterMonth').val(),
-        year: $('#filterYear').val(),
-        cutoff: $('#filterCutoff').val(),
-      },
-      success: function(res){
-        renderTable(res.data || []);
-      },
-      error: function(xhr){
-        console.log('LIST ERROR:', xhr.status, xhr.responseText);
-        renderTable([]);
-      }
-    });
-  }
-
-  function renderTable(rows){
-    table.clear();
-
-    rows.forEach((row, i) => {
-      table.row.add([
-        i + 1,
-        row.employee_name ?? '',
-        row.amount ?? 0,
-        row.deduction_name ?? '',
-      ]);
-    });
-
-    table.draw();
-  }
-
-});
 </script>
+<script src="{{ asset('js/report/DTRPost/DeductionSalary.js') }}"></script>
 @endpush

@@ -1,416 +1,418 @@
-  :root{
-    --to-primary:#0d6efd;
-    --to-primary-soft:#eef4ff;
-    --to-border:#e9ecef;
-    --to-border-strong:#dbe3ea;
-    --to-soft:#f8fafc;
-    --to-soft-2:#f4f7fb;
-    --to-text:#1f2937;
-    --to-heading:#111827;
-    --to-muted:#6c757d;
-    --to-shadow:0 12px 32px rgba(15,23,42,.08);
-    --to-shadow-lg:0 20px 48px rgba(15,23,42,.12);
-    --to-radius-xl:22px;
-    --to-radius-lg:18px;
-    --to-radius-md:14px;
-    --to-radius-sm:12px;
+:root{
+  --to-primary:#0d6efd;
+  --to-primary-soft:#eef4ff;
+  --to-border:#e9ecef;
+  --to-border-strong:#dbe3ea;
+  --to-soft:#f8fafc;
+  --to-soft-2:#f4f7fb;
+  --to-text:#1f2937;
+  --to-heading:#111827;
+  --to-muted:#6c757d;
+  --to-shadow:0 12px 32px rgba(15,23,42,.08);
+  --to-shadow-lg:0 20px 48px rgba(15,23,42,.12);
+  --to-radius-xl:22px;
+  --to-radius-lg:18px;
+  --to-radius-md:14px;
+  --to-radius-sm:12px;
+}
+
+#travelSearch{
+  width:260px;
+}
+
+#employeeTravel .table-wrap{
+  background:#fff;
+  border:1px solid var(--to-border);
+  border-radius:16px;
+  padding:14px;
+}
+
+.travel-action-btn{
+  width:34px;
+  height:34px;
+  padding:0;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:8px;
+}
+
+.status-text{
+  white-space:normal;
+  min-width:220px;
+}
+
+/* =========================
+   TRAVEL ORDER MODAL
+========================= */
+#travelModal .modal-dialog{
+  max-width:1120px;
+}
+
+#travelModal .modal-content{
+  border:0;
+  border-radius:var(--to-radius-xl);
+  overflow:hidden;
+  box-shadow:var(--to-shadow-lg);
+  background:#fff;
+}
+
+#travelModal .modal-header{
+  padding:18px 22px;
+  border-bottom:1px solid var(--to-border);
+  background:#fff;
+}
+
+#travelModal .modal-body{
+  background:linear-gradient(180deg,#fbfcff 0%, #f5f8fc 100%);
+  padding:20px 22px;
+  max-height:calc(100vh - 170px);
+  overflow-y:auto;
+}
+
+#travelModal .modal-footer{
+  padding:16px 22px;
+  border-top:1px solid var(--to-border);
+  background:#fff;
+}
+
+.travel-modal-title{
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+}
+
+.travel-modal-title-icon{
+  width:42px;
+  height:42px;
+  border-radius:12px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  background:var(--to-primary-soft);
+  color:var(--to-primary);
+  font-size:1.1rem;
+  flex:0 0 auto;
+}
+
+.travel-modal-title h4{
+  color:var(--to-heading);
+}
+
+.travel-modal-title small{
+  display:block;
+  margin-top:2px;
+}
+
+.travel-layout{
+  display:grid;
+  grid-template-columns:48% 52%;
+  gap:18px;
+  align-items:start;
+}
+
+.travel-stack{
+  display:grid;
+  gap:18px;
+}
+
+.travel-card{
+  background:#fff;
+  border:1px solid var(--to-border);
+  border-radius:var(--to-radius-lg);
+  box-shadow:var(--to-shadow);
+  overflow:hidden;
+}
+
+.travel-card-head{
+  padding:14px 18px;
+  background:linear-gradient(180deg,#ffffff 0%,#f9fbff 100%);
+  border-bottom:1px solid var(--to-border);
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+}
+
+.travel-card-head-icon{
+  width:34px;
+  height:34px;
+  border-radius:10px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  background:var(--to-primary-soft);
+  color:var(--to-primary);
+  flex:0 0 auto;
+}
+
+.travel-card-head h6{
+  margin:0;
+  font-weight:700;
+  font-size:1rem;
+  color:#344054;
+}
+
+.travel-card-head small{
+  color:var(--to-muted);
+}
+
+.travel-card-body{
+  padding:18px;
+}
+
+#travelModal .form-label,
+#itineraryEntryModal .form-label{
+  font-weight:600;
+  color:#344054;
+  margin-bottom:7px;
+}
+
+#travelModal .form-control,
+#travelModal .input-group-text,
+#itineraryEntryModal .form-control{
+  min-height:42px;
+  border-radius:12px;
+  border-color:var(--to-border-strong);
+  box-shadow:none;
+}
+
+#travelModal .form-control:focus,
+#itineraryEntryModal .form-control:focus{
+  border-color:#9dc0ff;
+  box-shadow:0 0 0 .18rem rgba(13,110,253,.10);
+}
+
+#travelModal textarea.form-control,
+#itineraryEntryModal textarea.form-control{
+  min-height:110px;
+  resize:vertical;
+}
+
+#travelModal input[readonly]{
+  background:#f8f9fa;
+}
+
+.travel-date-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:12px;
+}
+
+.travel-time-box{
+  border:1px solid var(--to-border);
+  border-radius:16px;
+  background:#fbfcfe;
+  padding:16px;
+}
+
+.travel-time-box + .travel-time-box{
+  margin-top:12px;
+}
+
+.travel-note{
+  color:#dc3545;
+  font-style:italic;
+  font-size:.88rem;
+}
+
+.travel-inline-note{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-bottom:12px;
+}
+
+.travel-pill{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:32px;
+  padding:0 12px;
+  border-radius:999px;
+  border:1px solid var(--to-border);
+  background:#fff;
+  color:#344054;
+  font-weight:600;
+  font-size:.85rem;
+}
+
+.travel-approver-grid{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:14px;
+}
+
+.travel-input-block{
+  border:1px solid var(--to-border);
+  border-radius:16px;
+  padding:14px;
+  background:#fff;
+}
+
+.travel-picker-group .form-control{
+  border-top-right-radius:0 !important;
+  border-bottom-right-radius:0 !important;
+  border-right:0 !important;
+}
+
+.travel-picker-group .btn{
+  min-width:44px;
+}
+
+.travel-picker-group .btn:first-of-type{
+  margin-left:-1px;
+}
+
+.travel-picker-group .btn + .btn{
+  margin-left:-1px;
+}
+
+.travel-picker-group .btn:last-child{
+  border-top-right-radius:12px;
+  border-bottom-right-radius:12px;
+}
+
+.modal-btn{
+  min-width:122px;
+  height:42px;
+  border-radius:12px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  font-weight:600;
+}
+
+/* =========================
+   ITINERARY LIST MODAL
+========================= */
+#itineraryModal .modal-dialog{
+  max-width:1240px;
+}
+
+#itineraryModal .modal-content{
+  border:0;
+  border-radius:var(--to-radius-xl);
+  overflow:hidden;
+  box-shadow:var(--to-shadow-lg);
+  background:#fff;
+}
+
+#itineraryModal .modal-header{
+  padding:18px 22px;
+  border-bottom:1px solid var(--to-border);
+  background:#fff;
+}
+
+#itineraryModal .modal-body{
+  background:linear-gradient(180deg,#fbfcff 0%, #f5f8fc 100%);
+  padding:20px 22px;
+  max-height:calc(100vh - 170px);
+  overflow-y:auto;
+}
+
+#itineraryModal .modal-footer{
+  padding:16px 22px;
+  border-top:1px solid var(--to-border);
+  background:#fff;
+}
+
+.travel-itinerary-table-wrap{
+  border:1px solid var(--to-border);
+  border-radius:16px;
+  overflow:hidden;
+  background:#fff;
+}
+
+#itineraryTable{
+  margin:0 !important;
+}
+
+#itineraryTable thead th{
+  white-space:nowrap;
+}
+
+#itineraryTable td,
+#itineraryTable th{
+  vertical-align:middle;
+}
+
+/* =========================
+   ITINERARY ENTRY MODAL
+========================= */
+#itineraryEntryModal .modal-dialog{
+  max-width:760px;
+}
+
+#itineraryEntryModal .modal-content{
+  border:0;
+  border-radius:var(--to-radius-xl);
+  overflow:hidden;
+  box-shadow:var(--to-shadow-lg);
+  background:#fff;
+}
+
+#itineraryEntryModal .modal-header{
+  padding:18px 22px;
+  border-bottom:1px solid var(--to-border);
+  background:#fff;
+}
+
+#itineraryEntryModal .modal-body{
+  background:linear-gradient(180deg,#fbfcff 0%, #f5f8fc 100%);
+  padding:20px 22px;
+}
+
+#itineraryEntryModal .modal-footer{
+  padding:16px 22px;
+  border-top:1px solid var(--to-border);
+  background:#fff;
+}
+
+.travel-entry-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:14px;
+}
+
+.travel-entry-grid > div:first-child,
+.travel-entry-grid > div:nth-child(2){
+  grid-column:auto;
+}
+
+/* =========================
+   RESPONSIVE
+========================= */
+@media (max-width: 991.98px){
+  #travelSearch{
+    width:100%;
   }
 
-  #travelSearch{ width:260px; }
-  #employeeModalSearch{ width:280px; }
-
-  #employeeTravel .table-wrap{
-    background:#fff;
-    border:1px solid var(--to-border);
-    border-radius:16px;
-    padding:14px;
+  .travel-layout,
+  .travel-date-grid,
+  .travel-entry-grid{
+    grid-template-columns:1fr;
   }
 
-  .travel-action-btn{
-    width:34px;
-    height:34px;
-    padding:0;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    border-radius:8px;
+  #travelModal .modal-dialog,
+  #itineraryModal .modal-dialog,
+  #itineraryEntryModal .modal-dialog{
+    max-width:95vw;
   }
 
-  .status-text{
-    white-space:normal;
-    min-width:220px;
-  }
-
-  /* =========================
-     TRAVEL ORDER MODAL
-  ========================= */
-  #travelModal .modal-dialog{
-    max-width:1120px;
-  }
-
-  #travelModal .modal-content{
-    border:0;
-    border-radius:var(--to-radius-xl);
-    overflow:hidden;
-    box-shadow:var(--to-shadow-lg);
-    background:#fff;
-  }
-
-  #travelModal .modal-header{
-    padding:18px 22px;
-    border-bottom:1px solid var(--to-border);
-    background:#fff;
-  }
-
-  #travelModal .modal-body{
-    background:linear-gradient(180deg,#fbfcff 0%, #f5f8fc 100%);
-    padding:20px 22px;
-    max-height:calc(100vh - 170px);
-    overflow-y:auto;
-  }
-
-  #travelModal .modal-footer{
-    padding:16px 22px;
-    border-top:1px solid var(--to-border);
-    background:#fff;
-  }
-
-  .travel-modal-title{
-    display:flex;
-    align-items:flex-start;
-    gap:12px;
-  }
-
-  .travel-modal-title-icon{
-    width:42px;
-    height:42px;
-    border-radius:12px;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    background:var(--to-primary-soft);
-    color:var(--to-primary);
-    font-size:1.1rem;
-    flex:0 0 auto;
-  }
-
-  .travel-modal-title h4{
-    color:var(--to-heading);
-  }
-
-  .travel-modal-title small{
-    display:block;
-    margin-top:2px;
-  }
-
-  .travel-layout{
-    display:grid;
-    grid-template-columns:48% 52%;
-    gap:18px;
-    align-items:start;
-  }
-
-  .travel-stack{
-    display:grid;
-    gap:18px;
-  }
-
-  .travel-card{
-    background:#fff;
-    border:1px solid var(--to-border);
-    border-radius:var(--to-radius-lg);
-    box-shadow:var(--to-shadow);
-    overflow:hidden;
-  }
-
-  .travel-card-head{
-    padding:14px 18px;
-    background:linear-gradient(180deg,#ffffff 0%,#f9fbff 100%);
-    border-bottom:1px solid var(--to-border);
-    display:flex;
-    align-items:flex-start;
-    gap:10px;
-  }
-
-  .travel-card-head-icon{
-    width:34px;
-    height:34px;
-    border-radius:10px;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    background:var(--to-primary-soft);
-    color:var(--to-primary);
-    flex:0 0 auto;
-  }
-
-  .travel-card-head h6{
-    margin:0;
-    font-weight:700;
-    font-size:1rem;
-    color:#344054;
-  }
-
-  .travel-card-head small{
-    color:var(--to-muted);
-  }
-
-  .travel-card-body{
-    padding:18px;
-  }
-
-  #travelModal .form-label{
-    font-weight:600;
-    color:#344054;
-    margin-bottom:7px;
-  }
-
-  #travelModal .form-control,
-  #travelModal .input-group-text{
-    min-height:42px;
-    border-radius:12px;
-    border-color:var(--to-border-strong);
-    box-shadow:none;
-  }
-
-  #travelModal .form-control:focus{
-    border-color:#9dc0ff;
-    box-shadow:0 0 0 .18rem rgba(13,110,253,.10);
-  }
-
-  #travelModal textarea.form-control{
-    min-height:110px;
-    resize:vertical;
-  }
-
-  #travelModal input[readonly]{
-    background:#f8f9fa;
-  }
-
-  .travel-date-grid{
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:12px;
-  }
-
-  .travel-time-box{
-    border:1px solid var(--to-border);
-    border-radius:16px;
-    background:#fbfcfe;
+  #travelModal .modal-body,
+  #itineraryModal .modal-body,
+  #itineraryEntryModal .modal-body{
     padding:16px;
   }
 
-  .travel-time-box + .travel-time-box{
-    margin-top:12px;
+  #travelModal .modal-header,
+  #travelModal .modal-footer,
+  #itineraryModal .modal-header,
+  #itineraryModal .modal-footer,
+  #itineraryEntryModal .modal-header,
+  #itineraryEntryModal .modal-footer{
+    padding:16px;
   }
-
-  .travel-time-grid{
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:12px;
-  }
-
-  .travel-note{
-    color:#dc3545;
-    font-style:italic;
-    font-size:.88rem;
-  }
-
-  .travel-inline-note{
-    display:flex;
-    align-items:center;
-    gap:10px;
-    flex-wrap:wrap;
-    margin-bottom:12px;
-  }
-
-  .travel-pill{
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    min-height:32px;
-    padding:0 12px;
-    border-radius:999px;
-    border:1px solid var(--to-border);
-    background:#fff;
-    color:#344054;
-    font-weight:600;
-    font-size:.85rem;
-  }
-
-  .travel-approver-grid{
-    display:grid;
-    grid-template-columns:1fr;
-    gap:14px;
-  }
-
-  .travel-input-block{
-    border:1px solid var(--to-border);
-    border-radius:16px;
-    padding:14px;
-    background:#fff;
-  }
-
-  .modal-btn{
-    min-width:122px;
-    height:42px;
-    border-radius:12px;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    gap:8px;
-    font-weight:600;
-  }
-
-  /* =========================
-     EMPLOYEE PICKER MODAL
-  ========================= */
-  #employeeModal .modal-dialog{
-    max-width:80%;
-  }
-
-  #employeeModal .modal-content{
-    border:0;
-    border-radius:20px;
-    overflow:hidden;
-    box-shadow:var(--to-shadow-lg);
-    background:#fff;
-    height:70vh;
-    max-height:70vh;
-    display:flex;
-    flex-direction:column;
-  }
-
-  #employeeModal .modal-header{
-    padding:18px 22px;
-    border-bottom:1px solid var(--to-border);
-    background:#fff;
-    flex:0 0 auto;
-  }
-
-  #employeeModal .modal-body{
-    padding:18px 22px;
-    background:linear-gradient(180deg,#ffffff 0%,#fbfcff 100%);
-    flex:1 1 auto;
-    min-height:0;
-    overflow:hidden;
-  }
-
-  .leave-modal-title{
-    display:flex;
-    align-items:flex-start;
-    gap:12px;
-  }
-
-  .leave-modal-title-icon{
-    width:42px;
-    height:42px;
-    border-radius:12px;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    background:var(--to-primary-soft);
-    color:var(--to-primary);
-    font-size:1.1rem;
-    flex:0 0 auto;
-  }
-
-  .employee-modal-top{
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    gap:14px;
-    margin-bottom:14px;
-    flex-wrap:wrap;
-  }
-
-  .employee-modal-top .meta small{
-    color:var(--to-muted);
-  }
-
-  .employee-table-wrap{
-    border:1px solid var(--to-border);
-    border-radius:16px;
-    overflow-y:auto;
-    overflow-x:auto;
-    background:#fff;
-    max-height:calc(70vh - 170px);
-  }
-
-  #employeeModal .table-responsive{
-    overflow:visible !important;
-  }
-
-  #employeeModalTable{
-    margin:0 !important;
-  }
-
-  #employeeModalTable thead th{
-    position:sticky;
-    top:0;
-    z-index:10;
-    white-space:nowrap;
-    font-size:.8rem;
-    text-transform:uppercase;
-    letter-spacing:.04em;
-    background:#f8f9fa !important;
-    box-shadow:inset 0 -1px 0 #e9ecef;
-  }
-
-  #employeeModalTable td,
-  #employeeModalTable th{
-    vertical-align:middle;
-  }
-
-  #employeeModalTable tbody tr:hover{
-    background:#f8fbff;
-  }
-
-  .employee-pick-btn{
-    min-width:86px;
-    height:34px;
-    border-radius:10px;
-    font-weight:600;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    gap:6px;
-  }
-
-  @media (max-width: 991.98px){
-    #travelSearch,
-    #employeeModalSearch{
-      width:100%;
-    }
-
-    .travel-layout,
-    .travel-date-grid,
-    .travel-time-grid{
-      grid-template-columns:1fr;
-    }
-
-    #travelModal .modal-dialog,
-    #employeeModal .modal-dialog{
-      max-width:95vw;
-    }
-
-    #travelModal .modal-body,
-    #employeeModal .modal-body{
-      padding:16px;
-    }
-
-    #travelModal .modal-header,
-    #travelModal .modal-footer,
-    #employeeModal .modal-header{
-      padding:16px;
-    }
-
-    #employeeModal .modal-content{
-      height:80vh;
-      max-height:80vh;
-    }
-
-    .employee-table-wrap{
-      max-height:calc(80vh - 160px);
-    }
-  }
+}

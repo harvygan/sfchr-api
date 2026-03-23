@@ -2,149 +2,147 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Generate Salary</title>
+  <title>Payroll Sheet</title>
   <style>
+    @page {
+      size: A3 landscape;
+      margin: 10mm;
+    }
+
     body{
       font-family: Arial, Helvetica, sans-serif;
-      font-size: 12px;
-      color: #111827;
-      margin: 18px;
+      font-size: 11px;
+      color:#000;
+      margin:0;
+      padding:0;
     }
 
-    .top-title{
-      font-size: 22px;
-      font-weight: 700;
-      margin-bottom: 4px;
+    .report-wrap{
+      width:100%;
     }
 
-    .sub{
-      margin-bottom: 12px;
-      color: #475569;
+    .report-title{
+      text-align:center;
+      font-weight:700;
+      font-size:22px;
+      margin-top:2px;
     }
 
-    .meta{
-      width: 100%;
-      border-collapse: collapse;
-      margin-bottom: 14px;
+    .report-subtitle{
+      text-align:center;
+      font-size:13px;
+      margin-top:2px;
     }
 
-    .meta td{
-      padding: 4px 8px 4px 0;
-      vertical-align: top;
+    .report-filter-line{
+      text-align:center;
+      font-size:14px;
+      font-weight:700;
+      margin-top:10px;
     }
 
-    .meta .label{
-      font-weight: 700;
-      width: 120px;
+    .report-period-line{
+      text-align:center;
+      font-size:14px;
+      font-weight:700;
+      margin-top:4px;
+      margin-bottom:12px;
     }
 
     table.report{
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 8px;
+      width:100%;
+      border-collapse:collapse;
+      table-layout:auto;
     }
 
     table.report th,
     table.report td{
-      border: 1px solid #cbd5e1;
-      padding: 6px 8px;
-      white-space: nowrap;
+      border:1px solid #000;
+      padding:5px 6px;
+      white-space:nowrap;
+      vertical-align:middle;
     }
 
     table.report th{
-      background: #f1f5f9;
-      text-transform: uppercase;
-      font-size: 11px;
+      text-align:center;
+      font-weight:700;
+      font-size:11px;
     }
 
-    .text-end{
-      text-align: right;
-    }
-
-    .text-center{
-      text-align: center;
-    }
-
-    .grand{
-      margin-top: 14px;
-      text-align: right;
-      font-size: 14px;
-      font-weight: 700;
-    }
-
-    @media print {
-      body{
-        margin: 8px;
-      }
-    }
+    .text-end{ text-align:right; }
+    .text-center{ text-align:center; }
+    .text-left{ text-align:left; }
+    .total-row td{ font-weight:700; }
   </style>
 </head>
 <body>
-  <div class="top-title">Generate Salary</div>
-  <div class="sub">Payroll salary report by period.</div>
+@php
+  $branchDisplay = ($branch_name ?? 'All Branch') === 'All Branch' ? '' : ($branch_name ?? '');
+  $departmentDisplay = ($department_name ?? 'All Department') === 'All Department' ? '' : ($department_name ?? '');
+  $filterLine = trim($branchDisplay . ' ' . $departmentDisplay);
+  $filterLine = $filterLine !== '' ? $filterLine : 'All Branch / All Department';
+@endphp
 
-  <table class="meta">
-    <tr>
-      <td class="label">Branch</td>
-      <td>{{ $branch_name ?? 'All Branch' }}</td>
-      <td class="label">Department</td>
-      <td>{{ $department_name ?? 'All Department' }}</td>
-    </tr>
-    <tr>
-      <td class="label">Month</td>
-      <td>{{ $month_label ?? '' }}</td>
-      <td class="label">Year</td>
-      <td>{{ $year ?? '' }}</td>
-    </tr>
-    <tr>
-      <td class="label">Cutoff</td>
-      <td>{{ $cutoff_label ?? '' }}</td>
-      <td class="label">On Hold</td>
-      <td>{{ !empty($on_hold) ? 'Yes' : 'No' }}</td>
-    </tr>
-    <tr>
-      <td class="label">Range</td>
-      <td colspan="3">{{ $range_from ?? '' }} to {{ $range_to ?? '' }}</td>
-    </tr>
-  </table>
+<div class="report-wrap">
+  <div class="report-title">RURAL BANK OF CAUAYAN, INC.</div>
+  <div class="report-subtitle">Cauayan City, Isabela</div>
+  <div class="report-filter-line">{{ $filterLine }}</div>
+  <div class="report-period-line">Payroll Sheet {{ $cutoff_label ?? '' }} {{ strtoupper($month_label ?? '') }} {{ $year ?? '' }}</div>
 
   <table class="report">
     <thead>
       <tr>
-        <th style="width:60px;">No.</th>
-        <th>Name</th>
+        <th style="width:40px;">No</th>
+        <th style="width:110px;">ID</th>
+        <th style="width:140px;">Acct #</th>
+        <th style="width:260px;">Name</th>
         @foreach(($columns ?? []) as $column)
-          <th class="text-end">{{ $column['label'] }}</th>
+          <th>{{ $column['label'] }}</th>
         @endforeach
-        <th class="text-end">Total</th>
+        <th style="width:110px;">Total Deduction</th>
+        <th style="width:110px;">Total</th>
       </tr>
     </thead>
     <tbody>
       @forelse(($rows ?? []) as $row)
         <tr>
           <td class="text-center">{{ $row['no'] }}</td>
-          <td>{{ $row['employee_name'] }}</td>
+          <td class="text-left">{{ $row['employee_code'] }}</td>
+          <td class="text-left">{{ $row['acct_no'] }}</td>
+          <td class="text-left">{{ $row['employee_name'] }}</td>
           @foreach(($columns ?? []) as $column)
-            <td class="text-end">{{ number_format((float) ($row['amounts'][$column['key']] ?? 0), 2) }}</td>
+            @php $amount = (float) ($row['cells'][$column['key']] ?? 0); @endphp
+            <td class="text-end">{{ number_format($amount, 2) }}</td>
           @endforeach
+          <td class="text-end">{{ number_format((float) ($row['deduction_total'] ?? 0), 2) }}</td>
           <td class="text-end">{{ number_format((float) ($row['total'] ?? 0), 2) }}</td>
         </tr>
       @empty
         <tr>
-          <td colspan="{{ 3 + count($columns ?? []) }}" class="text-center">No salary rows found.</td>
+          <td colspan="{{ 6 + count($columns ?? []) }}" class="text-center">No payroll rows found.</td>
         </tr>
       @endforelse
     </tbody>
+    <tfoot>
+      <tr class="total-row">
+        <td></td>
+        <td></td>
+        <td></td>
+        <td class="text-center">TOTAL</td>
+        @foreach(($columns ?? []) as $column)
+          <td class="text-end">{{ number_format((float) (($totals ?? [])[$column['key']] ?? 0), 2) }}</td>
+        @endforeach
+        <td class="text-end">{{ number_format((float) (($totals ?? [])['deduction_total'] ?? 0), 2) }}</td>
+        <td class="text-end">{{ number_format((float) (($totals ?? [])['total'] ?? 0), 2) }}</td>
+      </tr>
+    </tfoot>
   </table>
+</div>
 
-  <div class="grand">
-    Grand Total: {{ $grand_total_text ?? number_format((float) ($grand_total ?? 0), 2) }}
-  </div>
-
-  @if(($auto_print ?? true) && empty($download_mode))
-    <script>
-      window.print();
-    </script>
-  @endif
+@if(($auto_print ?? true) && empty($download_mode))
+  <script>
+    window.print();
+  </script>
+@endif
 </body>
 </html>

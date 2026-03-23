@@ -15,8 +15,15 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LeaveCreditIndividual extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
+        abort_unless(auth()->user()?->can('report leave credit individual'), 403);
+
         $branches = ComBranch::query()->orderBy('name')->get(['id', 'name']);
         $departments = DepartmentModel::query()->orderBy('name')->get(['id', 'name']);
 
@@ -146,6 +153,8 @@ class LeaveCreditIndividual extends Controller
 
     public function summary(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('report leave credit individual'), 403);
+
         $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
             'year'        => ['required', 'integer', 'digits:4'],
@@ -174,6 +183,8 @@ class LeaveCreditIndividual extends Controller
 
     public function sick(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('report leave credit individual'), 403);
+
         $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
             'year'        => ['required', 'integer', 'digits:4'],
@@ -206,6 +217,8 @@ class LeaveCreditIndividual extends Controller
 
     public function vacation(Request $request): JsonResponse
     {
+        abort_unless(auth()->user()?->can('report leave credit individual'), 403);
+
         $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
             'year'        => ['required', 'integer', 'digits:4'],
@@ -238,6 +251,8 @@ class LeaveCreditIndividual extends Controller
 
     public function download(Request $request): StreamedResponse
     {
+        abort_unless(auth()->user()?->can('report download leave credit individual'), 403);
+
         $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
             'year'        => ['required', 'integer', 'digits:4'],

@@ -6,6 +6,14 @@ $(document).ready(function () {
     const canViewSummary = Boolean(summaryConfig.canViewSummary);
     const canDownloadSummary = Boolean(summaryConfig.canDownloadSummary);
 
+    let table = null;
+    let lastPayload = {
+        mode: null,
+        title: 'Contribution Summary',
+        rows: [],
+        totals: { total: 0 }
+    };
+
     const toNum = (v) => {
         const n = Number(String(v ?? 0).replace(/,/g, ''));
         return isNaN(n) ? 0 : n;
@@ -22,48 +30,15 @@ $(document).ready(function () {
         dropdownAutoWidth: false
     };
 
-    $('#filterContribution').select2({ ...s2, placeholder: 'All Contribution', allowClear: true });
+    $('#filterContribution').select2({ ...s2, placeholder: 'Select Contribution', allowClear: true });
     $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
     $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
     $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
 
-    const table = $('#contributionSummaryTable').DataTable({
-        processing: true,
-        paging: true,
-        searching: true,
-        ordering: false,
-        lengthChange: true,
-        dom:
-            "<'dt-scroll'tr>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        columnDefs: [
-            {
-                targets: [2],
-                className: 'text-end',
-                render: function (data) {
-                    return money(data);
-                }
-            }
-        ],
-        drawCallback: function () {
-            $('#contributionSummaryTable tbody tr.total-row').remove();
-
-            const api = this.api();
-            const sumTotal = api.column(2, { page: 'current' }).data()
-                .reduce((a, b) => toNum(a) + toNum(b), 0);
-
-            $(api.table().body()).append(`
-                <tr class="total-row">
-                    <td></td>
-                    <td class="text-center">TOTAL</td>
-                    <td class="text-end">${money(sumTotal)}</td>
-                </tr>
-            `);
-        }
-    });
-
     $('#contriSummarySearch').on('keyup', function () {
-        table.search(this.value).draw();
+        if (table) {
+            table.search(this.value).draw();
+        }
     });
 
     if (canViewSummary) {
@@ -87,16 +62,154 @@ $(document).ready(function () {
         });
     }
 
+    function destroyTable() {
+        if ($.fn.DataTable.isDataTable('#contributionSummaryTable')) {
+            $('#contributionSummaryTable').DataTable().destroy();
+        }
+
+        table = null;
+        $('#contributionSummaryTable thead').empty();
+        $('#contributionSummaryTable tbody').empty();
+    }
+
+    function buildHead(payload) {
+        if (payload.mode === 'tax') {
+            return `
+                <tr class="table-title-row">
+                    <th colspan="3" id="tblTitle">${escapeHtml(payload.title || 'Contribution Summary')}</th>
+                </tr>
+                <tr class="text-uppercase small">
+                    <th width="80">No.</th>
+                    <th>Branch</th>
+                    <th width="220" class="text-end">WithHolding Tax</th>
+                </tr>
+            `;
+        }
+
+        return `
+            <tr class="table-title-row">
+                <th colspan="5" id="tblTitle">${escapeHtml(payload.title || 'Contribution Summary')}</th>
+            </tr>
+            <tr class="text-uppercase small">
+                <th width="80">No.</th>
+                <th>Branch</th>
+                <th width="180" class="text-end">Employer</th>
+                <th width="180" class="text-end">Employee</th>
+                <th width="180" class="text-end">Total</th>
+            </tr>
+        `;
+    }
+
+    function buildRows(payload) {
+        const rows = payload.rows || [];
+
+        if (payload.mode === 'tax') {
+            return rows.map((r) => ([
+                r.no,
+                r.branch_name ?? '',
+                toNum(r.withholding_tax ?? 0)
+            ]));
+        }
+
+        return rows.map((r) => ([
+            r.no,
+            r.branch_name ?? '',
+            toNum(r.employer_share ?? 0),
+            toNum(r.employee_share ?? 0),
+            toNum(r.total ?? 0)
+        ]));
+    }
+
+    function drawTotalRow(payload) {
+        $('#contributionSummaryTable tbody tr.total-row').remove();
+
+        const api = table;
+        if (!api) {
+            return;
+        }
+
+        if (payload.mode === 'tax') {
+            const sumTax = api.column(2, { page: 'current' }).data()
+                .reduce((a, b) => toNum(a) + toNum(b), 0);
+
+            $(api.table().body()).append(`
+                <tr class="total-row">
+                    <td></td>
+                    <td class="text-center">TOTAL</td>
+                    <td class="text-end">${money(sumTax)}</td>
+                </tr>
+            `);
+
+            return;
+        }
+
+        const sumEmployer = api.column(2, { page: 'current' }).data()
+            .reduce((a, b) => toNum(a) + toNum(b), 0);
+        const sumEmployee = api.column(3, { page: 'current' }).data()
+            .reduce((a, b) => toNum(a) + toNum(b), 0);
+        const sumTotal = api.column(4, { page: 'current' }).data()
+            .reduce((a, b) => toNum(a) + toNum(b), 0);
+
+        $(api.table().body()).append(`
+            <tr class="total-row">
+                <td></td>
+                <td class="text-center">TOTAL</td>
+                <td class="text-end">${money(sumEmployer)}</td>
+                <td class="text-end">${money(sumEmployee)}</td>
+                <td class="text-end">${money(sumTotal)}</td>
+            </tr>
+        `);
+    }
+
+    function render(payload) {
+        destroyTable();
+
+        const safePayload = payload || {
+            mode: null,
+            title: 'Contribution Summary',
+            rows: [],
+            totals: { total: 0 }
+        };
+
+        lastPayload = safePayload;
+        $('#contributionSummaryTable thead').html(buildHead(safePayload));
+
+        table = $('#contributionSummaryTable').DataTable({
+            processing: true,
+            paging: true,
+            searching: true,
+            ordering: false,
+            lengthChange: true,
+            autoWidth: false,
+            responsive: false,
+            dom:
+                "<'dt-scroll'tr>" +
+                "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            columnDefs: safePayload.mode === 'tax'
+                ? [
+                    { targets: [2], className: 'text-end', render: function (data) { return money(data); } }
+                ]
+                : [
+                    { targets: [2, 3, 4], className: 'text-end', render: function (data) { return money(data); } }
+                ],
+            language: {
+                emptyTable: safePayload.mode ? 'No records available for the selected filters.' : 'Please select a contribution.'
+            },
+            drawCallback: function () {
+                drawTotalRow(safePayload);
+            }
+        });
+
+        const dataRows = buildRows(safePayload);
+        table.rows.add(dataRows).draw();
+
+        if ($('#contriSummarySearch').val()) {
+            table.search($('#contriSummarySearch').val()).draw();
+        }
+    }
+
     function loadSummary() {
-        const selectedText = $('#filterContribution option:selected').text().trim();
-
-        $('#tblTitle').text(
-            selectedText && selectedText !== 'All Contribution'
-                ? selectedText + ' Summary'
-                : 'Contribution Summary'
-        );
-
-        ajaxRequest({
+        $.ajax({
             method: 'GET',
             url: dataUrl,
             data: {
@@ -105,28 +218,26 @@ $(document).ready(function () {
                 year: $('#filterYear').val(),
                 cutoff: $('#filterCutoff').val()
             },
-            successCallback: function (res) {
-                render(res.data || []);
+            success: function (res) {
+                render(res.data || null);
             },
-            errorCallback: function () {
-                render([]);
+            error: function () {
+                render({
+                    mode: null,
+                    title: 'Contribution Summary',
+                    rows: [],
+                    totals: { total: 0 }
+                });
             }
         });
     }
 
-    function render(rows) {
-        table.clear();
-
-        rows.forEach(function (r, i) {
-            const total = toNum(r.total ?? (toNum(r.employer_share) + toNum(r.employee_share)));
-
-            table.row.add([
-                i + 1,
-                r.branch_name ?? '',
-                total
-            ]);
-        });
-
-        table.draw();
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
     }
 });

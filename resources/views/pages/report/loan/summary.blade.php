@@ -103,114 +103,18 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-
-  const listUrl = @json(route('report.loan.summary.list'));
-  const downloadUrl = @json(route('report.loan.summary.download'));
-
-  const toNum = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
-    return isNaN(n) ? 0 : n;
-  };
-
-  const money = (v) => {
-    const n = toNum(v);
-
-    if (n === 0) {
-      return '0';
-    }
-
-    return n.toLocaleString(undefined, {
-      minimumFractionDigits: 3,
-      maximumFractionDigits: 3
-    });
-  };
-
-  const table = $('#loanSummaryTable').DataTable({
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom:
-      "<'dt-top row mb-2'l>" +
-      "<'dt-scroll'rt>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
-    language: {
-      emptyTable: 'No loan summary found.'
-    },
-    columnDefs: [
-      { targets:[2,3,4], className:'text-end', render: d => money(d) }
-    ]
-  });
-
-  $('#lsSearch').on('keyup', function(){
-    table.search(this.value).draw();
-  });
-
-  const s2 = { width:'resolve', dropdownAutoWidth:false };
-
-  if($.fn.select2){
-    $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
-    $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
-    $('#filterLoan').select2({ ...s2, placeholder:'All Loan', allowClear:true });
-  }
-
-  $('#btnPrint').on('click', () => window.print());
-
-  $('#btnDownload').on('click', function(){
-    window.location = downloadUrl + '?' + buildParams();
-  });
-
-  $('#filterBranch, #filterDepartment, #filterLoan').on('change', loadSummary);
-
-  loadSummary();
-
-  function buildParams(){
-    return $.param({
-      branch_id: $('#filterBranch').val(),
-      department_id: $('#filterDepartment').val(),
-      loan_id: $('#filterLoan').val(),
-    });
-  }
-
-  function loadSummary(){
-    ajaxRequest({
-      method: 'GET',
-      url: listUrl,
-      data: {
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-        loan_id: $('#filterLoan').val(),
-      },
-      successCallback: function(res){
-        render(res.data || []);
-      },
-      errorCallback: function(){
-        render([]);
-      }
-    });
-  }
-
-  function render(rows){
-    table.clear();
-
-    rows.forEach((r, i) => {
-      table.row.add([
-        r.no ?? (i + 1),
-        r.employee_name ?? r.name ?? '',
-        toNum(r.loan_amount ?? 0),
-        toNum(r.amount_paid ?? 0),
-        toNum(r.balance ?? 0)
-      ]);
-    });
-
-    table.draw();
-  }
-
-});
+    window.pageConfig = {
+        routes: {
+            index: @json(route('report.loan.summary.index')),
+            list: @json(route('report.loan.summary.list')),
+            download: @json(route('report.loan.summary.download'))
+        },
+        csrfToken: @json(csrf_token()),
+        permissions: {
+            view: @json(auth()->user()?->can('report loan summary')),
+            download: @json(auth()->user()?->can('report download loan summary'))
+        }
+    };
 </script>
+<script src="{{ asset('js/report/loan/summary.js') }}"></script>
 @endpush

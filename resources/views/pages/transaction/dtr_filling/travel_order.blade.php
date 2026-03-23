@@ -4,49 +4,11 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<style>
-  #travelorder .card-header .btn{
-    height:38px; padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex; align-items:center; gap:6px;
-  }
-  #toSearch{ height:38px; }
-
-  .to-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:12px;
-    margin-bottom:14px;
-  }
-  .to-filters .form-control,
-  .to-filters .form-select{ height:38px; }
-  .to-filters .form-label{
-    margin:0; font-size:.85rem; font-weight:600; color:#475569;
-  }
-  .to-row{
-    display:flex; align-items:flex-end; gap:12px;
-    flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px;
-  }
-  .to-row .filter-item{ flex:0 0 auto; min-width:260px; }
-
-  #travelorder .table-scroll{
-    height:55vh;
-    overflow-y:auto;
-    overflow-x:auto;
-    width:100%;
-    border-radius:12px;
-  }
-  #toTable{ width:100% !important; margin:0 !important; }
-  #toTable th, #toTable td{ white-space:nowrap; vertical-align:middle; }
-
-  #toModal .form-label{ font-size:.9rem; font-weight:600; color:#475569; }
-  #toModal textarea.form-control{ min-height:70px; resize:vertical; }
-</style>
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/travelorder.css') }}">
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="travelorder" role="tabpanel">
+<div class="page-section" id="travelorder" role="tabpanel">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -59,42 +21,57 @@
           <i class="bi bi-plus-lg"></i> Add New
         </button>
 
-        <input type="text" id="toSearch" class="form-control form-control-sm"
-               placeholder="Search Employee Name" style="width:280px;">
+        <input
+          type="text"
+          id="toSearch"
+          class="form-control form-control-sm table-search"
+          placeholder="Search Employee Name"
+        >
       </div>
     </div>
 
     <div class="card-body p-3">
       @php $today = date('Y-m-d'); @endphp
+
       <div class="to-filters">
         <div class="to-row">
           <div class="filter-item">
             <label class="form-label mb-1">From</label>
             <input type="date" id="toFrom" class="form-control" value="{{ $today }}">
           </div>
+
           <div class="filter-item">
             <label class="form-label mb-1">To</label>
             <input type="date" id="toTo" class="form-control" value="{{ $today }}">
           </div>
+
+          <div class="filter-item filter-note-wrap">
+            <label class="form-label mb-1 d-none d-lg-block">&nbsp;</label>
+            <div class="small text-muted filter-note-text">
+              Auto-loads on date change.
+            </div>
+          </div>
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="toTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="70">No.</th>
-                <th style="min-width:280px;">Name</th>
-                <th width="140">Filing Date</th>
-                <th width="140">Date From</th>
-                <th width="140">Date To</th>
-                <th width="120">Status</th>
-                <th width="180" class="text-end">Action</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+      <div class="table-wrap">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 w-100" id="toTable">
+              <thead class="table-light text-uppercase small">
+                <tr>
+                  <th width="70">No.</th>
+                  <th style="min-width:280px;">Name</th>
+                  <th width="140">Filing Date</th>
+                  <th width="140">Date From</th>
+                  <th width="140">Date To</th>
+                  <th width="120">Status</th>
+                  <th width="180" class="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
@@ -103,13 +80,13 @@
 
 <div class="modal fade" id="toModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-    <form id="toForm" class="modal-content border-0 shadow-lg rounded-3">
+    <form id="toForm" class="modal-content travel-modal-content">
       @csrf
       <input type="hidden" name="id" id="to_id">
       <input type="hidden" name="employee_id" id="to_employee_id">
       <input type="hidden" id="picker_target">
 
-      <div class="modal-header border-0 pb-0">
+      <div class="modal-header travel-modal-header">
         <div>
           <h5 class="modal-title fw-semibold">
             <i class="fas fa-route me-2 text-primary"></i>
@@ -120,91 +97,103 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
-      <div class="modal-body pt-4">
-        <div class="row g-3">
-          <div class="col-md-4">
-            <label class="form-label">Date</label>
-            <input type="date" class="form-control" name="filing_date" id="to_filing_date" required>
-          </div>
-
-          <div class="col-md-8">
-            <label class="form-label">Employee</label>
-            <div class="input-group">
-              <input type="text" class="form-control" id="to_name" placeholder="Select employee..." readonly required>
-              <button class="btn btn-outline-secondary" type="button" onclick="openEmployeePickerTO('employee')">
-                <i class="fas fa-search"></i>
-              </button>
-              <button class="btn btn-outline-danger" type="button" onclick="clearEmployeeTO()">
-                <i class="bi bi-x-lg"></i>
-              </button>
+      <div class="modal-body travel-modal-body">
+        <div class="travel-panel">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <label class="form-label">Date</label>
+              <input type="date" class="form-control" name="filing_date" id="to_filing_date" required>
             </div>
-          </div>
 
-          <div class="col-md-12">
-            <label class="form-label">Purpose</label>
-            <textarea class="form-control" name="purpose" id="to_purpose" placeholder="Purpose..." required></textarea>
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label">From Date</label>
-            <input type="date" class="form-control" name="date_from" id="to_date_from" required>
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label">To Date</label>
-            <input type="date" class="form-control" name="date_to" id="to_date_to" required>
-          </div>
-
-          <div class="col-md-3">
-            <label class="form-label">AM IN</label>
-            <input type="time" class="form-control" name="am_in" id="to_am_in" required>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">AM OUT</label>
-            <input type="time" class="form-control" name="am_out" id="to_am_out" required>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">PM IN</label>
-            <input type="time" class="form-control" name="pm_in" id="to_pm_in" required>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">PM OUT</label>
-            <input type="time" class="form-control" name="pm_out" id="to_pm_out" required>
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label">Checked By</label>
-            <div class="input-group">
-              <input type="hidden" name="checked_by_id" id="to_checked_by_id">
-              <input type="text" class="form-control" id="to_checked_by" placeholder="Select employee..." readonly>
-              <button class="btn btn-outline-secondary" type="button" onclick="openEmployeePickerTO('checked_by')">
-                <i class="fas fa-search"></i>
-              </button>
-              <button class="btn btn-outline-danger" type="button" onclick="clearCheckedByTO()">
-                <i class="bi bi-x-lg"></i>
-              </button>
+            <div class="col-md-8">
+              <label class="form-label">Employee</label>
+              <div class="input-group">
+                <input type="text" class="form-control" id="to_name" placeholder="Select employee..." readonly required>
+                <button class="btn btn-outline-secondary" type="button" onclick="openEmployeePickerTO('employee')">
+                  <i class="fas fa-search"></i>
+                </button>
+                <button class="btn btn-outline-danger" type="button" onclick="clearEmployeeTO()">
+                  <i class="bi bi-x-lg"></i>
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div class="col-md-6">
-            <label class="form-label">Approved By</label>
-            <div class="input-group">
-              <input type="hidden" name="approved_by_id" id="to_approved_by_id">
-              <input type="text" class="form-control" id="to_approved_by" placeholder="Select employee..." readonly>
-              <button class="btn btn-outline-secondary" type="button" onclick="openEmployeePickerTO('approved_by')">
-                <i class="fas fa-search"></i>
-              </button>
-              <button class="btn btn-outline-danger" type="button" onclick="clearApprovedByTO()">
-                <i class="bi bi-x-lg"></i>
-              </button>
+            <div class="col-md-12">
+              <label class="form-label">Purpose</label>
+              <textarea class="form-control" name="purpose" id="to_purpose" placeholder="Purpose..." required></textarea>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">From Date</label>
+              <input type="date" class="form-control" name="date_from" id="to_date_from" required>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">To Date</label>
+              <input type="date" class="form-control" name="date_to" id="to_date_to" required>
+            </div>
+
+            <div class="col-12">
+              <hr class="my-2">
+              <label class="form-label fw-semibold">Hour (24-Hour Format)</label>
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label">AM IN</label>
+              <input type="time" class="form-control" name="am_in" id="to_am_in" required>
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label">AM OUT</label>
+              <input type="time" class="form-control" name="am_out" id="to_am_out" required>
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label">PM IN</label>
+              <input type="time" class="form-control" name="pm_in" id="to_pm_in" required>
+            </div>
+
+            <div class="col-md-3">
+              <label class="form-label">PM OUT</label>
+              <input type="time" class="form-control" name="pm_out" id="to_pm_out" required>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Checked By</label>
+              <div class="input-group">
+                <input type="hidden" name="checked_by_id" id="to_checked_by_id">
+                <input type="text" class="form-control" id="to_checked_by" placeholder="Select employee..." readonly>
+                <button class="btn btn-outline-secondary" type="button" onclick="openEmployeePickerTO('checked_by')">
+                  <i class="fas fa-search"></i>
+                </button>
+                <button class="btn btn-outline-danger" type="button" onclick="clearCheckedByTO()">
+                  <i class="bi bi-x-lg"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label">Approved By</label>
+              <div class="input-group">
+                <input type="hidden" name="approved_by_id" id="to_approved_by_id">
+                <input type="text" class="form-control" id="to_approved_by" placeholder="Select employee..." readonly>
+                <button class="btn btn-outline-secondary" type="button" onclick="openEmployeePickerTO('approved_by')">
+                  <i class="fas fa-search"></i>
+                </button>
+                <button class="btn btn-outline-danger" type="button" onclick="clearApprovedByTO()">
+                  <i class="bi bi-x-lg"></i>
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="modal-footer border-0 pt-0">
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-        <button type="submit" class="btn btn-primary px-4" id="toModalSubmit">
+      <div class="modal-footer travel-modal-footer">
+        <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
+          Cancel
+        </button>
+        <button type="submit" class="btn btn-primary modal-btn" id="toModalSubmit">
           <i class="fas fa-save me-1"></i> Save
         </button>
       </div>
@@ -214,20 +203,30 @@
 
 <div class="modal fade" id="employeePickerModalTO" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content border-0">
+    <div class="modal-content border-0 shadow-lg rounded-3">
       <div class="modal-header">
-        <h5 class="modal-title fw-bold">Select Employee</h5>
+        <div>
+          <h5 class="modal-title fw-bold mb-0">Employee List</h5>
+          <small class="text-muted">Select employee</small>
+        </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
       <div class="modal-body">
-        <div class="mb-3">
-          <input type="text" id="employeePickerSearchTO" class="form-control" placeholder="Search employee...">
+        <div class="row g-3 align-items-end mb-3">
+          <div class="col-lg-12 d-flex justify-content-end">
+            <input
+              type="text"
+              id="employeePickerSearchTO"
+              class="form-control form-control-sm table-search"
+              placeholder="Search employee..."
+            >
+          </div>
         </div>
 
         <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0 w-100" id="employeePickerTableTO">
-            <thead class="table-light">
+          <table class="table table-hover align-middle w-100" id="employeePickerTableTO">
+            <thead class="table-light text-uppercase small">
               <tr>
                 <th width="70">No.</th>
                 <th width="120">Code</th>
@@ -259,6 +258,9 @@ $(document).ready(function(){
     const deleteUrl = @json(route('transaction.dtr_filling.travel_order.delete'));
     const employeeListUrl = @json(route('transaction.dtr_filling.travel_order.employees'));
     const showUrl = @json(route('transaction.dtr_filling.travel_order.show', ['id' => '__ID__']));
+    const dtDom =
+      "<'dt-scroll'tr>" +
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
     function routeWithId(template, id) {
         return template.replace('__ID__', id);
@@ -285,8 +287,15 @@ $(document).ready(function(){
         lengthChange:true,
         autoWidth:false,
         responsive:false,
-        dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>rt<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
-        pageLength: 10
+        scrollX:false,
+        dom: dtDom,
+        pageLength: 10,
+        columnDefs: [
+            { targets:[6], orderable:false, searchable:false, className:'text-end' }
+        ],
+        language:{
+            emptyTable:'No travel orders found.'
+        }
     });
 
     employeePickerDT = $('#employeePickerTableTO').DataTable({
@@ -297,7 +306,15 @@ $(document).ready(function(){
         lengthChange:true,
         autoWidth:false,
         responsive:false,
-        pageLength:10
+        scrollX:false,
+        dom: dtDom,
+        pageLength:10,
+        columnDefs: [
+            { targets:[6], orderable:false, searchable:false, className:'text-center' }
+        ],
+        language:{
+            emptyTable:'No employees found.'
+        }
     });
 
     $('#toSearch').on('keyup', function(){ toDT.search(this.value).draw(); });
@@ -375,6 +392,7 @@ $(document).ready(function(){
                 toDT.draw(false);
             },
             error:function(){
+                toDT.clear().draw(false);
                 Swal.fire('Error','Unable to load travel orders.','error');
             }
         });
@@ -516,7 +534,7 @@ $(document).ready(function(){
                         escapeHtml(row.department_name ?? ''),
                         escapeHtml(row.branch_name ?? ''),
                         `<button type="button"
-                                class="btn btn-primary btn-sm"
+                                class="btn btn-outline-primary btn-sm fw-semibold"
                                 data-pick="1"
                                 data-id="${row.id}"
                                 data-name="${escapeHtml(row.employee_name ?? '')}">
@@ -525,10 +543,10 @@ $(document).ready(function(){
                     ]);
                 });
 
-                employeePickerDT.draw();
+                employeePickerDT.draw(false);
             },
             error: function () {
-                employeePickerDT.clear().draw();
+                employeePickerDT.clear().draw(false);
             }
         });
     }

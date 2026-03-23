@@ -19,6 +19,8 @@ class DtrFillingOfficialBusiness extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('report official business'), 403);
+
         $branches = ComBranch::query()
             ->orderBy('name')
             ->get(['id', 'name']);
@@ -37,6 +39,8 @@ class DtrFillingOfficialBusiness extends Controller
 
     public function list(Request $request)
     {
+        abort_unless(auth()->user()?->can('report official business'), 403);
+
         $validated = $request->validate([
             'date_from'  => ['nullable', 'date'],
             'date_to'    => ['nullable', 'date'],
@@ -93,6 +97,8 @@ class DtrFillingOfficialBusiness extends Controller
 
     private function buildQuery(array $filters)
     {
+        abort_unless(auth()->user()?->can('report official business'), 403);
+
         $keyword = trim((string) ($filters['employee'] ?? ''));
         $lname = $keyword;
         $fname = '';
@@ -181,6 +187,8 @@ class DtrFillingOfficialBusiness extends Controller
 
     private function buildEffectivity($from, $to): string
     {
+        abort_unless(auth()->user()?->can('report official business'), 403);
+        
         $fromDate = $this->formatDate($from);
         $toDate = $this->formatDate($to);
 

@@ -27,10 +27,11 @@
                id="otSearch"
                class="form-control form-control-sm table-search"
                placeholder="Search employee...">
-
+        @can('download overtime request')
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrint" type="button">
           <i class="bi bi-printer"></i> Print
         </button>
+        @endcan
       </div>
     </div>
 
@@ -83,93 +84,16 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-
-  const dtDom =
-    "<'dt-scroll'tr>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
-
-  const table = $('#overtimeTable').DataTable({
-    deferRender: true,
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom: dtDom,
-  });
-
-  const today = new Date();
-  const yyyy = today.getFullYear();
-  const mm = String(today.getMonth() + 1).padStart(2, '0');
-  const dd = String(today.getDate()).padStart(2, '0');
-  const todayStr = `${yyyy}-${mm}-${dd}`;
-
-  $('#filterFrom').val(todayStr);
-  $('#filterTo').val(todayStr);
-
-  let tmr = null;
-  function debounceLoad(){
-    clearTimeout(tmr);
-    tmr = setTimeout(loadOvertime, 350);
-  }
-
-  $('#otSearch').on('keyup', function(){
-    table.search(this.value).draw();
-    debounceLoad();
-  });
-
-  $('#filterFrom, #filterTo').on('change', loadOvertime);
-
-  $('#btnPrint').on('click', () => window.print());
-
-  loadOvertime();
-
-  function loadOvertime(){
-    $.ajax({
-      url: "{{ route('report.DTRFilling.OverTimeRequest.list') }}",
-      type: "GET",
-      dataType: "json",
-      data: {
-        from: $('#filterFrom').val(),
-        to: $('#filterTo').val(),
-        employee: $('#otSearch').val()
-      },
-      success: function(res){
-        renderTable(res.data || []);
-      },
-      error: function(xhr){
-        console.log('OT REQUEST LIST ERROR:', xhr.status, xhr.responseText);
-        renderTable([]);
-      }
-    });
-  }
-
-  function renderTable(rows){
-    table.clear();
-
-    rows.forEach((row, i) => {
-      table.row.add([
-        i + 1,
-        row.employee_name ?? 'EMID: -',
-        row.filing_date ?? '-',
-        row.inclusive_date ?? '-',
-        row.purpose ?? '-',
-        row.target ?? '-'
-      ]);
-    });
-
-    table.draw();
-
-    const kw = $('#otSearch').val();
-    if (kw) {
-      table.search(kw).draw(false);
+  window.dtrFilingOverTimeRequestConfig = {
+    csrfToken: @json(csrf_token()),
+    routes: {
+      list: @json(route('report.DTRFilling.OverTimeRequest.list'))
+    },
+    permissions: {
+      view: @json(auth()->user()?->can('report overtime request') ?? false),
+      print: @json(auth()->user()?->can('download overtime request') ?? false)
     }
-  }
-
-});
+  };
 </script>
+<script src="{{ asset('js/report/DTRFilling/OverTimeRequest.js') }}"></script>
 @endpush

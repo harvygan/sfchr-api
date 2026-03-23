@@ -1,0 +1,114 @@
+#otclaim .card-header .btn{
+  height:38px;
+  padding:0 14px;
+  white-space:nowrap;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+
+#otClaimSearch{
+  height:38px;
+  width:260px;
+}
+
+.nav-tabs .nav-link{
+  border:0;
+  border-bottom:2px solid transparent;
+  color:#64748b;
+  font-weight:600;
+  padding:.8rem 1rem;
+}
+
+.nav-tabs .nav-link.active{
+  color:#0f172a;
+  border-bottom-color:#0d6efd;
+  background:transparent;
+}
+
+.otclaim-filters{
+  background:#f8fafc;
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  padding:12px;
+  margin:12px 0 14px;
+}
+
+.otclaim-filters .form-control{
+  height:38px;
+}
+
+.otclaim-filters .form-label{
+  margin:0;
+  font-size:.85rem;
+  font-weight:600;
+  color:#475569;
+}
+
+.otclaim-filters-row{
+  display:flex;
+  align-items:flex-end;
+  gap:12px;
+  flex-wrap:nowrap;
+  overflow-x:auto;
+  padding-bottom:2px;
+}
+
+.otclaim-filters-row::-webkit-scrollbar{
+  height:6px;
+}
+
+.otclaim-filters-row::-webkit-scrollbar-thumb{
+  background:rgba(15,23,42,.18);
+  border-radius:999px;
+}
+
+.otclaim-filters-row .filter-item{
+  flex:0 0 auto;
+  min-width:240px;
+}
+
+.otclaim-filters-row .filter-item.w-220{
+  min-width:220px;
+}
+
+.otclaim-filter-note{
+  line-height:1.15;
+}
+
+.table-wrap{
+  background:#fff;
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  padding:12px;
+}
+
+#otclaim .table-scroll{
+  height:55vh;
+  overflow-y:auto;
+  overflow-x:auto;
+  width:100%;
+  border-radius:12px;
+}
+
+.otTable{
+  width:100% !important;
+  margin:0 !important;
+}
+
+.otTable th,
+.otTable td{
+  white-space:nowrap;
+  vertical-align:middle;
+}
+
+@media (max-width: 991.98px){
+  #otClaimSearch{
+    width:100%;
+  }
+
+  .otclaim-filters-row .filter-item,
+  .otclaim-filters-row .filter-item.w-220{
+    min-width:220px;
+  }
+}

@@ -4,8 +4,34 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employeetable.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/overtimerequest.css') }}">
+
+<style>
+    #otSearch {
+        width: 260px;
+    }
+
+    #employeeModalSearch {
+        width: 280px;
+    }
+
+    #employeeModalTable {
+        width: 100% !important;
+        margin: 0 !important;
+    }
+
+    #employeeModalTable th,
+    #employeeModalTable td {
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+
+    @media (max-width: 992px) {
+        #employeeModalSearch {
+            width: 100%;
+        }
+    }
+</style>
 @endpush
 
 @section('content')
@@ -22,7 +48,7 @@
                 <input type="text" id="otSearch" class="form-control form-control-sm table-search" placeholder="Search overtime request...">
 
                 @can('employee filling overtime request')
-                <button type="button" class="btn btn-primary btn-sm px-3" onclick="openOTModal()">
+                <button type="button" class="btn btn-primary btn-sm px-3" id="btnAddOT">
                     <i class="bi bi-plus-lg"></i> Add New
                 </button>
                 @endcan
@@ -160,10 +186,10 @@
 
                                     <div class="ot-input-block">
                                         <label class="form-label">Immediate Superior</label>
-                                        <div class="input-group">
+                                        <div class="input-group ot-picker-group">
                                             <input type="hidden" name="immediate_superior_id" id="immediate_superior_id">
                                             <input type="text" class="form-control" id="immediate_superior" placeholder="Select employee..." readonly>
-                                            <button class="btn btn-outline-secondary" type="button" id="btnPickImmediateSuperior">
+                                            <button class="btn btn-outline-primary" type="button" id="btnPickImmediateSuperior">
                                                 <i class="bi bi-search"></i>
                                             </button>
                                             <button class="btn btn-outline-danger" type="button" id="btnClearImmediateSuperior">
@@ -174,10 +200,10 @@
 
                                     <div class="ot-input-block">
                                         <label class="form-label">HRAD</label>
-                                        <div class="input-group">
+                                        <div class="input-group ot-picker-group">
                                             <input type="hidden" name="hrad_id" id="hrad_id">
                                             <input type="text" class="form-control" id="hrad" placeholder="Select employee..." readonly>
-                                            <button class="btn btn-outline-secondary" type="button" id="btnPickHrad">
+                                            <button class="btn btn-outline-primary" type="button" id="btnPickHrad">
                                                 <i class="bi bi-search"></i>
                                             </button>
                                             <button class="btn btn-outline-danger" type="button" id="btnClearHrad">
@@ -188,10 +214,10 @@
 
                                     <div class="ot-input-block">
                                         <label class="form-label">Approved By</label>
-                                        <div class="input-group">
+                                        <div class="input-group ot-picker-group">
                                             <input type="hidden" name="approved_by_id" id="approved_by_id">
                                             <input type="text" class="form-control" id="approved_by" placeholder="Select employee..." readonly>
-                                            <button class="btn btn-outline-secondary" type="button" id="btnPickApprovedBy">
+                                            <button class="btn btn-outline-primary" type="button" id="btnPickApprovedBy">
                                                 <i class="bi bi-search"></i>
                                             </button>
                                             <button class="btn btn-outline-danger" type="button" id="btnClearApprovedBy">
@@ -292,52 +318,60 @@
     </div>
 </div>
 
-<div class="modal fade" id="employeeModal" tabindex="-1" aria-labelledby="employeeModalLabel" aria-hidden="true">
+<div class="modal fade" id="employeeModal" tabindex="-1">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0">
+        <div class="modal-content border-0 shadow-lg rounded-3">
             <div class="modal-header">
-                <div class="leave-modal-title">
-                    <div class="leave-modal-title-icon">
-                        <i class="bi bi-people"></i>
-                    </div>
-                    <div>
-                        <h5 class="modal-title fw-bold mb-0" id="employeeModalLabel">Select Employee</h5>
-                        <small class="text-muted">Choose employee for routing</small>
-                    </div>
+                <div>
+                    <h5 class="modal-title fw-bold mb-0" id="employeeModalLabel">Employee List</h5>
+                    <small class="text-muted">Choose employee for routing</small>
                 </div>
 
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
 
             <div class="modal-body">
-                <div class="employee-modal-top">
-                    <div class="meta">
-                        <div class="fw-semibold">Employee List</div>
-                        <small>Search by code, name, designation, department, or branch.</small>
+                <div class="row g-3 align-items-end mb-3">
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold">Branch</label>
+                        <select class="form-select" id="empFilterBranch">
+                            <option value="">All Branch</option>
+                            @foreach($branches as $branch)
+                                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+                            @endforeach
+                        </select>
                     </div>
 
-                    <div>
+                    <div class="col-lg-4 col-md-6">
+                        <label class="form-label fw-semibold">Department</label>
+                        <select class="form-select" id="empFilterDepartment">
+                            <option value="">All Department</option>
+                            @foreach($departments as $department)
+                                <option value="{{ $department->id }}">{{ $department->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="col-lg-5 col-md-12 d-flex justify-content-end">
                         <input type="text" id="employeeModalSearch" class="form-control form-control-sm table-search" placeholder="Search employee...">
                     </div>
                 </div>
 
-                <div class="employee-table-wrap">
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle w-100 mb-0" id="employeeModalTable">
-                            <thead class="table-light">
-                                <tr>
-                                    <th width="70">No.</th>
-                                    <th width="140">Code</th>
-                                    <th>Name</th>
-                                    <th width="200">Designation</th>
-                                    <th width="240">Department</th>
-                                    <th width="200">Branch</th>
-                                    <th width="120" class="text-center">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody></tbody>
-                        </table>
-                    </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle w-100" id="employeeModalTable">
+                        <thead class="table-light text-uppercase small">
+                            <tr>
+                                <th width="70">No.</th>
+                                <th width="140">Code</th>
+                                <th>Name</th>
+                                <th width="200">Designation</th>
+                                <th width="240">Department</th>
+                                <th width="200">Branch</th>
+                                <th width="120" class="text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
                 </div>
             </div>
         </div>
@@ -362,8 +396,26 @@ $(document).ready(function () {
     const deleteUrl = @json(route('employee_page.filling.overtime_request.delete', ['id' => '__ID__']));
     const employeeListUrl = @json(route('employee_page.filling.overtime_request.employees'));
 
-    employeeModalInstance = new bootstrap.Modal(document.getElementById('employeeModal'));
-    otModalInstance = new bootstrap.Modal(document.getElementById('otModal'));
+    const defaults = {
+        today: @json(now()->format('Y-m-d')),
+        employeeId: @json($employeeId),
+        employeeName: @json($employeeName),
+        supervisorId: @json($supervisorId),
+        supervisorName: @json($supervisorName),
+        hrHeadId: @json($hrHeadId),
+        hrHeadName: @json($hrHeadName),
+    };
+
+    const employeeModalEl = document.getElementById('employeeModal');
+    const otModalEl = document.getElementById('otModal');
+
+    if (employeeModalEl) {
+        employeeModalInstance = new bootstrap.Modal(employeeModalEl);
+    }
+
+    if (otModalEl) {
+        otModalInstance = new bootstrap.Modal(otModalEl);
+    }
 
     function escapeHtml(str) {
         return String(str ?? '')
@@ -372,6 +424,10 @@ $(document).ready(function () {
             .replaceAll('>', '&gt;')
             .replaceAll('"', '&quot;')
             .replaceAll("'", '&#039;');
+    }
+
+    function decodeHtml(str) {
+        return $('<div>').html(str ?? '').text();
     }
 
     function formatDisplayTime(value) {
@@ -400,6 +456,37 @@ $(document).ready(function () {
         return template.replace('__ID__', id);
     }
 
+    function resetEmployeePickerFilters() {
+        $('#employeeModalSearch').val('');
+        $('#empFilterBranch').val('');
+        $('#empFilterDepartment').val('');
+
+        if ($.fn.select2) {
+            $('#empFilterBranch').trigger('change.select2');
+            $('#empFilterDepartment').trigger('change.select2');
+        }
+    }
+
+    function initEmployeePickerFilters() {
+        const s2 = { width: 'resolve', dropdownAutoWidth: false };
+
+        if ($.fn.select2) {
+            $('#empFilterBranch').select2({
+                ...s2,
+                placeholder: 'All Branch',
+                allowClear: true,
+                dropdownParent: $('#employeeModal')
+            });
+
+            $('#empFilterDepartment').select2({
+                ...s2,
+                placeholder: 'All Department',
+                allowClear: true,
+                dropdownParent: $('#employeeModal')
+            });
+        }
+    }
+
     otTable = $('#otTable').DataTable({
         processing: true,
         paging: true,
@@ -418,52 +505,69 @@ $(document).ready(function () {
         ]
     });
 
-    employeeModalTable = $('#employeeModalTable').DataTable({
-        processing: true,
-        paging: true,
-        searching: true,
-        ordering: false,
-        lengthChange: true,
-        autoWidth: false,
-        responsive: false,
-        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        pageLength: 10,
-        language: {
-            emptyTable: 'No employees found.'
-        },
-        columnDefs: [
-            { targets: [6], orderable: false, searchable: false, className: 'text-center' }
-        ]
-    });
+    if ($('#employeeModalTable').length) {
+        employeeModalTable = $('#employeeModalTable').DataTable({
+            processing: true,
+            paging: true,
+            searching: true,
+            ordering: true,
+            lengthChange: true,
+            autoWidth: false,
+            responsive: false,
+            dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            pageLength: 10,
+            language: {
+                emptyTable: 'No employees found.'
+            },
+            columnDefs: [
+                { targets: [6], orderable: false, searchable: false, className: 'text-center' }
+            ]
+        });
+
+        initEmployeePickerFilters();
+    }
 
     $('#otSearch').on('keyup', function () {
         otTable.search(this.value).draw();
     });
 
     $('#employeeModalSearch').on('keyup', function () {
-        employeeModalTable.search(this.value).draw();
+        if (employeeModalTable) {
+            employeeModalTable.search(this.value).draw();
+        }
     });
 
     $('#dateFrom, #dateTo').on('change', function () {
         loadOTRequests();
     });
 
+    $('#btnAddOT').on('click', function () {
+        openOTModal();
+    });
+
     $('#btnPickImmediateSuperior').on('click', function () {
         pickerTarget = 'immediate_superior';
+        resetEmployeePickerFilters();
         loadEmployees();
-        employeeModalInstance.show();
+        employeeModalInstance?.show();
     });
 
     $('#btnPickHrad').on('click', function () {
         pickerTarget = 'hrad';
+        resetEmployeePickerFilters();
         loadEmployees();
-        employeeModalInstance.show();
+        employeeModalInstance?.show();
     });
 
     $('#btnPickApprovedBy').on('click', function () {
         pickerTarget = 'approved_by';
+        resetEmployeePickerFilters();
         loadEmployees();
-        employeeModalInstance.show();
+        employeeModalInstance?.show();
+    });
+
+    $('#empFilterBranch, #empFilterDepartment').on('change', function () {
+        loadEmployees();
     });
 
     $('#btnClearImmediateSuperior').on('click', function () {
@@ -488,7 +592,7 @@ $(document).ready(function () {
 
     $('#employeeModalTable tbody').on('click', 'button[data-pick="1"]', function () {
         const id = $(this).data('id');
-        const name = $(this).data('name');
+        const name = decodeHtml($(this).data('name'));
 
         if (pickerTarget === 'immediate_superior') {
             $('#immediate_superior_id').val(id);
@@ -505,7 +609,7 @@ $(document).ready(function () {
             $('#approved_by').val(name);
         }
 
-        employeeModalInstance.hide();
+        employeeModalInstance?.hide();
     });
 
     $('#otTable tbody').on('click', '.btn-edit-ot', function () {
@@ -514,6 +618,10 @@ $(document).ready(function () {
 
     $('#otTable tbody').on('click', '.btn-delete-ot', function () {
         deleteOT($(this).data('id'));
+    });
+
+    $('#otTable tbody').on('click', '.btn-print-ot', function () {
+        window.print();
     });
 
     $('#otForm').on('submit', function (e) {
@@ -533,7 +641,7 @@ $(document).ready(function () {
                     });
 
                     loadOTRequests();
-                    otModalInstance.hide();
+                    otModalInstance?.hide();
                     resetOTForm();
                     return;
                 }
@@ -552,6 +660,12 @@ $(document).ready(function () {
             }
         });
     });
+
+    if (employeeModalEl) {
+        $(employeeModalEl).on('shown.bs.modal', function () {
+            employeeModalTable?.columns.adjust().draw(false);
+        });
+    }
 
     loadOTRequests();
 
@@ -595,27 +709,38 @@ $(document).ready(function () {
             return '<span class="badge bg-success">Approved</span>';
         }
 
-        return '<div class="status-text text-muted">' + escapeHtml(raw) + '</div>';
+        if (value.includes('disapproved') || value.includes('rejected')) {
+            return '<span class="badge bg-danger">' + escapeHtml(raw) + '</span>';
+        }
+
+        if (value.includes('hrad')) {
+            return '<span class="badge bg-info text-dark">' + escapeHtml(raw) + '</span>';
+        }
+
+        if (value.includes('approving authority')) {
+            return '<span class="badge bg-primary">' + escapeHtml(raw) + '</span>';
+        }
+
+        return '<span class="badge bg-warning text-dark">' + escapeHtml(raw) + '</span>';
     }
 
     function renderActions(row) {
         let html = `
             <div class="d-flex justify-content-end gap-1">
                 <button type="button"
-                        class="btn btn-sm btn-outline-secondary ot-action-btn"
-                        onclick="window.print()"
+                        class="btn btn-sm btn-outline-success ot-action-btn btn-print-ot"
                         title="Print">
-                    <i class="bi bi-printer"></i>
+                     <i class="bi bi-printer-fill"></i>
                 </button>
         `;
 
         if (canManage && row.can_edit) {
             html += `
                 <button type="button"
-                        class="btn btn-sm btn-outline-warning ot-action-btn btn-edit-ot"
+                        class="btn btn-sm btn-outline-success ot-action-btn btn-edit-ot"
                         data-id="${row.id}"
                         title="Edit">
-                    <i class="bi bi-pencil-square"></i>
+                    <i class="fas fa-edit"></i>
                 </button>
             `;
         }
@@ -626,7 +751,7 @@ $(document).ready(function () {
                         class="btn btn-sm btn-outline-danger ot-action-btn btn-delete-ot"
                         data-id="${row.id}"
                         title="Delete">
-                    <i class="bi bi-x-lg"></i>
+                    <i class="fas fa-trash"></i>
                 </button>
             `;
         }
@@ -636,28 +761,32 @@ $(document).ready(function () {
     }
 
     function loadEmployees() {
+        if (!employeeModalTable) {
+            return;
+        }
+
         $.ajax({
             url: employeeListUrl,
             type: 'GET',
+            data: {
+                branch_id: $('#empFilterBranch').val(),
+                department_id: $('#empFilterDepartment').val()
+            },
             success: function (res) {
-                console.log('employees response:', res);
                 renderEmployees(res.data || []);
             },
-            error: function (xhr) {
-                console.error('employees error:', xhr);
-
-                Swal.fire(
-                    'Error',
-                    xhr.responseJSON?.message || xhr.responseText || 'Failed to load employee list.',
-                    'error'
-                );
-
+            error: function () {
+                Swal.fire('Error', 'Failed to load employee list.', 'error');
                 renderEmployees([]);
             }
         });
     }
 
     function renderEmployees(rows) {
+        if (!employeeModalTable) {
+            return;
+        }
+
         employeeModalTable.clear();
 
         rows.forEach((row, index) => {
@@ -669,16 +798,17 @@ $(document).ready(function () {
                 escapeHtml(row.department_name ?? ''),
                 escapeHtml(row.branch_name ?? ''),
                 `<button type="button"
-                         class="btn btn-primary btn-sm employee-pick-btn"
+                         class="btn btn-sm btn-outline-primary fw-semibold"
                          data-pick="1"
                          data-id="${row.id}"
                          data-name="${escapeHtml(row.employee_name ?? '')}">
-                    <i class="bi bi-check2"></i> Select
+                    Select
                  </button>`
             ]);
         });
 
-        employeeModalTable.draw();
+        employeeModalTable.draw(false);
+        employeeModalTable.columns.adjust().draw(false);
     }
 
     function editOT(id) {
@@ -709,8 +839,8 @@ $(document).ready(function () {
                 $('#pm_out').val((row.pm_out ?? '').slice(0, 5));
                 $('#target_accomplishment').val(row.target_accomplishment ?? '');
 
-                $('#filed_by_id').val(row.filed_by_id ?? @json($employeeId));
-                $('#filed_by').val(row.filed_by ?? @json($employeeName));
+                $('#filed_by_id').val(row.filed_by_id ?? defaults.employeeId);
+                $('#filed_by').val(row.filed_by ?? defaults.employeeName);
 
                 $('#immediate_superior_id').val(row.immediate_superior_id ?? '');
                 $('#immediate_superior').val(row.immediate_superior ?? '');
@@ -721,7 +851,7 @@ $(document).ready(function () {
                 $('#approved_by_id').val(row.approved_by_id ?? '');
                 $('#approved_by').val(row.approved_by ?? '');
 
-                otModalInstance.show();
+                otModalInstance?.show();
             },
             error: function () {
                 Swal.fire('Error', 'Unable to load record.', 'error');
@@ -771,34 +901,37 @@ $(document).ready(function () {
     function resetOTForm() {
         $('#otForm')[0].reset();
         $('#ot_id').val('');
-        $('#filing_date').val(@json(now()->format('Y-m-d')));
-        $('#inclusive_from').val(@json(now()->format('Y-m-d')));
-        $('#inclusive_to').val(@json(now()->format('Y-m-d')));
+        $('#filing_date').val(defaults.today);
+        $('#inclusive_from').val(defaults.today);
+        $('#inclusive_to').val(defaults.today);
         $('#am_in').val('08:00');
         $('#am_out').val('12:00');
         $('#pm_in').val('13:00');
         $('#pm_out').val('17:00');
         $('#target_accomplishment').val('');
 
-        $('#filed_by_id').val(@json($employeeId));
-        $('#filed_by').val(@json($employeeName));
+        $('#filed_by_id').val(defaults.employeeId);
+        $('#filed_by').val(defaults.employeeName);
 
-        $('#immediate_superior_id').val(@json($supervisorId));
-        $('#immediate_superior').val(@json($supervisorName));
+        $('#immediate_superior_id').val(defaults.supervisorId ?? '');
+        $('#immediate_superior').val(defaults.supervisorName ?? '');
 
-        $('#hrad_id').val('');
-        $('#hrad').val('');
+        $('#hrad_id').val(defaults.hrHeadId ?? '');
+        $('#hrad').val(defaults.hrHeadName ?? '');
 
         $('#approved_by_id').val('');
         $('#approved_by').val('');
 
         $('#purpose').val('');
+        resetEmployeePickerFilters();
     }
 
-    window.openOTModal = function () {
+    function openOTModal() {
         resetOTForm();
-        otModalInstance.show();
-    };
+        otModalInstance?.show();
+    }
+
+    window.openOTModal = openOTModal;
 });
 </script>
 @endpush

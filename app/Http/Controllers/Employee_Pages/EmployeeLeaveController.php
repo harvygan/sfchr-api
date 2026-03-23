@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 use App\Models\EmSched;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeSalaryModel;
@@ -25,11 +27,15 @@ class EmployeeLeaveController extends Controller
         abort_unless(auth()->user()?->can('view employee leave'), 403);
 
         $employee = $this->currentEmployee();
+        $branches = ComBranch::query()->orderBy('name')->get(['id', 'name']);
+        $departments = DepartmentModel::query()->orderBy('name')->get(['id', 'name']);
 
         return view('pages.employee_page.filling.leave.index', [
             'employeeName'   => $this->employeeFullName($employee),
             'supervisorId'   => $employee->supervisor?->id,
-            'supervisorName' => $employee->supervisor ? $this->employeeFullName($employee->supervisor) : '',
+            'supervisorName' => $employee->supervisor ? $this->employeePickerName($employee->supervisor) : '',
+            'branches'       => $branches,
+            'departments'    => $departments,
         ]);
     }
 
@@ -84,28 +90,51 @@ class EmployeeLeaveController extends Controller
         ]);
     }
 
-    public function employees(): JsonResponse
+    public function employees(Request $request): JsonResponse
     {
         abort_unless(
             auth()->user()?->can('create employee leave') || auth()->user()?->can('edit employee leave'),
             403
         );
 
+        $validated = $request->validate([
+            'branch_id'     => ['nullable', 'integer', 'exists:combranch,id'],
+            'department_id' => ['nullable', 'integer', 'exists:comoffice,id'],
+        ]);
+
         $employee = $this->currentEmployee();
 
-        $rows = EmployeeModel::with(['department', 'branchDetail'])
-            ->where('id', '!=', $employee->id)
-            ->orderBy('lname')
-            ->orderBy('fname')
+        $rows = DB::table('employee as e')
+            ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
+            ->leftJoin('combranch as b', 'b.id', '=', 'e.branch')
+            ->leftJoin('emposition as p', 'p.id', '=', 'e.empos')
+            ->selectRaw("
+                e.id,
+                e.ecode as code,
+                TRIM(CONCAT(COALESCE(e.lname,''), ', ', COALESCE(e.fname,''), IFNULL(CONCAT(' ', e.mname), ''))) as employee_name,
+                p.title as designation,
+                d.name as department_name,
+                b.name as branch_name
+            ")
+            ->where('e.id', '!=', $employee->id)
+            ->when(!empty($validated['branch_id']), fn ($query) => $query->where('e.branch', $validated['branch_id']))
+            ->when(!empty($validated['department_id']), fn ($query) => $query->where('e.dept', $validated['department_id']))
+            ->orderBy('e.lname')
+            ->orderBy('e.fname')
+            ->limit(2000)
             ->get()
-            ->map(function (EmployeeModel $row) {
+            ->map(function ($row) {
                 return [
-                    'id'          => $row->id,
-                    'code'        => $row->ecode,
-                    'name'        => $this->employeeFullName($row),
-                    'designation' => $row->designation ?? '',
-                    'department'  => $row->department?->name ?? '',
-                    'branch'      => $row->branchDetail?->name ?? '',
+                    'id'              => $row->id,
+                    'employee_id'     => $row->id,
+                    'code'            => $row->code ?? '',
+                    'name'            => $row->employee_name ?? '',
+                    'employee_name'   => $row->employee_name ?? '',
+                    'designation'     => $row->designation ?? '',
+                    'department'      => $row->department_name ?? '',
+                    'department_name' => $row->department_name ?? '',
+                    'branch'          => $row->branch_name ?? '',
+                    'branch_name'     => $row->branch_name ?? '',
                 ];
             });
 
@@ -189,7 +218,7 @@ class EmployeeLeaveController extends Controller
                 'apply_vl'                 => (float) $leave->vlnoday,
                 'apply_total'              => (float) $leave->leavenoday,
                 'recommended_by_id'        => $leave->headapp,
-                'recommended_by'           => $leave->headApprover ? $this->employeeFullName($leave->headApprover) : '',
+                'recommended_by'           => $leave->headApprover ? $this->employeePickerName($leave->headApprover) : '',
                 'approved_with_pay'        => (float) $leave->appday,
                 'approved_without_pay'     => (float) $leave->appwpay,
                 'approved_others'          => (float) $leave->appother,
@@ -288,41 +317,41 @@ class EmployeeLeaveController extends Controller
         );
 
         DB::transaction(function () use (
-        $leave,
-        $validated,
-        $employee,
-        $applySl,
-        $applyVl,
-        $applyTotal,
-        $remainingSl,
-        $remainingVl
-    ) {
-        [$modleave, $modname] = $this->mapLeaveType(
-            $validated['leave_type'],
-            $validated['leave_type_other'] ?? null
-        );
+            $leave,
+            $validated,
+            $employee,
+            $applySl,
+            $applyVl,
+            $applyTotal,
+            $remainingSl,
+            $remainingVl
+        ) {
+            [$modleave, $modname] = $this->mapLeaveType(
+                $validated['leave_type'],
+                $validated['leave_type_other'] ?? null
+            );
 
-        [$spentleave, $spentname] = $this->mapSpentLeave($validated);
+            [$spentleave, $spentname] = $this->mapSpentLeave($validated);
 
-        $leave->update([
-            'filingdate' => $validated['filing_date'],
-            'modleave'   => $modleave,
-            'modname'    => $modname,
-            'spentleave' => $spentleave,
-            'spentname'  => $spentname,
-            'noworkday'  => $validated['nwd'],
-            'dincfdate'  => $validated['inclusive_from'],
-            'dinctdate'  => $validated['inclusive_to'],
-            'slnoday'    => $applySl,
-            'vlnoday'    => $applyVl,
-            'leavenoday' => $applyTotal,
-            'purpose'    => $validated['purpose'] ?? '',
-            'commu'      => $this->mapCommutation($validated['commutation'] ?? null),
-            'headapp'    => $validated['recommended_by_id'] ?? $employee->superid ?? 0,
-            'remslnoday' => $remainingSl,
-            'remvlnoday' => $remainingVl,
-        ]);
-    });
+            $leave->update([
+                'filingdate' => $validated['filing_date'],
+                'modleave'   => $modleave,
+                'modname'    => $modname,
+                'spentleave' => $spentleave,
+                'spentname'  => $spentname,
+                'noworkday'  => $validated['nwd'],
+                'dincfdate'  => $validated['inclusive_from'],
+                'dinctdate'  => $validated['inclusive_to'],
+                'slnoday'    => $applySl,
+                'vlnoday'    => $applyVl,
+                'leavenoday' => $applyTotal,
+                'purpose'    => $validated['purpose'] ?? '',
+                'commu'      => $this->mapCommutation($validated['commutation'] ?? null),
+                'headapp'    => $validated['recommended_by_id'] ?? $employee->superid ?? 0,
+                'remslnoday' => $remainingSl,
+                'remvlnoday' => $remainingVl,
+            ]);
+        });
 
         return response()->json([
             'success' => true,
@@ -678,5 +707,14 @@ class EmployeeLeaveController extends Controller
     private function employeeFullName(EmployeeModel $employee): string
     {
         return trim($employee->fname . ' ' . $employee->mname . ' ' . $employee->lname);
+    }
+
+    private function employeePickerName(EmployeeModel $employee): string
+    {
+        return trim(
+            ($employee->lname ?? '') . ', ' .
+            ($employee->fname ?? '') .
+            (!empty($employee->mname) ? ' ' . $employee->mname : '')
+        );
     }
 }

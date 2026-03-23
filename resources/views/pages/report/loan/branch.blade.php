@@ -128,166 +128,19 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-
-  const loansUrl = @json(route('report.loan.branch.loans'));
-  const listUrl = @json(route('report.loan.branch.list'));
-  const downloadUrl = @json(route('report.loan.branch.download'));
-
-  const toNum = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
-    return isNaN(n) ? 0 : n;
-  };
-
-  const money = (v) => {
-    const n = toNum(v);
-
-    if (n === 0) {
-      return '0';
-    }
-
-    return n.toLocaleString(undefined, {
-      minimumFractionDigits: 3,
-      maximumFractionDigits: 3
-    });
-  };
-
-  const table = $('#loanBranchTable').DataTable({
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom:
-        "<'dt-scroll'tr>" +
-        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-    language: {
-      emptyTable: 'No branch totals found.'
-    },
-    rowCallback: function(row, data){
-      if(String(data[1] ?? '').trim().toUpperCase() === 'T O T A L'){
-        $(row).addClass('lb-total-row');
-      }
-    },
-    columnDefs: [
-      { targets: 2, className: 'text-end lb-amt', render: d => money(d) }
-    ],
-  });
-
-  $('#lbSearch').on('keyup', function(){
-    table.search(this.value).draw();
-  });
-
-  const select2Config = {
-    width: 'resolve',
-    dropdownAutoWidth: false
-  };
-
-  function initSelect2(){
-    if ($.fn.select2) {
-      $('#filterLoan').select2({ ...select2Config, placeholder: 'All', allowClear: true });
-      $('#filterMonth').select2({ ...select2Config, placeholder: 'All Month', allowClear: true, minimumResultsForSearch: Infinity });
-      $('#filterYear').select2({ ...select2Config, placeholder: 'All Year', allowClear: true, minimumResultsForSearch: Infinity });
-      $('#filterCutoff').select2({ ...select2Config, minimumResultsForSearch: Infinity });
-    }
-  }
-
-  initSelect2();
-
-  $('#btnView').on('click', loadLoanBranch);
-  $('#btnPrint').on('click', () => window.print());
-
-  $('#btnDownload').on('click', function(){
-    window.location = downloadUrl + '?' + buildParams();
-  });
-
-  $('#filterLoan, #filterMonth, #filterYear, #filterCutoff').on('change', loadLoanBranch);
-
-  loadLoanOptions();
-
-  function buildParams(){
-    return $.param({
-      loan_id: $('#filterLoan').val(),
-      month: $('#filterMonth').val(),
-      year: $('#filterYear').val(),
-      cutoff: $('#filterCutoff').val(),
-    });
-  }
-
-  function loadLoanOptions(){
-    ajaxRequest({
-      method: 'GET',
-      url: loansUrl,
-      data: {},
-      successCallback: function(res){
-        renderLoanOptions(res.data || []);
-        loadLoanBranch();
-      },
-      errorCallback: function(){
-        renderLoanOptions([]);
-        loadLoanBranch();
-      }
-    });
-  }
-
-  function renderLoanOptions(rows){
-    const $loan = $('#filterLoan');
-
-    if ($loan.hasClass('select2-hidden-accessible')) {
-      $loan.select2('destroy');
-    }
-
-    $loan.empty().append('<option value="">All</option>');
-
-    rows.forEach((row) => {
-      $loan.append(
-        $('<option>', {
-          value: row.id,
-          text: row.name
-        })
-      );
-    });
-
-    $loan.val('');
-    initSelect2();
-  }
-
-  function loadLoanBranch(){
-    ajaxRequest({
-      method: 'GET',
-      url: listUrl,
-      data: {
-        loan_id: $('#filterLoan').val(),
-        month: $('#filterMonth').val(),
-        year: $('#filterYear').val(),
-        cutoff: $('#filterCutoff').val(),
-      },
-      successCallback: function(res){
-        render(res.data || []);
-      },
-      errorCallback: function(){
-        render([]);
-      }
-    });
-  }
-
-  function render(rows){
-    table.clear();
-
-    rows.forEach((r, i) => {
-      table.row.add([
-        r.no ?? (i + 1),
-        r.branch_name ?? r.branch ?? '',
-        toNum(r.amount ?? 0)
-      ]);
-    });
-
-    table.draw();
-  }
-
-});
+    window.pageConfig = {
+        routes: {
+            index: @json(route('report.loan.branch.index')),
+            loans: @json(route('report.loan.branch.loans')),
+            list: @json(route('report.loan.branch.list')),
+            download: @json(route('report.loan.branch.download'))
+        },
+        csrfToken: @json(csrf_token()),
+        permissions: {
+            view: @json(auth()->user()?->can('report loan branch')),
+            download: @json(auth()->user()?->can('report download loan branch'))
+        }
+    };
 </script>
+<script src="{{ asset('js/report/loan/branch.js') }}"></script>
 @endpush

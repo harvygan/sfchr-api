@@ -4,8 +4,34 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employeetable.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/travel.css') }}">
+
+<style>
+  #travelSearch{
+    width:260px;
+  }
+
+  #employeeModalSearch{
+    width:280px;
+  }
+
+  #employeeModalTable{
+    width:100% !important;
+    margin:0 !important;
+  }
+
+  #employeeModalTable th,
+  #employeeModalTable td{
+    white-space:nowrap;
+    vertical-align:middle;
+  }
+
+  @media (max-width: 992px){
+    #employeeModalSearch{
+      width:100%;
+    }
+  }
+</style>
 @endpush
 
 @section('content')
@@ -21,7 +47,7 @@
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <input type="text" id="travelSearch" class="form-control form-control-sm table-search" placeholder="Search travel order...">
 
-        <button type="button" class="btn btn-primary btn-sm px-3" onclick="openTravelModal()">
+        <button type="button" class="btn btn-primary btn-sm px-3" id="btnAddTravel">
           <i class="bi bi-plus-lg"></i> Add New
         </button>
       </div>
@@ -151,10 +177,10 @@
                 <div class="travel-approver-grid">
                   <div class="travel-input-block">
                     <label class="form-label">Checked By</label>
-                    <div class="input-group">
+                    <div class="input-group travel-picker-group">
                       <input type="hidden" name="checked_by_id" id="checked_by_id">
                       <input type="text" class="form-control" name="checked_by" id="checked_by" placeholder="Select employee..." readonly>
-                      <button class="btn btn-outline-secondary" type="button" id="btnPickCheckedBy">
+                      <button class="btn btn-outline-primary" type="button" id="btnPickCheckedBy">
                         <i class="bi bi-search"></i>
                       </button>
                       <button class="btn btn-outline-danger" type="button" id="btnClearCheckedBy">
@@ -165,10 +191,10 @@
 
                   <div class="travel-input-block">
                     <label class="form-label">Approved By</label>
-                    <div class="input-group">
+                    <div class="input-group travel-picker-group">
                       <input type="hidden" name="approved_by_id" id="approved_by_id">
                       <input type="text" class="form-control" name="approved_by" id="approved_by" placeholder="Select employee..." readonly>
-                      <button class="btn btn-outline-secondary" type="button" id="btnPickApprovedBy">
+                      <button class="btn btn-outline-primary" type="button" id="btnPickApprovedBy">
                         <i class="bi bi-search"></i>
                       </button>
                       <button class="btn btn-outline-danger" type="button" id="btnClearApprovedBy">
@@ -264,87 +290,56 @@
   </div>
 </div>
 
-<div class="modal fade" id="employeeModal" tabindex="-1" aria-labelledby="employeeModalLabel" aria-hidden="true">
+<div class="modal fade" id="employeeModal" tabindex="-1">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content border-0">
+    <div class="modal-content border-0 shadow-lg rounded-3">
       <div class="modal-header">
-        <div class="leave-modal-title">
-          <div class="leave-modal-title-icon">
-            <i class="bi bi-people"></i>
-          </div>
-          <div>
-            <h5 class="modal-title fw-bold mb-0" id="employeeModalLabel">Select Employee</h5>
-            <small class="text-muted">Choose employee for checked by / approved by</small>
-          </div>
+        <div>
+          <h5 class="modal-title fw-bold mb-0">Employee List</h5>
+          <small class="text-muted">Choose employee for checked by / approved by</small>
         </div>
 
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
       <div class="modal-body">
-        <div class="employee-modal-top">
-          <div class="meta">
-            <div class="fw-semibold">Employee List</div>
-            <small>Search by code, name, designation, department, or branch.</small>
+        <div class="row g-3 align-items-end mb-3">
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Branch</label>
+            <select class="form-select" id="empFilterBranch">
+              <option value="">All Branch</option>
+              @foreach($branches as $branch)
+                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+              @endforeach
+            </select>
           </div>
 
-          <div>
+          <div class="col-lg-4 col-md-6">
+            <label class="form-label fw-semibold">Department</label>
+            <select class="form-select" id="empFilterDepartment">
+              <option value="">All Department</option>
+              @foreach($departments as $department)
+                <option value="{{ $department->id }}">{{ $department->name }}</option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="col-lg-5 col-md-12 d-flex justify-content-end">
             <input type="text" id="employeeModalSearch" class="form-control form-control-sm table-search" placeholder="Search employee...">
           </div>
         </div>
 
-        <div class="employee-table-wrap">
-          <div class="table-responsive">
-            <table class="table table-hover align-middle w-100 mb-0" id="employeeModalTable">
-              <thead class="table-light">
-                <tr>
-                  <th width="70">No.</th>
-                  <th width="140">Code</th>
-                  <th>Name</th>
-                  <th width="200">Designation</th>
-                  <th width="240">Department</th>
-                  <th width="200">Branch</th>
-                  <th width="120" class="text-center">Action</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<div class="modal fade" id="itineraryModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title">Travel Itinerary</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-      </div>
-      <div class="modal-body">
-        <input type="hidden" id="itinerary_travel_order_id">
-
-        <div class="d-flex justify-content-end mb-3">
-          <button type="button" class="btn btn-success btn-sm" id="btnAddItineraryRow">
-            <i class="bi bi-plus-lg"></i> Add
-          </button>
-        </div>
-
         <div class="table-responsive">
-          <table class="table table-bordered align-middle text-center" id="itineraryTable">
-            <thead>
+          <table class="table table-hover align-middle w-100" id="employeeModalTable">
+            <thead class="table-light text-uppercase small">
               <tr>
-                <th>Travel Date</th>
-                <th>Place Visited</th>
-                <th>Departure</th>
-                <th>Arrival</th>
-                <th>Means of Transportation</th>
-                <th>Transportation</th>
-                <th>Daily Allowance</th>
-                <th>Total Amount</th>
-                <th width="120">Action</th>
+                <th width="70">No.</th>
+                <th width="140">Code</th>
+                <th>Name</th>
+                <th width="200">Designation</th>
+                <th width="240">Department</th>
+                <th width="200">Branch</th>
+                <th width="120" class="text-center">Action</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -355,65 +350,146 @@
   </div>
 </div>
 
+<div class="modal fade" id="itineraryModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="travel-modal-title">
+          <div class="travel-modal-title-icon">
+            <i class="bi bi-map"></i>
+          </div>
+          <div>
+            <h4 class="modal-title fw-semibold mb-0">Travel Itinerary</h4>
+            <small>Manage destination, schedule, transportation, and allowance details.</small>
+          </div>
+        </div>
+
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body">
+        <input type="hidden" id="itinerary_travel_order_id">
+
+        <div class="travel-card">
+          <div class="travel-card-head">
+            <div class="travel-card-head-icon">
+              <i class="bi bi-list-ul"></i>
+            </div>
+            <div class="flex-grow-1">
+              <h6>Travel Itinerary Entries</h6>
+              <small>Add the places visited, time movement, transportation, and total amount.</small>
+            </div>
+
+            <button type="button" class="btn btn-primary btn-sm px-3 fw-semibold" id="btnAddItineraryRow">
+             <i class="bi bi-plus-lg fs-6 me-1"></i> Add
+            </button>
+          </div>
+
+          <div class="travel-card-body">
+            <div class="travel-itinerary-table-wrap">
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 w-100" id="itineraryTable">
+                  <thead class="table-light text-uppercase small">
+                    <tr>
+                      <th>Travel Date</th>
+                      <th>Place Visited</th>
+                      <th>Departure</th>
+                      <th>Arrival</th>
+                      <th>Means of Transportation</th>
+                      <th>Transportation</th>
+                      <th>Daily Allowance</th>
+                      <th>Total Amount</th>
+                      <th width="120" class="text-center">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
+          <i class="bi bi-x-lg"></i> Close
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal fade" id="itineraryEntryModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <form id="itineraryEntryForm" class="modal-content">
       @csrf
       <input type="hidden" id="itinerary_id" name="itinerary_id">
 
       <div class="modal-header">
-        <h5 class="modal-title">Travel Itinerary</h5>
+        <div class="travel-modal-title">
+          <div class="travel-modal-title-icon">
+            <i class="bi bi-geo-alt"></i>
+          </div>
+          <div>
+            <h4 class="modal-title fw-semibold mb-0">Travel Itinerary Entry</h4>
+            <small>Add or update a single itinerary detail.</small>
+          </div>
+        </div>
+
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
       <div class="modal-body">
-        <div class="mb-2">
-          <label class="form-label">Travel Date</label>
-          <input type="date" class="form-control" name="datetravel" id="datetravel" required>
-        </div>
+        <div class="travel-entry-grid">
+          <div>
+            <label class="form-label">Travel Date</label>
+            <input type="date" class="form-control" name="datetravel" id="datetravel" required>
+          </div>
 
-        <div class="mb-2">
-          <label class="form-label">Place Visited</label>
-          <input type="text" class="form-control" name="placevisit" id="placevisit" required>
-        </div>
+          <div>
+            <label class="form-label">Place Visited</label>
+            <input type="text" class="form-control" name="placevisit" id="placevisit" required>
+          </div>
 
-        <div class="mb-2">
-          <label class="form-label">Departure</label>
-          <input type="time" class="form-control" name="departime" id="departime">
-        </div>
+          <div>
+            <label class="form-label">Departure</label>
+            <input type="time" class="form-control" name="departime" id="departime">
+          </div>
 
-        <div class="mb-2">
-          <label class="form-label">Arrival</label>
-          <input type="time" class="form-control" name="arrivaltime" id="arrivaltime">
-        </div>
- 
-        <div class="mb-2">
-          <label class="form-label">Means of Transportation</label>
-          <input type="text" class="form-control" name="meanstransport" id="meanstransport">
-        </div>
+          <div>
+            <label class="form-label">Arrival</label>
+            <input type="time" class="form-control" name="arrivaltime" id="arrivaltime">
+          </div>
 
-        <div class="mb-2">
-          <label class="form-label">Transportation</label>
-          <input type="number" step="0.01" min="0" class="form-control" name="transportation" id="transportation">
-        </div>
+          <div>
+            <label class="form-label">Means of Transportation</label>
+            <input type="text" class="form-control" name="meanstransport" id="meanstransport">
+          </div>
 
-        <div class="mb-2">
-          <label class="form-label">Daily Allowance</label>
-          <input type="number" step="0.01" min="0" class="form-control" name="allowance" id="allowance">
-        </div>
+          <div>
+            <label class="form-label">Transportation</label>
+            <input type="number" step="0.01" min="0" class="form-control" name="transportation" id="transportation">
+          </div>
 
-        <div class="mb-2">
-          <label class="form-label">Total Amount</label>
-          <input type="number" step="0.01" min="0" class="form-control" name="totalamnt" id="totalamnt">
+          <div>
+            <label class="form-label">Daily Allowance</label>
+            <input type="number" step="0.01" min="0" class="form-control" name="allowance" id="allowance">
+          </div>
+
+          <div>
+            <label class="form-label">Total Amount</label>
+            <input type="number" step="0.01" min="0" class="form-control" name="totalamnt" id="totalamnt">
+          </div>
         </div>
       </div>
 
       <div class="modal-footer">
-        <button type="submit" class="btn btn-info">
-          <i class="bi bi-save"></i> Save
+        <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
+          <i class="bi bi-x-lg"></i> Cancel
         </button>
-        <button type="button" class="btn btn-warning" data-bs-dismiss="modal">
-          <i class="bi bi-x-circle"></i> Close
+
+        <button type="submit" class="btn btn-primary modal-btn">
+          <i class="bi bi-check2-circle"></i> Save Itinerary
         </button>
       </div>
     </form>
@@ -487,6 +563,37 @@ $(document).ready(function () {
         return template.replace('__ID__', id).replace('__ITEM__', itineraryId);
     }
 
+    function resetEmployeePickerFilters() {
+        $('#employeeModalSearch').val('');
+        $('#empFilterBranch').val('');
+        $('#empFilterDepartment').val('');
+
+        if ($.fn.select2) {
+            $('#empFilterBranch').trigger('change.select2');
+            $('#empFilterDepartment').trigger('change.select2');
+        }
+    }
+
+    function initEmployeePickerFilters() {
+        const s2 = { width: 'resolve', dropdownAutoWidth: false };
+
+        if ($.fn.select2) {
+            $('#empFilterBranch').select2({
+                ...s2,
+                placeholder: 'All Branch',
+                allowClear: true,
+                dropdownParent: $('#employeeModal')
+            });
+
+            $('#empFilterDepartment').select2({
+                ...s2,
+                placeholder: 'All Department',
+                allowClear: true,
+                dropdownParent: $('#employeeModal')
+            });
+        }
+    }
+
     travelTable = $('#travelTable').DataTable({
         processing: true,
         paging: true,
@@ -510,7 +617,7 @@ $(document).ready(function () {
         processing: true,
         paging: true,
         searching: true,
-        ordering: false,
+        ordering: true,
         lengthChange: true,
         autoWidth: false,
         responsive: false,
@@ -536,16 +643,26 @@ $(document).ready(function () {
         loadTravelOrders();
     });
 
+    $('#btnAddTravel').on('click', function () {
+        openTravelModal();
+    });
+
     $('#btnPickCheckedBy').on('click', function () {
         pickerTarget = 'checked_by';
+        resetEmployeePickerFilters();
         loadEmployees();
         employeeModalInstance.show();
     });
 
     $('#btnPickApprovedBy').on('click', function () {
         pickerTarget = 'approved_by';
+        resetEmployeePickerFilters();
         loadEmployees();
         employeeModalInstance.show();
+    });
+
+    $('#empFilterBranch, #empFilterDepartment').on('change', function () {
+        loadEmployees();
     });
 
     $('#btnClearCheckedBy').on('click', function () {
@@ -683,6 +800,11 @@ $(document).ready(function () {
         });
     });
 
+    $(document.getElementById('employeeModal')).on('shown.bs.modal', function () {
+        employeeModalTable.columns.adjust().draw(false);
+    });
+
+    initEmployeePickerFilters();
     loadTravelOrders();
 
     function printTravelOrder(id) {
@@ -770,11 +892,11 @@ $(document).ready(function () {
         return `
             <div class="d-flex justify-content-end gap-1">
                 <button type="button"
-                        class="btn btn-sm btn-outline-warning travel-action-btn btn-edit-travel ${editable ? '' : 'disabled'}"
+                        class="btn btn-sm btn-outline-success travel-action-btn btn-edit-travel ${editable ? '' : 'disabled'}"
                         data-id="${row.id}"
                         title="Edit"
                         ${editable ? '' : 'disabled'}>
-                    <i class="bi bi-pencil-square"></i>
+                    <i class="fas fa-edit"></i>
                 </button>
 
                 <button type="button"
@@ -782,7 +904,7 @@ $(document).ready(function () {
                         data-id="${row.id}"
                         title="Travel Itinerary"
                         ${editable ? '' : 'disabled'}>
-                    <i class="bi bi-airplane"></i>
+                    <i class="fa-solid fa-plane"></i>
                 </button>
 
                 <button type="button"
@@ -790,14 +912,14 @@ $(document).ready(function () {
                         data-id="${row.id}"
                         title="Delete"
                         ${editable ? '' : 'disabled'}>
-                    <i class="bi bi-x-lg"></i>
+                    <i class="fas fa-trash"></i>
                 </button>
 
                 <button type="button"
-                        class="btn btn-sm btn-outline-secondary travel-action-btn btn-print-travel"
+                        class="btn btn-sm btn-outline-success travel-action-btn btn-print-travel"
                         data-id="${row.id}"
                         title="Print">
-                    <i class="bi bi-printer"></i>
+                   <i class="bi bi-printer-fill"></i>
                 </button>
             </div>
         `;
@@ -807,6 +929,10 @@ $(document).ready(function () {
         $.ajax({
             url: employeeListUrl,
             type: 'GET',
+            data: {
+                branch_id: $('#empFilterBranch').val(),
+                department_id: $('#empFilterDepartment').val()
+            },
             success: function (res) {
                 renderEmployees(res.data || []);
             },
@@ -828,16 +954,17 @@ $(document).ready(function () {
                 escapeHtml(row.department_name ?? ''),
                 escapeHtml(row.branch_name ?? ''),
                 `<button type="button"
-                         class="btn btn-primary btn-sm employee-pick-btn"
+                         class="btn btn-sm btn-outline-primary fw-semibold"
                          data-pick="1"
                          data-id="${row.id}"
                          data-name="${escapeHtml(row.employee_name ?? '')}">
-                    <i class="bi bi-check2"></i> Select
+                    Select
                  </button>`
             ]);
         });
 
-        employeeModalTable.draw();
+        employeeModalTable.draw(false);
+        employeeModalTable.columns.adjust().draw(false);
     }
 
     function editTravel(id) {
@@ -942,13 +1069,13 @@ $(document).ready(function () {
                             <td>${escapeHtml(row.transportation ?? '')}</td>
                             <td>${escapeHtml(row.allowance ?? '')}</td>
                             <td>${escapeHtml(row.totalamnt ?? '')}</td>
-                            <td>
+                            <td class="text-center">
                                 <button type="button"
                                         class="btn btn-sm btn-outline-danger btn-delete-itinerary"
                                         data-travel-id="${id}"
                                         data-id="${row.id}"
                                         title="Delete">
-                                    <i class="bi bi-trash"></i>
+                                    <i class="fas fa-trash"></i>
                                 </button>
                             </td>
                         </tr>
@@ -1037,10 +1164,12 @@ $(document).ready(function () {
         $('#arrivaltime').val('');
     }
 
-    window.openTravelModal = function () {
+    function openTravelModal() {
         resetTravelForm();
         travelModalInstance.show();
-    };
+    }
+
+    window.openTravelModal = openTravelModal;
 });
 </script>
 @endpush

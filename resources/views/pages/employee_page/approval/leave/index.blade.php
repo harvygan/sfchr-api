@@ -4,7 +4,13 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employeetable.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/leaveapproval.css') }}">
+
+<style>
+    #approvalSearch {
+        width: 260px;
+    }
+</style>
 @endpush
 
 @section('content')
@@ -22,25 +28,27 @@
         </div>
 
         <div class="card-body p-3">
-            <div class="row g-3 mb-3">
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold mb-1">From</label>
-                    <input type="date" class="form-control" id="dateFrom" value="{{ now()->startOfMonth()->format('Y-m-d') }}">
-                </div>
+            <div class="page-filters mb-3">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold mb-1" for="dateFrom">From</label>
+                        <input type="date" class="form-control" id="dateFrom" value="{{ now()->startOfMonth()->format('Y-m-d') }}">
+                    </div>
 
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold mb-1">To</label>
-                    <input type="date" class="form-control" id="dateTo" value="{{ now()->format('Y-m-d') }}">
-                </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold mb-1" for="dateTo">To</label>
+                        <input type="date" class="form-control" id="dateTo" value="{{ now()->format('Y-m-d') }}">
+                    </div>
 
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold mb-1">Status</label>
-                    <select id="filterStatus" class="form-select">
-                        <option value="pending" selected>Pending</option>
-                        <option value="approved">Approved</option>
-                        <option value="disapproved">Disapproved</option>
-                        <option value="all">All</option>
-                    </select>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold mb-1" for="filterStatus">Status</label>
+                        <select id="filterStatus" class="form-select">
+                            <option value="pending" selected>Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="disapproved">Disapproved</option>
+                            <option value="all">All</option>
+                        </select>
+                    </div>
                 </div>
             </div>
 
@@ -74,57 +82,175 @@
             <input type="hidden" id="approval_leave_id">
 
             <div class="modal-header">
-                <h5 class="modal-title fw-bold">Leave Approval Details</h5>
+                <div class="la-modal-title">
+                    <div class="la-modal-title-icon">
+                        <i class="bi bi-calendar2-check"></i>
+                    </div>
+                    <div>
+                        <h4 class="modal-title fw-semibold mb-0">Leave Approval Details</h4>
+                        <small class="text-muted">Review leave details and provide your recommendation.</small>
+                    </div>
+                </div>
+
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
 
             <div class="modal-body">
-                <div class="row g-3 mb-3">
-                    <div class="col-md-6"><strong>Employee:</strong> <span id="view_employee_name"></span></div>
-                    <div class="col-md-3"><strong>Code:</strong> <span id="view_employee_code"></span></div>
-                    <div class="col-md-3"><strong>Status:</strong> <span id="view_status"></span></div>
-                    <div class="col-md-4"><strong>Designation:</strong> <span id="view_designation"></span></div>
-                    <div class="col-md-4"><strong>Department:</strong> <span id="view_department"></span></div>
-                    <div class="col-md-4"><strong>Branch:</strong> <span id="view_branch"></span></div>
-                    <div class="col-md-3"><strong>Filing Date:</strong> <span id="view_filing_date"></span></div>
-                    <div class="col-md-3"><strong>Inclusive From:</strong> <span id="view_inclusive_from"></span></div>
-                    <div class="col-md-3"><strong>Inclusive To:</strong> <span id="view_inclusive_to"></span></div>
-                    <div class="col-md-3"><strong>Leave Type:</strong> <span id="view_leave_type"></span></div>
-                    <div class="col-md-3"><strong>NWD:</strong> <span id="view_nwd"></span></div>
-                    <div class="col-md-3"><strong>SL:</strong> <span id="view_apply_sl"></span></div>
-                    <div class="col-md-3"><strong>VL:</strong> <span id="view_apply_vl"></span></div>
-                    <div class="col-md-3"><strong>Total:</strong> <span id="view_apply_total"></span></div>
-                    <div class="col-md-3"><strong>Commutation:</strong> <span id="view_commutation"></span></div>
-                    <div class="col-12"><strong>Spent Leave / Note:</strong> <div id="view_spentname" class="border rounded p-2 bg-light"></div></div>
-                    <div class="col-12"><strong>Purpose:</strong> <div id="view_purpose" class="border rounded p-2 bg-light"></div></div>
-                </div>
+                <div class="la-layout">
+                    <div class="la-card la-card-full">
+                        <div class="la-card-head">
+                            <div class="la-card-head-icon">
+                                <i class="bi bi-person-badge"></i>
+                            </div>
+                            <div>
+                                <h6>Employee Information</h6>
+                                <small>Basic employee and filing details</small>
+                            </div>
+                        </div>
 
-                <hr>
+                        <div class="la-card-body">
+                            <div class="la-info-grid">
+                                <div class="la-info-item">
+                                    <span class="la-info-label">Employee</span>
+                                    <div class="la-info-value" id="view_employee_name"></div>
+                                </div>
 
-                <div class="row g-3">
-                    <div class="col-12">
-                        <label class="form-label">Recommendation Remark</label>
-                        <textarea class="form-control" rows="4" id="recommendation_remark"></textarea>
+                                <div class="la-info-item">
+                                    <span class="la-info-label">Code</span>
+                                    <div class="la-info-value" id="view_employee_code"></div>
+                                </div>
+
+                                <div class="la-info-item">
+                                    <span class="la-info-label">Status</span>
+                                    <div class="la-info-value" id="view_status"></div>
+                                </div>
+
+                                <div class="la-info-item">
+                                    <span class="la-info-label">Designation</span>
+                                    <div class="la-info-value" id="view_designation"></div>
+                                </div>
+
+                                <div class="la-info-item">
+                                    <span class="la-info-label">Department</span>
+                                    <div class="la-info-value" id="view_department"></div>
+                                </div>
+
+                                <div class="la-info-item">
+                                    <span class="la-info-label">Branch</span>
+                                    <div class="la-info-value" id="view_branch"></div>
+                                </div>
+
+                                <div class="la-info-item">
+                                    <span class="la-info-label">Filing Date</span>
+                                    <div class="la-info-value" id="view_filing_date"></div>
+                                </div>
+
+                                <div class="la-info-item">
+                                    <span class="la-info-label">Inclusive From</span>
+                                    <div class="la-info-value" id="view_inclusive_from"></div>
+                                </div>
+
+                                <div class="la-info-item">
+                                    <span class="la-info-label">Inclusive To</span>
+                                    <div class="la-info-value" id="view_inclusive_to"></div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="col-12">
-                        <label class="form-label">Disapproval Reason</label>
-                        <textarea class="form-control" rows="4" id="disapprove_reason"></textarea>
+                    <div class="la-card">
+                        <div class="la-card-head">
+                            <div class="la-card-head-icon">
+                                <i class="bi bi-clipboard-data"></i>
+                            </div>
+                            <div>
+                                <h6>Leave Application Details</h6>
+                                <small>Type, day allocation and commutation</small>
+                            </div>
+                        </div>
+
+                        <div class="la-card-body">
+                            <div class="la-info-grid">
+                                <div class="la-info-item">
+                                    <span class="la-info-label">Leave Type</span>
+                                    <div class="la-info-value" id="view_leave_type"></div>
+                                </div>
+
+                                <div class="la-info-item">
+                                    <span class="la-info-label">NWD</span>
+                                    <div class="la-info-value" id="view_nwd"></div>
+                                </div>
+
+                                <div class="la-info-item">
+                                    <span class="la-info-label">SL</span>
+                                    <div class="la-info-value" id="view_apply_sl"></div>
+                                </div>
+
+                                <div class="la-info-item">
+                                    <span class="la-info-label">VL</span>
+                                    <div class="la-info-value" id="view_apply_vl"></div>
+                                </div>
+
+                                <div class="la-info-item">
+                                    <span class="la-info-label">Total</span>
+                                    <div class="la-info-value" id="view_apply_total"></div>
+                                </div>
+
+                                <div class="la-info-item">
+                                    <span class="la-info-label">Commutation</span>
+                                    <div class="la-info-value" id="view_commutation"></div>
+                                </div>
+                            </div>
+
+                            <div class="mt-3">
+                                <label class="form-label">Spent Leave / Note</label>
+                                <div id="view_spentname" class="la-content-box"></div>
+                            </div>
+
+                            <div class="mt-3">
+                                <label class="form-label">Purpose</label>
+                                <div id="view_purpose" class="la-content-box"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="la-card">
+                        <div class="la-card-head">
+                            <div class="la-card-head-icon">
+                                <i class="bi bi-chat-left-text"></i>
+                            </div>
+                            <div>
+                                <h6>Recommendation</h6>
+                                <small>Provide your remark or disapproval reason</small>
+                            </div>
+                        </div>
+
+                        <div class="la-card-body">
+                            <div class="mb-3">
+                                <label class="form-label" for="recommendation_remark">Recommendation Remark</label>
+                                <textarea class="form-control" rows="5" id="recommendation_remark" placeholder="Enter recommendation remark"></textarea>
+                            </div>
+
+                            <div>
+                                <label class="form-label" for="disapprove_reason">Disapproval Reason</label>
+                                <textarea class="form-control" rows="5" id="disapprove_reason" placeholder="Enter reason if disapproved"></textarea>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
 
             <div class="modal-footer">
-                <button type="button" class="btn btn-danger" id="btnDisapproveLeave">
+                <button type="button" class="btn btn-danger modal-btn" id="btnDisapproveLeave">
                     <i class="bi bi-x-circle"></i> Disapprove
                 </button>
 
-                <button type="button" class="btn btn-success" id="btnApproveLeave">
+                <button type="button" class="btn btn-success modal-btn" id="btnApproveLeave">
                     <i class="bi bi-check-circle"></i> Approve
                 </button>
 
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                    Close
+                <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
+                    <i class="bi bi-x-lg"></i> Close
                 </button>
             </div>
         </form>
@@ -143,7 +269,8 @@ $(document).ready(function () {
     const approveUrlTmpl = @json(route('employee_page.approval.leave.approve', ['leave' => '__ID__']));
     const disapproveUrlTmpl = @json(route('employee_page.approval.leave.disapprove', ['leave' => '__ID__']));
 
-    approvalModalInstance = new bootstrap.Modal(document.getElementById('approvalModal'));
+    const approvalModalEl = document.getElementById('approvalModal');
+    approvalModalInstance = new bootstrap.Modal(approvalModalEl);
 
     function apiUrl(tpl, id) {
         return tpl.replace('__ID__', id);
@@ -169,6 +296,13 @@ $(document).ready(function () {
         dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         pageLength: 10
     });
+
+    if ($.fn.select2) {
+        $('#filterStatus').select2({
+            width: '100%',
+            minimumResultsForSearch: Infinity
+        });
+    }
 
     $('#approvalSearch').on('keyup', function () {
         approvalTable.search(this.value).draw();
@@ -259,7 +393,7 @@ $(document).ready(function () {
                         escapeHtml(row.leave_day ?? ''),
                         renderStatus(row.status),
                         `<div class="d-flex justify-content-end gap-1">
-                            <button type="button" class="btn btn-primary btn-sm btn-view-leave" data-id="${row.id}">
+                            <button type="button" class="btn btn-primary btn-sm la-action-btn btn-view-leave" data-id="${row.id}">
                                 <i class="bi bi-eye"></i>
                             </button>
                         </div>`

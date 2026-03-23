@@ -18,6 +18,15 @@
     overflow:auto;
     border-radius:10px;
     border:1px solid rgba(15,23,42,.08);
+    background:#fff;
+  }
+
+  #lateTable{
+    table-layout:auto;
+    border-collapse:separate;
+    border-spacing:0;
+    width:max-content;
+    min-width:100%;
   }
 
   #lateTable thead th{
@@ -25,6 +34,23 @@
     top:0;
     z-index:5;
     background:#f8fafc;
+    text-align:center;
+    vertical-align:middle;
+    font-size:13px;
+    font-weight:600;
+    padding:.55rem .6rem;
+    white-space:normal;
+    line-height:1.25;
+  }
+
+  #lateTable tbody td{
+    font-size:13px;
+    padding:.5rem .6rem;
+    text-align:center;
+    vertical-align:middle;
+    white-space:normal;
+    line-height:1.3;
+    word-break:break-word;
   }
 
   #lateTable th.sticky-left,
@@ -53,6 +79,66 @@
     font-size:11px;
     text-transform:uppercase;
     letter-spacing:.03em;
+  }
+
+  #lateTable .col-no{
+    width:70px;
+    min-width:70px;
+  }
+
+  #lateTable .col-name{
+    min-width:240px;
+    width:auto;
+    text-align:left !important;
+  }
+
+  #lateTable .col-day{
+    min-width:56px;
+    width:auto;
+  }
+
+  #lateTable .col-total{
+    min-width:95px;
+    width:auto;
+  }
+
+  #lateTable .col-days{
+    min-width:75px;
+    width:auto;
+  }
+
+  #lateTable td.sticky-left,
+  #lateTable td.sticky-left-2{
+    box-shadow:1px 0 0 rgba(15,23,42,.06);
+  }
+
+  #lateTable .employee-name{
+    display:block;
+    white-space:normal !important;
+    word-break:break-word;
+    text-align:left;
+    font-weight:600;
+    line-height:1.3;
+  }
+
+  #lateTable .cell-value{
+    display:block;
+    white-space:normal;
+    word-break:break-word;
+    text-align:center;
+  }
+
+  #lateTable tbody tr:nth-child(even) td{
+    background:#fcfcfd;
+  }
+
+  #lateTable tbody tr:hover td{
+    background:#f8fafc;
+  }
+
+  #lateTable tbody tr:hover td.sticky-left,
+  #lateTable tbody tr:hover td.sticky-left-2{
+    background:#f8fafc;
   }
 </style>
 @endpush
@@ -135,7 +221,7 @@
 
       <div class="table-responsive">
         <div class="table-scroll">
-          <table class="table table-bordered align-middle mb-0 w-100" id="lateTable">
+          <table class="table table-bordered align-middle mb-0" id="lateTable">
             <thead class="table-light" id="lateThead"></thead>
             <tbody></tbody>
           </table>
@@ -150,182 +236,18 @@
 
 @push('scripts')
 <script>
-$(document).ready(function(){
-
-  function daysInMonth(year, month){ return new Date(year, month, 0).getDate(); }
-  function monthName(mm){
-    const names = ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"];
-    return names[(Number(mm)||1)-1] || "";
-  }
-
-  const s2 = { width:'resolve', dropdownAutoWidth:false };
-  if ($.fn.select2) {
-    $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
-    $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
-    $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
-    $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
-  }
-
-  let table = null;
-
-  function buildHeader(){
-    const mm = $('#filterMonth').val();
-    const yy = Number($('#filterYear').val());
-    if(!mm || !yy) return;
-
-    const dmax = daysInMonth(yy, Number(mm));
-
-    let row1 = `
-      <tr>
-        <th class="sticky-left" rowspan="3" style="width:70px;">No.</th>
-        <th class="sticky-left-2" rowspan="3" style="min-width:220px;">Name</th>
-        <th colspan="${dmax*2}" class="text-center">
-          <div class="fw-bold">DTR Late/Under Time Record</div>
-          <div class="small">FOR THE MONTH OF ${monthName(mm)}</div>
-        </th>
-        <th rowspan="3" style="min-width:110px;">Total</th>
-        <th colspan="2" class="text-center" style="min-width:160px;">No. of Days</th>
-      </tr>
-    `;
-
-    let row2 = `<tr>`;
-    for(let d=1; d<=dmax; d++){
-      row2 += `<th colspan="2" class="text-center">${d}</th>`;
+  window.pageConfig = {
+    csrfToken: @json(csrf_token()),
+    routes: {
+      list: @json(route('report.DTRPost.DTRLateSummary.list')),
+      download: @json(route('report.DTRPost.DTRLateSummary.download'))
+    },
+    permissions: {
+      view: @json(auth()->user()?->can('report dtrpost late summary') ?? false),
+      download: @json(auth()->user()?->can('report download dtrpost late summary') ?? false),
+      print: @json(auth()->user()?->can('report download dtrpost late summary') ?? false)
     }
-    row2 += `<th rowspan="2" class="mini">AM</th><th rowspan="2" class="mini">PM</th></tr>`;
-
-    let row3 = `<tr>`;
-    for(let d=1; d<=dmax; d++){
-      row3 += `<th class="mini">AM</th><th class="mini">PM</th>`;
-    }
-    row3 += `</tr>`;
-
-    $('#lateThead').html(row1 + row2 + row3);
-  }
-
-  function initTable(){
-    if ($.fn.dataTable.isDataTable('#lateTable')) {
-      $('#lateTable').DataTable().destroy();
-    }
-    $('#lateTable tbody').empty();
-
-    table = $('#lateTable').DataTable({
-      deferRender: true,
-      processing: true,
-      paging: true,
-      searching: true,
-      ordering: false,
-      lengthChange: true,
-      autoWidth: false,
-      responsive: false,
-      scrollX: false,
-      dom:
-        "<'dt-scroll'tr>" +
-        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-      language: { emptyTable: "No data available in table" }
-    });
-  }
-
-  function rebuild(){
-    buildHeader();
-    initTable();
-  }
-
-  function loadLate(){
-    ajaxRequest({
-      method: 'GET',
-      url: "{{ route('report.DTRPost.DTRLateSummary.list') }}",
-      data: {
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-        month: $('#filterMonth').val(),
-        year: $('#filterYear').val(),
-      },
-      successCallback: function(res){
-        render(res.data || []);
-      },
-      errorCallback: function(err){
-        console.error('DTRLateSummary list error', err);
-        render([]);
-      }
-    });
-  }
-
-  function render(rows){
-    if(!table) return;
-
-    table.clear();
-
-    const mm = $('#filterMonth').val();
-    const yy = Number($('#filterYear').val());
-    if(!mm || !yy){
-      table.draw();
-      return;
-    }
-
-    const dmax = daysInMonth(yy, Number(mm));
-
-    rows.forEach((r, idx)=>{
-      const cells = [];
-      cells.push(idx+1);
-      cells.push(r.employee_name ?? '');
-
-      for(let d=1; d<=dmax; d++){
-        const dayKey = String(d).padStart(2,'0');
-        cells.push(r.days?.[dayKey]?.am ?? '');
-        cells.push(r.days?.[dayKey]?.pm ?? '');
-      }
-
-      cells.push(r.total ?? '');
-      cells.push(r.days_am ?? 0);
-      cells.push(r.days_pm ?? 0);
-
-      table.row.add(cells);
-    });
-
-    table.draw();
-
-    $('#lateTable tbody tr').each(function(){
-      $(this).find('td').eq(0).addClass('sticky-left');
-      $(this).find('td').eq(1).addClass('sticky-left-2');
-    });
-
-    table.columns.adjust();
-  }
-
-  try{
-    const d = new Date();
-    $('#filterMonth').val(String(d.getMonth()+1).padStart(2,'0')).trigger('change');
-    $('#filterYear').val(String(d.getFullYear())).trigger('change');
-  }catch(e){}
-
-  rebuild();
-  loadLate();
-
-  $('#btnView').on('click', function(){
-    rebuild();
-    loadLate();
-  });
-
-  $('#btnPrint').on('click', ()=>window.print());
-
-  $('#btnDownload').on('click', function () {
-    const params = new URLSearchParams({
-      month: $('#filterMonth').val(),
-      year: $('#filterYear').val(),
-      branch_id: $('#filterBranch').val() || '',
-      department_id: $('#filterDepartment').val() || ''
-    });
-
-    window.location.href = "{{ route('report.DTRPost.DTRLateSummary.download') }}?" + params.toString();
-  });
-
-  $('#filterBranch, #filterDepartment, #filterMonth, #filterYear')
-    .on('change', function(){
-      rebuild();
-      loadLate();
-    });
-
-});
+  };
 </script>
+<script src="{{ asset('js/report/DTRPost/DTRLateSummary.js') }}"></script>
 @endpush

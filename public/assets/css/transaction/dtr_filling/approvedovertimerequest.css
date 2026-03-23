@@ -1,0 +1,181 @@
+#otrequest .card-header .btn{
+  height:38px;
+  padding:0 14px;
+  white-space:nowrap;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+
+#otReqSearch{
+  height:38px;
+  width:260px;
+}
+
+.nav-tabs .nav-link{
+  border:0;
+  border-bottom:2px solid transparent;
+  color:#64748b;
+  font-weight:600;
+  padding:.8rem 1rem;
+}
+
+.nav-tabs .nav-link.active{
+  color:#0f172a;
+  border-bottom-color:#0d6efd;
+  background:transparent;
+}
+
+.otreq-filters{
+  background:#f8fafc;
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  padding:12px;
+  margin:12px 0 14px;
+}
+
+.otreq-filters .form-control,
+.otreq-filters .form-select{
+  height:38px;
+}
+
+.otreq-filters .form-label{
+  margin:0;
+  font-size:.85rem;
+  font-weight:600;
+  color:#475569;
+}
+
+.otreq-row{
+  display:flex;
+  align-items:flex-end;
+  gap:12px;
+  flex-wrap:nowrap;
+  overflow-x:auto;
+  padding-bottom:2px;
+}
+
+.otreq-row::-webkit-scrollbar{
+  height:6px;
+}
+
+.otreq-row::-webkit-scrollbar-thumb{
+  background:rgba(15,23,42,.18);
+  border-radius:999px;
+}
+
+.otreq-row .filter-item{
+  flex:0 0 auto;
+  min-width:240px;
+}
+
+.otreq-filter-note{
+  line-height:1.15;
+}
+
+.table-wrap{
+  background:#fff;
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  padding:12px;
+}
+
+#otrequest .table-scroll{
+  height:55vh;
+  overflow-y:auto;
+  overflow-x:auto;
+  width:100%;
+  border-radius:12px;
+}
+
+.otReqTable{
+  width:100% !important;
+  margin:0 !important;
+}
+
+.otReqTable th,
+.otReqTable td{
+  white-space:nowrap;
+  vertical-align:middle;
+}
+
+.process-modal-content{
+  border:0;
+  border-radius:16px;
+  overflow:hidden;
+  box-shadow:0 20px 48px rgba(15,23,42,.12);
+}
+
+.process-modal-header{
+  background:#fff;
+  border-bottom:1px solid #e9eef5;
+  padding:18px 22px;
+}
+
+.process-modal-body{
+  background:linear-gradient(180deg,#fbfcff 0%, #f5f8fc 100%);
+  padding:20px 22px;
+}
+
+.process-modal-footer{
+  background:#fff;
+  border-top:1px solid #e9eef5;
+  padding:16px 22px;
+}
+
+.process-panel{
+  background:#fff;
+  border:1px solid #e5e7eb;
+  border-radius:14px;
+  padding:16px;
+}
+
+#processModal .form-label{
+  font-weight:600;
+  color:#374151;
+  margin-bottom:7px;
+}
+
+#processModal .form-control,
+#processModal .form-select{
+  min-height:40px;
+  border-radius:10px;
+  border:1px solid #ced4da;
+  box-shadow:none;
+}
+
+#processModal .form-control:focus,
+#processModal .form-select:focus{
+  border-color:#86b7fe;
+  box-shadow:0 0 0 .18rem rgba(13,110,253,.10);
+}
+
+#processModal textarea.form-control{
+  resize:vertical;
+}
+
+#processModal input[readonly],
+#processModal textarea[readonly]{
+  background:#f8f9fa;
+}
+
+.modal-btn{
+  min-width:110px;
+  height:42px;
+  border-radius:12px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  font-weight:600;
+}
+
+@media (max-width: 991.98px){
+  #otReqSearch{
+    width:100%;
+  }
+
+  .otreq-row .filter-item{
+    min-width:220px;
+  }
+}

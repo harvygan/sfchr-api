@@ -32,69 +32,42 @@ class EmployeeOvertimeClaimController extends Controller
 
         $employee = $this->currentEmployee();
 
-        // $baseQuery = $this->ownedClaimsQuery($employee);
-
-        // dd([
-        //     'all_owned' => (clone $baseQuery)->count(),
-
-        //     'hrrec_1' => (clone $baseQuery)->where('hrrec', 1)->count(),
-        //     'reqclaim_2' => (clone $baseQuery)->where('reqclaim', 2)->count(),
-        //     'appreqclaim_2' => (clone $baseQuery)->where('appreqclaim', 2)->count(),
-        //     'hrrecclaim_0' => (clone $baseQuery)->where('hrrecclaim', 0)->count(),
-
-        //     'datefiling_range' => (clone $baseQuery)
-        //         ->where('datefiling', '>=', $validated['from'])
-        //         ->where('datefiling', '<=', $validated['to'])
-        //         ->count(),
-
-        //     'dincfdate_range' => (clone $baseQuery)
-        //         ->where('dincfdate', '>=', $validated['from'])
-        //         ->where('dincfdate', '<=', $validated['to'])
-        //         ->count(),
-
-        //     'reqfiling_range' => (clone $baseQuery)
-        //         ->whereNotNull('reqfiling')
-        //         ->where('reqfiling', '>=', $validated['from'])
-        //         ->where('reqfiling', '<=', $validated['to'])
-        //         ->count(),
-        // ]);
-
         $rows = $this->ownedClaimsQuery($employee)
-        ->with([
-            'employee',
-            'employeeByDtr',
-            'requestedBy',
-            'notedBy',
-            'hrHeadEmployee',
-            'approvedBy',
-        ])
-        ->where('appreq', '1')
-        ->where('hrrec', '1')
-        ->where('delclaim', '0')
-        ->when(! empty($validated['from']), function ($query) use ($validated) {
-            $query->where('datefiling', '>=', $validated['from']);
-        })
-        ->when(! empty($validated['to']), function ($query) use ($validated) {
-            $query->where('datefiling', '<=', $validated['to']);
-        })
-        ->orderBy('datefiling')
-        ->orderBy('dincfdate')
-        ->orderBy('id')
-        ->get()
-        ->map(function (Ovtimereq $row) {
-            return [
-                'id'                => (int) $row->id,
-                'filing_date'       => $row->datefiling,
-                'inclusive_date'    => $this->formatInclusiveDate($row->dincfdate, $row->dinctdate),
-                'inclusive_hours'   => $row->inchr ?? '0.000',
-                'target'            => $row->targetacc,
-                'accomplishment'    => $row->accomplish,
-                'status'            => $this->resolveStatus($row),
-                'is_claim_editable' => $this->isClaimEditable($row),
-                'can_delete'        => $this->canDelete($row),
-            ];
-        })
-        ->values();
+            ->with([
+                'employee',
+                'employeeByDtr',
+                'requestedBy',
+                'notedBy',
+                'hrHeadEmployee',
+                'approvedBy',
+            ])
+            ->where('appreq', '1')
+            ->where('hrrec', '1')
+            ->where('delclaim', '0')
+            ->when(! empty($validated['from']), function ($query) use ($validated) {
+                $query->where('datefiling', '>=', $validated['from']);
+            })
+            ->when(! empty($validated['to']), function ($query) use ($validated) {
+                $query->where('datefiling', '<=', $validated['to']);
+            })
+            ->orderBy('datefiling')
+            ->orderBy('dincfdate')
+            ->orderBy('id')
+            ->get()
+            ->map(function (Ovtimereq $row) {
+                return [
+                    'id'                => (int) $row->id,
+                    'filing_date'       => $row->datefiling,
+                    'inclusive_date'    => $this->formatInclusiveDate($row->dincfdate, $row->dinctdate),
+                    'inclusive_hours'   => $row->inchr ?? '0.000',
+                    'target'            => $row->targetacc,
+                    'accomplishment'    => $row->accomplish,
+                    'status'            => $this->resolveStatus($row),
+                    'is_claim_editable' => $this->isClaimEditable($row),
+                    'can_delete'        => $this->canDelete($row),
+                ];
+            })
+            ->values();
 
         return response()->json([
             'status' => true,

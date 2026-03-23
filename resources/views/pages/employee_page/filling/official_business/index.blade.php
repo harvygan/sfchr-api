@@ -4,8 +4,34 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employeetable.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/officialbusiness.css') }}">
+
+<style>
+  #obSearch{
+    width:260px;
+  }
+
+  #employeeModalSearch{
+    width:280px;
+  }
+
+  #employeeModalTable{
+    width:100% !important;
+    margin:0 !important;
+  }
+
+  #employeeModalTable th,
+  #employeeModalTable td{
+    white-space:nowrap;
+    vertical-align:middle;
+  }
+
+  @media (max-width: 992px){
+    #employeeModalSearch{
+      width:100%;
+    }
+  }
+</style>
 @endpush
 
 @section('content')
@@ -22,7 +48,7 @@
         <input type="text" id="obSearch" class="form-control form-control-sm table-search" placeholder="Search official business...">
 
         @can('employee filling official business')
-        <button type="button" class="btn btn-primary btn-sm px-3" onclick="openOBModal()">
+        <button type="button" class="btn btn-primary btn-sm px-3" id="btnAddOB">
           <i class="bi bi-plus-lg"></i> Add New
         </button>
         @endcan
@@ -154,7 +180,7 @@
                 <div class="ob-routing-grid">
                   <div class="ob-input-block">
                     <label class="form-label">Noted By</label>
-                    <div class="input-group">
+                    <div class="input-group ob-picker-group">
                       <input type="hidden" name="noted_by_id" id="noted_by_id" value="{{ $supervisorId ?? '' }}">
                       <input type="text"
                              class="form-control"
@@ -163,7 +189,7 @@
                              value="{{ $supervisorName ?? '' }}"
                              placeholder="Select employee..."
                              readonly>
-                      <button class="btn btn-outline-secondary" type="button" id="btnPickNotedBy">
+                      <button class="btn btn-outline-primary" type="button" id="btnPickNotedBy">
                         <i class="bi bi-search"></i>
                       </button>
                       <button class="btn btn-outline-danger" type="button" id="btnClearNotedBy">
@@ -269,32 +295,42 @@
   </div>
 </div>
 
-<div class="modal fade" id="employeeModal" tabindex="-1" aria-labelledby="employeeModalLabel" aria-hidden="true">
+<div class="modal fade" id="employeeModal" tabindex="-1">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content border-0">
+    <div class="modal-content border-0 shadow-lg rounded-3">
 
       <div class="modal-header">
-        <div class="leave-modal-title">
-          <div class="leave-modal-title-icon">
-            <i class="bi bi-people"></i>
-          </div>
-          <div>
-            <h5 class="modal-title fw-bold mb-0" id="employeeModalLabel">Select Employee</h5>
-            <small class="text-muted">Choose an employee for noted by</small>
-          </div>
+        <div>
+          <h5 class="modal-title fw-bold mb-0" id="employeeModalLabel">Employee List</h5>
+          <small class="text-muted">Choose an employee for noted by</small>
         </div>
 
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
       <div class="modal-body">
-        <div class="employee-modal-top">
-          <div class="meta">
-            <div class="fw-semibold">Employee List</div>
-            <small>Search by code, name, designation, department, or branch.</small>
+        <div class="row g-3 align-items-end mb-3">
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Branch</label>
+            <select class="form-select" id="empFilterBranch">
+              <option value="">All Branch</option>
+              @foreach($branches as $branch)
+                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+              @endforeach
+            </select>
           </div>
 
-          <div>
+          <div class="col-lg-4 col-md-6">
+            <label class="form-label fw-semibold">Department</label>
+            <select class="form-select" id="empFilterDepartment">
+              <option value="">All Department</option>
+              @foreach($departments as $department)
+                <option value="{{ $department->id }}">{{ $department->name }}</option>
+              @endforeach
+            </select>
+          </div>
+
+          <div class="col-lg-5 col-md-12 d-flex justify-content-end">
             <input type="text"
                    id="employeeModalSearch"
                    class="form-control form-control-sm table-search"
@@ -302,23 +338,21 @@
           </div>
         </div>
 
-        <div class="employee-table-wrap">
-          <div class="table-responsive">
-            <table class="table table-hover align-middle w-100 mb-0" id="employeeModalTable">
-              <thead class="table-light">
-                <tr>
-                  <th width="70">No.</th>
-                  <th width="140">Code</th>
-                  <th>Name</th>
-                  <th width="200">Designation</th>
-                  <th width="240">Department</th>
-                  <th width="200">Branch</th>
-                  <th width="120" class="text-center">Action</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle w-100" id="employeeModalTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th width="70">No.</th>
+                <th width="140">Code</th>
+                <th>Name</th>
+                <th width="200">Designation</th>
+                <th width="240">Department</th>
+                <th width="200">Branch</th>
+                <th width="120" class="text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
         </div>
       </div>
 
@@ -332,6 +366,7 @@
 let obTable = null;
 let employeeModalTable = null;
 let employeeModalInstance = null;
+let obModalInstance = null;
 let pickerTarget = null;
 
 $(document).ready(function () {
@@ -352,6 +387,10 @@ $(document).ready(function () {
             .replaceAll("'","&#039;");
     }
 
+    function decodeHtml(str){
+        return $('<div>').html(str ?? '').text();
+    }
+
     function time12(value){
         if(!value) return '';
         const parts = String(value).split(':');
@@ -362,6 +401,37 @@ $(document).ready(function () {
         h = h % 12;
         if(h === 0) h = 12;
         return `${String(h).padStart(2,'0')}:${m} ${ampm}`;
+    }
+
+    function resetEmployeePickerFilters() {
+        $('#employeeModalSearch').val('');
+        $('#empFilterBranch').val('');
+        $('#empFilterDepartment').val('');
+
+        if ($.fn.select2) {
+            $('#empFilterBranch').trigger('change.select2');
+            $('#empFilterDepartment').trigger('change.select2');
+        }
+    }
+
+    function initEmployeePickerFilters() {
+        const s2 = { width: 'resolve', dropdownAutoWidth: false };
+
+        if ($.fn.select2) {
+            $('#empFilterBranch').select2({
+                ...s2,
+                placeholder: 'All Branch',
+                allowClear: true,
+                dropdownParent: $('#employeeModal')
+            });
+
+            $('#empFilterDepartment').select2({
+                ...s2,
+                placeholder: 'All Department',
+                allowClear: true,
+                dropdownParent: $('#employeeModal')
+            });
+        }
     }
 
     obTable = $('#obTable').DataTable({
@@ -389,7 +459,7 @@ $(document).ready(function () {
         processing: true,
         paging: true,
         searching: true,
-        ordering: false,
+        ordering: true,
         lengthChange: true,
         autoWidth: false,
         responsive: false,
@@ -406,6 +476,7 @@ $(document).ready(function () {
     });
 
     employeeModalInstance = new bootstrap.Modal(document.getElementById('employeeModal'));
+    obModalInstance = new bootstrap.Modal(document.getElementById('obModal'));
 
     $('#obSearch').on('keyup', function () {
         obTable.search(this.value).draw();
@@ -419,10 +490,19 @@ $(document).ready(function () {
         loadOfficialBusiness();
     });
 
+    $('#btnAddOB').on('click', function(){
+        openOBModal();
+    });
+
     $('#btnPickNotedBy').on('click', function(){
         pickerTarget = 'noted_by';
+        resetEmployeePickerFilters();
         loadEmployees();
         employeeModalInstance.show();
+    });
+
+    $('#empFilterBranch, #empFilterDepartment').on('change', function(){
+        loadEmployees();
     });
 
     $('#btnClearNotedBy').on('click', function(){
@@ -437,7 +517,7 @@ $(document).ready(function () {
 
     $('#employeeModalTable tbody').on('click', 'button[data-pick="1"]', function(){
         const id   = $(this).data('id');
-        const name = $(this).data('name');
+        const name = decodeHtml($(this).data('name'));
 
         if(pickerTarget === 'noted_by'){
             $('#noted_by_id').val(id);
@@ -472,7 +552,7 @@ $(document).ready(function () {
                     });
 
                     loadOfficialBusiness();
-                    $('#obModal').modal('hide');
+                    obModalInstance.hide();
                     resetOBForm();
                 }else{
                     Swal.fire('Error', res.message || 'Failed to save official business.', 'error');
@@ -491,6 +571,11 @@ $(document).ready(function () {
         });
     });
 
+    $(document.getElementById('employeeModal')).on('shown.bs.modal', function () {
+        employeeModalTable.columns.adjust().draw(false);
+    });
+
+    initEmployeePickerFilters();
     loadOfficialBusiness();
 
     function loadOfficialBusiness() {
@@ -553,10 +638,10 @@ $(document).ready(function () {
         if (row.can_edit) {
             buttons += `
                 <button type="button"
-                        class="btn btn-sm btn-outline-warning ob-action-btn btn-edit-ob"
+                        class="btn btn-sm btn-outline-success ob-action-btn btn-edit-ob"
                         data-id="${row.id}"
                         title="Edit">
-                  <i class="bi bi-pencil-square"></i>
+                  <i class="fas fa-edit"></i>
                 </button>
             `;
         }
@@ -567,7 +652,7 @@ $(document).ready(function () {
                         class="btn btn-sm btn-outline-danger ob-action-btn btn-delete-ob"
                         data-id="${row.id}"
                         title="Delete">
-                  <i class="bi bi-x-lg"></i>
+                  <i class="fas fa-trash"></i>
                 </button>
             `;
         }
@@ -583,7 +668,10 @@ $(document).ready(function () {
         $.ajax({
             url: employeeListUrl,
             type: 'GET',
-            data: {},
+            data: {
+                branch_id: $('#empFilterBranch').val(),
+                department_id: $('#empFilterDepartment').val()
+            },
             success: function(res){
                 renderEmployees(res.data || []);
             },
@@ -612,16 +700,17 @@ $(document).ready(function () {
                 escapeHtml(dept),
                 escapeHtml(br),
                 `<button type="button"
-                         class="btn btn-primary btn-sm employee-pick-btn"
+                         class="btn btn-sm btn-outline-primary fw-semibold"
                          data-pick="1"
                          data-id="${empId}"
                          data-name="${escapeHtml(name)}">
-                    <i class="bi bi-check2"></i> Select
+                    Select
                  </button>`
             ]);
         });
 
-        employeeModalTable.draw();
+        employeeModalTable.draw(false);
+        employeeModalTable.columns.adjust().draw(false);
     }
 
     function editOB(id){
@@ -653,7 +742,7 @@ $(document).ready(function () {
                 $('#noted_by_id').val(row.noted_by_id ?? '');
                 $('#noted_by').val(row.noted_by ?? '');
 
-                $('#obModal').modal('show');
+                obModalInstance.show();
             },
             error: function(xhr){
                 Swal.fire('Error', xhr.responseJSON?.message || 'Unable to load record.', 'error');
@@ -709,12 +798,15 @@ $(document).ready(function () {
         $('#noted_by_id').val(defaultSupervisorId ?? '');
         $('#noted_by').val(defaultSupervisorName ?? '');
         $('#employee_name').val(@json($employeeName));
+        resetEmployeePickerFilters();
     }
 
-    window.openOBModal = function(){
+    function openOBModal(){
         resetOBForm();
-        $('#obModal').modal('show');
-    };
+        obModalInstance.show();
+    }
+
+    window.openOBModal = openOBModal;
 });
 </script>
 @endpush

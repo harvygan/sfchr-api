@@ -8,7 +8,12 @@ use Illuminate\Support\Facades\Schema;
 
 class PayrollSalaryGenerationService
 {
-    public function employeeQuery(?int $branchId, ?int $departmentId, int $onHold = 0)
+    private ?array $benefitNameMap = null;
+    private ?array $deductionNameMap = null;
+    private ?array $benefitMetaMap = null;
+    private ?array $deductionMetaMap = null;
+
+    public function employeeQuery(?int $branchId, ?int $departmentId, int $onHold = 0, ?int $employeeId = null)
     {
         $query = DB::table('employee as e')
             ->join('emsalary as es', 'es.emid', '=', 'e.id')
@@ -29,6 +34,7 @@ class PayrollSalaryGenerationService
             ->where('e.emrem', 1)
             ->when($branchId, fn ($q) => $q->where('e.branch', $branchId))
             ->when($departmentId, fn ($q) => $q->where('e.dept', $departmentId))
+            ->when($employeeId, fn ($q) => $q->where('e.id', $employeeId))
             ->orderBy('e.lname')
             ->orderBy('e.fname')
             ->orderBy('e.mname');
@@ -54,8 +60,9 @@ class PayrollSalaryGenerationService
         $month = (int) $filters['month'];
         $year = (int) $filters['year'];
         $cutoff = (int) $filters['cutoff'];
-        $branchId = $filters['branch_id'];
-        $departmentId = $filters['department_id'];
+        $branchId = $filters['branch_id'] ?? null;
+        $departmentId = $filters['department_id'] ?? null;
+        $employeeId = $filters['employee_id'] ?? null;
         $onHold = (int) ($filters['on_hold'] ?? 0);
 
         [$dateFrom, $dateTo] = $this->resolveRange(
@@ -66,7 +73,7 @@ class PayrollSalaryGenerationService
             $filters['base_date_to'] ?? null
         );
 
-        $employees = $this->employeeQuery($branchId, $departmentId, $onHold)->get();
+        $employees = $this->employeeQuery($branchId, $departmentId, $onHold, $employeeId)->get();
 
         if ($employees->isEmpty()) {
             return [
@@ -115,7 +122,12 @@ class PayrollSalaryGenerationService
         $cutoff = (int) $filters['cutoff'];
         $onHold = (int) ($filters['on_hold'] ?? 0);
 
-        $employeeIds = $this->employeeQuery($filters['branch_id'], $filters['department_id'], $onHold)
+        $employeeIds = $this->employeeQuery(
+            $filters['branch_id'] ?? null,
+            $filters['department_id'] ?? null,
+            $onHold,
+            $filters['employee_id'] ?? null
+        )
             ->pluck('id')
             ->filter()
             ->map(fn ($id) => (int) $id)
@@ -155,65 +167,13 @@ class PayrollSalaryGenerationService
         $year = (int) $filters['year'];
         $cutoff = (int) $filters['cutoff'];
         $onHold = (int) ($filters['on_hold'] ?? 0);
-        $branchId = $filters['branch_id'];
-        $departmentId = $filters['department_id'];
+        $branchId = $filters['branch_id'] ?? null;
+        $departmentId = $filters['department_id'] ?? null;
+        $employeeId = $filters['employee_id'] ?? null;
 
-        $employeesBase = $this->employeeQuery($branchId, $departmentId, $onHold)->get();
+        $employees = $this->employeeQuery($branchId, $departmentId, $onHold, $employeeId)->get();
 
-        $releaseRows = DB::table('payrelease as pr')
-            ->leftJoin('employee as e', 'e.id', '=', 'pr.emid')
-            ->where('pr.lmnth', $month)
-            ->where('pr.lyr', $year)
-            ->where('pr.payprd', $cutoff)
-            ->where('pr.onhold', $onHold)
-            ->when($branchId, fn ($q) => $q->where('e.branch', $branchId))
-            ->when($departmentId, fn ($q) => $q->where('e.dept', $departmentId))
-            ->orderBy('e.lname')
-            ->orderBy('e.fname')
-            ->orderBy('e.mname')
-            ->orderBy('pr.paytype')
-            ->orderBy('pr.payid')
-            ->get([
-                'pr.emid',
-                'pr.payid',
-                'pr.paytype',
-                'pr.eeamt',
-                'e.ecode',
-                'e.bankacc',
-                'e.lname',
-                'e.fname',
-                'e.mname',
-            ]);
-
-        $employeeMap = [];
-
-        foreach ($employeesBase as $employee) {
-            $employeeMap[(int) $employee->id] = (object) [
-                'id' => (int) $employee->id,
-                'ecode' => (string) ($employee->ecode ?? ''),
-                'bankacc' => (string) ($employee->bankacc ?? ''),
-                'lname' => (string) ($employee->lname ?? ''),
-                'fname' => (string) ($employee->fname ?? ''),
-                'mname' => (string) ($employee->mname ?? ''),
-            ];
-        }
-
-        foreach ($releaseRows as $row) {
-            $employeeId = (int) $row->emid;
-
-            if (!isset($employeeMap[$employeeId])) {
-                $employeeMap[$employeeId] = (object) [
-                    'id' => $employeeId,
-                    'ecode' => (string) ($row->ecode ?? ''),
-                    'bankacc' => (string) ($row->bankacc ?? ''),
-                    'lname' => (string) ($row->lname ?? ''),
-                    'fname' => (string) ($row->fname ?? ''),
-                    'mname' => (string) ($row->mname ?? ''),
-                ];
-            }
-        }
-
-        if (empty($employeeMap)) {
+        if ($employees->isEmpty()) {
             return [
                 'columns' => [],
                 'rows' => [],
@@ -222,19 +182,32 @@ class PayrollSalaryGenerationService
             ];
         }
 
-        $columns = $this->buildColumns($releaseRows);
+        $employeeIds = $employees->pluck('id')->map(fn ($id) => (int) $id)->values();
+
+        $releaseRows = DB::table('payrelease')
+            ->whereIn('emid', $employeeIds)
+            ->where('lmnth', $month)
+            ->where('lyr', $year)
+            ->where('payprd', $cutoff)
+            ->where('onhold', $onHold)
+            ->whereIn('paytype', [1, 2, 4, 7])
+            ->orderBy('paytype')
+            ->orderBy('payid')
+            ->get(['emid', 'payid', 'paytype', 'eeamt']);
+
+        $columns = $this->buildDisplayColumns($releaseRows);
+
         $releaseMap = [];
-
         foreach ($releaseRows as $row) {
-            $employeeId = (int) $row->emid;
-            $key = $this->columnKey((int) $row->paytype, (int) $row->payid);
+            $employeeKey = (int) $row->emid;
+            $columnKey = $this->columnKey((int) $row->paytype, (int) $row->payid);
 
-            if (!isset($releaseMap[$employeeId])) {
-                $releaseMap[$employeeId] = [];
+            if (!isset($releaseMap[$employeeKey])) {
+                $releaseMap[$employeeKey] = [];
             }
 
-            $releaseMap[$employeeId][$key] = round(
-                (float) ($releaseMap[$employeeId][$key] ?? 0) + (float) ($row->eeamt ?? 0),
+            $releaseMap[$employeeKey][$columnKey] = round(
+                (float) ($releaseMap[$employeeKey][$columnKey] ?? 0) + (float) ($row->eeamt ?? 0),
                 2
             );
         }
@@ -243,19 +216,33 @@ class PayrollSalaryGenerationService
         $grandTotal = 0.0;
         $index = 1;
 
-        foreach ($employeeMap as $employeeId => $employee) {
+        foreach ($employees as $employee) {
+            $employeeKey = (int) $employee->id;
             $amounts = [];
+            $cells = [];
             $positive = 0.0;
             $negative = 0.0;
 
             foreach ($columns as $column) {
-                $value = (float) ($releaseMap[(int) $employeeId][$column['key']] ?? 0);
-                $amounts[$column['key']] = round($value, 2);
+                $amount = round((float) ($releaseMap[$employeeKey][$column['key']] ?? 0), 2);
+                $amounts[$column['key']] = $amount;
 
-                if ($column['sign'] === 1) {
-                    $positive += $value;
+                $clickable = ($column['clickable'] ?? false) && $amount > 0;
+                $display = $amount <= 0
+                    ? 'zero'
+                    : ($clickable ? 'pill' : 'text');
+
+                $cells[$column['key']] = [
+                    'amount' => $amount,
+                    'text' => number_format($amount, 2),
+                    'clickable' => $clickable,
+                    'display' => $display,
+                ];
+
+                if ((int) ($column['sign'] ?? 1) === 1) {
+                    $positive += $amount;
                 } else {
-                    $negative += $value;
+                    $negative += $amount;
                 }
             }
 
@@ -264,105 +251,122 @@ class PayrollSalaryGenerationService
 
             $rows[] = [
                 'no' => $index++,
-                'employee_id' => (int) $employeeId,
+                'employee_id' => $employeeKey,
                 'employee_code' => (string) ($employee->ecode ?? ''),
                 'employee_name' => $this->employeeName($employee),
                 'bank_account' => (string) ($employee->bankacc ?? ''),
                 'amounts' => $amounts,
+                'cells' => $cells,
                 'total' => $total,
                 'total_text' => number_format($total, 2),
             ];
         }
 
         return [
-            'columns' => $columns,
+            'columns' => array_values($columns),
             'rows' => $rows,
             'grand_total' => round($grandTotal, 2),
             'grand_total_text' => number_format($grandTotal, 2),
         ];
     }
 
-    private function buildColumns(Collection $releaseRows): array
+    public function detail(array $filters, string $columnKey): array
     {
-        $benefitNames = [];
-        if (Schema::hasTable('benefit')) {
-            $benefitLabelCol = $this->firstExistingColumn('benefit', ['name', 'code', 'description', 'title']);
-            if ($benefitLabelCol) {
-                $benefitNames = DB::table('benefit')
-                    ->pluck($benefitLabelCol, 'id')
-                    ->map(fn ($x) => (string) $x)
-                    ->toArray();
-            }
+        $employeeId = (int) ($filters['employee_id'] ?? 0);
+        $month = (int) $filters['month'];
+        $year = (int) $filters['year'];
+        $cutoff = (int) $filters['cutoff'];
+        $onHold = (int) ($filters['on_hold'] ?? 0);
+
+        $employee = $this->employeeQuery(
+            $filters['branch_id'] ?? null,
+            $filters['department_id'] ?? null,
+            $onHold,
+            $employeeId
+        )->first();
+
+        if (!$employee) {
+            return [
+                'label' => 'SSS Contribution',
+                'employee_name' => '',
+                'list' => [],
+                'total' => 0,
+                'total_text' => '0.00',
+            ];
         }
 
-        $deductionNames = [];
-        if (Schema::hasTable('deduction')) {
-            $deductionLabelCol = $this->firstExistingColumn('deduction', ['name', 'code', 'description', 'title']);
-            if ($deductionLabelCol) {
-                $deductionNames = DB::table('deduction')
-                    ->pluck($deductionLabelCol, 'id')
-                    ->map(fn ($x) => (string) $x)
-                    ->toArray();
-            }
+        [$payType, $payId] = $this->parseColumnKey($columnKey);
+        if ($payType !== 4) {
+            return [
+                'label' => $this->columnLabelFromKey($columnKey),
+                'employee_name' => $this->employeeName($employee),
+                'list' => [],
+                'total' => 0,
+                'total_text' => '0.00',
+            ];
         }
 
-        $columns = [];
-        $seen = [];
-
-        foreach ($releaseRows as $row) {
-            $payType = (int) $row->paytype;
-            $payId = (int) $row->payid;
-            $key = $this->columnKey($payType, $payId);
-
-            if (isset($seen[$key])) {
-                continue;
-            }
-            $seen[$key] = true;
-
-            if ($payType === 1) {
-                $columns[] = [
-                    'key' => $key,
-                    'label' => 'Salary',
-                    'paytype' => $payType,
-                    'payid' => $payId,
-                    'sign' => 1,
-                ];
-                continue;
-            }
-
-            if (in_array($payType, [2, 3], true)) {
-                $columns[] = [
-                    'key' => $key,
-                    'label' => $benefitNames[$payId] ?? ('Benefit #' . $payId),
-                    'paytype' => $payType,
-                    'payid' => $payId,
-                    'sign' => 1,
-                ];
-                continue;
-            }
-
-            if (in_array($payType, [4, 5, 6, 7], true)) {
-                $columns[] = [
-                    'key' => $key,
-                    'label' => $deductionNames[$payId] ?? (
-                        $payType === 7 ? 'Withholding Tax' : ('Deduction #' . $payId)
-                    ),
-                    'paytype' => $payType,
-                    'payid' => $payId,
-                    'sign' => -1,
-                ];
-            }
+        $rows = collect();
+        if (Schema::hasTable('paycontribreak')) {
+            $rows = DB::table('paycontribreak')
+                ->where('emid', $employeeId)
+                ->where('lmnth', $month)
+                ->where('lyr', $year)
+                ->where('payprd', $cutoff)
+                ->orderBy('id')
+                ->get(['paytype', 'payid', 'amount']);
         }
 
-        usort($columns, function (array $a, array $b) {
-            if ($a['paytype'] === $b['paytype']) {
-                return $a['payid'] <=> $b['payid'];
-            }
+        if ($rows->isEmpty()) {
+            $rows = DB::table('payrelease')
+                ->where('emid', $employeeId)
+                ->where('lmnth', $month)
+                ->where('lyr', $year)
+                ->where('payprd', $cutoff)
+                ->where('onhold', $onHold)
+                ->where('paytype', $payType)
+                ->where('payid', $payId)
+                ->orderBy('lnid')
+                ->get(['paytype', 'payid', 'eeamt as amount']);
+        }
 
-            return $a['paytype'] <=> $b['paytype'];
-        });
+        $list = [];
+        $total = 0.0;
+        $index = 1;
 
-        return $columns;
+        foreach ($rows as $row) {
+            $amount = round((float) ($row->amount ?? 0), 2);
+            $total += $amount;
+            $list[] = [
+                'no' => $index++,
+                'title' => $this->breakdownTitle((int) ($row->paytype ?? 0), (int) ($row->payid ?? 0)),
+                'amount' => $amount,
+                'amount_text' => number_format($amount, 2),
+            ];
+        }
+
+        return [
+            'label' => 'SSS Contribution',
+            'employee_name' => $this->employeeName($employee),
+            'list' => $list,
+            'total' => round($total, 2),
+            'total_text' => number_format($total, 2),
+        ];
+    }
+
+    public function resolveRange(int $month, int $year, int $cutoff, ?string $baseDateFrom = null, ?string $baseDateTo = null): array
+    {
+        if ($baseDateFrom && $baseDateTo) {
+            return [$baseDateFrom, $baseDateTo];
+        }
+
+        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+
+        return match ($cutoff) {
+            1 => [sprintf('%04d-%02d-01', $year, $month), sprintf('%04d-%02d-15', $year, $month)],
+            2 => [sprintf('%04d-%02d-16', $year, $month), sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth)],
+            default => [sprintf('%04d-%02d-01', $year, $month), sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth)],
+        };
     }
 
     private function generateEmployee(object $employee, int $month, int $year, int $cutoff, int $onHold, string $dateFrom, string $dateTo): void
@@ -372,126 +376,139 @@ class PayrollSalaryGenerationService
             return;
         }
 
+        $employeeId = (int) $employee->id;
         $basicSalary = $this->computeBasicSalary($employee, $salaryGrade, $dateFrom, $dateTo, $cutoff);
-        $this->syncSssContribution((int) $employee->id, $month, $year, $cutoff, $basicSalary);
+        $sssId = $this->regularSssDeductionId();
+        $previousSecondQuincena = $this->previousSecondQuincenaNet($employeeId, $month, $year);
 
-        $rows = [];
+        $releaseRows = [];
+        $breakdownRows = [];
 
-        $this->addRow($rows, [
-            'paytype' => 1,
-            'payid' => (int) $salaryGrade->id,
-            'eeamt' => $basicSalary,
-            'eramt' => 0,
-            'lnid' => 0,
-        ]);
+        $this->addReleaseRow($releaseRows, 1, (int) $salaryGrade->id, $basicSalary, 0, 0);
+        if ($basicSalary > 0) {
+            $this->addBreakdownRow($breakdownRows, 1, (int) $salaryGrade->id, $basicSalary);
+        }
+
+        if ($previousSecondQuincena > 0) {
+            $this->addBreakdownRow($breakdownRows, 99, 1, $previousSecondQuincena);
+        }
 
         foreach ($this->overtimeRows((int) $employee->dtrid, $month, $year, $cutoff) as $row) {
-            $this->addRow($rows, [
-                'paytype' => 2,
-                'payid' => (int) $row->benid,
-                'eeamt' => (float) $row->amount,
-                'eramt' => 0,
-                'lnid' => 0,
-            ]);
+            $payId = (int) ($row->payid ?? 0);
+            $amount = round((float) ($row->amount ?? 0), 2);
+            $this->addReleaseRow($releaseRows, 2, $payId, $amount, 0, 0);
+            if ($amount > 0 && $this->benefitHasSssCon($payId)) {
+                $this->addBreakdownRow($breakdownRows, 2, $payId, $amount);
+            }
         }
 
-        foreach ($this->scheduledBenefits((int) $employee->id, $cutoff) as $row) {
-            $this->addRow($rows, [
-                'paytype' => 2,
-                'payid' => (int) $row->payid,
-                'eeamt' => (float) $row->amount,
-                'eramt' => 0,
-                'lnid' => 0,
-            ]);
+        foreach ($this->scheduledBenefits($employeeId, $cutoff) as $row) {
+            $payId = (int) ($row->payid ?? 0);
+            $amount = round((float) ($row->amount ?? 0), 2);
+            $payType = ((int) ($row->tax ?? 0) === 1) ? 2 : 3;
+            $this->addReleaseRow($releaseRows, $payType, $payId, $amount, 0, 0);
+            if ($amount > 0 && (int) ($row->ssscon ?? 0) === 1) {
+                $this->addBreakdownRow($breakdownRows, $payType, $payId, $amount);
+            }
         }
 
-        foreach ($this->adjustedBenefits((int) $employee->id, $month, $year, $cutoff) as $row) {
-            $this->addRow($rows, [
-                'paytype' => 2,
-                'payid' => (int) $row->payid,
-                'eeamt' => (float) $row->amount,
-                'eramt' => 0,
-                'lnid' => 0,
-            ]);
+        foreach ($this->adjustedBenefits($employeeId, $month, $year, $cutoff) as $row) {
+            $payId = (int) ($row->payid ?? 0);
+            $amount = round((float) ($row->amount ?? 0), 2);
+            $payType = ((int) ($row->tax ?? 0) === 1) ? 2 : 3;
+            $this->addReleaseRow($releaseRows, $payType, $payId, $amount, 0, 0);
+            if ($amount > 0 && (int) ($row->ssscon ?? 0) === 1) {
+                $this->addBreakdownRow($breakdownRows, $payType, $payId, $amount);
+            }
         }
 
-        foreach ($this->scheduledDeductions((int) $employee->id, $cutoff) as $row) {
-            $this->addRow($rows, [
-                'paytype' => 4,
-                'payid' => (int) $row->payid,
-                'eeamt' => (float) $row->eeamt,
-                'eramt' => (float) $row->eramt,
-                'lnid' => 0,
-            ]);
+        foreach ($this->scheduledDeductions($employeeId, $cutoff) as $row) {
+            $payId = (int) ($row->payid ?? 0);
+            if ($sssId && $payId === $sssId) {
+                continue;
+            }
+
+            $eeAmount = round((float) ($row->eeamt ?? 0), 2);
+            $erAmount = round((float) ($row->eramt ?? 0), 2);
+            $this->addReleaseRow($releaseRows, 4, $payId, $eeAmount, $erAmount, 0);
+            if ($eeAmount > 0 && (int) ($row->ssscon ?? 0) === 1) {
+                $this->addBreakdownRow($breakdownRows, 4, $payId, $eeAmount);
+            }
         }
 
-        foreach ($this->adjustedDeductions((int) $employee->id, $month, $year, $cutoff) as $row) {
-            $this->addRow($rows, [
-                'paytype' => 4,
-                'payid' => (int) $row->payid,
-                'eeamt' => (float) $row->amount,
-                'eramt' => 0,
-                'lnid' => 0,
-            ]);
+        foreach ($this->adjustedDeductions($employeeId, $month, $year, $cutoff) as $row) {
+            $payId = (int) ($row->payid ?? 0);
+            $amount = round((float) ($row->amount ?? 0), 2);
+            $payType = ((int) ($row->taxable ?? 0) === 1) ? 4 : 6;
+            $this->addReleaseRow($releaseRows, $payType, $payId, $amount, 0, 0);
+            if ($amount > 0 && (int) ($row->ssscon ?? 0) === 1) {
+                $this->addBreakdownRow($breakdownRows, $payType, $payId, $amount);
+            }
         }
 
-        foreach ($this->loanRows((int) $employee->id, $month, $year, $cutoff) as $row) {
-            $this->addRow($rows, [
-                'paytype' => 4,
-                'payid' => (int) $row->payid,
-                'eeamt' => (float) $row->amount,
-                'eramt' => 0,
-                'lnid' => (int) $row->lnid,
-            ]);
+        foreach ($this->loanRows($employeeId, $month, $year, $cutoff) as $row) {
+            $payId = (int) ($row->payid ?? 0);
+            $amount = round((float) ($row->amount ?? 0), 2);
+            $this->addReleaseRow($releaseRows, 5, $payId, $amount, 0, (int) ($row->lnid ?? 0));
+            if ($amount > 0 && (int) ($row->ssscon ?? 0) === 1) {
+                $this->addBreakdownRow($breakdownRows, 5, $payId, $amount);
+            }
         }
 
-        foreach ($this->lateRows((int) $employee->id, (int) $employee->dtrid, $month, $year, $cutoff) as $row) {
-            $this->addRow($rows, [
-                'paytype' => 4,
-                'payid' => (int) $row->payid,
-                'eeamt' => (float) $row->amount,
-                'eramt' => 0,
-                'lnid' => 0,
-            ]);
+        foreach ($this->lateRows($employeeId, (int) $employee->dtrid, $month, $year, $cutoff) as $row) {
+            $payId = (int) ($row->payid ?? 0);
+            $amount = round((float) ($row->amount ?? 0), 2);
+            $payType = ((int) ($row->taxable ?? 0) === 1) ? 4 : 6;
+            $this->addReleaseRow($releaseRows, $payType, $payId, $amount, 0, 0);
+            if ($amount > 0 && (int) ($row->ssscon ?? 0) === 1) {
+                $this->addBreakdownRow($breakdownRows, $payType, $payId, $amount);
+            }
         }
 
-        foreach ($this->withholdingTaxRows((int) $employee->id, $cutoff) as $row) {
-            $this->addRow($rows, [
-                'paytype' => 7,
-                'payid' => (int) $row->payid,
-                'eeamt' => (float) $row->amount,
-                'eramt' => 0,
-                'lnid' => 0,
-            ]);
+        foreach ($this->withholdingTaxRows($employeeId, $cutoff) as $row) {
+            $payId = (int) ($row->payid ?? 0);
+            $amount = round((float) ($row->amount ?? 0), 2);
+            $this->addReleaseRow($releaseRows, 7, $payId, $amount, 0, 0);
+            if ($amount > 0 && (int) ($row->ssscon ?? 0) === 1) {
+                $this->addBreakdownRow($breakdownRows, 7, $payId, $amount);
+            }
         }
 
-        foreach ($rows as $row) {
-            $eeAmount = round((float) $row['eeamt'], 2);
-            $erAmount = round((float) $row['eramt'], 2);
+        if ($sssId) {
+            $sssBase = $this->sssBaseFromBreakdown($breakdownRows);
+            [$sssEe, $sssEr] = $this->sssContributionFromBase($sssId, $sssBase);
+            if ($sssEe > 0 || $sssEr > 0) {
+                $this->upsertEmployeeDeduction($employeeId, $sssId, $cutoff, $sssEe, $sssEr);
+                $this->addReleaseRow($releaseRows, 4, $sssId, $sssEe, $sssEr, 0);
+            }
+        }
 
+        foreach ($releaseRows as $row) {
             DB::table('payrelease')->insert([
-                'emid' => (int) $employee->id,
+                'emid' => $employeeId,
                 'payid' => (int) $row['payid'],
                 'lmnth' => $month,
                 'lyr' => $year,
                 'payprd' => $cutoff,
                 'paytype' => (int) $row['paytype'],
-                'eeamt' => $eeAmount,
-                'eramt' => $erAmount,
+                'eeamt' => round((float) $row['eeamt'], 2),
+                'eramt' => round((float) $row['eramt'], 2),
                 'payrel' => 0,
                 'lnid' => (int) ($row['lnid'] ?? 0),
                 'empro' => (int) ($employee->emstat ?? 0),
                 'onhold' => $onHold,
             ]);
+        }
 
-            if (Schema::hasTable('paycontribreak')) {
+        if (Schema::hasTable('paycontribreak')) {
+            foreach ($breakdownRows as $row) {
                 DB::table('paycontribreak')->insert([
                     'payid' => (int) $row['payid'],
                     'paytype' => (int) $row['paytype'],
-                    'amount' => $eeAmount,
+                    'amount' => round((float) $row['amount'], 2),
                     'lmnth' => $month,
                     'lyr' => $year,
-                    'emid' => (int) $employee->id,
+                    'emid' => $employeeId,
                     'payprd' => $cutoff,
                 ]);
             }
@@ -514,15 +531,9 @@ class PayrollSalaryGenerationService
         }
 
         $daysWorked = 0.0;
-
         if (Schema::hasTable('evaltime')) {
-            $employeeColumn = Schema::hasColumn('evaltime', 'emdtrid')
-                ? 'emdtrid'
-                : (Schema::hasColumn('evaltime', 'emid') ? 'emid' : null);
-
-            $dateColumn = Schema::hasColumn('evaltime', 'ddate')
-                ? 'ddate'
-                : (Schema::hasColumn('evaltime', 'dtrdate') ? 'dtrdate' : (Schema::hasColumn('evaltime', 'datefile') ? 'datefile' : null));
+            $employeeColumn = $this->firstExistingColumn('evaltime', ['emdtrid', 'emid']);
+            $dateColumn = $this->firstExistingColumn('evaltime', ['ddate', 'dtrdate', 'datefile']);
 
             if ($employeeColumn && $dateColumn) {
                 $rows = DB::table('evaltime')
@@ -534,7 +545,6 @@ class PayrollSalaryGenerationService
                 foreach ($rows as $row) {
                     $am = (((int) ($row->nlateam ?? 0)) >= 0 && ((int) ($row->nlateam ?? 0)) < 240)
                         && (((int) ($row->nlateoutam ?? 0)) >= 0 && ((int) ($row->nlateoutam ?? 0)) < 240);
-
                     $pm = (((int) ($row->nlatepm ?? 0)) >= 0 && ((int) ($row->nlatepm ?? 0)) <= 240)
                         && (((int) ($row->nlateoutpm ?? 0)) >= 0 && ((int) ($row->nlateoutpm ?? 0)) <= 240);
 
@@ -557,13 +567,24 @@ class PayrollSalaryGenerationService
             return collect();
         }
 
+        $benefitCol = $this->firstExistingColumn('emotadd', ['benid', 'benefitid', 'payid']);
+        $amountCol = $this->firstExistingColumn('emotadd', ['payeeamt', 'amt', 'amount']);
+        $employeeCol = $this->firstExistingColumn('emotadd', ['emdtrid', 'dtrid', 'emid']);
+        $monthCol = $this->firstExistingColumn('emotadd', ['paymon', 'lmnth', 'mnth']);
+        $yearCol = $this->firstExistingColumn('emotadd', ['payyr', 'lyr', 'yr']);
+        $periodCol = $this->firstExistingColumn('emotadd', ['paytype', 'payprd', 'period']);
+
+        if (!$benefitCol || !$amountCol || !$employeeCol || !$monthCol || !$yearCol || !$periodCol) {
+            return collect();
+        }
+
         return DB::table('emotadd')
-            ->selectRaw('benid, SUM(COALESCE(payeeamt,0)) as amount')
-            ->where('emdtrid', $dtrId)
-            ->where('paymon', str_pad((string) $month, 2, '0', STR_PAD_LEFT))
-            ->where('payyr', (string) $year)
-            ->where('paytype', $cutoff)
-            ->groupBy('benid')
+            ->selectRaw("{$benefitCol} as payid, SUM(COALESCE({$amountCol},0)) as amount")
+            ->where($employeeCol, $dtrId)
+            ->where($monthCol, str_pad((string) $month, 2, '0', STR_PAD_LEFT))
+            ->where($yearCol, (string) $year)
+            ->where($periodCol, $cutoff)
+            ->groupBy($benefitCol)
             ->get();
     }
 
@@ -574,18 +595,21 @@ class PayrollSalaryGenerationService
         }
 
         $embenefitAmtCol = $this->firstExistingColumn('embenefit', ['amt', 'amount', 'eeamt']);
-        if (!$embenefitAmtCol) {
+        $employeeBenefitId = $this->firstExistingColumn('embenefit', ['benefitid', 'beneid']);
+        $scheduleBenefitId = $this->firstExistingColumn('benesched', ['beneid', 'benefitid']);
+        $scheduleShare = $this->firstExistingColumn('benesched', ['benshare', 'share']);
+
+        if (!$embenefitAmtCol || !$employeeBenefitId || !$scheduleBenefitId || !$scheduleShare) {
             return collect();
         }
 
         return DB::table('benesched as bs')
-            ->join('benefit as b', 'b.id', '=', 'bs.beneid')
-            ->join('embenefit as eb', function ($join) use ($employeeId) {
-                $join->on('eb.benefitid', '=', 'b.id')
-                    ->where('eb.emid', '=', $employeeId);
+            ->join('benefit as b', 'b.id', '=', "bs.{$scheduleBenefitId}")
+            ->join('embenefit as eb', function ($join) use ($employeeId, $employeeBenefitId) {
+                $join->on("eb.{$employeeBenefitId}", '=', 'b.id')->where('eb.emid', '=', $employeeId);
             })
             ->where('bs.schedtype', $cutoff)
-            ->selectRaw("b.id as payid, ROUND(COALESCE(eb.{$embenefitAmtCol},0) * (COALESCE(bs.benshare,0) / 100), 2) as amount")
+            ->selectRaw("b.id as payid, ROUND(COALESCE(eb.{$embenefitAmtCol},0) * (COALESCE(bs.{$scheduleShare},0) / 100), 2) as amount, COALESCE(b.tax,0) as tax, COALESCE(b.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->amount > 0)
             ->values();
@@ -598,17 +622,21 @@ class PayrollSalaryGenerationService
         }
 
         $amountCol = $this->firstExistingColumn('embenefitadjust', ['amt', 'amount', 'eeamt']);
-        if (!$amountCol) {
+        $benefitIdCol = $this->firstExistingColumn('embenefitadjust', ['benefitid', 'beneid']);
+        $periodCol = $this->firstExistingColumn('embenefitadjust', ['period', 'payprd']);
+        $monthCol = $this->firstExistingColumn('embenefitadjust', ['mnth', 'month', 'lmnth']);
+        $yearCol = $this->firstExistingColumn('embenefitadjust', ['yr', 'year', 'lyr']);
+        if (!$amountCol || !$benefitIdCol || !$periodCol || !$monthCol || !$yearCol) {
             return collect();
         }
 
         return DB::table('embenefitadjust as eba')
-            ->join('benefit as b', 'b.id', '=', 'eba.benefitid')
+            ->join('benefit as b', 'b.id', '=', "eba.{$benefitIdCol}")
             ->where('eba.emid', $employeeId)
-            ->where('eba.period', $cutoff)
-            ->where('eba.mnth', $month)
-            ->where('eba.yr', $year)
-            ->selectRaw("b.id as payid, COALESCE(eba.{$amountCol},0) as amount")
+            ->where("eba.{$periodCol}", $cutoff)
+            ->where("eba.{$monthCol}", $month)
+            ->where("eba.{$yearCol}", $year)
+            ->selectRaw("b.id as payid, COALESCE(eba.{$amountCol},0) as amount, COALESCE(b.tax,0) as tax, COALESCE(b.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->amount != 0.0)
             ->values();
@@ -622,31 +650,22 @@ class PayrollSalaryGenerationService
 
         $eeColumn = $this->firstExistingColumn('emdeduc', ['amt', 'eeamt', 'amount']);
         $erColumn = $this->firstExistingColumn('emdeduc', ['ermt', 'eramt', 'er_amount']);
-        $periodColumn = $this->firstExistingColumn('emdeduc', ['dperiod', 'period', 'paytype']);
+        $periodColumn = $this->firstExistingColumn('emdeduc', ['dperiod', 'period', 'payprd']);
+        $scheduleDeducId = $this->firstExistingColumn('deducsched', ['deducid', 'deductionid']);
 
-        if (!$eeColumn || !$periodColumn) {
+        if (!$eeColumn || !$periodColumn || !$scheduleDeducId) {
             return collect();
         }
 
-        $query = DB::table('emdeduc as ed')
+        $erSelect = $erColumn ? "COALESCE(ed.{$erColumn},0)" : '0';
+
+        return DB::table('emdeduc as ed')
             ->join('deduction as d', 'd.id', '=', 'ed.deducid')
-            ->join('deducsched as ds', function ($join) use ($cutoff) {
-                $join->on('ds.deducid', '=', 'd.id')
-                    ->where('ds.schedtype', '=', $cutoff);
+            ->join('deducsched as ds', function ($join) use ($cutoff, $scheduleDeducId) {
+                $join->on("ds.{$scheduleDeducId}", '=', 'd.id')->where('ds.schedtype', '=', $cutoff);
             })
             ->where('ed.emid', $employeeId)
-            ->where("ed.{$periodColumn}", $cutoff);
-
-        if (Schema::hasColumn('deduction', 'obliga')) {
-            $query->where('d.obliga', '1');
-        }
-
-        $erSelect = $erColumn
-            ? "COALESCE(ed.{$erColumn},0) as eramt"
-            : "0 as eramt";
-
-        return $query
-            ->selectRaw("d.id as payid, COALESCE(ed.{$eeColumn},0) as eeamt, {$erSelect}")
+            ->selectRaw("d.id as payid, COALESCE(ed.{$eeColumn},0) as eeamt, {$erSelect} as eramt, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->eeamt != 0.0 || (float) $row->eramt != 0.0)
             ->values();
@@ -659,17 +678,21 @@ class PayrollSalaryGenerationService
         }
 
         $amountCol = $this->firstExistingColumn('emdeducadjust', ['amt', 'amount', 'eeamt']);
-        if (!$amountCol) {
+        $deducIdCol = $this->firstExistingColumn('emdeducadjust', ['deducid', 'deductionid']);
+        $periodCol = $this->firstExistingColumn('emdeducadjust', ['period', 'payprd']);
+        $monthCol = $this->firstExistingColumn('emdeducadjust', ['mnth', 'month', 'lmnth']);
+        $yearCol = $this->firstExistingColumn('emdeducadjust', ['yr', 'year', 'lyr']);
+        if (!$amountCol || !$deducIdCol || !$periodCol || !$monthCol || !$yearCol) {
             return collect();
         }
 
         return DB::table('emdeducadjust as eda')
-            ->join('deduction as d', 'd.id', '=', 'eda.deducid')
+            ->join('deduction as d', 'd.id', '=', "eda.{$deducIdCol}")
             ->where('eda.emid', $employeeId)
-            ->where('eda.period', $cutoff)
-            ->where('eda.mnth', $month)
-            ->where('eda.yr', $year)
-            ->selectRaw("d.id as payid, COALESCE(eda.{$amountCol},0) as amount")
+            ->where("eda.{$periodCol}", $cutoff)
+            ->where("eda.{$monthCol}", $month)
+            ->where("eda.{$yearCol}", $year)
+            ->selectRaw("d.id as payid, COALESCE(eda.{$amountCol},0) as amount, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->amount != 0.0)
             ->values();
@@ -677,22 +700,27 @@ class PayrollSalaryGenerationService
 
     private function loanRows(int $employeeId, int $month, int $year, int $cutoff): Collection
     {
-        if (!Schema::hasTable('employeeloan') || !Schema::hasTable('loan')) {
+        if (!Schema::hasTable('employeeloan') || !Schema::hasTable('loan') || !Schema::hasTable('deduction')) {
             return collect();
         }
 
-        $amountCol = $this->firstExistingColumn('employeeloan', ['amt', 'amount', 'eeamt']);
-        if (!$amountCol) {
+        $amountCol = $this->firstExistingColumn('employeeloan', ['amt', 'amount', 'eeamt', 'amortization']);
+        $monthCol = $this->firstExistingColumn('employeeloan', ['mnth', 'month', 'lmnth']);
+        $yearCol = $this->firstExistingColumn('employeeloan', ['yr', 'year', 'lyr']);
+        $periodCol = $this->firstExistingColumn('employeeloan', ['period', 'payprd']);
+        $loanDeducId = $this->firstExistingColumn('loan', ['deducid', 'deductionid']);
+        if (!$amountCol || !$monthCol || !$yearCol || !$periodCol || !$loanDeducId) {
             return collect();
         }
 
         return DB::table('employeeloan as el')
             ->join('loan as l', 'l.id', '=', 'el.loanid')
+            ->leftJoin('deduction as d', 'd.id', '=', DB::raw("l.{$loanDeducId}"))
             ->where('el.emid', $employeeId)
-            ->where('el.mnth', $month)
-            ->where('el.yr', $year)
-            ->where('el.period', $cutoff)
-            ->selectRaw("l.deducid as payid, COALESCE(el.{$amountCol},0) as amount, COALESCE(el.id,0) as lnid")
+            ->where("el.{$monthCol}", $month)
+            ->where("el.{$yearCol}", $year)
+            ->where("el.{$periodCol}", $cutoff)
+            ->selectRaw("l.{$loanDeducId} as payid, COALESCE(el.{$amountCol},0) as amount, COALESCE(el.id,0) as lnid, COALESCE(d.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->amount != 0.0)
             ->values();
@@ -700,22 +728,34 @@ class PayrollSalaryGenerationService
 
     private function lateRows(int $employeeId, int $dtrId, int $month, int $year, int $cutoff): Collection
     {
-        if (!Schema::hasTable('emlatededuc')) {
+        if (!Schema::hasTable('emlatededuc') || !Schema::hasTable('deduction')) {
             return collect();
         }
 
-        $amountCol = $this->firstExistingColumn('emlatededuc', ['payeeamt', 'amt', 'amount']);
-        if (!$amountCol) {
+        $employeeIdColumn = $this->firstExistingColumn('emlatededuc', ['emid', 'employee_id']);
+        $dtrIdColumn = $this->firstExistingColumn('emlatededuc', ['emdtrid', 'dtrid']);
+        $monthColumn = $this->firstExistingColumn('emlatededuc', ['paymon', 'month', 'lmnth']);
+        $yearColumn = $this->firstExistingColumn('emlatededuc', ['payyr', 'year', 'lyr']);
+        $periodColumn = $this->firstExistingColumn('emlatededuc', ['paytype', 'payprd', 'period']);
+        $payIdColumn = $this->firstExistingColumn('emlatededuc', ['deducid', 'payid']);
+        $amountColumn = $this->firstExistingColumn('emlatededuc', ['payeeamt', 'amt', 'amount']);
+        if (!$employeeIdColumn || !$monthColumn || !$yearColumn || !$periodColumn || !$payIdColumn || !$amountColumn) {
             return collect();
         }
 
-        return DB::table('emlatededuc')
-            ->where('emid', $employeeId)
-            ->where('emdtrid', $dtrId)
-            ->where('paymon', str_pad((string) $month, 2, '0', STR_PAD_LEFT))
-            ->where('payyr', (string) $year)
-            ->where('paytype', $cutoff)
-            ->selectRaw("COALESCE(deducid,0) as payid, COALESCE({$amountCol},0) as amount")
+        $query = DB::table('emlatededuc as eld')
+            ->join('deduction as d', 'd.id', '=', DB::raw("eld.{$payIdColumn}"))
+            ->where("eld.{$employeeIdColumn}", $employeeId)
+            ->where("eld.{$monthColumn}", str_pad((string) $month, 2, '0', STR_PAD_LEFT))
+            ->where("eld.{$yearColumn}", (string) $year)
+            ->where("eld.{$periodColumn}", $cutoff);
+
+        if ($dtrIdColumn) {
+            $query->where("eld.{$dtrIdColumn}", $dtrId);
+        }
+
+        return $query
+            ->selectRaw("COALESCE(eld.{$payIdColumn},0) as payid, COALESCE(eld.{$amountColumn},0) as amount, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->amount != 0.0)
             ->values();
@@ -728,141 +768,451 @@ class PayrollSalaryGenerationService
         }
 
         $eeColumn = $this->firstExistingColumn('emdeduc', ['amt', 'eeamt', 'amount']);
-        $periodColumn = $this->firstExistingColumn('emdeduc', ['dperiod', 'period', 'paytype']);
-
+        $periodColumn = $this->firstExistingColumn('emdeduc', ['dperiod', 'period', 'payprd']);
         if (!$eeColumn || !$periodColumn) {
             return collect();
         }
 
-        $query = DB::table('emdeduc as ed')
+        return DB::table('emdeduc as ed')
             ->join('deduction as d', 'd.id', '=', 'ed.deducid')
             ->where('ed.emid', $employeeId)
-            ->where("ed.{$periodColumn}", $cutoff);
-
-        if (Schema::hasColumn('deduction', 'obliga')) {
-            $query->where('d.obliga', '2');
-        }
-
-        return $query
-            ->selectRaw("d.id as payid, COALESCE(ed.{$eeColumn},0) as amount")
+            ->where("ed.{$periodColumn}", $cutoff)
+            ->where('d.obliga', '2')
+            ->selectRaw("d.id as payid, COALESCE(ed.{$eeColumn},0) as amount, COALESCE(d.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->amount != 0.0)
             ->values();
     }
 
-    private function syncSssContribution(int $employeeId, int $month, int $year, int $cutoff, float $basicSalary): void
+    private function buildDisplayColumns(Collection $releaseRows): array
     {
-        if (!Schema::hasTable('deduction') || !Schema::hasTable('ssscontribution') || !Schema::hasTable('emdeduc')) {
+        $columns = [];
+        $seen = [];
+
+        foreach ($releaseRows as $row) {
+            $payType = (int) $row->paytype;
+            $payId = (int) $row->payid;
+
+            if (!in_array($payType, [1, 2, 4, 7], true)) {
+                continue;
+            }
+
+            $key = $this->columnKey($payType, $payId);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+
+            if ($payType === 1) {
+                $columns[] = [
+                    'key' => $key,
+                    'label' => 'Salary',
+                    'paytype' => 1,
+                    'payid' => 0,
+                    'sign' => 1,
+                    'clickable' => false,
+                ];
+                continue;
+            }
+
+            if ($payType === 2) {
+                $columns[] = [
+                    'key' => $key,
+                    'label' => $this->benefitName($payId) ?: ('Benefit #' . $payId),
+                    'paytype' => 2,
+                    'payid' => $payId,
+                    'sign' => 1,
+                    'clickable' => false,
+                ];
+                continue;
+            }
+
+            if ($payType === 4) {
+                $columns[] = [
+                    'key' => $key,
+                    'label' => $this->deductionName($payId) ?: ('Deduction #' . $payId),
+                    'paytype' => 4,
+                    'payid' => $payId,
+                    'sign' => -1,
+                    'clickable' => true,
+                ];
+                continue;
+            }
+
+            if ($payType === 7) {
+                $columns[] = [
+                    'key' => $key,
+                    'label' => $this->deductionName($payId) ?: 'Withholding Tax',
+                    'paytype' => 7,
+                    'payid' => $payId,
+                    'sign' => -1,
+                    'clickable' => false,
+                ];
+            }
+        }
+
+        usort($columns, function (array $a, array $b) {
+            $order = [1 => 1, 2 => 2, 4 => 3, 7 => 4];
+            $left = $order[$a['paytype']] ?? 99;
+            $right = $order[$b['paytype']] ?? 99;
+            if ($left === $right) {
+                return ($a['payid'] ?? 0) <=> ($b['payid'] ?? 0);
+            }
+            return $left <=> $right;
+        });
+
+        return $columns;
+    }
+
+    private function addReleaseRow(array &$rows, int $payType, int $payId, float $eeAmount, float $erAmount = 0.0, int $lnid = 0): void
+    {
+        $eeAmount = round($eeAmount, 2);
+        $erAmount = round($erAmount, 2);
+
+        if ($eeAmount == 0.0 && $erAmount == 0.0) {
             return;
         }
 
-        $sssId = DB::table('deduction')->where('code', 'SSS Premium')->value('id');
-        if (!$sssId) {
+        $key = $payType . ':' . $payId . ':' . $lnid;
+        if (!isset($rows[$key])) {
+            $rows[$key] = [
+                'paytype' => $payType,
+                'payid' => $payId,
+                'eeamt' => 0.0,
+                'eramt' => 0.0,
+                'lnid' => $lnid,
+            ];
+        }
+
+        $rows[$key]['eeamt'] = round($rows[$key]['eeamt'] + $eeAmount, 2);
+        $rows[$key]['eramt'] = round($rows[$key]['eramt'] + $erAmount, 2);
+    }
+
+    private function addBreakdownRow(array &$rows, int $payType, int $payId, float $amount): void
+    {
+        $amount = round($amount, 2);
+        if ($amount == 0.0) {
             return;
         }
 
-        $fromCol = $this->firstExistingColumn('ssscontribution', ['sumcompfrom', 'compfrom']);
-        $toCol = $this->firstExistingColumn('ssscontribution', ['sumcompto', 'compto']);
-        $eeCol = $this->firstExistingColumn('ssscontribution', ['eeamt', 'amount']);
-        $erCol = $this->firstExistingColumn('ssscontribution', ['eramt', 'ermt']);
-
-        if (!$fromCol || !$toCol) {
-            return;
-        }
-
-        $contribution = DB::table('ssscontribution')
-            ->where($fromCol, '<=', $basicSalary)
-            ->where($toCol, '>=', $basicSalary)
-            ->first();
-
-        if (!$contribution) {
-            return;
-        }
-
-        $employeeShare = (float) ($eeCol ? ($contribution->$eeCol ?? 0) : 0);
-        $employerShare = (float) ($erCol ? ($contribution->$erCol ?? 0) : 0);
-
-        $deducAmtCol = $this->firstExistingColumn('emdeduc', ['amt', 'eeamt', 'amount']);
-        $deducErCol = $this->firstExistingColumn('emdeduc', ['ermt', 'eramt']);
-        $deducPeriodCol = $this->firstExistingColumn('emdeduc', ['dperiod', 'period', 'paytype']);
-
-        if (!$deducAmtCol) {
-            return;
-        }
-
-        $existing = DB::table('emdeduc')
-            ->where('emid', $employeeId)
-            ->where('deducid', $sssId)
-            ->first();
-
-        $payload = [
-            $deducAmtCol => $employeeShare,
+        $rows[] = [
+            'paytype' => $payType,
+            'payid' => $payId,
+            'amount' => $amount,
         ];
+    }
 
-        if ($deducErCol) {
-            $payload[$deducErCol] = $employerShare;
+    private function sssBaseFromBreakdown(array $rows): float
+    {
+        $positive = 0.0;
+        $negative = 0.0;
+
+        foreach ($rows as $row) {
+            $payType = (int) ($row['paytype'] ?? 0);
+            $amount = round((float) ($row['amount'] ?? 0), 2);
+
+            if (in_array($payType, [1, 2, 3, 99], true)) {
+                $positive += $amount;
+            } elseif (in_array($payType, [4, 5, 6, 7], true)) {
+                $negative += $amount;
+            }
         }
 
-        if ($deducPeriodCol) {
-            $payload[$deducPeriodCol] = $cutoff;
+        return round(max(0, $positive - $negative), 2);
+    }
+
+    private function regularSssDeductionId(): ?int
+    {
+        if (!Schema::hasTable('deduction')) {
+            return null;
+        }
+
+        $row = DB::table('deduction')
+            ->where(function ($q) {
+                $q->where('name', 'SSS Contribution')
+                    ->orWhere('code', 'SSS Contri')
+                    ->orWhere('code', 'SSS Contribution')
+                    ->orWhere('name', 'SSS Premium')
+                    ->orWhere('code', 'SSS Premium');
+            })
+            ->orderBy('id')
+            ->first(['id']);
+
+        if ($row) {
+            return (int) $row->id;
+        }
+
+        $fallback = DB::table('deduction')
+            ->where(function ($q) {
+                $q->where('name', 'like', '%SSS%')
+                    ->orWhere('code', 'like', '%SSS%');
+            })
+            ->orderBy('id')
+            ->first(['id']);
+
+        return $fallback ? (int) $fallback->id : null;
+    }
+
+    private function sssContributionFromBase(int $sssId, float $sssBase): array
+    {
+        if ($sssBase <= 0) {
+            return [0.0, 0.0];
+        }
+
+        if (Schema::hasTable('deductablecontri')) {
+            $row = DB::table('deductablecontri')
+                ->where('deduction', $sssId)
+                ->where('sgrage1', '<=', $sssBase)
+                ->where(function ($q) use ($sssBase) {
+                    $q->where('sgrage2', '>=', $sssBase)
+                      ->orWhereNull('sgrage2')
+                      ->orWhere('sgrage2', 0);
+                })
+                ->orderByDesc('sgrage1')
+                ->first();
+
+            if ($row) {
+                return [
+                    round((float) ($row->see ?? 0), 2),
+                    round((float) ($row->ser ?? 0), 2),
+                ];
+            }
+        }
+
+        if (Schema::hasTable('ssscontribution')) {
+            $fromCol = $this->firstExistingColumn('ssscontribution', ['sumcompfrom', 'compfrom']);
+            $toCol = $this->firstExistingColumn('ssscontribution', ['sumcompto', 'compto']);
+            $eeCol = $this->firstExistingColumn('ssscontribution', ['eeamt', 'amount']);
+            $erCol = $this->firstExistingColumn('ssscontribution', ['eramt', 'ermt']);
+
+            if ($fromCol && $toCol) {
+                $row = DB::table('ssscontribution')
+                    ->where($fromCol, '<=', $sssBase)
+                    ->where($toCol, '>=', $sssBase)
+                    ->first();
+
+                if ($row) {
+                    return [
+                        round((float) ($eeCol ? ($row->$eeCol ?? 0) : 0), 2),
+                        round((float) ($erCol ? ($row->$erCol ?? 0) : 0), 2),
+                    ];
+                }
+            }
+        }
+
+        return [0.0, 0.0];
+    }
+
+    private function upsertEmployeeDeduction(int $employeeId, int $deductionId, int $cutoff, float $eeAmount, float $erAmount): void
+    {
+        if (!Schema::hasTable('emdeduc')) {
+            return;
+        }
+
+        $eeColumn = $this->firstExistingColumn('emdeduc', ['eeamt', 'amt', 'amount']);
+        $erColumn = $this->firstExistingColumn('emdeduc', ['eramt', 'ermt']);
+        $periodColumn = $this->firstExistingColumn('emdeduc', ['dperiod', 'period', 'payprd']);
+
+        if (!$eeColumn) {
+            return;
+        }
+
+        $query = DB::table('emdeduc')
+            ->where('emid', $employeeId)
+            ->where('deducid', $deductionId);
+
+        if ($periodColumn) {
+            $query->where($periodColumn, $cutoff);
+        }
+
+        $existing = $query->first();
+
+        $payload = [$eeColumn => round($eeAmount, 2)];
+        if ($erColumn) {
+            $payload[$erColumn] = round($erAmount, 2);
+        }
+        if ($periodColumn) {
+            $payload[$periodColumn] = $cutoff;
         }
 
         if ($existing) {
-            DB::table('emdeduc')
-                ->where('id', $existing->id)
-                ->update($payload);
+            DB::table('emdeduc')->where('id', $existing->id)->update($payload);
         } else {
             DB::table('emdeduc')->insert(array_merge([
                 'emid' => $employeeId,
-                'deducid' => $sssId,
+                'deducid' => $deductionId,
             ], $payload));
         }
     }
 
-    public function resolveRange(int $month, int $year, int $cutoff, ?string $baseDateFrom = null, ?string $baseDateTo = null): array
+    private function previousSecondQuincenaNet(int $employeeId, int $month, int $year): float
     {
-        if ($baseDateFrom && $baseDateTo) {
-            return [$baseDateFrom, $baseDateTo];
+        if (!Schema::hasTable('payreleasenet')) {
+            return 0.0;
         }
 
-        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+        $row = DB::table('payreleasenet')
+            ->where('emid', $employeeId)
+            ->where('lmnthapp', $month)
+            ->where('lyrapp', $year)
+            ->where('payprd', 2)
+            ->orderByDesc('id')
+            ->first(['netsal']);
 
-        return match ($cutoff) {
-            1 => [
-                sprintf('%04d-%02d-01', $year, $month),
-                sprintf('%04d-%02d-15', $year, $month),
-            ],
-            2 => [
-                sprintf('%04d-%02d-16', $year, $month),
-                sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth),
-            ],
-            default => [
-                sprintf('%04d-%02d-01', $year, $month),
-                sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth),
-            ],
-        };
+        return round((float) ($row->netsal ?? 0), 2);
     }
 
-    private function addRow(array &$rows, array $row): void
+    private function benefitHasSssCon(int $benefitId): bool
     {
-        if (round((float) $row['eeamt'], 2) == 0.0 && round((float) $row['eramt'], 2) == 0.0) {
-            return;
+        return (int) ($this->benefitMeta()[$benefitId]['ssscon'] ?? 0) === 1;
+    }
+
+    private function benefitMeta(): array
+    {
+        if ($this->benefitMetaMap !== null) {
+            return $this->benefitMetaMap;
         }
 
-        $rows[] = $row;
+        $this->benefitMetaMap = [];
+        if (!Schema::hasTable('benefit')) {
+            return $this->benefitMetaMap;
+        }
+
+        foreach (DB::table('benefit')->get(['id', 'name', 'tax', 'ssscon']) as $row) {
+            $this->benefitMetaMap[(int) $row->id] = [
+                'name' => (string) ($row->name ?? ''),
+                'tax' => (int) ($row->tax ?? 0),
+                'ssscon' => (int) ($row->ssscon ?? 0),
+            ];
+        }
+
+        return $this->benefitMetaMap;
     }
 
-    private function employeeName(object $employee): string
+    private function deductionMeta(): array
     {
-        $middle = trim((string) ($employee->mname ?? ''));
-        $middleInitial = $middle !== '' ? ' ' . strtoupper(substr($middle, 0, 1)) . '.' : '';
+        if ($this->deductionMetaMap !== null) {
+            return $this->deductionMetaMap;
+        }
 
-        return trim((string) ($employee->lname ?? '') . ', ' . (string) ($employee->fname ?? '') . $middleInitial);
+        $this->deductionMetaMap = [];
+        if (!Schema::hasTable('deduction')) {
+            return $this->deductionMetaMap;
+        }
+
+        foreach (DB::table('deduction')->get(['id', 'name', 'taxable', 'ssscon']) as $row) {
+            $this->deductionMetaMap[(int) $row->id] = [
+                'name' => (string) ($row->name ?? ''),
+                'taxable' => (int) ($row->taxable ?? 0),
+                'ssscon' => (int) ($row->ssscon ?? 0),
+            ];
+        }
+
+        return $this->deductionMetaMap;
+    }
+
+    private function benefitName(int $id): string
+    {
+        if ($this->benefitNameMap !== null) {
+            return $this->benefitNameMap[$id] ?? '';
+        }
+
+        $this->benefitNameMap = [];
+        if (!Schema::hasTable('benefit')) {
+            return '';
+        }
+
+        foreach (DB::table('benefit')->get(['id', 'name']) as $row) {
+            $this->benefitNameMap[(int) $row->id] = (string) ($row->name ?? '');
+        }
+
+        return $this->benefitNameMap[$id] ?? '';
+    }
+
+    private function deductionName(int $id): string
+    {
+        if ($this->deductionNameMap !== null) {
+            return $this->deductionNameMap[$id] ?? '';
+        }
+
+        $this->deductionNameMap = [];
+        if (!Schema::hasTable('deduction')) {
+            return '';
+        }
+
+        foreach (DB::table('deduction')->get(['id', 'name']) as $row) {
+            $this->deductionNameMap[(int) $row->id] = (string) ($row->name ?? '');
+        }
+
+        return $this->deductionNameMap[$id] ?? '';
+    }
+
+    private function breakdownTitle(int $payType, int $payId): string
+    {
+        if ($payType === 1) {
+            return 'Basic Salary';
+        }
+
+        if ($payType === 99) {
+            return '2nd quincena';
+        }
+
+        if (in_array($payType, [2, 3], true)) {
+            return $this->benefitName($payId) ?: ('Benefit #' . $payId);
+        }
+
+        return $this->deductionName($payId) ?: ('Deduction #' . $payId);
     }
 
     private function columnKey(int $payType, int $payId): string
     {
-        return $payType . '_' . $payId;
+        if ($payType === 1) {
+            return 'salary';
+        }
+
+        return 'pt' . $payType . '_id' . $payId;
+    }
+
+    private function parseColumnKey(string $key): array
+    {
+        if ($key === 'salary') {
+            return [1, 0];
+        }
+
+        if (preg_match('/^pt(\d+)_id(\d+)$/', $key, $m)) {
+            return [(int) $m[1], (int) $m[2]];
+        }
+
+        return [null, null];
+    }
+
+    private function columnLabelFromKey(string $key): string
+    {
+        [$payType, $payId] = $this->parseColumnKey($key);
+        if ($payType === 1) {
+            return 'Salary';
+        }
+        if (in_array($payType, [2, 3], true)) {
+            return $this->benefitName((int) $payId) ?: 'Benefit';
+        }
+        return $this->deductionName((int) $payId) ?: 'Deduction';
+    }
+
+    private function employeeName(object $employee): string
+    {
+        $lname = trim((string) ($employee->lname ?? ''));
+        $fname = trim((string) ($employee->fname ?? ''));
+        $middle = trim((string) ($employee->mname ?? ''));
+        $middleInitial = $middle !== '' ? ' ' . strtoupper(substr($middle, 0, 1)) . '.' : '';
+
+        $name = trim($lname . ', ' . $fname . $middleInitial);
+        $name = preg_replace('/^,\s*/', '', $name ?? '') ?: '';
+
+        if ($name === '') {
+            $name = trim((string) ($employee->ecode ?? 'Employee #' . ((int) ($employee->id ?? 0))));
+        }
+
+        return $name;
     }
 
     private function firstExistingColumn(string $table, array $columns): ?string

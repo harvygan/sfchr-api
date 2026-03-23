@@ -18,6 +18,8 @@ class DtrFillingOvertimeClaimController extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('report overtime claim'), 403);
+
         $this->logHistory('View DTR Overtime Claim Report Page', 'View');
 
         return view('pages.report.DTRFilling.OverTimeClaim');
@@ -25,6 +27,8 @@ class DtrFillingOvertimeClaimController extends Controller
 
     public function list(Request $request)
     {
+        abort_unless(auth()->user()?->can('report overtime claim'), 403);
+
         $validated = $request->validate([
             'draw'     => ['nullable', 'numeric'],
             'start'    => ['nullable', 'numeric'],
@@ -106,6 +110,7 @@ class DtrFillingOvertimeClaimController extends Controller
 
     private function applyFilters(Builder $query, array $filters): Builder
     {
+        
         $from = $filters['from'] ?? null;
         $to = $filters['to'] ?? null;
         $employee = trim((string) ($filters['employee'] ?? ''));

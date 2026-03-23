@@ -10,9 +10,18 @@ use App\Models\System\LogHistory;
 
 class PayrollController extends Controller
 {
+    
     public function __construct()
     {
-        $this->middleware('auth');
+        $this->middleware('permission:report payroll view')->only([
+            'index',
+            'periods',
+            'list',
+        ]);
+
+        $this->middleware('permission:report download payroll view')->only([
+            'download',
+        ]);
     }
 
     public function index()

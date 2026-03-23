@@ -10,6 +10,18 @@ use Illuminate\Support\Facades\DB;
 
 class ReportSummaryController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:report loan summary')->only([
+            'index',
+            'list',
+        ]);
+
+        $this->middleware('permission:report download loan summary')->only([
+            'download',
+        ]);
+    }
+
     public function index()
     {
         $branches = ComBranch::query()

@@ -11,6 +11,22 @@ use App\Models\DepartmentModel;
 
 class PayslipController extends Controller
 {
+
+    public function __construct()
+    {
+        $this->middleware('permission:report payslip view')->only([
+            'index',
+            'periods',
+            'list',
+            'print',
+            'printAll',
+        ]);
+
+        $this->middleware('permission:report download payslip view')->only([
+            'download',
+        ]);
+    }
+    
     public function index()
     {
         $branches = ComBranch::orderBy('name')->get();

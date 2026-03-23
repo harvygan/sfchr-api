@@ -7,8 +7,8 @@ use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\System\LogHistory;
 use App\Services\Payroll\PayrollSalaryGenerationService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 
 class PayrollSalaryController extends Controller
 {
@@ -19,59 +19,34 @@ class PayrollSalaryController extends Controller
 
     public function index()
     {
-        $branches = ComBranch::query()
-            ->select('id', 'name')
-            ->orderBy('name')
-            ->get();
-
-        $departments = DepartmentModel::query()
-            ->select('id', 'name')
-            ->orderBy('name')
-            ->get();
+        $branches = ComBranch::query()->select('id', 'name')->orderBy('name')->get();
+        $departments = DepartmentModel::query()->select('id', 'name')->orderBy('name')->get();
 
         $this->logHistory('View Generate Salary Page', 'View');
 
         return view('pages.transaction.payroll.salary', compact('branches', 'departments'));
     }
 
-    public function load(Request $request)
+    public function load(Request $request): JsonResponse
     {
         try {
             $filters = $this->validatedFilters($request, false);
             $dataset = $this->payrollSalaryGenerationService->dataset($filters);
-
-            $columns = $dataset['columns'] ?? [];
-            $rows = $dataset['rows'] ?? [];
-
-            if ($columns instanceof Collection) {
-                $columns = $columns->values()->all();
-            } elseif (is_array($columns)) {
-                $columns = array_values($columns);
-            } else {
-                $columns = [];
-            }
-
-            if ($rows instanceof Collection) {
-                $rows = $rows->values()->all();
-            } elseif (is_array($rows)) {
-                $rows = array_values($rows);
-            } else {
-                $rows = [];
-            }
 
             $this->logHistory('Load Generate Salary: ' . json_encode($filters), 'View');
 
             return response()->json([
                 'status' => true,
                 'data' => [
-                    'columns' => $columns,
-                    'list' => $rows,
-                    'grand_total' => $dataset['grand_total_text'] ?? '0.00',
+                    'columns' => $dataset['columns'],
+                    'list' => $dataset['rows'],
+                    'grand_total' => $dataset['grand_total_text'],
                 ],
             ]);
         } catch (\Throwable $e) {
-            \Log::error('Payroll salary load failed', [
+            logger()->error('Payroll salary load failed', [
                 'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
                 'request' => $request->all(),
             ]);
 
@@ -83,7 +58,7 @@ class PayrollSalaryController extends Controller
         }
     }
 
-    public function store(Request $request)
+    public function store(Request $request): JsonResponse
     {
         try {
             $filters = $this->validatedFilters($request, true);
@@ -98,11 +73,11 @@ class PayrollSalaryController extends Controller
                 'status' => true,
                 'message' => sprintf(
                     'Payroll salary generated successfully for %d employee(s).',
-                    (int) ($result['employee_count'] ?? 0)
+                    (int) $result['employee_count']
                 ),
             ]);
         } catch (\Throwable $e) {
-            \Log::error('Payroll salary generation failed', [
+            logger()->error('Payroll salary generation failed', [
                 'message' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
                 'request' => $request->all(),
@@ -114,6 +89,44 @@ class PayrollSalaryController extends Controller
                 'error' => $e->getMessage(),
             ], 500);
         }
+    }
+
+    public function detail(Request $request): JsonResponse
+    {
+        $request->validate([
+            'employee_id' => ['required', 'integer'],
+            'column' => ['required', 'string'],
+        ]);
+
+        try {
+            $filters = $this->validatedFilters($request, false);
+            $filters['employee_id'] = (int) $request->employee_id;
+            $column = (string) $request->column;
+
+            $data = $this->payrollSalaryGenerationService->detail($filters, $column);
+
+            return response()->json([
+                'status' => true,
+                'data' => $data,
+            ]);
+        } catch (\Throwable $e) {
+            logger()->error('Payroll salary detail failed', [
+                'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+                'request' => $request->all(),
+            ]);
+
+            return response()->json([
+                'status' => false,
+                'message' => 'Failed to load salary detail.',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    public function breakdown(Request $request): JsonResponse
+    {
+        return $this->detail($request);
     }
 
     public function download(Request $request, string $type)
@@ -143,10 +156,13 @@ class PayrollSalaryController extends Controller
 
         $this->logHistory('Print Generate Salary: ' . json_encode($filters), 'Print');
 
-        return view('pages.transaction.payroll.salary_print', $payload);
+        return view('pages.transaction.payroll.salary_print', $payload + [
+            'download_mode' => false,
+            'auto_print' => true,
+        ]);
     }
 
-    public function deleteBatch(Request $request)
+    public function deleteBatch(Request $request): JsonResponse
     {
         try {
             $filters = $this->validatedFilters($request, false);
@@ -162,8 +178,9 @@ class PayrollSalaryController extends Controller
                 'message' => 'Generated salary rows deleted successfully.',
             ]);
         } catch (\Throwable $e) {
-            \Log::error('Payroll salary delete failed', [
+            logger()->error('Payroll salary delete failed', [
                 'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
                 'request' => $request->all(),
             ]);
 
@@ -180,6 +197,7 @@ class PayrollSalaryController extends Controller
         $rules = [
             'branch' => ['nullable', 'integer'],
             'department' => ['nullable', 'integer'],
+            'employee_id' => ['nullable', 'integer'],
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'cutoff' => ['required', 'integer', 'in:1,2,3'],
@@ -191,9 +209,13 @@ class PayrollSalaryController extends Controller
             $rules['base_date_to'] = ['required', 'date', 'after_or_equal:base_date_from'];
             $rules['generate_branch'] = ['nullable', 'integer'];
             $rules['generate_department'] = ['nullable', 'integer'];
+            $rules['generate_employee_id'] = ['nullable', 'integer'];
         } else {
             $rules['base_date_from'] = ['nullable', 'date'];
             $rules['base_date_to'] = ['nullable', 'date'];
+            $rules['generate_branch'] = ['nullable', 'integer'];
+            $rules['generate_department'] = ['nullable', 'integer'];
+            $rules['generate_employee_id'] = ['nullable', 'integer'];
         }
 
         $validated = $request->validate($rules);
@@ -205,6 +227,9 @@ class PayrollSalaryController extends Controller
             'department_id' => !empty($validated['generate_department'])
                 ? (int) $validated['generate_department']
                 : (!empty($validated['department']) ? (int) $validated['department'] : null),
+            'employee_id' => !empty($validated['generate_employee_id'])
+                ? (int) $validated['generate_employee_id']
+                : (!empty($validated['employee_id']) ? (int) $validated['employee_id'] : null),
             'month' => (int) $validated['month'],
             'year' => (int) $validated['year'],
             'cutoff' => (int) $validated['cutoff'],
@@ -217,7 +242,6 @@ class PayrollSalaryController extends Controller
     private function buildViewPayload(array $filters): array
     {
         $dataset = $this->payrollSalaryGenerationService->dataset($filters);
-
         [$from, $to] = $this->payrollSalaryGenerationService->resolveRange(
             $filters['month'],
             $filters['year'],
@@ -253,13 +277,7 @@ class PayrollSalaryController extends Controller
             'branch_name' => $branchName,
             'department_name' => $departmentName,
             'on_hold' => $filters['on_hold'],
-            'file_stub' => sprintf(
-                '%04d_%02d_cutoff_%d_hold_%d',
-                $filters['year'],
-                $filters['month'],
-                $filters['cutoff'],
-                $filters['on_hold']
-            ),
+            'file_stub' => sprintf('%04d_%02d_cutoff_%d_hold_%d', $filters['year'], $filters['month'], $filters['cutoff'], $filters['on_hold']),
         ];
     }
 
@@ -270,7 +288,6 @@ class PayrollSalaryController extends Controller
         return response()->streamDownload(function () use ($payload) {
             $out = fopen('php://output', 'w');
             fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-
             fputcsv($out, ['Generate Salary']);
             fputcsv($out, ['Branch', $payload['branch_name']]);
             fputcsv($out, ['Department', $payload['department_name']]);
@@ -297,11 +314,10 @@ class PayrollSalaryController extends Controller
                 fputcsv($out, $line);
             }
 
-            $grand = array_fill(0, count($payload['columns']) + 2, '');
-            $grand[0] = 'Grand Total';
-            $grand[count($grand) - 1] = number_format((float) $payload['grand_total'], 2, '.', '');
-            fputcsv($out, $grand);
-
+            $footer = array_fill(0, count($payload['columns']) + 1, '');
+            $footer[0] = 'Grand Total';
+            $footer[] = number_format((float) $payload['grand_total'], 2, '.', '');
+            fputcsv($out, $footer);
             fclose($out);
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
@@ -356,6 +372,7 @@ class PayrollSalaryController extends Controller
                 'actionType' => $actionType,
             ]);
         } catch (\Throwable $e) {
+            // keep silent to match project pattern
         }
     }
 }

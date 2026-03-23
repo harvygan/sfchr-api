@@ -11,6 +11,19 @@ use Illuminate\Support\Facades\DB;
 
 class MonthlyPeriodController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:report loan monthly period')->only([
+            'index',
+            'loans',
+            'list',
+        ]);
+
+        $this->middleware('permission:report download loan monthly period')->only([
+            'download',
+        ]);
+    }
+
     public function index()
     {
         $branches = ComBranch::query()

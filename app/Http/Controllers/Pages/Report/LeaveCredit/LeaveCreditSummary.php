@@ -12,8 +12,15 @@ use App\Models\System\LogHistory;
 
 class LeaveCreditSummary extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
+        abort_unless(auth()->user()?->can('report leave credit summary'), 403);
+
         $branches = ComBranch::orderBy('name')->get(['id', 'name']);
         $departments = DepartmentModel::orderBy('name')->get(['id', 'name']);
 
@@ -155,6 +162,8 @@ class LeaveCreditSummary extends Controller
 
     public function list(Request $request)
     {
+        abort_unless(auth()->user()?->can('report leave credit summary'), 403);
+
         $data = $this->rows($request);
 
         $this->logHistory('Load Leave Credit Summary List');
@@ -166,6 +175,8 @@ class LeaveCreditSummary extends Controller
 
     public function download(Request $request)
     {
+        abort_unless(auth()->user()?->can('report download leave credit summary'), 403);
+
         $rows = $this->rows($request);
         $validated = $this->validateFilters($request);
         $year = (int) ($validated['year'] ?? now()->year);

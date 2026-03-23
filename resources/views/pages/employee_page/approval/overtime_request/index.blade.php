@@ -5,6 +5,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employeetable.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/overtimerequestapproval.css') }}">
 @endpush
 
 @section('content')
@@ -17,30 +18,47 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <input type="text" id="approvalSearch" class="form-control form-control-sm table-search" placeholder="Search overtime request...">
+                <input
+                    type="text"
+                    id="approvalSearch"
+                    class="form-control form-control-sm table-search"
+                    placeholder="Search overtime request..."
+                >
             </div>
         </div>
 
         <div class="card-body p-3">
-            <div class="row g-3 mb-3">
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold mb-1">Filing Date From</label>
-                    <input type="date" class="form-control" id="dateFrom" value="{{ now()->startOfMonth()->format('Y-m-d') }}">
-                </div>
+            <div class="page-filters mb-3">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold mb-1" for="dateFrom">Filing Date From</label>
+                        <input
+                            type="date"
+                            class="form-control"
+                            id="dateFrom"
+                            value="{{ now()->startOfMonth()->format('Y-m-d') }}"
+                        >
+                    </div>
 
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold mb-1">To</label>
-                    <input type="date" class="form-control" id="dateTo" value="{{ now()->format('Y-m-d') }}">
-                </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold mb-1" for="dateTo">To</label>
+                        <input
+                            type="date"
+                            class="form-control"
+                            id="dateTo"
+                            value="{{ now()->format('Y-m-d') }}"
+                        >
+                    </div>
 
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold mb-1">Status</label>
-                    <select id="filterStatus" class="form-select">
-                        <option value="pending" selected>Pending</option>
-                        <option value="approved">Approved</option>
-                        <option value="deleted">Deleted</option>
-                        <option value="all">All</option>
-                    </select>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold mb-1" for="filterStatus">Status</label>
+                        <select id="filterStatus" class="form-select">
+                            <option value="pending" selected>Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="deleted">Deleted</option>
+                            <option value="all">All</option>
+                        </select>
+                    </div>
                 </div>
             </div>
 
@@ -70,70 +88,180 @@
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0">
             <div class="modal-header">
-                <h5 class="modal-title fw-bold">Overtime Request Details</h5>
+                <div class="otra-modal-title">
+                    <div class="otra-modal-title-icon">
+                        <i class="bi bi-clock-history"></i>
+                    </div>
+                    <div>
+                        <h4 class="modal-title fw-semibold mb-0">Overtime Request Details</h4>
+                        <small class="text-muted">Review the overtime request and provide your action.</small>
+                    </div>
+                </div>
+
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
 
             <div class="modal-body">
-                <div class="row g-3 mb-3">
-                    <div class="col-md-6"><strong>Employee:</strong> <span id="view_employee_name"></span></div>
-                    <div class="col-md-3"><strong>Code:</strong> <span id="view_employee_code"></span></div>
-                    <div class="col-md-3"><strong>Status:</strong> <span id="view_status"></span></div>
+                <div class="otra-layout">
 
-                    <div class="col-md-4"><strong>Designation:</strong> <span id="view_designation"></span></div>
-                    <div class="col-md-4"><strong>Department:</strong> <span id="view_department"></span></div>
-                    <div class="col-md-4"><strong>Branch:</strong> <span id="view_branch"></span></div>
+                    <div class="otra-card">
+                        <div class="otra-card-head">
+                            <div class="otra-card-head-icon">
+                                <i class="bi bi-person-badge"></i>
+                            </div>
+                            <div>
+                                <h6>Employee Information</h6>
+                                <small>Basic employee and filing details</small>
+                            </div>
+                        </div>
 
-                    <div class="col-md-3"><strong>Filing Date:</strong> <span id="view_filling_date"></span></div>
-                    <div class="col-md-3"><strong>Inclusive From:</strong> <span id="view_inclusive_from"></span></div>
-                    <div class="col-md-3"><strong>Inclusive To:</strong> <span id="view_inclusive_to"></span></div>
-                    <div class="col-md-3"><strong>Filed By:</strong> <span id="view_filed_by"></span></div>
+                        <div class="otra-card-body">
+                            <div class="otra-info-grid">
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">Employee</span>
+                                    <div class="otra-info-value" id="view_employee_name"></div>
+                                </div>
 
-                    <div class="col-md-3"><strong>Immediate Superior:</strong> <span id="view_immediate_superior"></span></div>
-                    <div class="col-md-3"><strong>HRAD:</strong> <span id="view_hrad"></span></div>
-                    <div class="col-md-3"><strong>Approved By:</strong> <span id="view_approved_by"></span></div>
-                    <div class="col-md-3"></div>
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">Code</span>
+                                    <div class="otra-info-value" id="view_employee_code"></div>
+                                </div>
 
-                    <div class="col-md-3"><strong>AM In:</strong> <span id="view_am_in"></span></div>
-                    <div class="col-md-3"><strong>AM Out:</strong> <span id="view_am_out"></span></div>
-                    <div class="col-md-3"><strong>PM In:</strong> <span id="view_pm_in"></span></div>
-                    <div class="col-md-3"><strong>PM Out:</strong> <span id="view_pm_out"></span></div>
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">Status</span>
+                                    <div class="otra-info-value" id="view_status"></div>
+                                </div>
 
-                    <div class="col-12">
-                        <strong>Purpose:</strong>
-                        <div id="view_purpose" class="border rounded p-2 bg-light"></div>
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">Designation</span>
+                                    <div class="otra-info-value" id="view_designation"></div>
+                                </div>
+
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">Department</span>
+                                    <div class="otra-info-value" id="view_department"></div>
+                                </div>
+
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">Branch</span>
+                                    <div class="otra-info-value" id="view_branch"></div>
+                                </div>
+
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">Filing Date</span>
+                                    <div class="otra-info-value" id="view_filling_date"></div>
+                                </div>
+
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">Inclusive From</span>
+                                    <div class="otra-info-value" id="view_inclusive_from"></div>
+                                </div>
+
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">Inclusive To</span>
+                                    <div class="otra-info-value" id="view_inclusive_to"></div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="col-12">
-                        <strong>Target Accomplishment:</strong>
-                        <div id="view_target_accomplishment" class="border rounded p-2 bg-light"></div>
+                    <div class="otra-card">
+                        <div class="otra-card-head">
+                            <div class="otra-card-head-icon">
+                                <i class="bi bi-file-earmark-text"></i>
+                            </div>
+                            <div>
+                                <h6>Overtime Request Details</h6>
+                                <small>Routing, hours, request details and review action</small>
+                            </div>
+                        </div>
+
+                        <div class="otra-card-body">
+                            <div class="otra-info-grid otra-info-grid-2">
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">Filed By</span>
+                                    <div class="otra-info-value" id="view_filed_by"></div>
+                                </div>
+
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">Immediate Superior</span>
+                                    <div class="otra-info-value" id="view_immediate_superior"></div>
+                                </div>
+
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">HRAD</span>
+                                    <div class="otra-info-value" id="view_hrad"></div>
+                                </div>
+
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">Approved By</span>
+                                    <div class="otra-info-value" id="view_approved_by"></div>
+                                </div>
+
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">AM In</span>
+                                    <div class="otra-info-value" id="view_am_in"></div>
+                                </div>
+
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">AM Out</span>
+                                    <div class="otra-info-value" id="view_am_out"></div>
+                                </div>
+
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">PM In</span>
+                                    <div class="otra-info-value" id="view_pm_in"></div>
+                                </div>
+
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">PM Out</span>
+                                    <div class="otra-info-value" id="view_pm_out"></div>
+                                </div>
+                            </div>
+
+                            <div class="mt-3">
+                                <label class="form-label">Purpose</label>
+                                <div id="view_purpose" class="otra-content-box"></div>
+                            </div>
+
+                            <div class="mt-3">
+                                <label class="form-label">Target Accomplishment</label>
+                                <div id="view_target_accomplishment" class="otra-content-box"></div>
+                            </div>
+
+                            <div class="mt-3">
+                                <label class="form-label">Existing Disapproval Reason</label>
+                                <div id="view_existing_reason" class="otra-content-box"></div>
+                            </div>
+
+                            <div class="otra-section-divider" id="disapproveReasonWrap">
+                                <label class="form-label" for="disapprove_reason">Review Action / Disapproval Reason</label>
+                                <textarea
+                                    class="form-control"
+                                    rows="8"
+                                    id="disapprove_reason"
+                                    placeholder="Enter disapproval reason"
+                                ></textarea>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="col-12">
-                        <strong>Disapproval Reason:</strong>
-                        <div id="view_existing_reason" class="border rounded p-2 bg-light"></div>
-                    </div>
-                </div>
-
-                <div class="mb-3" id="disapproveReasonWrap">
-                    <label class="form-label">Disapproval Reason</label>
-                    <textarea class="form-control" rows="4" id="disapprove_reason"></textarea>
                 </div>
             </div>
 
             <div class="modal-footer">
                 <input type="hidden" id="approval_ot_id">
 
-                <button type="button" class="btn btn-danger" id="btnDisapproveOT">
+                <button type="button" class="btn btn-danger modal-btn" id="btnDisapproveOT">
                     <i class="bi bi-x-circle"></i> Disapprove
                 </button>
 
-                <button type="button" class="btn btn-success" id="btnApproveOT">
+                <button type="button" class="btn btn-success modal-btn" id="btnApproveOT">
                     <i class="bi bi-check-circle"></i> Approve
                 </button>
 
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                    Close
+                <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
+                    <i class="bi bi-x-lg"></i> Close
                 </button>
             </div>
         </div>
@@ -202,6 +330,13 @@ $(document).ready(function () {
             { targets: [6], orderable: false, searchable: false, className: 'text-end' }
         ]
     });
+
+    if ($.fn.select2) {
+        $('#filterStatus').select2({
+            width: '100%',
+            minimumResultsForSearch: Infinity
+        });
+    }
 
     $('#approvalSearch').on('keyup', function () {
         approvalTable.search(this.value).draw();

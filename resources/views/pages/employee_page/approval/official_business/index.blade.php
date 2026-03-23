@@ -4,7 +4,13 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employeetable.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/officialbusinessapproval.css') }}">
+
+<style>
+    #approvalSearch {
+        width: 260px;
+    }
+</style>
 @endpush
 
 @section('content')
@@ -22,25 +28,27 @@
         </div>
 
         <div class="card-body p-3">
-            <div class="row g-3 mb-3">
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold mb-1">Filing Date From</label>
-                    <input type="date" class="form-control" id="dateFrom" value="{{ now()->startOfMonth()->format('Y-m-d') }}">
-                </div>
+            <div class="page-filters mb-3">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold mb-1" for="dateFrom">Filing Date From</label>
+                        <input type="date" class="form-control" id="dateFrom" value="{{ now()->startOfMonth()->format('Y-m-d') }}">
+                    </div>
 
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold mb-1">To</label>
-                    <input type="date" class="form-control" id="dateTo" value="{{ now()->format('Y-m-d') }}">
-                </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold mb-1" for="dateTo">To</label>
+                        <input type="date" class="form-control" id="dateTo" value="{{ now()->format('Y-m-d') }}">
+                    </div>
 
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold mb-1">Status</label>
-                    <select id="filterStatus" class="form-select">
-                        <option value="pending" selected>Pending</option>
-                        <option value="approved">Approved</option>
-                        <option value="disapproved">Disapproved</option>
-                        <option value="all">All</option>
-                    </select>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold mb-1" for="filterStatus">Status</label>
+                        <select id="filterStatus" class="form-select">
+                            <option value="pending" selected>Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="disapproved">Disapproved</option>
+                            <option value="all">All</option>
+                        </select>
+                    </div>
                 </div>
             </div>
 
@@ -71,49 +79,165 @@
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0">
             <div class="modal-header">
-                <h5 class="modal-title fw-bold">Official Business Details</h5>
+                <div class="oba-modal-title">
+                    <div class="oba-modal-title-icon">
+                        <i class="bi bi-briefcase"></i>
+                    </div>
+                    <div>
+                        <h4 class="modal-title fw-semibold mb-0">Official Business Details</h4>
+                        <small class="text-muted">Review request details and provide your action.</small>
+                    </div>
+                </div>
+
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
 
             <div class="modal-body">
-                <div class="row g-3 mb-3">
-                    <div class="col-md-6"><strong>Employee:</strong> <span id="view_employee_name"></span></div>
-                    <div class="col-md-3"><strong>Code:</strong> <span id="view_employee_code"></span></div>
-                    <div class="col-md-3"><strong>Status:</strong> <span id="view_status"></span></div>
-                    <div class="col-md-4"><strong>Designation:</strong> <span id="view_designation"></span></div>
-                    <div class="col-md-4"><strong>Department:</strong> <span id="view_department"></span></div>
-                    <div class="col-md-4"><strong>Branch:</strong> <span id="view_branch"></span></div>
-                    <div class="col-md-3"><strong>Filing Date:</strong> <span id="view_filing_date"></span></div>
-                    <div class="col-md-3"><strong>Date From:</strong> <span id="view_travel_from"></span></div>
-                    <div class="col-md-3"><strong>Date To:</strong> <span id="view_travel_to"></span></div>
-                    <div class="col-md-3"><strong>Noted By:</strong> <span id="view_noted_by"></span></div>
-                    <div class="col-md-3"><strong>AM In:</strong> <span id="view_am_in"></span></div>
-                    <div class="col-md-3"><strong>AM Out:</strong> <span id="view_am_out"></span></div>
-                    <div class="col-md-3"><strong>PM In:</strong> <span id="view_pm_in"></span></div>
-                    <div class="col-md-3"><strong>PM Out:</strong> <span id="view_pm_out"></span></div>
-                    <div class="col-12"><strong>Destination:</strong> <div id="view_destination" class="border rounded p-2 bg-light"></div></div>
-                    <div class="col-12"><strong>Purpose:</strong> <div id="view_purpose" class="border rounded p-2 bg-light"></div></div>
-                </div>
+                <div class="oba-layout">
+                    <div class="oba-card oba-card-full">
+                        <div class="oba-card-head">
+                            <div class="oba-card-head-icon">
+                                <i class="bi bi-person-badge"></i>
+                            </div>
+                            <div>
+                                <h6>Employee Information</h6>
+                                <small>Employee and filing details</small>
+                            </div>
+                        </div>
 
-                <div class="mb-3">
-                    <label class="form-label">Disapproval Reason</label>
-                    <textarea class="form-control" rows="4" id="disapprove_reason"></textarea>
+                        <div class="oba-card-body">
+                            <div class="oba-info-grid">
+                                <div class="oba-info-item">
+                                    <span class="oba-info-label">Employee</span>
+                                    <div class="oba-info-value" id="view_employee_name"></div>
+                                </div>
+
+                                <div class="oba-info-item">
+                                    <span class="oba-info-label">Code</span>
+                                    <div class="oba-info-value" id="view_employee_code"></div>
+                                </div>
+
+                                <div class="oba-info-item">
+                                    <span class="oba-info-label">Status</span>
+                                    <div class="oba-info-value" id="view_status"></div>
+                                </div>
+
+                                <div class="oba-info-item">
+                                    <span class="oba-info-label">Designation</span>
+                                    <div class="oba-info-value" id="view_designation"></div>
+                                </div>
+
+                                <div class="oba-info-item">
+                                    <span class="oba-info-label">Department</span>
+                                    <div class="oba-info-value" id="view_department"></div>
+                                </div>
+
+                                <div class="oba-info-item">
+                                    <span class="oba-info-label">Branch</span>
+                                    <div class="oba-info-value" id="view_branch"></div>
+                                </div>
+
+                                <div class="oba-info-item">
+                                    <span class="oba-info-label">Filing Date</span>
+                                    <div class="oba-info-value" id="view_filing_date"></div>
+                                </div>
+
+                                <div class="oba-info-item">
+                                    <span class="oba-info-label">Date From</span>
+                                    <div class="oba-info-value" id="view_travel_from"></div>
+                                </div>
+
+                                <div class="oba-info-item">
+                                    <span class="oba-info-label">Date To</span>
+                                    <div class="oba-info-value" id="view_travel_to"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="oba-card">
+                        <div class="oba-card-head">
+                            <div class="oba-card-head-icon">
+                                <i class="bi bi-clock-history"></i>
+                            </div>
+                            <div>
+                                <h6>Official Business Details</h6>
+                                <small>Schedule, destination and purpose</small>
+                            </div>
+                        </div>
+
+                        <div class="oba-card-body">
+                            <div class="oba-info-grid oba-info-grid-2">
+                                <div class="oba-info-item">
+                                    <span class="oba-info-label">Noted By</span>
+                                    <div class="oba-info-value" id="view_noted_by"></div>
+                                </div>
+
+                                <div class="oba-info-item">
+                                    <span class="oba-info-label">AM In</span>
+                                    <div class="oba-info-value" id="view_am_in"></div>
+                                </div>
+
+                                <div class="oba-info-item">
+                                    <span class="oba-info-label">AM Out</span>
+                                    <div class="oba-info-value" id="view_am_out"></div>
+                                </div>
+
+                                <div class="oba-info-item">
+                                    <span class="oba-info-label">PM In</span>
+                                    <div class="oba-info-value" id="view_pm_in"></div>
+                                </div>
+
+                                <div class="oba-info-item">
+                                    <span class="oba-info-label">PM Out</span>
+                                    <div class="oba-info-value" id="view_pm_out"></div>
+                                </div>
+                            </div>
+
+                            <div class="mt-3">
+                                <label class="form-label">Destination</label>
+                                <div id="view_destination" class="oba-content-box"></div>
+                            </div>
+
+                            <div class="mt-3">
+                                <label class="form-label">Purpose</label>
+                                <div id="view_purpose" class="oba-content-box"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="oba-card">
+                        <div class="oba-card-head">
+                            <div class="oba-card-head-icon">
+                                <i class="bi bi-chat-left-text"></i>
+                            </div>
+                            <div>
+                                <h6>Review Remarks</h6>
+                                <small>Provide reason when disapproving the request</small>
+                            </div>
+                        </div>
+
+                        <div class="oba-card-body">
+                            <label class="form-label" for="disapprove_reason">Disapproval Reason</label>
+                            <textarea class="form-control" rows="8" id="disapprove_reason" placeholder="Enter disapproval reason"></textarea>
+                        </div>
+                    </div>
                 </div>
             </div>
 
             <div class="modal-footer">
                 <input type="hidden" id="approval_ob_id">
 
-                <button type="button" class="btn btn-danger" id="btnDisapproveOB">
+                <button type="button" class="btn btn-danger modal-btn" id="btnDisapproveOB">
                     <i class="bi bi-x-circle"></i> Disapprove
                 </button>
 
-                <button type="button" class="btn btn-success" id="btnNoteOB">
+                <button type="button" class="btn btn-success modal-btn" id="btnNoteOB">
                     <i class="bi bi-check-circle"></i> Noted
                 </button>
 
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-                    Close
+                <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
+                    <i class="bi bi-x-lg"></i> Close
                 </button>
             </div>
         </div>
@@ -170,6 +294,13 @@ $(document).ready(function () {
         dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         pageLength: 10
     });
+
+    if ($.fn.select2) {
+        $('#filterStatus').select2({
+            width: '100%',
+            minimumResultsForSearch: Infinity
+        });
+    }
 
     $('#approvalSearch').on('keyup', function () {
         approvalTable.search(this.value).draw();
@@ -277,7 +408,7 @@ $(document).ready(function () {
                         escapeHtml(row.purpose ?? ''),
                         renderStatus(row.status),
                         `<div class="d-flex justify-content-end gap-1">
-                            <button type="button" class="btn btn-primary btn-sm btn-view-ob" data-id="${row.id}">
+                            <button type="button" class="btn btn-primary btn-sm oba-action-btn btn-view-ob" data-id="${row.id}">
                                 <i class="bi bi-eye"></i>
                             </button>
                         </div>`

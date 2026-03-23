@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages\Report\contribution;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
@@ -38,17 +39,19 @@ class ContributionReportController extends Controller
             ->get(['id', 'name']);
 
         $contributions = DeductionModel::query()
+            ->where('obliga', 1)
+            ->orderBy('deductype', 'asc')
             ->orderBy('name', 'asc')
-            ->get(['id', 'name']);
+            ->get(['id', 'code', 'name', 'deductype', 'contritype']);
 
         $this->logHistory('View Contribution Report Page', 'View');
 
         return view('pages.report.contribution.contribution', [
-            'branches'        => $branches,
-            'departments'     => $departments,
-            'contributions'   => $contributions,
-            'canDownload'     => auth()->user()?->can('download contribution report') ?? false,
-            'canViewReport'   => auth()->user()?->can('view contribution report') ?? false,
+            'branches'      => $branches,
+            'departments'   => $departments,
+            'contributions' => $contributions,
+            'canDownload'   => auth()->user()?->can('download contribution report') ?? false,
+            'canViewReport' => auth()->user()?->can('view contribution report') ?? false,
         ]);
     }
 
@@ -57,13 +60,13 @@ class ContributionReportController extends Controller
         $validated = $request->validate([
             'branch_id'       => ['nullable', 'integer'],
             'department_id'   => ['nullable', 'integer'],
-            'contribution_id' => ['nullable', 'integer'],
+            'contribution_id' => ['required', 'integer', 'exists:deduction,id'],
             'month'           => ['required', 'integer', 'between:1,12'],
             'year'            => ['required', 'integer', 'between:2000,2100'],
             'cutoff'          => ['required', 'integer', 'in:1,2,3'],
         ]);
 
-        $rows = $this->buildRows($validated);
+        $dataset = $this->buildDataset($validated);
 
         $this->logHistory(
             'Load Contribution Report: ' . json_encode($validated),
@@ -72,7 +75,7 @@ class ContributionReportController extends Controller
 
         return response()->json([
             'status' => true,
-            'data'   => $rows,
+            'data'   => $dataset,
         ]);
     }
 
@@ -81,64 +84,78 @@ class ContributionReportController extends Controller
         $validated = $request->validate([
             'branch_id'       => ['nullable', 'integer'],
             'department_id'   => ['nullable', 'integer'],
-            'contribution_id' => ['nullable', 'integer'],
+            'contribution_id' => ['required', 'integer', 'exists:deduction,id'],
             'month'           => ['required', 'integer', 'between:1,12'],
             'year'            => ['required', 'integer', 'between:2000,2100'],
             'cutoff'          => ['required', 'integer', 'in:1,2,3'],
         ]);
 
-        $rows = $this->buildRows($validated);
+        $dataset = $this->buildDataset($validated);
 
         $month  = str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT);
         $year   = (int) $validated['year'];
         $cutoff = (int) $validated['cutoff'];
+        $slug   = strtolower(preg_replace('/[^a-z0-9]+/i', '_', (string) ($dataset['meta']['contribution_name'] ?? 'contribution')));
+        $slug   = trim($slug, '_') ?: 'contribution';
 
-        $filename = "contribution_{$year}_{$month}_cutoff{$cutoff}.csv";
+        $filename = "{$slug}_{$year}_{$month}_cutoff{$cutoff}.csv";
 
         $this->logHistory(
-            "Download Contribution Report: Year={$year}, Month={$month}, Cutoff={$cutoff}",
+            "Download Contribution Report: {$slug}, Year={$year}, Month={$month}, Cutoff={$cutoff}",
             'Download'
         );
 
-        return Response::streamDownload(function () use ($rows) {
+        return Response::streamDownload(function () use ($dataset) {
             $out = fopen('php://output', 'w');
             fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
-            fputcsv($out, ['No.', 'ID Number', 'Name', 'Employer', 'Employee', 'Total']);
+            $headers = array_map(static fn ($column) => $column['label'], $dataset['columns']);
+            fputcsv($out, $headers);
 
-            $i = 1;
-            $sumEr = 0;
-            $sumEe = 0;
-            $sumTot = 0;
+            foreach ($dataset['rows'] as $row) {
+                if (($row['kind'] ?? '') === 'branch_header') {
+                    $cells = array_fill(0, count($headers), '');
+                    $cells[1] = $row['label'] ?? '';
+                    fputcsv($out, $cells);
+                    continue;
+                }
 
-            foreach ($rows as $r) {
-                $er  = (float) ($r->employer_share ?? 0);
-                $ee  = (float) ($r->employee_share ?? 0);
-                $tot = (float) ($r->total ?? 0);
+                if (($row['kind'] ?? '') === 'subtotal') {
+                    $cells = $this->csvEmptyCells($dataset['columns']);
+                    $cells[2] = 'T O T A L';
+                    foreach (($row['cells'] ?? []) as $key => $value) {
+                        $index = $this->columnIndexByKey($dataset['columns'], $key);
+                        if ($index !== null) {
+                            $cells[$index] = $this->formatNumberForCsv($value);
+                        }
+                    }
+                    fputcsv($out, $cells);
+                    continue;
+                }
 
-                $sumEr += $er;
-                $sumEe += $ee;
-                $sumTot += $tot;
-
-                fputcsv($out, [
-                    $i++,
-                    $r->id_number ?? '',
-                    $r->employee_name ?? '',
-                    number_format($er, 2, '.', ''),
-                    number_format($ee, 2, '.', ''),
-                    number_format($tot, 2, '.', ''),
-                ]);
+                $cells = [];
+                foreach ($dataset['columns'] as $column) {
+                    $key = $column['key'];
+                    $value = $row['cells'][$key] ?? '';
+                    $cells[] = ($column['type'] ?? 'text') === 'amount'
+                        ? $this->formatNumberForCsv($value)
+                        : $value;
+                }
+                fputcsv($out, $cells);
             }
 
-            fputcsv($out, []);
-            fputcsv($out, [
-                '',
-                '',
-                'TOTAL',
-                number_format($sumEr, 2, '.', ''),
-                number_format($sumEe, 2, '.', ''),
-                number_format($sumTot, 2, '.', ''),
-            ]);
+            if (!$dataset['meta']['grouped']) {
+                fputcsv($out, []);
+                $cells = $this->csvEmptyCells($dataset['columns']);
+                $cells[2] = 'T O T A L';
+                foreach (($dataset['totals'] ?? []) as $key => $value) {
+                    $index = $this->columnIndexByKey($dataset['columns'], $key);
+                    if ($index !== null) {
+                        $cells[$index] = $this->formatNumberForCsv($value);
+                    }
+                }
+                fputcsv($out, $cells);
+            }
 
             fclose($out);
         }, $filename, [
@@ -146,38 +163,309 @@ class ContributionReportController extends Controller
         ]);
     }
 
-    private function buildRows(array $validated)
+    private function buildDataset(array $validated): array
     {
         $branchId = !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null;
         $deptId   = !empty($validated['department_id']) ? (int) $validated['department_id'] : null;
-        $contriId = !empty($validated['contribution_id']) ? (int) $validated['contribution_id'] : null;
+        $contriId = (int) $validated['contribution_id'];
         $month    = (int) $validated['month'];
         $year     = (int) $validated['year'];
         $cutoff   = (int) $validated['cutoff'];
 
-        return LegacyPayReleaseModel::query()
+        $contribution = DeductionModel::query()
+            ->select(['id', 'code', 'name', 'deductype', 'contritype', 'groupto'])
+            ->findOrFail($contriId);
+
+        $isWithholding = (int) $contribution->contritype === 2;
+        $payType = $isWithholding ? 7 : 4;
+        $isGroupedByBranch = !$isWithholding && $branchId === null && $deptId === null;
+
+        $childContributions = $isWithholding
+            ? collect()
+            : DeductionModel::query()
+                ->where('groupto', $contriId)
+                ->orderBy('id', 'asc')
+                ->get(['id', 'code', 'name']);
+
+        $columns = $this->buildColumns($isWithholding, $childContributions);
+
+        $baseRows = LegacyPayReleaseModel::query()
             ->from('payrelease as pr')
             ->join('employee as e', 'e.id', '=', 'pr.emid')
-            ->where('pr.paytype', 4)
+            ->leftJoin('combranch as b', 'b.id', '=', 'e.branch')
+            ->where('pr.payid', $contriId)
             ->where('pr.lmnth', $month)
             ->where('pr.lyr', $year)
             ->where('pr.payprd', $cutoff)
-            ->where('e.emrem', 1)
-            ->when($contriId, fn ($q) => $q->where('pr.payid', $contriId))
-            ->when($branchId, fn ($q) => $q->where('e.branch', $branchId))
-            ->when($deptId, fn ($q) => $q->where('e.dept', $deptId))
-            ->groupBy('e.id', 'e.ecode', 'e.lname', 'e.fname', 'e.mname')
+            ->where('pr.paytype', $payType)
+            ->when($branchId, fn ($query) => $query->where('e.branch', $branchId))
+            ->when($deptId, fn ($query) => $query->where('e.dept', $deptId))
+            ->groupBy(
+                'e.id',
+                'e.branch',
+                'b.name',
+                'e.ecode',
+                'e.sssno',
+                'e.tin',
+                'e.philno',
+                'e.pagibigmid',
+                'e.lname',
+                'e.fname',
+                'e.mname'
+            )
+            ->orderBy('b.name')
             ->orderBy('e.lname')
             ->orderBy('e.fname')
             ->orderBy('e.mname')
-            ->selectRaw("
-                e.ecode as id_number,
-                TRIM(CONCAT(e.lname, ', ', e.fname, ' ', COALESCE(e.mname,''))) as employee_name,
-                COALESCE(SUM(pr.eramt),0) as employer_share,
-                COALESCE(SUM(pr.eeamt),0) as employee_share,
-                COALESCE(SUM(COALESCE(pr.eramt,0) + COALESCE(pr.eeamt,0)),0) as total
-            ")
+            ->selectRaw('
+                e.id as employee_id,
+                e.branch as branch_id,
+                COALESCE(b.name, "") as branch_name,
+                e.ecode,
+                e.sssno,
+                e.tin,
+                e.philno,
+                e.pagibigmid,
+                e.lname,
+                e.fname,
+                e.mname,
+                COALESCE(SUM(pr.eramt), 0) as employer_share,
+                COALESCE(SUM(pr.eeamt), 0) as employee_share
+            ')
             ->get();
+
+        $childAmounts = $this->buildChildAmountsMap(
+            $childContributions->pluck('id')->all(),
+            $baseRows->pluck('employee_id')->all(),
+            $month,
+            $year,
+            $cutoff,
+            $branchId,
+            $deptId
+        );
+
+        $grandTotals = $this->emptyTotals($columns);
+        $rows = [];
+
+        if ($isGroupedByBranch) {
+            $groupedRows = $baseRows->groupBy(fn ($row) => $row->branch_name ?: 'No Branch');
+
+            foreach ($groupedRows as $branchName => $employees) {
+                $rows[] = [
+                    'kind'  => 'branch_header',
+                    'label' => $branchName,
+                ];
+
+                $branchTotals = $this->emptyTotals($columns);
+                $counter = 0;
+
+                foreach ($employees as $employee) {
+                    $counter++;
+                    $cells = $this->buildEmployeeCells(
+                        employee: $employee,
+                        number: $counter,
+                        deductType: (int) $contribution->deductype,
+                        isWithholding: $isWithholding,
+                        childContributions: $childContributions,
+                        childAmounts: $childAmounts
+                    );
+
+                    $rows[] = [
+                        'kind'  => 'data',
+                        'cells' => $cells,
+                    ];
+
+                    $this->accumulateTotals($branchTotals, $cells);
+                    $this->accumulateTotals($grandTotals, $cells);
+                }
+
+                $rows[] = [
+                    'kind'  => 'subtotal',
+                    'cells' => $branchTotals,
+                ];
+            }
+        } else {
+            $counter = 0;
+
+            foreach ($baseRows as $employee) {
+                $counter++;
+                $cells = $this->buildEmployeeCells(
+                    employee: $employee,
+                    number: $counter,
+                    deductType: (int) $contribution->deductype,
+                    isWithholding: $isWithholding,
+                    childContributions: $childContributions,
+                    childAmounts: $childAmounts
+                );
+
+                $rows[] = [
+                    'kind'  => 'data',
+                    'cells' => $cells,
+                ];
+
+                $this->accumulateTotals($grandTotals, $cells);
+            }
+        }
+
+        return [
+            'meta' => [
+                'mode'              => $isWithholding ? 'withholding' : 'contribution',
+                'grouped'           => $isGroupedByBranch,
+                'contribution_id'   => $contribution->id,
+                'contribution_name' => $contribution->name,
+                'deduct_type'       => (int) $contribution->deductype,
+                'contri_type'       => (int) $contribution->contritype,
+            ],
+            'columns' => $columns,
+            'rows'    => $rows,
+            'totals'  => $isGroupedByBranch ? [] : $grandTotals,
+        ];
+    }
+
+    private function buildColumns(bool $isWithholding, $childContributions): array
+    {
+        $columns = [
+            ['key' => 'no', 'label' => 'No.', 'type' => 'text', 'class' => 'text-center'],
+            ['key' => 'id_number', 'label' => 'ID Number', 'type' => 'text'],
+            ['key' => 'employee_name', 'label' => 'Name', 'type' => 'text'],
+        ];
+
+        if ($isWithholding) {
+            $columns[] = ['key' => 'withholding_tax', 'label' => 'WithHolding Tax', 'type' => 'amount', 'class' => 'text-end'];
+            return $columns;
+        }
+
+        $columns[] = ['key' => 'employer_share', 'label' => 'Employer', 'type' => 'amount', 'class' => 'text-end'];
+        $columns[] = ['key' => 'employee_share', 'label' => 'Employee', 'type' => 'amount', 'class' => 'text-end'];
+        $columns[] = ['key' => 'total', 'label' => 'Total', 'type' => 'amount', 'class' => 'text-end'];
+
+        foreach ($childContributions as $child) {
+            $columns[] = [
+                'key'   => 'group_' . $child->id,
+                'label' => $child->code,
+                'type'  => 'amount',
+                'class' => 'text-end',
+            ];
+        }
+
+        return $columns;
+    }
+
+    private function buildChildAmountsMap(array $childIds, array $employeeIds, int $month, int $year, int $cutoff, ?int $branchId, ?int $deptId): array
+    {
+        if (empty($childIds) || empty($employeeIds)) {
+            return [];
+        }
+
+        $rows = DB::table('payrelease as pr')
+            ->join('employee as e', 'e.id', '=', 'pr.emid')
+            ->whereIn('pr.payid', $childIds)
+            ->whereIn('pr.emid', $employeeIds)
+            ->where('pr.lmnth', $month)
+            ->where('pr.lyr', $year)
+            ->where('pr.payprd', $cutoff)
+            ->where('pr.paytype', 5)
+            ->when($branchId, fn ($query) => $query->where('e.branch', $branchId))
+            ->when($deptId, fn ($query) => $query->where('e.dept', $deptId))
+            ->groupBy('pr.emid', 'pr.payid')
+            ->selectRaw('pr.emid as employee_id, pr.payid as payid, COALESCE(SUM(pr.eeamt), 0) as amount')
+            ->get();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(int) $row->employee_id][(int) $row->payid] = (float) $row->amount;
+        }
+
+        return $map;
+    }
+
+    private function buildEmployeeCells($employee, int $number, int $deductType, bool $isWithholding, $childContributions, array $childAmounts): array
+    {
+        $employeeId = (int) $employee->employee_id;
+        $employeeShare = (float) $employee->employee_share;
+        $employerShare = (float) $employee->employer_share;
+
+        $cells = [
+            'no'            => $number,
+            'id_number'     => $this->resolveIdNumber($employee, $deductType),
+            'employee_name' => $this->formatLegacyEmployeeName(
+                (string) $employee->lname,
+                (string) $employee->fname,
+                (string) ($employee->mname ?? '')
+            ),
+        ];
+
+        if ($isWithholding) {
+            $cells['withholding_tax'] = $employeeShare;
+            return $cells;
+        }
+
+        $cells['employer_share'] = $employerShare;
+        $cells['employee_share'] = $employeeShare;
+        $cells['total'] = $employerShare + $employeeShare;
+
+        foreach ($childContributions as $child) {
+            $cells['group_' . $child->id] = (float) ($childAmounts[$employeeId][$child->id] ?? 0);
+        }
+
+        return $cells;
+    }
+
+    private function resolveIdNumber($employee, int $deductType): string
+    {
+        return match ($deductType) {
+            3 => (string) ($employee->sssno ?? ''),
+            4 => (string) ($employee->tin ?? ''),
+            2 => (string) ($employee->philno ?? ''),
+            1 => (string) ($employee->pagibigmid ?? ''),
+            default => (string) ($employee->ecode ?? ''),
+        };
+    }
+
+    private function formatLegacyEmployeeName(string $lname, string $fname, string $mname = ''): string
+    {
+        $middleInitial = trim($mname) !== '' ? ' ' . strtoupper(substr(trim($mname), 0, 1)) . '.' : '';
+
+        return strtoupper($lname) . ', ' . ucfirst(strtolower($fname)) . $middleInitial;
+    }
+
+    private function emptyTotals(array $columns): array
+    {
+        $totals = [];
+        foreach ($columns as $column) {
+            if (($column['type'] ?? 'text') === 'amount') {
+                $totals[$column['key']] = 0;
+            }
+        }
+        return $totals;
+    }
+
+    private function accumulateTotals(array &$totals, array $cells): void
+    {
+        foreach ($totals as $key => $value) {
+            $totals[$key] += (float) ($cells[$key] ?? 0);
+        }
+    }
+
+    private function csvEmptyCells(array $columns): array
+    {
+        return array_fill(0, count($columns), '');
+    }
+
+    private function columnIndexByKey(array $columns, string $key): ?int
+    {
+        foreach ($columns as $index => $column) {
+            if (($column['key'] ?? null) === $key) {
+                return $index;
+            }
+        }
+
+        return null;
+    }
+
+    private function formatNumberForCsv($value): string
+    {
+        return number_format((float) $value, 2, '.', '');
     }
 
     private function logHistory(string $activity, string $actionType = 'View'): void

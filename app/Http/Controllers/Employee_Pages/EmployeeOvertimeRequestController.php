@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\Evaluatorleave;
 use App\Models\Ovtimereq;
@@ -21,6 +23,8 @@ class EmployeeOvertimeRequestController extends Controller
 
         $employee = $this->currentEmployee();
         $hrHead = $this->defaultHrHead();
+        $branches = ComBranch::query()->orderBy('name')->get(['id', 'name']);
+        $departments = DepartmentModel::query()->orderBy('name')->get(['id', 'name']);
 
         return view('pages.employee_page.filling.overtime_request.index', [
             'employeeName'   => $employee->full_name,
@@ -30,9 +34,10 @@ class EmployeeOvertimeRequestController extends Controller
             'supervisorName' => $employee->supervisor?->full_name,
             'hrHeadId'       => $hrHead?->id,
             'hrHeadName'     => $hrHead?->full_name,
+            'branches'       => $branches,
+            'departments'    => $departments,
         ]);
     }
-
 
     public function list(Request $request): JsonResponse
     {
@@ -187,8 +192,12 @@ class EmployeeOvertimeRequestController extends Controller
             'dinctdate'   => $validated['inclusive_to'],
             'targetacc'   => $validated['target_accomplishment'] ?? null,
             'reqby'       => (string) $employee->id,
-            'notedby'     => isset($validated['immediate_superior_id']) ? (string) $validated['immediate_superior_id'] : ($employee->supervisor?->id ? (string) $employee->supervisor->id : null),
-            'hrhead'      => isset($validated['hrad_id']) ? (string) $validated['hrad_id'] : ($hrHead?->id ? (string) $hrHead->id : null),
+            'notedby'     => isset($validated['immediate_superior_id'])
+                ? (string) $validated['immediate_superior_id']
+                : ($employee->supervisor?->id ? (string) $employee->supervisor->id : null),
+            'hrhead'      => isset($validated['hrad_id'])
+                ? (string) $validated['hrad_id']
+                : ($hrHead?->id ? (string) $hrHead->id : null),
             'appro'       => isset($validated['approved_by_id']) ? (string) $validated['approved_by_id'] : null,
             'amin'        => $validated['am_in'] ?? null,
             'amout'       => $validated['am_out'] ?? null,
@@ -301,11 +310,27 @@ class EmployeeOvertimeRequestController extends Controller
     private function currentEmployee(): EmployeeModel
     {
         $user = Auth::user();
+        $employee = null;
 
-        $employee = EmployeeModel::query()
-            ->with(['supervisor:id,fname,mname,lname'])
-            ->where('id', $user->employee_id)
-            ->first();
+        if (!empty($user?->employee_id)) {
+            $employee = EmployeeModel::query()
+                ->with(['supervisor:id,fname,mname,lname'])
+                ->find($user->employee_id);
+        }
+
+        if (!$employee && !empty($user?->username)) {
+            $employee = EmployeeModel::query()
+                ->with(['supervisor:id,fname,mname,lname'])
+                ->where('accname', $user->username)
+                ->first();
+        }
+
+        if (!$employee && !empty($user?->uname)) {
+            $employee = EmployeeModel::query()
+                ->with(['supervisor:id,fname,mname,lname'])
+                ->where('accname', $user->uname)
+                ->first();
+        }
 
         abort_if(!$employee, 404, 'Employee record not found.');
 
@@ -314,9 +339,12 @@ class EmployeeOvertimeRequestController extends Controller
 
     public function employees(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view employee overtime request'), 403);
+        abort_unless(auth()->user()?->can('employee filling overtime request'), 403);
 
-        $search = trim((string) $request->input('search'));
+        $validated = $request->validate([
+            'branch_id'     => ['nullable', 'integer', 'exists:combranch,id'],
+            'department_id' => ['nullable', 'integer', 'exists:comoffice,id'],
+        ]);
 
         $rows = EmployeeModel::query()
             ->with([
@@ -324,17 +352,15 @@ class EmployeeOvertimeRequestController extends Controller
                 'position',
                 'branchDetail',
             ])
-            ->when($search !== '', function ($query) use ($search) {
-                $query->where(function ($inner) use ($search) {
-                    $inner->where('ecode', 'like', "%{$search}%")
-                        ->orWhere('fname', 'like', "%{$search}%")
-                        ->orWhere('mname', 'like', "%{$search}%")
-                        ->orWhere('lname', 'like', "%{$search}%");
-                });
+            ->when(!empty($validated['branch_id']), function ($query) use ($validated) {
+                $query->where('branch', $validated['branch_id']);
+            })
+            ->when(!empty($validated['department_id']), function ($query) use ($validated) {
+                $query->where('dept', $validated['department_id']);
             })
             ->orderBy('lname')
             ->orderBy('fname')
-            ->limit(300)
+            ->limit(2000)
             ->get()
             ->map(function (EmployeeModel $employee) {
                 return [

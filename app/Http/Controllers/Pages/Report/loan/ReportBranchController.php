@@ -12,6 +12,19 @@ use Illuminate\Support\Facades\DB;
 
 class ReportBranchController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:report loan branch')->only([
+            'index',
+            'loans',
+            'list',
+        ]);
+
+        $this->middleware('permission:report download loan branch')->only([
+            'download',
+        ]);
+    }
+
     public function index()
     {
         $this->logHistory('View Loan Branch Page', 'View');

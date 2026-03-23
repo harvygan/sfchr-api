@@ -16,6 +16,8 @@ class DtrPostLeaveCreditController extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('report dtrpost leave credit'), 403);
+
         $this->logHistory('View DTR Post - Leave Credits Page', 'View');
 
         return view('pages.report.DTRPost.LeaveCredit');
@@ -23,6 +25,8 @@ class DtrPostLeaveCreditController extends Controller
 
     public function list(Request $request)
     {
+        abort_unless(auth()->user()?->can('report dtrpost leave credit'), 403);
+
         $validated = $request->validate([
             'month' => ['nullable', 'integer', 'between:1,12'],
             'year'  => ['nullable', 'integer', 'between:2000,2100'],
@@ -63,6 +67,8 @@ class DtrPostLeaveCreditController extends Controller
 
     public function download(Request $request)
     {
+        abort_unless(auth()->user()?->can('report download dtrpost leave credit'), 403);
+
         $validated = $request->validate([
             'month' => ['nullable', 'integer', 'between:1,12'],
             'year'  => ['nullable', 'integer', 'between:2000,2100'],

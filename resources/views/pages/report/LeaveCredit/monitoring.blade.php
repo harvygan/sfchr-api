@@ -13,26 +13,66 @@
     font-weight:600;
   }
 
-  #leave_credit_monitoring .table-responsive .lc-table{
-    width:100% !important;
-    table-layout:auto !important;
-    border-collapse:collapse !important;
-    border-spacing:0 !important;
+  #leave_credit_monitoring .table-responsive{
+    display:flex;
+    flex-direction:column;
+    min-height:0;
+  }
+
+  #leave_credit_monitoring .table-scroll{
+    border-radius:10px;
+    border:1px solid rgba(15,23,42,.08);
+    background:#fff;
+    min-height:0;
+  }
+
+  #leave_credit_monitoring .dataTables_wrapper{
+    display:flex;
+    flex-direction:column;
+    min-height:0;
+    width:100%;
+  }
+
+  #leave_credit_monitoring .dt-scroll{
+    flex:1 1 auto;
+    min-height:0;
+    max-height:70vh;
+    overflow-x:auto;
+    overflow-y:scroll;
+    scrollbar-gutter:stable;
+  }
+
+  #leave_credit_monitoring .lc-table{
+    table-layout:auto;
+    border-collapse:separate;
+    border-spacing:0;
+    width:max-content !important;
+    min-width:100% !important;
     margin:0 !important;
   }
 
   #leave_credit_monitoring .lc-table thead th{
+    position:sticky;
+    top:0;
+    z-index:5;
     background:#f8fafc !important;
     font-size:12px;
     text-transform:uppercase;
     text-align:center;
     vertical-align:middle;
-    white-space:nowrap;
+    white-space:normal;
+    line-height:1.25;
+    padding:.55rem .6rem;
   }
 
   #leave_credit_monitoring .lc-table tbody td{
+    font-size:13px;
     vertical-align:middle;
-    white-space:nowrap;
+    text-align:center;
+    white-space:normal;
+    word-break:break-word;
+    line-height:1.3;
+    padding:.5rem .6rem;
   }
 
   .lc-title{
@@ -50,44 +90,80 @@
   .lc-no{
     width:70px;
     min-width:70px;
+    max-width:70px;
     text-align:center;
   }
 
   .lc-name{
-    min-width:250px;
+    min-width:320px;
     text-align:left !important;
   }
 
   .lc-narrow{
-    min-width:110px;
+    min-width:130px;
     text-align:center;
   }
 
   .lc-day{
-    min-width:42px;
+    min-width:48px;
     text-align:center;
   }
 
-  #tblSummary_wrapper,
-  #tblSL_wrapper,
-  #tblVL_wrapper{
-    width:100%;
+  #leave_credit_monitoring .lc-table th.sticky-left,
+  #leave_credit_monitoring .lc-table td.sticky-left{
+    position:sticky;
+    left:0;
+    z-index:6;
+    background:#fff;
   }
 
-  #tblSL_wrapper .dataTables_scroll,
-  #tblVL_wrapper .dataTables_scroll{
-    width:100%;
+  #leave_credit_monitoring .lc-table th.sticky-left-2,
+  #leave_credit_monitoring .lc-table td.sticky-left-2{
+    position:sticky;
+    left:70px;
+    z-index:6;
+    background:#fff;
   }
 
-  #tblSL_wrapper .dataTables_scrollHeadInner,
-  #tblVL_wrapper .dataTables_scrollHeadInner{
-    width:max-content !important;
+  #leave_credit_monitoring .lc-table thead .sticky-left,
+  #leave_credit_monitoring .lc-table thead .sticky-left-2{
+    z-index:8;
+    background:#f1f5f9 !important;
   }
 
-  #tblSL_wrapper table,
-  #tblVL_wrapper table{
-    width:max-content !important;
-    min-width:100%;
+  #leave_credit_monitoring .lc-table td.sticky-left,
+  #leave_credit_monitoring .lc-table td.sticky-left-2{
+    box-shadow:1px 0 0 rgba(15,23,42,.06);
+  }
+
+  .lc-name-cell{
+    display:block;
+    white-space:normal !important;
+    word-break:break-word;
+    text-align:left;
+    font-weight:600;
+    line-height:1.3;
+  }
+
+  .lc-value-cell{
+    display:block;
+    white-space:normal;
+    word-break:break-word;
+    text-align:center;
+    min-height:16px;
+  }
+
+  #leave_credit_monitoring .lc-table tbody tr:nth-child(even) td{
+    background:#fcfcfd;
+  }
+
+  #leave_credit_monitoring .lc-table tbody tr:hover td{
+    background:#f8fafc;
+  }
+
+  #leave_credit_monitoring .lc-table tbody tr:hover td.sticky-left,
+  #leave_credit_monitoring .lc-table tbody tr:hover td.sticky-left-2{
+    background:#f8fafc;
   }
 </style>
 @endpush
@@ -198,50 +274,34 @@
 
         <div class="tab-pane fade show active" id="pane-summary" role="tabpanel">
           <div class="table-responsive">
-            <table class="table table-bordered table-hover align-middle lc-table" id="tblSummary">
-              <thead>
-                <tr>
-                  <th class="lc-no" rowspan="3">No.</th>
-                  <th class="lc-name" rowspan="3">Name</th>
-                  <th class="lc-title" colspan="8" id="summaryTitle">MONITORING OF LEAVE CREDITS</th>
-                  <th class="lc-narrow" rowspan="3">Total<br>Accum<br>Leave<br>Credit</th>
-                </tr>
-                <tr>
-                  <th colspan="4">Sick Leave</th>
-                  <th colspan="4">Vacation Leave</th>
-                </tr>
-                <tr>
-                  <th class="lc-narrow">Monthly<br>Leave<br>Credit</th>
-                  <th class="lc-narrow">Earned<br>Leave<br>Credit</th>
-                  <th class="lc-narrow">Incurred<br>SL</th>
-                  <th class="lc-narrow">Accum.<br>SLC</th>
-
-                  <th class="lc-narrow">Monthly<br>Leave<br>Credit</th>
-                  <th class="lc-narrow">Earned<br>Leave<br>Credit</th>
-                  <th class="lc-narrow">Incurred<br>VL</th>
-                  <th class="lc-narrow">Accum.<br>VLC</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
+            <div class="table-scroll">
+              <table class="table table-bordered table-hover align-middle lc-table" id="tblSummary">
+                <thead id="summaryHead"></thead>
+                <tbody></tbody>
+              </table>
+            </div>
           </div>
         </div>
 
         <div class="tab-pane fade" id="pane-sl" role="tabpanel">
           <div class="table-responsive">
-            <table class="table table-bordered table-hover align-middle lc-table" id="tblSL">
-              <thead id="slHead"></thead>
-              <tbody></tbody>
-            </table>
+            <div class="table-scroll">
+              <table class="table table-bordered table-hover align-middle lc-table" id="tblSL">
+                <thead id="slHead"></thead>
+                <tbody></tbody>
+              </table>
+            </div>
           </div>
         </div>
 
         <div class="tab-pane fade" id="pane-vl" role="tabpanel">
           <div class="table-responsive">
-            <table class="table table-bordered table-hover align-middle lc-table" id="tblVL">
-              <thead id="vlHead"></thead>
-              <tbody></tbody>
-            </table>
+            <div class="table-scroll">
+              <table class="table table-bordered table-hover align-middle lc-table" id="tblVL">
+                <thead id="vlHead"></thead>
+                <tbody></tbody>
+              </table>
+            </div>
           </div>
         </div>
 
@@ -255,263 +315,20 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-  const currentMonth = String(new Date().getMonth() + 1);
-  $('#filterMonth').val(currentMonth);
-
-  const monthName = (m) => ({
-    '01':'January','02':'February','03':'March','04':'April','05':'May','06':'June',
-    '07':'July','08':'August','09':'September','10':'October','11':'November','12':'December'
-  })[String(m).padStart(2,'0')] || '';
-
-  const daysInMonth = (month, year) => new Date(Number(year), Number(month), 0).getDate();
-
-  const toNum = (v) => {
-    const n = Number(String(v ?? 0).replace(/,/g,''));
-    return isNaN(n) ? 0 : n;
-  };
-
-  const fmt = (v) => toNum(v).toLocaleString(undefined, {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 3
-  });
-
-  const dtDom =
-    "<'dt-top row mb-2'l>" +
-    "<'dt-scroll'rt>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>";
-
-  function buildDailyHead(type){
-    const m = $('#filterMonth').val();
-    const y = $('#filterYear').val();
-    const dn = daysInMonth(m, y);
-
-    let html = `
-      <tr>
-        <th class="lc-no" rowspan="2">No.</th>
-        <th class="lc-name" rowspan="2">Name</th>
-        <th class="lc-narrow" rowspan="2">Beg.<br>Incurred<br>${type}</th>
-        <th class="lc-title" colspan="${dn + 1}">
-          ${type === 'SL' ? 'SICK LEAVE' : 'VACATION LEAVE'}<br>
-          <span class="lc-subtitle">FOR THE MONTH OF ${monthName(m).toUpperCase()}</span>
-        </th>
-        <th class="lc-narrow" rowspan="2">End<br>Incurred<br>${type}</th>
-      </tr>
-      <tr>
-    `;
-
-    for (let d = 1; d <= dn; d++) {
-      html += `<th class="lc-day">${d}</th>`;
-    }
-
-    html += `<th class="lc-day">ST</th></tr>`;
-
-    return html;
-  }
-
-  function refreshTitles(){
-    const m = $('#filterMonth').val();
-
-    $('#summaryTitle').text(`MONITORING OF LEAVE CREDITS FOR THE MONTH OF ${monthName(m).toUpperCase()}`);
-    $('#slHead').html(buildDailyHead('SL'));
-    $('#vlHead').html(buildDailyHead('VL'));
-  }
-
-  function initSummaryTable(){
-    if ($.fn.DataTable.isDataTable('#tblSummary')) {
-      $('#tblSummary').DataTable().destroy();
-    }
-
-    return $('#tblSummary').DataTable({
-      paging: true,
-      searching: true,
-      ordering: false,
-      lengthChange: true,
-      autoWidth: false,
-      responsive: false,
-      scrollX: false,
-      dom: dtDom,
-      destroy: true
-    });
-  }
-
-  function initDailyTable(selector){
-    if ($.fn.DataTable.isDataTable(selector)) {
-      $(selector).DataTable().destroy();
-    }
-
-    return $(selector).DataTable({
-      paging: true,
-      searching: true,
-      ordering: false,
-      lengthChange: true,
-      autoWidth: false,
-      responsive: false,
-      scrollX: true,
-      dom: dtDom,
-      destroy: true
-    });
-  }
-
-  refreshTitles();
-
-  let dtSummary = initSummaryTable();
-  let dtSL = initDailyTable('#tblSL');
-  let dtVL = initDailyTable('#tblVL');
-
-  function rebuildDailyTables(){
-    refreshTitles();
-    dtSL = initDailyTable('#tblSL');
-    dtVL = initDailyTable('#tblVL');
-  }
-
-  function activeTable(){
-    const id = document.querySelector('#lcTabs .nav-link.active')?.id;
-    if (id === 'tab-sl') return dtSL;
-    if (id === 'tab-vl') return dtVL;
-    return dtSummary;
-  }
-
-  $('#lcmSearch').on('keyup', function(){
-    activeTable().search(this.value).draw();
-  });
-
-  $('button[data-bs-toggle="tab"]').on('shown.bs.tab', function(){
-    $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
-    activeTable().search($('#lcmSearch').val()).draw();
-  });
-
-  const s2 = { width:'resolve', dropdownAutoWidth:false };
-  if ($.fn.select2) {
-    $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
-    $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
-    $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
-    $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
-  }
-
-  $('#filterBranch, #filterDepartment, #filterMonth, #filterYear').on('change', function(){
-    rebuildDailyTables();
-    loadAll();
-  });
-
-  $('#btnRefresh').on('click', function(){
-    loadAll();
-  });
-
-  $('#btnDownload').on('click', function(){
-    const activeId = document.querySelector('#lcTabs .nav-link.active')?.id;
-    let tab = 'summary';
-
-    if (activeId === 'tab-sl') tab = 'sl';
-    if (activeId === 'tab-vl') tab = 'vl';
-
-    window.location = `{{ route('report.LeaveCredit.monitoring.download') }}?` + $.param({
-      branch_id: $('#filterBranch').val(),
-      department_id: $('#filterDepartment').val(),
-      month: $('#filterMonth').val(),
-      year: $('#filterYear').val(),
-      tab: tab
-    });
-  });
-
-  function loadAll(){
-    loadSummary();
-    loadDaily('SL');
-    loadDaily('VL');
-  }
-
-  function loadSummary(){
-    ajaxRequest({
-      method: 'GET',
-      url: `{{ route('report.LeaveCredit.monitoring.summary') }}`,
-      data: {
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-        month: $('#filterMonth').val(),
-        year: $('#filterYear').val()
-      },
-      successCallback: function(res){
-        renderSummary(res.data || []);
-      },
-      errorCallback: function(xhr){
-        console.error('summary error', xhr?.responseJSON || xhr);
-        renderSummary([]);
-      }
-    });
-  }
-
-  function loadDaily(type){
-    ajaxRequest({
-      method: 'GET',
-      url: type === 'SL'
-        ? `{{ route('report.LeaveCredit.monitoring.sick') }}`
-        : `{{ route('report.LeaveCredit.monitoring.vacation') }}`,
-      data: {
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-        month: $('#filterMonth').val(),
-        year: $('#filterYear').val()
-      },
-      successCallback: function(res){
-        renderDaily(type, res.data || []);
-      },
-      errorCallback: function(xhr){
-        console.error(type + ' error', xhr?.responseJSON || xhr);
-        renderDaily(type, []);
-      }
-    });
-  }
-
-  function renderSummary(rows){
-    dtSummary.clear();
-
-    rows.forEach((r, i) => {
-      dtSummary.row.add([
-        i + 1,
-        r.employee_name ?? '',
-        fmt(r.sl_monthly ?? 0),
-        fmt(r.sl_earned ?? 0),
-        fmt(r.sl_incurred ?? 0),
-        fmt(r.sl_accum ?? 0),
-        fmt(r.vl_monthly ?? 0),
-        fmt(r.vl_earned ?? 0),
-        fmt(r.vl_incurred ?? 0),
-        fmt(r.vl_accum ?? 0),
-        fmt(r.total_accum ?? 0)
-      ]);
-    });
-
-    dtSummary.draw(false);
-  }
-
-  function renderDaily(type, rows){
-    const dt = type === 'SL' ? dtSL : dtVL;
-    const dn = daysInMonth($('#filterMonth').val(), $('#filterYear').val());
-
-    dt.clear();
-
-    rows.forEach((r, i) => {
-      const row = [
-        i + 1,
-        r.employee_name ?? '',
-        fmt(r.beg_incurred ?? 0)
-      ];
-
-      for (let d = 1; d <= dn; d++) {
-        row.push(r[`day_${d}`] ?? '');
-      }
-
-      row.push(fmt(r.st ?? 0));
-      row.push(fmt(r.end_incurred ?? 0));
-
-      dt.row.add(row);
-    });
-
-    dt.draw(false);
-    dt.columns.adjust();
-  }
-
-  loadAll();
-});
+    window.pageConfig = {
+        routes: {
+            index: @json(route('report.LeaveCredit.monitoring.index')),
+            summary: @json(route('report.LeaveCredit.monitoring.summary')),
+            sick: @json(route('report.LeaveCredit.monitoring.sick')),
+            vacation: @json(route('report.LeaveCredit.monitoring.vacation')),
+            download: @json(route('report.LeaveCredit.monitoring.download'))
+        },
+        csrfToken: @json(csrf_token()),
+        permissions: {
+            view: @json(auth()->user()?->can('report leave credit monitoring') ?? false),
+            download: @json(auth()->user()?->can('report download leave credit monitoring') ?? false)
+        }
+    };
 </script>
+<script src="{{ asset('js/report/LeaveCredit/monitoring.js') }}"></script>
 @endpush

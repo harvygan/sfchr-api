@@ -20,6 +20,8 @@ class DtrPostDtrLateSummaryController extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('report dtrpost late summary'), 403);
+
         $branches = ComBranch::query()
             ->orderBy('name')
             ->get(['id', 'name']);
@@ -71,6 +73,8 @@ class DtrPostDtrLateSummaryController extends Controller
 
     private function getLateSummary(array $filters): array
     {
+        abort_unless(auth()->user()?->can('report dtrpost late summary'), 403);
+
         $month    = $this->normalizeMonth($filters['month'] ?? null);
         $year     = $this->normalizeYear($filters['year'] ?? null);
         $branchId = !empty($filters['branch_id']) ? (int) $filters['branch_id'] : null;
@@ -87,36 +91,38 @@ class DtrPostDtrLateSummaryController extends Controller
             ->orderBy('lname')
             ->orderBy('fname')
             ->orderBy('mname')
+            ->orderBy('id')
             ->get();
 
         if ($employees->isEmpty()) {
             return [];
         }
 
-        $dtrIds = $employees->pluck('dtrid')->filter()->values()->all();
+        $dtrIds = $employees->pluck('dtrid')->filter()->unique()->values()->all();
+
+        if (empty($dtrIds)) {
+            return [];
+        }
 
         $evalRows = EvalTime::query()
+            ->selectRaw('
+                emdtrid,
+                ddate,
+                SUM(COALESCE(nlateam, 0) + COALESCE(nlateoutam, 0)) as am_minutes,
+                SUM(COALESCE(nlatepm, 0) + COALESCE(nlateoutpm, 0)) as pm_minutes
+            ')
             ->whereIn('emdtrid', $dtrIds)
             ->whereBetween('ddate', [$startDate->toDateString(), $endDate->toDateString()])
-            ->get([
-                'emdtrid',
-                'ddate',
-                'nlateam',
-                'nlateoutam',
-                'nlatepm',
-                'nlateoutpm',
-            ]);
+            ->groupBy('emdtrid', 'ddate')
+            ->get();
 
         $evalMap = [];
         foreach ($evalRows as $row) {
             $date = Carbon::parse($row->ddate)->format('d');
 
-            $am = $row->am_late_minutes;
-            $pm = $row->pm_late_minutes;
-
-            $evalMap[$row->emdtrid][$date] = [
-                'am_minutes' => $am,
-                'pm_minutes' => $pm,
+            $evalMap[(string) $row->emdtrid][$date] = [
+                'am_minutes' => (int) $row->am_minutes,
+                'pm_minutes' => (int) $row->pm_minutes,
             ];
         }
 
@@ -131,8 +137,8 @@ class DtrPostDtrLateSummaryController extends Controller
             for ($day = 1; $day <= $endDate->day; $day++) {
                 $dayKey = str_pad((string) $day, 2, '0', STR_PAD_LEFT);
 
-                $amMinutes = (int) ($evalMap[$employee->dtrid][$dayKey]['am_minutes'] ?? 0);
-                $pmMinutes = (int) ($evalMap[$employee->dtrid][$dayKey]['pm_minutes'] ?? 0);
+                $amMinutes = (int) ($evalMap[(string) $employee->dtrid][$dayKey]['am_minutes'] ?? 0);
+                $pmMinutes = (int) ($evalMap[(string) $employee->dtrid][$dayKey]['pm_minutes'] ?? 0);
 
                 if ($amMinutes > 0) {
                     $daysAm++;
@@ -151,8 +157,8 @@ class DtrPostDtrLateSummaryController extends Controller
             }
 
             $employeeName = trim(
-                ($employee->lname ?? '') . ', ' .
-                ($employee->fname ?? '') .
+                ($employee->lname ?? '') .
+                (filled($employee->fname) ? ', ' . $employee->fname : '') .
                 (empty($employee->mname) ? '' : ' ' . $employee->mname)
             );
 
@@ -171,12 +177,14 @@ class DtrPostDtrLateSummaryController extends Controller
 
     public function list(Request $request)
     {
+        abort_unless(auth()->user()?->can('report dtrpost late summary'), 403);
+
         $validated = $request->validate([
-    'branch_id'     => ['nullable','numeric'],
-    'department_id' => ['nullable','numeric'],
-    'month'         => ['nullable','numeric'],
-    'year'          => ['nullable','numeric'],
-]);
+            'branch_id'     => ['nullable', 'numeric'],
+            'department_id' => ['nullable', 'numeric'],
+            'month'         => ['nullable', 'numeric'],
+            'year'          => ['nullable', 'numeric'],
+        ]);
 
         $data = $this->getLateSummary($validated);
 
@@ -193,12 +201,14 @@ class DtrPostDtrLateSummaryController extends Controller
 
     public function download(Request $request)
     {
-       $validated = $request->validate([
-    'branch_id'     => ['nullable','numeric'],
-    'department_id' => ['nullable','numeric'],
-    'month'         => ['nullable','numeric'],
-    'year'          => ['nullable','numeric'],
-]);
+        abort_unless(auth()->user()?->can('report download dtrpost late summary'), 403);
+
+        $validated = $request->validate([
+            'branch_id'     => ['nullable', 'numeric'],
+            'department_id' => ['nullable', 'numeric'],
+            'month'         => ['nullable', 'numeric'],
+            'year'          => ['nullable', 'numeric'],
+        ]);
 
         $month = $this->normalizeMonth($request->month);
         $year  = $this->normalizeYear($request->year);

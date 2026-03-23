@@ -106,108 +106,18 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-
-  function debounce(fn, delay=350){
-    let t;
-    return function(){
-      clearTimeout(t);
-      const args = arguments;
-      t = setTimeout(() => fn.apply(this,args), delay);
+  window.pageConfig = {
+    csrfToken: @json(csrf_token()),
+    routes: {
+      list: @json(route('report.employee.DeductionLeave.list')),
+      download: @json(route('report.employee.DeductionLeave.download'))
+    },
+    permissions: {
+      view: @json(auth()->user()?->can('report employee deduction leave') ?? false),
+      download: @json(auth()->user()?->can('report download employee deduction leave') ?? false),
+      print: @json(auth()->user()?->can('report download employee deduction leave') ?? false)
     }
-  }
-
-  const table = $('#leaveDeductionTable').DataTable({
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    scrollX: false,
-    dom:
-      "<'dt-scroll'tr>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-    columnDefs: [
-      { targets:[2], className:'text-center' },
-      { targets:[4], className:'text-end' }
-    ],
-    language: {
-      emptyTable: 'No deduction leave records found.'
-    }
-  });
-
-  const s2 = { width:'resolve', dropdownAutoWidth:false };
-  if($.fn.select2){
-    $('#filterMonth').select2({ ...s2, placeholder:'All Month', allowClear:true });
-    $('#filterYear').select2({ ...s2, placeholder:'All Year', allowClear:true });
-    $('#filterCutoff').select2({ ...s2, placeholder:'All Cutoff', allowClear:true });
-  }
-
-  $('#leaveSearch').on('keyup', debounce(function(){
-    loadLeaveDeductions();
-  }, 300));
-
-  const autoReload = debounce(loadLeaveDeductions, 300);
-  $('#filterMonth, #filterYear, #filterCutoff').on('change', autoReload);
-
-  $('#btnPrint').on('click', () => window.print());
-
-  $('#btnDownload').on('click', function(){
-    const params = new URLSearchParams({
-      month: $('#filterMonth').val() || '',
-      year: $('#filterYear').val() || '',
-      cutoff: $('#filterCutoff').val() || '',
-      search: $('#leaveSearch').val() || ''
-    });
-
-    window.location.href =
-      `{{ route('report.employee.DeductionLeave.download') }}?${params.toString()}`;
-  });
-
-  loadLeaveDeductions();
-
-  function loadLeaveDeductions(){
-    ajaxRequest({
-      method: 'GET',
-      url: `{{ route('report.employee.DeductionLeave.list') }}`,
-      data: {
-        month: $('#filterMonth').val() || '',
-        year: $('#filterYear').val() || '',
-        cutoff: $('#filterCutoff').val() || '',
-        search: $('#leaveSearch').val() || ''
-      },
-      successCallback: function(res){
-        renderTable(res.data || []);
-      },
-      errorCallback: function(xhr){
-        console.error(xhr);
-        renderTable([]);
-      }
-    });
-  }
-
-  function renderTable(rows){
-    table.clear();
-
-    rows.forEach((r, i) => {
-      table.row.add([
-        i + 1,
-        r.employee_name ?? '',
-        r.no_of_days ?? '',
-        r.remarks ?? '',
-        r.computation ?? ''
-      ]);
-    });
-
-    table.draw();
-
-    const kw = $('#leaveSearch').val();
-    if (kw) {
-      table.search(kw).draw(false);
-    }
-  }
-
-});
+  };
 </script>
+<script src="{{ asset('js/report/employee/DeductionLeave.js') }}"></script>
 @endpush

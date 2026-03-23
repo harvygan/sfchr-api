@@ -19,6 +19,8 @@ class DtrFillingTravelOrderController extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('report travel order'), 403);
+
         $branches = ComBranch::query()
             ->orderBy('name')
             ->get(['id', 'name']);
@@ -37,6 +39,8 @@ class DtrFillingTravelOrderController extends Controller
 
     public function list(Request $request)
     {
+        abort_unless(auth()->user()?->can('report travel order'), 403);
+        
         $validated = $request->validate([
             'date_from'  => ['nullable', 'date'],
             'date_to'    => ['nullable', 'date'],

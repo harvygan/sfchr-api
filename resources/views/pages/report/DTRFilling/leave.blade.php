@@ -27,10 +27,12 @@
                id="leaveSearch"
                class="form-control form-control-sm table-search"
                placeholder="Search employee...">
-
+        @can('download leave report')
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrint" type="button">
           <i class="bi bi-printer"></i> Print
         </button>
+        @endcan
+
       </div>
     </div>
 
@@ -99,99 +101,18 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-
-  const s2 = { width: 'resolve', dropdownAutoWidth: false };
-  if($.fn.select2){
-    $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
-    $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
-  }
-
-  const dtDom =
-    "<'dt-scroll'tr>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
-
-  const table = $('#leaveTable').DataTable({
-    deferRender: true,
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom: dtDom
-  });
-
-  try{
-    const today = new Date().toISOString().split('T')[0];
-    if(!$('#filterFrom').val()) $('#filterFrom').val(today);
-    if(!$('#filterTo').val()) $('#filterTo').val(today);
-  }catch(e){}
-
-  let tmr = null;
-  function debounceLoad(){
-    clearTimeout(tmr);
-    tmr = setTimeout(loadLeaves, 400);
-  }
-
-  $('#leaveSearch').on('keyup', function(){
-    table.search(this.value).draw();
-    debounceLoad();
-  });
-
-  $('#filterFrom, #filterTo, #filterBranch, #filterDepartment').on('change', loadLeaves);
-
-  $('#btnPrint').on('click', function(){
-    window.print();
-  });
-
-  loadLeaves();
-
-  function loadLeaves() {
-    $.ajax({
-      url: "{{ route('report.DTRFilling.leave.list') }}",
-      type: "GET",
-      dataType: "json",
-      data: {
-        date_from: $('#filterFrom').val(),
-        date_to: $('#filterTo').val(),
-        branch: $('#filterBranch').val(),
-        department: $('#filterDepartment').val(),
-        employee: $('#leaveSearch').val()
-      },
-      success: function(res){
-        renderTable(res.data || []);
-      },
-      error: function(xhr){
-        console.log('LEAVE LIST ERROR:', xhr.status, xhr.responseText);
-        renderTable([]);
-      }
-    });
-  }
-
-  function renderTable(rows){
-    table.clear();
-
-    rows.forEach((r, i) => {
-      table.row.add([
-        i + 1,
-        r.employee_name ?? '',
-        r.filing_date ?? '',
-        r.purpose ?? '',
-        r.date_from ?? '',
-        r.date_to ?? '',
-        r.no_of_days ?? ''
-      ]);
-    });
-
-    table.draw();
-
-    const kw = $('#leaveSearch').val();
-    if(kw) table.search(kw).draw(false);
-  }
-
-});
+  window.dtrFilingLeaveConfig = {
+    csrfToken: @json(csrf_token()),
+    routes: {
+      list: @json(route('report.DTRFilling.leave.list'))
+    },
+    permissions: {
+      view: @json(auth()->user()?->can('report leave') ?? false),
+      print: @json(auth()->user()?->can('download leave report') ?? false)
+    }
+  };
 </script>
+
+<script src="{{ asset('js/report/DTRFilling/leave.js') }}"></script>
+
 @endpush

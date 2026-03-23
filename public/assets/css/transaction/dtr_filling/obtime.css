@@ -1,0 +1,316 @@
+:root{
+  --ob-primary:#0d6efd;
+  --ob-primary-soft:#eef4ff;
+  --ob-border:#e9ecef;
+  --ob-border-strong:#dbe3ea;
+  --ob-soft:#f8fafc;
+  --ob-text:#1f2937;
+  --ob-heading:#111827;
+  --ob-muted:#6c757d;
+  --ob-shadow:0 12px 32px rgba(15,23,42,.08);
+  --ob-shadow-lg:0 20px 48px rgba(15,23,42,.12);
+  --ob-radius-xl:22px;
+  --ob-radius-lg:18px;
+  --ob-radius-md:14px;
+}
+
+#obtime .card-header .btn{
+  height:38px;
+  padding:0 14px;
+  white-space:nowrap;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+
+#obSearch{
+  height:38px;
+  width:280px;
+}
+
+#employeeModalSearch{
+  width:280px;
+}
+
+.ob-filters{
+  background:#f8fafc;
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  padding:12px;
+  margin-bottom:14px;
+}
+
+.ob-filters .form-control,
+.ob-filters .form-select{
+  height:38px;
+}
+
+.ob-filters .form-label{
+  margin:0;
+  font-size:.85rem;
+  font-weight:600;
+  color:#475569;
+}
+
+.ob-filters-row{
+  display:flex;
+  align-items:flex-end;
+  gap:12px;
+  flex-wrap:nowrap;
+  overflow-x:auto;
+  padding-bottom:2px;
+}
+
+.ob-filters-row .filter-item{
+  flex:0 0 auto;
+  min-width:240px;
+}
+
+.ob-filters-row .filter-tip{
+  min-width:320px;
+}
+
+.table-wrap{
+  background:#fff;
+  border:1px solid var(--ob-border);
+  border-radius:16px;
+  padding:14px;
+}
+
+#obTable{
+  width:100% !important;
+  margin:0 !important;
+}
+
+#obTable th,
+#obTable td,
+#employeeModalTable th,
+#employeeModalTable td{
+  white-space:nowrap;
+  vertical-align:middle;
+}
+
+.ob-action-btn{
+  width:34px;
+  height:34px;
+  padding:0;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:8px;
+}
+
+/* Main Modal */
+#obModal .modal-dialog{
+  max-width:1180px;
+}
+
+#obModal .modal-content{
+  border:0;
+  border-radius:var(--ob-radius-xl);
+  overflow:hidden;
+  box-shadow:var(--ob-shadow-lg);
+  background:#fff;
+}
+
+#obModal .modal-header{
+  padding:18px 22px;
+  border-bottom:1px solid var(--ob-border);
+  background:#fff;
+}
+
+#obModal .modal-body{
+  background:linear-gradient(180deg,#fbfcff 0%, #f5f8fc 100%);
+  padding:20px 22px;
+}
+
+#obModal .modal-footer{
+  padding:16px 22px;
+  border-top:1px solid var(--ob-border);
+  background:#fff;
+}
+
+.ob-modal-title{
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+}
+
+.ob-modal-title-icon{
+  width:42px;
+  height:42px;
+  border-radius:12px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  background:var(--ob-primary-soft);
+  color:var(--ob-primary);
+  font-size:1.1rem;
+  flex:0 0 auto;
+}
+
+.ob-layout{
+  display:grid;
+  grid-template-columns:1.1fr .9fr;
+  gap:18px;
+  align-items:start;
+}
+
+.ob-stack{
+  display:grid;
+  gap:18px;
+}
+
+.ob-card{
+  background:#fff;
+  border:1px solid var(--ob-border);
+  border-radius:var(--ob-radius-lg);
+  box-shadow:var(--ob-shadow);
+  overflow:hidden;
+}
+
+.ob-card-head{
+  padding:14px 18px;
+  background:linear-gradient(180deg,#ffffff 0%,#f9fbff 100%);
+  border-bottom:1px solid var(--ob-border);
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+}
+
+.ob-card-head-icon{
+  width:34px;
+  height:34px;
+  border-radius:10px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  background:var(--ob-primary-soft);
+  color:var(--ob-primary);
+  flex:0 0 auto;
+}
+
+.ob-card-head h6{
+  margin:0;
+  font-weight:700;
+  font-size:1rem;
+  color:#344054;
+}
+
+.ob-card-head small{
+  color:var(--ob-muted);
+}
+
+.ob-card-body{
+  padding:18px;
+}
+
+#obModal .form-label{
+  font-weight:600;
+  color:#344054;
+  margin-bottom:7px;
+}
+
+#obModal .form-control,
+#obModal .input-group-text,
+#obModal .btn{
+  min-height:42px;
+  box-shadow:none;
+}
+
+#obModal .form-control{
+  border-radius:12px;
+  border-color:var(--ob-border-strong);
+}
+
+#obModal .form-control:focus{
+  border-color:#9dc0ff;
+  box-shadow:0 0 0 .18rem rgba(13,110,253,.10);
+}
+
+#obModal textarea.form-control{
+  resize:vertical;
+}
+
+#obModal input[readonly]{
+  background:#f8f9fa;
+}
+
+.ob-inline-note{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-bottom:12px;
+}
+
+.ob-pill{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:32px;
+  padding:0 12px;
+  border-radius:999px;
+  border:1px solid var(--ob-border);
+  background:#fff;
+  color:#344054;
+  font-weight:600;
+  font-size:.85rem;
+}
+
+.ob-note{
+  color:#dc3545;
+  font-style:italic;
+  font-size:.88rem;
+}
+
+.ob-hour-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:12px;
+}
+
+.ob-time-box{
+  border:1px solid var(--ob-border);
+  border-radius:16px;
+  background:#fbfcfe;
+  padding:16px;
+}
+
+.modal-btn{
+  min-width:122px;
+  height:42px;
+  border-radius:12px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  font-weight:600;
+}
+
+/* Employee Picker */
+#employeeModalTable{
+  width:100% !important;
+  margin:0 !important;
+}
+
+@media (max-width: 991.98px){
+  #obSearch,
+  #employeeModalSearch{
+    width:100%;
+  }
+
+  .ob-layout,
+  .ob-hour-grid{
+    grid-template-columns:1fr;
+  }
+
+  #obModal .modal-body{
+    padding:16px;
+  }
+
+  #obModal .modal-header,
+  #obModal .modal-footer{
+    padding:16px;
+  }
+}

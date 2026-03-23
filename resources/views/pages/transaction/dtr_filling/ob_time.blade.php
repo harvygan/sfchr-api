@@ -4,74 +4,11 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<style>
-    #obtime .card-header .btn{
-        height:38px;
-        padding:0 14px;
-        white-space:nowrap;
-        display:inline-flex;
-        align-items:center;
-        gap:6px;
-    }
-
-    #obSearch{ height:38px; }
-
-    .ob-filters{
-        background:#f8fafc;
-        border:1px solid rgba(15,23,42,.08);
-        border-radius:12px;
-        padding:12px;
-        margin-bottom:14px;
-    }
-
-    .ob-filters .form-control,
-    .ob-filters .form-select{
-        height:38px;
-    }
-
-    .ob-filters .form-label{
-        margin:0;
-        font-size:.85rem;
-        font-weight:600;
-        color:#475569;
-    }
-
-    .ob-filters-row{
-        display:flex;
-        align-items:flex-end;
-        gap:12px;
-        flex-wrap:nowrap;
-        overflow-x:auto;
-        padding-bottom:2px;
-    }
-
-    .ob-filters-row .filter-item{
-        flex:0 0 auto;
-        min-width:240px;
-    }
-
-    .table-scroll{
-        height:55vh;
-        overflow:auto;
-        width:100%;
-        border-radius:12px;
-    }
-
-    #obTable{
-        width:100% !important;
-        margin:0 !important;
-    }
-
-    #obTable th,
-    #obTable td{
-        white-space:nowrap;
-        vertical-align:middle;
-    }
-</style>
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/obtime.css') }}">
 @endpush
 
 @section('content')
-<div class="tab-pane fade show active" id="obtime" role="tabpanel">
+<div class="page-section" id="obtime" role="tabpanel">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -80,11 +17,16 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
-                <button class="btn btn-primary" type="button" onclick="openObModal()">
+                <button class="btn btn-primary" type="button" id="btnOpenObModal">
                     <i class="bi bi-plus-lg"></i> Add New
                 </button>
 
-                <input type="text" id="obSearch" class="form-control form-control-sm" placeholder="Search official business..." style="width:280px;">
+                <input
+                    type="text"
+                    id="obSearch"
+                    class="form-control form-control-sm table-search"
+                    placeholder="Search official business..."
+                >
             </div>
         </div>
 
@@ -92,32 +34,39 @@
             <div class="ob-filters">
                 <div class="ob-filters-row">
                     <div class="filter-item">
-                        <label class="form-label mb-1">From</label>
+                        <label class="form-label mb-1" for="obFrom">From</label>
                         <input type="date" id="obFrom" class="form-control" value="{{ now()->startOfMonth()->format('Y-m-d') }}">
                     </div>
 
                     <div class="filter-item">
-                        <label class="form-label mb-1">To</label>
+                        <label class="form-label mb-1" for="obTo">To</label>
                         <input type="date" id="obTo" class="form-control" value="{{ now()->format('Y-m-d') }}">
+                    </div>
+
+                    <div class="filter-item filter-tip">
+                        <label class="form-label mb-1 d-none d-lg-block">&nbsp;</label>
+                        <div class="text-muted small">
+                            Tip: Changing the date range automatically reloads the records.
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <div class="table-responsive">
-                <div class="table-scroll">
+            <div class="table-wrap">
+                <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0 w-100" id="obTable">
                         <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th width="70">No.</th>
-                            <th>Name</th>
-                            <th width="130">Filing Date</th>
-                            <th width="110" class="text-center">AM In</th>
-                            <th width="110" class="text-center">AM Out</th>
-                            <th width="110" class="text-center">PM In</th>
-                            <th width="110" class="text-center">PM Out</th>
-                            <th>Status</th>
-                            <th width="170" class="text-end">Action</th>
-                        </tr>
+                            <tr>
+                                <th width="70">No.</th>
+                                <th>Name</th>
+                                <th width="130">Filing Date</th>
+                                <th width="110" class="text-center">AM In</th>
+                                <th width="110" class="text-center">AM Out</th>
+                                <th width="110" class="text-center">PM In</th>
+                                <th width="110" class="text-center">PM Out</th>
+                                <th>Status</th>
+                                <th width="170" class="text-end">Action</th>
+                            </tr>
                         </thead>
                         <tbody></tbody>
                     </table>
@@ -129,110 +78,165 @@
 
 <div class="modal fade" id="obModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <form id="obForm" class="modal-content border-0 shadow-lg rounded-3">
+        <form id="obForm" class="modal-content">
             @csrf
             <input type="hidden" name="id" id="ob_id">
             <input type="hidden" name="employee_id" id="employee_id">
             <input type="hidden" name="noted_by_id" id="noted_by_id">
 
-            <div class="modal-header border-0 pb-0">
-                <div>
-                    <h5 class="modal-title fw-semibold">
-                        <i class="bi bi-briefcase me-2 text-primary"></i>
-                        <span id="obModalTitle">Official Business Time</span>
-                    </h5>
-                    <small class="text-muted">Fill in the official business details below.</small>
+            <div class="modal-header">
+                <div class="ob-modal-title">
+                    <div class="ob-modal-title-icon">
+                        <i class="bi bi-briefcase"></i>
+                    </div>
+                    <div>
+                        <h4 class="modal-title fw-semibold mb-0" id="obModalTitle">Official Business Time</h4>
+                        <small class="text-muted">Fill in the official business details below.</small>
+                    </div>
                 </div>
+
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
 
-            <div class="modal-body pt-4">
-                <div class="row g-3">
-                    <div class="col-md-4">
-                        <label class="form-label">Filing Date</label>
-                        <input type="date" class="form-control" name="filing_date" id="ob_filing_date" required>
-                    </div>
+            <div class="modal-body">
+                <div class="ob-layout">
+                    <div class="ob-stack">
+                        <div class="ob-card">
+                            <div class="ob-card-head">
+                                <div class="ob-card-head-icon">
+                                    <i class="bi bi-person-badge"></i>
+                                </div>
+                                <div>
+                                    <h6>Basic Information</h6>
+                                    <small>Employee, noted by, and filing details</small>
+                                </div>
+                            </div>
 
-                    <div class="col-md-8">
-                        <label class="form-label">Employee</label>
-                        <div class="input-group">
-                            <input type="text" class="form-control" id="employee_name" placeholder="Select employee..." readonly required>
-                            <button class="btn btn-outline-secondary" type="button" id="btnPickEmployee">
-                                <i class="bi bi-search"></i>
-                            </button>
-                            <button class="btn btn-outline-danger" type="button" id="btnClearEmployee">
-                                <i class="bi bi-x-lg"></i>
-                            </button>
+                            <div class="ob-card-body">
+                                <div class="row g-3">
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="ob_filing_date">Filing Date</label>
+                                        <input type="date" class="form-control" name="filing_date" id="ob_filing_date" required>
+                                    </div>
+
+                                    <div class="col-md-8">
+                                        <label class="form-label" for="employee_name">Employee</label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control" id="employee_name" placeholder="Select employee..." readonly required>
+                                            <button class="btn btn-outline-primary" type="button" id="btnPickEmployee">
+                                                <i class="bi bi-search"></i>
+                                            </button>
+                                            <button class="btn btn-outline-danger" type="button" id="btnClearEmployee">
+                                                <i class="bi bi-x-lg"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="col-12">
+                                        <label class="form-label" for="noted_by_name">Noted By</label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control" id="noted_by_name" placeholder="Select employee..." readonly required>
+                                            <button class="btn btn-outline-primary" type="button" id="btnPickNotedBy">
+                                                <i class="bi bi-search"></i>
+                                            </button>
+                                            <button class="btn btn-outline-danger" type="button" id="btnClearNotedBy">
+                                                <i class="bi bi-x-lg"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="ob-card">
+                            <div class="ob-card-head">
+                                <div class="ob-card-head-icon">
+                                    <i class="bi bi-file-earmark-text"></i>
+                                </div>
+                                <div>
+                                    <h6>Official Business Details</h6>
+                                    <small>Purpose, destination, and date range</small>
+                                </div>
+                            </div>
+
+                            <div class="ob-card-body">
+                                <div class="row g-3">
+                                    <div class="col-12">
+                                        <label class="form-label" for="ob_purpose">Purpose</label>
+                                        <textarea class="form-control" name="purpose" id="ob_purpose" rows="3" required></textarea>
+                                    </div>
+
+                                    <div class="col-12">
+                                        <label class="form-label" for="ob_destination">Destination</label>
+                                        <textarea class="form-control" name="destination" id="ob_destination" rows="3" required></textarea>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="ob_date_from">Date From</label>
+                                        <input type="date" class="form-control" name="travel_from" id="ob_date_from" required>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="ob_date_to">Date To</label>
+                                        <input type="date" class="form-control" name="travel_to" id="ob_date_to" required>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
-                    <div class="col-md-12">
-                        <label class="form-label">Purpose</label>
-                        <textarea class="form-control" name="purpose" id="ob_purpose" rows="3" required></textarea>
-                    </div>
+                    <div class="ob-stack">
+                        <div class="ob-card">
+                            <div class="ob-card-head">
+                                <div class="ob-card-head-icon">
+                                    <i class="bi bi-clock-history"></i>
+                                </div>
+                                <div>
+                                    <h6>Hour Schedule</h6>
+                                    <small>24-hour time entries for reflected DTR</small>
+                                </div>
+                            </div>
 
-                    <div class="col-md-12">
-                        <label class="form-label">Destination</label>
-                        <textarea class="form-control" name="destination" id="ob_destination" rows="3" required></textarea>
-                    </div>
+                            <div class="ob-card-body">
+                                <div class="ob-inline-note">
+                                    <span class="ob-pill">24-hour format</span>
+                                    <span class="ob-note">Entered time will reflect to official DTR records.</span>
+                                </div>
 
-                    <div class="col-md-6">
-                        <label class="form-label">Date From</label>
-                        <input type="date" class="form-control" name="travel_from" id="ob_date_from" required>
-                    </div>
+                                <div class="ob-hour-grid">
+                                    <div class="ob-time-box">
+                                        <label class="form-label" for="ob_am_in">AM IN</label>
+                                        <input type="time" class="form-control" name="am_in" id="ob_am_in" required>
+                                    </div>
 
-                    <div class="col-md-6">
-                        <label class="form-label">Date To</label>
-                        <input type="date" class="form-control" name="travel_to" id="ob_date_to" required>
-                    </div>
+                                    <div class="ob-time-box">
+                                        <label class="form-label" for="ob_am_out">AM OUT</label>
+                                        <input type="time" class="form-control" name="am_out" id="ob_am_out" required>
+                                    </div>
 
-                    <div class="col-12">
-                        <hr class="my-2">
-                        <label class="form-label fw-semibold">Hour (24-Hour Format)</label>
-                    </div>
+                                    <div class="ob-time-box">
+                                        <label class="form-label" for="ob_pm_in">PM IN</label>
+                                        <input type="time" class="form-control" name="pm_in" id="ob_pm_in" required>
+                                    </div>
 
-                    <div class="col-md-3">
-                        <label class="form-label">AM IN</label>
-                        <input type="time" class="form-control" name="am_in" id="ob_am_in" required>
-                    </div>
-
-                    <div class="col-md-3">
-                        <label class="form-label">AM OUT</label>
-                        <input type="time" class="form-control" name="am_out" id="ob_am_out" required>
-                    </div>
-
-                    <div class="col-md-3">
-                        <label class="form-label">PM IN</label>
-                        <input type="time" class="form-control" name="pm_in" id="ob_pm_in" required>
-                    </div>
-
-                    <div class="col-md-3">
-                        <label class="form-label">PM OUT</label>
-                        <input type="time" class="form-control" name="pm_out" id="ob_pm_out" required>
-                    </div>
-
-                    <div class="col-md-12">
-                        <label class="form-label">Noted By</label>
-                        <div class="input-group">
-                            <input type="text" class="form-control" id="noted_by_name" placeholder="Select employee..." readonly required>
-                            <button class="btn btn-outline-secondary" type="button" id="btnPickNotedBy">
-                                <i class="bi bi-search"></i>
-                            </button>
-                            <button class="btn btn-outline-danger" type="button" id="btnClearNotedBy">
-                                <i class="bi bi-x-lg"></i>
-                            </button>
+                                    <div class="ob-time-box">
+                                        <label class="form-label" for="ob_pm_out">PM OUT</label>
+                                        <input type="time" class="form-control" name="pm_out" id="ob_pm_out" required>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div class="modal-footer border-0 pt-0">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
                     Cancel
                 </button>
 
-                <button type="submit" class="btn btn-primary px-4">
-                    <i class="bi bi-save me-1"></i> Save Official Business
+                <button type="submit" class="btn btn-primary modal-btn">
+                    <i class="bi bi-save"></i> Save Official Business
                 </button>
             </div>
         </form>
@@ -241,25 +245,44 @@
 
 <div class="modal fade" id="employeeModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0">
+        <div class="modal-content border-0 shadow-lg rounded-3">
             <div class="modal-header">
-                <h5 class="modal-title fw-bold">Select Employee</h5>
+                <div>
+                    <h5 class="modal-title fw-bold mb-0">Employee List</h5>
+                    <small class="text-muted">Select employee</small>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
 
             <div class="modal-body">
-                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                    <div>
-                        <div class="fw-semibold">Employee List</div>
-                        <small class="text-muted">Search by code, name, designation, department, or branch.</small>
+                <div class="row g-3 align-items-end mb-3">
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold">Branch</label>
+                        <select class="form-select" id="employeeFilterBranch">
+                            <option value="">All Branch</option>
+                        </select>
                     </div>
 
-                    <input type="text" id="employeeModalSearch" class="form-control form-control-sm" placeholder="Search employee..." style="width:260px;">
+                    <div class="col-lg-4 col-md-6">
+                        <label class="form-label fw-semibold">Department</label>
+                        <select class="form-select" id="employeeFilterDepartment">
+                            <option value="">All Department</option>
+                        </select>
+                    </div>
+
+                    <div class="col-lg-5 col-md-12 d-flex justify-content-end">
+                        <input
+                            type="text"
+                            id="employeeModalSearch"
+                            class="form-control form-control-sm table-search"
+                            placeholder="Search employee..."
+                        >
+                    </div>
                 </div>
 
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle w-100 mb-0" id="employeeModalTable">
-                        <thead class="table-light">
+                    <table class="table table-hover align-middle w-100" id="employeeModalTable">
+                        <thead class="table-light text-uppercase small">
                             <tr>
                                 <th width="70">No.</th>
                                 <th width="140">Code</th>
@@ -283,111 +306,203 @@
 <script>
 let obTable = null;
 let employeeModalTable = null;
+let obModalInstance = null;
 let employeeModalInstance = null;
 let pickerTarget = null;
+let employeeRows = [];
 
 $(document).ready(function () {
-    const loadUrl = @json(route('transaction.dtr_filling.ob_time.load'));
-    const showUrl = @json(route('transaction.dtr_filling.ob_time.show', ['id' => '__ID__']));
-    const storeUrl = @json(route('transaction.dtr_filling.ob_time.store'));
-    const deleteUrl = @json(route('transaction.dtr_filling.ob_time.delete'));
-    const employeeListUrl = @json(route('report.employee.list'));
+    const routes = {
+        load: @json(route('transaction.dtr_filling.ob_time.load')),
+        show: @json(route('transaction.dtr_filling.ob_time.show', ['id' => '__ID__'])),
+        store: @json(route('transaction.dtr_filling.ob_time.store')),
+        delete: @json(route('transaction.dtr_filling.ob_time.delete')),
+        employees: @json(route('report.employee.list'))
+    };
 
-    obTable = $('#obTable').DataTable({
-        deferRender: true,
-        processing: true,
-        paging: true,
-        searching: true,
-        ordering: false,
-        lengthChange: true,
-        autoWidth: false,
-        responsive: false,
-        dom: "<'row mb-2'<'col-md-6'l><'col-md-6'>>rt<'row mt-2'<'col-md-5'i><'col-md-7'p>>",
-        pageLength: 10,
-        columnDefs: [
-            { targets: [3, 4, 5, 6], className: 'text-center' },
-            { targets: [8], className: 'text-end' }
-        ]
-    });
+    const dtDom =
+        "<'dt-scroll'tr>" +
+        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
-    employeeModalTable = $('#employeeModalTable').DataTable({
-        processing: true,
-        paging: true,
-        searching: true,
-        ordering: false,
-        lengthChange: true,
-        autoWidth: false,
-        responsive: false,
-        pageLength: 10
-    });
-
+    obModalInstance = new bootstrap.Modal(document.getElementById('obModal'));
     employeeModalInstance = new bootstrap.Modal(document.getElementById('employeeModal'));
 
-    $('#obSearch').on('keyup', function () {
-        obTable.search(this.value).draw();
-    });
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#039;');
+    }
 
-    $('#employeeModalSearch').on('keyup', function () {
-        employeeModalTable.search(this.value).draw();
-    });
+    function time12(value) {
+        if (!value) return '';
 
-    $('#obFrom, #obTo').on('change', loadObTime);
+        const parts = String(value).split(':');
+        if (parts.length < 2) return value;
 
-    $('#btnPickEmployee').on('click', function () {
-        pickerTarget = 'employee';
-        loadEmployees();
-        employeeModalInstance.show();
-    });
+        let hour = parseInt(parts[0], 10);
+        const minute = parts[1];
+        const ampm = hour >= 12 ? 'pm' : 'am';
 
-    $('#btnPickNotedBy').on('click', function () {
-        pickerTarget = 'noted_by';
-        loadEmployees();
-        employeeModalInstance.show();
-    });
+        hour = hour % 12;
+        if (hour === 0) hour = 12;
 
-    $('#btnClearEmployee').on('click', function () {
-        $('#employee_id').val('');
-        $('#employee_name').val('');
-    });
+        return `${String(hour).padStart(2, '0')}:${minute} ${ampm}`;
+    }
 
-    $('#btnClearNotedBy').on('click', function () {
-        $('#noted_by_id').val('');
-        $('#noted_by_name').val('');
-    });
+    function routeWithId(template, id) {
+        return template.replace('__ID__', id);
+    }
 
-    $('#employeeModalTable tbody').on('click', 'button[data-pick="1"]', function () {
-        const id = $(this).data('id');
-        const name = $(this).data('name');
+    function initTables() {
+        obTable = $('#obTable').DataTable({
+            deferRender: true,
+            processing: true,
+            paging: true,
+            searching: true,
+            ordering: false,
+            lengthChange: true,
+            autoWidth: false,
+            responsive: false,
+            dom: dtDom,
+            pageLength: 10,
+            language: {
+                emptyTable: 'No official business records found.'
+            },
+            columnDefs: [
+                { targets: [3, 4, 5, 6], className: 'text-center' },
+                { targets: [8], orderable: false, searchable: false, className: 'text-end' }
+            ]
+        });
 
-        if (pickerTarget === 'employee') {
-            $('#employee_id').val(id);
-            $('#employee_name').val(name);
-        } else if (pickerTarget === 'noted_by') {
-            $('#noted_by_id').val(id);
-            $('#noted_by_name').val(name);
+        employeeModalTable = $('#employeeModalTable').DataTable({
+            processing: true,
+            paging: true,
+            searching: true,
+            ordering: false,
+            lengthChange: true,
+            autoWidth: false,
+            responsive: false,
+            dom: dtDom,
+            pageLength: 10,
+            language: {
+                emptyTable: 'No employees found.'
+            },
+            columnDefs: [
+                { targets: [6], orderable: false, searchable: false, className: 'text-center' }
+            ]
+        });
+    }
+
+    function initSelect2() {
+        if (!$.fn.select2) {
+            return;
         }
 
-        employeeModalInstance.hide();
-    });
+        $('#employeeFilterBranch').select2({
+            width: '100%',
+            placeholder: 'All Branch',
+            allowClear: true,
+            dropdownParent: $('#employeeModal')
+        });
 
-    $('#obForm').on('submit', function (e) {
-        e.preventDefault();
-        saveObTime();
-    });
+        $('#employeeFilterDepartment').select2({
+            width: '100%',
+            placeholder: 'All Department',
+            allowClear: true,
+            dropdownParent: $('#employeeModal')
+        });
+    }
 
-    $('#obTable tbody').on('click', '.btn-edit-ob', function () {
-        editOb($(this).data('id'));
-    });
+    function bindEvents() {
+        $('#obSearch').on('keyup', function () {
+            obTable.search(this.value).draw();
+        });
 
-    $('#obTable tbody').on('click', '.btn-delete-ob', function () {
-        deleteOb($(this).data('id'));
-    });
+        $('#employeeModalSearch').on('keyup', function () {
+            employeeModalTable.search(this.value).draw();
+        });
 
-    loadObTime();
+        $('#obFrom, #obTo').on('change', function () {
+            loadObTime();
+        });
+
+        $('#btnOpenObModal').on('click', function () {
+            openObModal();
+        });
+
+        $('#btnPickEmployee').on('click', function () {
+            pickerTarget = 'employee';
+            openEmployeePicker();
+        });
+
+        $('#btnPickNotedBy').on('click', function () {
+            pickerTarget = 'noted_by';
+            openEmployeePicker();
+        });
+
+        $('#btnClearEmployee').on('click', function () {
+            $('#employee_id').val('');
+            $('#employee_name').val('');
+        });
+
+        $('#btnClearNotedBy').on('click', function () {
+            $('#noted_by_id').val('');
+            $('#noted_by_name').val('');
+        });
+
+        $('#employeeFilterBranch, #employeeFilterDepartment').on('change', function () {
+            renderEmployees(employeeRows);
+        });
+
+        $('#employeeModalTable tbody').on('click', 'button[data-pick="1"]', function () {
+            const id = $(this).data('id');
+            const name = $(this).data('name');
+
+            if (pickerTarget === 'employee') {
+                $('#employee_id').val(id);
+                $('#employee_name').val(name);
+            }
+
+            if (pickerTarget === 'noted_by') {
+                $('#noted_by_id').val(id);
+                $('#noted_by_name').val(name);
+            }
+
+            employeeModalInstance.hide();
+        });
+
+        $('#obForm').on('submit', function (e) {
+            e.preventDefault();
+            saveObTime();
+        });
+
+        $('#obTable tbody').on('click', '.btn-edit-ob', function () {
+            editOb($(this).data('id'));
+        });
+
+        $('#obTable tbody').on('click', '.btn-delete-ob', function () {
+            deleteOb($(this).data('id'));
+        });
+
+        $('#employeeModal').on('shown.bs.modal', function () {
+            employeeModalTable.columns.adjust().draw(false);
+        });
+    }
+
+    function openEmployeePicker() {
+        $('#employeeModalSearch').val('');
+        $('#employeeFilterBranch').val('').trigger('change.select2');
+        $('#employeeFilterDepartment').val('').trigger('change.select2');
+        loadEmployees();
+        employeeModalInstance.show();
+    }
 
     function loadObTime() {
         $.ajax({
-            url: loadUrl,
+            url: routes.load,
             type: 'GET',
             data: {
                 from: $('#obFrom').val(),
@@ -397,31 +512,33 @@ $(document).ready(function () {
                 const list = res.data?.list || [];
                 obTable.clear();
 
-                list.forEach((r, idx) => {
+                list.forEach((row, index) => {
                     obTable.row.add([
-                        idx + 1,
-                        escapeHtml(r.employee_name ?? ''),
-                        escapeHtml(r.filing_date ?? ''),
-                        escapeHtml(time12(r.am_in ?? '')),
-                        escapeHtml(time12(r.am_out ?? '')),
-                        escapeHtml(time12(r.pm_in ?? '')),
-                        escapeHtml(time12(r.pm_out ?? '')),
-                        renderStatus(r.status),
-                        `<div class="d-flex justify-content-end gap-1">
-                            <button type="button" class="btn btn-sm btn-outline-warning btn-edit-ob" data-id="${r.id}" title="Edit">
-                                <i class="bi bi-pencil-square"></i>
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-danger btn-delete-ob" data-id="${r.id}" title="Delete">
-                                <i class="bi bi-trash"></i>
-                            </button>
-                        </div>`
+                        index + 1,
+                        escapeHtml(row.employee_name ?? ''),
+                        escapeHtml(row.filing_date ?? ''),
+                        escapeHtml(time12(row.am_in ?? '')),
+                        escapeHtml(time12(row.am_out ?? '')),
+                        escapeHtml(time12(row.pm_in ?? '')),
+                        escapeHtml(time12(row.pm_out ?? '')),
+                        renderStatus(row.status),
+                        `
+                            <div class="d-flex justify-content-end gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-warning ob-action-btn btn-edit-ob" data-id="${row.id}" title="Edit">
+                                    <i class="bi bi-pencil-square"></i>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger ob-action-btn btn-delete-ob" data-id="${row.id}" title="Delete">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        `
                     ]);
                 });
 
                 obTable.draw(false);
             },
             error: function () {
-                obTable.clear().draw();
+                obTable.clear().draw(false);
                 Swal.fire('Error', 'Unable to load official business list.', 'error');
             }
         });
@@ -429,7 +546,7 @@ $(document).ready(function () {
 
     function editOb(id) {
         $.ajax({
-            url: showUrl.replace('__ID__', id),
+            url: routeWithId(routes.show, id),
             type: 'GET',
             success: function (res) {
                 const row = res.data || {};
@@ -449,7 +566,8 @@ $(document).ready(function () {
                 $('#noted_by_id').val(row.noted_by_id || '');
                 $('#noted_by_name').val(row.noted_by || '');
 
-                $('#obModal').modal('show');
+                $('#obModalTitle').text('Edit Official Business Time');
+                obModalInstance.show();
             },
             error: function (xhr) {
                 Swal.fire('Error', xhr.responseJSON?.message || 'Unable to load record.', 'error');
@@ -459,7 +577,7 @@ $(document).ready(function () {
 
     function saveObTime() {
         $.ajax({
-            url: storeUrl,
+            url: routes.store,
             type: 'POST',
             data: $('#obForm').serialize(),
             success: function (res) {
@@ -471,7 +589,7 @@ $(document).ready(function () {
                         showConfirmButton: false
                     });
 
-                    $('#obModal').modal('hide');
+                    obModalInstance.hide();
                     loadObTime();
                     resetObForm();
                     return;
@@ -506,7 +624,7 @@ $(document).ready(function () {
             }
 
             $.ajax({
-                url: deleteUrl,
+                url: routes.delete,
                 type: 'DELETE',
                 data: {
                     _token: '{{ csrf_token() }}',
@@ -536,46 +654,107 @@ $(document).ready(function () {
 
     function loadEmployees() {
         $.ajax({
-            url: employeeListUrl,
+            url: routes.employees,
             type: 'GET',
             success: function (res) {
-                renderEmployees(res.data || []);
+                employeeRows = res.data || [];
+                hydrateEmployeeFilters(employeeRows);
+                renderEmployees(employeeRows);
             },
             error: function () {
+                employeeRows = [];
+                hydrateEmployeeFilters([]);
                 renderEmployees([]);
             }
         });
     }
 
+    function hydrateEmployeeFilters(rows) {
+        const currentBranch = $('#employeeFilterBranch').val();
+        const currentDepartment = $('#employeeFilterDepartment').val();
+
+        $('#employeeFilterBranch').find('option:not(:first)').remove();
+        $('#employeeFilterDepartment').find('option:not(:first)').remove();
+
+        const seenBranches = new Set();
+        const seenDepartments = new Set();
+
+        rows.forEach(function (row) {
+            const branch = row.branch_name ?? row.branch ?? '';
+            const department = row.department_name ?? row.department ?? '';
+
+            if (branch && !seenBranches.has(branch)) {
+                seenBranches.add(branch);
+                $('#employeeFilterBranch').append(new Option(branch, branch, false, false));
+            }
+
+            if (department && !seenDepartments.has(department)) {
+                seenDepartments.add(department);
+                $('#employeeFilterDepartment').append(new Option(department, department, false, false));
+            }
+        });
+
+        $('#employeeFilterBranch').val(
+            currentBranch && $('#employeeFilterBranch option[value="' + currentBranch + '"]').length ? currentBranch : ''
+        );
+
+        $('#employeeFilterDepartment').val(
+            currentDepartment && $('#employeeFilterDepartment option[value="' + currentDepartment + '"]').length ? currentDepartment : ''
+        );
+
+        if ($.fn.select2) {
+            $('#employeeFilterBranch').trigger('change.select2');
+            $('#employeeFilterDepartment').trigger('change.select2');
+        }
+    }
+
     function renderEmployees(rows) {
+        const branch = String($('#employeeFilterBranch').val() || '');
+        const department = String($('#employeeFilterDepartment').val() || '');
+
+        const filtered = rows.filter(function (row) {
+            const rowBranch = String(row.branch_name ?? row.branch ?? '');
+            const rowDepartment = String(row.department_name ?? row.department ?? '');
+
+            if (branch && rowBranch !== branch) return false;
+            if (department && rowDepartment !== department) return false;
+
+            return true;
+        });
+
         employeeModalTable.clear();
 
-        rows.forEach((r, i) => {
-            const empId = r.id ?? r.employee_id ?? '';
-            const code = r.code ?? r.emp_code ?? r.id_number ?? '';
-            const name = r.employee_name ?? r.name ?? '';
-            const desig = r.designation ?? r.position ?? '';
-            const dept = r.department_name ?? r.department ?? '';
-            const branch = r.branch_name ?? r.branch ?? '';
+        filtered.forEach((row, index) => {
+            const empId = row.id ?? row.employee_id ?? '';
+            const code = row.code ?? row.emp_code ?? row.id_number ?? '';
+            const name = row.employee_name ?? row.name ?? '';
+            const designation = row.designation ?? row.position ?? '';
+            const dept = row.department_name ?? row.department ?? '';
+            const branchName = row.branch_name ?? row.branch ?? '';
 
             employeeModalTable.row.add([
-                i + 1,
+                index + 1,
                 escapeHtml(code),
                 escapeHtml(name),
-                escapeHtml(desig),
+                escapeHtml(designation),
                 escapeHtml(dept),
-                escapeHtml(branch),
-                `<button type="button"
-                    class="btn btn-primary btn-sm"
-                    data-pick="1"
-                    data-id="${empId}"
-                    data-name="${escapeHtml(name)}">
-                    <i class="bi bi-check2"></i> Select
-                </button>`
+                escapeHtml(branchName),
+                `
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-outline-primary fw-semibold"
+                        data-pick="1"
+                        data-id="${empId}"
+                        data-name="${escapeHtml(name)}"
+                    >
+                        Select
+                    </button>
+                `
             ]);
         });
 
-        employeeModalTable.draw();
+        employeeModalTable.draw(false);
+        employeeModalTable.columns.adjust().draw(false);
     }
 
     function renderStatus(status) {
@@ -607,35 +786,20 @@ $(document).ready(function () {
         $('#ob_am_out').val('12:00');
         $('#ob_pm_in').val('13:00');
         $('#ob_pm_out').val('17:00');
+        $('#obModalTitle').text('Official Business Time');
     }
 
-    window.openObModal = function () {
+    function openObModal() {
         resetObForm();
-        $('#obModal').modal('show');
-    };
-
-    function escapeHtml(str) {
-        return String(str ?? '')
-            .replaceAll('&', '&amp;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#039;');
+        obModalInstance.show();
     }
 
-    function time12(value) {
-        if (!value) return '';
-        const parts = String(value).split(':');
-        if (parts.length < 2) return value;
+    initTables();
+    initSelect2();
+    bindEvents();
+    loadObTime();
 
-        let h = parseInt(parts[0], 10);
-        const m = parts[1];
-        const ampm = h >= 12 ? 'pm' : 'am';
-        h = h % 12;
-        if (h === 0) h = 12;
-
-        return `${String(h).padStart(2, '0')}:${m} ${ampm}`;
-    }
+    window.openObModal = openObModal;
 });
 </script>
 @endpush

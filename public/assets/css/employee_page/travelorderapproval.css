@@ -1,0 +1,317 @@
+:root{
+  --toa-primary:#0d6efd;
+  --toa-primary-soft:#eef4ff;
+  --toa-border:#e9ecef;
+  --toa-border-strong:#dbe3ea;
+  --toa-soft:#f8fafc;
+  --toa-soft-2:#f4f7fb;
+  --toa-text:#1f2937;
+  --toa-heading:#111827;
+  --toa-muted:#6c757d;
+  --toa-shadow:0 12px 32px rgba(15,23,42,.08);
+  --toa-shadow-lg:0 20px 48px rgba(15,23,42,.12);
+  --toa-radius-xl:22px;
+  --toa-radius-lg:18px;
+  --toa-radius-md:14px;
+}
+
+#approvalSearch{
+  width:260px;
+}
+
+#travelOrderApproval .table-wrap{
+  background:#fff;
+  border:1px solid var(--toa-border);
+  border-radius:16px;
+  padding:14px;
+}
+
+.toa-action-btn{
+  width:34px;
+  height:34px;
+  padding:0;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:8px;
+}
+
+/* =========================
+   APPROVAL MODAL
+========================= */
+#approvalViewModal .modal-dialog{
+  max-width:1380px;
+}
+
+#approvalViewModal .modal-content{
+  border:0;
+  border-radius:var(--toa-radius-xl);
+  overflow:hidden;
+  box-shadow:var(--toa-shadow-lg);
+  background:#fff;
+}
+
+#approvalViewModal .modal-header{
+  padding:18px 22px;
+  border-bottom:1px solid var(--toa-border);
+  background:#fff;
+}
+
+#approvalViewModal .modal-body{
+  background:linear-gradient(180deg,#fbfcff 0%, #f5f8fc 100%);
+  padding:20px 22px;
+  max-height:calc(100vh - 170px);
+  overflow-y:auto;
+}
+
+#approvalViewModal .modal-footer{
+  padding:16px 22px;
+  border-top:1px solid var(--toa-border);
+  background:#fff;
+}
+
+.toa-modal-title{
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+}
+
+.toa-modal-title-icon{
+  width:42px;
+  height:42px;
+  border-radius:12px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  background:var(--toa-primary-soft);
+  color:var(--toa-primary);
+  font-size:1.1rem;
+  flex:0 0 auto;
+}
+
+.toa-layout{
+  display:grid;
+  grid-template-columns:minmax(320px, .78fr) minmax(0, 1.42fr);
+  gap:18px;
+  align-items:start;
+}
+
+.toa-card-full{
+  grid-column:1 / -1;
+}
+
+.toa-card{
+  background:#fff;
+  border:1px solid var(--toa-border);
+  border-radius:var(--toa-radius-lg);
+  box-shadow:var(--toa-shadow);
+  overflow:hidden;
+}
+
+.toa-details-card{
+  min-width:0;
+}
+
+.toa-itinerary-card{
+  min-width:0;
+}
+
+.toa-card-head{
+  padding:14px 18px;
+  background:linear-gradient(180deg,#ffffff 0%,#f9fbff 100%);
+  border-bottom:1px solid var(--toa-border);
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+
+.toa-card-head-icon{
+  width:34px;
+  height:34px;
+  border-radius:10px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  background:var(--toa-primary-soft);
+  color:var(--toa-primary);
+  flex:0 0 auto;
+}
+
+.toa-card-head h6{
+  margin:0;
+  font-weight:700;
+  font-size:1rem;
+  color:var(--toa-heading);
+}
+
+.toa-card-head small{
+  color:var(--toa-muted);
+}
+
+.toa-card-body{
+  padding:18px;
+}
+
+.toa-info-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr 1fr;
+  gap:12px;
+}
+
+.toa-info-grid-2{
+  grid-template-columns:1fr 1fr;
+}
+
+.toa-info-item{
+  border:1px solid var(--toa-border);
+  border-radius:14px;
+  padding:12px 14px;
+  background:#fbfcfe;
+}
+
+.toa-info-label{
+  display:block;
+  font-size:.78rem;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:.04em;
+  color:#667085;
+  margin-bottom:6px;
+}
+
+.toa-info-value{
+  font-weight:600;
+  color:#344054;
+  min-height:24px;
+  white-space:normal;
+  word-break:break-word;
+}
+
+.toa-content-box{
+  min-height:100px;
+  border:1px solid var(--toa-border);
+  border-radius:14px;
+  background:#fbfcfe;
+  padding:14px;
+  color:#344054;
+  white-space:pre-wrap;
+  word-break:break-word;
+}
+
+.toa-itinerary-table-wrap{
+  overflow-x:auto;
+}
+
+.toa-itinerary-table{
+  min-width:980px;
+}
+
+.toa-itinerary-table th,
+.toa-itinerary-table td{
+  white-space:nowrap;
+  vertical-align:middle;
+}
+
+#approvalViewModal .form-label{
+  font-weight:600;
+  color:#344054;
+  margin-bottom:7px;
+}
+
+#approvalViewModal .form-control,
+#approvalViewModal .form-select{
+  min-height:42px;
+  border-radius:12px;
+  border-color:var(--toa-border-strong);
+  box-shadow:none;
+}
+
+#approvalViewModal .form-control:focus,
+#approvalViewModal .form-select:focus{
+  border-color:#9dc0ff;
+  box-shadow:0 0 0 .18rem rgba(13,110,253,.10);
+}
+
+.modal-btn{
+  min-width:122px;
+  height:42px;
+  border-radius:12px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  font-weight:600;
+}
+
+#view_itinerary_rows td{
+  vertical-align:middle;
+}
+
+/* Select2 */
+.select2-container--default .select2-selection--single{
+  min-height:38px;
+  border:1px solid var(--toa-border-strong);
+  border-radius:12px;
+  display:flex;
+  align-items:center;
+}
+
+.select2-container--default .select2-selection--single .select2-selection__rendered{
+  line-height:36px;
+  padding-left:12px;
+  color:#344054;
+}
+
+.select2-container--default .select2-selection--single .select2-selection__arrow{
+  height:36px;
+  right:8px;
+}
+
+.select2-container--default.select2-container--focus .select2-selection--single,
+.select2-container--default.select2-container--open .select2-selection--single{
+  border-color:#9dc0ff;
+  box-shadow:0 0 0 .18rem rgba(13,110,253,.10);
+}
+
+@media (max-width: 1199.98px){
+  .toa-info-grid{
+    grid-template-columns:1fr 1fr;
+  }
+
+  .toa-info-grid-2{
+    grid-template-columns:1fr 1fr;
+  }
+
+  .toa-layout{
+    grid-template-columns:1fr;
+  }
+
+  .toa-card-full{
+    grid-column:auto;
+  }
+}
+
+@media (max-width: 991.98px){
+  #approvalSearch{
+    width:100%;
+  }
+
+  .toa-layout,
+  .toa-info-grid,
+  .toa-info-grid-2{
+    grid-template-columns:1fr;
+  }
+
+  #approvalViewModal .modal-dialog{
+    max-width:95vw;
+  }
+
+  #approvalViewModal .modal-body{
+    padding:16px;
+  }
+
+  #approvalViewModal .modal-header,
+  #approvalViewModal .modal-footer{
+    padding:16px;
+  }
+}

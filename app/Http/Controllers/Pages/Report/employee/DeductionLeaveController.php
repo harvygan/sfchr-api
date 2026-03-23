@@ -16,6 +16,8 @@ class DeductionLeaveController extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('report employee deduction leave'), 403);
+
         $this->logHistory('View Employees Deduction (Leave) Page', 'View');
 
         return view('pages.report.employee.DeductionLeave');
@@ -107,6 +109,8 @@ class DeductionLeaveController extends Controller
 
     public function list(Request $request)
     {
+        abort_unless(auth()->user()?->can('report employee deduction leave'), 403);
+
         $request->validate([
             'month'  => ['nullable', 'numeric'],
             'year'   => ['nullable', 'numeric'],
@@ -142,6 +146,8 @@ class DeductionLeaveController extends Controller
 
     public function download(Request $request)
     {
+        abort_unless(auth()->user()?->can('report download employee deduction leave'), 403);
+
         $request->validate([
             'month'  => ['nullable', 'numeric'],
             'year'   => ['nullable', 'numeric'],

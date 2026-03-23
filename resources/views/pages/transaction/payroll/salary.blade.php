@@ -4,64 +4,225 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+
 <style>
-  .payroll-filters-row{
+  #paySalarySearch{
+    width:280px;
+  }
+
+  .salary-filters-row{
     display:flex;
     align-items:flex-end;
     gap:12px;
-    flex-wrap:wrap;
+    flex-wrap:nowrap;
+    overflow-x:auto;
+    padding-bottom:2px;
   }
 
-  .payroll-filters-row .filter-item{ flex:1 1 180px; min-width:180px; }
-  .payroll-filters-row .filter-item.w-220{ min-width:220px; }
-  .payroll-filters-row .filter-item.w-160{ min-width:160px; }
-  .payroll-filters-row .filter-item.w-120{ min-width:120px; max-width:120px; }
-  .payroll-filters-row .filter-item.w-auto{ flex:0 0 auto; min-width:110px; }
-
-  .salary-summary-strip{
-    display:flex;
-    justify-content:flex-end;
-    margin-top:16px;
+  .salary-filter-item{
+    flex:1 1 0;
+    min-width:160px;
   }
 
-  .salary-summary-box{
-    min-width:200px;
-    border:1px solid #e2e8f0;
-    border-radius:14px;
-    padding:12px 16px;
-    background:#f8fafc;
-    text-align:right;
+  .salary-filter-item.w-branch,
+  .salary-filter-item.w-dept{
+    flex:1.2 1 0;
+    min-width:220px;
   }
 
-  .salary-summary-box .label{
-    display:block;
-    font-size:.8rem;
-    text-transform:uppercase;
-    color:#64748b;
-    font-weight:700;
+  .salary-filter-item.w-month{
+    min-width:180px;
   }
 
-  .salary-summary-box .amount{
-    display:block;
-    font-size:1.8rem;
-    line-height:1.1;
-    font-weight:800;
-    color:#0f172a;
+  .salary-filter-item.w-year{
+    flex:0 0 120px;
+    min-width:120px;
+  }
+
+  .salary-filter-item.w-period{
+    min-width:180px;
+  }
+
+  .salary-filter-item.w-hold{
+    flex:0 0 120px;
+    min-width:120px;
   }
 
   #salaryTable{
-    width:100% !important;
+    width:max-content !important;
+    min-width:100%;
+    margin:0 !important;
+    border-collapse:separate;
+    border-spacing:0;
   }
 
   #salaryTable th,
   #salaryTable td{
     white-space:nowrap;
     vertical-align:middle;
+    font-size:.9rem;
+    border:none !important;
   }
 
-  #salaryTable th.text-end,
-  #salaryTable td.text-end{
-    text-align:right !important;
+  #salaryTable thead th{
+    position:sticky;
+    top:0;
+    z-index:9;
+    background:#f8fafc !important;
+    box-shadow:inset 0 -1px 0 #dbe3ee;
+  }
+
+  #salaryTable .sticky-no,
+  #salaryTable .sticky-name,
+  #salaryTable .sticky-salary,
+  #salaryTable .sticky-total{
+    position:sticky !important;
+    background:#fff !important;
+    z-index:7;
+  }
+
+  #salaryTable thead .sticky-no,
+  #salaryTable thead .sticky-name,
+  #salaryTable thead .sticky-salary,
+  #salaryTable thead .sticky-total{
+    background:#f8fafc !important;
+    z-index:11;
+  }
+
+  #salaryTable .sticky-no{
+    left:0;
+    width:70px;
+    min-width:70px;
+    text-align:center;
+  }
+
+  #salaryTable .sticky-name{
+    left:70px;
+    width:260px;
+    min-width:260px;
+  }
+
+  #salaryTable .sticky-salary{
+    left:330px;
+    width:150px;
+    min-width:150px;
+  }
+
+  #salaryTable .sticky-total{
+    right:0;
+    width:150px;
+    min-width:150px;
+  }
+
+  .num{
+    text-align:right;
+    font-variant-numeric:tabular-nums;
+  }
+
+  .employee-pill{
+    display:inline-flex;
+    align-items:center;
+    justify-content:flex-start;
+    width:230px;
+    max-width:230px;
+    min-height:34px;
+    padding:0 12px;
+    border-radius:999px;
+    font-size:.84rem;
+    font-weight:700;
+    background:#eff6ff;
+    color:#1d4ed8;
+    border:1px solid #bfdbfe;
+    text-decoration:none;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+    transition:all .15s ease;
+  }
+
+  .employee-pill:hover{
+    background:#dbeafe;
+    border-color:#93c5fd;
+    color:#1e40af;
+  }
+
+  .value-pill{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:96px;
+    padding:6px 10px;
+    border-radius:999px;
+    font-size:.78rem;
+    font-weight:700;
+    background:#eff6ff;
+    color:#1d4ed8;
+    border:1px solid #bfdbfe;
+    text-decoration:none;
+    cursor:pointer;
+    transition:all .15s ease;
+  }
+
+  .value-pill:hover{
+    background:#dbeafe;
+    border-color:#93c5fd;
+    color:#1e40af;
+  }
+
+  .value-zero{
+    color:#94a3b8;
+    font-weight:600;
+  }
+
+  .value-text{
+    color:#111827;
+    font-weight:600;
+  }
+
+  .salary-detail-table th,
+  .salary-detail-table td{
+    white-space:nowrap;
+    vertical-align:middle;
+  }
+
+  #generateSingleEmployeeName{
+    line-height:1.15;
+    color:#0f172a;
+  }
+
+  .payroll-page-filters .form-select,
+  .payroll-page-filters .form-control{
+    height:40px;
+  }
+
+  .table-scroll::-webkit-scrollbar{
+    width:10px;
+    height:10px;
+  }
+
+  .table-scroll::-webkit-scrollbar-thumb{
+    background:#cbd5e1;
+    border-radius:999px;
+  }
+
+  .table-scroll::-webkit-scrollbar-track{
+    background:#f1f5f9;
+  }
+
+  @media (max-width: 991.98px){
+    #salaryTable .sticky-name{
+      width:220px;
+      min-width:220px;
+    }
+
+    #salaryTable .sticky-salary{
+      left:290px;
+    }
+
+    .employee-pill{
+      width:200px;
+      max-width:200px;
+    }
   }
 </style>
 @endpush
@@ -69,13 +230,14 @@
 @section('content')
 <div id="payrollsalary" role="tabpanel" class="page-section">
   <div class="card border-0 shadow-sm">
+
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Generate Salary</h5>
         <small class="text-muted">Payroll rows auto-load when you change the filters.</small>
       </div>
 
-      <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+      <div class="d-flex align-items-center gap-2">
         <button class="btn btn-warning" type="button" onclick="openSalaryGenerateModal()">
           <i class="bi bi-lightning-charge"></i> Generate
         </button>
@@ -101,15 +263,14 @@
           id="paySalarySearch"
           class="form-control form-control-sm table-search"
           placeholder="Search..."
-          style="width:280px;"
         >
       </div>
     </div>
 
     <div class="card-body p-3">
-      <div class="page-filters mb-3">
-        <div class="payroll-filters-row">
-          <div class="filter-item w-220">
+      <div class="page-filters payroll-page-filters">
+        <div class="salary-filters-row">
+          <div class="salary-filter-item w-branch">
             <label class="form-label fw-semibold mb-1">Branch</label>
             <select id="payBranch" class="form-select">
               <option value="">All Branch</option>
@@ -119,7 +280,7 @@
             </select>
           </div>
 
-          <div class="filter-item w-220">
+          <div class="salary-filter-item w-dept">
             <label class="form-label fw-semibold mb-1">Department</label>
             <select id="payDept" class="form-select">
               <option value="">All Department</option>
@@ -129,22 +290,11 @@
             </select>
           </div>
 
-          <div class="filter-item w-auto">
-            <label class="form-label fw-semibold mb-1">On Hold</label>
-            <div class="form-check d-flex align-items-center" style="height:38px;">
-              <input class="form-check-input" type="checkbox" id="payOnHold" value="1">
-              <label class="form-check-label ms-2" for="payOnHold">Yes</label>
-            </div>
-          </div>
-
-          <div class="filter-item w-160">
+          <div class="salary-filter-item w-month">
             <label class="form-label fw-semibold mb-1">Monthly Period</label>
             <select id="payMonth" class="form-select">
               @php
-                $months = [
-                  1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',6=>'June',
-                  7=>'July',8=>'August',9=>'September',10=>'October',11=>'November',12=>'December'
-                ];
+                $months = [1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',6=>'June',7=>'July',8=>'August',9=>'September',10=>'October',11=>'November',12=>'December'];
                 $mNow = (int) date('n');
                 $yNow = (int) date('Y');
               @endphp
@@ -154,8 +304,8 @@
             </select>
           </div>
 
-          <div class="filter-item w-120">
-            <label class="form-label fw-semibold mb-1">&nbsp;</label>
+          <div class="salary-filter-item w-year">
+            <label class="form-label fw-semibold mb-1">Year</label>
             <select id="payYear" class="form-select">
               @for($i = $yNow; $i >= $yNow - 15; $i--)
                 <option value="{{ $i }}" @selected($i === $yNow)>{{ $i }}</option>
@@ -163,34 +313,31 @@
             </select>
           </div>
 
-          <div class="filter-item w-160">
-            <label class="form-label fw-semibold mb-1">&nbsp;</label>
+          <div class="salary-filter-item w-period">
+            <label class="form-label fw-semibold mb-1">Payroll Period</label>
             <select id="payCutoff" class="form-select">
               <option value="1">15th of the Month</option>
               <option value="2">30th of the Month</option>
               <option value="3">15th &amp; 30th of the Month</option>
             </select>
           </div>
+
+          <div class="salary-filter-item w-hold">
+            <label class="form-label fw-semibold mb-1">On Hold</label>
+            <div class="form-check d-flex align-items-center" style="height:40px;">
+              <input class="form-check-input" type="checkbox" id="payOnHold" value="1">
+              <label class="form-check-label ms-2" for="payOnHold">Yes</label>
+            </div>
+          </div>
         </div>
       </div>
 
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="salaryTable">
-          <thead class="table-light text-uppercase small">
-            <tr id="salaryHeadRow">
-              <th style="width:70px;">No.</th>
-              <th style="min-width:280px;">Name</th>
-              <th style="width:160px;" class="text-end">Total</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-
-      <div class="salary-summary-strip">
-        <div class="salary-summary-box">
-          <span class="label">Grand Total</span>
-          <span class="amount" id="payrollGrandTotalText">0.00</span>
+        <div class="table-scroll">
+          <table class="table table-hover align-middle mb-0 w-100" id="salaryTable">
+            <thead class="table-light text-uppercase small"></thead>
+            <tbody></tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -201,12 +348,18 @@
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content shadow-lg">
       <div class="modal-header px-4 py-3">
-        <h5 class="modal-title fw-semibold mb-0">Generate Payroll</h5>
+        <h5 class="modal-title fw-semibold mb-0" id="salaryGenerateModalTitle">Generate Payroll</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
       <div class="modal-body px-4 py-3">
-        <div class="row g-3 mb-3">
+        <input type="hidden" id="genEmployeeId">
+
+        <div id="generateSingleEmployeeWrap" class="text-center mb-3" style="display:none;">
+          <div class="fs-2 fw-bold" id="generateSingleEmployeeName"></div>
+        </div>
+
+        <div class="row g-3 mb-3" id="generateScopeFilters">
           <div class="col-md-6">
             <label class="form-label fw-semibold mb-1">Branch</label>
             <select id="genPayBranch" class="form-select">
@@ -282,45 +435,80 @@
     </div>
   </div>
 </div>
+
+<div class="modal fade" id="salaryDetailModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content shadow-lg">
+      <div class="modal-header px-4 py-3">
+        <h5 class="modal-title fw-semibold mb-0" id="salaryDetailTitle">SSS Contribution Breakdown</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body px-4 py-3">
+        <div class="fw-semibold mb-3" id="salaryDetailEmployee">Employee</div>
+
+        <div class="table-responsive">
+          <table class="table table-bordered salary-detail-table mb-0">
+            <thead class="table-light">
+              <tr>
+                <th style="width:70px;">No.</th>
+                <th>Title</th>
+                <th style="width:160px;" class="text-end">Amount</th>
+              </tr>
+            </thead>
+            <tbody id="salaryDetailTbody">
+              <tr>
+                <td colspan="3" class="text-center text-muted">No detail available.</td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr>
+                <th colspan="2" class="text-end">Total</th>
+                <th class="text-end" id="salaryDetailTotal">0.00</th>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-footer px-4 py-3">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
 @endsection
 
 @push('scripts')
 <script>
-  let salaryGenerateModal = null;
-  let salaryDT = null;
+  let salaryGenerateModal;
+  let salaryDetailModal;
+  let salaryDT;
   let salaryLoadTimer = null;
   let salaryRequestCounter = 0;
-  let salarySuppressAutoLoad = false;
+  let salaryColumns = [];
 
   $(document).ready(function () {
     salaryGenerateModal = new bootstrap.Modal(document.getElementById('salaryGenerateModal'));
+    salaryDetailModal = new bootstrap.Modal(document.getElementById('salaryDetailModal'));
 
     if ($.fn.select2) {
       const s2Base = { width: 'resolve', dropdownAutoWidth: false };
-
       $('#payBranch').select2({ ...s2Base, placeholder: 'All Branch', allowClear: true });
       $('#payDept').select2({ ...s2Base, placeholder: 'All Department', allowClear: true });
-      $('#payMonth').select2({ ...s2Base, minimumResultsForSearch: Infinity });
-      $('#payYear').select2({ ...s2Base, minimumResultsForSearch: Infinity });
-      $('#payCutoff').select2({ ...s2Base, minimumResultsForSearch: Infinity });
-
+      $('#payMonth, #payYear, #payCutoff').select2({ ...s2Base, minimumResultsForSearch: Infinity });
       $('#genPayBranch').select2({ ...s2Base, dropdownParent: $('#salaryGenerateModal'), placeholder: 'All Branch', allowClear: true });
       $('#genPayDept').select2({ ...s2Base, dropdownParent: $('#salaryGenerateModal'), placeholder: 'All Department', allowClear: true });
-      $('#genPayMonth').select2({ ...s2Base, dropdownParent: $('#salaryGenerateModal'), minimumResultsForSearch: Infinity });
-      $('#genPayYear').select2({ ...s2Base, dropdownParent: $('#salaryGenerateModal'), minimumResultsForSearch: Infinity });
-      $('#genPayCutoff').select2({ ...s2Base, dropdownParent: $('#salaryGenerateModal'), minimumResultsForSearch: Infinity });
+      $('#genPayMonth, #genPayYear, #genPayCutoff').select2({ ...s2Base, dropdownParent: $('#salaryGenerateModal'), minimumResultsForSearch: Infinity });
     }
 
+    initSalaryDataTable();
+
     $('#paySalarySearch').on('keyup', function () {
-      if (salaryDT) {
-        salaryDT.search(this.value).draw();
-      }
+      salaryDT.search(this.value).draw();
     });
 
     $('#payBranch, #payDept, #payMonth, #payYear, #payCutoff, #payOnHold').on('change', function () {
-      if (salarySuppressAutoLoad) {
-        return;
-      }
       autoLoadPayrollSalary();
     });
 
@@ -330,38 +518,31 @@
 
     syncGenerateModalWithMainFilters();
     syncBaseDates();
-    buildSalaryTable([], []);
-    loadPayrollSalary();
+    viewPayrollSalary();
   });
 
-  function toArray(value) {
-    if (Array.isArray(value)) {
-      return value;
-    }
-
-    if (value && typeof value === 'object') {
-      return Object.values(value);
-    }
-
-    return [];
-  }
-
-  function extractPayload(res) {
-    if (res && res.data && typeof res.data === 'object') {
-      return res.data;
-    }
-
-    if (res && typeof res === 'object') {
-      return res;
-    }
-
-    return {};
+  function initSalaryDataTable() {
+    salaryDT = $('#salaryTable').DataTable({
+      destroy: true,
+      deferRender: true,
+      paging: true,
+      searching: true,
+      ordering: false,
+      autoWidth: false,
+      responsive: false,
+      scrollX: false,
+      pageLength: 10,
+      dom: "<'dt-scroll'tr>" + "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+      language: {
+        emptyTable: 'No employee salary rows found.'
+      }
+    });
   }
 
   function autoLoadPayrollSalary() {
     clearTimeout(salaryLoadTimer);
     salaryLoadTimer = setTimeout(function () {
-      loadPayrollSalary();
+      viewPayrollSalary();
     }, 180);
   }
 
@@ -380,6 +561,7 @@
     return {
       generate_branch: $('#genPayBranch').val() || '',
       generate_department: $('#genPayDept').val() || '',
+      generate_employee_id: $('#genEmployeeId').val() || '',
       month: $('#genPayMonth').val(),
       year: $('#genPayYear').val(),
       cutoff: $('#genPayCutoff').val(),
@@ -389,21 +571,12 @@
     };
   }
 
-  function setSelectValue(selector, value) {
-    $(selector).val(value);
-    if ($.fn.select2 && $(selector).data('select2')) {
-      $(selector).trigger('change.select2');
-    } else {
-      $(selector).trigger('change');
-    }
-  }
-
   function syncGenerateModalWithMainFilters() {
-    setSelectValue('#genPayBranch', $('#payBranch').val());
-    setSelectValue('#genPayDept', $('#payDept').val());
-    setSelectValue('#genPayMonth', $('#payMonth').val());
-    setSelectValue('#genPayYear', $('#payYear').val());
-    setSelectValue('#genPayCutoff', $('#payCutoff').val());
+    $('#genPayBranch').val($('#payBranch').val()).trigger('change');
+    $('#genPayDept').val($('#payDept').val()).trigger('change');
+    $('#genPayMonth').val($('#payMonth').val()).trigger('change');
+    $('#genPayYear').val($('#payYear').val()).trigger('change');
+    $('#genPayCutoff').val($('#payCutoff').val()).trigger('change');
   }
 
   function syncBaseDates() {
@@ -416,105 +589,148 @@
     }
 
     const daysInMonth = new Date(year, month, 0).getDate();
-    const mm = String(month).padStart(2, '0');
-
     let fromDate = '';
     let toDate = '';
 
     if (cutoff === '1') {
-      fromDate = `${year}-${mm}-01`;
-      toDate = `${year}-${mm}-15`;
+      fromDate = `${year}-${String(month).padStart(2, '0')}-01`;
+      toDate = `${year}-${String(month).padStart(2, '0')}-15`;
     } else if (cutoff === '2') {
-      fromDate = `${year}-${mm}-16`;
-      toDate = `${year}-${mm}-${String(daysInMonth).padStart(2, '0')}`;
+      fromDate = `${year}-${String(month).padStart(2, '0')}-16`;
+      toDate = `${year}-${String(month).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`;
     } else {
-      fromDate = `${year}-${mm}-01`;
-      toDate = `${year}-${mm}-${String(daysInMonth).padStart(2, '0')}`;
+      fromDate = `${year}-${String(month).padStart(2, '0')}-01`;
+      toDate = `${year}-${String(month).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`;
     }
 
     $('#baseDateFrom').val(fromDate);
     $('#baseDateTo').val(toDate);
   }
 
-  function openSalaryGenerateModal() {
+  function openSalaryGenerateModal(employeeId = '', employeeName = '') {
     syncGenerateModalWithMainFilters();
     syncBaseDates();
+
+    $('#genEmployeeId').val(employeeId || '');
+
+    if (employeeId) {
+      $('#salaryGenerateModalTitle').text('Generate Payroll');
+      $('#generateSingleEmployeeWrap').show();
+      $('#generateSingleEmployeeName').text(employeeName || 'Employee');
+      $('#generateScopeFilters').hide();
+    } else {
+      $('#salaryGenerateModalTitle').text('Generate Payroll');
+      $('#generateSingleEmployeeWrap').hide();
+      $('#generateSingleEmployeeName').text('');
+      $('#generateScopeFilters').show();
+    }
+
     salaryGenerateModal.show();
   }
 
-  function destroySalaryTable() {
-    if ($.fn.DataTable.isDataTable('#salaryTable')) {
-      $('#salaryTable').DataTable().clear().destroy();
-    }
+  function renderSalaryHead(columns) {
+    salaryColumns = columns || [];
+
+    let html = '<tr>' +
+      '<th class="sticky-no">No.</th>' +
+      '<th class="sticky-name">Name</th>';
+
+    salaryColumns.forEach(function (column, index) {
+      const extraClass = index === 0 ? ' sticky-salary' : '';
+      html += `<th class="text-end${extraClass}">${escapeHtml(column.label || '')}</th>`;
+    });
+
+    html += '<th class="text-end sticky-total">Total</th></tr>';
+    $('#salaryTable thead').html(html);
   }
 
-  function buildSalaryTable(columns, rows) {
-    destroySalaryTable();
+  function rebuildSalaryTable(columns) {
+    if ($.fn.DataTable.isDataTable('#salaryTable')) {
+      salaryDT.destroy();
+    }
 
-    const safeColumns = toArray(columns);
-    const safeRows = toArray(rows);
+    renderSalaryHead(columns || []);
+    $('#salaryTable tbody').empty();
 
-    let thead = '<thead class="table-light text-uppercase small"><tr>';
-    thead += '<th style="width:70px;">No.</th>';
-    thead += '<th style="min-width:280px;">Name</th>';
+    const defs = [
+      { targets: 0, className: 'sticky-no text-center' },
+      { targets: 1, className: 'sticky-name' }
+    ];
 
-    safeColumns.forEach(function (column) {
-      thead += `<th class="text-end" style="min-width:140px;">${escapeHtml(column.label || '')}</th>`;
-    });
-
-    thead += '<th style="width:160px;" class="text-end">Total</th>';
-    thead += '</tr></thead>';
-
-    let tbody = '<tbody>';
-
-    safeRows.forEach(function (row, idx) {
-      tbody += '<tr>';
-      tbody += `<td>${escapeHtml(String(row.no ?? (idx + 1)))}</td>`;
-      tbody += `<td>${escapeHtml(row.employee_name ?? row.name ?? '')}</td>`;
-
-      safeColumns.forEach(function (column) {
-        const key = column.key || '';
-        const raw = row.amounts && row.amounts[key] !== undefined ? row.amounts[key] : 0;
-        const value = Number(raw || 0);
-        tbody += `<td class="text-end">${escapeHtml(value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}</td>`;
+    (columns || []).forEach(function (_column, index) {
+      defs.push({
+        targets: index + 2,
+        className: 'num' + (index === 0 ? ' sticky-salary' : '')
       });
-
-      const total = Number(row.total ?? 0);
-      const totalText = row.total_text ?? total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      tbody += `<td class="text-end fw-semibold">${escapeHtml(totalText)}</td>`;
-      tbody += '</tr>';
     });
 
-    tbody += '</tbody>';
-
-    $('#salaryTable').html(thead + tbody);
+    defs.push({ targets: (columns || []).length + 2, className: 'sticky-total num fw-semibold' });
 
     salaryDT = $('#salaryTable').DataTable({
       destroy: true,
       deferRender: true,
-      processing: false,
       paging: true,
       searching: true,
       ordering: false,
       autoWidth: false,
       responsive: false,
-      scrollX: true,
+      scrollX: false,
       pageLength: 10,
+      dom: "<'dt-scroll'tr>" + "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
       language: {
         emptyTable: 'No employee salary rows found.'
       },
-      dom: "<'dt-scroll'tr>" + "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>"
+      columnDefs: defs
     });
-
-    const searchValue = $('#paySalarySearch').val() || '';
-    if (searchValue) {
-      salaryDT.search(searchValue).draw();
-    }
-
-    salaryDT.columns.adjust().draw(false);
   }
 
-  function loadPayrollSalary() {
+  function renderSalaryRows(columns, list) {
+    rebuildSalaryTable(columns || []);
+    salaryDT.clear();
+
+    (list || []).forEach(function (row, idx) {
+      salaryDT.row.add(buildSalaryRow(row, idx, columns || []));
+    });
+
+    salaryDT.draw(false);
+    salaryDT.columns.adjust().draw(false);
+
+    if ($('#paySalarySearch').val()) {
+      salaryDT.search($('#paySalarySearch').val()).draw();
+    }
+  }
+
+  function buildSalaryRow(row, idx, columns) {
+    const cells = [
+      escapeHtml(String(row.no ?? (idx + 1))),
+      `<button type="button" class="employee-pill" onclick="openSalaryGenerateModal('${escapeJs(row.employee_id ?? '')}','${escapeJs(row.employee_name ?? '')}')">${escapeHtml(row.employee_name ?? '')}</button>`
+    ];
+
+    (columns || []).forEach(function (column) {
+      cells.push(renderAmountCell(row, column));
+    });
+
+    cells.push(`<span class="value-text">${escapeHtml(formatMoney(row.total ?? 0))}</span>`);
+    return cells;
+  }
+
+  function renderAmountCell(row, column) {
+    const cell = row.cells?.[column.key] || {};
+    const amount = Number(cell.amount ?? row.amounts?.[column.key] ?? 0);
+    const text = cell.text || formatMoney(amount);
+
+    if (amount <= 0) {
+      return `<span class="value-zero">${escapeHtml(text)}</span>`;
+    }
+
+    if (cell.clickable) {
+      return `<span class="value-pill" onclick="openSalaryDetail(${Number(row.employee_id || 0)}, '${escapeJs(column.key)}')">${escapeHtml(text)}</span>`;
+    }
+
+    return `<span class="value-text">${escapeHtml(text)}</span>`;
+  }
+
+  function viewPayrollSalary() {
     const requestId = ++salaryRequestCounter;
 
     ajaxRequest({
@@ -526,26 +742,15 @@
           return;
         }
 
-        const payload = extractPayload(res);
-        const columns = toArray(payload.columns);
-        const list = toArray(payload.list);
-
-        console.log('PAYROLL LOAD RESPONSE:', res);
-        console.log('PAYROLL COLUMNS:', columns);
-        console.log('PAYROLL LIST:', list);
-
-        buildSalaryTable(columns, list);
-        $('#payrollGrandTotalText').text(payload.grand_total || '0.00');
+        renderSalaryRows(res.data?.columns || [], res.data?.list || []);
       },
       errorCallback: function (xhr) {
         if (requestId !== salaryRequestCounter) {
           return;
         }
 
-        buildSalaryTable([], []);
-        $('#payrollGrandTotalText').text('0.00');
-
-        Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load payroll salary.', 'error');
+        renderSalaryRows([], []);
+        Swal.fire('Error', xhr?.responseJSON?.message || 'Failed to load salary rows.', 'error');
       }
     });
   }
@@ -559,22 +764,19 @@
         ...getGenerateFilters()
       },
       successCallback: function (res) {
-        salarySuppressAutoLoad = true;
-
-        setSelectValue('#payBranch', $('#genPayBranch').val());
-        setSelectValue('#payDept', $('#genPayDept').val());
-        setSelectValue('#payMonth', $('#genPayMonth').val());
-        setSelectValue('#payYear', $('#genPayYear').val());
-        setSelectValue('#payCutoff', $('#genPayCutoff').val());
-
-        salarySuppressAutoLoad = false;
+        Swal.fire('Generated', res.message ?? 'Payroll generated.', 'success');
         salaryGenerateModal.hide();
 
-        Swal.fire('Generated', res.message ?? 'Payroll generated.', 'success');
+        if (!$('#genEmployeeId').val()) {
+          $('#payBranch').val($('#genPayBranch').val()).trigger('change');
+          $('#payDept').val($('#genPayDept').val()).trigger('change');
+        }
 
-        setTimeout(function () {
-          loadPayrollSalary();
-        }, 200);
+        $('#payMonth').val($('#genPayMonth').val()).trigger('change');
+        $('#payYear').val($('#genPayYear').val()).trigger('change');
+        $('#payCutoff').val($('#genPayCutoff').val()).trigger('change');
+
+        viewPayrollSalary();
       },
       errorCallback: function (xhr) {
         Swal.fire('Error', xhr?.responseJSON?.message || 'Payroll generation failed.', 'error');
@@ -582,18 +784,67 @@
     });
   }
 
+  function openSalaryDetail(employeeId, columnKey) {
+    ajaxRequest({
+      method: 'GET',
+      url: '{{ url('/transaction/payroll/salary/detail') }}',
+      data: {
+        ...getPayrollFilters(),
+        employee_id: employeeId,
+        column: columnKey,
+      },
+      successCallback: function (res) {
+        const data = res.data || {};
+        const list = data.list || [];
+
+        $('#salaryDetailTitle').text((data.label || 'SSS Contribution') + ' Breakdown');
+        $('#salaryDetailEmployee').text(data.employee_name || 'Employee');
+        $('#salaryDetailTotal').text(data.total_text || '0.00');
+
+        if (!list.length) {
+          $('#salaryDetailTbody').html(`
+            <tr>
+              <td colspan="3" class="text-center text-muted">No detail available.</td>
+            </tr>
+          `);
+        } else {
+          let html = '';
+          list.forEach(function (row) {
+            html += `
+              <tr>
+                <td>${escapeHtml(String(row.no ?? ''))}</td>
+                <td>${escapeHtml(row.title ?? '')}</td>
+                <td class="text-end">${escapeHtml(row.amount_text ?? '0.00')}</td>
+              </tr>
+            `;
+          });
+          $('#salaryDetailTbody').html(html);
+        }
+
+        salaryDetailModal.show();
+      },
+      errorCallback: function (xhr) {
+        Swal.fire('Error', xhr?.responseJSON?.message || 'Failed to load salary detail.', 'error');
+      }
+    });
+  }
+
   function downloadPayroll(type) {
     const qs = new URLSearchParams(getPayrollFilters()).toString();
-    const url = @json(route('transaction.payroll.salary.download', ['type' => '__TYPE__']))
-      .replace('__TYPE__', type) + '?' + qs;
-
+    const url = @json(route('transaction.payroll.salary.download', ['type' => '__TYPE__'])).replace('__TYPE__', type) + '?' + qs;
     window.location.href = url;
   }
 
   function printPayroll() {
     const qs = new URLSearchParams(getPayrollFilters()).toString();
-    const url = @json(route('transaction.payroll.salary.print')) + '?' + qs;
-    window.open(url, '_blank');
+    window.open(@json(route('transaction.payroll.salary.print')) + '?' + qs, '_blank');
+  }
+
+  function formatMoney(value) {
+    return Number(value || 0).toLocaleString(undefined, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
   }
 
   function escapeHtml(str) {
@@ -603,6 +854,15 @@
       .replaceAll('>', '&gt;')
       .replaceAll('"', '&quot;')
       .replaceAll("'", '&#039;');
+  }
+
+  function escapeJs(str) {
+    return String(str ?? '')
+      .replaceAll('\\', '\\\\')
+      .replaceAll("'", "\\'")
+      .replaceAll('"', '\\"')
+      .replaceAll('\n', '\\n')
+      .replaceAll('\r', '\\r');
   }
 </script>
 @endpush

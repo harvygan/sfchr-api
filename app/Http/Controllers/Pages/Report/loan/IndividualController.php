@@ -12,6 +12,20 @@ use Illuminate\Support\Facades\DB;
 
 class IndividualController extends Controller
 {
+
+    public function __construct()
+    {
+        $this->middleware('permission:report loan individual')->only([
+            'index',
+            'history',
+            'paymentHistory',
+        ]);
+
+        $this->middleware('permission:report download loan individual')->only([
+            'download',
+        ]);
+    }
+    
     public function index()
     {
         return view('pages.report.loan.individual');

@@ -1,10 +1,21 @@
+@php
+    $path = request()->path();
+
+    $activeRibbon =
+        str_starts_with($path, 'setup') ? 'setup' :
+        (str_starts_with($path, 'report') ? 'reports' :
+        (str_starts_with($path, 'transaction') ? 'transactions' :
+        (str_starts_with($path, 'employee_page/filling') ? 'filling' :
+        (str_starts_with($path, 'employee_page/approval') ? 'approval' :
+        'setup'))));
+@endphp
 
 <div class="rb-ribbon">
 
     <div class="rb-pages">
   {{-- REPORTS --}}
   @unlessrole('employee')
-  <section class="rb-page is-active" data-ribbon-page="reports">
+  <section class="rb-page {{ $activeRibbon === 'reports' ? 'is-active' : '' }}" data-ribbon-page="reports">
 
     <div class="rb-group">
       <div class="rb-group-title">Other</div>
@@ -111,7 +122,7 @@
         <a class="rb-tile" href="{{ url('/report/loan/individual') }}">
           <i class="bi bi-person"></i><span>Individual</span>
         </a>
-        <a class="rb-tile" href="{{ url('/report/loan/MonthlyPeriod') }}">
+        <a class="rb-tile" href="{{ url('/report/loan/monthlyPeriod') }}">
           <i class="bi bi-calendar-range"></i><span>Monthly Period</span>
         </a>
         <a class="rb-tile" href="{{ url('/report/loan/summary') }}">
@@ -123,7 +134,7 @@
   </section>
 
   {{-- TRANSACTIONS --}}
-  <section class="rb-page" data-ribbon-page="transactions">
+  <section class="rb-page {{ $activeRibbon === 'transactions' ? 'is-active' : '' }}" data-ribbon-page="transactions">
 
     <div class="rb-group">
       <div class="rb-group-title">Employee</div>
@@ -254,7 +265,7 @@
   </section>
 
   {{-- SETUP --}}
-  <section class="rb-page" data-ribbon-page="setup">
+  <section class="rb-page {{ $activeRibbon === 'setup' ? 'is-active' : '' }}" data-ribbon-page="setup">
 
     <div class="rb-group">
       <div class="rb-group-title">Setup</div>
@@ -330,7 +341,7 @@
 
 
 @hasrole('employee')
-  <section class="rb-page" data-ribbon-page="filling">
+  <section class="rb-page {{ $activeRibbon === 'filling' ? 'is-active' : '' }}" data-ribbon-page="filling">
 
     <div class="rb-group">
       <div class="rb-group-title">Leave</div>
@@ -369,7 +380,7 @@
   </section>
 
 
-  <section class="rb-page" data-ribbon-page="approval">
+  <section class="rb-page {{ $activeRibbon === 'approval' ? 'is-active' : '' }}" data-ribbon-page="approval">
 
     <div class="rb-group">
       <div class="rb-group-title">Leave</div>

@@ -106,99 +106,16 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-
-  const s2 = { width: 'resolve', dropdownAutoWidth: false };
-  if($.fn.select2){
-    $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
-    $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
-  }
-
-  const dtDom =
-    "<'dt-scroll'tr>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
-
-  const table = $('#toTable').DataTable({
-    deferRender: true,
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom: dtDom,
-    columnDefs: [{ targets: [5,6,7,8], className: 'text-center' }]
-  });
-
-  try{
-    const today = new Date().toISOString().split('T')[0];
-    if(!$('#filterFrom').val()) $('#filterFrom').val(today);
-    if(!$('#filterTo').val()) $('#filterTo').val(today);
-  }catch(e){}
-
-  let tmr = null;
-  function debounceLoad(){
-    clearTimeout(tmr);
-    tmr = setTimeout(loadTravelOrders, 400);
-  }
-
-  $('#toSearch').on('keyup', function(){
-    table.search(this.value).draw();
-    debounceLoad();
-  });
-
-  function loadTravelOrders(){
-    $.ajax({
-      url: '{{ route("report.DTRFilling.TravelOrder.list") }}',
-      type: 'GET',
-      dataType: 'json',
-      data: {
-        date_from: $('#filterFrom').val(),
-        date_to: $('#filterTo').val(),
-        branch: $('#filterBranch').val(),
-        department: $('#filterDepartment').val(),
-        employee: $('#toSearch').val()
-      },
-      success: function(res){
-        render(res.data || []);
-      },
-      error: function(xhr){
-        console.log('TRAVEL ORDER LIST ERROR:', xhr.status, xhr.responseText);
-        render([]);
-      }
-    });
-  }
-
-  function render(rows){
-    table.clear();
-
-    rows.forEach((r, i) => {
-      table.row.add([
-        i + 1,
-        r.employee_name ?? '',
-        r.date_filed ?? '',
-        r.purpose ?? '',
-        r.effectivity ?? '',
-        r.am_in ?? '',
-        r.am_out ?? '',
-        r.pm_in ?? '',
-        r.pm_out ?? '',
-        r.superior ?? ''
-      ]);
-    });
-
-    table.draw();
-
-    const kw = $('#toSearch').val();
-    if(kw) table.search(kw).draw(false);
-  }
-
-  $('#filterFrom, #filterTo, #filterBranch, #filterDepartment').on('change', loadTravelOrders);
-  $('#btnPrint').on('click', () => window.print());
-
-  loadTravelOrders();
-});
+  window.dtrFilingTravelOrderConfig = {
+    csrfToken: @json(csrf_token()),
+    routes: {
+      list: @json(route('report.DTRFilling.TravelOrder.list'))
+    },
+    permissions: {
+      view: @json(auth()->user()?->can('report travel order') ?? false),
+      print: @json(auth()->user()?->can('download travel order') ?? false)
+    }
+  };
 </script>
+<script src="{{ asset('js/report/DTRFilling/TravelOrder.js') }}"></script>
 @endpush

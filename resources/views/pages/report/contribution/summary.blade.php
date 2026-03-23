@@ -56,7 +56,7 @@
           <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Contribution</label>
             <select class="form-select" id="filterContribution">
-              <option value="">All Contribution</option>
+              <option value="">Select Contribution</option>
               @foreach($contributions as $contri)
                 <option value="{{ $contri->id }}">{{ $contri->name }}</option>
               @endforeach
@@ -66,10 +66,9 @@
           <div class="col-lg-2 col-md-6">
             <label class="form-label fw-semibold mb-1">Monthly Period</label>
             <select class="form-select" id="filterMonth">
-              <option value="">All Month</option>
-              @for($m=1;$m<=12;$m++)
+              @for($m = 1; $m <= 12; $m++)
                 <option value="{{ $m }}" @selected($m === (int) now()->format('n'))>
-                  {{ DateTime::createFromFormat('!m',$m)->format('F') }}
+                  {{ DateTime::createFromFormat('!m', $m)->format('F') }}
                 </option>
               @endfor
             </select>
@@ -79,7 +78,6 @@
             <label class="form-label fw-semibold mb-1">Year</label>
             @php $currentYear = now()->year; @endphp
             <select class="form-select" id="filterYear">
-              <option value="">All Year</option>
               @for($year = $currentYear; $year >= $currentYear - 10; $year--)
                 <option value="{{ $year }}" @selected($year === $currentYear)>{{ $year }}</option>
               @endfor
@@ -89,10 +87,9 @@
           <div class="col-lg-3 col-md-8">
             <label class="form-label fw-semibold mb-1">Cutoff</label>
             <select class="form-select" id="filterCutoff">
-              <option value="">All Period</option>
-              <option value="1">15th of the Month</option>
-              <option value="2" selected>30th of the Month</option>
-              <option value="3">15th & 30th of the Month</option>
+              <option value="1" selected>15th of the Month</option>
+              <option value="2">30th of the Month</option>
+              <option value="3">15th &amp; 30th of the Month</option>
             </select>
           </div>
 
@@ -102,16 +99,7 @@
       <div class="table-responsive">
         <div class="table-scroll">
           <table class="table table-hover align-middle mb-0 w-100" id="contributionSummaryTable">
-            <thead class="table-light">
-              <tr class="table-title-row">
-                <th colspan="3" id="tblTitle">Contribution Summary</th>
-              </tr>
-              <tr class="text-uppercase small">
-                <th width="80">No.</th>
-                <th>Branch</th>
-                <th width="180" class="text-end">Total</th>
-              </tr>
-            </thead>
+            <thead></thead>
             <tbody></tbody>
           </table>
         </div>

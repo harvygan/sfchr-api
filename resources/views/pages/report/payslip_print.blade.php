@@ -5,7 +5,6 @@
 <title>Payslip</title>
 
 <style>
-
 @page{
     size:A4;
     margin:10mm;
@@ -83,26 +82,20 @@ body{
 .page-break{
     page-break-after:always;
 }
-
 </style>
-
 </head>
 <body>
 
 @php
-$chunks = array_chunk($slips,2);
+$chunks = array_chunk($slips, 2);
 @endphp
 
 @foreach($chunks as $pair)
-
 <div class="page">
 
-    {{-- LEFT SLIP --}}
     @php $left = $pair[0] ?? null; @endphp
     <div class="slip left">
-
         @if($left)
-
         <div class="header">
             <h3>RURAL BANK OF CAUAYAN, INC.</h3>
             <small>DJC Avenue, District 1, Cauayan City, Isabela</small>
@@ -122,57 +115,45 @@ $chunks = array_chunk($slips,2);
         </div>
 
         <table class="table">
-
-            @foreach($left['earnings'] as $e)
+            @foreach($left['earnings'] as $earning)
             <tr>
-                <td>{{ $e['label'] }}</td>
-                <td class="amount">{{ number_format($e['amount'],2) }}</td>
+                <td>{{ $earning['label'] }}</td>
+                <td class="amount">{{ number_format($earning['amount'], 2) }}</td>
             </tr>
             @endforeach
 
             <tr>
                 <td></td>
-                <td class="amount line">
-                    {{ number_format($left['earnings_total'],2) }}
-                </td>
+                <td class="amount line">{{ number_format($left['earnings_total'], 2) }}</td>
             </tr>
 
-            <tr><td colspan="2">Deductions:</td></tr>
-
-            @foreach($left['deductions'] as $d)
             <tr>
-                <td>{{ $d['label'] }}</td>
-                <td class="amount">{{ number_format($d['amount'],2) }}</td>
+                <td colspan="2">Deductions:</td>
+            </tr>
+
+            @foreach($left['deductions'] as $deduction)
+            <tr>
+                <td>{{ $deduction['label'] }}</td>
+                <td class="amount">{{ number_format($deduction['amount'], 2) }}</td>
             </tr>
             @endforeach
 
             <tr>
                 <td></td>
-                <td class="amount line">
-                    {{ number_format($left['deductions_total'],2) }}
-                </td>
+                <td class="amount line">{{ number_format($left['deductions_total'], 2) }}</td>
             </tr>
 
             <tr class="net">
                 <td>Net Amount</td>
-                <td class="amount line">
-                    {{ number_format($left['net_amount'],2) }}
-                </td>
+                <td class="amount line">{{ number_format($left['net_amount'], 2) }}</td>
             </tr>
-
         </table>
-
         @endif
-
     </div>
 
-
-    {{-- RIGHT SLIP --}}
     @php $right = $pair[1] ?? null; @endphp
     <div class="slip">
-
         @if($right)
-
         <div class="header">
             <h3>RURAL BANK OF CAUAYAN, INC.</h3>
             <small>DJC Avenue, District 1, Cauayan City, Isabela</small>
@@ -192,61 +173,49 @@ $chunks = array_chunk($slips,2);
         </div>
 
         <table class="table">
-
-            @foreach($right['earnings'] as $e)
+            @foreach($right['earnings'] as $earning)
             <tr>
-                <td>{{ $e['label'] }}</td>
-                <td class="amount">{{ number_format($e['amount'],2) }}</td>
+                <td>{{ $earning['label'] }}</td>
+                <td class="amount">{{ number_format($earning['amount'], 2) }}</td>
             </tr>
             @endforeach
 
             <tr>
                 <td></td>
-                <td class="amount line">
-                    {{ number_format($right['earnings_total'],2) }}
-                </td>
+                <td class="amount line">{{ number_format($right['earnings_total'], 2) }}</td>
             </tr>
 
-            <tr><td colspan="2">Deductions:</td></tr>
-
-            @foreach($right['deductions'] as $d)
             <tr>
-                <td>{{ $d['label'] }}</td>
-                <td class="amount">{{ number_format($d['amount'],2) }}</td>
+                <td colspan="2">Deductions:</td>
+            </tr>
+
+            @foreach($right['deductions'] as $deduction)
+            <tr>
+                <td>{{ $deduction['label'] }}</td>
+                <td class="amount">{{ number_format($deduction['amount'], 2) }}</td>
             </tr>
             @endforeach
 
             <tr>
                 <td></td>
-                <td class="amount line">
-                    {{ number_format($right['deductions_total'],2) }}
-                </td>
+                <td class="amount line">{{ number_format($right['deductions_total'], 2) }}</td>
             </tr>
 
             <tr class="net">
                 <td>Net Amount</td>
-                <td class="amount line">
-                    {{ number_format($right['net_amount'],2) }}
-                </td>
+                <td class="amount line">{{ number_format($right['net_amount'], 2) }}</td>
             </tr>
-
         </table>
-
         @endif
-
     </div>
 
 </div>
 
+@if(!$loop->last)
 <div class="page-break"></div>
-
+@endif
 @endforeach
 
-<script>
-window.onload = function(){
-    window.print();
-}
-</script>
-
+<script src="{{ asset('js/report/payslip_print.js') }}"></script>
 </body>
 </html>

@@ -1,404 +1,293 @@
-  :root{
-    --ot-primary:#0d6efd;
-    --ot-primary-soft:#eef4ff;
-    --ot-border:#e9ecef;
-    --ot-border-strong:#dbe3ea;
-    --ot-soft:#f8fafc;
-    --ot-text:#1f2937;
-    --ot-heading:#111827;
-    --ot-muted:#6c757d;
-    --ot-shadow:0 12px 32px rgba(15,23,42,.08);
-    --ot-shadow-lg:0 20px 48px rgba(15,23,42,.12);
-    --ot-radius-xl:22px;
-    --ot-radius-lg:18px;
+:root{
+  --ot-primary:#0d6efd;
+  --ot-primary-soft:#eef4ff;
+  --ot-border:#e9ecef;
+  --ot-border-strong:#dbe3ea;
+  --ot-soft:#f8fafc;
+  --ot-text:#1f2937;
+  --ot-heading:#111827;
+  --ot-muted:#6c757d;
+  --ot-shadow:0 12px 32px rgba(15,23,42,.08);
+  --ot-shadow-lg:0 20px 48px rgba(15,23,42,.12);
+  --ot-radius-xl:22px;
+  --ot-radius-lg:18px;
+}
+
+#otSearch{
+  width:260px;
+}
+
+#employeeOT .table-wrap{
+  background:#fff;
+  border:1px solid var(--ot-border);
+  border-radius:16px;
+  padding:14px;
+}
+
+.ot-action-btn{
+  width:34px;
+  height:34px;
+  padding:0;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:8px;
+}
+
+.status-text{
+  white-space:normal;
+  min-width:220px;
+}
+
+/* =========================
+   OVERTIME MODAL
+========================= */
+#otModal .modal-dialog{
+  max-width:1120px;
+}
+
+#otModal .modal-content{
+  border:0;
+  border-radius:var(--ot-radius-xl);
+  overflow:hidden;
+  box-shadow:var(--ot-shadow-lg);
+  background:#fff;
+}
+
+#otModal .modal-header{
+  padding:18px 22px;
+  border-bottom:1px solid var(--ot-border);
+  background:#fff;
+}
+
+#otModal .modal-body{
+  background:linear-gradient(180deg,#fbfcff 0%, #f5f8fc 100%);
+  padding:20px 22px;
+  max-height:calc(100vh - 170px);
+  overflow-y:auto;
+}
+
+#otModal .modal-footer{
+  padding:16px 22px;
+  border-top:1px solid var(--ot-border);
+  background:#fff;
+}
+
+.ot-modal-title{
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+}
+
+.ot-modal-title-icon{
+  width:42px;
+  height:42px;
+  border-radius:12px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  background:var(--ot-primary-soft);
+  color:var(--ot-primary);
+  font-size:1.1rem;
+  flex:0 0 auto;
+}
+
+.ot-layout{
+  display:grid;
+  grid-template-columns:48% 52%;
+  gap:18px;
+  align-items:start;
+}
+
+.ot-stack{
+  display:grid;
+  gap:18px;
+}
+
+.ot-card{
+  background:#fff;
+  border:1px solid var(--ot-border);
+  border-radius:var(--ot-radius-lg);
+  box-shadow:var(--ot-shadow);
+  overflow:hidden;
+}
+
+.ot-card-head{
+  padding:14px 18px;
+  background:linear-gradient(180deg,#ffffff 0%,#f9fbff 100%);
+  border-bottom:1px solid var(--ot-border);
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+}
+
+.ot-card-head-icon{
+  width:34px;
+  height:34px;
+  border-radius:10px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  background:var(--ot-primary-soft);
+  color:var(--ot-primary);
+  flex:0 0 auto;
+}
+
+.ot-card-head h6{
+  margin:0;
+  font-weight:700;
+  font-size:1rem;
+  color:#344054;
+}
+
+.ot-card-head small{
+  color:var(--ot-muted);
+}
+
+.ot-card-body{
+  padding:18px;
+}
+
+#otModal .form-label{
+  font-weight:600;
+  color:#344054;
+  margin-bottom:7px;
+}
+
+#otModal .form-control,
+#otModal .input-group-text{
+  min-height:42px;
+  border-radius:12px;
+  border-color:var(--ot-border-strong);
+  box-shadow:none;
+}
+
+#otModal .form-control:focus{
+  border-color:#9dc0ff;
+  box-shadow:0 0 0 .18rem rgba(13,110,253,.10);
+}
+
+#otModal textarea.form-control{
+  min-height:110px;
+  resize:vertical;
+}
+
+#otModal input[readonly]{
+  background:#f8f9fa;
+}
+
+.ot-date-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:12px;
+}
+
+.ot-time-box{
+  border:1px solid var(--ot-border);
+  border-radius:16px;
+  background:#fbfcfe;
+  padding:16px;
+}
+
+.ot-time-box + .ot-time-box{
+  margin-top:12px;
+}
+
+.ot-note{
+  color:#dc3545;
+  font-style:italic;
+  font-size:.88rem;
+}
+
+.ot-inline-note{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-bottom:12px;
+}
+
+.ot-pill{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:32px;
+  padding:0 12px;
+  border-radius:999px;
+  border:1px solid var(--ot-border);
+  background:#fff;
+  color:#344054;
+  font-weight:600;
+  font-size:.85rem;
+}
+
+.ot-routing-grid{
+  display:grid;
+  grid-template-columns:1fr;
+  gap:14px;
+}
+
+.ot-input-block{
+  border:1px solid var(--ot-border);
+  border-radius:16px;
+  padding:14px;
+  background:#fff;
+}
+
+.ot-picker-group .form-control{
+  border-top-right-radius:0 !important;
+  border-bottom-right-radius:0 !important;
+  border-right:0 !important;
+}
+
+.ot-picker-group .btn{
+  min-width:44px;
+}
+
+.ot-picker-group .btn:first-of-type{
+  margin-left:-1px;
+}
+
+.ot-picker-group .btn + .btn{
+  margin-left:-1px;
+}
+
+.ot-picker-group .btn:last-child{
+  border-top-right-radius:12px;
+  border-bottom-right-radius:12px;
+}
+
+.modal-btn{
+  min-width:122px;
+  height:42px;
+  border-radius:12px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  font-weight:600;
+}
+
+@media (max-width: 991.98px){
+  #otSearch{
+    width:100%;
   }
 
-  #otSearch{ width:260px; }
-  #employeeModalSearch{ width:280px; }
-
-  #employeeOT .table-wrap{
-    background:#fff;
-    border:1px solid var(--ot-border);
-    border-radius:16px;
-    padding:14px;
+  .ot-layout,
+  .ot-date-grid{
+    grid-template-columns:1fr;
   }
 
-  .ot-action-btn{
-    width:34px;
-    height:34px;
-    padding:0;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    border-radius:8px;
-  }
-
-  .status-text{
-    white-space:normal;
-    min-width:220px;
-  }
-
-  /* =========================
-     OVERTIME MODAL
-  ========================= */
   #otModal .modal-dialog{
-    max-width:1120px;
-  }
-
-  #otModal .modal-content{
-    border:0;
-    border-radius:var(--ot-radius-xl);
-    overflow:hidden;
-    box-shadow:var(--ot-shadow-lg);
-    background:#fff;
-  }
-
-  #otModal .modal-header{
-    padding:18px 22px;
-    border-bottom:1px solid var(--ot-border);
-    background:#fff;
+    max-width:95vw;
   }
 
   #otModal .modal-body{
-    background:linear-gradient(180deg,#fbfcff 0%, #f5f8fc 100%);
-    padding:20px 22px;
-    max-height:calc(100vh - 170px);
-    overflow-y:auto;
-  }
-
-  #otModal .modal-footer{
-    padding:16px 22px;
-    border-top:1px solid var(--ot-border);
-    background:#fff;
-  }
-
-  .ot-modal-title{
-    display:flex;
-    align-items:flex-start;
-    gap:12px;
-  }
-
-  .ot-modal-title-icon{
-    width:42px;
-    height:42px;
-    border-radius:12px;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    background:var(--ot-primary-soft);
-    color:var(--ot-primary);
-    font-size:1.1rem;
-    flex:0 0 auto;
-  }
-
-  .ot-layout{
-    display:grid;
-    grid-template-columns:48% 52%;
-    gap:18px;
-    align-items:start;
-  }
-
-  .ot-stack{
-    display:grid;
-    gap:18px;
-  }
-
-  .ot-card{
-    background:#fff;
-    border:1px solid var(--ot-border);
-    border-radius:var(--ot-radius-lg);
-    box-shadow:var(--ot-shadow);
-    overflow:hidden;
-  }
-
-  .ot-card-head{
-    padding:14px 18px;
-    background:linear-gradient(180deg,#ffffff 0%,#f9fbff 100%);
-    border-bottom:1px solid var(--ot-border);
-    display:flex;
-    align-items:flex-start;
-    gap:10px;
-  }
-
-  .ot-card-head-icon{
-    width:34px;
-    height:34px;
-    border-radius:10px;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    background:var(--ot-primary-soft);
-    color:var(--ot-primary);
-    flex:0 0 auto;
-  }
-
-  .ot-card-head h6{
-    margin:0;
-    font-weight:700;
-    font-size:1rem;
-    color:#344054;
-  }
-
-  .ot-card-head small{
-    color:var(--ot-muted);
-  }
-
-  .ot-card-body{
-    padding:18px;
-  }
-
-  #otModal .form-label{
-    font-weight:600;
-    color:#344054;
-    margin-bottom:7px;
-  }
-
-  #otModal .form-control,
-  #otModal .input-group-text{
-    min-height:42px;
-    border-radius:12px;
-    border-color:var(--ot-border-strong);
-    box-shadow:none;
-  }
-
-  #otModal .form-control:focus{
-    border-color:#9dc0ff;
-    box-shadow:0 0 0 .18rem rgba(13,110,253,.10);
-  }
-
-  #otModal textarea.form-control{
-    min-height:110px;
-    resize:vertical;
-  }
-
-  #otModal input[readonly]{
-    background:#f8f9fa;
-  }
-
-  .ot-date-grid{
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:12px;
-  }
-
-  .ot-time-box{
-    border:1px solid var(--ot-border);
-    border-radius:16px;
-    background:#fbfcfe;
     padding:16px;
   }
 
-  .ot-time-box + .ot-time-box{
-    margin-top:12px;
+  #otModal .modal-header,
+  #otModal .modal-footer{
+    padding:16px;
   }
-
-  .ot-time-grid{
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:12px;
-  }
-
-  .ot-note{
-    color:#dc3545;
-    font-style:italic;
-    font-size:.88rem;
-  }
-
-  .ot-inline-note{
-    display:flex;
-    align-items:center;
-    gap:10px;
-    flex-wrap:wrap;
-    margin-bottom:12px;
-  }
-
-  .ot-pill{
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    min-height:32px;
-    padding:0 12px;
-    border-radius:999px;
-    border:1px solid var(--ot-border);
-    background:#fff;
-    color:#344054;
-    font-weight:600;
-    font-size:.85rem;
-  }
-
-  .ot-routing-grid{
-    display:grid;
-    grid-template-columns:1fr;
-    gap:14px;
-  }
-
-  .ot-input-block{
-    border:1px solid var(--ot-border);
-    border-radius:16px;
-    padding:14px;
-    background:#fff;
-  }
-
-  .modal-btn{
-    min-width:122px;
-    height:42px;
-    border-radius:12px;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    gap:8px;
-    font-weight:600;
-  }
-
-  /* =========================
-     EMPLOYEE PICKER MODAL
-  ========================= */
-  #employeeModal .modal-dialog{
-    max-width:80%;
-  }
-
-  #employeeModal .modal-content{
-    border:0;
-    border-radius:20px;
-    overflow:hidden;
-    box-shadow:var(--ot-shadow-lg);
-    background:#fff;
-    height:70vh;
-    max-height:70vh;
-    display:flex;
-    flex-direction:column;
-  }
-
-  #employeeModal .modal-header{
-    padding:18px 22px;
-    border-bottom:1px solid var(--ot-border);
-    background:#fff;
-    flex:0 0 auto;
-  }
-
-  #employeeModal .modal-body{
-    padding:18px 22px;
-    background:linear-gradient(180deg,#ffffff 0%,#fbfcff 100%);
-    flex:1 1 auto;
-    min-height:0;
-    overflow:hidden;
-  }
-
-  .leave-modal-title{
-    display:flex;
-    align-items:flex-start;
-    gap:12px;
-  }
-
-  .leave-modal-title-icon{
-    width:42px;
-    height:42px;
-    border-radius:12px;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    background:var(--ot-primary-soft);
-    color:var(--ot-primary);
-    font-size:1.1rem;
-    flex:0 0 auto;
-  }
-
-  .employee-modal-top{
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    gap:14px;
-    margin-bottom:14px;
-    flex-wrap:wrap;
-  }
-
-  .employee-modal-top .meta small{
-    color:var(--ot-muted);
-  }
-
-  .employee-table-wrap{
-    border:1px solid var(--ot-border);
-    border-radius:16px;
-    overflow-y:auto;
-    overflow-x:auto;
-    background:#fff;
-    max-height:calc(70vh - 170px);
-  }
-
-  #employeeModal .table-responsive{
-    overflow:visible !important;
-  }
-
-  #employeeModalTable{
-    margin:0 !important;
-  }
-
-  #employeeModalTable thead th{
-    position:sticky;
-    top:0;
-    z-index:10;
-    white-space:nowrap;
-    font-size:.8rem;
-    text-transform:uppercase;
-    letter-spacing:.04em;
-    background:#f8f9fa !important;
-    box-shadow:inset 0 -1px 0 #e9ecef;
-  }
-
-  #employeeModalTable td,
-  #employeeModalTable th{
-    vertical-align:middle;
-  }
-
-  #employeeModalTable tbody tr:hover{
-    background:#f8fbff;
-  }
-
-  .employee-pick-btn{
-    min-width:86px;
-    height:34px;
-    border-radius:10px;
-    font-weight:600;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    gap:6px;
-  }
-
-  @media (max-width: 991.98px){
-    #otSearch,
-    #employeeModalSearch{
-      width:100%;
-    }
-
-    .ot-layout,
-    .ot-date-grid,
-    .ot-time-grid{
-      grid-template-columns:1fr;
-    }
-
-    #otModal .modal-dialog,
-    #employeeModal .modal-dialog{
-      max-width:95vw;
-    }
-
-    #otModal .modal-body,
-    #employeeModal .modal-body{
-      padding:16px;
-    }
-
-    #otModal .modal-header,
-    #otModal .modal-footer,
-    #employeeModal .modal-header{
-      padding:16px;
-    }
-
-    #employeeModal .modal-content{
-      height:80vh;
-      max-height:80vh;
-    }
-
-    .employee-table-wrap{
-      max-height:calc(80vh - 160px);
-    }
-  }
+}

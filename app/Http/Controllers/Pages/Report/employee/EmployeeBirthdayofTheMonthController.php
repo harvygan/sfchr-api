@@ -19,6 +19,8 @@ class EmployeeBirthdayofTheMonthController extends Controller
 
     public function index()
     {
+        abort_unless(auth()->user()?->can('report employee birthday of the month'), 403);
+
         $branches = ComBranch::orderBy('name')->get();
         $departments = DepartmentModel::orderBy('name')->get();
 
@@ -32,6 +34,8 @@ class EmployeeBirthdayofTheMonthController extends Controller
 
     public function list(Request $request)
     {
+        abort_unless(auth()->user()?->can('report employee birthday of the month'), 403);
+
         $validated = $request->validate([
             'month'      => ['nullable', 'numeric'],
             'branch'     => ['nullable', 'numeric'],
@@ -95,6 +99,8 @@ class EmployeeBirthdayofTheMonthController extends Controller
 
     public function download(Request $request)
     {
+        abort_unless(auth()->user()?->can('report download employee birthday of the month'), 403);
+
         $validated = $request->validate([
             'month'      => ['nullable', 'numeric'],
             'branch'     => ['nullable', 'numeric'],

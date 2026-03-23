@@ -3,160 +3,606 @@
 namespace App\Http\Controllers\Pages\Transactions\Payroll;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
+use App\Models\System\LogHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
-
-// ✅ needed because you call it in download()
-use App\Http\Controllers\Pages\Transactions\Payroll\PayrollSalaryController;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 
 class PayrollSheetController extends Controller
 {
-    /**
-     * ✅ Page View
-     */
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
-        return view('pages.transaction.payroll.payroll_sheet'); 
-      
+        $branches = ComBranch::query()
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->get();
+
+        $departments = DepartmentModel::query()
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->get();
+
+        $periods = $this->payPeriodOptions();
+
+        $this->logHistory('View Payroll Sheet Page', 'View');
+
+        return view('pages.transaction.payroll.payroll_sheet', compact('branches', 'departments', 'periods'));
     }
 
-    /**
-     * ✅ Load Payroll Sheet Data
-     */
-    public function load(Request $r)
+    public function load(Request $request)
     {
         try {
-            $branch  = $r->branch;
-            $dept    = $r->department;
-            $month   = $r->month;
-            $year    = $r->year;
-            $cutoff  = $r->cutoff;
+            $filters = $this->validatedFilters($request);
+            $payload = $this->buildPayload($filters, true);
 
-            // ✅ IMPORTANT:
-            // if checkbox is unchecked => on_hold=0 comes in, but we should NOT filter
-            // only filter hold=1 when checkbox is checked
-            $onHoldChecked = ((int)($r->on_hold ?? 0) === 1);
-
-            $rows = DB::table('payroll_salary')
-                ->select(
-                    'id',
-                    'emp_id',
-                    'name',
-                    'hold',
-                    'salary',
-                    'basic_salary_retro',
-                    'rice_subsidy',
-                    'laundry_allowance',
-                    'clothing_allowance',
-                    'medical_benefits',
-                    'medical_allowance_dependent'
-                )
-                ->when($branch, fn($q) => $q->where('branch', $branch))
-                ->when($dept, fn($q) => $q->where('dept', $dept))
-                ->when($month, fn($q) => $q->where('month', $month))
-                ->when($year, fn($q) => $q->where('year', $year))
-                ->when($cutoff, fn($q) => $q->where('cutoff', $cutoff))
-                ->when($onHoldChecked, fn($q) => $q->where('hold', 1))
-                ->orderBy('name')
-                ->get();
-
-            $totals = [
-                'salary' => 0,
-                'basic_salary_retro' => 0,
-                'rice_subsidy' => 0,
-                'laundry_allowance' => 0,
-                'clothing_allowance' => 0,
-                'medical_benefits' => 0,
-                'medical_allowance_dependent' => 0,
-            ];
-
-            foreach ($rows as $row) {
-                $totals['salary'] += (float)($row->salary ?? 0);
-                $totals['basic_salary_retro'] += (float)($row->basic_salary_retro ?? 0);
-                $totals['rice_subsidy'] += (float)($row->rice_subsidy ?? 0);
-                $totals['laundry_allowance'] += (float)($row->laundry_allowance ?? 0);
-                $totals['clothing_allowance'] += (float)($row->clothing_allowance ?? 0);
-                $totals['medical_benefits'] += (float)($row->medical_benefits ?? 0);
-                $totals['medical_allowance_dependent'] += (float)($row->medical_allowance_dependent ?? 0);
-            }
+            $this->logHistory('Load Payroll Sheet: ' . json_encode($filters), 'View');
 
             return response()->json([
                 'status' => true,
-                'data' => [
-                    'list' => $rows,
-                    'totals' => $totals
-                ]
+                'data' => $payload,
             ]);
         } catch (\Throwable $e) {
+            logger()->error('Payroll sheet load failed', [
+                'message' => $e->getMessage(),
+                'request' => $request->all(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
             return response()->json([
                 'status' => false,
-                'message' => 'Failed to load payroll sheet',
-                'error' => $e->getMessage()
+                'message' => 'Failed to load payroll sheet.',
+                'error' => $e->getMessage(),
             ], 500);
         }
     }
 
-    /**
-     * ✅ Release Payroll
-     */
-    public function release(Request $r)
+    public function toggleHold(Request $request)
     {
-        $validator = Validator::make($r->all(), [
-            'month'  => 'required',
-            'year'   => 'required',
-            'cutoff' => 'required',
-            'branch' => 'nullable',
-            'department' => 'nullable',
+        $allowedPeriods = array_keys($this->payPeriodOptions());
+
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'cutoff' => ['required', 'integer', Rule::in($allowedPeriods)],
+            'on_hold' => ['required', 'integer', 'in:0,1'],
         ]);
 
-        if ($validator->fails()) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Validation failed',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
+        $employeeId = (int) $validated['employee_id'];
+        $month = (int) $validated['month'];
+        $year = (int) $validated['year'];
+        $cutoff = (int) $validated['cutoff'];
+        $onHold = (int) $validated['on_hold'];
 
-        try {
-            DB::table('payroll_salary')
-                ->where('month', $r->month)
-                ->where('year', $r->year)
-                ->where('cutoff', $r->cutoff)
-                ->when($r->branch, fn($q) => $q->where('branch', $r->branch))
-                ->when($r->department, fn($q) => $q->where('dept', $r->department))
-                ->update([
-                    'released' => 1,
-                    'released_at' => now(),
-                ]);
+        DB::transaction(function () use ($employeeId, $month, $year, $cutoff, $onHold) {
+            DB::table('payrelease')
+                ->where('emid', $employeeId)
+                ->where('lmnth', $month)
+                ->where('lyr', $year)
+                ->where('payprd', $cutoff)
+                ->update(['onhold' => $onHold]);
 
+            if (Schema::hasTable('emsalary') && Schema::hasColumn('emsalary', 'ohs')) {
+                DB::table('emsalary')
+                    ->where('emid', $employeeId)
+                    ->update(['ohs' => $onHold]);
+            }
+        });
+
+        $this->logHistory('Update Payroll Sheet Hold: ' . json_encode([
+            'employee_id' => $employeeId,
+            'month' => $month,
+            'year' => $year,
+            'cutoff' => $cutoff,
+            'on_hold' => $onHold,
+        ]), 'Update');
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Payroll hold status updated successfully.',
+        ]);
+    }
+
+    public function release(Request $request)
+    {
+        $filters = $this->validatedFilters($request);
+
+        $employeeIds = DB::table('employee as e')
+            ->join('emsalary as s', 's.emid', '=', 'e.id')
+            ->where('e.emrem', 1)
+            ->where('s.ohs', $filters['on_hold'])
+            ->when($filters['branch_id'], fn ($q) => $q->where('e.branch', $filters['branch_id']))
+            ->when($filters['department_id'], fn ($q) => $q->where('e.dept', $filters['department_id']))
+            ->orderBy('e.lname')
+            ->orderBy('e.fname')
+            ->orderBy('e.mname')
+            ->pluck('e.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if (empty($employeeIds)) {
             return response()->json([
                 'status' => true,
-                'message' => 'Payroll released successfully'
+                'message' => 'No payroll rows found to release.',
+            ]);
+        }
+
+        $updated = DB::table('payrelease')
+            ->whereIn('emid', $employeeIds)
+            ->where('lmnth', $filters['month'])
+            ->where('lyr', $filters['year'])
+            ->where('payprd', $filters['cutoff'])
+            ->where('onhold', $filters['on_hold'])
+            ->update(['payrel' => 1]);
+
+        $this->logHistory('Release Payroll Sheet: ' . json_encode([
+            'filters' => $filters,
+            'updated_rows' => $updated,
+        ]), 'Update');
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Payroll released successfully.',
+        ]);
+    }
+
+    public function print(Request $request)
+    {
+        $filters = $this->validatedFilters($request);
+        $payload = $this->buildPayload($filters, true);
+
+        $this->logHistory('Print Payroll Sheet: ' . json_encode($filters), 'Print');
+
+        return view('pages.transaction.payroll.payroll_sheet_print', $payload + [
+            'download_mode' => false,
+            'auto_print' => true,
+        ]);
+    }
+
+    public function download(Request $request, string $type)
+    {
+        $filters = $this->validatedFilters($request);
+        $payload = $this->buildPayload($filters, true);
+        $safeType = strtolower($type);
+
+        $this->logHistory('Download Payroll Sheet: ' . json_encode([
+            'type' => $safeType,
+            'filters' => $filters,
+        ]), 'Download');
+
+        return match ($safeType) {
+            'csv' => $this->downloadCsv($payload),
+            'xls' => $this->downloadHtmlTable(
+                $payload,
+                'application/vnd.ms-excel',
+                'payroll_sheet_' . $payload['file_stub'] . '.xls'
+            ),
+            'word', 'doc' => $this->downloadHtmlTable(
+                $payload,
+                'application/msword',
+                'payroll_sheet_' . $payload['file_stub'] . '.doc'
+            ),
+            'pdf' => $this->downloadPdf($payload),
+            default => abort(404),
+        };
+    }
+
+    private function buildPayload(array $filters, bool $syncNet = false): array
+    {
+        $branchName = $filters['branch_id']
+            ? (ComBranch::query()->where('id', $filters['branch_id'])->value('name') ?? 'Unknown Branch')
+            : 'All Branch';
+
+        $departmentName = $filters['department_id']
+            ? (DepartmentModel::query()->where('id', $filters['department_id'])->value('name') ?? 'Unknown Department')
+            : 'All Department';
+
+        $employeeRows = DB::table('employee as e')
+            ->join('emsalary as s', 's.emid', '=', 'e.id')
+            ->where('e.emrem', 1)
+            ->where('s.ohs', $filters['on_hold'])
+            ->when($filters['branch_id'], fn ($q) => $q->where('e.branch', $filters['branch_id']))
+            ->when($filters['department_id'], fn ($q) => $q->where('e.dept', $filters['department_id']))
+            ->orderBy('e.lname')
+            ->orderBy('e.fname')
+            ->orderBy('e.mname')
+            ->get([
+                'e.id',
+                'e.ecode',
+                'e.bankacc',
+                'e.lname',
+                'e.fname',
+                'e.mname',
+                's.ohs',
+            ]);
+
+        $releaseRows = DB::table('payrelease as pr')
+            ->join('employee as e', 'e.id', '=', 'pr.emid')
+            ->where('pr.lmnth', $filters['month'])
+            ->where('pr.lyr', $filters['year'])
+            ->where('pr.payprd', $filters['cutoff'])
+            ->where('pr.onhold', $filters['on_hold'])
+            ->where('e.emrem', 1)
+            ->when($filters['branch_id'], fn ($q) => $q->where('e.branch', $filters['branch_id']))
+            ->when($filters['department_id'], fn ($q) => $q->where('e.dept', $filters['department_id']))
+            ->groupBy('pr.emid', 'pr.paytype', 'pr.payid')
+            ->orderBy('pr.paytype')
+            ->orderBy('pr.payid')
+            ->orderBy('pr.emid')
+            ->get([
+                'pr.emid',
+                'pr.paytype',
+                'pr.payid',
+                DB::raw('SUM(COALESCE(pr.eeamt,0)) as amount'),
+            ]);
+
+        $benefitMeta = $this->benefitMeta();
+        $deductionMeta = $this->deductionMeta();
+        $columns = $this->buildColumns($releaseRows, $benefitMeta, $deductionMeta);
+        $rowsByEmployee = $releaseRows->groupBy('emid');
+
+        $totals = [];
+        foreach ($columns as $column) {
+            $totals[$column['key']] = 0.0;
+        }
+        $totals['deduction_total'] = 0.0;
+        $totals['total'] = 0.0;
+
+        $rows = [];
+        foreach ($employeeRows as $index => $employee) {
+            $employeeId = (int) $employee->id;
+            $cells = [];
+            $salaryTotal = 0.0;
+            $benefitTotal = 0.0;
+            $benefitSssTotal = 0.0;
+            $deductionTotal = 0.0;
+            $deductionSssTotal = 0.0;
+
+            $employeeReleaseRows = $rowsByEmployee->get($employeeId, collect());
+
+            foreach ($employeeReleaseRows as $releaseRow) {
+                $payType = (int) $releaseRow->paytype;
+                $payId = (int) $releaseRow->payid;
+                $amount = round((float) $releaseRow->amount, 2);
+                $key = $payType === 1 ? 'salary' : 'p' . $payType . '_' . $payId;
+
+                $cells[$key] = round(($cells[$key] ?? 0) + $amount, 2);
+
+                if ($payType === 1) {
+                    $salaryTotal += $amount;
+                } elseif (in_array($payType, [2, 3], true)) {
+                    $benefitTotal += $amount;
+                    if (($benefitMeta[$payId]['ssscon'] ?? 0) === 1) {
+                        $benefitSssTotal += $amount;
+                    }
+                } elseif (in_array($payType, [4, 5, 6, 7], true)) {
+                    $deductionTotal += $amount;
+                    if (($deductionMeta[$payId]['ssscon'] ?? 0) === 1) {
+                        $deductionSssTotal += $amount;
+                    }
+                }
+            }
+
+            foreach ($columns as $column) {
+                $cells[$column['key']] = round((float) ($cells[$column['key']] ?? 0), 2);
+                $totals[$column['key']] = round(($totals[$column['key']] ?? 0) + $cells[$column['key']], 2);
+            }
+
+            $netTotal = round(($salaryTotal + $benefitTotal) - $deductionTotal, 2);
+            $netSssBase = round(($salaryTotal + $benefitSssTotal) - $deductionSssTotal, 2);
+
+            if ($syncNet && (int) $filters['cutoff'] === 2 && Schema::hasTable('payreleasenet')) {
+                $appDate = date('Y-m-d', strtotime(sprintf('%04d-%02d-01 +1 month', $filters['year'], $filters['month'])));
+
+                DB::table('payreleasenet')->updateOrInsert(
+                    [
+                        'emid' => $employeeId,
+                        'lmnth' => $filters['month'],
+                        'lyr' => $filters['year'],
+                        'payprd' => $filters['cutoff'],
+                    ],
+                    [
+                        'lmnthapp' => (int) date('m', strtotime($appDate)),
+                        'lyrapp' => (int) date('Y', strtotime($appDate)),
+                        'netsal' => $netSssBase,
+                    ]
+                );
+            }
+
+            $totals['deduction_total'] = round($totals['deduction_total'] + $deductionTotal, 2);
+            $totals['total'] = round($totals['total'] + $netTotal, 2);
+
+            $rows[] = [
+                'no' => $index + 1,
+                'employee_id' => $employeeId,
+                'employee_code' => $employee->ecode,
+                'acct_no' => $employee->bankacc,
+                'employee_name' => $this->formatEmployeeName($employee->lname, $employee->fname, $employee->mname),
+                'hold' => (int) $employee->ohs,
+                'cells' => $cells,
+                'deduction_total' => round($deductionTotal, 2),
+                'total' => $netTotal,
+            ];
+        }
+
+        return [
+            'columns' => $columns,
+            'rows' => $rows,
+            'totals' => $totals,
+            'month_label' => date('F', strtotime(sprintf('%04d-%02d-01', $filters['year'], $filters['month']))),
+            'year' => $filters['year'],
+            'cutoff' => $filters['cutoff'],
+            'cutoff_label' => $this->cutoffLabel($filters['cutoff']),
+            'branch_name' => $branchName,
+            'department_name' => $departmentName,
+            'on_hold' => $filters['on_hold'],
+            'file_stub' => sprintf(
+                '%04d_%02d_cutoff_%d_hold_%d',
+                $filters['year'],
+                $filters['month'],
+                $filters['cutoff'],
+                $filters['on_hold']
+            ),
+        ];
+    }
+
+    private function buildColumns($releaseRows, array $benefitMeta, array $deductionMeta): array
+    {
+        $columnMap = [];
+
+        foreach ($releaseRows as $row) {
+            $payType = (int) $row->paytype;
+            $payId = (int) $row->payid;
+
+            if ($payType === 1) {
+                $columnMap['salary'] = [
+                    'key' => 'salary',
+                    'label' => 'Salary',
+                    'paytype' => 1,
+                    'payid' => 0,
+                ];
+                continue;
+            }
+
+            if (in_array($payType, [2, 3], true)) {
+                $meta = $benefitMeta[$payId] ?? ['name' => 'Benefit ' . $payId];
+                $key = 'p' . $payType . '_' . $payId;
+                $columnMap[$key] = [
+                    'key' => $key,
+                    'label' => $meta['name'],
+                    'paytype' => $payType,
+                    'payid' => $payId,
+                ];
+            }
+
+            if (in_array($payType, [4, 5, 6, 7], true)) {
+                $meta = $deductionMeta[$payId] ?? ['name' => 'Deduction ' . $payId];
+                $key = 'p' . $payType . '_' . $payId;
+                $columnMap[$key] = [
+                    'key' => $key,
+                    'label' => $meta['name'],
+                    'paytype' => $payType,
+                    'payid' => $payId,
+                ];
+            }
+        }
+
+        $columns = array_values($columnMap);
+        usort($columns, function (array $a, array $b) {
+            return [$a['paytype'], $a['payid']] <=> [$b['paytype'], $b['payid']];
+        });
+
+        return $columns;
+    }
+
+    private function benefitMeta(): array
+    {
+        if (!Schema::hasTable('benefit')) {
+            return [];
+        }
+
+        return DB::table('benefit')
+            ->select('id', 'name', 'ssscon')
+            ->get()
+            ->keyBy('id')
+            ->map(fn ($row) => [
+                'name' => $row->name,
+                'ssscon' => (int) ($row->ssscon ?? 0),
+            ])
+            ->all();
+    }
+
+    private function deductionMeta(): array
+    {
+        if (!Schema::hasTable('deduction')) {
+            return [];
+        }
+
+        return DB::table('deduction')
+            ->select('id', 'name', 'ssscon')
+            ->get()
+            ->keyBy('id')
+            ->map(fn ($row) => [
+                'name' => $row->name,
+                'ssscon' => (int) ($row->ssscon ?? 0),
+            ])
+            ->all();
+    }
+
+    private function validatedFilters(Request $request): array
+    {
+        $allowedPeriods = array_keys($this->payPeriodOptions());
+
+        $validated = $request->validate([
+            'branch' => ['nullable', 'integer'],
+            'department' => ['nullable', 'integer'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'cutoff' => ['required', 'integer', Rule::in($allowedPeriods)],
+            'on_hold' => ['nullable', 'integer', 'in:0,1'],
+        ]);
+
+        return [
+            'branch_id' => !empty($validated['branch']) ? (int) $validated['branch'] : null,
+            'department_id' => !empty($validated['department']) ? (int) $validated['department'] : null,
+            'month' => (int) $validated['month'],
+            'year' => (int) $validated['year'],
+            'cutoff' => (int) $validated['cutoff'],
+            'on_hold' => isset($validated['on_hold']) ? (int) $validated['on_hold'] : 0,
+        ];
+    }
+
+    private function payPeriodOptions(): array
+    {
+        if (Schema::hasTable('payperiordrec')) {
+            $titleColumn = Schema::hasColumn('payperiordrec', 'title') ? 'title' : null;
+            if ($titleColumn) {
+                $rows = DB::table('payperiordrec')
+                    ->select('id', $titleColumn)
+                    ->orderBy('id')
+                    ->get();
+
+                if ($rows->isNotEmpty()) {
+                    return $rows->mapWithKeys(fn ($row) => [(int) $row->id => (string) $row->{$titleColumn}])->all();
+                }
+            }
+        }
+
+        return [
+            1 => '15th of the Month',
+            2 => '30th of the Month',
+            3 => '15th & 30th of the Month',
+            5 => 'Bonus',
+            6 => '13th Month Pay',
+            7 => '14th Month Pay',
+        ];
+    }
+
+    private function formatEmployeeName(?string $lname, ?string $fname, ?string $mname): string
+    {
+        $middleInitial = $mname ? strtoupper(substr(trim($mname), 0, 1)) . '.' : '';
+
+        return trim(
+            strtoupper((string) $lname) . ', ' .
+            ucfirst(strtolower((string) $fname)) .
+            ($middleInitial ? ' ' . $middleInitial : '')
+        );
+    }
+
+    private function cutoffLabel(int $cutoff): string
+    {
+        return $this->payPeriodOptions()[$cutoff] ?? ('Period ' . $cutoff);
+    }
+
+    private function downloadCsv(array $payload)
+    {
+        $filename = 'payroll_sheet_' . $payload['file_stub'] . '.csv';
+
+        return response()->streamDownload(function () use ($payload) {
+            $out = fopen('php://output', 'w');
+            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
+
+            fputcsv($out, ['Payroll Sheet']);
+            fputcsv($out, ['Branch', $payload['branch_name']]);
+            fputcsv($out, ['Department', $payload['department_name']]);
+            fputcsv($out, ['Month', $payload['month_label']]);
+            fputcsv($out, ['Year', $payload['year']]);
+            fputcsv($out, ['Cutoff', $payload['cutoff_label']]);
+            fputcsv($out, ['On Hold', $payload['on_hold'] ? 'Yes' : 'No']);
+            fputcsv($out, []);
+
+            $header = ['No.', 'ID', 'Acct #', 'Name'];
+            foreach ($payload['columns'] as $column) {
+                $header[] = $column['label'];
+            }
+            $header[] = 'Total Deduction';
+            $header[] = 'Total';
+            fputcsv($out, $header);
+
+            foreach ($payload['rows'] as $row) {
+                $line = [
+                    $row['no'],
+                    $row['employee_code'],
+                    $row['acct_no'],
+                    $row['employee_name'],
+                ];
+
+                foreach ($payload['columns'] as $column) {
+                    $line[] = number_format((float) ($row['cells'][$column['key']] ?? 0), 2, '.', '');
+                }
+
+                $line[] = number_format((float) ($row['deduction_total'] ?? 0), 2, '.', '');
+                $line[] = number_format((float) ($row['total'] ?? 0), 2, '.', '');
+                fputcsv($out, $line);
+            }
+
+            $grand = array_fill(0, count($payload['columns']) + 6, '');
+            $grand[3] = 'TOTAL';
+            foreach ($payload['columns'] as $index => $column) {
+                $grand[4 + $index] = number_format((float) ($payload['totals'][$column['key']] ?? 0), 2, '.', '');
+            }
+            $grand[count($grand) - 2] = number_format((float) ($payload['totals']['deduction_total'] ?? 0), 2, '.', '');
+            $grand[count($grand) - 1] = number_format((float) ($payload['totals']['total'] ?? 0), 2, '.', '');
+            fputcsv($out, $grand);
+
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    private function downloadHtmlTable(array $payload, string $contentType, string $filename)
+    {
+        $html = view('pages.transaction.payroll.payroll_sheet_print', $payload + [
+            'download_mode' => true,
+            'auto_print' => false,
+        ])->render();
+
+        return response($html)
+            ->header('Content-Type', $contentType . '; charset=UTF-8')
+            ->header('Content-Disposition', 'attachment; filename="' . $filename . '"');
+    }
+
+    private function downloadPdf(array $payload)
+    {
+        $html = view('pages.transaction.payroll.payroll_sheet_print', $payload + [
+            'download_mode' => true,
+            'auto_print' => false,
+        ])->render();
+
+        if (class_exists('Dompdf\\Dompdf')) {
+            $dompdf = new \Dompdf\Dompdf(['isRemoteEnabled' => true]);
+            $dompdf->loadHtml($html);
+            $dompdf->setPaper('A3', 'landscape');
+            $dompdf->render();
+
+            return response($dompdf->output())
+                ->header('Content-Type', 'application/pdf')
+                ->header('Content-Disposition', 'attachment; filename="payroll_sheet_' . $payload['file_stub'] . '.pdf"');
+        }
+
+        return response($html)
+            ->header('Content-Type', 'application/pdf')
+            ->header('Content-Disposition', 'attachment; filename="payroll_sheet_' . $payload['file_stub'] . '.pdf"');
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid' => auth()->id(),
+                'activity' => $activity,
+                'logdate' => now(),
+                'actionType' => $actionType,
             ]);
         } catch (\Throwable $e) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Release failed',
-                'error' => $e->getMessage()
-            ], 500);
+            // keep silent to match project pattern
         }
-    }
-
-    /**
-     * ✅ Print View
-     */
-    public function print(Request $r)
-    {
-        return view('pages.transaction.payroll.sheet_print');
-    }
-
-    /**
-     * ✅ Download (reuse salary download)
-     */
-    public function download(Request $r, $type)
-    {
-        // Forward to existing salary download (so you don't duplicate export logic)
-        return app(PayrollSalaryController::class)->download($r, $type);
     }
 }

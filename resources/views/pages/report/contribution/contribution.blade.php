@@ -15,6 +15,8 @@
     flex-wrap:nowrap !important;
     gap:16px;
     width:100%;
+    overflow-x:auto;
+    padding-bottom:2px;
   }
 
   .contrib-flex-row > [class*="col-"]{
@@ -31,6 +33,34 @@
   .contrib-period .select2-container{
     flex:1 1 0;
   }
+
+  #contributionTable th,
+  #contributionTable td,
+  #contributionTable tfoot td{
+    white-space:nowrap;
+    vertical-align:middle;
+  }
+
+  #contributionTable .group-row td{
+    font-weight:700;
+    background:#f8fafc;
+  }
+
+  #contributionTable .subtotal-row td{
+    font-weight:700;
+    background:#fffdf5;
+  }
+
+  #contributionTable tfoot td{
+    font-weight:700;
+    background:#f8fafc;
+    border-top:2px solid #dee2e6;
+  }
+
+  .num{
+    text-align:right;
+    font-variant-numeric:tabular-nums;
+  }
 </style>
 @endpush
 
@@ -43,7 +73,7 @@
       <div>
         <h5 class="mb-0 fw-semibold">Contribution</h5>
         <small class="text-muted">
-          Generate contribution reports by branch, department, contribution type, month, year, and cutoff.
+          Legacy-compatible contribution report from payrelease.
         </small>
       </div>
 
@@ -52,12 +82,6 @@
                id="contributionSearch"
                class="form-control form-control-sm table-search"
                placeholder="Search employees...">
-
-        @can('view contribution report')
-        <button class="btn btn-primary btn-sm fw-semibold" id="btnView" type="button">
-          <i class="bi bi-search"></i> View
-        </button>
-        @endcan
 
         @can('download contribution report')
         <button class="btn btn-warning btn-sm fw-semibold" id="btnDownload" type="button">
@@ -95,9 +119,11 @@
           <div class="col-lg-3 col-md-6">
             <label class="form-label">Contribution</label>
             <select class="form-select" id="filterContribution">
-              <option value="">All Contribution</option>
+              <option value="">Select Contribution</option>
               @foreach($contributions as $c)
-                <option value="{{ $c->id }}">{{ $c->name }}</option>
+                <option value="{{ $c->id }}">
+                  {{ $c->name }}
+                </option>
               @endforeach
             </select>
           </div>
@@ -125,9 +151,9 @@
           <div class="col-lg-3 col-md-6">
             <label class="form-label">Cutoff</label>
             <select class="form-select" id="filterCutoff">
-              <option value="1">1st Cutoff (1–15)</option>
-              <option value="2" selected>2nd Cutoff (16–End)</option>
-              <option value="3">Whole Month</option>
+              <option value="1">15th of the Month</option>
+              <option value="2">30th of the Month</option>
+              <option value="3">15th &amp; 30th of the Month</option>
             </select>
           </div>
 
@@ -136,17 +162,9 @@
 
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 w-100" id="contributionTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th width="60">No.</th>
-              <th width="160">ID Number</th>
-              <th>Name</th>
-              <th width="150" class="text-end">Employer</th>
-              <th width="150" class="text-end">Employee</th>
-              <th width="150" class="text-end">Total</th>
-            </tr>
-          </thead>
+          <thead class="table-light text-uppercase small"></thead>
           <tbody></tbody>
+          <tfoot></tfoot>
         </table>
       </div>
 

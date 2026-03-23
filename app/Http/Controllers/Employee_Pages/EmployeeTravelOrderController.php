@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
 use App\Models\Obtimerec;
@@ -24,9 +26,13 @@ class EmployeeTravelOrderController extends Controller
         abort_unless(auth()->user()?->can('employee filling travel order'), 403);
 
         $employee = $this->currentEmployee();
+        $branches = ComBranch::query()->orderBy('name')->get(['id', 'name']);
+        $departments = DepartmentModel::query()->orderBy('name')->get(['id', 'name']);
 
         return view('pages.employee_page.filling.travel_order.index', [
             'employeeName' => $employee->full_name,
+            'branches' => $branches,
+            'departments' => $departments,
         ]);
     }
 
@@ -86,9 +92,14 @@ class EmployeeTravelOrderController extends Controller
         ]);
     }
 
-    public function employees(): JsonResponse
+    public function employees(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('employee filling travel order'), 403);
+
+        $validated = $request->validate([
+            'branch_id'     => ['nullable', 'integer', 'exists:combranch,id'],
+            'department_id' => ['nullable', 'integer', 'exists:comoffice,id'],
+        ]);
 
         $rows = EmployeeModel::query()
             ->with([
@@ -96,6 +107,12 @@ class EmployeeTravelOrderController extends Controller
                 'department:id,name',
                 'branchDetail:id,name',
             ])
+            ->when(!empty($validated['branch_id']), function ($query) use ($validated) {
+                $query->where('branch', $validated['branch_id']);
+            })
+            ->when(!empty($validated['department_id']), function ($query) use ($validated) {
+                $query->where('dept', $validated['department_id']);
+            })
             ->orderBy('lname')
             ->orderBy('fname')
             ->get()
@@ -203,7 +220,6 @@ class EmployeeTravelOrderController extends Controller
                 $travelOrder->typerec = 3;
             }
 
-            // Legacy-aligned reset on create/edit
             $travelOrder->filingdate = $validated['filing_date'];
             $travelOrder->dfdate = $validated['travel_from'];
             $travelOrder->dtdate = $validated['travel_to'];
