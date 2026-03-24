@@ -15,16 +15,36 @@ use Illuminate\Validation\Rule;
 
 class HolidayController extends Controller
 {
+
+    public function __construct()
+    {
+        $this->middleware('permission:transother holiday')->only([
+            'index',
+            'load',
+            'branches',
+        ]);
+
+        $this->middleware('permission:transother holiday add')->only([
+            'add',
+        ]);
+
+        $this->middleware('permission:transother holiday upd')->only([
+            'save',
+        ]);
+
+        $this->middleware('permission:transother holiday del')->only([
+            'destroy',
+        ]);
+    }
+
     public function index()
     {
-        abort_unless(auth()->user()?->can('transother holiday'), 403);
 
         return view('pages.transaction.holiday');
     }
 
     public function branches(): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother holiday'), 403);
 
         $data = ComBranch::query()
             ->orderBy('name')
@@ -38,7 +58,6 @@ class HolidayController extends Controller
 
     public function load(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother holiday'), 403);
 
         $validated = $request->validate([
             'year' => ['nullable', 'digits:4'],
@@ -80,7 +99,6 @@ class HolidayController extends Controller
 
     public function add(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother holiday add'), 403);
 
         $validated = $request->validate([
             'description'  => ['required', 'string'],
@@ -139,7 +157,6 @@ class HolidayController extends Controller
 
     public function save(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother holiday upd'), 403);
 
         $validated = $request->validate([
             'id'           => ['required', 'integer', 'exists:holiday,id'],
@@ -182,7 +199,6 @@ class HolidayController extends Controller
 
     public function destroy(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother holiday del'), 403);
 
         $validated = $request->validate([
             'id' => ['required', 'integer', 'exists:holiday,id'],

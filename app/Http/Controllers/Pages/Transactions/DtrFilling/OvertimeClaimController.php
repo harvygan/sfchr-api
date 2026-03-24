@@ -11,6 +11,22 @@ use Illuminate\Http\Request;
 
 class OvertimeClaimController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:transaction overtime claim')->only([
+            'index',
+            'load',
+        ]);
+
+        $this->middleware('permission:approve transaction overtime claim')->only([
+            'approved',
+        ]);
+
+        $this->middleware('permission:disapprove transaction overtime claim')->only([
+            'disapproved',
+        ]);
+    }
+
     public function index()
     {
         return view('pages.transaction.dtr_filling.overtime_claim');

@@ -13,6 +13,25 @@ use Illuminate\Support\Facades\DB;
 
 class LeaveController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:transaction leave')->only([
+            'index',
+            'loadPending',
+            'loadApproved',
+            'loadDisapproved',
+            'show',
+        ]);
+
+        $this->middleware('permission:approve transaction leave')->only([
+            'approve',
+        ]);
+
+        $this->middleware('permission:disapprove transaction leave')->only([
+            'disapprove',
+        ]);
+    }
+
     public function index()
     {
         abort_unless(auth()->user()?->can('transaction leave'), 403);

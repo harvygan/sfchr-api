@@ -659,12 +659,21 @@ class PayrollSalaryGenerationService
 
         $erSelect = $erColumn ? "COALESCE(ed.{$erColumn},0)" : '0';
 
-        return DB::table('emdeduc as ed')
+        $query = DB::table('emdeduc as ed')
             ->join('deduction as d', 'd.id', '=', 'ed.deducid')
             ->join('deducsched as ds', function ($join) use ($cutoff, $scheduleDeducId) {
                 $join->on("ds.{$scheduleDeducId}", '=', 'd.id')->where('ds.schedtype', '=', $cutoff);
             })
             ->where('ed.emid', $employeeId)
+            ->where("ed.{$periodColumn}", $cutoff);
+
+        if (Schema::hasTable('taxtableno')) {
+            $query->leftJoin('taxtableno as tt', 'tt.deduction', '=', 'd.id')
+                ->whereNull('tt.deduction')
+                ->where('d.obliga', '1');
+        }
+
+        return $query
             ->selectRaw("d.id as payid, COALESCE(ed.{$eeColumn},0) as eeamt, {$erSelect} as eramt, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->eeamt != 0.0 || (float) $row->eramt != 0.0)
@@ -700,30 +709,65 @@ class PayrollSalaryGenerationService
 
     private function loanRows(int $employeeId, int $month, int $year, int $cutoff): Collection
     {
-        if (!Schema::hasTable('employeeloan') || !Schema::hasTable('loan') || !Schema::hasTable('deduction')) {
+        if (!Schema::hasTable('emloan') || !Schema::hasTable('emloansched') || !Schema::hasTable('deduction') || !Schema::hasTable('deducsched')) {
             return collect();
         }
 
-        $amountCol = $this->firstExistingColumn('employeeloan', ['amt', 'amount', 'eeamt', 'amortization']);
-        $monthCol = $this->firstExistingColumn('employeeloan', ['mnth', 'month', 'lmnth']);
-        $yearCol = $this->firstExistingColumn('employeeloan', ['yr', 'year', 'lyr']);
-        $periodCol = $this->firstExistingColumn('employeeloan', ['period', 'payprd']);
-        $loanDeducId = $this->firstExistingColumn('loan', ['deducid', 'deductionid']);
-        if (!$amountCol || !$monthCol || !$yearCol || !$periodCol || !$loanDeducId) {
+        $loanDeductionIds = DB::table('deduction as d')
+            ->join('emloan as el', 'd.id', '=', 'el.deduction')
+            ->join('emloansched as els', 'els.emloan', '=', 'el.id')
+            ->join('deducsched as ds', 'ds.deducid', '=', 'd.id')
+            ->where('els.lmnth', $month)
+            ->where('els.lyr', $year)
+            ->where('els.lperiod', $cutoff)
+            ->groupBy('el.deduction')
+            ->pluck('el.deduction')
+            ->map(fn ($id) => (int) $id)
+            ->filter();
+
+        if ($loanDeductionIds->isEmpty()) {
             return collect();
         }
 
-        return DB::table('employeeloan as el')
-            ->join('loan as l', 'l.id', '=', 'el.loanid')
-            ->leftJoin('deduction as d', 'd.id', '=', DB::raw("l.{$loanDeducId}"))
-            ->where('el.emid', $employeeId)
-            ->where("el.{$monthCol}", $month)
-            ->where("el.{$yearCol}", $year)
-            ->where("el.{$periodCol}", $cutoff)
-            ->selectRaw("l.{$loanDeducId} as payid, COALESCE(el.{$amountCol},0) as amount, COALESCE(el.id,0) as lnid, COALESCE(d.ssscon,0) as ssscon")
-            ->get()
-            ->filter(fn ($row) => (float) $row->amount != 0.0)
-            ->values();
+        $rows = collect();
+
+        foreach ($loanDeductionIds as $deductionId) {
+            $loanItems = DB::table('emloansched as els')
+                ->join('emloan as el', 'els.emloan', '=', 'el.id')
+                ->leftJoin('deduction as d', 'd.id', '=', 'el.deduction')
+                ->where('el.employee', $employeeId)
+                ->where('el.deduction', $deductionId)
+                ->where('els.lmnth', $month)
+                ->where('els.lyr', $year)
+                ->where('els.lperiod', $cutoff)
+                ->orderBy('el.id')
+                ->get([
+                    'el.id as lnid',
+                    'el.deduction as payid',
+                    'els.amortization',
+                    DB::raw('COALESCE(d.ssscon,0) as ssscon'),
+                ]);
+
+            if ($loanItems->isEmpty()) {
+                continue;
+            }
+
+            $first = $loanItems->first();
+            $amount = round((float) $loanItems->sum(fn ($item) => (float) ($item->amortization ?? 0)), 2);
+
+            if ($amount == 0.0) {
+                continue;
+            }
+
+            $rows->push((object) [
+                'payid' => (int) ($first->payid ?? $deductionId),
+                'amount' => $amount,
+                'lnid' => (int) ($first->lnid ?? 0),
+                'ssscon' => (int) $loanItems->max(fn ($item) => (int) ($item->ssscon ?? 0)),
+            ]);
+        }
+
+        return $rows->values();
     }
 
     private function lateRows(int $employeeId, int $dtrId, int $month, int $year, int $cutoff): Collection
@@ -763,7 +807,7 @@ class PayrollSalaryGenerationService
 
     private function withholdingTaxRows(int $employeeId, int $cutoff): Collection
     {
-        if (!Schema::hasTable('emdeduc') || !Schema::hasTable('deduction')) {
+        if (!Schema::hasTable('emdeduc') || !Schema::hasTable('deduction') || !Schema::hasTable('deducsched')) {
             return collect();
         }
 
@@ -773,11 +817,22 @@ class PayrollSalaryGenerationService
             return collect();
         }
 
+        $withholdingDeduction = DB::table('deducsched as ds')
+            ->join('deduction as d', 'ds.deducid', '=', 'd.id')
+            ->where('d.deductype', '4')
+            ->where('ds.schedtype', $cutoff)
+            ->orderBy('d.id')
+            ->first(['d.id']);
+
+        if (!$withholdingDeduction) {
+            return collect();
+        }
+
         return DB::table('emdeduc as ed')
             ->join('deduction as d', 'd.id', '=', 'ed.deducid')
             ->where('ed.emid', $employeeId)
+            ->where('ed.deducid', (int) $withholdingDeduction->id)
             ->where("ed.{$periodColumn}", $cutoff)
-            ->where('d.obliga', '2')
             ->selectRaw("d.id as payid, COALESCE(ed.{$eeColumn},0) as amount, COALESCE(d.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->amount != 0.0)

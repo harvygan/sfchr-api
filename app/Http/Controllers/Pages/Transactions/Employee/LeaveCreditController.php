@@ -14,15 +14,21 @@ use Illuminate\Support\Facades\Log;
 
 class LeaveCreditController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:view leave credit')->only([
+            'index',
+            'branches',
+            'departments',
+            'list',
+        ]);
+
+        $this->middleware('permission:update leave credit')->only([
+            'save',
+        ]);
+    }
     public function index()
     {
-        abort_unless(
-            auth()->user()?->can('view employee benefits') ||
-            auth()->user()?->can('view leave credit') ||
-            auth()->check(),
-            403
-        );
-
         return view('pages.transaction.employee.leave_credit');
     }
 
@@ -52,12 +58,6 @@ class LeaveCreditController extends Controller
 
     public function list(Request $request)
     {
-        abort_unless(
-            auth()->user()?->can('view employee benefits') ||
-            auth()->user()?->can('view leave credit') ||
-            auth()->check(),
-            403
-        );
 
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
@@ -139,12 +139,6 @@ class LeaveCreditController extends Controller
 
     public function save(Request $request)
     {
-        abort_unless(
-            auth()->user()?->can('update employee benefits') ||
-            auth()->user()?->can('update leave credit') ||
-            auth()->check(),
-            403
-        );
 
         $validated = $request->validate([
             'year'                     => ['required', 'integer', 'min:2000', 'max:2100'],

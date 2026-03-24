@@ -15,16 +15,43 @@ use Illuminate\Support\Facades\DB;
 
 class LoanController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:transother loan')->only([
+            'index',
+            'load',
+            'deductions',
+            'employees',
+        ]);
+
+        $this->middleware('permission:transother loan add')->only([
+            'store',
+        ]);
+
+        $this->middleware('permission:transother loan upd')->only([
+            'get',
+            'update',
+            'loandeducsched',
+            'loandeducschedSave',
+            'loandeducschedDel',
+            'loandeducschedDelRow',
+        ]);
+
+        $this->middleware('permission:transother loan del')->only([
+            'delete',
+        ]);
+    }
+
     public function index()
     {
-        abort_unless(auth()->user()?->can('transother loan'), 403);
+
 
         return view('pages.transaction.loan');
     }
 
     public function deductions(): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother loan'), 403);
+
 
         $list = DeductionModel::query()
             ->select('id', 'name')
@@ -41,7 +68,7 @@ class LoanController extends Controller
 
     public function load(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother loan'), 403);
+
 
         $validated = $request->validate([
             'deduction_id' => ['nullable', 'integer'],
@@ -120,7 +147,7 @@ class LoanController extends Controller
 
     public function get(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother loan upd'), 403);
+
 
         $validated = $request->validate([
             'id' => ['required', 'integer', 'exists:emloan,id'],
@@ -170,7 +197,7 @@ class LoanController extends Controller
 
     public function employees(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother loan'), 403);
+
 
         $validated = $request->validate([
             'q' => ['nullable', 'string'],
@@ -238,7 +265,6 @@ class LoanController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother loan add'), 403);
 
         $validated = $request->validate([
             'account_no' => ['nullable', 'string', 'max:50'],
@@ -282,7 +308,6 @@ class LoanController extends Controller
 
     public function update(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother loan upd'), 403);
 
         $validated = $request->validate([
             'id' => ['required', 'integer', 'exists:emloan,id'],
@@ -325,7 +350,6 @@ class LoanController extends Controller
 
     public function delete(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother loan del'), 403);
 
         $validated = $request->validate([
             'id' => ['required', 'integer', 'exists:emloan,id'],
@@ -357,7 +381,6 @@ class LoanController extends Controller
 
     public function loandeducsched(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother loan upd'), 403);
 
         $validated = $request->validate([
             'loan_id' => ['required', 'integer', 'exists:emloan,id'],
@@ -427,7 +450,6 @@ class LoanController extends Controller
 
     public function loandeducschedSave(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother loan upd'), 403);
 
         $validated = $request->validate([
             'loan_id' => ['required', 'integer', 'exists:emloan,id'],
@@ -519,7 +541,6 @@ class LoanController extends Controller
 
     public function loandeducschedDel(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother loan upd'), 403);
 
         $validated = $request->validate([
             'loan_id' => ['required', 'integer', 'exists:emloan,id'],
@@ -546,7 +567,6 @@ class LoanController extends Controller
 
     public function loandeducschedDelRow(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother loan upd'), 403);
 
         $validated = $request->validate([
             'loan_id' => ['required', 'integer', 'exists:emloan,id'],

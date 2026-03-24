@@ -11,9 +11,30 @@ use App\Models\System\LogHistory;
 
 class AdjustmentDeductionController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:view adjustment deduction')->only([
+            'index',
+            'list',
+            'employeeList',
+            'show',
+        ]);
+
+        $this->middleware('permission:create adjustment deduction')->only([
+            'store',
+        ]);
+
+        $this->middleware('permission:update adjustment deduction')->only([
+            'update',
+        ]);
+
+        $this->middleware('permission:delete adjustment deduction')->only([
+            'destroy',
+        ]);
+    }
+
     public function index()
     {
-        abort_unless(auth()->user()?->can('view adjustment deduction'), 403);
 
         $deductions = DeductionModel::orderBy('id')->get();
 
@@ -24,7 +45,6 @@ class AdjustmentDeductionController extends Controller
 
     public function list(Request $request)
     {
-        abort_unless(auth()->user()?->can('view adjustment deduction'), 403);
 
         $validated = $request->validate([
             'month'  => 'nullable|integer|min:1|max:12',
@@ -87,7 +107,6 @@ class AdjustmentDeductionController extends Controller
 
     public function employeeList(Request $request)
     {
-        abort_unless(auth()->user()?->can('view adjustment deduction'), 403);
 
         $branch = $request->branch_id;
         $dept   = $request->department_id;
@@ -123,7 +142,6 @@ class AdjustmentDeductionController extends Controller
 
     public function show($id)
     {
-        abort_unless(auth()->user()?->can('view adjustment deduction'), 403);
 
         $row = EmployeeDeductionAdjustModel::with(['employee', 'deduction'])->findOrFail($id);
 
@@ -157,7 +175,6 @@ class AdjustmentDeductionController extends Controller
 
     public function store(Request $request)
     {
-        abort_unless(auth()->user()?->can('create adjustment deduction'), 403);
 
         $validated = $request->validate([
             'deducid' => 'required|integer|exists:deduction,id',
@@ -188,7 +205,6 @@ class AdjustmentDeductionController extends Controller
 
     public function update(Request $request, $id)
     {
-        abort_unless(auth()->user()?->can('update adjustment deduction'), 403);
 
         $validated = $request->validate([
             'deducid' => 'required|integer|exists:deduction,id',
@@ -221,7 +237,6 @@ class AdjustmentDeductionController extends Controller
 
     public function destroy($id)
     {
-        abort_unless(auth()->user()?->can('delete adjustment deduction'), 403);
 
         $row = EmployeeDeductionAdjustModel::findOrFail($id);
         $row->delete();

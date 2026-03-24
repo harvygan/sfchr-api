@@ -17,16 +17,31 @@ use Illuminate\Support\Facades\DB;
 
 class OvertimeRequestController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:view overtime request transaction')
+        ->only([
+            'index',
+            'load',
+            'approved',
+            'showProcessModal',
+            'benefitOptions',
+        ]);
+
+        $this->middleware('permission:process overtime request transaction')
+        ->only([
+            'process',
+        ]);
+    }
+
     public function index()
     {
-        abort_unless(auth()->user()?->can('view overtime request transaction'), 403);
 
         return view('pages.transaction.dtr_filling.overtime_request');
     }
 
     public function load(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view overtime request transaction'), 403);
 
         $validated = $request->validate([
             'from' => ['nullable', 'date'],
@@ -86,7 +101,6 @@ class OvertimeRequestController extends Controller
 
     public function approved(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view overtime request transaction'), 403);
 
         $validated = $request->validate([
             'from' => ['nullable', 'date'],
@@ -143,7 +157,6 @@ class OvertimeRequestController extends Controller
 
     public function showProcessModal(int $id): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view overtime request transaction'), 403);
 
         $row = Ovtimereq::query()
             ->with([
@@ -191,7 +204,6 @@ class OvertimeRequestController extends Controller
 
     public function benefitOptions(): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view overtime request transaction'), 403);
 
         $rows = BenefitModel::query()
             ->where('typebeni', 2)
@@ -214,7 +226,6 @@ class OvertimeRequestController extends Controller
 
     public function process(Request $request, int $id): JsonResponse
     {
-        abort_unless(auth()->user()?->can('process overtime request transaction'), 403);
 
         $validated = $request->validate([
             'benefit_id' => ['required', 'integer', 'exists:benefit,id'],

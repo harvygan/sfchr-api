@@ -15,6 +15,23 @@ use Illuminate\Support\Facades\DB;
 
 class ObTimeController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:transaction official business')->only([
+            'index',
+            'load',
+            'show',
+        ]);
+
+                $this->middleware('permission:store transaction official business')->only([
+            'store',
+        ]);
+
+                $this->middleware('permission:deleteBatch transaction official business')->only([
+            'deleteBatch',
+        ]);
+    }
+
     private const TYPE_OFFICIAL_BUSINESS = 1;
 
     public function index()

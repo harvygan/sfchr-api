@@ -15,9 +15,29 @@ use Illuminate\View\View;
 
 class OtherBenefitsController extends Controller
 {
+    
     public function __construct(private OtherBenefitsGenerationService $generationService)
     {
-        $this->middleware('auth');
+
+        $this->middleware('permission:view payroll other benefits')->only([
+            'index',
+            'branches',
+            'departments',
+            'load',
+        ]);
+
+        $this->middleware('permission:create payroll other benefits')->only([
+            'store',
+        ]);
+
+        $this->middleware('permission:download payroll other benefits')->only([
+            'download',
+        ]);
+
+        $this->middleware('permission:print payroll other benefits')->only([
+            'print',
+        ]);
+
     }
 
     public function index(): View
@@ -52,15 +72,6 @@ class OtherBenefitsController extends Controller
         $filters = $this->validatedFilters($request, false);
         $dataset = $this->generationService->dataset($filters);
 
-        $list = array_map(function (array $row) {
-            return [
-                'id' => $row['employee_id'],
-                'name' => $row['employee_name'],
-                'total' => $row['total_text'],
-                'on_hold' => $row['on_hold'],
-            ];
-        }, $dataset['rows']);
-
         $this->logHistory('Load Generate Other Benefits: ' . json_encode([
             'branch' => $filters['branch_id'],
             'department' => $filters['department_id'],
@@ -73,7 +84,8 @@ class OtherBenefitsController extends Controller
         return response()->json([
             'status' => true,
             'data' => [
-                'list' => $list,
+                'columns' => $dataset['columns'],
+                'rows' => $dataset['rows'],
                 'grand_total' => $dataset['grand_total_text'],
             ],
         ]);
@@ -81,33 +93,50 @@ class OtherBenefitsController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $filters = $this->validatedFilters($request, true);
-        $result = $this->generationService->generate($filters);
-        $meta = $this->generationService->typeMeta($filters['type']);
+        try {
+            $filters = $this->validatedFilters($request, true);
+            $result = $this->generationService->generate($filters);
+            $meta = $this->generationService->typeMeta($filters['type']);
 
-        $this->logHistory(
-            sprintf(
-                'Generate Other Benefits: %s, month %02d, year %d, branch %s, department %s, onhold %d, employees %d, rows %d',
-                $meta['label'],
-                $filters['month'],
-                $filters['year'],
-                $filters['branch_id'] ?? 'all',
-                $filters['department_id'] ?? 'all',
-                $filters['on_hold'],
-                $result['employee_count'],
-                $result['row_count'],
-            ),
-            'Create'
-        );
+            $this->logHistory(
+                sprintf(
+                    'Generate Other Benefits: %s, month %02d, year %d, branch %s, department %s, employee %s, onhold %d, regular %d, probationary %d, baseon %s, bonus %.2f, tax %d, employees %d, eligible %d, rows %d',
+                    $meta['label'],
+                    $filters['month'],
+                    $filters['year'],
+                    $filters['branch_id'] ?? 'all',
+                    $filters['department_id'] ?? 'all',
+                    $filters['generate_employee_id'] ?? 'batch',
+                    $filters['on_hold'],
+                    $filters['for_regular'],
+                    $filters['for_probationary'],
+                    $filters['base_on'],
+                    $filters['bonus_amount'],
+                    $filters['with_tax'],
+                    $result['employee_count'],
+                    $result['eligible_count'],
+                    $result['row_count'],
+                ),
+                'Create'
+            );
 
-        return response()->json([
-            'status' => true,
-            'message' => sprintf(
-                '%s generated successfully for %d employee(s).',
-                $meta['label'],
-                $result['employee_count']
-            ),
-        ]);
+            return response()->json([
+                'status' => true,
+                'message' => sprintf(
+                    '%s generated. Matched employees: %d. Eligible employees: %d. Rows written to payrelease: %d.',
+                    $meta['label'],
+                    $result['employee_count'],
+                    $result['eligible_count'],
+                    $result['row_count'],
+                ),
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Generate failed.',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
     }
 
     public function print(Request $request): View
@@ -122,6 +151,7 @@ class OtherBenefitsController extends Controller
         );
 
         return view('pages.transaction.payroll.other_benefits_print', [
+            'columns' => $dataset['columns'],
             'rows' => $dataset['rows'],
             'grandTotal' => $dataset['grand_total_text'],
             'filters' => $filters,
@@ -143,8 +173,9 @@ class OtherBenefitsController extends Controller
         );
 
         return match ($downloadType) {
-            'csv' => $this->downloadCsv($dataset['rows'], $dataset['grand_total_text'], $meta['label'], $filenameBase . '.csv'),
+            'csv' => $this->downloadCsv($dataset['columns'], $dataset['rows'], $dataset['grand_total_text'], $meta['label'], $filenameBase . '.csv'),
             'xls', 'word', 'pdf' => response()->view('pages.transaction.payroll.other_benefits_print', [
+                'columns' => $dataset['columns'],
                 'rows' => $dataset['rows'],
                 'grandTotal' => $dataset['grand_total_text'],
                 'filters' => $filters,
@@ -167,12 +198,20 @@ class OtherBenefitsController extends Controller
             'year' => [$strict ? 'required' : 'nullable', 'integer', 'min:2000', 'max:2100'],
             'type' => [$strict ? 'required' : 'nullable', 'string', 'in:bonus,13th,14th'],
             'on_hold' => ['nullable', 'integer', 'in:0,1'],
+            'generate_employee_id' => ['nullable', 'integer'],
+            'for_regular' => ['nullable', 'integer', 'in:0,1'],
+            'for_probationary' => ['nullable', 'integer', 'in:0,1'],
+            'base_on' => [$strict ? 'required' : 'nullable', 'string', 'in:full,half'],
+            'bonus_enabled' => ['nullable', 'integer', 'in:0,1'],
+            'bonus_amount' => ['nullable', 'numeric', 'min:0'],
+            'with_tax' => ['nullable', 'integer', 'in:0,1'],
         ]);
 
         $month = (int) ($validated['month'] ?? date('n'));
         $year = (int) ($validated['year'] ?? date('Y'));
         $type = (string) ($validated['type'] ?? 'bonus');
         $meta = $this->generationService->typeMeta($type);
+        $bonusEnabled = (int) ($validated['bonus_enabled'] ?? 0);
 
         return [
             'branch_id' => isset($validated['branch']) && $validated['branch'] !== null && $validated['branch'] !== ''
@@ -186,31 +225,54 @@ class OtherBenefitsController extends Controller
             'type' => $type,
             'on_hold' => (int) ($validated['on_hold'] ?? 0),
             'run_type' => (int) $meta['run_type'],
-            'schedule_type' => (int) $meta['schedule_type'],
+            'generate_employee_id' => isset($validated['generate_employee_id']) && $validated['generate_employee_id'] !== null && $validated['generate_employee_id'] !== ''
+                ? (int) $validated['generate_employee_id']
+                : null,
+            'for_regular' => (int) ($validated['for_regular'] ?? 1),
+            'for_probationary' => (int) ($validated['for_probationary'] ?? 0),
+            'base_on' => (string) ($validated['base_on'] ?? 'full'),
+            'bonus_enabled' => $bonusEnabled,
+            'bonus_amount' => $bonusEnabled === 1 ? round((float) ($validated['bonus_amount'] ?? 0), 2) : 0.0,
+            'with_tax' => (int) ($validated['with_tax'] ?? 0),
         ];
     }
 
-    private function downloadCsv(array $rows, string $grandTotal, string $typeLabel, string $filename)
+    private function downloadCsv(array $columns, array $rows, string $grandTotal, string $typeLabel, string $filename)
     {
         $headers = [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="' . $filename . '"',
         ];
 
-        return Response::stream(function () use ($rows, $grandTotal, $typeLabel): void {
+        return Response::stream(function () use ($columns, $rows, $grandTotal, $typeLabel): void {
             $handle = fopen('php://output', 'w');
             fputcsv($handle, [$typeLabel]);
-            fputcsv($handle, ['No.', 'Name', 'Total']);
+
+            $header = ['No.', 'Name'];
+            foreach ($columns as $column) {
+                $header[] = $column['label'];
+            }
+            $header[] = 'Total';
+            fputcsv($handle, $header);
 
             foreach ($rows as $row) {
-                fputcsv($handle, [
+                $csvRow = [
                     $row['no'],
                     $row['employee_name'],
-                    number_format((float) $row['total'], 2, '.', ''),
-                ]);
+                ];
+                foreach ($columns as $column) {
+                    $csvRow[] = number_format((float) ($row['cells'][$column['key']]['amount'] ?? 0), 2, '.', '');
+                }
+                $csvRow[] = number_format((float) $row['total'], 2, '.', '');
+                fputcsv($handle, $csvRow);
             }
 
-            fputcsv($handle, ['', 'Grand Total', $grandTotal]);
+            $footer = ['', 'Grand Total'];
+            foreach ($columns as $column) {
+                $footer[] = '';
+            }
+            $footer[] = $grandTotal;
+            fputcsv($handle, $footer);
             fclose($handle);
         }, 200, $headers);
     }

@@ -9,16 +9,32 @@ use Illuminate\Support\Facades\DB;
 
 class MemberObligatoryDeduction extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:transother oblideduc')->only([
+            'index',
+            'deductions',
+            'load',
+            'employees',
+        ]);
+
+        $this->middleware('permission:transother oblideduc upd')->only([
+            'save',
+        ]);
+
+        $this->middleware('permission:transother oblideduc del')->only([
+            'destroy',
+        ]);
+    }
+
     public function index()
     {
-        abort_unless(auth()->user()?->can('transother oblideduc'), 403);
 
         return view('pages.transaction.obligatory_deduction');
     }
 
     public function deductions(): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother oblideduc'), 403);
 
         $data = DB::table('deduction')
             ->select('id', 'name')
@@ -33,7 +49,6 @@ class MemberObligatoryDeduction extends Controller
 
     public function load(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother oblideduc'), 403);
 
         $validated = $request->validate([
             'deduction_id' => ['nullable', 'integer'],
@@ -79,7 +94,6 @@ class MemberObligatoryDeduction extends Controller
 
     public function employees(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother oblideduc'), 403);
 
         $validated = $request->validate([
             'deduction_id'   => ['required', 'integer'],
@@ -152,7 +166,6 @@ class MemberObligatoryDeduction extends Controller
 
     public function save(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother oblideduc upd'), 403);
 
         $validated = $request->validate([
             'member_id'    => ['required', 'integer', 'exists:employee,id'],
@@ -194,7 +207,6 @@ class MemberObligatoryDeduction extends Controller
 
     public function destroy(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transother oblideduc upd'), 403);
 
         $validated = $request->validate([
             'id' => ['required', 'integer', 'exists:deducmember,id'],

@@ -15,6 +15,24 @@ use Illuminate\Support\Facades\DB;
 
 class ResignController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:view employee resign')->only([
+            'index',
+            'show',
+            'employees',
+            'remarks',
+        ]);
+
+        $this->middleware('permission:create employee resign')->only([
+            'store',
+        ]);
+
+        $this->middleware('permission:edit employee resign')->only([
+            'update',
+        ]);
+    }
+
     public function index(Request $request)
     {
         if ($request->ajax() || $request->wantsJson()) {

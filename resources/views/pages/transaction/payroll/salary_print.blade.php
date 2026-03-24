@@ -1,3 +1,4 @@
+{{-- /resources/views/pages/transaction/payroll/salary_print.blade.php --}}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -81,6 +82,35 @@
   $departmentDisplay = ($department_name ?? 'All Department') === 'All Department' ? '' : ($department_name ?? '');
   $filterLine = trim($branchDisplay . ' ' . $departmentDisplay);
   $filterLine = $filterLine !== '' ? $filterLine : 'All Branch / All Department';
+
+  $columnTotals = [];
+  $footerDeductionTotal = 0.0;
+  $footerGrandTotal = 0.0;
+
+  foreach (($columns ?? []) as $column) {
+      $columnTotals[$column['key']] = 0.0;
+  }
+
+  foreach (($rows ?? []) as $tmpRow) {
+      $rowDeductionTotal = 0.0;
+
+      foreach (($columns ?? []) as $tmpColumn) {
+          $tmpAmount = (float) (
+              $tmpRow['amounts'][$tmpColumn['key']]
+              ?? $tmpRow['cells'][$tmpColumn['key']]['amount']
+              ?? 0
+          );
+
+          $columnTotals[$tmpColumn['key']] = round(($columnTotals[$tmpColumn['key']] ?? 0) + $tmpAmount, 2);
+
+          if ((int) ($tmpColumn['sign'] ?? 1) === -1) {
+              $rowDeductionTotal += $tmpAmount;
+          }
+      }
+
+      $footerDeductionTotal += $rowDeductionTotal;
+      $footerGrandTotal += (float) ($tmpRow['total'] ?? 0);
+  }
 @endphp
 
 <div class="report-wrap">
@@ -105,16 +135,29 @@
     </thead>
     <tbody>
       @forelse(($rows ?? []) as $row)
+        @php
+          $rowDeductionTotal = 0.0;
+        @endphp
         <tr>
-          <td class="text-center">{{ $row['no'] }}</td>
-          <td class="text-left">{{ $row['employee_code'] }}</td>
-          <td class="text-left">{{ $row['acct_no'] }}</td>
-          <td class="text-left">{{ $row['employee_name'] }}</td>
+          <td class="text-center">{{ $row['no'] ?? '' }}</td>
+          <td class="text-left">{{ $row['employee_code'] ?? '' }}</td>
+          <td class="text-left">{{ $row['bank_account'] ?? ($row['acct_no'] ?? '') }}</td>
+          <td class="text-left">{{ $row['employee_name'] ?? '' }}</td>
           @foreach(($columns ?? []) as $column)
-            @php $amount = (float) ($row['cells'][$column['key']] ?? 0); @endphp
+            @php
+              $amount = (float) (
+                  $row['amounts'][$column['key']]
+                  ?? $row['cells'][$column['key']]['amount']
+                  ?? 0
+              );
+
+              if ((int) ($column['sign'] ?? 1) === -1) {
+                  $rowDeductionTotal += $amount;
+              }
+            @endphp
             <td class="text-end">{{ number_format($amount, 2) }}</td>
           @endforeach
-          <td class="text-end">{{ number_format((float) ($row['deduction_total'] ?? 0), 2) }}</td>
+          <td class="text-end">{{ number_format($row['deduction_total'] ?? $rowDeductionTotal, 2) }}</td>
           <td class="text-end">{{ number_format((float) ($row['total'] ?? 0), 2) }}</td>
         </tr>
       @empty
@@ -130,19 +173,20 @@
         <td></td>
         <td class="text-center">TOTAL</td>
         @foreach(($columns ?? []) as $column)
-          <td class="text-end">{{ number_format((float) (($totals ?? [])[$column['key']] ?? 0), 2) }}</td>
+          <td class="text-end">{{ number_format((float) ($columnTotals[$column['key']] ?? 0), 2) }}</td>
         @endforeach
-        <td class="text-end">{{ number_format((float) (($totals ?? [])['deduction_total'] ?? 0), 2) }}</td>
-        <td class="text-end">{{ number_format((float) (($totals ?? [])['total'] ?? 0), 2) }}</td>
+        <td class="text-end">{{ number_format((float) $footerDeductionTotal, 2) }}</td>
+        <td class="text-end">{{ number_format((float) (($grand_total ?? null) ?? $footerGrandTotal), 2) }}</td>
       </tr>
     </tfoot>
   </table>
 </div>
 
-@if(($auto_print ?? true) && empty($download_mode))
-  <script>
-    window.print();
-  </script>
-@endif
+<script>
+  window.salaryPrintConfig = {
+    autoPrint: @json(($auto_print ?? true) && empty($download_mode))
+  };
+</script>
+<script src="{{ asset('public/js/transaction/payroll/salary_print.js') }}"></script>
 </body>
 </html>

@@ -1,0 +1,553 @@
+const CFG = window.pageConfig || {};
+const ROUTES = CFG.routes || {};
+const PERMISSIONS = CFG.permissions || {};
+const CSRF = CFG.csrfToken || '';
+
+let resignTable = null;
+let employeeTable = null;
+let resignModalInstance = null;
+let employeeModalInstance = null;
+let remarksLoaded = false;
+
+$(document).ready(function () {
+    const dtDom =
+        "<'dt-scroll'tr>" +
+        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
+
+    const resignModalEl = document.getElementById('resignModal');
+    const employeeModalEl = document.getElementById('employeeListModal');
+
+    resignModalInstance = resignModalEl ? new bootstrap.Modal(resignModalEl) : null;
+    employeeModalInstance = employeeModalEl ? new bootstrap.Modal(employeeModalEl) : null;
+
+    resignTable = $('#resignTable').DataTable({
+        processing: true,
+        paging: true,
+        searching: true,
+        ordering: true,
+        lengthChange: true,
+        autoWidth: false,
+        responsive: false,
+        scrollX: false,
+        dom: dtDom,
+        language: {
+            emptyTable: 'No resignation records found.'
+        },
+        columnDefs: [
+            { targets: [0, 7], className: 'text-center' },
+            { targets: [7], orderable: false, searchable: false }
+        ]
+    });
+
+    employeeTable = $('#employeeTable').DataTable({
+        processing: true,
+        paging: true,
+        searching: true,
+        ordering: true,
+        lengthChange: true,
+        autoWidth: false,
+        responsive: false,
+        scrollX: false,
+        dom: dtDom,
+        language: {
+            emptyTable: 'No employees found.'
+        },
+        columnDefs: [
+            { targets: [0, 6], className: 'text-center' },
+            { targets: [6], orderable: false, searchable: false }
+        ]
+    });
+
+    initSelect2();
+    bindEvents();
+    applyPermissionUI();
+
+    if (PERMISSIONS.view) {
+        loadRemarksOptions();
+        loadResignations();
+    }
+});
+
+function initSelect2() {
+    if (!$.fn.select2) {
+        return;
+    }
+
+    const baseOptions = {
+        width: '100%',
+        dropdownAutoWidth: false
+    };
+
+    $('#mRemarks').select2({
+        ...baseOptions,
+        placeholder: '-- Select Remarks --',
+        allowClear: true,
+        dropdownParent: $('#resignModal')
+    });
+
+    $('#mClearance').select2({
+        ...baseOptions,
+        placeholder: '-- Select Clearance --',
+        allowClear: true,
+        dropdownParent: $('#resignModal')
+    });
+
+    $('#employeeFilterBranch').select2({
+        ...baseOptions,
+        placeholder: 'All Branch',
+        allowClear: true,
+        dropdownParent: $('#employeeListModal')
+    });
+
+    $('#employeeFilterDepartment').select2({
+        ...baseOptions,
+        placeholder: 'All Department',
+        allowClear: true,
+        dropdownParent: $('#employeeListModal')
+    });
+}
+
+function bindEvents() {
+    $('#erSearch').on('keyup', function () {
+        if (resignTable) {
+            resignTable.search(this.value).draw();
+        }
+    });
+
+    $('#employeeModalSearch').on('keyup', function () {
+        loadEmployees();
+    });
+
+    $('#dateFrom, #dateTo').on('change', function () {
+        loadResignations();
+    });
+
+    $('#employeeFilterBranch, #employeeFilterDepartment').on('change', function () {
+        loadEmployees();
+    });
+
+    $('#btnAddNew').on('click', function () {
+        if (!PERMISSIONS.create) {
+            return;
+        }
+
+        resetResignModal();
+        ensureRemarksLoaded(function () {
+            resignModalInstance?.show();
+        });
+    });
+
+    $('#btnFindEmployee').on('click', function () {
+        if (!PERMISSIONS.create && !PERMISSIONS.edit) {
+            return;
+        }
+
+        $('#employeeModalSearch').val('');
+        $('#employeeFilterBranch').val('').trigger('change.select2');
+        $('#employeeFilterDepartment').val('').trigger('change.select2');
+
+        loadEmployees();
+        employeeModalInstance?.show();
+    });
+
+    $('#btnModalSave').on('click', function () {
+        saveResignation();
+    });
+
+    $(document).on('click', '.btnEdit', function () {
+        if (!PERMISSIONS.edit) {
+            return;
+        }
+
+        const id = $(this).data('id');
+        if (!id) {
+            return;
+        }
+
+        ensureRemarksLoaded(function () {
+            fetchResignation(id);
+        });
+    });
+
+    $('#employeeTable tbody').on('click', 'button[data-pick-emp="1"]', function (e) {
+        e.preventDefault();
+
+        const id = $(this).attr('data-id') || '';
+        const name = decodeHtml($(this).attr('data-name') || '');
+
+        $('#mEmployeeId').val(id);
+        $('#mName').val(name);
+
+        employeeModalInstance?.hide();
+    });
+
+    $('#employeeListModal').on('shown.bs.modal', function () {
+        employeeTable?.columns.adjust().draw(false);
+    });
+
+    $('#resignModal').on('hidden.bs.modal', function () {
+        clearResignValidationState();
+    });
+}
+
+function applyPermissionUI() {
+    if (!PERMISSIONS.create) {
+        $('#btnAddNew').remove();
+    }
+}
+
+function ensureRemarksLoaded(callback) {
+    if (remarksLoaded) {
+        if (typeof callback === 'function') {
+            callback();
+        }
+        return;
+    }
+
+    loadRemarksOptions(callback);
+}
+
+function ajaxRequestSafe(options) {
+    if (typeof ajaxRequest === 'function') {
+        ajaxRequest(options);
+        return;
+    }
+
+    $.ajax({
+        type: options.method || 'GET',
+        url: options.url,
+        data: options.data || {},
+        headers: {
+            'X-CSRF-TOKEN': CSRF,
+            'Accept': 'application/json'
+        },
+        success: function (response) {
+            if (typeof options.successCallback === 'function') {
+                options.successCallback(response);
+            }
+        },
+        error: function (xhr) {
+            if (typeof options.errorCallback === 'function') {
+                options.errorCallback(xhr);
+            }
+        }
+    });
+}
+
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+}
+
+function decodeHtml(value) {
+    return $('<textarea/>').html(value).text();
+}
+
+function formatDateValue(value) {
+    if (!value) {
+        return '';
+    }
+
+    return String(value).slice(0, 10);
+}
+
+function showSuccess(title, text) {
+    if (typeof Swal !== 'undefined') {
+        Swal.fire({
+            icon: 'success',
+            title,
+            text,
+            showConfirmButton: false,
+            timer: 1800
+        });
+        return;
+    }
+
+    alert(text);
+}
+
+function showError(title, text) {
+    if (typeof Swal !== 'undefined') {
+        Swal.fire({
+            icon: 'error',
+            title,
+            text
+        });
+        return;
+    }
+
+    alert(text);
+}
+
+function clearResignValidationState() {
+    $('#resignModal .is-invalid').removeClass('is-invalid');
+}
+
+function getSaveErrorMessage(xhr) {
+    let message = 'Unable to save record. Please try again.';
+
+    if (xhr?.responseJSON?.message) {
+        message = xhr.responseJSON.message;
+    }
+
+    if (xhr?.status === 422) {
+        const errors = xhr.responseJSON?.errors || {};
+        const first = Object.values(errors)[0];
+
+        if (Array.isArray(first) && first[0]) {
+            message = first[0];
+        }
+    }
+
+    return message;
+}
+
+function resetResignModal() {
+    $('#resignModalTitle').text('Add Record');
+    $('#mResignId').val('');
+    $('#mEmployeeId').val('');
+    $('#mName').val('');
+    $('#mFilingDate').val(formatDateValue(new Date().toISOString()));
+    $('#mReason').val('');
+    $('#mEffectiveDate').val('');
+    $('#mRemarks').val('').trigger('change');
+    $('#mClearance').val('').trigger('change');
+    clearResignValidationState();
+}
+
+function fillResignModal(row) {
+    $('#resignModalTitle').text('Edit Record');
+    $('#mResignId').val(row.id ?? '');
+    $('#mEmployeeId').val(row.employee_id ?? '');
+    $('#mName').val(row.employee_name ?? '');
+    $('#mFilingDate').val(formatDateValue(row.filing_date));
+    $('#mReason').val(row.reason ?? '');
+    $('#mEffectiveDate').val(formatDateValue(row.effective_date));
+    $('#mRemarks').val(String(row.remarks_id ?? '')).trigger('change');
+    $('#mClearance').val(String(row.clearance_id ?? row.clearance ?? '')).trigger('change');
+    clearResignValidationState();
+}
+
+function loadRemarksOptions(callback = null) {
+    ajaxRequestSafe({
+        method: 'GET',
+        url: ROUTES.remarks,
+        data: {},
+        successCallback: function (response) {
+            const list = response?.data || [];
+            const $select = $('#mRemarks');
+
+            $select.empty().append('<option value="">-- Select Remarks --</option>');
+
+            list.forEach(function (row) {
+                $select.append(`<option value="${row.id}">${escapeHtml(row.title ?? row.name ?? '')}</option>`);
+            });
+
+            remarksLoaded = true;
+            $select.trigger('change.select2');
+
+            if (typeof callback === 'function') {
+                callback();
+            }
+        },
+        errorCallback: function () {
+            remarksLoaded = false;
+            $('#mRemarks').html('<option value="">-- Select Remarks --</option>').trigger('change.select2');
+
+            if (typeof callback === 'function') {
+                callback();
+            }
+        }
+    });
+}
+
+function renderResignations(rows) {
+    resignTable.clear();
+
+    rows.forEach(function (row, index) {
+        const actionButtons = [];
+
+        if (PERMISSIONS.edit) {
+            actionButtons.push(`
+                <button type="button" class="btn btn-sm btn-outline-success btnEdit" data-id="${row.id ?? ''}">
+                    <i class="fas fa-edit"></i>
+                </button>
+            `);
+        }
+
+        resignTable.row.add([
+            index + 1,
+            escapeHtml(row.employee_name ?? row.name ?? ''),
+            escapeHtml(row.filing_date ?? ''),
+            escapeHtml(row.reason ?? ''),
+            escapeHtml(row.effective_date ?? ''),
+            escapeHtml(row.remarks ?? ''),
+            escapeHtml(row.clearance ?? ''),
+            actionButtons.join('')
+        ]);
+    });
+
+    resignTable.draw(false);
+    resignTable.columns.adjust().draw(false);
+}
+
+function loadResignations() {
+    if (!PERMISSIONS.view) {
+        renderResignations([]);
+        return;
+    }
+
+    ajaxRequestSafe({
+        method: 'GET',
+        url: ROUTES.index,
+        data: {
+            date_from: $('#dateFrom').val(),
+            date_to: $('#dateTo').val()
+        },
+        successCallback: function (response) {
+            renderResignations(response?.data || []);
+        },
+        errorCallback: function () {
+            renderResignations([]);
+        }
+    });
+}
+
+function hydrateEmployeeFilters(branches, departments) {
+    const currentBranch = $('#employeeFilterBranch').val();
+    const currentDepartment = $('#employeeFilterDepartment').val();
+
+    $('#employeeFilterBranch').find('option:not(:first)').remove();
+    $('#employeeFilterDepartment').find('option:not(:first)').remove();
+
+    (branches || []).forEach(function (row) {
+        $('#employeeFilterBranch').append(new Option(row.name ?? row.branchname ?? '', row.id, false, false));
+    });
+
+    (departments || []).forEach(function (row) {
+        $('#employeeFilterDepartment').append(new Option(row.name ?? row.department_name ?? '', row.id, false, false));
+    });
+
+    if (currentBranch && $('#employeeFilterBranch option[value="' + currentBranch + '"]').length) {
+        $('#employeeFilterBranch').val(currentBranch);
+    } else {
+        $('#employeeFilterBranch').val('');
+    }
+
+    if (currentDepartment && $('#employeeFilterDepartment option[value="' + currentDepartment + '"]').length) {
+        $('#employeeFilterDepartment').val(currentDepartment);
+    } else {
+        $('#employeeFilterDepartment').val('');
+    }
+
+    $('#employeeFilterBranch').trigger('change.select2');
+    $('#employeeFilterDepartment').trigger('change.select2');
+}
+
+function renderEmployees(rows) {
+    employeeTable.clear();
+
+    rows.forEach(function (row, index) {
+        employeeTable.row.add([
+            index + 1,
+            escapeHtml(row.code ?? row.employee_code ?? ''),
+            escapeHtml(row.name ?? row.employee_name ?? ''),
+            escapeHtml(row.designation ?? row.designation_name ?? ''),
+            escapeHtml(row.department_name ?? row.department ?? ''),
+            escapeHtml(row.branch_name ?? row.branch ?? ''),
+            `
+                <button
+                    type="button"
+                    class="btn btn-sm btn-outline-primary fw-semibold"
+                    data-pick-emp="1"
+                    data-id="${row.id ?? ''}"
+                    data-name="${escapeHtml(row.name ?? row.employee_name ?? '')}"
+                >
+                    Select
+                </button>
+            `
+        ]);
+    });
+
+    employeeTable.draw(false);
+    employeeTable.columns.adjust().draw(false);
+}
+
+function loadEmployees() {
+    ajaxRequestSafe({
+        method: 'GET',
+        url: ROUTES.employees,
+        data: {
+            search: $('#employeeModalSearch').val(),
+            branch_id: $('#employeeFilterBranch').val(),
+            department_id: $('#employeeFilterDepartment').val()
+        },
+        successCallback: function (response) {
+            const payload = response?.data || {};
+            hydrateEmployeeFilters(payload.branches || [], payload.departments || []);
+            renderEmployees(payload.employees || []);
+        },
+        errorCallback: function () {
+            renderEmployees([]);
+        }
+    });
+}
+
+function fetchResignation(id) {
+    ajaxRequestSafe({
+        method: 'GET',
+        url: `${ROUTES.showBase}/${id}`,
+        data: {},
+        successCallback: function (response) {
+            fillResignModal(response?.data || {});
+            resignModalInstance?.show();
+        },
+        errorCallback: function () {
+            showError('Failed', 'Unable to load record details.');
+        }
+    });
+}
+
+function saveResignation() {
+    const resignId = $('#mResignId').val();
+    const isUpdate = !!resignId;
+
+    if (isUpdate && !PERMISSIONS.edit) {
+        return;
+    }
+
+    if (!isUpdate && !PERMISSIONS.create) {
+        return;
+    }
+
+    const payload = {
+        employee_id: $('#mEmployeeId').val(),
+        filing_date: $('#mFilingDate').val(),
+        reason: $('#mReason').val(),
+        effective_date: $('#mEffectiveDate').val(),
+        remarks_id: $('#mRemarks').val(),
+        clearance: $('#mClearance').val()
+    };
+
+    ajaxRequestSafe({
+        method: 'POST',
+        url: isUpdate ? `${ROUTES.updateBase}/${resignId}` : ROUTES.store,
+        data: isUpdate ? { ...payload, _method: 'PUT' } : payload,
+        successCallback: function (response) {
+            showSuccess(
+                isUpdate ? 'Updated!' : 'Saved!',
+                response?.message || (isUpdate ? 'Record updated successfully.' : 'Record saved successfully.')
+            );
+
+            resignModalInstance?.hide();
+            loadResignations();
+        },
+        errorCallback: function (xhr) {
+            showError('Failed', getSaveErrorMessage(xhr));
+        }
+    });
+}

@@ -14,9 +14,22 @@ use App\Models\System\LogHistory;
 
 class BenefitsController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:view employee benefits')->only([
+            'index',
+            'branches',
+            'departments',
+            'list',
+        ]);
+
+        $this->middleware('permission:update employee benefits')->only([
+            'saveCell',
+        ]);
+    }
+
     public function index()
     {
-        abort_unless(auth()->user()?->can('view employee benefits'), 403);
 
         $this->logHistory('View Employee Benefits Page', 'View');
 
@@ -25,7 +38,6 @@ class BenefitsController extends Controller
 
     public function branches(): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view employee benefits'), 403);
 
         $branches = ComBranch::query()
             ->orderBy('name')
@@ -41,7 +53,6 @@ class BenefitsController extends Controller
 
     public function departments(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view employee benefits'), 403);
 
         $branchId = (int) $request->get('branch_id', 0);
 
@@ -64,7 +75,6 @@ class BenefitsController extends Controller
 
     public function list(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view employee benefits'), 403);
 
         $validated = $request->validate([
             'branch_id'     => 'nullable|integer',
@@ -153,7 +163,6 @@ class BenefitsController extends Controller
 
     public function saveCell(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('update employee benefits'), 403);
 
         $validated = $request->validate([
             'employee_id' => 'required|integer|exists:employee,id',

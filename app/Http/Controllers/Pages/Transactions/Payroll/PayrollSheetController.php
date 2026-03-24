@@ -15,7 +15,27 @@ class PayrollSheetController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('auth');
+        $this->middleware('permission:view payroll sheet')
+        ->only([
+            'index', 
+            'load', 
+            'print'
+        ]);
+
+        $this->middleware('permission:update payroll sheet hold')
+        ->only([
+            'toggleHold'
+        ]);
+
+        $this->middleware('permission:release payroll sheet')
+        ->only([
+            'release'
+            ]);
+
+        $this->middleware('permission:download payroll sheet')
+        ->only([
+            'download'
+        ]);
     }
 
     public function index()
@@ -130,22 +150,54 @@ class PayrollSheetController extends Controller
 
         if (empty($employeeIds)) {
             return response()->json([
-                'status' => true,
-                'message' => 'No payroll rows found to release.',
-            ]);
+                'status' => false,
+                'message' => 'No employees matched the selected release filters.',
+            ], 422);
         }
 
-        $updated = DB::table('payrelease')
+        $matchingRows = DB::table('payrelease')
             ->whereIn('emid', $employeeIds)
             ->where('lmnth', $filters['month'])
             ->where('lyr', $filters['year'])
             ->where('payprd', $filters['cutoff'])
-            ->where('onhold', $filters['on_hold'])
+            ->count();
+
+        if ($matchingRows === 0) {
+            return response()->json([
+                'status' => false,
+                'message' => 'No generated payrelease rows exist for the selected month, year, and cutoff.',
+            ], 422);
+        }
+
+        $unreleasedRows = DB::table('payrelease')
+            ->whereIn('emid', $employeeIds)
+            ->where('lmnth', $filters['month'])
+            ->where('lyr', $filters['year'])
+            ->where('payprd', $filters['cutoff'])
+            ->where(function ($query) {
+                $query->whereNull('payrel')
+                    ->orWhere('payrel', '<>', 1);
+            })
+            ->count();
+
+        if ($unreleasedRows === 0) {
+            return response()->json([
+                'status' => true,
+                'message' => 'Payroll rows were already released.',
+            ]);
+        }
+
+        DB::table('payrelease')
+            ->whereIn('emid', $employeeIds)
+            ->where('lmnth', $filters['month'])
+            ->where('lyr', $filters['year'])
+            ->where('payprd', $filters['cutoff'])
             ->update(['payrel' => 1]);
 
         $this->logHistory('Release Payroll Sheet: ' . json_encode([
             'filters' => $filters,
-            'updated_rows' => $updated,
+            'matched_rows' => $matchingRows,
+            'released_rows' => $unreleasedRows,
         ]), 'Update');
 
         return response()->json([

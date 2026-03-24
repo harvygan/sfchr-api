@@ -4,7 +4,6 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-
 <style>
   #otSearch{
     width:260px;
@@ -312,7 +311,7 @@
       </div>
 
       <div class="modal-footer px-4 py-3 border-top">
-        <button type="button" class="btn btn-success" onclick="submitOtPost()">Post</button>
+        <button type="button" class="btn btn-success" id="btnSubmitOtPost">Post</button>
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
       </div>
     </div>
@@ -322,271 +321,21 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-
-  const loadUrl = @json(route('transaction.daily_time_record.overtime_record.load'));
-  const benefitUrl = @json(route('transaction.daily_time_record.overtime_record.benefits'));
-  const postFormUrl = @json(route('transaction.daily_time_record.overtime_record.post_form'));
-  const postSaveUrl = @json(route('transaction.daily_time_record.overtime_record.post_save'));
-
-  let otPostModal = new bootstrap.Modal(document.getElementById('otPostModal'));
-  let otPostState = {
-    dtrid: '',
-    employeeName: '',
-    payload: null
-  };
-
-  const dtDom =
-    "<'dt-scroll'tr>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
-
-  const otTable = $('#otTable').DataTable({
-    deferRender: true,
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom: dtDom,
-    pageLength: 10,
-    language: {
-      emptyTable: 'No overtime records found.'
+window.pageConfig = {
+    routes: {
+        index: @json(route('transaction.daily_time_record.overtime_record.index')),
+        load: @json(route('transaction.daily_time_record.overtime_record.load')),
+        benefits: @json(route('transaction.daily_time_record.overtime_record.benefits')),
+        postForm: @json(route('transaction.daily_time_record.overtime_record.post_form')),
+        postSave: @json(route('transaction.daily_time_record.overtime_record.post_save'))
     },
-    columnDefs: [
-      { targets: [3], className: 'ot-num' }
-    ]
-  });
-
-  const otPostTable = $('#otPostTable').DataTable({
-    deferRender: true,
-    processing: false,
-    paging: true,
-    searching: true,
-    ordering: false,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom: dtDom,
-    pageLength: 25,
-    language: {
-      emptyTable: 'No overtime rows found.'
+    csrfToken: @json(csrf_token()),
+    permissions: {
+        view: @json(auth()->user()?->can('transact overtime record view') ?? false),
+        download: false,
+        post: @json(auth()->user()?->can('transact overtime record post') ?? false)
     }
-  });
-
-  const s2Base = {
-    width: 'resolve',
-    dropdownAutoWidth: false
-  };
-
-  if ($.fn.select2) {
-    $('#otBranch').select2({ ...s2Base, placeholder: 'All Branch', allowClear: true });
-    $('#otDepartment').select2({ ...s2Base, placeholder: 'All Department', allowClear: true });
-    $('#otMonth').select2({ ...s2Base, minimumResultsForSearch: Infinity });
-    $('#otYear').select2({ ...s2Base, minimumResultsForSearch: Infinity });
-    $('#otCutoff').select2({ ...s2Base, minimumResultsForSearch: Infinity });
-    $('#otPostMonth').select2({ ...s2Base, dropdownParent: $('#otPostModal'), minimumResultsForSearch: Infinity });
-    $('#otPostYear').select2({ ...s2Base, dropdownParent: $('#otPostModal'), minimumResultsForSearch: Infinity });
-    $('#otPostCutoff').select2({ ...s2Base, dropdownParent: $('#otPostModal'), minimumResultsForSearch: Infinity });
-    $('#otBenefitType').select2({ ...s2Base, dropdownParent: $('#otPostModal') });
-  }
-
-  $('#otSearch').on('keyup', function () {
-    otTable.search(this.value).draw();
-  });
-
-  $('#otBranch, #otDepartment, #otMonth, #otYear, #otCutoff').on('change', function () {
-    loadOtRecord();
-  });
-
-  loadBenefitTypes();
-  loadOtRecord();
-
-  function getOtFilters() {
-    return {
-      branch: $('#otBranch').val(),
-      department: $('#otDepartment').val(),
-      month: $('#otMonth').val(),
-      year: $('#otYear').val(),
-      cutoff: $('#otCutoff').val()
-    };
-  }
-
-  function loadBenefitTypes() {
-    ajaxRequest({
-      method: 'GET',
-      url: benefitUrl,
-      data: null,
-      successCallback: function (res) {
-        const items = res.data || [];
-        let html = '<option value="">Select Benefit Type</option>';
-        items.forEach(function (item) {
-          html += `<option value="${escapeHtml(item.value)}">${escapeHtml(item.text)}</option>`;
-        });
-        $('#otBenefitType').html(html).trigger('change');
-      },
-      errorCallback: function () {
-        $('#otBenefitType').html('<option value="">Select Benefit Type</option>').trigger('change');
-      }
-    });
-  }
-
-  function loadOtRecord() {
-    ajaxRequest({
-      method: 'GET',
-      url: loadUrl,
-      data: getOtFilters(),
-      successCallback: function (res) {
-        const list = res.data?.list || [];
-
-        const rows = list.map(function (r, idx) {
-          const totalMinutes = Number(r.total_ot_minutes || 0);
-          const otHtml = totalMinutes > 0
-            ? `<span class="click-pill" onclick="window.openOtPostModal('${escapeJs(r.dtrid ?? '')}','${escapeJs(r.name ?? '')}')">${escapeHtml(r.no_ot ?? '0')}</span>`
-            : `<span class="click-pill disabled">${escapeHtml(r.no_ot ?? '0')}</span>`;
-
-          return [
-            idx + 1,
-            escapeHtml(r.employee_id ?? ''),
-            escapeHtml(r.name ?? ''),
-            otHtml
-          ];
-        });
-
-        otTable.clear().rows.add(rows).draw(false);
-        otTable.columns.adjust().draw(false);
-      },
-      errorCallback: function () {
-        otTable.clear().draw(false);
-        Swal.fire('Error', 'Unable to load overtime record.', 'error');
-      }
-    });
-  }
-
-  window.openOtPostModal = function (dtrid, name) {
-    const filters = getOtFilters();
-
-    otPostState.dtrid = dtrid;
-    otPostState.employeeName = name;
-    otPostState.payload = null;
-
-    $('#otPostEmployeeName').text(name);
-    $('#otPostMonth').val(filters.month).trigger('change');
-    $('#otPostYear').val(filters.year).trigger('change');
-    $('#otPostCutoff').val(filters.cutoff).trigger('change');
-
-    otPostModal.show();
-
-    ajaxRequest({
-      method: 'GET',
-      url: postFormUrl,
-      data: Object.assign({ dtrid: dtrid }, filters),
-      successCallback: function (res) {
-        otPostState.payload = res.data || {};
-        fillOtPostModal(otPostState.payload);
-      },
-      errorCallback: function (xhr) {
-        Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load OT post form.', 'error');
-      }
-    });
-  };
-
-  function fillOtPostModal(data) {
-    const rows = data.rows || [];
-    const tableRows = rows.map(function (r, idx) {
-      return [
-        r.no ?? (idx + 1),
-        escapeHtml(r.date ?? ''),
-        `<input type="number" min="0" step="0.01" class="form-control form-control-sm ot-hours-input" value="${escapeHtml(r.hours ?? 0)}" onchange="window.updateOtRow(${idx}, this.value)">`,
-        escapeHtml(r.rate_percent_text ?? '130.00'),
-        escapeHtml(r.rate_per_hour_text ?? '0.00'),
-        escapeHtml(r.total_text ?? '0.00')
-      ];
-    });
-
-    otPostTable.clear().rows.add(tableRows).draw(false);
-    $('#otPostGrandTotal').text(data.grand_total_text ?? '0.00');
-    $('#otPostSummaryAmount').text(data.grand_total_text ?? '0.00');
-  }
-
-  window.updateOtRow = function (index, hoursValue) {
-    if (!otPostState.payload || !otPostState.payload.rows || !otPostState.payload.rows[index]) {
-      return;
-    }
-
-    const row = otPostState.payload.rows[index];
-    const hours = parseFloat(hoursValue || 0);
-    row.hours = hours;
-    row.total = hours * parseFloat(row.rate_per_hour || 0) * (parseFloat(row.rate_percent || 0) / 100);
-    row.total_text = formatMoney(row.total);
-
-    otPostState.payload.rows[index] = row;
-    otPostState.payload.grand_total = otPostState.payload.rows.reduce(function (sum, x) {
-      return sum + parseFloat(x.total || 0);
-    }, 0);
-    otPostState.payload.grand_total_text = formatMoney(otPostState.payload.grand_total);
-
-    fillOtPostModal(otPostState.payload);
-  };
-
-  window.submitOtPost = function () {
-    const filters = getOtFilters();
-
-    ajaxRequest({
-      method: 'POST',
-      url: postSaveUrl,
-      data: {
-        _token: '{{ csrf_token() }}',
-        dtrid: otPostState.dtrid,
-        month: filters.month,
-        year: filters.year,
-        cutoff: filters.cutoff,
-        post_month: $('#otPostMonth').val(),
-        post_year: $('#otPostYear').val(),
-        post_cutoff: $('#otPostCutoff').val(),
-        benefit_id: $('#otBenefitType').val(),
-        rows: JSON.stringify(otPostState.payload?.rows || [])
-      },
-      successCallback: function (res) {
-        if (res.status) {
-          Swal.fire({ icon: 'success', title: 'Posted!', text: res.message || 'Overtime posted successfully.', timer: 1200, showConfirmButton: false });
-          otPostModal.hide();
-          loadOtRecord();
-        } else {
-          Swal.fire('Error', res.message || 'Overtime post failed.', 'error');
-        }
-      },
-      errorCallback: function (xhr) {
-        Swal.fire('Error', xhr?.responseJSON?.message || 'Overtime post failed.', 'error');
-      }
-    });
-  };
-
-  function formatMoney(value) {
-    return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  }
-
-  function escapeHtml(str) {
-    return String(str ?? '')
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;')
-      .replaceAll("'", '&#039;');
-  }
-
-  function escapeJs(str) {
-    return String(str ?? '')
-      .replaceAll('\\', '\\\\')
-      .replaceAll("'", "\\'")
-      .replaceAll('"', '\\"')
-      .replaceAll('\n', '\\n')
-      .replaceAll('\r', '\\r');
-  }
-
-});
+};
 </script>
+<script src="{{ asset('js/transaction/daily_time_record/overtime_record.js') }}"></script>
 @endpush

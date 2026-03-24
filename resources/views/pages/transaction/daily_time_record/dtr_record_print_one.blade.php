@@ -142,20 +142,6 @@
             }
         }
     </style>
-
-    <script>
-        window.addEventListener('load', function () {
-            setTimeout(function () {
-                window.print();
-            }, 250);
-        });
-
-        window.addEventListener('afterprint', function () {
-            try {
-                window.close();
-            } catch (e) {}
-        });
-    </script>
 </head>
 <body>
     <div class="sheet">
@@ -250,5 +236,7 @@
             Valid to the prescribed office hours.
         </div>
     </div>
+
+    <script src="{{ asset('js/transaction/daily_time_record/dtr_record_print_one.js') }}"></script>
 </body>
 </html>

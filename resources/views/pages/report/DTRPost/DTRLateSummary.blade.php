@@ -5,6 +5,10 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
+  #lateSearch{
+    width:260px;
+  }
+
   #dtr_late_records .table-responsive{
     display:flex;
     flex-direction:column;
@@ -155,6 +159,11 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
+        <input type="text"
+               id="lateSearch"
+               class="form-control form-control-sm table-search"
+               placeholder="Search employee...">
+
         <button class="btn btn-primary btn-sm px-3" id="btnView" type="button">
           <i class="bi bi-arrow-repeat"></i> View
         </button>

@@ -4,7 +4,6 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-
 <style>
   #lateSearch{ width:260px; }
   #laterecord .card-header .btn{ height:38px; padding:0 14px; white-space:nowrap; display:inline-flex; align-items:center; gap:6px; }
@@ -214,7 +213,7 @@
                 <select class="form-select" id="lateSalaryDeductionType"></select>
               </div>
               <div class="col-md-2 d-grid">
-                <button type="button" class="btn btn-success" onclick="submitLateSalaryPost()">Post</button>
+                <button type="button" class="btn btn-success" id="btnLateSalaryPost">Post</button>
               </div>
             </div>
           </div>
@@ -269,7 +268,7 @@
                 <input type="date" class="form-control" id="lateLeavePostDate">
               </div>
               <div class="col-md-2 d-grid">
-                <button type="button" class="btn btn-success" onclick="submitLateLeavePost()">Post</button>
+                <button type="button" class="btn btn-success" id="btnLateLeavePost">Post</button>
               </div>
             </div>
           </div>
@@ -317,289 +316,25 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-  const loadUrl = @json(route('transaction.daily_time_record.late_record.load'));
-  const latePostFormUrl = @json(route('transaction.daily_time_record.late_record.post_form'));
-  const latePostSalaryUrl = @json(route('transaction.daily_time_record.late_record.post_salary'));
-  const latePostLeaveUrl = @json(route('transaction.daily_time_record.late_record.post_leave'));
-  const latePostedListUrl = @json(route('transaction.daily_time_record.late_record.posted_list'));
-  const latePostedDeleteUrl = @json(route('transaction.daily_time_record.late_record.posted_delete'));
-  const lateDeductionsUrl = @json(route('transaction.daily_time_record.late_record.deductions'));
-
-  let latePostModal = new bootstrap.Modal(document.getElementById('latePostModal'));
-  let latePostedListModal = new bootstrap.Modal(document.getElementById('latePostedListModal'));
-
-  let latePostState = { dtrid: '', employeeName: '', payload: null };
-  let lateListState = { dtrid: '', employeeName: '' };
-
-  const dtDom = "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
-
-  const lateTable = $('#lateTable').DataTable({
-    deferRender: true, processing: true, paging: true, searching: true, ordering: false,
-    lengthChange: true, autoWidth: false, responsive: false, scrollX: false, dom: dtDom,
-    pageLength: 10, language: { emptyTable: 'No late records found.' },
-    columnDefs: [{ targets: [3,4,5], className: 'late-num' }, { targets: [6], className: 'text-center', orderable: false, searchable: false }]
-  });
-
-  const latePostedTable = $('#latePostedTable').DataTable({
-    deferRender: true, processing: true, paging: true, searching: true, ordering: false,
-    lengthChange: true, autoWidth: false, responsive: false, scrollX: false, dom: dtDom,
-    pageLength: 10, language: { emptyTable: 'No posted late records found.' },
-    columnDefs: [{ targets: [4], className: 'text-center', orderable: false, searchable: false }]
-  });
-
-  const s2Base = { width: 'resolve', dropdownAutoWidth: false };
-  if ($.fn.select2) {
-    $('#lateBranch').select2({ ...s2Base, placeholder: 'All Branch', allowClear: true });
-    $('#lateDepartment').select2({ ...s2Base, placeholder: 'All Department', allowClear: true });
-    $('#lateMonth').select2({ ...s2Base, minimumResultsForSearch: Infinity });
-    $('#lateYear').select2({ ...s2Base, minimumResultsForSearch: Infinity });
-    $('#lateCutoff').select2({ ...s2Base, minimumResultsForSearch: Infinity });
-    $('#lateSalaryPostMonth').select2({ ...s2Base, dropdownParent: $('#latePostModal'), minimumResultsForSearch: Infinity });
-    $('#lateSalaryPostYear').select2({ ...s2Base, dropdownParent: $('#latePostModal'), minimumResultsForSearch: Infinity });
-    $('#lateSalaryPostCutoff').select2({ ...s2Base, dropdownParent: $('#latePostModal'), minimumResultsForSearch: Infinity });
-    $('#lateSalaryDeductionType').select2({ ...s2Base, dropdownParent: $('#latePostModal') });
-  }
-
-  $('#lateSearch').on('keyup', function () { lateTable.search(this.value).draw(); });
-  $('#lateBranch, #lateDepartment, #lateMonth, #lateYear, #lateCutoff').on('change', function () { loadLateRecord(); });
-  $('#lateSalaryPostDays, #lateSalaryPostHours, #lateSalaryPostMinutes, #lateSalaryRateDays, #lateSalaryRateHours, #lateSalaryRateMinutes').on('input', computeLateSalaryTotals);
-  $('#lateLeaveSlDays, #lateLeaveSlHours, #lateLeaveSlMinutes, #lateLeaveVlDays, #lateLeaveVlHours, #lateLeaveVlMinutes').on('input', computeLateLeaveTotals);
-  loadLateRecord();
-
-  function getLateFilters() {
-    return { branch: $('#lateBranch').val(), department: $('#lateDepartment').val(), month: $('#lateMonth').val(), year: $('#lateYear').val(), cutoff: $('#lateCutoff').val() };
-  }
-
-  function loadLateRecord() {
-    ajaxRequest({
-      method: 'GET', url: loadUrl, data: getLateFilters(),
-      successCallback: function (res) {
-        const list = res.data?.list || [];
-        const rows = list.map(function (r, idx) {
-          const hasAcc = Number(r.acc_minutes || 0) > 0;
-          const actionHtml = `
-            <div class="d-flex justify-content-center gap-1">
-              <button type="button" class="btn btn-sm btn-outline-success" title="Post" onclick="window.openLatePostModalFromLateRecord('${escapeJs(r.dtrid ?? '')}','${escapeJs(r.name ?? '')}')" ${hasAcc ? '' : 'disabled'}>
-                <i class="bi bi-pencil-square"></i>
-              </button>
-              <button type="button" class="btn btn-outline-primary mini-btn" title="View List" onclick="window.openLatePostedListFromLateRecord('${escapeJs(r.dtrid ?? '')}','${escapeJs(r.name ?? '')}')" ${Number(r.posted_minutes || 0) > 0 ? '' : 'disabled'}>
-                <i class="bi bi-eye"></i>
-              </button>
-            </div>`;
-          return [idx + 1, escapeHtml(r.emp_id ?? ''), escapeHtml(r.name ?? ''), escapeHtml(r.no_late ?? '0'), escapeHtml(r.post_late ?? '0'), escapeHtml(r.acc_late ?? '0'), actionHtml];
-        });
-        lateTable.clear().rows.add(rows).draw(false);
-        lateTable.columns.adjust().draw(false);
-      },
-      errorCallback: function () {
-        lateTable.clear().draw(false);
-        Swal.fire('Error', 'Unable to load late record.', 'error');
-      }
-    });
-  }
-
-  window.openLatePostModalFromLateRecord = function (dtrid, name) {
-    const filters = getLateFilters();
-    latePostState = { dtrid: dtrid, employeeName: name, payload: null };
-    $('#latePostEmployeeName').text(name);
-    $('#lateSalaryPostMonth').val(filters.month).trigger('change');
-    $('#lateSalaryPostYear').val(filters.year).trigger('change');
-    $('#lateSalaryPostCutoff').val(filters.cutoff).trigger('change');
-    $('#lateLeavePostDate').val(new Date().toISOString().slice(0, 10));
-    loadDeductions();
-    latePostModal.show();
-
-    ajaxRequest({
-      method: 'GET', url: latePostFormUrl, data: Object.assign({ dtrid: dtrid }, filters),
-      successCallback: function (res) { latePostState.payload = res.data || {}; fillLatePostModal(latePostState.payload); },
-      errorCallback: function (xhr) { Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load post form.', 'error'); }
-    });
-  };
-
-  function loadDeductions() {
-    ajaxRequest({
-      method: 'GET', url: lateDeductionsUrl, data: null,
-      successCallback: function (res) {
-        const items = res.data || [];
-        let html = '<option value=""></option>';
-        items.forEach(function (item) { html += `<option value="${escapeHtml(item.value)}">${escapeHtml(item.text)}</option>`; });
-        $('#lateSalaryDeductionType').html(html).trigger('change');
-      },
-      errorCallback: function () { $('#lateSalaryDeductionType').html('<option value=""></option>').trigger('change'); }
-    });
-  }
-
-  window.openLatePostedListFromLateRecord = function (dtrid, name) {
-    lateListState = { dtrid: dtrid, employeeName: name };
-    $('#latePostedEmployeeName').text(name);
-    latePostedListModal.show();
-
-    ajaxRequest({
-      method: 'GET', url: latePostedListUrl, data: { dtrid: dtrid, year: $('#lateYear').val() },
-      successCallback: function (res) {
-        const list = res.data?.list || [];
-        const rows = list.map(function (r, idx) {
-          return [
-            idx + 1,
-            escapeHtml(r.period ?? ''),
-            escapeHtml(r.no_late ?? '0'),
-            escapeHtml(r.remark ?? ''),
-            `<button type="button" class="btn btn-danger posted-delete-btn" onclick="window.deleteLatePostedItem(${JSON.stringify(r).replace(/"/g, '&quot;')})" title="Delete"><i class="bi bi-x-lg"></i></button>`
-          ];
-        });
-        latePostedTable.clear().rows.add(rows).draw(false);
-        latePostedTable.columns.adjust().draw(false);
-      },
-      errorCallback: function (xhr) {
-        latePostedTable.clear().draw(false);
-        Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load posted list.', 'error');
-      }
-    });
-  };
-
-  window.deleteLatePostedItem = function (row) {
-    Swal.fire({ icon: 'warning', title: 'Delete posted item?', text: 'This posted late entry will be removed.', showCancelButton: true, confirmButtonText: 'Yes, delete', cancelButtonText: 'Cancel' }).then(function (r) {
-      if (!r.isConfirmed) return;
-      ajaxRequest({
-        method: 'DELETE', url: latePostedDeleteUrl,
-        data: {
-          _token: '{{ csrf_token() }}',
-          id: row.id,
-          dtrid: lateListState.dtrid,
-          month: row.recmon,
-          year: row.recyr,
-          type: row.rtype,
-          crtype: row.crtype,
-          nolate: row.nolate
-        },
-        successCallback: function (res) {
-          if (res.status) {
-            Swal.fire({ icon: 'success', title: 'Deleted!', timer: 1000, showConfirmButton: false });
-            window.openLatePostedListFromLateRecord(lateListState.dtrid, lateListState.employeeName);
-            loadLateRecord();
-          } else {
-            Swal.fire('Warning', res.message || 'Unable to delete.', 'warning');
-          }
-        },
-        errorCallback: function (xhr) { Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to delete posted item.', 'error'); }
-      });
-    });
-  };
-
-  function fillLatePostModal(payload) {
-    const salary = payload.salary || {};
-    const leave = payload.leave || {};
-    setText('#lateSalaryLateDays', salary.days?.late ?? 0);
-    setText('#lateSalaryLateHours', salary.hours?.late ?? 0);
-    setText('#lateSalaryLateMinutes', salary.minutes?.late ?? 0);
-    $('#lateSalaryPostDays').val(salary.days?.post ?? 0);
-    $('#lateSalaryPostHours').val(salary.hours?.post ?? 0);
-    $('#lateSalaryPostMinutes').val(salary.minutes?.post ?? 0);
-    $('#lateSalaryRateDays').val(salary.days?.rate ?? 0);
-    $('#lateSalaryRateHours').val(salary.hours?.rate ?? 0);
-    $('#lateSalaryRateMinutes').val(salary.minutes?.rate ?? 0);
-    setText('#lateLeaveSlRem', leave.sl_remaining ?? 0);
-    setText('#lateLeaveVlRem', leave.vl_remaining ?? 0);
-    setText('#lateLeaveTotalRem', leave.total_remaining ?? 0);
-    setText('#lateLeaveLateDays', leave.days?.late ?? 0);
-    setText('#lateLeaveLateHours', leave.hours?.late ?? 0);
-    setText('#lateLeaveLateMinutes', leave.minutes?.late ?? 0);
-    $('#lateLeaveSlDays').val(leave.days?.sl_post ?? 0);
-    $('#lateLeaveSlHours').val(leave.hours?.sl_post ?? 0);
-    $('#lateLeaveSlMinutes').val(leave.minutes?.sl_post ?? 0);
-    $('#lateLeaveVlDays').val(leave.days?.vl_post ?? 0);
-    $('#lateLeaveVlHours').val(leave.hours?.vl_post ?? 0);
-    $('#lateLeaveVlMinutes').val(leave.minutes?.vl_post ?? 0);
-    computeLateSalaryTotals();
-    computeLateLeaveTotals();
-  }
-
-  function num(v) { const n = parseFloat(v); return isNaN(n) ? 0 : n; }
-  function setText(selector, value) { $(selector).text(value ?? 0); }
-
-  function computeLateSalaryTotals() {
-    const day = num($('#lateSalaryPostDays').val());
-    const hour = num($('#lateSalaryPostHours').val());
-    const minute = num($('#lateSalaryPostMinutes').val());
-    const salDay = num($('#lateSalaryRateDays').val());
-    const salHour = num($('#lateSalaryRateHours').val());
-    const salMinute = num($('#lateSalaryRateMinutes').val());
-    const totalDay = day * salDay;
-    const totalHour = hour * salHour;
-    const totalMinute = minute * salMinute;
-    setText('#lateSalaryTotalDays', totalDay.toFixed(2));
-    setText('#lateSalaryTotalHours', totalHour.toFixed(2));
-    setText('#lateSalaryTotalMinutes', totalMinute.toFixed(2));
-    setText('#lateSalaryGrandTotal', (totalDay + totalHour + totalMinute).toFixed(2));
-  }
-
-  function computeLateLeaveTotals() {
-    const sl = num($('#lateLeaveSlDays').val()) + num($('#lateLeaveSlHours').val()) + num($('#lateLeaveSlMinutes').val());
-    const vl = num($('#lateLeaveVlDays').val()) + num($('#lateLeaveVlHours').val()) + num($('#lateLeaveVlMinutes').val());
-    setText('#lateLeaveSlTotal', sl.toFixed(3));
-    setText('#lateLeaveVlTotal', vl.toFixed(3));
-  }
-
-  window.submitLateSalaryPost = function () {
-    const payload = {
-      _token: '{{ csrf_token() }}',
-      dtrid: latePostState.dtrid,
-      month: $('#lateMonth').val(),
-      year: $('#lateYear').val(),
-      cutoff: $('#lateCutoff').val(),
-      post_month: $('#lateSalaryPostMonth').val(),
-      post_year: $('#lateSalaryPostYear').val(),
-      post_cutoff: $('#lateSalaryPostCutoff').val(),
-      post_days: $('#lateSalaryPostDays').val(),
-      post_hours: $('#lateSalaryPostHours').val(),
-      post_minutes: $('#lateSalaryPostMinutes').val(),
-      salary_day: $('#lateSalaryRateDays').val(),
-      salary_hour: $('#lateSalaryRateHours').val(),
-      salary_minute: $('#lateSalaryRateMinutes').val(),
-      deduction_type: $('#lateSalaryDeductionType').val()
-    };
-
-    ajaxRequest({
-      method: 'POST', url: latePostSalaryUrl, data: payload,
-      successCallback: function (res) {
-        Swal.fire('Success', res.message || 'Record was successfully save', 'success');
-        latePostModal.hide();
-        loadLateRecord();
-      },
-      errorCallback: function (xhr) { Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to post salary.', 'error'); }
-    });
-  };
-
-  window.submitLateLeavePost = function () {
-    const payload = {
-      _token: '{{ csrf_token() }}',
-      dtrid: latePostState.dtrid,
-      post_date: $('#lateLeavePostDate').val(),
-      month: $('#lateMonth').val(),
-      year: $('#lateYear').val(),
-      cutoff: $('#lateCutoff').val(),
-      sl_days: $('#lateLeaveSlDays').val(),
-      sl_hours: $('#lateLeaveSlHours').val(),
-      sl_minutes: $('#lateLeaveSlMinutes').val(),
-      vl_days: $('#lateLeaveVlDays').val(),
-      vl_hours: $('#lateLeaveVlHours').val(),
-      vl_minutes: $('#lateLeaveVlMinutes').val()
-    };
-
-    ajaxRequest({
-      method: 'POST', url: latePostLeaveUrl, data: payload,
-      successCallback: function (res) {
-        Swal.fire('Success', res.message || 'Record was successfully save', 'success');
-        latePostModal.hide();
-        loadLateRecord();
-      },
-      errorCallback: function (xhr) { Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to post leave credit.', 'error'); }
-    });
-  };
-
-  function escapeHtml(value) { return $('<div>').text(value ?? '').html(); }
-  function escapeJs(value) { return String(value ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\"/g, '&quot;'); }
-});
+window.pageConfig = {
+    routes: {
+        index: @json(route('transaction.daily_time_record.late_record.index')),
+        load: @json(route('transaction.daily_time_record.late_record.load')),
+        deductions: @json(route('transaction.daily_time_record.late_record.deductions')),
+        postForm: @json(route('transaction.daily_time_record.late_record.post_form')),
+        postSalary: @json(route('transaction.daily_time_record.late_record.post_salary')),
+        postLeave: @json(route('transaction.daily_time_record.late_record.post_leave')),
+        postedList: @json(route('transaction.daily_time_record.late_record.posted_list')),
+        postedDelete: @json(route('transaction.daily_time_record.late_record.posted_delete'))
+    },
+    csrfToken: @json(csrf_token()),
+    permissions: {
+        view: @json(auth()->user()?->can('transact late record view') ?? false),
+        download: false,
+        post: @json(auth()->user()?->can('transact late record post') ?? false),
+        delete: @json(auth()->user()?->can('transact late record delete') ?? false)
+    }
+};
 </script>
+<script src="{{ asset('js/transaction/daily_time_record/late_record.js') }}"></script>
 @endpush

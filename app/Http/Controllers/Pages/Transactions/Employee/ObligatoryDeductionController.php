@@ -13,22 +13,30 @@ use Illuminate\Support\Facades\Log;
 
 class ObligatoryDeductionController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:view obligatory deduction')->only([
+            'index',
+            'branches',
+            'departments',
+            'list',
+            'additionalList',
+        ]);
+
+        $this->middleware('permission:update obligatory deduction')->only([
+            'update',
+            'additionalSave',
+        ]);
+    }
+
     public function index()
     {
-        abort_unless(
-            auth()->user()?->can('view obligatory deduction') || auth()->check(),
-            403
-        );
 
         return view('pages.transaction.employee.obligatory_deduction');
     }
 
     public function branches()
     {
-        abort_unless(
-            auth()->user()?->can('view obligatory deduction') || auth()->check(),
-            403
-        );
 
         $rows = ComBranch::query()
             ->select('id', 'name')
@@ -42,10 +50,6 @@ class ObligatoryDeductionController extends Controller
 
     public function departments(Request $request)
     {
-        abort_unless(
-            auth()->user()?->can('view obligatory deduction') || auth()->check(),
-            403
-        );
 
         $rows = DepartmentModel::query()
             ->select('id', 'name')
@@ -59,10 +63,6 @@ class ObligatoryDeductionController extends Controller
 
     public function list(Request $request)
     {
-        abort_unless(
-            auth()->user()?->can('view obligatory deduction') || auth()->check(),
-            403
-        );
 
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
@@ -166,10 +166,6 @@ class ObligatoryDeductionController extends Controller
 
     public function update(Request $request)
     {
-        abort_unless(
-            auth()->user()?->can('update obligatory deduction') || auth()->check(),
-            403
-        );
 
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
@@ -349,10 +345,6 @@ class ObligatoryDeductionController extends Controller
 
     public function additionalList(Request $request)
     {
-        abort_unless(
-            auth()->user()?->can('view obligatory deduction') || auth()->check(),
-            403
-        );
 
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
@@ -445,10 +437,6 @@ class ObligatoryDeductionController extends Controller
 
     public function additionalSave(Request $request)
     {
-        abort_unless(
-            auth()->user()?->can('update obligatory deduction') || auth()->check(),
-            403
-        );
 
         $validated = $request->validate([
             'period'              => ['required', 'in:1,2,3,15,30'],

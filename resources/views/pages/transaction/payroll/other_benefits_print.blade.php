@@ -24,7 +24,7 @@
 <body>
 <div class="wrapper">
     <div class="no-print" style="margin-bottom:12px;">
-        <button onclick="window.print()">Print</button>
+        <button type="button" id="btnPrintNow">Print</button>
     </div>
 
     <h2>{{ $typeLabel }}</h2>
@@ -38,7 +38,10 @@
         <tr>
             <th style="width:70px;" class="text-center">No.</th>
             <th>Name</th>
-            <th style="width:160px;" class="text-end">Total</th>
+            @foreach($columns as $column)
+                <th style="width:140px;" class="text-end">{{ $column['label'] }}</th>
+            @endforeach
+            <th style="width:150px;" class="text-end">Total</th>
         </tr>
         </thead>
         <tbody>
@@ -46,21 +49,39 @@
             <tr>
                 <td class="text-center">{{ $row['no'] }}</td>
                 <td>{{ $row['employee_name'] }}</td>
+                @foreach($columns as $column)
+                    <td class="text-end">{{ number_format((float) ($row['cells'][$column['key']]['amount'] ?? 0), 2) }}</td>
+                @endforeach
                 <td class="text-end">{{ number_format((float) $row['total'], 2) }}</td>
             </tr>
         @empty
             <tr>
-                <td colspan="3" class="text-center">No records found.</td>
+                <td colspan="{{ count($columns) + 3 }}" class="text-center">No records found.</td>
             </tr>
         @endforelse
         </tbody>
         <tfoot>
         <tr class="grand-total">
-            <td colspan="2" class="text-end">Grand Total</td>
+            <td colspan="{{ count($columns) + 2 }}" class="text-end">Grand Total</td>
             <td class="text-end">{{ $grandTotal }}</td>
         </tr>
         </tfoot>
     </table>
 </div>
+
+<script>
+window.pageConfig = {
+    routes: {},
+    csrfToken: '',
+    permissions: {
+        view: true,
+        create: false,
+        edit: false,
+        delete: false,
+        download: false
+    }
+};
+</script>
+<script src="{{ asset('js/transaction/payroll/other_benefits_print.js') }}"></script>
 </body>
 </html>

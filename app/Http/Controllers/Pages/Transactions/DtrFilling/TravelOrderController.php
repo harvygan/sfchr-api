@@ -17,16 +17,32 @@ use Illuminate\Support\Facades\DB;
 
 class TravelOrderController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:transaction travel order')->only([
+            'index',
+            'load',
+            'employees',
+            'show',
+        ]);
+
+        $this->middleware('permission:store transaction travel order')->only([
+            'store',
+        ]);
+
+        $this->middleware('permission:deleteBatch transaction travel order')->only([
+            'deleteBatch',
+        ]);
+    }
+
     public function index()
     {
-        abort_unless(auth()->user()?->can('view travel order transaction'), 403);
 
         return view('pages.transaction.dtr_filling.travel_order');
     }
 
     public function load(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view travel order transaction'), 403);
 
         $validated = $request->validate([
             'from' => ['nullable', 'date'],
@@ -81,7 +97,6 @@ class TravelOrderController extends Controller
 
     public function employees(): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view travel order transaction'), 403);
 
         $rows = EmployeeModel::query()
             ->with([
@@ -112,7 +127,6 @@ class TravelOrderController extends Controller
 
     public function show(int $id): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view travel order transaction'), 403);
 
         $row = OBTime::query()
             ->travelOrder()
@@ -155,7 +169,6 @@ class TravelOrderController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('create travel order transaction'), 403);
 
         $validated = $request->validate([
             'id'             => ['nullable', 'integer'],
@@ -247,7 +260,6 @@ class TravelOrderController extends Controller
 
     public function deleteBatch(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('delete travel order transaction'), 403);
 
         $validated = $request->validate([
             'ids'   => ['required', 'array', 'min:1'],

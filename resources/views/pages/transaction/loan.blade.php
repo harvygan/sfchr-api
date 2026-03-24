@@ -249,7 +249,7 @@
         >
 
         @can('transother loan add')
-        <button class="btn btn-primary btn-sm px-3 fw-semibold" type="button" onclick="openLoanModal(false)">
+        <button class="btn btn-primary btn-sm px-3 fw-semibold" type="button" id="btnAddLoan">
           <i class="bi bi-plus-circle"></i> Add New
         </button>
         @endcan
@@ -304,7 +304,6 @@
   </div>
 </div>
 
-<!-- LOAN MODAL -->
 <div class="modal fade" id="loanModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
     <form id="loanForm" class="modal-content border-0 shadow-lg rounded-3">
@@ -396,7 +395,6 @@
   </div>
 </div>
 
-<!-- EMPLOYEE PICKER MODAL -->
 <div class="modal fade" id="employeeModal" tabindex="-1">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0 shadow-lg rounded-3">
@@ -457,7 +455,6 @@
   </div>
 </div>
 
-<!-- EDIT LOAN MODAL -->
 <div class="modal fade" id="editLoanModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
     <form id="editLoanForm" class="modal-content border-0 shadow-lg rounded-3">
@@ -534,7 +531,6 @@
   </div>
 </div>
 
-<!-- DEDUCTION SCHEDULE MODAL -->
 <div class="modal fade sched-modal" id="deductionScheduleModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
@@ -563,7 +559,7 @@
 
           <div class="sched-field">
             <label>Deduction Period</label>
-            <select id="selloanperiod" class="form-select" onchange="computemonth();">
+            <select id="selloanperiod" class="form-select">
               <option value="3">Every Pay Day</option>
               <option value="1">15th of Month</option>
               <option value="2">30th of Month</option>
@@ -572,7 +568,7 @@
 
           <div class="sched-field">
             <label>Monthly Amortization</label>
-            <input type="number" class="form-control text-end" id="txtdeductotal" oninput="computemonth();">
+            <input type="number" class="form-control text-end" id="txtdeductotal">
           </div>
 
           <div class="sched-field">
@@ -582,7 +578,7 @@
 
           <div class="sched-field">
             <label>Start Month</label>
-            <input type="month" class="form-control" id="txtschedsdate" onchange="computemonth();">
+            <input type="month" class="form-control" id="txtschedsdate">
           </div>
 
           <div class="sched-field">
@@ -616,7 +612,7 @@
                   <th class="text-center">30th</th>
                   <th style="width:140px" class="text-center">
                     @can('transother loan upd')
-                    <button class="btn btn-warning btn-sm" type="button" onclick="deleteLoanSchedule($('#txtloanid').val())">
+                    <button class="btn btn-warning btn-sm" type="button" id="btnDeleteAllSchedule">
                       <i class="bi bi-trash"></i> Delete All
                     </button>
                     @else
@@ -644,7 +640,7 @@
         </button>
 
         @can('transother loan upd')
-        <button class="btn btn-primary" type="button" onclick="savescheddeduction();">
+        <button class="btn btn-primary" type="button" id="btnSaveSchedule">
           <i class="bi bi-save"></i> Save Schedule
         </button>
         @endcan
@@ -657,795 +653,30 @@
 
 @push('scripts')
 <script>
-let EMPLOYEE_MODAL_ROWS = [];
-
-const loanDT = $('#loanTable').DataTable({
-  deferRender: true,
-  paging: true,
-  searching: true,
-  ordering: false,
-  autoWidth: false,
-  responsive: false,
-  scrollX: true,
-  dom:
-    "<'dt-scroll'tr>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-  pageLength: 25,
-  language: {
-    emptyTable: 'No loan records found.'
-  }
-});
-
-const employeeDT = $('#employeeTable').DataTable({
-  processing: true,
-  paging: true,
-  searching: true,
-  ordering: true,
-  lengthChange: true,
-  autoWidth: false,
-  responsive: false,
-  scrollX: false,
-  dom:
-    "<'dt-scroll'tr>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-  language: {
-    emptyTable: 'No employees found.'
-  },
-  columnDefs: [
-    { targets: -1, orderable: false, searchable: false, className: 'text-center' }
-  ]
-});
-
-let loanTimer = null;
-
-function loanAutoLoad() {
-  clearTimeout(loanTimer);
-  loanTimer = setTimeout(function () {
-    loadLoans();
-  }, 150);
-}
-
-function initLoanSelect2() {
-  if (!$.fn.select2) return;
-
-  const s2Base = { width: 'resolve', dropdownAutoWidth: false };
-
-  if (!$('#loanDeduction').hasClass('select2-hidden-accessible')) {
-    $('#loanDeduction').select2({
-      ...s2Base,
-      placeholder: 'All',
-      allowClear: true
-    });
-  }
-
-  if (!$('#m_deduction').hasClass('select2-hidden-accessible')) {
-    $('#m_deduction').select2({
-      ...s2Base,
-      dropdownParent: $('#loanModal')
-    });
-  }
-
-  if (!$('#m_status').hasClass('select2-hidden-accessible')) {
-    $('#m_status').select2({
-      ...s2Base,
-      minimumResultsForSearch: Infinity,
-      dropdownParent: $('#loanModal')
-    });
-  }
-
-  if (!$('#e_deduction').hasClass('select2-hidden-accessible')) {
-    $('#e_deduction').select2({
-      ...s2Base,
-      dropdownParent: $('#editLoanModal')
-    });
-  }
-
-  if (!$('#e_status').hasClass('select2-hidden-accessible')) {
-    $('#e_status').select2({
-      ...s2Base,
-      minimumResultsForSearch: Infinity,
-      dropdownParent: $('#editLoanModal')
-    });
-  }
-
-  if (!$('#employeeFilterBranch').hasClass('select2-hidden-accessible')) {
-    $('#employeeFilterBranch').select2({
-      ...s2Base,
-      placeholder: 'All Branch',
-      allowClear: true,
-      dropdownParent: $('#employeeModal')
-    });
-  }
-
-  if (!$('#employeeFilterDepartment').hasClass('select2-hidden-accessible')) {
-    $('#employeeFilterDepartment').select2({
-      ...s2Base,
-      placeholder: 'All Department',
-      allowClear: true,
-      dropdownParent: $('#employeeModal')
-    });
-  }
-}
-
-function filters() {
-  return {
-    deduction_id: $('#loanDeduction').val(),
-    date_from: $('#loanDateFrom').val(),
-    date_to: $('#loanDateTo').val()
-  };
-}
-
-function money(n) {
-  const x = parseFloat(n ?? 0);
-  return x.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;');
-}
-
-function escapeJs(str) {
-  return String(str ?? '')
-    .replaceAll('\\', '\\\\')
-    .replaceAll("'", "\\'");
-}
-
-function handleAjaxValidation(xhr, fallbackMessage) {
-  if (xhr?.status === 422) {
-    let msg = '';
-    Object.values(xhr.responseJSON?.errors || {}).forEach(function (arr) {
-      msg += (arr?.[0] || '') + '<br>';
-    });
-
-    Swal.fire('Validation Error', msg || fallbackMessage, 'error');
-    return;
-  }
-
-  Swal.fire('Error', xhr?.responseJSON?.message ?? fallbackMessage, 'error');
-}
-
-function loadDeductionOptions() {
-  ajaxRequest({
-    method: 'GET',
-    url: "{{ route('transaction.loan.deductions') }}",
-    successCallback: function (res) {
-      const list = res.data?.list || [];
-      const optFilter = ['<option value="">All</option>']
-        .concat(list.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`))
-        .join('');
-
-      $('#loanDeduction').html(optFilter).trigger('change.select2');
-
-      const optModal = ['<option value=""></option>']
-        .concat(list.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`))
-        .join('');
-
-      $('#m_deduction').html(optModal).trigger('change.select2');
-      $('#e_deduction').html(optModal).trigger('change.select2');
+window.pageConfig = {
+    routes: {
+        index: @json(route('transaction.loan.index')),
+        load: @json(route('transaction.loan.load')),
+        get: @json(route('transaction.loan.get')),
+        deductions: @json(route('transaction.loan.deductions')),
+        employees: @json(route('transaction.loan.employees')),
+        store: @json(route('transaction.loan.store')),
+        update: @json(route('transaction.loan.update')),
+        delete: @json(route('transaction.loan.delete')),
+        scheduleLoad: @json(route('transaction.loan.schedule.load')),
+        scheduleSave: @json(route('transaction.loan.schedule.save')),
+        scheduleDelete: @json(route('transaction.loan.schedule.delete')),
+        scheduleDeleteRow: @json(route('transaction.loan.schedule.delete-row'))
     },
-    errorCallback: function () {
-      Swal.fire('Error', 'Failed to load deductions.', 'error');
+    csrfToken: @json(csrf_token()),
+    permissions: {
+        view: @json(auth()->user()?->can('transother loan') ?? false),
+        create: @json(auth()->user()?->can('transother loan add') ?? false),
+        edit: @json(auth()->user()?->can('transother loan upd') ?? false),
+        delete: @json(auth()->user()?->can('transother loan del') ?? false),
+        download: false
     }
-  });
-}
-
-function loadLoans() {
-  ajaxRequest({
-    method: 'GET',
-    url: "{{ route('transaction.loan.load') }}",
-    data: filters(),
-    successCallback: function (res) {
-      const list = res.data?.list || [];
-      const rows = list.map((r, idx) => {
-        const remMonths = Number(r.rem_months ?? 0);
-        const remHtml = remMonths < 0
-          ? `<div class="num rem-neg">${escapeHtml(remMonths)}</div>`
-          : `<div class="num">${escapeHtml(remMonths)}</div>`;
-
-        const actions = `
-          <div class="d-inline-flex gap-1">
-            @can('transother loan upd')
-            <button class="btn btn-sm btn-outline-success table-action" type="button" title="Edit" onclick="editLoan('${r.lid}')">
-              <i class="fas fa-edit"></i>
-            </button>
-            <button class="btn btn-sm btn-outline-warning table-action" type="button" title="Deduction Schedule" onclick="deductionSchedule('${r.lid}')">
-              <i class="fas fa-calendar-week"></i>
-            </button>
-            @endcan
-
-            @can('transother loan del')
-            <button class="btn btn-sm btn-outline-danger table-action" type="button" title="Delete" onclick="deleteLoan('${r.lid}')">
-              <i class="fas fa-trash"></i>
-            </button>
-            @endcan
-
-            @cannot('transother loan upd')
-              @cannot('transother loan del')
-              <span class="text-muted small">No Access</span>
-              @endcannot
-            @endcannot
-          </div>
-        `;
-
-        return [
-          idx + 1,
-          escapeHtml(r.name ?? ''),
-          escapeHtml(r.account_no ?? ''),
-          `<div class="num">${money(r.amount ?? 0)}</div>`,
-          `<div class="num">${escapeHtml(r.no_months ?? 0)}</div>`,
-          escapeHtml(r.start_month ?? ''),
-          escapeHtml(r.end_month ?? ''),
-          remHtml,
-          actions
-        ];
-      });
-
-      loanDT.clear().rows.add(rows).draw(false);
-    },
-    errorCallback: function () {
-      loanDT.clear().draw(false);
-      Swal.fire('Error', 'Unable to load loans.', 'error');
-    }
-  });
-}
-
-function loadEmployees() {
-  ajaxRequest({
-    method: 'GET',
-    url: "{{ route('transaction.loan.employees') }}",
-    data: {
-      q: $('#employeeModalSearch').val(),
-      branch_id: $('#employeeFilterBranch').val(),
-      department_id: $('#employeeFilterDepartment').val()
-    },
-    successCallback: function (res) {
-      const list = res.data?.list || [];
-      EMPLOYEE_MODAL_ROWS = list;
-      hydrateEmployeeFilters();
-      renderEmployeeModalRows(list);
-      employeeDT.search($('#employeeModalSearch').val()).draw();
-    },
-    errorCallback: function () {
-      EMPLOYEE_MODAL_ROWS = [];
-      renderEmployeeModalRows([]);
-      Swal.fire('Error', 'Failed to load employee list.', 'error');
-    }
-  });
-}
-
-function hydrateEmployeeFilters() {
-  const currentBranch = $('#employeeFilterBranch').val();
-  const currentDept = $('#employeeFilterDepartment').val();
-
-  const branchMap = new Map();
-  const deptMap = new Map();
-
-  EMPLOYEE_MODAL_ROWS.forEach(r => {
-    const branchId = String(r.branch_id ?? '');
-    const branchName = r.branch ?? '';
-    if (branchId && branchName) {
-      branchMap.set(branchId, branchName);
-    }
-
-    const deptId = String(r.department_id ?? '');
-    const deptName = r.department ?? '';
-    if (deptId && deptName) {
-      deptMap.set(deptId, deptName);
-    }
-  });
-
-  $('#employeeFilterBranch').find('option:not(:first)').remove();
-  $('#employeeFilterDepartment').find('option:not(:first)').remove();
-
-  Array.from(branchMap.entries()).sort((a, b) => a[1].localeCompare(b[1])).forEach(([id, name]) => {
-    $('#employeeFilterBranch').append(new Option(name, id, false, false));
-  });
-
-  Array.from(deptMap.entries()).sort((a, b) => a[1].localeCompare(b[1])).forEach(([id, name]) => {
-    $('#employeeFilterDepartment').append(new Option(name, id, false, false));
-  });
-
-  if (currentBranch && $('#employeeFilterBranch option[value="' + currentBranch + '"]').length) {
-    $('#employeeFilterBranch').val(currentBranch);
-  } else {
-    $('#employeeFilterBranch').val('');
-  }
-
-  if (currentDept && $('#employeeFilterDepartment option[value="' + currentDept + '"]').length) {
-    $('#employeeFilterDepartment').val(currentDept);
-  } else {
-    $('#employeeFilterDepartment').val('');
-  }
-
-  $('#employeeFilterBranch').trigger('change.select2');
-  $('#employeeFilterDepartment').trigger('change.select2');
-}
-
-function renderEmployeeModalRows(rows) {
-  employeeDT.clear();
-
-  rows.forEach((e, idx) => {
-    employeeDT.row.add([
-      idx + 1,
-      e.emp_id_no ?? 'none',
-      escapeHtml(e.name ?? ''),
-      escapeHtml(e.designation ?? ''),
-      escapeHtml(e.department ?? ''),
-      escapeHtml(e.branch ?? ''),
-      `<button
-        type="button"
-        class="btn btn-sm btn-outline-primary fw-semibold"
-        data-pick="1"
-        data-id="${e.id ?? ''}"
-        data-name="${escapeHtml(e.name ?? '')}">
-        Select
-      </button>`
-    ]);
-  });
-
-  employeeDT.draw(false);
-  employeeDT.columns.adjust().draw(false);
-}
-
-function openLoanModal(isEdit = false) {
-  resetLoanModal();
-  initLoanSelect2();
-
-  $('#loanSaveBtn')
-    .html(isEdit
-      ? '<i class="bi bi-save me-1"></i> Update Loan'
-      : '<i class="bi bi-save me-1"></i> Save Loan')
-    .off('click')
-    .on('click', isEdit ? updateLoan : saveLoan);
-
-  bootstrap.Modal.getOrCreateInstance(document.getElementById('loanModal')).show();
-}
-
-function resetLoanModal() {
-  $('#loanForm')[0].reset();
-  $('#m_id').val('');
-  $('#m_emp_id').val('');
-  $('#m_emp_name').val('');
-  $('#m_account_no').val('');
-  $('#m_amount').val('');
-  $('#m_no_months').val('');
-  $('#m_rem_months').val(0);
-  $('#m_loan_date').val(new Date().toISOString().slice(0, 10));
-  $('#loanModalTitle').text('Add Loan');
-
-  $('#m_deduction').val('').trigger('change.select2');
-  $('#m_status').val('').trigger('change.select2');
-}
-
-function saveLoan() {
-  const payload = {
-    _token: "{{ csrf_token() }}",
-    deduction_id: $('#m_deduction').val(),
-    emp_id: $('#m_emp_id').val(),
-    status: $('#m_status').val(),
-    account_no: $('#m_account_no').val(),
-    amount: $('#m_amount').val(),
-    no_months: $('#m_no_months').val(),
-    loan_date: $('#m_loan_date').val()
-  };
-
-  if (!payload.emp_id) {
-    Swal.fire('Oops', 'Please select an employee name.', 'warning');
-    return;
-  }
-
-  ajaxRequest({
-    method: 'POST',
-    url: "{{ route('transaction.loan.store') }}",
-    data: payload,
-    successCallback: function (res) {
-      Swal.fire('Saved', res.message ?? 'Loan saved.', 'success');
-      bootstrap.Modal.getInstance(document.getElementById('loanModal'))?.hide();
-      loadLoans();
-    },
-    errorCallback: function (xhr) {
-      handleAjaxValidation(xhr, 'Save failed.');
-    }
-  });
-}
-
-function editLoan(lid) {
-  ajaxRequest({
-    method: 'GET',
-    url: "{{ route('transaction.loan.get') }}",
-    data: { id: lid },
-    successCallback: function (res) {
-      const loan = res.data?.[0];
-      if (!loan) {
-        Swal.fire('Error', 'Loan record not found.', 'error');
-        return;
-      }
-
-      initLoanSelect2();
-
-      $('#e_id').val(loan.lid);
-      $('#e_deduction').val(String(loan.deduction_id ?? '')).trigger('change.select2');
-      $('#e_emp_id').val(loan.em_id);
-      $('#e_emp_name').val(loan.name ?? '');
-      $('#e_account_no').val(loan.account_no ?? '');
-      $('#e_amount').val(loan.amount ?? '');
-      $('#e_no_months').val(loan.no_months ?? '');
-      $('#e_rem_months').val(loan.rem_months ?? 0);
-      $('#e_status').val(String(loan.status ?? '')).trigger('change.select2');
-      $('#e_loan_date').val(loan.loan_date ?? '');
-
-      bootstrap.Modal.getOrCreateInstance(document.getElementById('editLoanModal')).show();
-      $('#editLoanSaveBtn').off('click').on('click', updateLoan);
-    },
-    errorCallback: function (xhr) {
-      handleAjaxValidation(xhr, 'Failed to fetch loan data.');
-    }
-  });
-}
-
-function updateLoan() {
-  const payload = {
-    _token: "{{ csrf_token() }}",
-    id: $('#e_id').val(),
-    deduction_id: $('#e_deduction').val(),
-    emp_id: $('#e_emp_id').val(),
-    status: $('#e_status').val(),
-    account_no: $('#e_account_no').val(),
-    amount: $('#e_amount').val(),
-    no_months: $('#e_no_months').val(),
-    loan_date: $('#e_loan_date').val()
-  };
-
-  if (!payload.id) {
-    Swal.fire('Oops', 'No loan selected.', 'warning');
-    return;
-  }
-
-  ajaxRequest({
-    method: 'POST',
-    url: "{{ route('transaction.loan.update') }}",
-    data: payload,
-    successCallback: function (res) {
-      Swal.fire('Updated', res.message ?? 'Loan updated.', 'success');
-      bootstrap.Modal.getInstance(document.getElementById('editLoanModal'))?.hide();
-      loadLoans();
-    },
-    errorCallback: function (xhr) {
-      handleAjaxValidation(xhr, 'Update failed.');
-    }
-  });
-}
-
-function deductionSchedule(loan_id) {
-  $('#txtloanid').val(loan_id);
-
-  bootstrap.Modal.getOrCreateInstance(document.getElementById('deductionScheduleModal')).show();
-
-  $('#reclistamor tbody').html(`
-    <tr>
-      <td colspan="5" class="text-center text-muted">Loading...</td>
-    </tr>
-  `);
-
-  ajaxRequest({
-    method: 'GET',
-    url: "{{ route('transaction.loan.schedule.load') }}",
-    data: { loan_id: loan_id },
-    successCallback: function (res) {
-      const loan = res.data?.loan;
-      const schedule = res.data?.schedule || [];
-
-      if (!loan) {
-        renderSchedule([]);
-        return;
-      }
-
-      $('#txtschedname').val(loan.name ?? '');
-      $('#txtschedloan').val(money(loan.amount ?? 0));
-      $('#txtdeductotal').val(loan.monthly_amortization ?? 0);
-      $('#txtschedsdate').val(loan.start_month ?? '');
-      $('#txtschededate').val(loan.end_month ?? '');
-      $('#lbl15thmonth').text(money(loan.total_15 ?? 0));
-      $('#lbl30thmonth').text(money(loan.total_30 ?? 0));
-      $('#selloanperiod').val(String(loan.lperiod ?? 3));
-      $('#txtcalculatedmonths').val(loan.no_months ?? 0);
-
-      renderSchedule(schedule);
-    },
-    errorCallback: function (xhr) {
-      handleAjaxValidation(xhr, 'Unable to load schedule.');
-    }
-  });
-}
-
-function computemonth() {
-  const loanAmount = parseFloat(String($('#txtschedloan').val()).replace(/,/g, '')) || 0;
-  const monthlyAmort = parseFloat($('#txtdeductotal').val()) || 0;
-  const period = parseInt($('#selloanperiod').val(), 10) || 3;
-  const startMonth = $('#txtschedsdate').val();
-
-  if (!loanAmount || !monthlyAmort || !startMonth) {
-    $('#txtcalculatedmonths').val('');
-    $('#txtschededate').val('');
-    $('#lbl15thmonth').text(money(0));
-    $('#lbl30thmonth').text(money(0));
-    renderSchedule([]);
-    return;
-  }
-
-  const months = Math.ceil(loanAmount / monthlyAmort);
-  $('#txtcalculatedmonths').val(months);
-
-  const [startYear, startMonthNum] = startMonth.split('-').map(Number);
-  const endDate = new Date(startYear, startMonthNum - 1 + (months - 1), 1);
-  const endYear = endDate.getFullYear();
-  const endMonthNum = String(endDate.getMonth() + 1).padStart(2, '0');
-  $('#txtschededate').val(`${endYear}-${endMonthNum}`);
-
-  let total15 = 0;
-  let total30 = 0;
-  const rows = [];
-
-  for (let i = 0; i < months; i++) {
-    const d = new Date(startYear, startMonthNum - 1 + i, 1);
-    const month = String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
-
-    let deduct15 = 0;
-    let deduct30 = 0;
-
-    if (period === 1) {
-      deduct15 = monthlyAmort;
-      total15 += deduct15;
-    } else if (period === 2) {
-      deduct30 = monthlyAmort;
-      total30 += deduct30;
-    } else {
-      deduct15 = Number((monthlyAmort / 2).toFixed(2));
-      deduct30 = Number((monthlyAmort - deduct15).toFixed(2));
-      total15 += deduct15;
-      total30 += deduct30;
-    }
-
-    rows.push({
-      month,
-      deduction_15: deduct15,
-      deduction_30: deduct30
-    });
-  }
-
-  $('#lbl15thmonth').text(money(total15));
-  $('#lbl30thmonth').text(money(total30));
-  renderSchedule(rows);
-}
-
-function renderSchedule(schedule) {
-  if (!schedule.length) {
-    $('#reclistamor tbody').html(`
-      <tr>
-        <td colspan="5" class="text-center text-muted">No schedule generated</td>
-      </tr>
-    `);
-    return;
-  }
-
-  const loanId = $('#txtloanid').val();
-
-  const html = schedule.map((r, idx) => `
-    <tr>
-      <td>${idx + 1}</td>
-      <td>${escapeHtml(r.month)}</td>
-      <td class="text-end">${money(r.deduction_15)}</td>
-      <td class="text-end">${money(r.deduction_30)}</td>
-      <td class="text-center">
-        @can('transother loan upd')
-        <button
-          type="button"
-          class="btn btn-sm btn-outline-danger"
-          onclick="deleteLoanScheduleRow('${loanId}', '${escapeJs(r.month)}')"
-        >
-          Delete
-        </button>
-        @else
-        <span class="text-muted small">No Access</span>
-        @endcan
-      </td>
-    </tr>
-  `).join('');
-
-  $('#reclistamor tbody').html(html);
-}
-
-function savescheddeduction() {
-  const payload = {
-    _token: "{{ csrf_token() }}",
-    loan_id: $('#txtloanid').val(),
-    period: $('#selloanperiod').val(),
-    months: parseInt($('#txtcalculatedmonths').val(), 10) || 0,
-    start_month: $('#txtschedsdate').val(),
-    end_month: $('#txtschededate').val(),
-    amortization: $('#txtdeductotal').val()
-  };
-
-  if (!payload.loan_id) {
-    Swal.fire('Oops', 'No loan selected.', 'warning');
-    return;
-  }
-
-  ajaxRequest({
-    method: 'POST',
-    url: "{{ route('transaction.loan.schedule.save') }}",
-    data: payload,
-    successCallback: function (res) {
-      Swal.fire('Saved', res.message ?? 'Schedule saved', 'success');
-      deductionSchedule(payload.loan_id);
-      loadLoans();
-    },
-    errorCallback: function (xhr) {
-      handleAjaxValidation(xhr, 'Unable to save schedule');
-    }
-  });
-}
-
-function deleteLoanSchedule(loan_id) {
-  if (!loan_id) {
-    Swal.fire('Oops', 'No loan selected.', 'warning');
-    return;
-  }
-
-  Swal.fire({
-    title: 'Delete entire schedule?',
-    text: 'This will remove all deductions for this loan.',
-    icon: 'warning',
-    showCancelButton: true,
-    confirmButtonText: 'Yes, delete all'
-  }).then((result) => {
-    if (result.isConfirmed) {
-      ajaxRequest({
-        method: 'POST',
-        url: "{{ route('transaction.loan.schedule.delete') }}",
-        data: {
-          _token: "{{ csrf_token() }}",
-          loan_id: loan_id
-        },
-        successCallback: function (res) {
-          Swal.fire('Deleted', res.message ?? 'All schedule rows removed.', 'success');
-          deductionSchedule(loan_id);
-          loadLoans();
-        },
-        errorCallback: function (xhr) {
-          handleAjaxValidation(xhr, 'Unable to delete schedule');
-        }
-      });
-    }
-  });
-}
-
-function deleteLoanScheduleRow(loanId, monthLabel) {
-  if (!loanId || !monthLabel) {
-    Swal.fire('Oops', 'Invalid schedule row.', 'warning');
-    return;
-  }
-
-  Swal.fire({
-    title: 'Delete selected month?',
-    text: 'This will remove all schedule entries for the selected month.',
-    icon: 'warning',
-    showCancelButton: true,
-    confirmButtonText: 'Yes, delete'
-  }).then((result) => {
-    if (result.isConfirmed) {
-      ajaxRequest({
-        method: 'POST',
-        url: "{{ route('transaction.loan.schedule.delete-row') }}",
-        data: {
-          _token: "{{ csrf_token() }}",
-          loan_id: loanId,
-          month_label: monthLabel
-        },
-        successCallback: function (res) {
-          Swal.fire('Deleted', res.message ?? 'Schedule row deleted.', 'success');
-          deductionSchedule(loanId);
-          loadLoans();
-        },
-        errorCallback: function (xhr) {
-          handleAjaxValidation(xhr, 'Unable to delete schedule row');
-        }
-      });
-    }
-  });
-}
-
-function deleteLoan(id) {
-  Swal.fire({
-    title: 'Are you sure?',
-    text: "This will delete the loan record!",
-    icon: 'warning',
-    showCancelButton: true,
-    confirmButtonText: 'Yes, delete it!'
-  }).then((result) => {
-    if (result.isConfirmed) {
-      ajaxRequest({
-        method: 'POST',
-        url: "{{ route('transaction.loan.delete') }}",
-        data: { _token: "{{ csrf_token() }}", id: id },
-        successCallback: function (res) {
-          Swal.fire('Deleted', res.message ?? 'Loan deleted.', 'success');
-          loadLoans();
-        },
-        errorCallback: function (xhr) {
-          handleAjaxValidation(xhr, 'Delete failed.');
-        }
-      });
-    }
-  });
-}
-
-function pickEmployee(id, name) {
-  $('#m_emp_id').val(id);
-  $('#m_emp_name').val($('<div>').html(name).text());
-  bootstrap.Modal.getInstance(document.getElementById('employeeModal'))?.hide();
-}
-
-$('#employeeTable tbody').on('click', 'button[data-pick="1"]', function () {
-  pickEmployee($(this).data('id'), $(this).data('name'));
-});
-
-$(document).ready(function () {
-  initLoanSelect2();
-
-  $('#loanSearch').on('keyup', function () {
-    loanDT.search(this.value).draw();
-  });
-
-  const today = new Date().toISOString().slice(0, 10);
-  $('#loanDateFrom').val(today);
-  $('#loanDateTo').val(today);
-  $('#m_loan_date').val(today);
-
-  loadDeductionOptions();
-  loadEmployees();
-  loadLoans();
-
-  $('#loanDeduction, #loanDateFrom, #loanDateTo').on('change', function () {
-    loanAutoLoad();
-  });
-
-  $('#employeeModalSearch').on('keyup', function () {
-    loadEmployees();
-  });
-
-  $('#employeeFilterBranch, #employeeFilterDepartment').on('change', function () {
-    loadEmployees();
-  });
-
-  $('#btnPickEmployee').on('click', function () {
-    $('#employeeModalSearch').val('');
-    $('#employeeFilterBranch').val('').trigger('change.select2');
-    $('#employeeFilterDepartment').val('').trigger('change.select2');
-    loadEmployees();
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('employeeModal')).show();
-  });
-
-  $('#employeeModal').on('shown.bs.modal', function () {
-    employeeDT.columns.adjust().draw(false);
-  });
-
-  $('#m_no_months').on('input', function () {
-    $('#m_rem_months').val(this.value || 0);
-  });
-
-  $('#e_no_months').on('input', function () {
-    $('#e_rem_months').val(this.value || 0);
-  });
-
-  $('#txtdeductotal, #selloanperiod, #txtschedsdate').on('input change', function () {
-    computemonth();
-  });
-});
+};
 </script>
+<script src="{{ asset('js/transaction/loan.js') }}"></script>
 @endpush

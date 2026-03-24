@@ -3,105 +3,119 @@
 @section('title', 'Generate Other Benefits')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
-  .other-benefits-filters-row{
-    display:flex;
-    align-items:flex-end;
-    gap:12px;
-    flex-wrap:nowrap;
-    overflow-x:auto;
-    padding-bottom:2px;
-  }
+  #obSearch{ width:280px; }
 
-  .other-benefits-filters-row::-webkit-scrollbar{ height:6px; }
-  .other-benefits-filters-row::-webkit-scrollbar-thumb{
-    background:rgba(15,23,42,.18);
+  .employee-pill{
+    display:inline-flex;
+    align-items:center;
+    justify-content:flex-start;
+    gap:.4rem;
+    width:230px;
+    max-width:230px;
+    border:none;
+    background:#eef2ff;
+    color:#3730a3;
+    padding:.55rem .8rem;
     border-radius:999px;
+    font-weight:600;
+    transition:all .15s ease;
+    cursor:pointer;
+    text-align:left;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
   }
 
-  .other-benefits-filter-item{
-    flex:1 1 0;
-    min-width:160px;
+  .employee-pill:hover{
+    background:#e0e7ff;
+    transform:translateY(-1px);
   }
 
-  .other-benefits-filter-item.filter-item-year{
-    flex:0 0 120px;
+  .value-pill{
+    display:inline-flex;
+    align-items:center;
+    justify-content:flex-end;
+    min-width:88px;
+    padding:.35rem .7rem;
+    border-radius:999px;
+    background:#f8fafc;
+    border:1px solid #e2e8f0;
+    font-weight:600;
   }
 
-  .other-benefits-filter-item.filter-item-hold{
-    flex:0 0 120px;
-  }
+  .table-scroll{ overflow-x:auto; }
+  .table-scroll table{ min-width:900px; }
+  .ob-filter-card .form-label{ font-size:.83rem; }
+  .benefit-modal-title-name{ font-size:1.5rem; font-weight:700; color:#0f172a; }
 
-  .other-benefits-filter-item.filter-item-type{
-    flex:0 0 180px;
+  @media (max-width: 991.98px){
+    .employee-pill{
+      width:200px;
+      max-width:200px;
+    }
   }
 </style>
 @endpush
 
 @section('content')
 <div id="otherbenefits" role="tabpanel" class="page-section">
-
   <div class="card border-0 shadow-sm">
-
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Generate Other Benefits</h5>
-        <small class="text-muted">Employees auto-load when you change the filters.</small>
+        <small class="text-muted">Legacy PS flow: generate batch or click an employee name to generate one employee only.</small>
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
-
-        <button class="btn btn-warning" type="button" onclick="obGenerate()">
+        @can('create payroll other benefits')
+        <button class="btn btn-warning" type="button" id="btnOpenOtherBenefitsGenerate">
           <i class="bi bi-lightning-charge"></i> Generate
         </button>
+        @endcan
 
+        @can('download payroll other benefits')
         <div class="btn-group">
           <button type="button" class="btn btn-primary dropdown-toggle" data-bs-toggle="dropdown">
             <i class="bi bi-download"></i> Download
           </button>
           <ul class="dropdown-menu dropdown-menu-end">
-            <li><a class="dropdown-item" href="javascript:void(0)" onclick="obDownload('csv')">CSV</a></li>
-            <li><a class="dropdown-item" href="javascript:void(0)" onclick="obDownload('xls')">XLS</a></li>
-            <li><a class="dropdown-item" href="javascript:void(0)" onclick="obDownload('word')">Word</a></li>
-            <li><a class="dropdown-item" href="javascript:void(0)" onclick="obDownload('pdf')">PDF</a></li>
+            <li><button class="dropdown-item btnObDownload" type="button" data-type="csv">CSV</button></li>
+            <li><button class="dropdown-item btnObDownload" type="button" data-type="xls">XLS</button></li>
+            <li><button class="dropdown-item btnObDownload" type="button" data-type="word">Word</button></li>
+            <li><button class="dropdown-item btnObDownload" type="button" data-type="pdf">PDF</button></li>
           </ul>
         </div>
+        @endcan
 
-        <button class="btn btn-success" type="button" onclick="obPrint()">
+        @can('print payroll other benefits')
+        <button class="btn btn-success" type="button" id="btnObPrint">
           <i class="bi bi-printer"></i> Print
         </button>
+        @endcan
 
-        <input
-          type="text"
-          id="obSearch"
-          class="form-control form-control-sm table-search"
-          placeholder="Search..."
-          style="width:280px;"
-        >
+        <input type="text" id="obSearch" class="form-control form-control-sm table-search" placeholder="Search...">
       </div>
     </div>
 
     <div class="card-body p-3">
-
-      <div class="page-filters">
-        <div class="other-benefits-filters-row">
-
-          <div class="other-benefits-filter-item">
+      <div class="page-filters ob-filter-card mb-3">
+        <div class="row g-3 align-items-end">
+          <div class="col-md-3">
             <label class="form-label fw-semibold mb-1">Branch</label>
             <select id="obBranch" class="form-select">
               <option value="">All Branch</option>
             </select>
           </div>
 
-          <div class="other-benefits-filter-item">
+          <div class="col-md-3">
             <label class="form-label fw-semibold mb-1">Department</label>
             <select id="obDept" class="form-select">
               <option value="">All Department</option>
             </select>
           </div>
 
-          <div class="other-benefits-filter-item">
+          <div class="col-md-2">
             <label class="form-label fw-semibold mb-1">Post Period</label>
             <select id="obMonth" class="form-select">
               @php
@@ -109,26 +123,26 @@
                   1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',6=>'June',
                   7=>'July',8=>'August',9=>'September',10=>'October',11=>'November',12=>'December'
                 ];
-                $mNow = (int)date('n');
+                $mNow = (int) date('n');
+                $yNow = (int) date('Y');
               @endphp
-              @foreach($months as $k=>$v)
-                <option value="{{ $k }}" @selected($k===$mNow)>{{ $v }}</option>
+              @foreach($months as $k => $v)
+                <option value="{{ $k }}" @selected($k === $mNow)>{{ $v }}</option>
               @endforeach
             </select>
           </div>
 
-          <div class="other-benefits-filter-item filter-item-year">
-            <label class="form-label fw-semibold mb-1">&nbsp;</label>
+          <div class="col-md-1">
+            <label class="form-label fw-semibold mb-1">Year</label>
             <select id="obYear" class="form-select">
-              @php $y = (int)date('Y'); @endphp
-              @for($i=$y-10; $i<=$y+5; $i++)
-                <option value="{{ $i }}" @selected($i===$y)>{{ $i }}</option>
+              @for($i = $yNow; $i >= $yNow - 15; $i--)
+                <option value="{{ $i }}" @selected($i === $yNow)>{{ $i }}</option>
               @endfor
             </select>
           </div>
 
-          <div class="other-benefits-filter-item filter-item-type">
-            <label class="form-label fw-semibold mb-1">&nbsp;</label>
+          <div class="col-md-2">
+            <label class="form-label fw-semibold mb-1">Type</label>
             <select id="obType" class="form-select">
               <option value="bonus">Bonus</option>
               <option value="13th">13th Month Pay</option>
@@ -136,199 +150,172 @@
             </select>
           </div>
 
-          <div class="other-benefits-filter-item filter-item-hold">
+          <div class="col-md-1">
             <label class="form-label fw-semibold mb-1">On Hold</label>
             <div class="form-check d-flex align-items-center" style="height:38px;">
               <input class="form-check-input" type="checkbox" id="obOnHold" value="1">
               <label class="form-check-label ms-2" for="obOnHold">Yes</label>
             </div>
           </div>
-
         </div>
       </div>
 
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="obTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th style="width:70px;">No.</th>
-              <th style="min-width:320px;">Name</th>
-              <th style="width:140px; text-align:right;">Total</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="table table-hover align-middle mb-0 w-100" id="obTable">
+            <thead class="table-light text-uppercase small"></thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </div>
-
     </div>
   </div>
 </div>
 
-<script>
-  const obDT = $('#obTable').DataTable({
-    deferRender: true,
-    paging: true,
-    searching: true,
-    ordering: false,
-    autoWidth: false,
-    responsive: false,
-    dom:
-      "<'dt-scroll'tr>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-    pageLength: 25,
-    language: {
-      emptyTable: 'No employees found.'
-    }
-  });
+<div class="modal fade" id="otherBenefitsGenerateModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content shadow-lg">
+      <div class="modal-header px-4 py-3">
+        <h5 class="modal-title fw-semibold mb-0" id="otherBenefitsGenerateModalTitle">Generate Other Benefits</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
 
-  let obTimer = null;
+      <div class="modal-body px-4 py-3">
+        <input type="hidden" id="obGenerateEmployeeId">
 
-  function obAutoLoad() {
-    clearTimeout(obTimer);
-    obTimer = setTimeout(obView, 150);
-  }
+        <div id="obSingleEmployeeWrap" class="text-center mb-3" style="display:none;">
+          <div class="benefit-modal-title-name" id="obSingleEmployeeName"></div>
+        </div>
 
-  $(document).ready(function () {
-    const s2Base = { width: 'resolve', dropdownAutoWidth: false };
+        <div id="obBatchScopeWrap">
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold mb-1">Branch</label>
+              <select id="obGenBranch" class="form-select">
+                <option value="">All Branch</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold mb-1">Department</label>
+              <select id="obGenDept" class="form-select">
+                <option value="">All Department</option>
+              </select>
+            </div>
+          </div>
+        </div>
 
-    $('#obSearch').on('keyup', function () {
-      obDT.search(this.value).draw();
-    });
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label fw-semibold mb-1">Post Period</label>
+            <select id="obGenMonth" class="form-select">
+              @foreach($months as $k => $v)
+                <option value="{{ $k }}" @selected($k === $mNow)>{{ $v }}</option>
+              @endforeach
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label fw-semibold mb-1">Year</label>
+            <select id="obGenYear" class="form-select">
+              @for($i = $yNow; $i >= $yNow - 15; $i--)
+                <option value="{{ $i }}" @selected($i === $yNow)>{{ $i }}</option>
+              @endfor
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold mb-1">Type</label>
+            <select id="obGenType" class="form-select">
+              <option value="bonus">Bonus</option>
+              <option value="13th">13th Month Pay</option>
+              <option value="14th">14th Month Pay</option>
+            </select>
+          </div>
+        </div>
 
-    Promise.all([
-      loadObBranches(),
-      loadObDepartments()
-    ]).finally(function () {
-      if ($.fn.select2) {
-        $('#obBranch').select2({ ...s2Base, placeholder: 'All Branch', allowClear: true });
-        $('#obDept').select2({ ...s2Base, placeholder: 'All Department', allowClear: true });
-        $('#obMonth').select2({ ...s2Base, minimumResultsForSearch: Infinity });
-        $('#obYear').select2({ ...s2Base, minimumResultsForSearch: Infinity });
-        $('#obType').select2({ ...s2Base, minimumResultsForSearch: Infinity });
-      }
+        <div id="obStatusScopeWrap" class="row g-3 mb-3">
+          <div class="col-md-6">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="obForRegular" checked>
+              <label class="form-check-label" for="obForRegular">For Regular</label>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="obForProbationary">
+              <label class="form-check-label" for="obForProbationary">For Probationary</label>
+            </div>
+          </div>
+        </div>
 
-      $('#obBranch, #obDept, #obMonth, #obYear, #obType, #obOnHold').on('change', obAutoLoad);
-      obView();
-    });
-  });
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold mb-2">Base on</label>
+            <div class="d-flex flex-wrap gap-3">
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="obBaseOn" id="obBaseFull" value="full" checked>
+                <label class="form-check-label" for="obBaseFull">Full Basic Salary</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="obBaseOn" id="obBaseHalf" value="half">
+                <label class="form-check-label" for="obBaseHalf">Half Basic Salary</label>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold mb-2">Extra bonus</label>
+            <div class="d-flex gap-2 align-items-center">
+              <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" id="obBonusEnabled">
+                <label class="form-check-label" for="obBonusEnabled">+ Bonus</label>
+              </div>
+              <input type="number" step="0.01" min="0" id="obBonusAmount" class="form-control" value="0.00" disabled>
+            </div>
+          </div>
+        </div>
 
-  function loadObBranches() {
-    return new Promise(function (resolve) {
-      ajaxRequest({
-        method: 'GET',
-        url: @json(route('transaction.payroll.other_benefits.branches')),
-        successCallback: function (res) {
-          const rows = res.data || [];
-          const $branch = $('#obBranch');
-          $branch.empty().append('<option value="">All Branch</option>');
-          rows.forEach(function (row) {
-            $branch.append(`<option value="${row.id}">${escapeHtml(row.name ?? '')}</option>`);
-          });
-          resolve();
-        },
-        errorCallback: function () {
-          resolve();
-        }
-      });
-    });
-  }
+        <div class="row g-3 align-items-end">
+          <div class="col-md-6">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="obWithTax">
+              <label class="form-check-label" for="obWithTax">Withholding Tax</label>
+            </div>
+          </div>
+          <div class="col-md-6 d-grid">
+            <button type="button" class="btn btn-primary" id="btnStoreOtherBenefits">
+              <i class="bi bi-lightning-charge"></i> Generate
+            </button>
+          </div>
+        </div>
+      </div>
 
-  function loadObDepartments() {
-    return new Promise(function (resolve) {
-      ajaxRequest({
-        method: 'GET',
-        url: @json(route('transaction.payroll.other_benefits.departments')),
-        successCallback: function (res) {
-          const rows = res.data || [];
-          const $dept = $('#obDept');
-          $dept.empty().append('<option value="">All Department</option>');
-          rows.forEach(function (row) {
-            $dept.append(`<option value="${row.id}">${escapeHtml(row.name ?? '')}</option>`);
-          });
-          resolve();
-        },
-        errorCallback: function () {
-          resolve();
-        }
-      });
-    });
-  }
-
-  function obFilters() {
-    return {
-      branch: $('#obBranch').val(),
-      department: $('#obDept').val(),
-      month: $('#obMonth').val(),
-      year: $('#obYear').val(),
-      type: $('#obType').val(),
-      on_hold: $('#obOnHold').is(':checked') ? 1 : 0,
-    };
-  }
-
-  function obView() {
-    ajaxRequest({
-      method:'GET',
-      url: "{{ route('transaction.payroll.other_benefits.load') }}",
-      data: obFilters(),
-      successCallback:function(res){
-        const list = res.data?.list || [];
-
-        const rows = list.map((r, idx) => ([
-          (idx + 1),
-          escapeHtml(r.name ?? ''),
-          `<div class="text-end">${escapeHtml(r.total ?? '0.00')}</div>`
-        ]));
-
-        obDT.clear().rows.add(rows).draw(false);
-      },
-      errorCallback:function(xhr){
-        obDT.clear().draw(false);
-        Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load employees.', 'error');
-      }
-    });
-  }
-
-  function obGenerate() {
-    const f = obFilters();
-
-    ajaxRequest({
-      method:'POST',
-      url: "{{ route('transaction.payroll.other_benefits.store') }}",
-      data: { _token: "{{ csrf_token() }}", ...f },
-      successCallback:function(res){
-        Swal.fire('Generated', res.message ?? 'Other benefits generated.', 'success');
-        obView();
-      },
-      errorCallback:function(xhr){
-        Swal.fire('Error', xhr?.responseJSON?.message || 'Generate failed.', 'error');
-      }
-    });
-  }
-
-  function obDownload(type) {
-    const f = obFilters();
-    const qs = new URLSearchParams(f).toString();
-    const url = "{{ route('transaction.payroll.other_benefits.download', 'TYPE') }}"
-      .replace('TYPE', type) + "?" + qs;
-
-    window.location.href = url;
-  }
-
-  function obPrint() {
-    const f = obFilters();
-    const qs = new URLSearchParams(f).toString();
-    const url = "{{ route('transaction.payroll.other_benefits.print') }}" + "?" + qs;
-
-    window.open(url, '_blank');
-  }
-
-  function escapeHtml(str) {
-    return String(str ?? '')
-      .replaceAll('&','&amp;')
-      .replaceAll('<','&lt;')
-      .replaceAll('>','&gt;')
-      .replaceAll('"','&quot;')
-      .replaceAll("'",'&#039;');
-  }
-</script>
+      <div class="modal-footer px-4 py-3">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
 @endsection
+
+@push('scripts')
+<script>
+window.pageConfig = {
+    routes: {
+        index: @json(route('transaction.payroll.other_benefits.index')),
+        branches: @json(route('transaction.payroll.other_benefits.branches')),
+        departments: @json(route('transaction.payroll.other_benefits.departments')),
+        load: @json(route('transaction.payroll.other_benefits.load')),
+        store: @json(route('transaction.payroll.other_benefits.store')),
+        downloadBase: @json(route('transaction.payroll.other_benefits.download', 'TYPE')),
+        print: @json(route('transaction.payroll.other_benefits.print'))
+    },
+    csrfToken: @json(csrf_token()),
+    permissions: {
+        view: @json(auth()->user()?->can('view payroll other benefits') ?? false),
+        create: @json(auth()->user()?->can('create payroll other benefits') ?? false),
+        edit: false,
+        delete: false,
+        download: @json(auth()->user()?->can('download payroll other benefits') ?? false)
+    }
+};
+</script>
+<script src="{{ asset('js/transaction/payroll/other_benefits.js') }}"></script>
+@endpush

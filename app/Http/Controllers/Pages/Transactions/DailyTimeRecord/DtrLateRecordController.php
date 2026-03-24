@@ -18,7 +18,22 @@ class DtrLateRecordController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('auth');
+        $this->middleware('permission:transact late record view')->only([
+            'index',
+            'load',
+            'deductions',
+            'latePostedList',
+        ]);
+
+        $this->middleware('permission:transact late record post')->only([
+            'latePostForm',
+            'latePostSalary',
+            'latePostLeave',
+        ]);
+
+        $this->middleware('permission:transact late record delete')->only([
+            'deletePosted',
+        ]);
     }
 
     public function index()

@@ -88,9 +88,11 @@
           placeholder="Search employee..."
         >
 
+        @can('view employee resign')
         <button type="button" class="btn btn-primary btn-sm px-3 fw-semibold" id="btnAddNew">
           <i class="bi bi-plus-lg"></i> Add New
         </button>
+        @endcan
       </div>
     </div>
 
@@ -300,7 +302,6 @@
         </div>
       </div>
 
-
     </div>
   </div>
 </div>
@@ -308,394 +309,24 @@
 
 @push('scripts')
 <script>
-$(document).ready(function () {
-  const dtDom =
-    "<'dt-scroll'tr>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
-
-  const resignBaseUrl = @json(url('transaction/employee/resign'));
-  const resignIndexUrl = @json(route('transaction.employee.resign.index'));
-  const resignStoreUrl = @json(route('transaction.employee.resign.store'));
-  const resignEmployeesUrl = @json(route('transaction.employee.resign.employees'));
-  const resignRemarksUrl = @json(route('transaction.employee.resign.remarks'));
-
-  const resignModalEl = document.getElementById('resignModal');
-  const resignModal = resignModalEl ? new bootstrap.Modal(resignModalEl) : null;
-
-  const employeeModalEl = document.getElementById('employeeListModal');
-  const employeeModal = employeeModalEl ? new bootstrap.Modal(employeeModalEl) : null;
-
-  const resignDT = $('#resignTable').DataTable({
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: true,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom: dtDom,
-    language: {
-      emptyTable: 'No resignation records found.'
+window.pageConfig = {
+    routes: {
+        index: @json(route('transaction.employee.resign.index')),
+        store: @json(route('transaction.employee.resign.store')),
+        showBase: @json(url('transaction/employee/resign')),
+        updateBase: @json(url('transaction/employee/resign')),
+        employees: @json(route('transaction.employee.resign.employees')),
+        remarks: @json(route('transaction.employee.resign.remarks'))
     },
-    columnDefs: [
-      { targets: [0, 7], className: 'text-center' }
-    ]
-  });
-
-  const employeeDT = $('#employeeTable').DataTable({
-    processing: true,
-    paging: true,
-    searching: true,
-    ordering: true,
-    lengthChange: true,
-    autoWidth: false,
-    responsive: false,
-    scrollX: false,
-    dom: dtDom,
-    language: {
-      emptyTable: 'No employees found.'
-    },
-    columnDefs: [
-      { targets: -1, orderable: false, searchable: false, className: 'text-center' }
-    ]
-  });
-
-  const s2Base = { width: 'resolve', dropdownAutoWidth: false };
-
-  if ($.fn.select2) {
-    $('#mRemarks').select2({
-      ...s2Base,
-      placeholder: '-- Select Remarks --',
-      allowClear: true,
-      dropdownParent: $('#resignModal')
-    });
-
-    $('#mClearance').select2({
-      ...s2Base,
-      placeholder: '-- Select Clearance --',
-      allowClear: true,
-      dropdownParent: $('#resignModal')
-    });
-
-    $('#employeeFilterBranch').select2({
-      ...s2Base,
-      placeholder: 'All Branch',
-      allowClear: true,
-      dropdownParent: $('#employeeListModal')
-    });
-
-    $('#employeeFilterDepartment').select2({
-      ...s2Base,
-      placeholder: 'All Department',
-      allowClear: true,
-      dropdownParent: $('#employeeListModal')
-    });
-  }
-
-  function escapeHtml(str) {
-    return String(str ?? '')
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;')
-      .replaceAll("'", '&#039;');
-  }
-
-  function loadRemarksOptions(callback = null) {
-    ajaxRequest({
-      method: 'GET',
-      url: resignRemarksUrl,
-      data: {},
-      successCallback: function (res) {
-        const list = res.data || [];
-        const select = $('#mRemarks');
-
-        select.empty().append('<option value="">-- Select Remarks --</option>');
-
-        list.forEach(function (row) {
-          select.append(`<option value="${row.id}">${escapeHtml(row.title)}</option>`);
-        });
-
-        if ($.fn.select2) {
-          select.trigger('change.select2');
-        }
-
-        if (typeof callback === 'function') {
-          callback();
-        }
-      },
-      errorCallback: function () {
-        $('#mRemarks').html('<option value="">-- Select Remarks --</option>');
-        if ($.fn.select2) {
-          $('#mRemarks').trigger('change.select2');
-        }
-      }
-    });
-  }
-
-  function resetResignModal() {
-    $('#resignModalTitle').text('Add Record');
-    $('#mResignId').val('');
-    $('#mEmployeeId').val('');
-    $('#mName').val('');
-    $('#mFilingDate').val(new Date().toISOString().slice(0, 10));
-    $('#mReason').val('');
-    $('#mEffectiveDate').val('');
-    $('#mRemarks').val('').trigger('change');
-    $('#mClearance').val('').trigger('change');
-  }
-
-  function fillResignModal(row) {
-    $('#resignModalTitle').text('Edit Record');
-    $('#mResignId').val(row.id ?? '');
-    $('#mEmployeeId').val(row.employee_id ?? '');
-    $('#mName').val(row.employee_name ?? '');
-    $('#mFilingDate').val((row.filing_date ?? '').slice(0, 10));
-    $('#mReason').val(row.reason ?? '');
-    $('#mEffectiveDate').val((row.effective_date ?? '').slice(0, 10));
-    $('#mRemarks').val(String(row.remarks_id ?? '')).trigger('change');
-    $('#mClearance').val(String(row.clearance_id ?? '')).trigger('change');
-  }
-
-  function renderResignations(rows) {
-    resignDT.clear();
-
-    rows.forEach(function (row, index) {
-      const id = row.id ?? '';
-
-      resignDT.row.add([
-        index + 1,
-        escapeHtml(row.employee_name ?? ''),
-        escapeHtml(row.filing_date ?? ''),
-        escapeHtml(row.reason ?? ''),
-        escapeHtml(row.effective_date ?? ''),
-        escapeHtml(row.remarks ?? ''),
-        escapeHtml(row.clearance ?? ''),
-        `<button class="btn btn-sm btn-outline-success btnEdit" data-id="${id}">
-            <i class="fas fa-edit"></i>
-         </button>`
-      ]);
-    });
-
-    resignDT.draw(false);
-    resignDT.columns.adjust().draw(false);
-  }
-
-  function loadResignations() {
-    ajaxRequest({
-      method: 'GET',
-      url: resignIndexUrl,
-      data: {
-        date_from: $('#dateFrom').val(),
-        date_to: $('#dateTo').val()
-      },
-      successCallback: function (res) {
-        renderResignations(res.data || []);
-      },
-      errorCallback: function () {
-        renderResignations([]);
-      }
-    });
-  }
-
-  function hydrateEmployeeFilters(branches, departments) {
-    const currentBranch = $('#employeeFilterBranch').val();
-    const currentDepartment = $('#employeeFilterDepartment').val();
-
-    $('#employeeFilterBranch').find('option:not(:first)').remove();
-    $('#employeeFilterDepartment').find('option:not(:first)').remove();
-
-    branches.forEach(function (row) {
-      $('#employeeFilterBranch').append(new Option(row.name, row.id, false, false));
-    });
-
-    departments.forEach(function (row) {
-      $('#employeeFilterDepartment').append(new Option(row.name, row.id, false, false));
-    });
-
-    if (currentBranch && $('#employeeFilterBranch option[value="' + currentBranch + '"]').length) {
-      $('#employeeFilterBranch').val(currentBranch);
-    } else {
-      $('#employeeFilterBranch').val('');
+    csrfToken: @json(csrf_token()),
+    permissions: {
+        view: @json(auth()->user()?->can('view employee resign') ?? false),
+        create: @json(auth()->user()?->can('create employee resign') ?? false),
+        edit: @json(auth()->user()?->can('edit employee resign') ?? false),
+        delete: @json(auth()->user()?->can('delete employee resign') ?? false),
+        download: false
     }
-
-    if (currentDepartment && $('#employeeFilterDepartment option[value="' + currentDepartment + '"]').length) {
-      $('#employeeFilterDepartment').val(currentDepartment);
-    } else {
-      $('#employeeFilterDepartment').val('');
-    }
-
-    $('#employeeFilterBranch').trigger('change.select2');
-    $('#employeeFilterDepartment').trigger('change.select2');
-  }
-
-  function renderEmployees(rows) {
-    employeeDT.clear();
-
-    rows.forEach(function (row, index) {
-      employeeDT.row.add([
-        index + 1,
-        escapeHtml(row.code ?? ''),
-        escapeHtml(row.name ?? ''),
-        escapeHtml(row.designation ?? ''),
-        escapeHtml(row.department_name ?? ''),
-        escapeHtml(row.branch_name ?? ''),
-        `<button type="button"
-                class="btn btn-sm btn-outline-primary fw-semibold"
-                data-pick-emp="1"
-                data-id="${row.id}"
-                data-name="${escapeHtml(row.name ?? '')}">
-            Select
-         </button>`
-      ]);
-    });
-
-    employeeDT.draw(false);
-    employeeDT.columns.adjust().draw(false);
-  }
-
-  function loadEmployees() {
-    ajaxRequest({
-      method: 'GET',
-      url: resignEmployeesUrl,
-      data: {
-        search: $('#employeeModalSearch').val(),
-        branch_id: $('#employeeFilterBranch').val(),
-        department_id: $('#employeeFilterDepartment').val()
-      },
-      successCallback: function (res) {
-        const employees = res.data?.employees || [];
-        const branches = res.data?.branches || [];
-        const departments = res.data?.departments || [];
-
-        hydrateEmployeeFilters(branches, departments);
-        renderEmployees(employees);
-      },
-      errorCallback: function () {
-        renderEmployees([]);
-      }
-    });
-  }
-
-  function saveResignation() {
-    const isUpdate = !!$('#mResignId').val();
-    const id = $('#mResignId').val();
-
-    const payload = {
-      employee_id: $('#mEmployeeId').val(),
-      filing_date: $('#mFilingDate').val(),
-      reason: $('#mReason').val(),
-      effective_date: $('#mEffectiveDate').val(),
-      remarks_id: $('#mRemarks').val(),
-      clearance: $('#mClearance').val()
-    };
-
-    ajaxRequest({
-      method: 'POST',
-      url: isUpdate ? `${resignBaseUrl}/${id}` : resignStoreUrl,
-      data: isUpdate ? { ...payload, _method: 'PUT' } : payload,
-      successCallback: function (res) {
-        Swal.fire({
-          icon: 'success',
-          title: isUpdate ? 'Updated!' : 'Saved!',
-          text: res.message || (isUpdate ? 'Record updated successfully.' : 'Record saved successfully.'),
-          showConfirmButton: false,
-          timer: 1800
-        });
-
-        resignModal?.hide();
-        loadResignations();
-      },
-      errorCallback: function (xhr) {
-        let msg = 'Unable to save record. Please try again.';
-
-        if (xhr?.status === 422) {
-          const errors = xhr.responseJSON?.errors || {};
-          const first = Object.values(errors)[0];
-          if (Array.isArray(first) && first[0]) {
-            msg = first[0];
-          }
-        }
-
-        Swal.fire({
-          icon: 'error',
-          title: 'Failed',
-          text: msg
-        });
-      }
-    });
-  }
-
-  $('#erSearch').on('keyup', function () {
-    resignDT.search(this.value).draw();
-  });
-
-  $('#btnAddNew').on('click', function () {
-    resetResignModal();
-    resignModal?.show();
-  });
-
-  $('#btnModalNew').on('click', function () {
-    resetResignModal();
-  });
-
-  $('#btnFindEmployee').on('click', function () {
-    $('#employeeModalSearch').val('');
-    $('#employeeFilterBranch').val('').trigger('change.select2');
-    $('#employeeFilterDepartment').val('').trigger('change.select2');
-    loadEmployees();
-    employeeModal?.show();
-  });
-
-  $('#btnModalSave').on('click', function () {
-    saveResignation();
-  });
-
-  $('#dateFrom, #dateTo').on('change', function () {
-    loadResignations();
-  });
-
-  $('#employeeModalSearch').on('keyup', function () {
-    loadEmployees();
-  });
-
-  $('#employeeFilterBranch, #employeeFilterDepartment').on('change', function () {
-    loadEmployees();
-  });
-
-  $(employeeModalEl).on('shown.bs.modal', function () {
-    employeeDT.columns.adjust().draw(false);
-  });
-
-  $(document).on('click', '.btnEdit', function () {
-    const id = $(this).data('id');
-
-    ajaxRequest({
-      method: 'GET',
-      url: `${resignBaseUrl}/${id}`,
-      data: {},
-      successCallback: function (res) {
-        fillResignModal(res.data || {});
-        resignModal?.show();
-      }
-    });
-  });
-
-  $('#employeeTable tbody').on('click', 'button[data-pick-emp="1"]', function (e) {
-    e.preventDefault();
-
-    const id = $(this).attr('data-id');
-    const name = $(this).attr('data-name');
-
-    $('#mEmployeeId').val(id);
-    $('#mName').val($('<div>').html(name).text());
-
-    employeeModal?.hide();
-  });
-
-  loadRemarksOptions();
-  loadResignations();
-});
+};
 </script>
+<script src="{{ asset('js/transaction/employee/resign.js') }}"></script>
 @endpush

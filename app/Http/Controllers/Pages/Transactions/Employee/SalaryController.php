@@ -12,22 +12,28 @@ use Illuminate\Support\Facades\DB;
 
 class SalaryController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:view employee salary')->only([
+            'index',
+            'branches',
+            'departments',
+            'list',
+        ]);
+
+        $this->middleware('permission:edit employee salary')->only([
+            'save',
+        ]);
+    }
+
     public function index()
     {
-        abort_unless(
-            auth()->user()?->can('view salary') || auth()->check(),
-            403
-        );
 
         return view('pages.transaction.employee.salary');
     }
 
     public function branches()
     {
-        abort_unless(
-            auth()->user()?->can('view salary') || auth()->check(),
-            403
-        );
 
         return response()->json([
             'data' => ComBranch::query()
@@ -39,10 +45,6 @@ class SalaryController extends Controller
 
     public function departments(Request $request)
     {
-        abort_unless(
-            auth()->user()?->can('view salary') || auth()->check(),
-            403
-        );
 
         return response()->json([
             'data' => DepartmentModel::query()
@@ -54,10 +56,6 @@ class SalaryController extends Controller
 
     public function list(Request $request)
     {
-        abort_unless(
-            auth()->user()?->can('view salary') || auth()->check(),
-            403
-        );
 
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
@@ -136,10 +134,6 @@ class SalaryController extends Controller
 
     public function save(Request $request)
     {
-        abort_unless(
-            auth()->user()?->can('update salary') || auth()->check(),
-            403
-        );
 
         $validated = $request->validate([
             'employee_id'      => ['required', 'integer', 'exists:employee,id'],

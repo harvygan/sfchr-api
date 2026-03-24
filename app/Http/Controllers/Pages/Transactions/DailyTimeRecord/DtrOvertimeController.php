@@ -16,7 +16,16 @@ class DtrOvertimeController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('auth');
+        $this->middleware('permission:transact overtime record view')->only([
+            'index',
+            'load',
+            'benefitTypes',
+        ]);
+
+        $this->middleware('permission:transact overtime record post')->only([
+            'postForm',
+            'postSave',
+        ]);
     }
 
     public function index()

@@ -20,6 +20,25 @@ use Illuminate\Support\Facades\DB;
 
 class DtrAdjustmentController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:transact dtr adjustment view')->only([
+            'index',
+            'load',
+        ]);
+
+        $this->middleware('permission:transact dtr adjustment create|transact dtr adjustment edit')->only([
+            'store',
+        ]);
+
+        $this->middleware('permission:transact dtr adjustment edit')->only([
+            'show',
+        ]);
+
+        $this->middleware('permission:transact dtr adjustment delete')->only([
+            'deleteBatch',
+        ]);
+    }
     /**
      * IMPORTANT:
      * Change this only if your old PS uses another typerec value for DTR Adjustment.

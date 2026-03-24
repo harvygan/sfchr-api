@@ -11,9 +11,22 @@ use Illuminate\Support\Facades\DB;
 
 class DtrScheduleController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:view dtr schedule')->only([
+            'index',
+            'list',
+            'getSchedule',
+        ]);
+
+        $this->middleware('permission:update dtr schedule')->only([
+            'updateSchedule',
+            'saveSchedule',
+        ]);
+    }
+
     public function index()
     {
-        abort_unless(auth()->user()?->can('view dtr schedule'), 403);
 
         $this->logHistory('View DTR Schedule Page', 'View');
 
@@ -22,7 +35,6 @@ class DtrScheduleController extends Controller
 
     public function list(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view dtr schedule'), 403);
 
         $validated = $request->validate([
             'branch_id'     => 'nullable|integer',
@@ -85,7 +97,6 @@ class DtrScheduleController extends Controller
 
     public function getSchedule(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view dtr schedule'), 403);
 
         $validated = $request->validate([
             'employee_id' => 'required|integer|exists:employee,id',
@@ -148,7 +159,6 @@ class DtrScheduleController extends Controller
 
     public function saveSchedule(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('update dtr schedule'), 403);
 
         $validated = $request->validate([
             'rows' => 'required|array|min:1',

@@ -1,3 +1,4 @@
+{{-- /resources/views/pages/transaction/payroll/payroll_sheet_print.blade.php --}}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -139,10 +140,20 @@
   </table>
 </div>
 
-@if(($auto_print ?? true) && empty($download_mode))
-  <script>
-    window.print();
-  </script>
-@endif
+<script>
+window.pageConfig = {
+    routes: {},
+    csrfToken: @json(csrf_token()),
+    permissions: {
+        view: true,
+        create: false,
+        edit: false,
+        delete: false,
+        download: @json(!empty($download_mode))
+    },
+    autoPrint: @json(($auto_print ?? true) && empty($download_mode))
+};
+</script>
+<script src="{{ asset('js/transaction/payroll/payroll_sheet_print.js') }}"></script>
 </body>
 </html>

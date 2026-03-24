@@ -1,0 +1,1741 @@
+const CFG = window.pageConfig || {};
+const ROUTES = CFG.routes || {};
+const PERMISSIONS = CFG.permissions || {};
+const CSRF = CFG.csrfToken || '';
+
+let dtrAutoTimer = null;
+let importModal = null;
+let monthlyModal = null;
+let dtrAllModal = null;
+let adjustPasswordModal = null;
+let adjustModal = null;
+let latePostModal = null;
+let otPostModal = null;
+let postListModal = null;
+let postListMode = 'late';
+
+let latePostState = {
+    dtrid: '',
+    employeeName: '',
+    payload: null
+};
+
+let otPostState = {
+    dtrid: '',
+    employeeName: '',
+    payload: null
+};
+
+const DT_DOM =
+    "<'dt-scroll'tr>" +
+    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
+
+const dtrTable = $('#dtrTable').DataTable({
+    deferRender: true,
+    processing: true,
+    paging: true,
+    searching: true,
+    ordering: false,
+    lengthChange: true,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom: DT_DOM,
+    pageLength: 10,
+    language: {
+        emptyTable: 'No DTR records found.'
+    },
+    columnDefs: [
+        { targets: [7], orderable: false, searchable: false, className: 'text-center' }
+    ]
+});
+
+const monthlyTable = $('#monthlyTable').DataTable({
+    deferRender: true,
+    processing: true,
+    paging: true,
+    searching: true,
+    ordering: false,
+    lengthChange: true,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom: DT_DOM,
+    pageLength: 10,
+    language: {
+        emptyTable: 'No monthly schedule records found.'
+    },
+    columnDefs: [
+        { targets: [2], orderable: false, searchable: false, className: 'text-end' }
+    ]
+});
+
+const dtrAllTable = $('#dtrAllTable').DataTable({
+    deferRender: true,
+    processing: true,
+    paging: true,
+    searching: true,
+    ordering: false,
+    lengthChange: true,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom: DT_DOM,
+    pageLength: 10,
+    language: {
+        emptyTable: 'No DTR detail records found.'
+    }
+});
+
+const adjustTable = $('#adjustTable').DataTable({
+    deferRender: true,
+    processing: true,
+    paging: true,
+    searching: false,
+    ordering: false,
+    lengthChange: false,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom: 't',
+    language: {
+        emptyTable: 'No adjustment records found.'
+    }
+});
+
+const otPostTable = $('#otPostTable').DataTable({
+    deferRender: true,
+    processing: false,
+    paging: false,
+    searching: false,
+    ordering: false,
+    lengthChange: false,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    info: false,
+    dom: 't',
+    language: {
+        emptyTable: 'No OT posting rows found.'
+    }
+});
+
+let postListTable = null;
+
+function buildPostListTable(mode) {
+    const headHtml = mode === 'late'
+        ? `<tr><th width="70">No.</th><th>Period</th><th width="160">No of Late</th><th width="160">Remark</th><th width="90"></th></tr>`
+        : `<tr><th width="70">No.</th><th>Source Period</th><th>Post Period</th><th width="140">Total</th><th>Benefit</th><th width="90"></th></tr>`;
+
+    $('#postListTableWrap').html(`
+        <table class="table table-hover align-middle mb-0 w-100" id="postListTable">
+            <thead class="table-light text-uppercase small">${headHtml}</thead>
+            <tbody></tbody>
+        </table>
+    `);
+
+    postListTable = $('#postListTable').DataTable({
+        deferRender: true,
+        processing: false,
+        paging: true,
+        searching: false,
+        ordering: false,
+        lengthChange: true,
+        autoWidth: false,
+        responsive: false,
+        scrollX: false,
+        dom: DT_DOM,
+        pageLength: 10,
+        language: {
+            emptyTable: mode === 'late' ? 'No posted late records found.' : 'No posted OT records found.'
+        }
+    });
+}
+
+$(document).ready(function () {
+    importModal = new bootstrap.Modal(document.getElementById('importModal'));
+    monthlyModal = new bootstrap.Modal(document.getElementById('monthlyModal'));
+    dtrAllModal = new bootstrap.Modal(document.getElementById('dtrAllModal'));
+    adjustPasswordModal = new bootstrap.Modal(document.getElementById('adjustPasswordModal'));
+    adjustModal = new bootstrap.Modal(document.getElementById('adjustModal'));
+    latePostModal = new bootstrap.Modal(document.getElementById('latePostModal'));
+    otPostModal = new bootstrap.Modal(document.getElementById('otPostModal'));
+    postListModal = new bootstrap.Modal(document.getElementById('postListModal'));
+
+    buildPostListTable('late');
+    bindEvents();
+    applyPermissionUI();
+
+    initPage().then(function () {
+        initSelect2();
+    });
+});
+
+function bindEvents() {
+    $('#dtrSearch').on('keyup', function () {
+        dtrTable.search(this.value).draw();
+    });
+
+    $('#branch, #department, #baseDateFrom, #baseDateTo').on('change', function () {
+        autoLoadDtr();
+    });
+
+    $('#periodMonth, #periodYear, #periodCutoff').on('change', function () {
+        syncLegacyBaseDates();
+        autoLoadDtr();
+    });
+
+    $('#importForm').on('submit', function (e) {
+        e.preventDefault();
+        submitImport();
+    });
+
+    $('#lateSalaryPostDays, #lateSalaryPostHours, #lateSalaryPostMinutes, #lateSalaryRateDays, #lateSalaryRateHours, #lateSalaryRateMinutes')
+        .on('input', computeLateSalaryTotals);
+
+    $('#lateLeaveSlDays, #lateLeaveSlHours, #lateLeaveSlMinutes, #lateLeaveVlDays, #lateLeaveVlHours, #lateLeaveVlMinutes')
+        .on('input', computeLateLeaveTotals);
+
+    $('#btnImportDtr').on('click', function () {
+        openImportModal();
+    });
+
+    $('#btnMonthlyDtr').on('click', function () {
+        openMonthlyModal();
+    });
+
+    $('#btnPrintAllDtr').on('click', function () {
+        printAllDtr();
+    });
+
+    $('#btnDeleteDtrBatch').on('click', function () {
+        deleteDtrBatch();
+    });
+
+    $('#btnEvaluateDtrAll').on('click', function () {
+        evaluateDtrAll();
+    });
+
+    $('#btnEvaluateMonthlyAll').on('click', function () {
+        evaluateMonthlyAll();
+    });
+
+    $('#btnSubmitAdjustPassword').on('click', function () {
+        submitAdjustPassword();
+    });
+
+    $('#btnSubmitLateSalaryPost').on('click', function () {
+        submitLateSalaryPost();
+    });
+
+    $('#btnSubmitLateLeavePost').on('click', function () {
+        submitLateLeavePost();
+    });
+
+    $('#btnSubmitOtPost').on('click', function () {
+        submitOtPost();
+    });
+
+    $('#btnCancelOtPost').on('click', function () {
+        cancelOtPost();
+    });
+}
+
+function applyPermissionUI() {
+    if (!PERMISSIONS.import) {
+        $('#btnImportDtr').addClass('d-none');
+        $('#btnSubmitImport').prop('disabled', true);
+    }
+
+    if (!PERMISSIONS.print) {
+        $('#btnPrintAllDtr').addClass('d-none');
+    }
+
+    if (!PERMISSIONS.delete) {
+        $('#btnDeleteDtrBatch').addClass('d-none');
+    }
+
+    if (!PERMISSIONS.evaluate) {
+        $('#btnEvaluateDtrAll').addClass('d-none');
+        $('#btnEvaluateMonthlyAll').addClass('d-none');
+    }
+
+    if (!PERMISSIONS.view) {
+        $('#dtrSearch').prop('disabled', true);
+        $('#branch').prop('disabled', true);
+        $('#department').prop('disabled', true);
+        $('#periodMonth').prop('disabled', true);
+        $('#periodYear').prop('disabled', true);
+        $('#periodCutoff').prop('disabled', true);
+        $('#baseDateFrom').prop('disabled', true);
+        $('#baseDateTo').prop('disabled', true);
+    }
+}
+
+function initSelect2() {
+    if (!$.fn.select2) {
+        return;
+    }
+
+    const s2Base = {
+        width: 'resolve',
+        dropdownAutoWidth: false
+    };
+
+    $('#branch').select2({
+        ...s2Base,
+        placeholder: 'All Branch',
+        allowClear: true
+    });
+
+    $('#department').select2({
+        ...s2Base,
+        placeholder: 'All Department',
+        allowClear: true
+    });
+
+    $('#periodMonth, #periodYear, #periodCutoff').select2({
+        ...s2Base
+    });
+
+    $('#lateSalaryPostMonth, #lateSalaryPostYear, #lateSalaryPostCutoff, #lateSalaryDeductionType').select2({
+        ...s2Base,
+        dropdownParent: $('#latePostModal')
+    });
+
+    $('#otPostMonth, #otPostYear, #otPostCutoff, #otPostBenefitType').select2({
+        ...s2Base,
+        dropdownParent: $('#otPostModal')
+    });
+}
+
+function request(options) {
+    if (typeof window.ajaxRequest === 'function') {
+        return window.ajaxRequest({
+            method: options.method,
+            url: options.url,
+            data: options.data || {},
+            processData: options.processData,
+            contentType: options.contentType,
+            successCallback: options.success,
+            errorCallback: options.error
+        });
+    }
+
+    return $.ajax({
+        type: options.method || 'GET',
+        url: options.url,
+        data: options.data || {},
+        processData: options.processData,
+        contentType: options.contentType,
+        headers: {
+            'X-CSRF-TOKEN': CSRF
+        },
+        success: options.success,
+        error: options.error
+    });
+}
+
+function autoLoadDtr() {
+    clearTimeout(dtrAutoTimer);
+    dtrAutoTimer = setTimeout(function () {
+        loadDtrRecords();
+    }, 250);
+}
+
+function initPage() {
+    return Promise.all([
+        loadBranches(),
+        loadDepartments(),
+        initPeriodDropdowns(),
+        loadDeductions(),
+        loadBenefits()
+    ]).then(function () {
+        syncLegacyBaseDates();
+        loadDtrRecords();
+    }).catch(function () {
+        syncLegacyBaseDates();
+        loadDtrRecords();
+    });
+}
+
+function initPeriodDropdowns() {
+    return new Promise(function (resolve) {
+        const months = [
+            { v: 1, t: 'January' },
+            { v: 2, t: 'February' },
+            { v: 3, t: 'March' },
+            { v: 4, t: 'April' },
+            { v: 5, t: 'May' },
+            { v: 6, t: 'June' },
+            { v: 7, t: 'July' },
+            { v: 8, t: 'August' },
+            { v: 9, t: 'September' },
+            { v: 10, t: 'October' },
+            { v: 11, t: 'November' },
+            { v: 12, t: 'December' }
+        ];
+
+        const now = new Date();
+        const curM = now.getMonth() + 1;
+        const curY = now.getFullYear();
+
+        const $m = $('#periodMonth, #lateSalaryPostMonth, #otPostMonth');
+        $m.empty();
+
+        months.forEach(function (x) {
+            $m.append(`<option value="${x.v}" ${x.v === curM ? 'selected' : ''}>${x.t}</option>`);
+        });
+
+        const $y = $('#periodYear, #lateSalaryPostYear, #otPostYear');
+        $y.empty();
+
+        for (let yy = curY; yy >= 2005; yy--) {
+            $y.append(`<option value="${yy}" ${yy === curY ? 'selected' : ''}>${yy}</option>`);
+        }
+
+        const defaultPostCutoff = ['1', '2'].includes(String($('#periodCutoff').val() || '1'))
+            ? String($('#periodCutoff').val() || '1')
+            : '1';
+
+        $('#lateSalaryPostCutoff').val(defaultPostCutoff);
+        $('#otPostCutoff').val(defaultPostCutoff);
+
+        resolve();
+    });
+}
+
+function syncLegacyBaseDates() {
+    const month = parseInt($('#periodMonth').val(), 10);
+    const year = parseInt($('#periodYear').val(), 10);
+    const cutoff = String($('#periodCutoff').val() || '1');
+
+    if (!month || !year) {
+        return;
+    }
+
+    let start;
+
+    if (cutoff === '1') {
+        start = new Date(year, month - 2, 26);
+        const end = new Date(start);
+        end.setDate(end.getDate() + 15);
+        $('#baseDateFrom').val(toIsoDate(start));
+        $('#baseDateTo').val(toIsoDate(end));
+        return;
+    }
+
+    if (cutoff === '2') {
+        start = new Date(year, month - 1, 11);
+        const end = new Date(start);
+        end.setDate(end.getDate() + 15);
+        $('#baseDateFrom').val(toIsoDate(start));
+        $('#baseDateTo').val(toIsoDate(end));
+        return;
+    }
+
+    const daysInMonth = new Date(year, month, 0).getDate();
+    start = new Date(year, month - 1, 1);
+    const end = new Date(start);
+    end.setDate(end.getDate() + daysInMonth - 1);
+
+    $('#baseDateFrom').val(toIsoDate(start));
+    $('#baseDateTo').val(toIsoDate(end));
+}
+
+function getFilters() {
+    const month = parseInt($('#periodMonth').val(), 10);
+    const year = parseInt($('#periodYear').val(), 10);
+    const cutoff = parseInt($('#periodCutoff').val(), 10);
+
+    return {
+        branch: $('#branch').val() || '',
+        department: $('#department').val() || '',
+        month: Number.isNaN(month) ? '' : month,
+        year: Number.isNaN(year) ? '' : year,
+        cutoff: Number.isNaN(cutoff) ? '' : cutoff,
+        base_from: $('#baseDateFrom').val() || '',
+        base_to: $('#baseDateTo').val() || ''
+    };
+}
+
+function toIsoDate(dateObj) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+function loadBranches() {
+    return new Promise(function (resolve) {
+        request({
+            method: 'GET',
+            url: ROUTES.branches,
+            success: function (res) {
+                const rows = res.data || [];
+                const $branch = $('#branch');
+                $branch.empty().append('<option value="">All Branch</option>');
+
+                rows.forEach(function (row) {
+                    $branch.append(`<option value="${row.id}">${escapeHtml(row.name ?? '')}</option>`);
+                });
+
+                if ($branch.hasClass('select2-hidden-accessible')) {
+                    $branch.trigger('change.select2');
+                }
+
+                resolve();
+            },
+            error: function () {
+                $('#branch').empty().append('<option value="">All Branch</option>');
+                if ($('#branch').hasClass('select2-hidden-accessible')) {
+                    $('#branch').trigger('change.select2');
+                }
+                resolve();
+            }
+        });
+    });
+}
+
+function loadDepartments() {
+    return new Promise(function (resolve) {
+        request({
+            method: 'GET',
+            url: ROUTES.departments,
+            success: function (res) {
+                const rows = res.data || [];
+                const $department = $('#department');
+                $department.empty().append('<option value="">All Department</option>');
+
+                rows.forEach(function (row) {
+                    $department.append(`<option value="${row.id}">${escapeHtml(row.name ?? '')}</option>`);
+                });
+
+                if ($department.hasClass('select2-hidden-accessible')) {
+                    $department.trigger('change.select2');
+                }
+
+                resolve();
+            },
+            error: function () {
+                $('#department').empty().append('<option value="">All Department</option>');
+                if ($('#department').hasClass('select2-hidden-accessible')) {
+                    $('#department').trigger('change.select2');
+                }
+                resolve();
+            }
+        });
+    });
+}
+
+function loadDeductions() {
+    return new Promise(function (resolve) {
+        request({
+            method: 'GET',
+            url: ROUTES.deductions,
+            success: function (res) {
+                const rows = res.data || [];
+                const $el = $('#lateSalaryDeductionType');
+                $el.empty().append('<option value="">Select Deduction</option>');
+
+                rows.forEach(function (row) {
+                    const label = row.code ? `${row.code} - ${row.name || ''}` : (row.name || '');
+                    $el.append(`<option value="${row.id}">${escapeHtml(label)}</option>`);
+                });
+
+                resolve();
+            },
+            error: function () {
+                $('#lateSalaryDeductionType').empty().append('<option value="">Select Deduction</option>');
+                resolve();
+            }
+        });
+    });
+}
+
+function loadBenefits() {
+    return new Promise(function (resolve) {
+        request({
+            method: 'GET',
+            url: ROUTES.benefits,
+            success: function (res) {
+                const rows = res.data || [];
+                const $el = $('#otPostBenefitType');
+                $el.empty().append('<option value="">Select Benefit Type</option>');
+
+                rows.forEach(function (row) {
+                    const label = row.code ? `${row.code} - ${row.name || ''}` : (row.name || '');
+                    $el.append(`<option value="${row.id}">${escapeHtml(label)}</option>`);
+                });
+
+                resolve();
+            },
+            error: function () {
+                $('#otPostBenefitType').empty().append('<option value="">Select Benefit Type</option>');
+                resolve();
+            }
+        });
+    });
+}
+
+function loadDtrRecords() {
+    if (!PERMISSIONS.view) {
+        dtrTable.clear().draw(false);
+        return;
+    }
+
+    const f = getFilters();
+
+    if (!f.month || !f.year || !f.cutoff) {
+        return;
+    }
+
+    request({
+        method: 'GET',
+        url: ROUTES.load,
+        data: f,
+        success: function (res) {
+            const list = res.data?.list || [];
+
+            const rows = list.map(function (r, idx) {
+                const dtrid = r.dtrid || '';
+                const empid = r.empid || '';
+                const name = r.name || '';
+                const status = r.status || '';
+                const late = r.late || '0';
+                const ot = r.ot || '0';
+                const employeeRowId = r.employee_row_id || '';
+                const lateMinutes = Number(r.late_minutes || 0);
+                const otMinutes = Number(r.ot_minutes || 0);
+
+                const postedLateCount = Number(r.posted_late_count || 0);
+                const postedLateLabel = r.posted_late || late || '0';
+                const postedOtCount = Number(r.posted_ot_count || 0);
+                const postedOtLabel = r.posted_ot_label || (ot || 'Posted');
+
+                const lateHtml = postedLateCount > 0
+                    ? `<span class="click-pill posted" onclick="openLatePostedList('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(postedLateLabel)}</span>`
+                    : (lateMinutes > 0
+                        ? (PERMISSIONS.postLate
+                            ? `<span class="click-pill" onclick="openLatePostModal('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(late)}</span>`
+                            : `<span class="click-pill disabled">${escapeHtml(late)}</span>`)
+                        : `<span class="click-pill disabled">${escapeHtml(late)}</span>`);
+
+                const otHtml = postedOtCount > 0
+                    ? `<span class="click-pill posted" onclick="openOtPostedList('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(postedOtLabel)}</span>`
+                    : (otMinutes > 0
+                        ? (PERMISSIONS.postOt
+                            ? `<span class="click-pill" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(ot)}</span>`
+                            : `<span class="click-pill disabled">${escapeHtml(ot)}</span>`)
+                        : `<span class="click-pill disabled">${escapeHtml(ot)}</span>`);
+
+                const printOneUrl = `${ROUTES.printOne}?employee_id=${encodeURIComponent(employeeRowId)}&dtrid=${encodeURIComponent(dtrid)}&month=${encodeURIComponent(f.month)}&year=${encodeURIComponent(f.year)}&cutoff=${encodeURIComponent(f.cutoff)}&base_from=${encodeURIComponent(f.base_from || '')}&base_to=${encodeURIComponent(f.base_to || '')}`;
+
+                const actions = `
+                    <div class="d-flex justify-content-center gap-1">
+                        <button type="button" class="btn btn-outline-secondary" title="DTR Detail" onclick="openDtrAll('${escapeJs(dtrid)}','${escapeJs(name)}')">
+                            <i class="bi bi-list-ul"></i>
+                        </button>
+                        ${PERMISSIONS.adjust ? `
+                            <button type="button" class="btn btn-outline-success" title="Adjust" onclick="openAdjustPassword('${escapeJs(dtrid)}','${escapeJs(name)}')">
+                                <i class="bi bi-pencil-square"></i>
+                            </button>
+                        ` : ''}
+                        ${PERMISSIONS.evaluate ? `
+                            <button type="button" class="btn btn-outline-info" title="Evaluate" onclick="evaluateOneMonthly('${escapeJs(dtrid)}','${escapeJs(name)}')">
+                              <i class="bi bi-clipboard-check-fill me-1"></i>
+                            </button>
+                            <button type="button" class="btn btn-outline-primary" title="OT Evaluate" onclick="evaluateOneOt('${escapeJs(dtrid)}')">
+                                 <i class="bi bi-patch-check-fill me-1"></i>
+                            </button>
+                        ` : ''}
+                        ${PERMISSIONS.print ? `
+                            <button type="button" class="btn btn-outline-success" title="Print" onclick="window.open('${printOneUrl}', '_blank')">
+                                <i class="bi bi-printer-fill"></i>
+                            </button>
+                        ` : ''}
+                        ${PERMISSIONS.delete ? `
+                            <button type="button" class="btn btn-outline-danger" title="Delete" onclick="deleteOneDtr('${escapeJs(dtrid)}','${escapeJs(name)}')">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        ` : ''}
+                    </div>
+                `;
+
+                return [
+                    r.no ?? (idx + 1),
+                    escapeHtml(dtrid),
+                    escapeHtml(empid),
+                    escapeHtml(name),
+                    escapeHtml(status),
+                    lateHtml,
+                    otHtml,
+                    actions
+                ];
+            });
+
+            dtrTable.clear().rows.add(rows).draw(false);
+            dtrTable.columns.adjust().draw(false);
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load DTR records.', 'error');
+            dtrTable.clear().draw(false);
+        }
+    });
+}
+
+function submitImport() {
+    if (!PERMISSIONS.import) {
+        return;
+    }
+
+    const file = document.getElementById('importFile').files[0];
+    if (!file) {
+        Swal.fire('Validation', 'Please choose a file.', 'warning');
+        return;
+    }
+
+    const fd = new FormData(document.getElementById('importForm'));
+
+    request({
+        method: 'POST',
+        url: ROUTES.import,
+        data: fd,
+        processData: false,
+        contentType: false,
+        success: function (res) {
+            if (res.status) {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Imported!',
+                    text: res.message || 'Import complete.',
+                    timer: 1200,
+                    showConfirmButton: false
+                });
+                importModal.hide();
+                loadDtrRecords();
+            } else {
+                Swal.fire('Error', res.message || 'Import failed.', 'error');
+            }
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Import failed.', 'error');
+        }
+    });
+}
+
+function openImportModal() {
+    if (!PERMISSIONS.import) {
+        return;
+    }
+
+    document.getElementById('importFile').value = '';
+    importModal.show();
+}
+
+function openMonthlyModal() {
+    if (!PERMISSIONS.view) {
+        return;
+    }
+
+    monthlyModal.show();
+
+    const f = getFilters();
+
+    if (!f.month || !f.year) {
+        return;
+    }
+
+    request({
+        method: 'GET',
+        url: ROUTES.monthlyList,
+        data: f,
+        success: function (res) {
+            const list = res.data?.list || [];
+
+            const rows = list.map(function (r, idx) {
+                return [
+                    r.no ?? (idx + 1),
+                    escapeHtml(r.employee_name || ''),
+                    `<div class="text-end">
+                        ${PERMISSIONS.evaluate ? `
+                            <button type="button" class="btn btn-warning btn-sm" onclick="evaluateMonthlyOne('${escapeJs(r.employee_id)}')">
+                                Evaluate
+                            </button>
+                        ` : `<span class="text-muted small">No Access</span>`}
+                    </div>`
+                ];
+            });
+
+            monthlyTable.clear().rows.add(rows).draw(false);
+            monthlyTable.columns.adjust().draw(false);
+        },
+        error: function (xhr) {
+            monthlyTable.clear().draw(false);
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load monthly schedule list.', 'error');
+        }
+    });
+}
+
+function openDtrAll(dtrid, name) {
+    if (!PERMISSIONS.view) {
+        return;
+    }
+
+    const f = getFilters();
+
+    if (!f.month || !f.year || !f.cutoff) {
+        return;
+    }
+
+    $('#dtrAllTitle').text(`${name} (${dtrid})`);
+    dtrAllModal.show();
+
+    request({
+        method: 'GET',
+        url: ROUTES.dtrAll,
+        data: Object.assign({ dtrid: dtrid }, f),
+        success: function (res) {
+            const list = res.data?.list || [];
+
+            const rows = list.map(function (r) {
+                return [
+                    escapeHtml(r.dtrdate ?? ''),
+                    escapeHtml(r.amin ?? ''),
+                    escapeHtml(r.amout ?? ''),
+                    escapeHtml(r.pmin ?? ''),
+                    escapeHtml(r.pmout ?? ''),
+                    escapeHtml(r.otin ?? ''),
+                    escapeHtml(r.otout ?? ''),
+                    escapeHtml(r.olev ?? ''),
+                    escapeHtml(r.cntprob ?? ''),
+                    escapeHtml(r.otdtr ?? '')
+                ];
+            });
+
+            dtrAllTable.clear().rows.add(rows).draw(false);
+            dtrAllTable.columns.adjust().draw(false);
+        },
+        error: function (xhr) {
+            dtrAllTable.clear().draw(false);
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load DTR detail.', 'error');
+        }
+    });
+}
+
+function openLatePostModal(dtrid, name) {
+    if (!PERMISSIONS.postLate) {
+        return;
+    }
+
+    const f = getFilters();
+
+    latePostState.dtrid = dtrid;
+    latePostState.employeeName = name;
+    latePostState.payload = null;
+
+    $('#latePostEmployeeName').text(name);
+    $('#lateSalaryPostMonth').val(f.month);
+    $('#lateSalaryPostYear').val(f.year);
+    $('#lateSalaryPostCutoff').val(['1', '2'].includes(String(f.cutoff)) ? String(f.cutoff) : '1');
+    $('#lateLeavePostDate').val(new Date().toISOString().slice(0, 10));
+
+    latePostModal.show();
+
+    request({
+        method: 'GET',
+        url: ROUTES.latePostForm,
+        data: Object.assign({ dtrid: dtrid }, f),
+        success: function (res) {
+            latePostState.payload = res.data || null;
+            fillLatePostModal(res.data || {});
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load late post form.', 'error');
+        }
+    });
+}
+
+function fillLatePostModal(data) {
+    const salary = data.salary || {};
+    const leave = data.leave || {};
+
+    $('#lateSalaryLateDays').text(salary.days?.late ?? 0);
+    $('#lateSalaryEqDays').text(salary.days?.equivalent ?? 0);
+    $('#lateSalaryPostDays').val(salary.days?.post ?? 0);
+    $('#lateSalaryRateDays').val(salary.days?.rate ?? 0);
+    $('#lateSalaryTotalDays').text(formatMoney(salary.days?.total ?? 0));
+
+    $('#lateSalaryLateHours').text(salary.hours?.late ?? 0);
+    $('#lateSalaryEqHours').text(salary.hours?.equivalent ?? 0);
+    $('#lateSalaryPostHours').val(salary.hours?.post ?? 0);
+    $('#lateSalaryRateHours').val(salary.hours?.rate ?? 0);
+    $('#lateSalaryTotalHours').text(formatMoney(salary.hours?.total ?? 0));
+
+    $('#lateSalaryLateMinutes').text(salary.minutes?.late ?? 0);
+    $('#lateSalaryEqMinutes').text(salary.minutes?.equivalent ?? 0);
+    $('#lateSalaryPostMinutes').val(salary.minutes?.post ?? 0);
+    $('#lateSalaryRateMinutes').val(salary.minutes?.rate ?? 0);
+    $('#lateSalaryTotalMinutes').text(formatMoney(salary.minutes?.total ?? 0));
+    $('#lateSalaryGrandTotal').text(formatMoney(salary.grand_total ?? 0));
+
+    $('#lateLeaveSlRem').text(formatLeaveTotal(leave.sl_remaining ?? 0));
+    $('#lateLeaveVlRem').text(formatLeaveTotal(leave.vl_remaining ?? 0));
+    $('#lateLeaveTotalRem').text(formatLeaveTotal(leave.total_remaining ?? 0));
+
+    $('#lateLeaveLateDays').text(leave.days?.late ?? 0);
+    $('#lateLeaveEqDays').text(leave.days?.equivalent ?? 0);
+    $('#lateLeaveSlDays').val(leave.days?.sl_post ?? 0);
+    $('#lateLeaveVlDays').val(leave.days?.vl_post ?? 0);
+
+    $('#lateLeaveLateHours').text(leave.hours?.late ?? 0);
+    $('#lateLeaveEqHours').text(leave.hours?.equivalent ?? 0);
+    $('#lateLeaveSlHours').val(leave.hours?.sl_post ?? 0);
+    $('#lateLeaveVlHours').val(leave.hours?.vl_post ?? 0);
+
+    $('#lateLeaveLateMinutes').text(leave.minutes?.late ?? 0);
+    $('#lateLeaveEqMinutes').text(leave.minutes?.equivalent ?? 0);
+    $('#lateLeaveSlMinutes').val(leave.minutes?.sl_post ?? 0);
+    $('#lateLeaveVlMinutes').val(leave.minutes?.vl_post ?? 0);
+
+    $('#lateLeaveSlTotal').text(formatLeaveTotal(leave.sl_total ?? 0));
+    $('#lateLeaveVlTotal').text(formatLeaveTotal(leave.vl_total ?? 0));
+
+    computeLateSalaryTotals();
+    computeLateLeaveTotals();
+}
+
+function computeLateSalaryTotals() {
+    const postDays = parseFloat($('#lateSalaryPostDays').val() || 0);
+    const postHours = parseFloat($('#lateSalaryPostHours').val() || 0);
+    const postMinutes = parseFloat($('#lateSalaryPostMinutes').val() || 0);
+
+    const dayRate = parseFloat($('#lateSalaryRateDays').val() || 0);
+    const hourRate = parseFloat($('#lateSalaryRateHours').val() || 0);
+    const minuteRate = parseFloat($('#lateSalaryRateMinutes').val() || 0);
+
+    const totalDays = postDays * dayRate;
+    const totalHours = postHours * hourRate;
+    const totalMinutes = postMinutes * minuteRate;
+
+    $('#lateSalaryTotalDays').text(formatMoney(totalDays));
+    $('#lateSalaryTotalHours').text(formatMoney(totalHours));
+    $('#lateSalaryTotalMinutes').text(formatMoney(totalMinutes));
+    $('#lateSalaryGrandTotal').text(formatMoney(totalDays + totalHours + totalMinutes));
+}
+
+function computeLateLeaveTotals() {
+    const slTotal =
+        parseFloat($('#lateLeaveSlDays').val() || 0) +
+        parseFloat($('#lateLeaveSlHours').val() || 0) +
+        parseFloat($('#lateLeaveSlMinutes').val() || 0);
+
+    const vlTotal =
+        parseFloat($('#lateLeaveVlDays').val() || 0) +
+        parseFloat($('#lateLeaveVlHours').val() || 0) +
+        parseFloat($('#lateLeaveVlMinutes').val() || 0);
+
+    $('#lateLeaveSlTotal').text(formatLeaveTotal(slTotal));
+    $('#lateLeaveVlTotal').text(formatLeaveTotal(vlTotal));
+}
+
+function submitLateSalaryPost() {
+    if (!PERMISSIONS.postLate) {
+        return;
+    }
+
+    const f = getFilters();
+
+    request({
+        method: 'POST',
+        url: ROUTES.latePostSalary,
+        data: {
+            _token: CSRF,
+            dtrid: latePostState.dtrid,
+            month: f.month,
+            year: f.year,
+            cutoff: f.cutoff,
+            base_from: f.base_from,
+            base_to: f.base_to,
+            post_month: $('#lateSalaryPostMonth').val(),
+            post_year: $('#lateSalaryPostYear').val(),
+            post_cutoff: $('#lateSalaryPostCutoff').val(),
+            deduction_id: $('#lateSalaryDeductionType').val(),
+            post_days: $('#lateSalaryPostDays').val(),
+            post_hours: $('#lateSalaryPostHours').val(),
+            post_minutes: $('#lateSalaryPostMinutes').val(),
+            salary_day: $('#lateSalaryRateDays').val(),
+            salary_hour: $('#lateSalaryRateHours').val(),
+            salary_minute: $('#lateSalaryRateMinutes').val()
+        },
+        success: function (res) {
+            if (res.status) {
+                Swal.fire({ icon: 'success', title: 'Posted!', timer: 1200, showConfirmButton: false });
+                latePostModal.hide();
+                loadDtrRecords();
+            } else {
+                Swal.fire('Error', res.message || 'Late salary post failed.', 'error');
+            }
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Late salary post failed.', 'error');
+        }
+    });
+}
+
+function submitLateLeavePost() {
+    if (!PERMISSIONS.postLate) {
+        return;
+    }
+
+    const f = getFilters();
+
+    request({
+        method: 'POST',
+        url: ROUTES.latePostLeave,
+        data: {
+            _token: CSRF,
+            dtrid: latePostState.dtrid,
+            month: f.month,
+            year: f.year,
+            cutoff: f.cutoff,
+            base_from: f.base_from,
+            base_to: f.base_to,
+            post_date: $('#lateLeavePostDate').val(),
+            sl_days: $('#lateLeaveSlDays').val(),
+            sl_hours: $('#lateLeaveSlHours').val(),
+            sl_minutes: $('#lateLeaveSlMinutes').val(),
+            vl_days: $('#lateLeaveVlDays').val(),
+            vl_hours: $('#lateLeaveVlHours').val(),
+            vl_minutes: $('#lateLeaveVlMinutes').val()
+        },
+        success: function (res) {
+            if (res.status) {
+                Swal.fire({ icon: 'success', title: 'Posted!', timer: 1200, showConfirmButton: false });
+                latePostModal.hide();
+                loadDtrRecords();
+            } else {
+                Swal.fire('Error', res.message || 'Late leave post failed.', 'error');
+            }
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Late leave post failed.', 'error');
+        }
+    });
+}
+
+function openOtPostModal(dtrid, name) {
+    if (!PERMISSIONS.postOt) {
+        return;
+    }
+
+    const f = getFilters();
+
+    otPostState.dtrid = dtrid;
+    otPostState.employeeName = name;
+    otPostState.payload = null;
+
+    $('#otPostEmployeeName').text(name);
+    $('#otPostMonth').val(f.month);
+    $('#otPostYear').val(f.year);
+    $('#otPostCutoff').val(['1', '2'].includes(String(f.cutoff)) ? String(f.cutoff) : '1');
+
+    otPostModal.show();
+
+    request({
+        method: 'GET',
+        url: ROUTES.otPostForm,
+        data: Object.assign({ dtrid: dtrid }, f),
+        success: function (res) {
+            otPostState.payload = res.data || null;
+            fillOtPostModal(res.data || {});
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load OT post form.', 'error');
+        }
+    });
+}
+
+function fillOtPostModal(data) {
+    const rows = data.rows || [];
+
+    const tableRows = rows.map(function (r, idx) {
+        return [
+            r.no ?? (idx + 1),
+            escapeHtml(String(r.date ?? '').slice(0, 10)),
+            `<input type="number" min="0" step="0.01" class="form-control form-control-sm text-end" value="${escapeHtml(r.hours ?? 0)}" onchange="updateOtRow(${idx}, this.value)">`,
+            escapeHtml(r.rate_percent_text ?? '130.00'),
+            escapeHtml(r.rate_per_hour_text ?? '0.00'),
+            escapeHtml(r.total_text ?? '0.00')
+        ];
+    });
+
+    otPostTable.clear().rows.add(tableRows).draw(false);
+    $('#otPostGrandTotal').text(data.grand_total_text ?? '0.00');
+    $('#otPostSummaryAmount').text(data.grand_total_text ?? '0.00');
+}
+
+function updateOtRow(index, hoursValue) {
+    if (!PERMISSIONS.postOt) {
+        return;
+    }
+
+    if (!otPostState.payload || !otPostState.payload.rows || !otPostState.payload.rows[index]) {
+        return;
+    }
+
+    const row = otPostState.payload.rows[index];
+    const hours = parseFloat(hoursValue || 0);
+    row.hours = hours;
+    row.total = hours * parseFloat(row.rate_per_hour || 0) * (parseFloat(row.rate_percent || 0) / 100);
+
+    otPostState.payload.rows[index] = row;
+    otPostState.payload.grand_total = otPostState.payload.rows.reduce(function (sum, x) {
+        return sum + parseFloat(x.total || 0);
+    }, 0);
+    otPostState.payload.grand_total_text = formatMoney(otPostState.payload.grand_total);
+
+    fillOtPostModal(otPostState.payload);
+}
+
+function submitOtPost() {
+    if (!PERMISSIONS.postOt) {
+        return;
+    }
+
+    const f = getFilters();
+
+    request({
+        method: 'POST',
+        url: ROUTES.otPostSave,
+        data: {
+            _token: CSRF,
+            dtrid: otPostState.dtrid,
+            month: f.month,
+            year: f.year,
+            cutoff: f.cutoff,
+            base_from: f.base_from,
+            base_to: f.base_to,
+            post_month: $('#otPostMonth').val(),
+            post_year: $('#otPostYear').val(),
+            post_cutoff: $('#otPostCutoff').val(),
+            benefit_id: $('#otPostBenefitType').val(),
+            rows: JSON.stringify(otPostState.payload?.rows || [])
+        },
+        success: function (res) {
+            if (res.status) {
+                Swal.fire({ icon: 'success', title: 'Posted!', timer: 1200, showConfirmButton: false });
+                otPostModal.hide();
+                loadDtrRecords();
+            } else {
+                Swal.fire('Error', res.message || 'OT post failed.', 'error');
+            }
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'OT post failed.', 'error');
+        }
+    });
+}
+
+function cancelOtPost() {
+    otPostModal.hide();
+}
+
+function printAllDtr() {
+    if (!PERMISSIONS.print) {
+        return;
+    }
+
+    const f = getFilters();
+
+    if (!f.month || !f.year || !f.cutoff) {
+        return;
+    }
+
+    const printAllUrl = `${ROUTES.printAll}?branch=${encodeURIComponent(f.branch || '')}&department=${encodeURIComponent(f.department || '')}&month=${encodeURIComponent(f.month)}&year=${encodeURIComponent(f.year)}&cutoff=${encodeURIComponent(f.cutoff)}&base_from=${encodeURIComponent(f.base_from || '')}&base_to=${encodeURIComponent(f.base_to || '')}`;
+
+    window.open(printAllUrl, '_blank');
+}
+
+function openAdjustPassword(dtrid, name) {
+    if (!PERMISSIONS.adjust) {
+        return;
+    }
+
+    $('#adjustDtrid').val(dtrid);
+    $('#adjustEmpName').val(name);
+    $('#adjustPassword').val('');
+    adjustPasswordModal.show();
+}
+
+function submitAdjustPassword() {
+    if (!PERMISSIONS.adjust) {
+        return;
+    }
+
+    const password = $('#adjustPassword').val();
+
+    if (!password) {
+        Swal.fire('Validation', 'Please enter password.', 'warning');
+        return;
+    }
+
+    request({
+        method: 'POST',
+        url: ROUTES.verifyAdjustPassword,
+        data: {
+            _token: CSRF,
+            password: password
+        },
+        success: function (res) {
+            if (res.status) {
+                adjustPasswordModal.hide();
+                openAdjustModal($('#adjustDtrid').val(), $('#adjustEmpName').val());
+            } else {
+                Swal.fire('Error', 'Password verification failed.', 'error');
+            }
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Password verification failed.', 'error');
+        }
+    });
+}
+
+function openAdjustModal(dtrid, name) {
+    if (!PERMISSIONS.adjust) {
+        return;
+    }
+
+    const f = getFilters();
+
+    $('#adjustTitle').text(`${name} (${dtrid})`);
+    adjustModal.show();
+
+    request({
+        method: 'GET',
+        url: ROUTES.adjustmentGrid,
+        data: {
+            dtrid: dtrid,
+            month: f.month,
+            year: f.year
+        },
+        success: function (res) {
+            const list = res.data?.list || [];
+
+            const rows = list.map(function (r) {
+                return [
+                    escapeHtml(r.day_no ?? ''),
+                    escapeHtml(r.date ?? ''),
+                    escapeHtml(r.weekday ?? ''),
+                    adjustmentInput(r, 'amin'),
+                    adjustmentInput(r, 'amout'),
+                    adjustmentInput(r, 'pmin'),
+                    adjustmentInput(r, 'pmout')
+                ];
+            });
+
+            adjustTable.clear().rows.add(rows).draw(false);
+            adjustTable.columns.adjust().draw(false);
+        },
+        error: function (xhr) {
+            adjustTable.clear().draw(false);
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load adjustment grid.', 'error');
+        }
+    });
+}
+
+function adjustmentInput(row, field) {
+    const recordId = row.record_id ?? '';
+    const dtrid = $('#adjustDtrid').val() || '';
+    const date = row.date ?? '';
+    const value = row[field] ?? '';
+    const disabled = PERMISSIONS.adjust ? '' : 'disabled';
+
+    return `
+        <input
+            type="text"
+            class="form-control form-control-sm adjust-input"
+            value="${escapeHtml(value)}"
+            data-prev="${escapeHtml(value)}"
+            ${disabled}
+            onchange="saveAdjustment(this, '${escapeJs(recordId)}','${escapeJs(dtrid)}','${escapeJs(date)}','${escapeJs(field)}')"
+        >
+    `;
+}
+
+function saveAdjustment(el, recordId, dtrid, date, field) {
+    if (!PERMISSIONS.adjust) {
+        return;
+    }
+
+    const value = el.value;
+    const oldValue = el.dataset.prev || '';
+
+    request({
+        method: 'POST',
+        url: ROUTES.updateAdjustment,
+        data: {
+            _token: CSRF,
+            record_id: recordId,
+            dtrid: dtrid,
+            date: date,
+            field: field,
+            value: value,
+            old_value: oldValue
+        },
+        success: function (res) {
+            if (res.status) {
+                el.dataset.prev = value;
+                loadDtrRecords();
+            } else {
+                Swal.fire('Error', res.message || 'Unable to save adjustment.', 'error');
+            }
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to save adjustment.', 'error');
+        }
+    });
+}
+
+function evaluateDtrAll() {
+    if (!PERMISSIONS.evaluate) {
+        return;
+    }
+
+    const f = getFilters();
+
+    if (!f.month || !f.year || !f.cutoff) {
+        return;
+    }
+
+    Swal.fire({
+        icon: 'question',
+        title: 'Evaluate DTR?',
+        text: 'DTR Evaluating may take a while. Continue?',
+        showCancelButton: true,
+        confirmButtonText: 'Yes',
+        cancelButtonText: 'No'
+    }).then(function (r) {
+        if (!r.isConfirmed) return;
+
+        request({
+            method: 'POST',
+            url: ROUTES.evaluate,
+            data: Object.assign({ _token: CSRF }, f),
+            success: function (res) {
+                if (res.status) {
+                    Swal.fire({ icon: 'success', title: 'Evaluated!', timer: 1200, showConfirmButton: false });
+                    loadDtrRecords();
+                } else {
+                    Swal.fire('Error', res.message || 'Evaluate failed.', 'error');
+                }
+            },
+            error: function (xhr) {
+                Swal.fire('Error', xhr?.responseJSON?.message || 'Evaluate failed.', 'error');
+            }
+        });
+    });
+}
+
+function evaluateMonthlyAll() {
+    if (!PERMISSIONS.evaluate) {
+        return;
+    }
+
+    const f = getFilters();
+
+    if (!f.month || !f.year || !f.cutoff) {
+        return;
+    }
+
+    request({
+        method: 'POST',
+        url: ROUTES.evaluateMonthlyAll,
+        data: Object.assign({ _token: CSRF }, f),
+        success: function (res) {
+            if (res.status) {
+                Swal.fire({ icon: 'success', title: 'Evaluated!', timer: 1200, showConfirmButton: false });
+                monthlyModal.hide();
+                loadDtrRecords();
+            } else {
+                Swal.fire('Error', res.message || 'Evaluate failed.', 'error');
+            }
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Evaluate failed.', 'error');
+        }
+    });
+}
+
+function evaluateMonthlyOne(empDtrId) {
+    if (!PERMISSIONS.evaluate) {
+        return;
+    }
+
+    const f = getFilters();
+
+    request({
+        method: 'POST',
+        url: ROUTES.evaluateOne,
+        data: Object.assign({
+            _token: CSRF,
+            emp_id: empDtrId,
+            monthly_mode: 1
+        }, f),
+        success: function (res) {
+            if (res.status) {
+                Swal.fire({ icon: 'success', title: 'Evaluated!', timer: 900, showConfirmButton: false });
+                loadDtrRecords();
+            } else {
+                Swal.fire('Error', res.message || 'Evaluate failed.', 'error');
+            }
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Evaluate failed.', 'error');
+        }
+    });
+}
+
+function evaluateOneMonthly(dtrid, name) {
+    if (!PERMISSIONS.evaluate) {
+        return;
+    }
+
+    const f = getFilters();
+
+    if (!f.month || !f.year || !f.cutoff) {
+        return;
+    }
+
+    Swal.fire({
+        icon: 'question',
+        title: 'Evaluate DTR?',
+        text: `Evaluate DTR for ${name}?`,
+        showCancelButton: true,
+        confirmButtonText: 'Yes',
+        cancelButtonText: 'No'
+    }).then(function (r) {
+        if (!r.isConfirmed) return;
+
+        request({
+            method: 'POST',
+            url: ROUTES.evaluateOne,
+            data: Object.assign({ _token: CSRF, emp_id: dtrid }, f),
+            success: function (res) {
+                if (res.status) {
+                    Swal.fire({ icon: 'success', title: 'Evaluated!', timer: 900, showConfirmButton: false });
+                    loadDtrRecords();
+                } else {
+                    Swal.fire('Error', res.message || 'Evaluate failed.', 'error');
+                }
+            },
+            error: function (xhr) {
+                Swal.fire('Error', xhr?.responseJSON?.message || 'Evaluate failed.', 'error');
+            }
+        });
+    });
+}
+
+function evaluateOneOt(dtrid) {
+    if (!PERMISSIONS.evaluate) {
+        return;
+    }
+
+    const f = getFilters();
+
+    if (!f.month || !f.year || !f.cutoff) {
+        return;
+    }
+
+    request({
+        method: 'POST',
+        url: ROUTES.evaluateOtOne,
+        data: Object.assign({ _token: CSRF, emp_id: dtrid }, f),
+        success: function (res) {
+            if (res.status) {
+                Swal.fire({ icon: 'success', title: 'OT Evaluated!', timer: 900, showConfirmButton: false });
+                loadDtrRecords();
+            } else {
+                Swal.fire('Error', res.message || 'OT Evaluate failed.', 'error');
+            }
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'OT Evaluate failed.', 'error');
+        }
+    });
+}
+
+function deleteDtrBatch() {
+    if (!PERMISSIONS.delete) {
+        return;
+    }
+
+    const f = getFilters();
+
+    if (!f.month || !f.year || !f.cutoff) {
+        return;
+    }
+
+    Swal.fire({
+        icon: 'warning',
+        title: 'Delete DTR?',
+        text: 'This will delete DTR records for the selected period.',
+        showCancelButton: true,
+        confirmButtonText: 'Yes, delete',
+        cancelButtonText: 'Cancel'
+    }).then(function (r) {
+        if (!r.isConfirmed) return;
+
+        request({
+            method: 'DELETE',
+            url: ROUTES.delete,
+            data: Object.assign({ _token: CSRF }, f),
+            success: function (res) {
+                if (res.status) {
+                    Swal.fire({ icon: 'success', title: 'Deleted!', timer: 1100, showConfirmButton: false });
+                    loadDtrRecords();
+                } else {
+                    Swal.fire('Error', res.message || 'Delete failed.', 'error');
+                }
+            },
+            error: function (xhr) {
+                Swal.fire('Error', xhr?.responseJSON?.message || 'Delete failed.', 'error');
+            }
+        });
+    });
+}
+
+function deleteOneDtr(dtrid, name) {
+    if (!PERMISSIONS.delete) {
+        return;
+    }
+
+    const f = getFilters();
+
+    if (!f.month || !f.year || !f.cutoff) {
+        return;
+    }
+
+    Swal.fire({
+        icon: 'warning',
+        title: 'Delete employee DTR?',
+        text: `The DTR record of ${name} for the selected period will be deleted. Continue?`,
+        showCancelButton: true,
+        confirmButtonText: 'Yes, delete',
+        cancelButtonText: 'Cancel'
+    }).then(function (r) {
+        if (!r.isConfirmed) return;
+
+        request({
+            method: 'DELETE',
+            url: ROUTES.deleteOne,
+            data: Object.assign({ _token: CSRF, dtrid: dtrid }, f),
+            success: function (res) {
+                if (res.status) {
+                    Swal.fire({ icon: 'success', title: 'Deleted!', timer: 1100, showConfirmButton: false });
+                    loadDtrRecords();
+                } else {
+                    Swal.fire('Error', res.message || 'Delete failed.', 'error');
+                }
+            },
+            error: function (xhr) {
+                Swal.fire('Error', xhr?.responseJSON?.message || 'Delete failed.', 'error');
+            }
+        });
+    });
+}
+
+function openLatePostedList(dtrid, name) {
+    if (!PERMISSIONS.postLate) {
+        return;
+    }
+
+    postListMode = 'late';
+    $('#postListEmployeeName').text(name);
+    $('#postListTitle').text('Posted late records');
+    buildPostListTable('late');
+    postListModal.show();
+
+    request({
+        method: 'GET',
+        url: ROUTES.latePostHistory,
+        data: { dtrid: dtrid },
+        success: function (res) {
+            const list = res.data?.list || [];
+            const rows = list.map(function (r) {
+                return [
+                    r.no ?? '',
+                    escapeHtml(r.period ?? ''),
+                    escapeHtml(r.late ?? ''),
+                    escapeHtml(r.remark ?? ''),
+                    `<div class="text-center">
+                        ${PERMISSIONS.postLate ? `
+                            <button type="button" class="btn btn-outline-danger" onclick="deleteLatePosted('${escapeJs(dtrid)}','${escapeJs(r.recmon)}','${escapeJs(r.recyr)}','${escapeJs(r.rtype)}','${escapeJs(r.crtype)}')">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        ` : ''}
+                    </div>`
+                ];
+            });
+            postListTable.clear().rows.add(rows).draw(false);
+            postListTable.columns.adjust().draw(false);
+        },
+        error: function (xhr) {
+            postListTable.clear().draw(false);
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load posted late records.', 'error');
+        }
+    });
+}
+
+function openOtPostedList(dtrid, name) {
+    if (!PERMISSIONS.postOt) {
+        return;
+    }
+
+    postListMode = 'ot';
+    otPostState.dtrid = dtrid;
+    $('#postListEmployeeName').text(name);
+    $('#postListTitle').text('Posted OT records');
+    buildPostListTable('ot');
+    postListModal.show();
+
+    request({
+        method: 'GET',
+        url: ROUTES.otPostHistory,
+        data: { dtrid: dtrid },
+        success: function (res) {
+            const list = res.data?.list || [];
+            const rows = list.map(function (r) {
+                return [
+                    r.no ?? '',
+                    escapeHtml(r.source_period ?? ''),
+                    escapeHtml(r.post_period ?? ''),
+                    escapeHtml(r.total ?? ''),
+                    escapeHtml(r.benefit ?? ''),
+                    `<div class="text-center">
+                        ${PERMISSIONS.postOt ? `
+                            <button type="button" class="btn btn-outline-danger" onclick="deleteOtPosted('${escapeJs(r.id)}')">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        ` : ''}
+                    </div>`
+                ];
+            });
+            postListTable.clear().rows.add(rows).draw(false);
+            postListTable.columns.adjust().draw(false);
+        },
+        error: function (xhr) {
+            postListTable.clear().draw(false);
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load posted OT records.', 'error');
+        }
+    });
+}
+
+function deleteLatePosted(dtrid, recmon, recyr, rtype, crtype) {
+    if (!PERMISSIONS.postLate) {
+        return;
+    }
+
+    Swal.fire({
+        icon: 'warning',
+        title: 'Delete posted late record?',
+        text: 'This will remove the posted late entry and linked posting record.',
+        showCancelButton: true,
+        confirmButtonText: 'Yes, delete',
+        cancelButtonText: 'Cancel'
+    }).then(function (r) {
+        if (!r.isConfirmed) return;
+
+        request({
+            method: 'DELETE',
+            url: ROUTES.latePostHistoryDelete,
+            data: {
+                _token: CSRF,
+                dtrid: dtrid,
+                recmon: recmon,
+                recyr: recyr,
+                rtype: rtype,
+                crtype: crtype
+            },
+            success: function (res) {
+                if (res.status) {
+                    Swal.fire({ icon: 'success', title: 'Deleted!', timer: 900, showConfirmButton: false });
+                    openLatePostedList(dtrid, $('#postListEmployeeName').text());
+                    loadDtrRecords();
+                } else {
+                    Swal.fire('Error', res.message || 'Delete failed.', 'error');
+                }
+            },
+            error: function (xhr) {
+                Swal.fire('Error', xhr?.responseJSON?.message || 'Delete failed.', 'error');
+            }
+        });
+    });
+}
+
+function deleteOtPosted(id) {
+    if (!PERMISSIONS.postOt) {
+        return;
+    }
+
+    Swal.fire({
+        icon: 'warning',
+        title: 'Delete posted OT record?',
+        text: 'This will remove the OT posting record.',
+        showCancelButton: true,
+        confirmButtonText: 'Yes, delete',
+        cancelButtonText: 'Cancel'
+    }).then(function (r) {
+        if (!r.isConfirmed) return;
+
+        request({
+            method: 'DELETE',
+            url: ROUTES.otPostHistoryDelete,
+            data: {
+                _token: CSRF,
+                id: id
+            },
+            success: function (res) {
+                if (res.status) {
+                    Swal.fire({ icon: 'success', title: 'Deleted!', timer: 900, showConfirmButton: false });
+                    openOtPostedList(otPostState.dtrid || $('#adjustDtrid').val() || '', $('#postListEmployeeName').text());
+                    loadDtrRecords();
+                } else {
+                    Swal.fire('Error', res.message || 'Delete failed.', 'error');
+                }
+            },
+            error: function (xhr) {
+                Swal.fire('Error', xhr?.responseJSON?.message || 'Delete failed.', 'error');
+            }
+        });
+    });
+}
+
+function formatMoney(value) {
+    return Number(value || 0).toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+}
+
+function formatLeaveTotal(value) {
+    return Number(value || 0).toFixed(3);
+}
+
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+}
+
+function escapeJs(str) {
+    return String(str ?? '')
+        .replaceAll('\\', '\\\\')
+        .replaceAll("'", "\\'")
+        .replaceAll('"', '\\"')
+        .replaceAll('\n', '\\n')
+        .replaceAll('\r', '\\r');
+}

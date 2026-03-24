@@ -40,6 +40,61 @@ class DtrRecordController extends Controller
         private DtrOtEvaluationService $dtrOtEvaluationService
     ) {
         $this->middleware('auth');
+
+        $this->middleware('permission:transdtr dtrrecord')->only([
+            'index',
+            'branches',
+            'departments',
+            'deductions',
+            'benefits',
+            'load',
+            'monthlyList',
+            'dtrAll',
+            'lateBreakdown',
+            'otBreakdown',
+        ]);
+
+        $this->middleware('permission:transdtr dtrrecord import')->only([
+            'import',
+        ]);
+
+        $this->middleware('permission:transdtr dtrrecord delete')->only([
+            'deleteBatch',
+            'deleteOne',
+        ]);
+
+        $this->middleware('permission:transdtr dtrrecord adjust')->only([
+            'adjustmentGrid',
+            'verifyAdjustPassword',
+            'updateAdjustment',
+        ]);
+
+        $this->middleware('permission:transdtr dtrrecord print')->only([
+            'printOne',
+            'printAll',
+        ]);
+
+        $this->middleware('permission:transdtr dtrrecord evaluate')->only([
+            'evaluateAll',
+            'evaluateMonthlyAll',
+            'evaluateOne',
+            'evaluateOtOne',
+        ]);
+
+        $this->middleware('permission:transdtr dtrrecord post late')->only([
+            'latePostForm',
+            'latePostSalary',
+            'latePostLeave',
+            'latePostHistory',
+            'deleteLatePostHistory',
+        ]);
+
+        $this->middleware('permission:transdtr dtrrecord post ot')->only([
+            'otPostForm',
+            'otPostSave',
+            'otPostHistory',
+            'deleteOtPostHistory',
+        ]);
     }
 
     public function index(): View
@@ -431,7 +486,6 @@ class DtrRecordController extends Controller
         ]);
     }
 
-
     public function latePostSalary(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -560,7 +614,6 @@ class DtrRecordController extends Controller
         ]);
     }
 
-
     public function latePostLeave(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -679,7 +732,6 @@ class DtrRecordController extends Controller
             'message' => 'Late leave credit posted successfully.',
         ]);
     }
-
 
     public function otPostForm(Request $request): JsonResponse
     {
@@ -1340,7 +1392,6 @@ class DtrRecordController extends Controller
         }
     }
 
-
     private function resolveLegacyLeaveBalancesForDtrRecord(string $dtrid, int $employeeId, int $requestedYear, int $requestedMonth): array
     {
         if (!Schema::hasTable('emleaverec')) {
@@ -1401,7 +1452,6 @@ class DtrRecordController extends Controller
 
         return [0.0, 0.0, 0.0];
     }
-
 
     private function resolveEmployeeScheduleRow(int $employeeId, string $date): array
     {
@@ -1474,24 +1524,24 @@ class DtrRecordController extends Controller
     }
 
     private function legacyOtHoursFromMinutes(int $minutes): float
-{
-    if ($minutes <= 0) {
+    {
+        if ($minutes <= 0) {
+            return 0.0;
+        }
+
+        $hour = intdiv($minutes, 60);
+        $min = $minutes % 60;
+
+        if ($hour > 0) {
+            return (float) ($hour . '.' . $min);
+        }
+
+        if ($min > 0) {
+            return (float) ('0.' . $min);
+        }
+
         return 0.0;
     }
-
-    $hour = intdiv($minutes, 60);
-    $min = $minutes % 60;
-
-    if ($hour > 0) {
-        return (float) ($hour . '.' . $min);
-    }
-
-    if ($min > 0) {
-        return (float) ('0.' . $min);
-    }
-
-    return 0.0;
-}
 
     private function resolveOtRatePercent(string $dtrid, string $date): float
     {
@@ -1511,7 +1561,6 @@ class DtrRecordController extends Controller
 
         return $rate !== null ? (float) $rate : 0.0;
     }
-
 
     public function latePostHistory(Request $request): JsonResponse
     {
@@ -2065,12 +2114,12 @@ class DtrRecordController extends Controller
                 continue;
             }
 
-           $hours = $this->legacyOtHoursFromMinutes($minutes);
+            $hours = $this->legacyOtHoursFromMinutes($minutes);
             $displayDate = date('Y-m-d', strtotime((string) $row->ddate));
             $ratePercent = $this->resolveOtRatePercent($dtrid, $displayDate);
             $total = round($hours * $hourlyRate * ($ratePercent / 100), 2);
             $grandTotal += $total;
-            
+
             $rows[] = [
                 'no' => $i++,
                 'date' => $displayDate,

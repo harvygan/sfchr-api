@@ -11,9 +11,30 @@ use App\Models\System\LogHistory;
 
 class AdjustmentBenefitsController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:view adjustment benefit')->only([
+            'index',
+            'list',
+            'employeeList',
+            'show',
+        ]);
+
+        $this->middleware('permission:create adjustment benefit')->only([
+            'store',
+        ]);
+
+        $this->middleware('permission:update adjustment benefit')->only([
+            'update',
+        ]);
+
+        $this->middleware('permission:delete adjustment benefit')->only([
+            'destroy',
+        ]);
+    }
+
     public function index()
     {
-        abort_unless(auth()->user()?->can('view adjustment benefit'), 403);
 
         $benefits = BenefitModel::orderBy('id')->get();
 
@@ -24,7 +45,6 @@ class AdjustmentBenefitsController extends Controller
 
     public function list(Request $request)
     {
-        abort_unless(auth()->user()?->can('view adjustment benefit'), 403);
 
         $validated = $request->validate([
             'month'  => 'nullable|integer|min:1|max:12',
@@ -87,7 +107,6 @@ class AdjustmentBenefitsController extends Controller
 
     public function employeeList(Request $request)
     {
-        abort_unless(auth()->user()?->can('view adjustment benefit'), 403);
 
         $branch = $request->branch_id;
         $dept   = $request->department_id;
@@ -123,7 +142,6 @@ class AdjustmentBenefitsController extends Controller
 
     public function show($id)
     {
-        abort_unless(auth()->user()?->can('view adjustment benefit'), 403);
 
         $row = EmployeeBenefitAdjustModel::with(['employee', 'benefit'])->findOrFail($id);
 
@@ -157,7 +175,6 @@ class AdjustmentBenefitsController extends Controller
 
     public function store(Request $request)
     {
-        abort_unless(auth()->user()?->can('create adjustment benefit'), 403);
 
         $validated = $request->validate([
             'benefitid' => 'required|integer|exists:benefit,id',
@@ -188,7 +205,6 @@ class AdjustmentBenefitsController extends Controller
 
     public function update(Request $request, $id)
     {
-        abort_unless(auth()->user()?->can('update adjustment benefit'), 403);
 
         $validated = $request->validate([
             'benefitid' => 'required|integer|exists:benefit,id',
@@ -221,7 +237,6 @@ class AdjustmentBenefitsController extends Controller
 
     public function destroy($id)
     {
-        abort_unless(auth()->user()?->can('delete adjustment benefit'), 403);
 
         $row = EmployeeBenefitAdjustModel::findOrFail($id);
         $row->delete();

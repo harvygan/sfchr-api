@@ -17,7 +17,7 @@
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
-        <button class="btn btn-primary" type="button" onclick="openToModal()">
+        <button class="btn btn-primary" type="button" id="btnOpenToModal">
           <i class="bi bi-plus-lg"></i> Add New
         </button>
 
@@ -109,10 +109,10 @@
               <label class="form-label">Employee</label>
               <div class="input-group">
                 <input type="text" class="form-control" id="to_name" placeholder="Select employee..." readonly required>
-                <button class="btn btn-outline-secondary" type="button" onclick="openEmployeePickerTO('employee')">
+                <button class="btn btn-outline-secondary" type="button" id="btnPickEmployeeTO">
                   <i class="fas fa-search"></i>
                 </button>
-                <button class="btn btn-outline-danger" type="button" onclick="clearEmployeeTO()">
+                <button class="btn btn-outline-danger" type="button" id="btnClearEmployeeTO">
                   <i class="bi bi-x-lg"></i>
                 </button>
               </div>
@@ -163,10 +163,10 @@
               <div class="input-group">
                 <input type="hidden" name="checked_by_id" id="to_checked_by_id">
                 <input type="text" class="form-control" id="to_checked_by" placeholder="Select employee..." readonly>
-                <button class="btn btn-outline-secondary" type="button" onclick="openEmployeePickerTO('checked_by')">
+                <button class="btn btn-outline-secondary" type="button" id="btnPickCheckedByTO">
                   <i class="fas fa-search"></i>
                 </button>
-                <button class="btn btn-outline-danger" type="button" onclick="clearCheckedByTO()">
+                <button class="btn btn-outline-danger" type="button" id="btnClearCheckedByTO">
                   <i class="bi bi-x-lg"></i>
                 </button>
               </div>
@@ -177,10 +177,10 @@
               <div class="input-group">
                 <input type="hidden" name="approved_by_id" id="to_approved_by_id">
                 <input type="text" class="form-control" id="to_approved_by" placeholder="Select employee..." readonly>
-                <button class="btn btn-outline-secondary" type="button" onclick="openEmployeePickerTO('approved_by')">
+                <button class="btn btn-outline-secondary" type="button" id="btnPickApprovedByTO">
                   <i class="fas fa-search"></i>
                 </button>
-                <button class="btn btn-outline-danger" type="button" onclick="clearApprovedByTO()">
+                <button class="btn btn-outline-danger" type="button" id="btnClearApprovedByTO">
                   <i class="bi bi-x-lg"></i>
                 </button>
               </div>
@@ -244,357 +244,28 @@
     </div>
   </div>
 </div>
+@endsection
 
 @push('scripts')
 <script>
-let toDT = null;
-let employeePickerDT = null;
-let toModalInstance = null;
-let employeePickerModalInstance = null;
-
-$(document).ready(function(){
-    const loadUrl = @json(route('transaction.dtr_filling.travel_order.load'));
-    const storeUrl = @json(route('transaction.dtr_filling.travel_order.store'));
-    const deleteUrl = @json(route('transaction.dtr_filling.travel_order.delete'));
-    const employeeListUrl = @json(route('transaction.dtr_filling.travel_order.employees'));
-    const showUrl = @json(route('transaction.dtr_filling.travel_order.show', ['id' => '__ID__']));
-    const dtDom =
-      "<'dt-scroll'tr>" +
-      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
-
-    function routeWithId(template, id) {
-        return template.replace('__ID__', id);
+window.pageConfig = {
+    routes: {
+        index: @json(route('transaction.dtr_filling.travel_order.index')),
+        load: @json(route('transaction.dtr_filling.travel_order.load')),
+        employees: @json(route('transaction.dtr_filling.travel_order.employees')),
+        show: @json(route('transaction.dtr_filling.travel_order.show', ['id' => '__ID__'])),
+        store: @json(route('transaction.dtr_filling.travel_order.store')),
+        delete: @json(route('transaction.dtr_filling.travel_order.delete'))
+    },
+    csrfToken: @json(csrf_token()),
+    permissions: {
+        view: @json(auth()->user()?->can('transaction travel order') ?? false),
+        download: false,
+        create: @json(auth()->user()?->can('store transaction travel order') ?? false),
+        edit: @json(auth()->user()?->can('store transaction travel order') ?? false),
+        delete: @json(auth()->user()?->can('deleteBatch transaction travel order') ?? false)
     }
-
-    function escapeHtml(str){
-        return String(str ?? '')
-            .replaceAll('&','&amp;')
-            .replaceAll('<','&lt;')
-            .replaceAll('>','&gt;')
-            .replaceAll('"','&quot;')
-            .replaceAll("'","&#039;");
-    }
-
-    toModalInstance = new bootstrap.Modal(document.getElementById('toModal'));
-    employeePickerModalInstance = new bootstrap.Modal(document.getElementById('employeePickerModalTO'));
-
-    toDT = $('#toTable').DataTable({
-        deferRender:true,
-        processing:true,
-        paging:true,
-        searching:true,
-        ordering:false,
-        lengthChange:true,
-        autoWidth:false,
-        responsive:false,
-        scrollX:false,
-        dom: dtDom,
-        pageLength: 10,
-        columnDefs: [
-            { targets:[6], orderable:false, searchable:false, className:'text-end' }
-        ],
-        language:{
-            emptyTable:'No travel orders found.'
-        }
-    });
-
-    employeePickerDT = $('#employeePickerTableTO').DataTable({
-        processing:true,
-        paging:true,
-        searching:true,
-        ordering:false,
-        lengthChange:true,
-        autoWidth:false,
-        responsive:false,
-        scrollX:false,
-        dom: dtDom,
-        pageLength:10,
-        columnDefs: [
-            { targets:[6], orderable:false, searchable:false, className:'text-center' }
-        ],
-        language:{
-            emptyTable:'No employees found.'
-        }
-    });
-
-    $('#toSearch').on('keyup', function(){ toDT.search(this.value).draw(); });
-    $('#employeePickerSearchTO').on('keyup', function(){ employeePickerDT.search(this.value).draw(); });
-
-    $('#toFrom, #toTo').on('change', loadTO);
-
-    $('#toForm').on('submit', function(e){
-        e.preventDefault();
-        saveTO();
-    });
-
-    $('#toTable tbody').on('click', '.btn-edit-to', function () {
-        editTO($(this).data('id'));
-    });
-
-    $('#toTable tbody').on('click', '.btn-delete-to', function () {
-        deleteTO($(this).data('id'));
-    });
-
-    $('#employeePickerTableTO tbody').on('click', 'button[data-pick="1"]', function () {
-        const id = $(this).data('id');
-        const name = $(this).data('name');
-        const target = $('#picker_target').val();
-
-        if (target === 'employee') {
-            $('#to_employee_id').val(id);
-            $('#to_name').val(name);
-        } else if (target === 'checked_by') {
-            $('#to_checked_by_id').val(id);
-            $('#to_checked_by').val(name);
-        } else if (target === 'approved_by') {
-            $('#to_approved_by_id').val(id);
-            $('#to_approved_by').val(name);
-        }
-
-        employeePickerModalInstance.hide();
-    });
-
-    loadTO();
-
-    function loadTO(){
-        $.ajax({
-            url: loadUrl,
-            type: 'GET',
-            data: {
-                from: $('#toFrom').val(),
-                to: $('#toTo').val()
-            },
-            success: function(res){
-                const list = res.data?.list || [];
-                toDT.clear();
-
-                list.forEach((r, idx) => {
-                    toDT.row.add([
-                        idx + 1,
-                        escapeHtml(r.employee_name ?? ''),
-                        escapeHtml(r.filing_date ?? ''),
-                        escapeHtml(r.date_from ?? ''),
-                        escapeHtml(r.date_to ?? ''),
-                        renderStatus(r.status),
-                        `
-                        <div class="d-flex justify-content-end gap-1">
-                            <button type="button" class="btn btn-sm btn-outline-warning btn-edit-to" data-id="${r.id}" title="Edit">
-                                <i class="bi bi-pencil-square"></i>
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-danger btn-delete-to" data-id="${r.id}" title="Delete">
-                                <i class="bi bi-trash"></i>
-                            </button>
-                        </div>
-                        `
-                    ]);
-                });
-
-                toDT.draw(false);
-            },
-            error:function(){
-                toDT.clear().draw(false);
-                Swal.fire('Error','Unable to load travel orders.','error');
-            }
-        });
-    }
-
-    function renderStatus(status) {
-        const value = String(status ?? '').toLowerCase();
-
-        if (value === 'approved') {
-            return '<span class="badge bg-success">Approved</span>';
-        }
-
-        if (value.includes('disapproved')) {
-            return '<span class="badge bg-danger">' + escapeHtml(status) + '</span>';
-        }
-
-        return '<span class="badge bg-warning text-dark">' + escapeHtml(status) + '</span>';
-    }
-
-    function saveTO(){
-        const payload = {
-            _token: "{{ csrf_token() }}",
-            id: $('#to_id').val(),
-            employee_id: $('#to_employee_id').val(),
-            filing_date: $('#to_filing_date').val(),
-            purpose: $('#to_purpose').val(),
-            date_from: $('#to_date_from').val(),
-            date_to: $('#to_date_to').val(),
-            am_in: $('#to_am_in').val(),
-            am_out: $('#to_am_out').val(),
-            pm_in: $('#to_pm_in').val(),
-            pm_out: $('#to_pm_out').val(),
-            checked_by_id: $('#to_checked_by_id').val(),
-            approved_by_id: $('#to_approved_by_id').val(),
-        };
-
-        $.ajax({
-            url: storeUrl,
-            type: 'POST',
-            data: payload,
-            success: function(res){
-                Swal.fire('Saved', res.message || 'Travel order has been saved.', 'success');
-                toModalInstance.hide();
-                loadTO();
-            },
-            error: function(xhr) {
-                if (xhr.status === 422 && xhr.responseJSON?.errors) {
-                    const errors = xhr.responseJSON.errors;
-                    const firstKey = Object.keys(errors)[0];
-                    Swal.fire('Validation Error', errors[firstKey][0], 'warning');
-                    return;
-                }
-
-                Swal.fire('Error', xhr.responseJSON?.message || 'Save failed.', 'error');
-            }
-        });
-    }
-
-    function editTO(id) {
-        $.ajax({
-            url: routeWithId(showUrl, id),
-            type: 'GET',
-            success: function (res) {
-                const row = res?.data;
-                if (!row) {
-                    Swal.fire('Error', 'Record not found.', 'error');
-                    return;
-                }
-
-                $('#to_id').val(row.id ?? '');
-                $('#to_employee_id').val(row.employee_id ?? '');
-                $('#to_name').val(row.employee_name ?? '');
-                $('#to_filing_date').val(row.filing_date ?? '');
-                $('#to_purpose').val(row.purpose ?? '');
-                $('#to_date_from').val(row.date_from ?? '');
-                $('#to_date_to').val(row.date_to ?? '');
-                $('#to_am_in').val((row.am_in ?? '').slice(0, 5));
-                $('#to_am_out').val((row.am_out ?? '').slice(0, 5));
-                $('#to_pm_in').val((row.pm_in ?? '').slice(0, 5));
-                $('#to_pm_out').val((row.pm_out ?? '').slice(0, 5));
-                $('#to_checked_by_id').val(row.checked_by_id ?? '');
-                $('#to_checked_by').val(row.checked_by ?? '');
-                $('#to_approved_by_id').val(row.approved_by_id ?? '');
-                $('#to_approved_by').val(row.approved_by ?? '');
-
-                toModalInstance.show();
-            },
-            error: function () {
-                Swal.fire('Error', 'Unable to load record.', 'error');
-            }
-        });
-    }
-
-    function deleteTO(id) {
-        Swal.fire({
-            title: 'Delete record?',
-            text: 'This action cannot be undone.',
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonText: 'Delete',
-            cancelButtonText: 'Cancel'
-        }).then((res) => {
-            if (!res.isConfirmed) {
-                return;
-            }
-
-            $.ajax({
-                url: deleteUrl,
-                type: 'DELETE',
-                data: {
-                    ids: [id],
-                    _token: "{{ csrf_token() }}"
-                },
-                success: function(res){
-                    Swal.fire('Deleted', res.message || 'Record deleted successfully.', 'success');
-                    loadTO();
-                },
-                error: function(xhr){
-                    Swal.fire('Error', xhr.responseJSON?.message || 'Delete failed.', 'error');
-                }
-            });
-        });
-    }
-
-    function loadEmployeesTO() {
-        $.ajax({
-            url: employeeListUrl,
-            type: 'GET',
-            success: function (res) {
-                const rows = Array.isArray(res?.data) ? res.data : [];
-                employeePickerDT.clear();
-
-                rows.forEach((row, index) => {
-                    employeePickerDT.row.add([
-                        index + 1,
-                        escapeHtml(row.code ?? ''),
-                        escapeHtml(row.employee_name ?? ''),
-                        escapeHtml(row.designation ?? ''),
-                        escapeHtml(row.department_name ?? ''),
-                        escapeHtml(row.branch_name ?? ''),
-                        `<button type="button"
-                                class="btn btn-outline-primary btn-sm fw-semibold"
-                                data-pick="1"
-                                data-id="${row.id}"
-                                data-name="${escapeHtml(row.employee_name ?? '')}">
-                            Select
-                        </button>`
-                    ]);
-                });
-
-                employeePickerDT.draw(false);
-            },
-            error: function () {
-                employeePickerDT.clear().draw(false);
-            }
-        });
-    }
-
-    window.openToModal = function(){
-        resetTOForm();
-        toModalInstance.show();
-    };
-
-    window.openEmployeePickerTO = function(target){
-        $('#picker_target').val(target);
-        loadEmployeesTO();
-        employeePickerModalInstance.show();
-    };
-
-    window.clearEmployeeTO = function () {
-        $('#to_employee_id').val('');
-        $('#to_name').val('');
-    };
-
-    window.clearCheckedByTO = function () {
-        $('#to_checked_by_id').val('');
-        $('#to_checked_by').val('');
-    };
-
-    window.clearApprovedByTO = function () {
-        $('#to_approved_by_id').val('');
-        $('#to_approved_by').val('');
-    };
-
-    function resetTOForm(){
-        $('#toForm')[0].reset();
-        $('#to_id').val('');
-        $('#to_employee_id').val('');
-        $('#to_name').val('');
-        $('#to_checked_by_id').val('');
-        $('#to_checked_by').val('');
-        $('#to_approved_by_id').val('');
-        $('#to_approved_by').val('');
-        $('#to_filing_date').val($('#toFrom').val());
-        $('#to_date_from').val($('#toFrom').val());
-        $('#to_date_to').val($('#toTo').val());
-        $('#to_am_in').val('08:00');
-        $('#to_am_out').val('12:00');
-        $('#to_pm_in').val('13:00');
-        $('#to_pm_out').val('17:00');
-    }
-});
+};
 </script>
+<script src="{{ asset('js/transaction/dtr_filling/travel_order.js') }}"></script>
 @endpush
-@endsection
