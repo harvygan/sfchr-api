@@ -1,0 +1,592 @@
+const CFG = window.pageConfig || {};
+const ROUTES = CFG.routes || {};
+const PERMISSIONS = CFG.permissions || {};
+const CSRF = CFG.csrfToken || '';
+const DEFAULTS = CFG.defaults || {};
+
+let otTable = null;
+let employeeModalTable = null;
+let employeeModalInstance = null;
+let otModalInstance = null;
+let pickerTarget = null;
+
+$(function () {
+    const $otForm = $('#otForm');
+    const $otTable = $('#otTable');
+    const $otTableBody = $('#otTable tbody');
+    const $employeeTable = $('#employeeModalTable');
+    const $employeeTableBody = $('#employeeModalTable tbody');
+
+    const employeeModalEl = document.getElementById('employeeModal');
+    const otModalEl = document.getElementById('otModal');
+
+    if (employeeModalEl) {
+        employeeModalInstance = new bootstrap.Modal(employeeModalEl);
+    }
+
+    if (otModalEl) {
+        otModalInstance = new bootstrap.Modal(otModalEl);
+    }
+
+    function ajaxRequest(options) {
+        return $.ajax({
+            url: options.url || '',
+            type: options.method || options.type || 'GET',
+            data: options.data || {},
+            headers: {
+                'X-CSRF-TOKEN': CSRF,
+                ...(options.headers || {})
+            }
+        });
+    }
+
+    function routeWithId(template, id) {
+        return String(template || '').replace('__ID__', id);
+    }
+
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function decodeHtml(str) {
+        return $('<div>').html(str ?? '').text();
+    }
+
+    function getErrorMessage(xhr, fallback) {
+        return xhr?.responseJSON?.message || fallback;
+    }
+
+    function resetEmployeePickerFilters() {
+        $('#employeeModalSearch').val('');
+        $('#empFilterBranch').val('');
+        $('#empFilterDepartment').val('');
+
+        if ($.fn.select2) {
+            $('#empFilterBranch').trigger('change.select2');
+            $('#empFilterDepartment').trigger('change.select2');
+        }
+    }
+
+    function initEmployeePickerFilters() {
+        if (!$.fn.select2) {
+            return;
+        }
+
+        const s2 = { width: '100%', dropdownAutoWidth: false };
+
+        $('#empFilterBranch').select2({
+            ...s2,
+            placeholder: 'All Branch',
+            allowClear: true,
+            dropdownParent: $('#employeeModal')
+        });
+
+        $('#empFilterDepartment').select2({
+            ...s2,
+            placeholder: 'All Department',
+            allowClear: true,
+            dropdownParent: $('#employeeModal')
+        });
+    }
+
+    function initTables() {
+        otTable = $otTable.DataTable({
+            processing: true,
+            paging: true,
+            searching: true,
+            ordering: false,
+            lengthChange: true,
+            autoWidth: false,
+            responsive: false,
+            dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            pageLength: 10,
+            language: {
+                emptyTable: 'No overtime request found.'
+            },
+            columnDefs: [
+                { targets: [5], orderable: false, searchable: false, className: 'text-end' }
+            ]
+        });
+
+        if ($employeeTable.length) {
+            employeeModalTable = $employeeTable.DataTable({
+                processing: true,
+                paging: true,
+                searching: true,
+                ordering: true,
+                lengthChange: true,
+                autoWidth: false,
+                responsive: false,
+                dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+                pageLength: 10,
+                language: {
+                    emptyTable: 'No employees found.'
+                },
+                columnDefs: [
+                    { targets: [6], orderable: false, searchable: false, className: 'text-center' }
+                ]
+            });
+        }
+    }
+
+    function loadOTRequests() {
+        ajaxRequest({
+            url: ROUTES.list,
+            method: 'GET',
+            data: {
+                from: $('#dateFrom').val(),
+                to: $('#dateTo').val()
+            }
+        })
+            .done(function (res) {
+                const rows = Array.isArray(res?.data) ? res.data : [];
+                otTable.clear();
+
+                rows.forEach(function (row, index) {
+                    otTable.row.add([
+                        index + 1,
+                        escapeHtml(row.filling_date ?? ''),
+                        escapeHtml((row.inclusive_from ?? '') + ((row.inclusive_to ?? '') ? ' - ' + row.inclusive_to : '')),
+                        escapeHtml(row.purpose ?? ''),
+                        renderStatus(row.status),
+                        renderActions(row)
+                    ]);
+                });
+
+                otTable.draw(false);
+            })
+            .fail(function (xhr) {
+                otTable.clear().draw();
+                Swal.fire('Error', getErrorMessage(xhr, 'An error occurred while loading overtime requests.'), 'error');
+            });
+    }
+
+    function renderStatus(status) {
+        const raw = status ?? 'For approval of immediate superior';
+        const value = String(raw).toLowerCase();
+
+        if (value === 'approved') {
+            return '<span class="badge bg-success">Approved</span>';
+        }
+
+        if (value.includes('disapproved') || value.includes('rejected')) {
+            return '<span class="badge bg-danger">' + escapeHtml(raw) + '</span>';
+        }
+
+        if (value.includes('hrad')) {
+            return '<span class="badge bg-info text-dark">' + escapeHtml(raw) + '</span>';
+        }
+
+        if (value.includes('approving authority')) {
+            return '<span class="badge bg-primary">' + escapeHtml(raw) + '</span>';
+        }
+
+        return '<span class="badge bg-warning text-dark">' + escapeHtml(raw) + '</span>';
+    }
+
+    function renderActions(row) {
+        let html = '<div class="d-flex justify-content-end gap-1">';
+
+        html += `
+            <button type="button"
+                    class="btn btn-sm btn-outline-success ot-action-btn btn-print-ot"
+                    data-id="${row.id}"
+                    title="Print">
+                <i class="bi bi-printer-fill"></i>
+            </button>
+        `;
+
+        if (PERMISSIONS.edit && row.can_edit) {
+            html += `
+                <button type="button"
+                        class="btn btn-sm btn-outline-success ot-action-btn btn-edit-ot"
+                        data-id="${row.id}"
+                        title="Edit">
+                    <i class="fas fa-edit"></i>
+                </button>
+            `;
+        }
+
+        if (PERMISSIONS.delete && row.can_delete) {
+            html += `
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger ot-action-btn btn-delete-ot"
+                        data-id="${row.id}"
+                        title="Delete">
+                    <i class="fas fa-trash"></i>
+                </button>
+            `;
+        }
+
+        html += '</div>';
+
+        return html;
+    }
+
+    function loadEmployees() {
+        if (!employeeModalTable) {
+            return;
+        }
+
+        ajaxRequest({
+            url: ROUTES.employees,
+            method: 'GET',
+            data: {
+                branch_id: $('#empFilterBranch').val(),
+                department_id: $('#empFilterDepartment').val()
+            }
+        })
+            .done(function (res) {
+                renderEmployees(res?.data || []);
+            })
+            .fail(function (xhr) {
+                renderEmployees([]);
+                Swal.fire('Error', getErrorMessage(xhr, 'Failed to load employee list.'), 'error');
+            });
+    }
+
+    function renderEmployees(rows) {
+        if (!employeeModalTable) {
+            return;
+        }
+
+        employeeModalTable.clear();
+
+        (Array.isArray(rows) ? rows : []).forEach(function (row, index) {
+            employeeModalTable.row.add([
+                index + 1,
+                escapeHtml(row.code ?? ''),
+                escapeHtml(row.employee_name ?? ''),
+                escapeHtml(row.designation ?? ''),
+                escapeHtml(row.department_name ?? ''),
+                escapeHtml(row.branch_name ?? ''),
+                `<button type="button"
+                         class="btn btn-sm btn-outline-primary fw-semibold"
+                         data-pick="1"
+                         data-id="${escapeHtml(row.id)}"
+                         data-name="${escapeHtml(row.employee_name ?? '')}">
+                    Select
+                 </button>`
+            ]);
+        });
+
+        employeeModalTable.draw(false);
+        employeeModalTable.columns.adjust().draw(false);
+    }
+
+    function editOT(id) {
+        ajaxRequest({
+            url: routeWithId(ROUTES.show, id),
+            method: 'GET'
+        })
+            .done(function (res) {
+                const row = res?.data;
+
+                if (!row) {
+                    Swal.fire('Error', 'Record not found.', 'error');
+                    return;
+                }
+
+                if (row.can_edit === false) {
+                    Swal.fire('Warning', 'This overtime request can no longer be edited.', 'warning');
+                    return;
+                }
+
+                $('#ot_id').val(row.id ?? '');
+                $('#filing_date').val(row.filling_date ?? '');
+                $('#purpose').val(row.purpose ?? '');
+                $('#inclusive_from').val(row.inclusive_from ?? '');
+                $('#inclusive_to').val(row.inclusive_to ?? '');
+                $('#am_in').val(String(row.am_in ?? '').slice(0, 5));
+                $('#am_out').val(String(row.am_out ?? '').slice(0, 5));
+                $('#pm_in').val(String(row.pm_in ?? '').slice(0, 5));
+                $('#pm_out').val(String(row.pm_out ?? '').slice(0, 5));
+                $('#target_accomplishment').val(row.target_accomplishment ?? '');
+
+                $('#filed_by_id').val(row.filed_by_id ?? DEFAULTS.employeeId);
+                $('#filed_by').val(row.filed_by ?? DEFAULTS.employeeName);
+
+                $('#immediate_superior_id').val(row.immediate_superior_id ?? '');
+                $('#immediate_superior').val(row.immediate_superior ?? '');
+
+                $('#hrad_id').val(row.hrad_id ?? '');
+                $('#hrad').val(row.hrad ?? '');
+
+                $('#approved_by_id').val(row.approved_by_id ?? '');
+                $('#approved_by').val(row.approved_by ?? '');
+
+                otModalInstance?.show();
+            })
+            .fail(function (xhr) {
+                Swal.fire('Error', getErrorMessage(xhr, 'Unable to load record.'), 'error');
+            });
+    }
+
+    function deleteOT(id) {
+        Swal.fire({
+            icon: 'warning',
+            title: 'Delete record?',
+            text: 'This action cannot be undone.',
+            showCancelButton: true,
+            confirmButtonText: 'Delete',
+            cancelButtonText: 'Cancel'
+        }).then(function (result) {
+            if (!result.isConfirmed) {
+                return;
+            }
+
+            ajaxRequest({
+                url: routeWithId(ROUTES.delete, id),
+                method: 'POST',
+                data: {
+                    _token: CSRF,
+                    _method: 'DELETE'
+                }
+            })
+                .done(function (res) {
+                    if (res?.status || res?.success) {
+                        Swal.fire({
+                            icon: 'success',
+                            title: res.message || 'Deleted successfully.',
+                            timer: 1200,
+                            showConfirmButton: false
+                        });
+
+                        loadOTRequests();
+                        return;
+                    }
+
+                    Swal.fire('Error', res?.message || 'Delete failed.', 'error');
+                })
+                .fail(function (xhr) {
+                    Swal.fire('Error', getErrorMessage(xhr, 'Delete failed.'), 'error');
+                });
+        });
+    }
+
+    function resetOTForm() {
+        if ($otForm.length && $otForm[0]) {
+            $otForm[0].reset();
+        }
+
+        $('#ot_id').val('');
+        $('#filing_date').val(DEFAULTS.today || '');
+        $('#inclusive_from').val(DEFAULTS.today || '');
+        $('#inclusive_to').val(DEFAULTS.today || '');
+        $('#am_in').val(DEFAULTS.amIn || '08:00');
+        $('#am_out').val(DEFAULTS.amOut || '12:00');
+        $('#pm_in').val(DEFAULTS.pmIn || '13:00');
+        $('#pm_out').val(DEFAULTS.pmOut || '17:00');
+        $('#target_accomplishment').val('');
+
+        $('#filed_by_id').val(DEFAULTS.employeeId || '');
+        $('#filed_by').val(DEFAULTS.employeeName || '');
+
+        $('#immediate_superior_id').val(DEFAULTS.supervisorId || '');
+        $('#immediate_superior').val(DEFAULTS.supervisorName || '');
+
+        $('#hrad_id').val(DEFAULTS.hrHeadId || '');
+        $('#hrad').val(DEFAULTS.hrHeadName || '');
+
+        $('#approved_by_id').val('');
+        $('#approved_by').val('');
+        $('#purpose').val('');
+
+        resetEmployeePickerFilters();
+        pickerTarget = null;
+    }
+
+    function openOTModal() {
+        resetOTForm();
+        otModalInstance?.show();
+    }
+
+    function submitOTForm() {
+        ajaxRequest({
+            url: ROUTES.store,
+            method: 'POST',
+            data: $otForm.serialize()
+        })
+            .done(function (res) {
+                if (res?.status || res?.success) {
+                    Swal.fire({
+                        icon: 'success',
+                        title: res.message || 'Overtime request saved successfully.',
+                        timer: 1200,
+                        showConfirmButton: false
+                    });
+
+                    loadOTRequests();
+                    otModalInstance?.hide();
+                    resetOTForm();
+                    return;
+                }
+
+                Swal.fire('Error', res?.message || 'Failed to save overtime request.', 'error');
+            })
+            .fail(function (xhr) {
+                if (xhr.status === 422 && xhr.responseJSON?.errors) {
+                    const errors = xhr.responseJSON.errors;
+                    const firstKey = Object.keys(errors)[0];
+                    Swal.fire('Validation Error', errors[firstKey][0], 'warning');
+                    return;
+                }
+
+                Swal.fire('Error', getErrorMessage(xhr, 'Failed to save overtime request.'), 'error');
+            });
+    }
+
+    function bindEvents() {
+        $('#otSearch').on('keyup', function () {
+            otTable.search(this.value).draw();
+        });
+
+        $('#employeeModalSearch').on('keyup', function () {
+            if (employeeModalTable) {
+                employeeModalTable.search(this.value).draw();
+            }
+        });
+
+        $('#dateFrom, #dateTo').on('change', function () {
+            loadOTRequests();
+        });
+
+        $('#btnAddOT').on('click', function () {
+            if (!PERMISSIONS.create) {
+                return;
+            }
+
+            openOTModal();
+        });
+
+        $('#btnPickImmediateSuperior').on('click', function () {
+            pickerTarget = 'immediate_superior';
+            resetEmployeePickerFilters();
+            loadEmployees();
+            employeeModalInstance?.show();
+        });
+
+        $('#btnPickHrad').on('click', function () {
+            pickerTarget = 'hrad';
+            resetEmployeePickerFilters();
+            loadEmployees();
+            employeeModalInstance?.show();
+        });
+
+        $('#btnPickApprovedBy').on('click', function () {
+            pickerTarget = 'approved_by';
+            resetEmployeePickerFilters();
+            loadEmployees();
+            employeeModalInstance?.show();
+        });
+
+        $('#empFilterBranch, #empFilterDepartment').on('change', function () {
+            loadEmployees();
+        });
+
+        $('#btnClearImmediateSuperior').on('click', function () {
+            $('#immediate_superior_id').val('');
+            $('#immediate_superior').val('');
+        });
+
+        $('#btnClearHrad').on('click', function () {
+            $('#hrad_id').val('');
+            $('#hrad').val('');
+        });
+
+        $('#btnClearApprovedBy').on('click', function () {
+            $('#approved_by_id').val('');
+            $('#approved_by').val('');
+        });
+
+        $('#btnNewOT').on('click', function () {
+            resetOTForm();
+            $('#purpose').focus();
+        });
+
+        $employeeTableBody.on('click', 'button[data-pick="1"]', function () {
+            const id = $(this).data('id');
+            const name = decodeHtml($(this).data('name'));
+
+            if (pickerTarget === 'immediate_superior') {
+                $('#immediate_superior_id').val(id);
+                $('#immediate_superior').val(name);
+            }
+
+            if (pickerTarget === 'hrad') {
+                $('#hrad_id').val(id);
+                $('#hrad').val(name);
+            }
+
+            if (pickerTarget === 'approved_by') {
+                $('#approved_by_id').val(id);
+                $('#approved_by').val(name);
+            }
+
+            employeeModalInstance?.hide();
+        });
+
+        $otTableBody.on('click', '.btn-edit-ot', function () {
+            if (!PERMISSIONS.edit) {
+                return;
+            }
+
+            editOT($(this).data('id'));
+        });
+
+        $otTableBody.on('click', '.btn-delete-ot', function () {
+            if (!PERMISSIONS.delete) {
+                return;
+            }
+
+            deleteOT($(this).data('id'));
+        });
+
+        $otTableBody.on('click', '.btn-print-ot', function () {
+            window.print();
+        });
+
+        $otForm.on('submit', function (e) {
+            e.preventDefault();
+
+            if (!PERMISSIONS.create && !PERMISSIONS.edit) {
+                return;
+            }
+
+            submitOTForm();
+        });
+
+        if (employeeModalEl) {
+            $(employeeModalEl).on('shown.bs.modal', function () {
+                employeeModalTable?.columns.adjust().draw(false);
+            });
+        }
+
+        if (otModalEl) {
+            $(otModalEl).on('hidden.bs.modal', function () {
+                resetOTForm();
+            });
+        }
+    }
+
+    initTables();
+
+    if ($employeeTable.length) {
+        initEmployeePickerFilters();
+    }
+
+    bindEvents();
+
+    if ($otForm.length) {
+        resetOTForm();
+    }
+
+    if (PERMISSIONS.view) {
+        loadOTRequests();
+    }
+});

@@ -509,5 +509,5 @@
     }
   };
 </script>
-<script src="{{ asset('public/js/transaction/payroll/salary.js') }}"></script>
+<script src="{{ asset('js/transaction/payroll/salary.js') }}"></script>
 @endpush

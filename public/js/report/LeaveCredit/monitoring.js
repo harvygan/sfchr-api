@@ -10,9 +10,10 @@ let dtVL = null;
 $(document).ready(function () {
     initializeDefaults();
     initializeSelect2();
-    rebuildTables();
     applyPermissionUI();
+    rebuildTables();
     bindEvents();
+    bindResizeEvents();
 
     if (!PERMISSIONS.view) {
         disableViewUI();
@@ -31,9 +32,7 @@ function initializeDefaults() {
 }
 
 function initializeSelect2() {
-    if (!$.fn.select2) {
-        return;
-    }
+    if (!$.fn.select2) return;
 
     const s2 = {
         width: 'resolve',
@@ -65,12 +64,16 @@ function initializeSelect2() {
 
 function applyPermissionUI() {
     if (!PERMISSIONS.download) {
-        $('#btnDownload').hide().prop('disabled', true);
+        $('#btnDownload').prop('disabled', true).hide();
+    }
+
+    if (!PERMISSIONS.view) {
+        $('#btnView').prop('disabled', true);
     }
 }
 
 function disableViewUI() {
-    $('#btnRefresh').prop('disabled', true).addClass('disabled');
+    $('#btnView').prop('disabled', true).addClass('disabled');
     $('#btnDownload').prop('disabled', true).addClass('disabled');
     $('#lcmSearch').prop('disabled', true);
     $('#filterBranch, #filterDepartment, #filterMonth, #filterYear').prop('disabled', true);
@@ -90,35 +93,23 @@ function bindEvents() {
 
     $('button[data-bs-toggle="tab"]').on('shown.bs.tab', function () {
         adjustVisibleTables();
-
-        const dt = activeTable();
-        if (dt) {
-            dt.search($('#lcmSearch').val()).draw();
-        }
+        applyTableSearch();
     });
 
-    $('#filterBranch, #filterDepartment, #filterMonth, #filterYear').on('change', function () {
-        if (!PERMISSIONS.view) {
-            return;
-        }
-
+    $('#btnView').on('click', function () {
+        if (!PERMISSIONS.view) return;
         rebuildTables();
         loadAll();
     });
 
-    $('#btnRefresh').on('click', function () {
-        if (!PERMISSIONS.view) {
-            return;
-        }
-
+    $('#filterBranch, #filterDepartment, #filterMonth, #filterYear').on('change', function () {
+        if (!PERMISSIONS.view) return;
         rebuildTables();
         loadAll();
     });
 
     $('#btnDownload').on('click', function () {
-        if (!PERMISSIONS.download) {
-            return;
-        }
+        if (!PERMISSIONS.download) return;
 
         const activeId = document.querySelector('#lcTabs .nav-link.active')?.id;
         let tab = 'summary';
@@ -129,14 +120,40 @@ function bindEvents() {
             tab = 'vl';
         }
 
-        window.location.href = `${ROUTES.download}?${$.param({
-            branch_id: $('#filterBranch').val(),
-            department_id: $('#filterDepartment').val(),
-            month: $('#filterMonth').val(),
-            year: $('#filterYear').val(),
+        const params = new URLSearchParams({
+            branch_id: $('#filterBranch').val() || '',
+            department_id: $('#filterDepartment').val() || '',
+            month: $('#filterMonth').val() || '',
+            year: $('#filterYear').val() || '',
             tab: tab
-        })}`;
+        });
+
+        window.location.href = `${ROUTES.download}?${params.toString()}`;
     });
+}
+
+function bindResizeEvents() {
+    const onResize = debounce(function () {
+        adjustVisibleTables();
+    }, 120);
+
+    $(window).on('resize orientationchange', onResize);
+}
+
+function debounce(fn, wait) {
+    let timer = null;
+
+    return function (...args) {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn.apply(this, args), wait);
+    };
+}
+
+function applyTableSearch() {
+    const dt = activeTable();
+    if (dt) {
+        dt.search($('#lcmSearch').val() || '').draw();
+    }
 }
 
 function monthName(month) {
@@ -172,12 +189,12 @@ function fmt(value) {
     });
 }
 
-function valCell(value) {
-    return `<span class="lc-value-cell">${value ?? ''}</span>`;
+function valCell(value, extraClass = '') {
+    return `<span class="cell-value ${extraClass}">${value ?? ''}</span>`;
 }
 
 function nameCell(value) {
-    return `<div class="lc-name-cell">${value ?? ''}</div>`;
+    return `<div class="employee-name">${value ?? ''}</div>`;
 }
 
 function dtDom() {
@@ -192,55 +209,57 @@ function buildSummaryHead() {
 
     return `
         <tr>
-            <th class="lc-no sticky-left" rowspan="3">No.</th>
-            <th class="lc-name sticky-left-2" rowspan="3">Name</th>
-            <th class="lc-title" colspan="8">MONITORING OF LEAVE CREDITS FOR THE MONTH OF ${monthName(month).toUpperCase()}</th>
-            <th class="lc-narrow" rowspan="3">Total<br>Accum<br>Leave<br>Credit</th>
+            <th class="sticky-left col-no" rowspan="3">No.</th>
+            <th class="sticky-left-2 col-name" rowspan="3">Name</th>
+            <th colspan="8" class="text-center">
+                <div class="lc-title">Monitoring of Leave Credits</div>
+                <div class="lc-subtitle">For the Month of ${monthName(month)}</div>
+            </th>
+            <th class="col-total" rowspan="3">Total</th>
         </tr>
         <tr>
-            <th colspan="4">Sick Leave</th>
-            <th colspan="4">Vacation Leave</th>
+            <th colspan="4" class="text-center">Sick Leave</th>
+            <th colspan="4" class="text-center">Vacation Leave</th>
         </tr>
         <tr>
-            <th class="lc-narrow">Monthly<br>Leave<br>Credit</th>
-            <th class="lc-narrow">Earned<br>Leave<br>Credit</th>
-            <th class="lc-narrow">Incurred<br>SL</th>
-            <th class="lc-narrow">Accum.<br>SLC</th>
+            <th class="mini col-metric">Monthly<br>Credit</th>
+            <th class="mini col-metric">Earned<br>Credit</th>
+            <th class="mini col-metric">Incurred<br>SL</th>
+            <th class="mini col-metric">Accum.<br>SLC</th>
 
-            <th class="lc-narrow">Monthly<br>Leave<br>Credit</th>
-            <th class="lc-narrow">Earned<br>Leave<br>Credit</th>
-            <th class="lc-narrow">Incurred<br>VL</th>
-            <th class="lc-narrow">Accum.<br>VLC</th>
+            <th class="mini col-metric">Monthly<br>Credit</th>
+            <th class="mini col-metric">Earned<br>Credit</th>
+            <th class="mini col-metric">Incurred<br>VL</th>
+            <th class="mini col-metric">Accum.<br>VLC</th>
         </tr>
     `;
 }
 
 function buildDailyHead(type) {
     const month = $('#filterMonth').val();
-    const year = $('#filterYear').val();
+    const year = Number($('#filterYear').val());
     const totalDays = daysInMonth(month, year);
 
-    let html = `
+    let row1 = `
         <tr>
-            <th class="lc-no sticky-left" rowspan="2">No.</th>
-            <th class="lc-name sticky-left-2" rowspan="2">Name</th>
-            <th class="lc-narrow" rowspan="2">Beg.<br>Incurred<br>${type}</th>
-            <th class="lc-title" colspan="${totalDays + 1}">
-                ${type === 'SL' ? 'SICK LEAVE' : 'VACATION LEAVE'}<br>
-                <span class="lc-subtitle">FOR THE MONTH OF ${monthName(month).toUpperCase()}</span>
+            <th class="sticky-left col-no" rowspan="2">No.</th>
+            <th class="sticky-left-2 col-name" rowspan="2">Name</th>
+            <th class="col-total" rowspan="2">Beg.<br>Incurred<br>${type}</th>
+            <th colspan="${totalDays + 1}" class="text-center">
+                <div class="lc-title">${type === 'SL' ? 'Sick Leave' : 'Vacation Leave'}</div>
+                <div class="lc-subtitle">For the Month of ${monthName(month)}</div>
             </th>
-            <th class="lc-narrow" rowspan="2">End<br>Incurred<br>${type}</th>
+            <th class="col-total" rowspan="2">End.<br>Incurred<br>${type}</th>
         </tr>
-        <tr>
     `;
 
-    for (let day = 1; day <= totalDays; day++) {
-        html += `<th class="lc-day">${day}</th>`;
+    let row2 = '<tr>';
+    for (let d = 1; d <= totalDays; d++) {
+        row2 += `<th class="mini col-day">${d}</th>`;
     }
+    row2 += '<th class="mini col-day">ST</th></tr>';
 
-    html += '<th class="lc-day">ST</th></tr>';
-
-    return html;
+    return row1 + row2;
 }
 
 function refreshTitles() {
@@ -250,35 +269,35 @@ function refreshTitles() {
 }
 
 function initSummaryTable() {
-    if ($.fn.DataTable.isDataTable('#tblSummary')) {
+    if ($.fn.dataTable.isDataTable('#tblSummary')) {
         $('#tblSummary').DataTable().destroy();
     }
 
     $('#tblSummary tbody').empty();
 
-    return $('#tblSummary').DataTable({
+    dtSummary = $('#tblSummary').DataTable({
         deferRender: true,
         processing: true,
         paging: true,
         searching: true,
         ordering: false,
         lengthChange: true,
-        autoWidth: false,
+        autoWidth: true,
         responsive: false,
         scrollX: false,
         dom: dtDom(),
-        destroy: true,
         language: {
             emptyTable: 'No data available in table'
         },
         drawCallback: function () {
-            applyStickyClasses('#tblSummary');
+            applySummaryColumnClasses();
+            syncStickyHeader('#tblSummary');
         }
     });
 }
 
-function initDailyTable(selector) {
-    if ($.fn.DataTable.isDataTable(selector)) {
+function initDailyTable(selector, type) {
+    if ($.fn.dataTable.isDataTable(selector)) {
         $(selector).DataTable().destroy();
     }
 
@@ -291,51 +310,126 @@ function initDailyTable(selector) {
         searching: true,
         ordering: false,
         lengthChange: true,
-        autoWidth: false,
+        autoWidth: true,
         responsive: false,
         scrollX: false,
         dom: dtDom(),
-        destroy: true,
         language: {
             emptyTable: 'No data available in table'
         },
         drawCallback: function () {
-            applyStickyClasses(selector);
+            applyDailyColumnClasses(selector, type);
+            syncStickyHeader(selector);
         }
     });
 }
 
 function rebuildTables() {
     refreshTitles();
-    dtSummary = initSummaryTable();
-    dtSL = initDailyTable('#tblSL');
-    dtVL = initDailyTable('#tblVL');
+    initSummaryTable();
+    dtSL = initDailyTable('#tblSL', 'SL');
+    dtVL = initDailyTable('#tblVL', 'VL');
     adjustVisibleTables();
 }
 
 function adjustVisibleTables() {
-    $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
+    window.requestAnimationFrame(function () {
+        if ($.fn.dataTable) {
+            $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
+        }
+
+        syncVisibleStickyHeaders();
+    });
 }
 
 function activeTable() {
     const id = document.querySelector('#lcTabs .nav-link.active')?.id;
 
-    if (id === 'tab-sl') {
-        return dtSL;
-    }
-
-    if (id === 'tab-vl') {
-        return dtVL;
-    }
-
+    if (id === 'tab-sl') return dtSL;
+    if (id === 'tab-vl') return dtVL;
     return dtSummary;
 }
 
-function applyStickyClasses(selector) {
+function applySummaryColumnClasses() {
+    $('#tblSummary tbody tr').each(function () {
+        const $td = $(this).find('td');
+
+        $td.eq(0).addClass('sticky-left col-no');
+        $td.eq(1).addClass('sticky-left-2 col-name');
+
+        for (let i = 2; i <= 9; i++) {
+            $td.eq(i).addClass('col-metric');
+        }
+
+        $td.eq(10).addClass('col-total');
+    });
+
+    if (dtSummary) {
+        dtSummary.columns.adjust();
+    }
+}
+
+function applyDailyColumnClasses(selector, type) {
+    const month = $('#filterMonth').val();
+    const year = Number($('#filterYear').val());
+
+    if (!month || !year) return;
+
+    const totalDays = daysInMonth(month, year);
+    const stIndex = 3 + totalDays;
+    const endIndex = stIndex + 1;
+    const dt = type === 'SL' ? dtSL : dtVL;
+
     $(`${selector} tbody tr`).each(function () {
         const $td = $(this).find('td');
-        $td.eq(0).addClass('lc-no sticky-left');
-        $td.eq(1).addClass('lc-name sticky-left-2');
+
+        $td.eq(0).addClass('sticky-left col-no');
+        $td.eq(1).addClass('sticky-left-2 col-name');
+        $td.eq(2).addClass('col-total');
+
+        for (let i = 3; i < stIndex; i++) {
+            $td.eq(i).addClass('col-day');
+        }
+
+        $td.eq(stIndex).addClass('col-day');
+        $td.eq(endIndex).addClass('col-total');
+    });
+
+    if (dt) {
+        dt.columns.adjust();
+    }
+}
+
+function syncStickyHeader(selector) {
+    const $table = $(selector);
+
+    if (!$table.length || !$table.is(':visible')) {
+        return;
+    }
+
+    const $rows = $table.find('thead tr');
+    let topOffset = 0;
+
+    $rows.each(function (index) {
+        const $row = $(this);
+        const rowHeight = $row.outerHeight();
+
+        $row.find('th').each(function () {
+            $(this).css('top', `${topOffset}px`);
+            $(this).css('z-index', 20 + index);
+        });
+
+        $row.find('th.sticky-left, th.sticky-left-2').each(function () {
+            $(this).css('z-index', 40 + index);
+        });
+
+        topOffset += rowHeight;
+    });
+}
+
+function syncVisibleStickyHeaders() {
+    $('.tab-pane.show.active table').each(function () {
+        syncStickyHeader(`#${this.id}`);
     });
 }
 
@@ -410,9 +504,7 @@ function loadDaily(type) {
 }
 
 function renderSummary(rows) {
-    if (!dtSummary) {
-        return;
-    }
+    if (!dtSummary) return;
 
     dtSummary.clear();
 
@@ -428,41 +520,42 @@ function renderSummary(rows) {
             valCell(fmt(row.vl_earned ?? 0)),
             valCell(fmt(row.vl_incurred ?? 0)),
             valCell(fmt(row.vl_accum ?? 0)),
-            valCell(fmt(row.total_accum ?? 0))
+            valCell(fmt(row.total_accum ?? 0), 'fw-semibold')
         ]);
     });
 
     dtSummary.draw(false);
-    dtSummary.columns.adjust();
+    applyTableSearch();
+    syncStickyHeader('#tblSummary');
 }
 
 function renderDaily(type, rows) {
     const dt = type === 'SL' ? dtSL : dtVL;
+    const selector = type === 'SL' ? '#tblSL' : '#tblVL';
     const totalDays = daysInMonth($('#filterMonth').val(), $('#filterYear').val());
 
-    if (!dt) {
-        return;
-    }
+    if (!dt) return;
 
     dt.clear();
 
     rows.forEach(function (row, index) {
-        const tableRow = [
-            valCell(index + 1),
-            nameCell(row.employee_name ?? ''),
-            valCell(fmt(row.beg_incurred ?? 0))
-        ];
+        const cells = [];
+
+        cells.push(valCell(index + 1));
+        cells.push(nameCell(row.employee_name ?? ''));
+        cells.push(valCell(fmt(row.beg_incurred ?? 0)));
 
         for (let day = 1; day <= totalDays; day++) {
-            tableRow.push(valCell(row[`day_${day}`] ?? ''));
+            cells.push(valCell(row[`day_${day}`] ?? ''));
         }
 
-        tableRow.push(valCell(fmt(row.st ?? 0)));
-        tableRow.push(valCell(fmt(row.end_incurred ?? 0)));
+        cells.push(valCell(fmt(row.st ?? 0)));
+        cells.push(valCell(fmt(row.end_incurred ?? 0)));
 
-        dt.row.add(tableRow);
+        dt.row.add(cells);
     });
 
     dt.draw(false);
-    dt.columns.adjust();
+    applyTableSearch();
+    syncStickyHeader(selector);
 }

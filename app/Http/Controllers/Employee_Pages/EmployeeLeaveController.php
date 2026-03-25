@@ -24,16 +24,21 @@ class EmployeeLeaveController extends Controller
 {
     public function index()
     {
-        abort_unless(auth()->user()?->can('view employee leave'), 403);
-
         $employee = $this->currentEmployee();
+
+        $supervisor = null;
+        if (!empty($employee->superid)) {
+            $supervisor = EmployeeModel::select('id', 'fname', 'mname', 'lname')
+                ->find($employee->superid);
+        }
+
         $branches = ComBranch::query()->orderBy('name')->get(['id', 'name']);
         $departments = DepartmentModel::query()->orderBy('name')->get(['id', 'name']);
 
         return view('pages.employee_page.filling.leave.index', [
             'employeeName'   => $this->employeeFullName($employee),
-            'supervisorId'   => $employee->supervisor?->id,
-            'supervisorName' => $employee->supervisor ? $this->employeePickerName($employee->supervisor) : '',
+            'supervisorId'   => $supervisor?->id,
+            'supervisorName' => $supervisor ? $this->employeePickerName($supervisor) : '',
             'branches'       => $branches,
             'departments'    => $departments,
         ]);

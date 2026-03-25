@@ -142,13 +142,13 @@
         <a class="rb-tile" href="{{ url('/transaction/employee/adjustment_benefits') }}">
           <i class="bi bi-sliders"></i><span>Adjustment Benefits</span>
         </a>
-        <a class="rb-tile" href="{{ url('/transaction/employee/adjustment_deduction') }}">
+        <a class="rb-tile" href="{{ url('/transaction/employee/adjustment_deductions') }}">
           <i class="bi bi-percent"></i><span>Adjustment Deduction</span>
         </a>
         <a class="rb-tile" href="{{ url('/transaction/employee/benefits') }}">
           <i class="bi bi-gift"></i><span>Benefits</span>
         </a>
-        <a class="rb-tile" href="{{ url('/transaction/employee/dtr_schedule') }}">
+        <a class="rb-tile" href="{{ url('/transaction/employee/dtr-schedule') }}">
           <i class="bi bi-calendar-check"></i><span>DTR Schedule</span>
         </a>
         <a class="rb-tile" href="{{ url('/transaction/employee/leave_credit') }}">

@@ -1,0 +1,833 @@
+const CFG = window.pageConfig || {};
+const ROUTES = CFG.routes || {};
+const PERMISSIONS = CFG.permissions || {};
+const CSRF = CFG.csrfToken || '';
+const DEFAULTS = CFG.defaults || {};
+
+let leaveTable = null;
+let employeeTable = null;
+let employeeModalInstance = null;
+let leaveModalInstance = null;
+let leaveDtrModalInstance = null;
+
+$(function () {
+    const $leaveForm = $('#leaveForm');
+    const $leaveDtrForm = $('#leaveDtrForm');
+    const $leaveTable = $('#leaveTable');
+    const $employeeTable = $('#employeeTable');
+    const $leaveTableBody = $('#leaveTable tbody');
+    const $employeeTableBody = $('#employeeTable tbody');
+
+    const leaveModalEl = document.getElementById('leaveModal');
+    const employeeModalEl = document.getElementById('employeeModal');
+    const leaveDtrModalEl = document.getElementById('leaveDtrModal');
+
+    if (leaveModalEl) {
+        leaveModalInstance = new bootstrap.Modal(leaveModalEl);
+    }
+
+    if (employeeModalEl) {
+        employeeModalInstance = new bootstrap.Modal(employeeModalEl);
+    }
+
+    if (leaveDtrModalEl) {
+        leaveDtrModalInstance = new bootstrap.Modal(leaveDtrModalEl);
+    }
+
+    function ajaxRequest(options) {
+        return $.ajax({
+            url: options.url || '',
+            type: options.method || options.type || 'GET',
+            data: options.data || {},
+            headers: {
+                'X-CSRF-TOKEN': CSRF,
+                ...(options.headers || {})
+            }
+        });
+    }
+
+    function apiUrl(template, id) {
+        return String(template || '').replace('__ID__', id);
+    }
+
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function decodeHtml(value) {
+        return $('<textarea/>').html(value ?? '').text();
+    }
+
+    function getErrorMessage(xhr, fallback) {
+        return xhr?.responseJSON?.message || fallback;
+    }
+
+    function showError(message, title = 'Error') {
+        Swal.fire(title, message, 'error');
+    }
+
+    function showValidationErrors(xhr) {
+        const errors = xhr?.responseJSON?.errors || {};
+        const firstKey = Object.keys(errors)[0];
+
+        if (firstKey && Array.isArray(errors[firstKey]) && errors[firstKey][0]) {
+            Swal.fire('Validation Error', errors[firstKey][0], 'warning');
+            return true;
+        }
+
+        return false;
+    }
+
+    function resetEmployeePickerFilters() {
+        $('#employeeModalSearch').val('');
+        $('#empFilterBranch').val('');
+        $('#empFilterDepartment').val('');
+
+        if ($.fn.select2) {
+            $('#empFilterBranch').trigger('change.select2');
+            $('#empFilterDepartment').trigger('change.select2');
+        }
+    }
+
+    function initTables() {
+        const dtDom = "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
+
+        leaveTable = $leaveTable.DataTable({
+            processing: true,
+            paging: true,
+            searching: true,
+            ordering: false,
+            lengthChange: true,
+            autoWidth: false,
+            responsive: false,
+            dom: dtDom,
+            pageLength: 10,
+            language: {
+                emptyTable: 'No data available in table'
+            },
+            columnDefs: [
+                { targets: [6], orderable: false, searchable: false, className: 'text-end' }
+            ]
+        });
+
+        employeeTable = $employeeTable.DataTable({
+            processing: true,
+            paging: true,
+            searching: true,
+            ordering: true,
+            lengthChange: true,
+            autoWidth: false,
+            responsive: false,
+            scrollX: false,
+            dom: dtDom,
+            pageLength: 10,
+            language: {
+                emptyTable: 'No employees found.'
+            },
+            columnDefs: [
+                { targets: [6], orderable: false, searchable: false, className: 'text-center' }
+            ]
+        });
+    }
+
+    function initSelect2() {
+        if (!$.fn.select2) {
+            return;
+        }
+
+        const baseConfig = {
+            width: '100%',
+            allowClear: true,
+            dropdownParent: $('#employeeModal')
+        };
+
+        $('#empFilterBranch').select2({
+            ...baseConfig,
+            placeholder: 'All Branch'
+        });
+
+        $('#empFilterDepartment').select2({
+            ...baseConfig,
+            placeholder: 'All Department'
+        });
+    }
+
+    function renderStatus(status) {
+        const raw = status ?? 'Unknown';
+        const value = String(raw).trim().toLowerCase();
+
+        if (value === 'approved') {
+            return '<span class="badge bg-success">Approved</span>';
+        }
+
+        if (value === 'approved by your immediate superior already') {
+            return '<span class="badge bg-info text-dark">Approved by your immediate superior already</span>';
+        }
+
+        if (value === 'for approval of immediate superior') {
+            return '<span class="badge bg-warning text-dark">For approval of immediate superior</span>';
+        }
+
+        if (value === 'disapproved by your immediate superior') {
+            return '<span class="badge bg-danger">Disapproved by your immediate superior</span>';
+        }
+
+        if (value === 'disapproved') {
+            return '<span class="badge bg-danger">Disapproved</span>';
+        }
+
+        return `<span class="badge bg-secondary">${escapeHtml(raw)}</span>`;
+    }
+
+    function renderAction(row) {
+        let html = '<div class="d-flex justify-content-end gap-1">';
+
+        if (PERMISSIONS.edit && row.editable) {
+            html += `
+                <button type="button" class="btn btn-success btn-sm btn-edit-leave" data-id="${row.id}" title="Edit">
+                    <i class="fas fa-edit"></i>
+                </button>
+            `;
+        }
+
+        if (PERMISSIONS.setDtr && row.can_set_dtr) {
+            html += `
+                <button type="button" class="btn btn-warning btn-sm btn-dtr-leave" data-id="${row.id}" title="Set DTR Schedule">
+                    <i class="bi bi-clock-history"></i>
+                </button>
+            `;
+        }
+
+        if (PERMISSIONS.delete && row.deletable) {
+            html += `
+                <button type="button" class="btn btn-danger btn-sm btn-delete-leave" data-id="${row.id}" title="Delete">
+                    <i class="fas fa-trash"></i>
+                </button>
+            `;
+        }
+
+        html += '</div>';
+
+        return html;
+    }
+
+    function renderEmployees(rows) {
+        employeeTable.clear();
+
+        (Array.isArray(rows) ? rows : []).forEach((row, index) => {
+            const id = row.id ?? row.employee_id ?? '';
+            const name = row.employee_name ?? row.name ?? '';
+            const code = row.code ?? '';
+            const designation = row.designation ?? '';
+            const department = row.department_name ?? row.department ?? '';
+            const branch = row.branch_name ?? row.branch ?? '';
+
+            employeeTable.row.add([
+                index + 1,
+                escapeHtml(code),
+                escapeHtml(name),
+                escapeHtml(designation),
+                escapeHtml(department),
+                escapeHtml(branch),
+                `
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-outline-primary fw-semibold"
+                        data-pick-emp="1"
+                        data-id="${escapeHtml(id)}"
+                        data-name="${escapeHtml(name)}"
+                    >
+                        Select
+                    </button>
+                `
+            ]);
+        });
+
+        employeeTable.draw(false);
+        employeeTable.columns.adjust().draw(false);
+    }
+
+    function renderLeaveSpendPanel(type) {
+        $('.leave-spend-block').addClass('leave-hidden');
+        $('#leaveSpendDefault').addClass('leave-hidden');
+        $('#leaveTypeOtherWrap').toggleClass('leave-hidden', type !== 'Others');
+
+        if (type === 'Vacation Leave') {
+            $('#leaveSpendVacation').removeClass('leave-hidden');
+            return;
+        }
+
+        if (type === 'Sick Leave') {
+            $('#leaveSpendSick').removeClass('leave-hidden');
+            return;
+        }
+
+        if (type === 'Maternity/Paternity') {
+            $('#leaveSpendMaternity').removeClass('leave-hidden');
+            return;
+        }
+
+        if (type === 'Forced Leave') {
+            $('#leaveSpendForced').removeClass('leave-hidden');
+            return;
+        }
+
+        if (type === 'Others') {
+            $('#leaveSpendOthers').removeClass('leave-hidden');
+            return;
+        }
+
+        $('#leaveSpendDefault').removeClass('leave-hidden');
+    }
+
+    function computeApplyTotal() {
+        const sl = parseFloat($('#apply_sl').val()) || 0;
+        const vl = parseFloat($('#apply_vl').val()) || 0;
+
+        $('#apply_total').val((sl + vl).toFixed(2));
+    }
+
+    function autoFillApplyByLeaveType() {
+        const type = $('input[name="leave_type"]:checked').val() || '';
+        const nwd = parseFloat($('#nwd').val()) || 0;
+
+        if (type === 'Sick Leave') {
+            $('#apply_sl').val(nwd ? nwd.toFixed(2) : '');
+            $('#apply_vl').val('');
+        } else if (type === 'Vacation Leave' || type === 'Forced Leave') {
+            $('#apply_vl').val(nwd ? nwd.toFixed(2) : '');
+            $('#apply_sl').val('');
+        } else {
+            $('#apply_sl').val('');
+            $('#apply_vl').val('');
+        }
+
+        computeApplyTotal();
+    }
+
+    function fillSpentLeave(row) {
+        const spentCode = parseInt(row.spentleave_code || 0, 10);
+
+        $('input[name="leave_spent_vacation"]').prop('checked', false);
+        $('input[name="leave_spent_sick"]').prop('checked', false);
+
+        $('#leave_spent_vacation_note').val('');
+        $('#leave_spent_sick_note').val('');
+        $('#leave_spent_maternity_note').val('');
+        $('#leave_spent_forced_note').val('');
+        $('#leave_spent_other_note').val('');
+
+        if (spentCode === 1) {
+            $('#spent_within_ph').prop('checked', true);
+            $('#leave_spent_vacation_note').val(row.spentname || '');
+            return;
+        }
+
+        if (spentCode === 2) {
+            $('#spent_abroad').prop('checked', true);
+            $('#leave_spent_vacation_note').val(row.spentname || '');
+            return;
+        }
+
+        if (spentCode === 3) {
+            $('#spent_hospital').prop('checked', true);
+            $('#leave_spent_sick_note').val(row.spentname || '');
+            return;
+        }
+
+        if (spentCode === 4) {
+            $('#spent_outpatient').prop('checked', true);
+            $('#leave_spent_sick_note').val(row.spentname || '');
+            return;
+        }
+
+        const leaveType = row.leave_type || '';
+
+        if (leaveType === 'Maternity/Paternity') {
+            $('#leave_spent_maternity_note').val(row.spentname || '');
+            return;
+        }
+
+        if (leaveType === 'Forced Leave') {
+            $('#leave_spent_forced_note').val(row.spentname || '');
+            return;
+        }
+
+        if (leaveType === 'Others') {
+            $('#leave_spent_other_note').val(row.spentname || '');
+        }
+    }
+
+    function updateBalanceView(data) {
+        $('#remaining_sl').text(parseFloat(data?.remaining_sl || 0).toFixed(2));
+        $('#remaining_vl').text(parseFloat(data?.remaining_vl || 0).toFixed(2));
+        $('#remaining_total').text(parseFloat(data?.remaining_total || 0).toFixed(2));
+        $('#balance_as_of').text(data?.balance_as_of || DEFAULTS.balanceMonth || '');
+    }
+
+    function fetchBalance() {
+        ajaxRequest({
+            url: ROUTES.balance,
+            method: 'GET',
+            data: {
+                filing_date: $('#filing_date').val(),
+                leave_id: $('#leave_id').val()
+            }
+        })
+            .done(function (res) {
+                if (res?.success) {
+                    updateBalanceView(res.data || {});
+                }
+            })
+            .fail(function () {
+                updateBalanceView({
+                    remaining_sl: 0,
+                    remaining_vl: 0,
+                    remaining_total: 0,
+                    balance_as_of: DEFAULTS.balanceMonth || ''
+                });
+            });
+    }
+
+    function loadLeave() {
+        ajaxRequest({
+            url: ROUTES.list,
+            method: 'GET',
+            data: {
+                from: $('#dateFrom').val(),
+                to: $('#dateTo').val()
+            }
+        })
+            .done(function (res) {
+                const rows = Array.isArray(res?.data) ? res.data : [];
+
+                leaveTable.clear();
+
+                rows.forEach(function (row, index) {
+                    leaveTable.row.add([
+                        index + 1,
+                        escapeHtml(row.filing_date ?? ''),
+                        escapeHtml(row.inclusive_date ?? ''),
+                        escapeHtml(row.nwd ?? ''),
+                        escapeHtml(row.leave_day ?? ''),
+                        renderStatus(row.status),
+                        renderAction(row)
+                    ]);
+                });
+
+                leaveTable.draw(false);
+            })
+            .fail(function (xhr) {
+                leaveTable.clear().draw();
+                showError(getErrorMessage(xhr, 'An error occurred while loading leave data.'));
+            });
+    }
+
+    function loadEmployees() {
+        ajaxRequest({
+            url: ROUTES.employees,
+            method: 'GET',
+            data: {
+                branch_id: $('#empFilterBranch').val(),
+                department_id: $('#empFilterDepartment').val()
+            }
+        })
+            .done(function (res) {
+                renderEmployees(res?.data || []);
+            })
+            .fail(function (xhr) {
+                renderEmployees([]);
+                showError(getErrorMessage(xhr, 'Failed to load employee list.'));
+            });
+    }
+
+    function resetLeaveForm() {
+        if ($leaveForm.length && $leaveForm[0]) {
+            $leaveForm[0].reset();
+        }
+
+        $('#form_method').val('POST');
+        $('#leave_id').val('');
+        $('#filing_date').val(DEFAULTS.today || '');
+        $('#inclusive_from').val(DEFAULTS.today || '');
+        $('#inclusive_to').val(DEFAULTS.today || '');
+        $('#employee_name').val(DEFAULTS.employeeName || '');
+        $('#recommended_by_id').val(DEFAULTS.supervisorId || '');
+        $('#recommended_by').val(DEFAULTS.supervisorName || '');
+
+        $('#apply_sl').val('');
+        $('#apply_vl').val('');
+        $('#apply_total').val('');
+        $('#approved_with_pay').val('');
+        $('#approved_without_pay').val('');
+        $('#approved_others').val('');
+        $('#approved_others_text').val('');
+        $('#final_disapproved_reason').val('');
+        $('#disapproved_reason').val('');
+
+        $('#leave_spent_vacation_note').val('');
+        $('#leave_spent_sick_note').val('');
+        $('#leave_spent_maternity_note').val('');
+        $('#leave_spent_forced_note').val('');
+        $('#leave_spent_other_note').val('');
+        $('#leave_type_other').val('');
+        $('input[name="leave_spent_vacation"]').prop('checked', false);
+        $('input[name="leave_spent_sick"]').prop('checked', false);
+        $('input[name="leave_type"]').prop('checked', false);
+        $('input[name="commutation"]').prop('checked', false);
+
+        updateBalanceView({
+            remaining_sl: 0,
+            remaining_vl: 0,
+            remaining_total: 0,
+            balance_as_of: DEFAULTS.balanceMonth || ''
+        });
+
+        resetEmployeePickerFilters();
+        renderLeaveSpendPanel('');
+    }
+
+    function openCreateModal() {
+        resetLeaveForm();
+        $('#leaveModalLabel').text('Add Leave Record');
+        fetchBalance();
+        leaveModalInstance.show();
+    }
+
+    function openEditModal(id) {
+        resetLeaveForm();
+
+        ajaxRequest({
+            url: apiUrl(ROUTES.show, id),
+            method: 'GET'
+        })
+            .done(function (res) {
+                const row = res?.data || {};
+
+                $('#form_method').val('PUT');
+                $('#leaveModalLabel').text('Edit Leave Record');
+                $('#leave_id').val(row.id || '');
+                $('#filing_date').val(row.filing_date || '');
+                $('#nwd').val(row.nwd || '');
+                $('#inclusive_from').val(row.inclusive_from || '');
+                $('#inclusive_to').val(row.inclusive_to || '');
+                $('#purpose').val(row.purpose || '');
+                $('#recommended_by_id').val(row.recommended_by_id || '');
+                $('#recommended_by').val(row.recommended_by || '');
+                $('#leave_type_other').val(row.leave_type_other || '');
+                $('#apply_sl').val(row.apply_sl || '');
+                $('#apply_vl').val(row.apply_vl || '');
+                $('#approved_with_pay').val(row.approved_with_pay || '');
+                $('#approved_without_pay').val(row.approved_without_pay || '');
+                $('#approved_others').val(row.approved_others || '');
+                $('#approved_others_text').val(row.approved_others_text || '');
+                $('#final_disapproved_reason').val(row.final_disapproved_reason || '');
+                $('#disapproved_reason').val(row.disapproved_reason || '');
+
+                if (row.commutation === 'Requested') {
+                    $('#comm_requested').prop('checked', true);
+                } else if (row.commutation === 'Not Requested') {
+                    $('#comm_not_requested').prop('checked', true);
+                }
+
+                if (row.leave_type) {
+                    $(`input[name="leave_type"][value="${row.leave_type}"]`).prop('checked', true);
+                }
+
+                renderLeaveSpendPanel(row.leave_type || '');
+                fillSpentLeave(row);
+                computeApplyTotal();
+                updateBalanceView({
+                    remaining_sl: row.remaining_sl,
+                    remaining_vl: row.remaining_vl,
+                    remaining_total: row.remaining_total,
+                    balance_as_of: row.balance_as_of
+                });
+
+                leaveModalInstance.show();
+            })
+            .fail(function (xhr) {
+                showError(getErrorMessage(xhr, 'Failed to load leave record.'));
+            });
+    }
+
+    function openDtrModal(id) {
+        ajaxRequest({
+            url: apiUrl(ROUTES.dtrForm, id),
+            method: 'GET'
+        })
+            .done(function (res) {
+                const row = res?.data || {};
+
+                $('#dtr_leave_id').val(row.id || '');
+                $('#dtr_inclusive_from').val(row.inclusive_from || '');
+                $('#dtr_inclusive_to').val(row.inclusive_to || '');
+                $('#dtr_resume_date').val(row.resume_date || '');
+                $('#dtr_in_am').val(row.in_am || '');
+                $('#dtr_out_am').val(row.out_am || '');
+                $('#dtr_in_pm').val(row.in_pm || '');
+                $('#dtr_out_pm').val(row.out_pm || '');
+
+                leaveDtrModalInstance.show();
+            })
+            .fail(function (xhr) {
+                showError(getErrorMessage(xhr, 'Failed to load DTR schedule.'));
+            });
+    }
+
+    function submitLeaveForm() {
+        const leaveId = $('#leave_id').val();
+        const method = $('#form_method').val();
+        let url = ROUTES.store;
+        let payload = $leaveForm.serialize();
+
+        if (method === 'PUT' && leaveId) {
+            url = apiUrl(ROUTES.update, leaveId);
+            payload += '&_method=PUT';
+        }
+
+        ajaxRequest({
+            url: url,
+            method: 'POST',
+            data: payload
+        })
+            .done(function (res) {
+                if (!res?.success) {
+                    showError(res?.message || 'Failed to save leave record.');
+                    return;
+                }
+
+                leaveModalInstance.hide();
+
+                Swal.fire({
+                    icon: 'success',
+                    title: res.message || 'Leave saved successfully.',
+                    timer: 1200,
+                    showConfirmButton: false
+                });
+
+                resetLeaveForm();
+                loadLeave();
+            })
+            .fail(function (xhr) {
+                if (xhr.status === 422 && showValidationErrors(xhr)) {
+                    return;
+                }
+
+                showError(getErrorMessage(xhr, 'Failed to save leave record.'));
+            });
+    }
+
+    function submitDtrForm() {
+        const leaveId = $('#dtr_leave_id').val();
+
+        ajaxRequest({
+            url: apiUrl(ROUTES.dtrSave, leaveId),
+            method: 'POST',
+            data: $leaveDtrForm.serialize()
+        })
+            .done(function (res) {
+                if (!res?.success) {
+                    showError(res?.message || 'Failed to save DTR schedule.');
+                    return;
+                }
+
+                leaveDtrModalInstance.hide();
+
+                Swal.fire({
+                    icon: 'success',
+                    title: res.message || 'DTR schedule saved successfully.',
+                    timer: 1200,
+                    showConfirmButton: false
+                });
+
+                loadLeave();
+            })
+            .fail(function (xhr) {
+                if (xhr.status === 422 && showValidationErrors(xhr)) {
+                    return;
+                }
+
+                showError(getErrorMessage(xhr, 'Failed to save DTR schedule.'));
+            });
+    }
+
+    function destroyLeave(id) {
+        Swal.fire({
+            title: 'Delete leave record?',
+            text: 'This action cannot be undone.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, delete it'
+        }).then(function (result) {
+            if (!result.isConfirmed) {
+                return;
+            }
+
+            ajaxRequest({
+                url: apiUrl(ROUTES.destroy, id),
+                method: 'POST',
+                data: {
+                    _token: CSRF,
+                    _method: 'DELETE'
+                }
+            })
+                .done(function (res) {
+                    if (!res?.success) {
+                        showError(res?.message || 'Delete failed.');
+                        return;
+                    }
+
+                    Swal.fire({
+                        icon: 'success',
+                        title: res.message || 'Deleted successfully.',
+                        timer: 1200,
+                        showConfirmButton: false
+                    });
+
+                    loadLeave();
+                })
+                .fail(function (xhr) {
+                    showError(getErrorMessage(xhr, 'Delete failed.'));
+                });
+        });
+    }
+
+    function bindEvents() {
+        $('#leaveSearch').on('keyup', function () {
+            leaveTable.search($(this).val()).draw();
+        });
+
+        $('#employeeModalSearch').on('keyup', function () {
+            employeeTable.search($(this).val()).draw();
+        });
+
+        $('#dateFrom, #dateTo').on('change', function () {
+            loadLeave();
+        });
+
+        $('#empFilterBranch, #empFilterDepartment').on('change', function () {
+            loadEmployees();
+        });
+
+        $('#btnAddLeave').on('click', function () {
+            if (!PERMISSIONS.create) {
+                return;
+            }
+
+            openCreateModal();
+        });
+
+        $('#btnPickRecommendedBy').on('click', function () {
+            resetEmployeePickerFilters();
+            loadEmployees();
+            employeeModalInstance.show();
+        });
+
+        $('#btnClearRecommendedBy').on('click', function () {
+            $('#recommended_by_id').val('');
+            $('#recommended_by').val('');
+        });
+
+        $(document).on('change', '.leave-type', function () {
+            renderLeaveSpendPanel($(this).val());
+            autoFillApplyByLeaveType();
+        });
+
+        $('#apply_sl, #apply_vl').on('input', function () {
+            computeApplyTotal();
+        });
+
+        $('#nwd').on('input', function () {
+            autoFillApplyByLeaveType();
+        });
+
+        $('#filing_date').on('change', function () {
+            fetchBalance();
+        });
+
+        $('#leaveResetBtn').on('click', function () {
+            setTimeout(function () {
+                resetLeaveForm();
+                fetchBalance();
+            }, 0);
+        });
+
+        $employeeTableBody.on('click', 'button[data-pick-emp="1"]', function (e) {
+            e.preventDefault();
+
+            const id = $(this).attr('data-id');
+            const name = $(this).attr('data-name');
+
+            $('#recommended_by_id').val(id);
+            $('#recommended_by').val(decodeHtml(name));
+            employeeModalInstance.hide();
+        });
+
+        $(employeeModalEl).on('shown.bs.modal', function () {
+            employeeTable.columns.adjust().draw(false);
+        });
+
+        $leaveTableBody.on('click', '.btn-edit-leave', function () {
+            if (!PERMISSIONS.edit) {
+                return;
+            }
+
+            openEditModal($(this).data('id'));
+        });
+
+        $leaveTableBody.on('click', '.btn-delete-leave', function () {
+            if (!PERMISSIONS.delete) {
+                return;
+            }
+
+            destroyLeave($(this).data('id'));
+        });
+
+        $leaveTableBody.on('click', '.btn-dtr-leave', function () {
+            if (!PERMISSIONS.setDtr) {
+                return;
+            }
+
+            openDtrModal($(this).data('id'));
+        });
+
+        $leaveForm.on('submit', function (e) {
+            e.preventDefault();
+
+            if (!PERMISSIONS.create && !PERMISSIONS.edit) {
+                return;
+            }
+
+            submitLeaveForm();
+        });
+
+        $leaveDtrForm.on('submit', function (e) {
+            e.preventDefault();
+
+            if (!PERMISSIONS.setDtr) {
+                return;
+            }
+
+            submitDtrForm();
+        });
+
+        $(leaveModalEl).on('hidden.bs.modal', function () {
+            resetLeaveForm();
+        });
+    }
+
+    initTables();
+    initSelect2();
+    bindEvents();
+    resetLeaveForm();
+
+    if (PERMISSIONS.view) {
+        loadLeave();
+    }
+});

@@ -17,11 +17,24 @@ use Illuminate\Support\Facades\DB;
 
 class EmployeeOfficialBusinessController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:view employee official business')->only([
+            'index',
+            'list',
+            'show',
+        ]);
+
+        $this->middleware('permission:employee filling official business')->only([
+            'store',
+            'delete',
+        ]);
+    }
+
     private const TYPE_OFFICIAL_BUSINESS = 1;
 
     public function index()
     {
-        abort_unless(auth()->user()?->can('view employee official business'), 403);
 
         $employee = $this->currentEmployee();
         $branches = ComBranch::query()->orderBy('name')->get(['id', 'name']);
@@ -38,7 +51,6 @@ class EmployeeOfficialBusinessController extends Controller
 
     public function list(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view employee official business'), 403);
 
         $validated = $request->validate([
             'from' => ['nullable', 'date'],
@@ -92,7 +104,6 @@ class EmployeeOfficialBusinessController extends Controller
 
     public function show(int $id): JsonResponse
     {
-        abort_unless(auth()->user()?->can('view employee official business'), 403);
 
         $employee = $this->currentEmployee();
 
@@ -135,7 +146,6 @@ class EmployeeOfficialBusinessController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('employee filling official business'), 403);
 
         $validated = $request->validate([
             'id'           => ['nullable', 'integer', 'exists:obtime,id'],
@@ -225,7 +235,6 @@ class EmployeeOfficialBusinessController extends Controller
 
     public function delete(int $id): JsonResponse
     {
-        abort_unless(auth()->user()?->can('employee filling official business'), 403);
 
         $employee = $this->currentEmployee();
 

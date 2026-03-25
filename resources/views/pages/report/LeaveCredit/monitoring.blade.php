@@ -6,114 +6,144 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
   #lcmSearch{
-    width:280px;
+    width:260px;
+    max-width:100%;
   }
 
-  .lcm-tabs .nav-link{
+  #leave_credit_monitoring .lcm-toolbar{
+    display:flex;
+    align-items:center;
+    gap:.5rem;
+    flex-wrap:wrap;
+  }
+
+  #leave_credit_monitoring .lcm-tabs .nav-link{
     font-weight:600;
+    white-space:nowrap;
+  }
+
+  #leave_credit_monitoring .tab-content{
+    flex:1 1 auto;
+    min-height:0;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+
+  #leave_credit_monitoring .tab-pane{
+    min-height:0;
+  }
+
+  #leave_credit_monitoring .tab-pane.active,
+  #leave_credit_monitoring .tab-pane.show.active{
+    display:flex !important;
+    flex-direction:column;
+    flex:1 1 auto;
+    min-height:0;
   }
 
   #leave_credit_monitoring .table-responsive{
     display:flex;
     flex-direction:column;
+    flex:1 1 auto;
     min-height:0;
+    overflow:hidden;
   }
 
+  /* vertical scroll only */
   #leave_credit_monitoring .table-scroll{
+    position:relative;
+    flex:1 1 auto;
+    min-height:0;
+    max-height:70vh;
+    overflow-y:auto;
+    overflow-x:hidden;
     border-radius:10px;
     border:1px solid rgba(15,23,42,.08);
     background:#fff;
-    min-height:0;
+    scrollbar-gutter:stable;
   }
 
   #leave_credit_monitoring .dataTables_wrapper{
     display:flex;
     flex-direction:column;
+    flex:1 1 auto;
     min-height:0;
     width:100%;
+    min-width:0;
+    overflow:visible;
   }
 
+  /* horizontal scroll only */
   #leave_credit_monitoring .dt-scroll{
     flex:1 1 auto;
     min-height:0;
-    max-height:70vh;
+    min-width:0;
+    width:100%;
     overflow-x:auto;
-    overflow-y:scroll;
+    overflow-y:visible;
+    -webkit-overflow-scrolling:touch;
     scrollbar-gutter:stable;
+  }
+
+  /* fixed bottom controls */
+  #leave_credit_monitoring .dt-bottom{
+    position:sticky;
+    left:0;
+    right:0;
+    bottom:0;
+    width:100%;
+    min-width:100%;
+    box-sizing:border-box;
+    z-index:120;
+    background:#fff;
+    border-top:1px solid rgba(15,23,42,.08);
+    padding:10px 12px 0;
+  }
+
+  #leave_credit_monitoring .dt-bottom .dataTables_length,
+  #leave_credit_monitoring .dt-bottom .dataTables_info,
+  #leave_credit_monitoring .dt-bottom .dataTables_paginate{
+    margin:0;
+    white-space:nowrap;
   }
 
   #leave_credit_monitoring .lc-table{
     table-layout:auto;
     border-collapse:separate;
     border-spacing:0;
-    width:max-content !important;
-    min-width:100% !important;
+    width:max-content;
+    min-width:100%;
     margin:0 !important;
   }
 
   #leave_credit_monitoring .lc-table thead th{
     position:sticky;
-    top:0;
-    z-index:5;
-    background:#f8fafc !important;
-    font-size:12px;
-    text-transform:uppercase;
+    z-index:10;
+    background:#f8fafc;
     text-align:center;
     vertical-align:middle;
+    font-size:13px;
+    font-weight:600;
+    padding:.55rem .6rem;
     white-space:normal;
     line-height:1.25;
-    padding:.55rem .6rem;
   }
 
   #leave_credit_monitoring .lc-table tbody td{
     font-size:13px;
-    vertical-align:middle;
-    text-align:center;
-    white-space:normal;
-    word-break:break-word;
-    line-height:1.3;
     padding:.5rem .6rem;
-  }
-
-  .lc-title{
     text-align:center;
-    font-weight:800;
-    letter-spacing:.3px;
-  }
-
-  .lc-subtitle{
-    font-weight:700;
-    font-size:11px;
-    color:#334155;
-  }
-
-  .lc-no{
-    width:70px;
-    min-width:70px;
-    max-width:70px;
-    text-align:center;
-  }
-
-  .lc-name{
-    min-width:320px;
-    text-align:left !important;
-  }
-
-  .lc-narrow{
-    min-width:130px;
-    text-align:center;
-  }
-
-  .lc-day{
-    min-width:48px;
-    text-align:center;
+    vertical-align:middle;
+    white-space:normal;
+    line-height:1.3;
+    word-break:break-word;
   }
 
   #leave_credit_monitoring .lc-table th.sticky-left,
   #leave_credit_monitoring .lc-table td.sticky-left{
     position:sticky;
     left:0;
-    z-index:6;
     background:#fff;
   }
 
@@ -121,22 +151,48 @@
   #leave_credit_monitoring .lc-table td.sticky-left-2{
     position:sticky;
     left:70px;
-    z-index:6;
     background:#fff;
   }
 
-  #leave_credit_monitoring .lc-table thead .sticky-left,
-  #leave_credit_monitoring .lc-table thead .sticky-left-2{
-    z-index:8;
-    background:#f1f5f9 !important;
-  }
-
-  #leave_credit_monitoring .lc-table td.sticky-left,
-  #leave_credit_monitoring .lc-table td.sticky-left-2{
+  #leave_credit_monitoring .lc-table tbody td.sticky-left,
+  #leave_credit_monitoring .lc-table tbody td.sticky-left-2{
+    z-index:6;
     box-shadow:1px 0 0 rgba(15,23,42,.06);
   }
 
-  .lc-name-cell{
+  #leave_credit_monitoring .lc-table thead th.sticky-left,
+  #leave_credit_monitoring .lc-table thead th.sticky-left-2{
+    z-index:20;
+    background:#f1f5f9;
+  }
+
+  #leave_credit_monitoring .lc-table .col-no{
+    width:70px;
+    min-width:70px;
+  }
+
+  #leave_credit_monitoring .lc-table .col-name{
+    min-width:250px;
+    width:auto;
+    text-align:left !important;
+  }
+
+  #leave_credit_monitoring .lc-table .col-metric{
+    min-width:95px;
+    width:auto;
+  }
+
+  #leave_credit_monitoring .lc-table .col-day{
+    min-width:56px;
+    width:auto;
+  }
+
+  #leave_credit_monitoring .lc-table .col-total{
+    min-width:95px;
+    width:auto;
+  }
+
+  #leave_credit_monitoring .employee-name{
     display:block;
     white-space:normal !important;
     word-break:break-word;
@@ -145,12 +201,30 @@
     line-height:1.3;
   }
 
-  .lc-value-cell{
+  #leave_credit_monitoring .cell-value{
     display:block;
     white-space:normal;
     word-break:break-word;
     text-align:center;
-    min-height:16px;
+  }
+
+  #leave_credit_monitoring .lc-title{
+    font-weight:800;
+    letter-spacing:.03em;
+    text-transform:uppercase;
+  }
+
+  #leave_credit_monitoring .lc-subtitle{
+    font-size:11px;
+    font-weight:600;
+    text-transform:uppercase;
+    color:#475569;
+  }
+
+  #leave_credit_monitoring .mini{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:.03em;
   }
 
   #leave_credit_monitoring .lc-table tbody tr:nth-child(even) td{
@@ -164,6 +238,52 @@
   #leave_credit_monitoring .lc-table tbody tr:hover td.sticky-left,
   #leave_credit_monitoring .lc-table tbody tr:hover td.sticky-left-2{
     background:#f8fafc;
+  }
+
+  @media (max-width: 991.98px){
+    #leave_credit_monitoring .card-header{
+      align-items:stretch !important;
+    }
+
+    #leave_credit_monitoring .lcm-toolbar{
+      width:100%;
+    }
+
+    #lcmSearch{
+      width:100%;
+      flex:1 1 100%;
+    }
+  }
+
+  @media (max-width: 767.98px){
+    #leave_credit_monitoring .dt-bottom{
+      display:flex !important;
+      flex-direction:column;
+      align-items:stretch !important;
+      gap:.5rem;
+      min-width:100%;
+    }
+
+    #leave_credit_monitoring .lc-table th.sticky-left,
+    #leave_credit_monitoring .lc-table td.sticky-left,
+    #leave_credit_monitoring .lc-table th.sticky-left-2,
+    #leave_credit_monitoring .lc-table td.sticky-left-2{
+      position:static;
+      left:auto;
+      box-shadow:none;
+    }
+
+    #leave_credit_monitoring .lc-table .col-name{
+      min-width:180px;
+    }
+
+    #leave_credit_monitoring .lc-table .col-metric{
+      min-width:85px;
+    }
+
+    #leave_credit_monitoring .lc-table .col-day{
+      min-width:48px;
+    }
   }
 </style>
 @endpush
@@ -179,14 +299,14 @@
         <small class="text-muted">Monitoring of Leave Credits for the selected month</small>
       </div>
 
-      <div class="d-flex align-items-center gap-2">
+      <div class="lcm-toolbar">
         <input type="text"
                id="lcmSearch"
                class="form-control form-control-sm table-search"
-               placeholder="Search...">
+               placeholder="Search employee...">
 
-        <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnRefresh" type="button">
-          <i class="bi bi-arrow-clockwise"></i> Refresh
+        <button class="btn btn-primary btn-sm px-3 fw-semibold" id="btnView" type="button">
+          <i class="bi bi-arrow-repeat"></i> View
         </button>
 
         <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
@@ -275,7 +395,7 @@
         <div class="tab-pane fade show active" id="pane-summary" role="tabpanel">
           <div class="table-responsive">
             <div class="table-scroll">
-              <table class="table table-bordered table-hover align-middle lc-table" id="tblSummary">
+              <table class="table table-bordered align-middle mb-0 lc-table" id="tblSummary">
                 <thead id="summaryHead"></thead>
                 <tbody></tbody>
               </table>
@@ -286,7 +406,7 @@
         <div class="tab-pane fade" id="pane-sl" role="tabpanel">
           <div class="table-responsive">
             <div class="table-scroll">
-              <table class="table table-bordered table-hover align-middle lc-table" id="tblSL">
+              <table class="table table-bordered align-middle mb-0 lc-table" id="tblSL">
                 <thead id="slHead"></thead>
                 <tbody></tbody>
               </table>
@@ -297,7 +417,7 @@
         <div class="tab-pane fade" id="pane-vl" role="tabpanel">
           <div class="table-responsive">
             <div class="table-scroll">
-              <table class="table table-bordered table-hover align-middle lc-table" id="tblVL">
+              <table class="table table-bordered align-middle mb-0 lc-table" id="tblVL">
                 <thead id="vlHead"></thead>
                 <tbody></tbody>
               </table>

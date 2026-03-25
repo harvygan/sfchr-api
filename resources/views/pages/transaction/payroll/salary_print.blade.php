@@ -187,6 +187,6 @@
     autoPrint: @json(($auto_print ?? true) && empty($download_mode))
   };
 </script>
-<script src="{{ asset('public/js/transaction/payroll/salary_print.js') }}"></script>
+<script src="{{ asset('js/transaction/payroll/salary_print.js') }}"></script>
 </body>
 </html>

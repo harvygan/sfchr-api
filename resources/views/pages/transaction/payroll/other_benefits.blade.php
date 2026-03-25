@@ -261,11 +261,11 @@
             </div>
           </div>
           <div class="col-md-6">
-            <label class="form-label fw-semibold mb-2">Extra bonus</label>
+            <label class="form-label fw-semibold mb-2">Extra Bonus</label>
             <div class="d-flex gap-2 align-items-center">
               <div class="form-check mb-0">
                 <input class="form-check-input" type="checkbox" id="obBonusEnabled">
-                <label class="form-check-label" for="obBonusEnabled">+ Bonus</label>
+                <label class="form-check-label" for="obBonusEnabled">Bonus</label>
               </div>
               <input type="number" step="0.01" min="0" id="obBonusAmount" class="form-control" value="0.00" disabled>
             </div>

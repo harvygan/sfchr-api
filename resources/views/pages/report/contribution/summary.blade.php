@@ -12,8 +12,8 @@
   .table-title-row th{
     font-weight:800;
     text-align:center;
-    font-size:18px;
-    padding:18px 12px !important;
+    font-size:14px;
+    padding:10px 10px !important;
   }
 
   #contributionSummaryTable tbody tr.total-row td{
