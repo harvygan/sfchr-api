@@ -100,7 +100,7 @@ use App\Http\Controllers\Employee_Pages\EmployeeTravelOrderApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeeLeaveApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeeOfficialBusinessApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeeOvertimeRequestApprovalController;
-
+use App\Http\Controllers\Employee_Pages\EmployeeMyDTRController;
 use App\Http\Controllers\Employee_Pages\EmployeeOvertimeClaimApprovalController;
 
 // test model
@@ -302,124 +302,146 @@ Route::prefix('employee_page')
 
         });
 
-                    Route::prefix('approval/travel_order')
-                        ->name('approval.travel_order.')
-                        ->middleware('permission:employee approval travel order')
-                        ->group(function () {
-                            Route::get('/', [EmployeeTravelOrderApprovalController::class, 'index'])->name('index');
-                            Route::get('/list', [EmployeeTravelOrderApprovalController::class, 'list'])->name('list');
-
-                            Route::get('/show/{id}', [EmployeeTravelOrderApprovalController::class, 'show'])
-                                ->whereNumber('id')
-                                ->name('show');
-
-                            Route::post('/approve/{id}', [EmployeeTravelOrderApprovalController::class, 'approve'])
-                                ->whereNumber('id')
-                                ->name('approve');
-
-                            Route::post('/disapprove/{id}', [EmployeeTravelOrderApprovalController::class, 'disapprove'])
-                                ->whereNumber('id')
-                                ->name('disapprove');
-                        });
         Route::prefix('approval')
             ->name('approval.')
             ->group(function () {
-
+                
                 Route::prefix('leave')
                     ->name('leave.')
-                    ->middleware('permission:employee approval leave')
+                    ->controller(EmployeeLeaveApprovalController::class)
                     ->group(function () {
+                        Route::get('/', 'index')
+                            ->name('index')
+                            ->middleware('permission:employee approval leave');
 
-                        Route::get('/', [EmployeeLeaveApprovalController::class, 'index'])
-                            ->name('index');
-                        Route::get('/list', [EmployeeLeaveApprovalController::class, 'list'])
-                            ->name('list');
-                        Route::get('/{leave}', [EmployeeLeaveApprovalController::class, 'show'])
+                        Route::get('/list', 'list')
+                            ->name('list')
+                            ->middleware('permission:employee approval leave');
+
+                        Route::get('/{leave}', 'show')
+                            ->name('show')
+                            ->middleware('permission:employee approval leave');
+
+                        Route::post('/{leave}/approve', 'approve')
+                            ->name('approve')
+                            ->middleware('permission:employee approval leave');
+
+                        Route::post('/{leave}/disapprove', 'disapprove')
+                            ->name('disapprove')
+                            ->middleware('permission:employee approval leave');
+                    });
+
+                Route::prefix('official_business')
+                    ->name('official_business.')
+                    ->middleware('permission:employee approval official business')
+                    ->controller(EmployeeOfficialBusinessApprovalController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->name('index');
+                        Route::get('/list', 'list')->name('list');
+
+                        Route::get('/show/{id}', 'show')
+                            ->whereNumber('id')
                             ->name('show');
-                        Route::post('/{leave}/approve', [EmployeeLeaveApprovalController::class, 'approve'])
+
+                        Route::post('/note/{id}', 'note')
+                            ->whereNumber('id')
+                            ->name('note');
+
+                        Route::post('/disapprove/{id}', 'disapprove')
+                            ->whereNumber('id')
+                            ->name('disapprove');
+                    });
+                
+                Route::prefix('overtime_claim')
+                    ->name('overtime_claim.')
+                    ->controller(EmployeeOvertimeClaimApprovalController::class)
+                    ->group(function () {
+                        Route::get('index', 'index')
+                            ->name('index')
+                            ->middleware('permission:employee approval overtime claim');
+
+                        Route::get('list', 'list')
+                            ->name('list')
+                            ->middleware('permission:employee approval overtime claim');
+
+                        Route::get('show/{id}', 'show')
+                            ->whereNumber('id')
+                            ->name('show')
+                            ->middleware('permission:employee approval overtime claim');
+
+                        Route::post('approve/{id}', 'approve')
+                            ->whereNumber('id')
+                            ->name('approve')
+                            ->middleware('permission:employee approval overtime claim');
+
+                        Route::post('disapprove/{id}', 'disapprove')
+                            ->whereNumber('id')
+                            ->name('disapprove')
+                            ->middleware('permission:employee approval overtime claim');
+                    });
+
+                Route::prefix('overtime_request')
+                    ->name('overtime_request.')
+                    ->controller(EmployeeOvertimeRequestApprovalController::class)
+                    ->group(function () {
+                        Route::get('index', 'index')
+                            ->name('index')
+                            ->middleware('permission:employee approval overtime request');
+
+                        Route::get('list', 'list')
+                            ->name('list')
+                            ->middleware('permission:employee approval overtime request');
+
+                        Route::get('show/{id}', 'show')
+                            ->whereNumber('id')
+                            ->name('show')
+                            ->middleware('permission:employee approval overtime request');
+
+                        Route::post('approve/{id}', 'approve')
+                            ->whereNumber('id')
+                            ->name('approve')
+                            ->middleware('permission:employee approval overtime request');
+
+                        Route::post('disapprove/{id}', 'disapprove')
+                            ->whereNumber('id')
+                            ->name('disapprove')
+                            ->middleware('permission:employee approval overtime request');
+                    });
+
+                Route::prefix('travel_order')
+                    ->name('travel_order.')
+                    ->middleware('permission:employee approval travel order')
+                    ->controller(EmployeeTravelOrderApprovalController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->name('index');
+                        Route::get('/list', 'list')->name('list');
+
+                        Route::get('/show/{id}', 'show')
+                            ->whereNumber('id')
+                            ->name('show');
+
+                        Route::post('/approve/{id}', 'approve')
+                            ->whereNumber('id')
                             ->name('approve');
-                        Route::post('/{leave}/disapprove', [EmployeeLeaveApprovalController::class, 'disapprove'])
+
+                        Route::post('/disapprove/{id}', 'disapprove')
+                            ->whereNumber('id')
                             ->name('disapprove');
                     });
             });
 
-                    Route::prefix('approval/official_business')
-                        ->name('approval.official_business.')
-                        ->middleware(['auth', 'permission:employee approval official business'])
-                        ->group(function () {
+        Route::prefix('my-dtr')
+            ->name('employee_mydtr.')
+            ->middleware('permission:employee_page.mydtr.view')
+            ->group(function () {
+                
+                Route::get('/', [EmployeeMyDTRController::class, 'index'])->name('index');
+                
+                Route::get('/preview', [EmployeeMyDTRController::class, 'preview'])->name('preview');
 
-                            Route::get('/', [EmployeeOfficialBusinessApprovalController::class, 'index'])
-                                ->name('index');
-                            Route::get('/list', [EmployeeOfficialBusinessApprovalController::class, 'list'])
-                                ->name('list');
+                Route::get('/download', [EmployeeMyDTRController::class, 'download'])->name('download');
 
-                            Route::get('/show/{id}', [EmployeeOfficialBusinessApprovalController::class, 'show'])
-                                ->whereNumber('id')
-                                ->name('show');
-
-                            Route::post('/note/{id}', [EmployeeOfficialBusinessApprovalController::class, 'note'])
-                                ->whereNumber('id')
-                                ->name('note');
-
-                            Route::post('/disapprove/{id}', [EmployeeOfficialBusinessApprovalController::class, 'disapprove'])
-                                ->whereNumber('id')
-                                ->name('disapprove');
-                        });
-
-                        Route::prefix('approval/overtime_request')
-                            ->name('approval.overtime_request.')
-                            ->group(function () {
-                                Route::get('index', [EmployeeOvertimeRequestApprovalController::class, 'index'])
-                                    ->name('index')
-                                    ->middleware('permission:employee approval overtime request');
-
-                                Route::get('list', [EmployeeOvertimeRequestApprovalController::class, 'list'])
-                                    ->name('list')
-                                    ->middleware('permission:employee approval overtime request');
-
-                                Route::get('show/{id}', [EmployeeOvertimeRequestApprovalController::class, 'show'])
-                                    ->whereNumber('id')
-                                    ->name('show')
-                                    ->middleware('permission:employee approval overtime request');
-
-                                Route::post('approve/{id}', [EmployeeOvertimeRequestApprovalController::class, 'approve'])
-                                    ->whereNumber('id')
-                                    ->name('approve')
-                                    ->middleware('permission:employee approval overtime request');
-
-                                Route::post('disapprove/{id}', [EmployeeOvertimeRequestApprovalController::class, 'disapprove'])
-                                    ->whereNumber('id')
-                                    ->name('disapprove')
-                                    ->middleware('permission:employee approval overtime request');
-                            });
-
-                        Route::prefix('approval/overtime_claim')
-                            ->name('approval.overtime_claim.')
-                            ->group(function () {
-                                Route::get('index', [EmployeeOvertimeClaimApprovalController::class, 'index'])
-                                    ->name('index')
-                                    ->middleware('permission:employee approval overtime claim');
-
-                                Route::get('list', [EmployeeOvertimeClaimApprovalController::class, 'list'])
-                                    ->name('list')
-                                    ->middleware('permission:employee approval overtime claim');
-
-                                Route::get('show/{id}', [EmployeeOvertimeClaimApprovalController::class, 'show'])
-                                    ->whereNumber('id')
-                                    ->name('show')
-                                    ->middleware('permission:employee approval overtime claim');
-
-                                Route::post('approve/{id}', [EmployeeOvertimeClaimApprovalController::class, 'approve'])
-                                    ->whereNumber('id')
-                                    ->name('approve')
-                                    ->middleware('permission:employee approval overtime claim');
-
-                                Route::post('disapprove/{id}', [EmployeeOvertimeClaimApprovalController::class, 'disapprove'])
-                                    ->whereNumber('id')
-                                    ->name('disapprove')
-                                    ->middleware('permission:employee approval overtime claim');
-                            });
-
+            });
     });
 
 Route::prefix('report')

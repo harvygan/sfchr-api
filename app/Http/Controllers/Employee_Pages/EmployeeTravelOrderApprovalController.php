@@ -16,6 +16,17 @@ use Illuminate\Support\Facades\DB;
 
 class EmployeeTravelOrderApprovalController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:employee approval travel order')->only([
+            'index',
+            'list',
+            'show',
+            'approve',
+            'disapprove',
+        ]);
+    }
+
     public function index()
     {
         abort_unless(auth()->user()?->can('employee approval travel order'), 403);

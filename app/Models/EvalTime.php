@@ -3,6 +3,11 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\DtrRec;
+use App\Models\DtrRecPrint;
+use App\Models\Obtimerec;
+use App\Models\EmployeeModel;
+
 
 class EvalTime extends Model
 {
@@ -54,4 +59,23 @@ class EvalTime extends Model
     {
         return $this->am_late_minutes + $this->pm_late_minutes;
     }
+
+    public function dtrRecord()
+    {
+        return $this->hasOne(DtrRec::class, 'emid', 'emdtrid')
+            ->whereColumn('dtrrec.dtrdate', 'evaltime.ddate');
+    }
+
+    public function dtrPrintRecord()
+    {
+        return $this->hasOne(DtrRecPrint::class, 'emid', 'emdtrid')
+            ->whereColumn('dtrrecprint.dtrdate', 'evaltime.ddate');
+    }
+
+    public function obTimeRecordsByDate()
+    {
+        return $this->hasMany(Obtimerec::class, 'emdtrid', 'emdtrid')
+            ->whereColumn('obtimerec.ddate', 'evaltime.ddate');
+    }
+
 }

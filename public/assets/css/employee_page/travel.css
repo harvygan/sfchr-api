@@ -416,3 +416,72 @@
     padding:16px;
   }
 }
+
+
+
+  #travelSearch{
+    width:260px;
+  }
+
+  #employeeModalSearch{
+    width:280px;
+  }
+
+  #employeeTravel .card-header .btn{
+    height:38px;
+    padding:0 14px;
+    white-space:nowrap;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+  }
+
+  #employeeTravel .dataTables_wrapper,
+  #employeeTravel .dataTables_scroll,
+  #employeeTravel .dataTables_scrollBody{
+    width:100% !important;
+  }
+
+  #employeeTravel .dataTables_scrollBody{
+    overflow:visible !important;
+  }
+
+  #travelTable,
+  #employeeModalTable{
+    width:100% !important;
+    margin:0 !important;
+  }
+
+  #travelTable th,
+  #travelTable td,
+  #employeeModalTable th,
+  #employeeModalTable td{
+    white-space:nowrap;
+    vertical-align:middle;
+  }
+
+  .travel-filters{
+    background:#f8fafc;
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:12px;
+    padding:14px;
+    margin-bottom:14px;
+  }
+
+  .travel-filters .form-select,
+  .travel-filters .form-control{
+    height:38px;
+  }
+
+  .travel-filters .form-label{
+    margin:0;
+    font-size:.85rem;
+    font-weight:600;
+    color:#475569;
+  }
+
+  @media (max-width: 992px){
+    #employeeModalSearch{
+      width:100%;
+    }
+  }

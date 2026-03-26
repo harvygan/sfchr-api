@@ -16,6 +16,17 @@ use Illuminate\Support\Facades\DB;
 
 class EmployeeOfficialBusinessApprovalController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:employee approval official business')->only([
+            'index',
+            'list',
+            'show',
+            'note',
+            'disapprove',
+        ]);
+    }
+
     private const TYPE_OFFICIAL_BUSINESS = 1;
 
     public function index()

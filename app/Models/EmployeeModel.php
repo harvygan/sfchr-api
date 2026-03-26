@@ -43,9 +43,7 @@ use App\Models\DtrRec;
 use App\Models\DtrRecPrint;
 use App\Models\Obtimerec;
 use App\Models\EmResignedModel;
-
-
-
+use App\Models\DtrMac;
 
 class EmployeeModel extends Model
 {
@@ -404,5 +402,11 @@ class EmployeeModel extends Model
     {
         return $this->hasMany(EmResignedModel::class, 'emid', 'id');
     }
+
+    public function dtrMacRecords()
+    {
+        return $this->hasMany(DtrMac::class, 'emid', 'dtrid');
+    }
+
 
 }

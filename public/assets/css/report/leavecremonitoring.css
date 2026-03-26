@@ -1,0 +1,414 @@
+  #lcmSearch{
+    width:260px;
+    max-width:100%;
+  }
+
+  #leave_credit_monitoring .lcm-toolbar{
+    display:flex;
+    align-items:center;
+    gap:.5rem;
+    flex-wrap:wrap;
+  }
+
+  #leave_credit_monitoring .lcm-tabs .nav-link{
+    font-weight:600;
+    white-space:nowrap;
+  }
+
+  #leave_credit_monitoring .tab-content{
+    flex:1 1 auto;
+    min-height:0;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+
+  #leave_credit_monitoring .tab-pane{
+    min-height:0;
+  }
+
+  #leave_credit_monitoring .tab-pane.active,
+  #leave_credit_monitoring .tab-pane.show.active{
+    display:flex !important;
+    flex-direction:column;
+    flex:1 1 auto;
+    min-height:0;
+  }
+
+  /* =========================================
+     TABLE SHELL
+  ========================================= */
+  #leave_credit_monitoring .table-shell{
+    display:flex;
+    flex-direction:column;
+    flex:1 1 auto;
+    min-height:0;
+    min-width:0;
+    width:100%;
+    max-width:100%;
+    overflow:hidden;
+  }
+
+  #leave_credit_monitoring .table-responsive{
+    display:flex;
+    flex-direction:column;
+    flex:1 1 auto;
+    min-height:0;
+    min-width:0;
+    width:100%;
+    max-width:100%;
+    overflow:hidden;
+    border-radius:10px 10px 0 0;
+  }
+
+  #leave_credit_monitoring .table-scroll{
+    position:relative;
+    flex:1 1 auto;
+    min-height:0;
+    max-height:70vh;
+    overflow:auto;
+    border-radius:10px 10px 0 0;
+    background:#fff;
+    scrollbar-gutter:stable;
+    -webkit-overflow-scrolling:touch;
+    isolation:isolate;
+  }
+
+  #leave_credit_monitoring .dataTables_wrapper{
+    display:flex;
+    flex-direction:column;
+    flex:1 1 auto;
+    min-height:0;
+    width:max-content;
+    min-width:100%;
+    overflow:visible;
+  }
+
+  #leave_credit_monitoring .dt-scroll{
+    display:block;
+    width:max-content;
+    min-width:100%;
+    overflow:visible;
+  }
+
+  /* =========================================
+     EXTERNAL FOOTER HOST
+  ========================================= */
+  #leave_credit_monitoring .dt-bottom-host{
+    flex:0 0 auto;
+    width:100%;
+    min-width:0;
+    max-width:100%;
+    background:#fff;
+    border-top:1px solid rgba(15,23,42,.08);
+    border-radius:0 0 10px 10px;
+    overflow:hidden;
+  }
+
+  #leave_credit_monitoring .dt-bottom-host:empty{
+    display:none;
+  }
+
+  /* redesigned to match your original screenshot */
+  #leave_credit_monitoring .dt-bottom{
+    display:grid;
+    grid-template-columns:max-content 1fr max-content;
+    align-items:center;
+    column-gap:16px;
+    row-gap:8px;
+    width:100%;
+    min-width:0;
+    max-width:100%;
+    box-sizing:border-box;
+    background:#fff;
+    padding:8px 10px;
+  }
+
+  #leave_credit_monitoring .dt-footer__length,
+  #leave_credit_monitoring .dt-footer__info,
+  #leave_credit_monitoring .dt-footer__paginate{
+    min-width:0;
+  }
+
+  #leave_credit_monitoring .dt-footer__length{
+    justify-self:start;
+  }
+
+  #leave_credit_monitoring .dt-footer__label{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    margin:0;
+    color:#374151;
+    font-size:13px;
+    font-weight:500;
+    white-space:nowrap;
+  }
+
+  #leave_credit_monitoring .dt-footer__select{
+    width:70px;
+    min-width:70px;
+    height:38px;
+    padding:0 30px 0 12px;
+    border:1px solid rgba(15,23,42,.14);
+    border-radius:8px;
+    background-color:#fff;
+    box-shadow:none !important;
+    font-size:14px;
+    font-weight:500;
+    line-height:38px;
+  }
+
+  #leave_credit_monitoring .dt-footer__select:focus{
+    border-color:rgba(43,87,154,.35);
+    box-shadow:0 0 0 .15rem rgba(43,87,154,.10) !important;
+  }
+
+  #leave_credit_monitoring .dt-footer__info{
+    text-align:center;
+    color:#374151;
+    font-size:14px;
+    font-weight:500;
+    white-space:nowrap;
+  }
+
+  #leave_credit_monitoring .dt-footer__paginate{
+    justify-self:end;
+    display:flex;
+    align-items:center;
+    gap:4px;
+    white-space:nowrap;
+  }
+
+  #leave_credit_monitoring .dt-page-btn{
+    border:1px solid transparent;
+    background:#fff;
+    color:#475569;
+    border-radius:8px;
+    min-width:34px;
+    height:38px;
+    padding:0 10px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    font-size:14px;
+    font-weight:500;
+    line-height:1;
+    cursor:pointer;
+    transition:background .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease;
+  }
+
+  #leave_credit_monitoring .dt-page-btn:hover:not(.is-disabled):not(.is-active){
+    background:#f8fafc;
+    border-color:rgba(15,23,42,.10);
+    color:#111827;
+  }
+
+  #leave_credit_monitoring .dt-page-btn.is-active{
+    background:#fff;
+    border-color:rgba(15,23,42,.14);
+    color:#111827;
+    box-shadow:0 1px 2px rgba(15,23,42,.06);
+  }
+
+  #leave_credit_monitoring .dt-page-btn.is-disabled{
+    opacity:.45;
+    cursor:not-allowed;
+  }
+
+  /* =========================================
+     TABLE
+  ========================================= */
+  #leave_credit_monitoring .lc-table{
+    table-layout:auto;
+    border-collapse:separate;
+    border-spacing:0;
+    width:max-content !important;
+    min-width:100% !important;
+    margin:0 !important;
+  }
+
+  #leave_credit_monitoring .lc-table thead th{
+    position:sticky;
+    top:0;
+    z-index:30;
+    background:#f8fafc;
+    background-clip:padding-box;
+    text-align:center;
+    vertical-align:middle;
+    font-size:13px;
+    font-weight:600;
+    padding:.55rem .6rem;
+    white-space:normal;
+    line-height:1.25;
+    box-shadow:inset 0 -1px 0 rgba(15,23,42,.08);
+  }
+
+  #leave_credit_monitoring .lc-table tbody td{
+    font-size:13px;
+    padding:.5rem .6rem;
+    text-align:center;
+    vertical-align:middle;
+    white-space:normal;
+    line-height:1.3;
+    word-break:break-word;
+    background:#fff;
+  }
+
+  #leave_credit_monitoring .lc-table th.sticky-left,
+  #leave_credit_monitoring .lc-table td.sticky-left{
+    position:sticky;
+    left:0;
+    background:#fff;
+  }
+
+  #leave_credit_monitoring .lc-table th.sticky-left-2,
+  #leave_credit_monitoring .lc-table td.sticky-left-2{
+    position:sticky;
+    left:70px;
+    background:#fff;
+  }
+
+  #leave_credit_monitoring .lc-table tbody td.sticky-left,
+  #leave_credit_monitoring .lc-table tbody td.sticky-left-2{
+    z-index:8;
+    box-shadow:1px 0 0 rgba(15,23,42,.06);
+  }
+
+  #leave_credit_monitoring .lc-table thead th.sticky-left,
+  #leave_credit_monitoring .lc-table thead th.sticky-left-2{
+    background:#f1f5f9;
+  }
+
+  #leave_credit_monitoring .lc-table .col-no{
+    width:70px;
+    min-width:70px;
+  }
+
+  #leave_credit_monitoring .lc-table .col-name{
+    min-width:250px;
+    width:auto;
+    text-align:left !important;
+  }
+
+  #leave_credit_monitoring .lc-table .col-metric{
+    min-width:95px;
+    width:auto;
+  }
+
+  #leave_credit_monitoring .lc-table .col-day{
+    min-width:56px;
+    width:auto;
+  }
+
+  #leave_credit_monitoring .lc-table .col-total{
+    min-width:95px;
+    width:auto;
+  }
+
+  #leave_credit_monitoring .employee-name{
+    display:block;
+    white-space:normal !important;
+    word-break:break-word;
+    text-align:left;
+    font-weight:600;
+    line-height:1.3;
+  }
+
+  #leave_credit_monitoring .cell-value{
+    display:block;
+    white-space:normal;
+    word-break:break-word;
+    text-align:center;
+  }
+
+  #leave_credit_monitoring .lc-title{
+    font-weight:800;
+    letter-spacing:.03em;
+    text-transform:uppercase;
+  }
+
+  #leave_credit_monitoring .lc-subtitle{
+    font-size:11px;
+    font-weight:600;
+    text-transform:uppercase;
+    color:#475569;
+  }
+
+  #leave_credit_monitoring .mini{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:.03em;
+  }
+
+  #leave_credit_monitoring .lc-table tbody tr:nth-child(even) td{
+    background:#fcfcfd;
+  }
+
+  #leave_credit_monitoring .lc-table tbody tr:hover td{
+    background:#f8fafc;
+  }
+
+  #leave_credit_monitoring .lc-table tbody tr:hover td.sticky-left,
+  #leave_credit_monitoring .lc-table tbody tr:hover td.sticky-left-2{
+    background:#f8fafc;
+  }
+
+  @media (max-width: 991.98px){
+    #leave_credit_monitoring .card-header{
+      align-items:stretch !important;
+    }
+
+    #leave_credit_monitoring .lcm-toolbar{
+      width:100%;
+    }
+
+    #lcmSearch{
+      width:100%;
+      flex:1 1 100%;
+    }
+  }
+
+  @media (max-width: 767.98px){
+    #leave_credit_monitoring .dt-bottom{
+      grid-template-columns:1fr;
+      gap:.65rem;
+    }
+
+    #leave_credit_monitoring .dt-footer__length,
+    #leave_credit_monitoring .dt-footer__info,
+    #leave_credit_monitoring .dt-footer__paginate{
+      justify-self:stretch;
+    }
+
+    #leave_credit_monitoring .dt-footer__info{
+      text-align:left;
+      white-space:normal;
+    }
+
+    #leave_credit_monitoring .dt-footer__paginate{
+      justify-self:start;
+      flex-wrap:wrap;
+    }
+
+    #leave_credit_monitoring .lc-table th.sticky-left,
+    #leave_credit_monitoring .lc-table td.sticky-left,
+    #leave_credit_monitoring .lc-table th.sticky-left-2,
+    #leave_credit_monitoring .lc-table td.sticky-left-2{
+      position:static;
+      left:auto;
+      box-shadow:none;
+    }
+
+    #leave_credit_monitoring .lc-table .col-name{
+      min-width:180px;
+    }
+
+    #leave_credit_monitoring .lc-table .col-metric{
+      min-width:85px;
+    }
+
+    #leave_credit_monitoring .lc-table .col-day{
+      min-width:48px;
+    }
+  }

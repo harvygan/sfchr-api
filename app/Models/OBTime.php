@@ -14,7 +14,9 @@ use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeInformationModel;
 use App\Models\EmployeePositionModel;
-
+use App\Models\DtrRec;
+use App\Models\DtrRecPrint;
+use App\Models\EvalTime;
 
 class OBTime extends Model
 {
@@ -270,6 +272,24 @@ class OBTime extends Model
     public function adjustmentDetails()
     {
         return $this->hasMany(Obtimerec::class, 'obtimeid', 'id');
+    }
+
+    public function dtrRecord()
+    {
+        return $this->hasOne(DtrRec::class, 'emid', 'emdtrid')
+            ->whereColumn('dtrrec.dtrdate', 'obtimerec.ddate');
+    }
+
+    public function dtrPrintRecord()
+    {
+        return $this->hasOne(DtrRecPrint::class, 'emid', 'emdtrid')
+            ->whereColumn('dtrrecprint.dtrdate', 'obtimerec.ddate');
+    }
+
+    public function evaluation()
+    {
+        return $this->hasOne(EvalTime::class, 'emdtrid', 'emdtrid')
+            ->whereColumn('evaltime.ddate', 'obtimerec.ddate');
     }
 
 }

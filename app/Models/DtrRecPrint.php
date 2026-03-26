@@ -6,6 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 use App\Models\EmployeeModel;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
+use App\Models\EvalTime;
+use App\Models\Obtimerec;
+
 
 class DtrRecPrint extends Model
 {
@@ -62,4 +65,17 @@ class DtrRecPrint extends Model
             'dept'
         );
     }
+
+    public function evaluation()
+    {
+        return $this->hasOne(EvalTime::class, 'emdtrid', 'emid')
+            ->whereColumn('evaltime.ddate', 'dtrrecprint.dtrdate');
+    }
+
+    public function obTimeRecordsByDate()
+    {
+        return $this->hasMany(Obtimerec::class, 'emdtrid', 'emid')
+            ->whereColumn('obtimerec.ddate', 'dtrrecprint.dtrdate');
+    }
+
 }

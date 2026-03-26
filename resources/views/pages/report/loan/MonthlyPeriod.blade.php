@@ -147,19 +147,167 @@
 
 @push('scripts')
 <script>
-    window.pageConfig = {
-        routes: {
-            index: @json(route('report.loan.monthlyPeriod.index')),
-            loans: @json(route('report.loan.monthlyPeriod.loans')),
-            list: @json(route('report.loan.monthlyPeriod.list')),
-            download: @json(route('report.loan.monthlyPeriod.download'))
-        },
-        csrfToken: @json(csrf_token()),
-        permissions: {
-            view: @json(auth()->user()?->can('report loan monthly period')),
-            download: @json(auth()->user()?->can('report download loan monthly period'))
-        }
-    };
+$(document).ready(function () {
+
+  const loansUrl = @json(route('report.loan.monthlyPeriod.loans'));
+  const listUrl = @json(route('report.loan.monthlyPeriod.list'));
+  const downloadUrl = @json(route('report.loan.monthlyPeriod.download'));
+
+  const toNum = (v) => {
+    const n = Number(String(v ?? 0).replace(/,/g,''));
+    return isNaN(n) ? 0 : n;
+  };
+
+  const money = (v) => {
+    const n = toNum(v);
+
+    if (n === 0) {
+      return '0';
+    }
+
+    return n.toLocaleString(undefined, {
+      minimumFractionDigits: 3,
+      maximumFractionDigits: 3
+    });
+  };
+
+  const table = $('#loanMonthlyTable').DataTable({
+    processing: true,
+    paging: true,
+    searching: true,
+    ordering: false,
+    lengthChange: true,
+    autoWidth: false,
+    responsive: false,
+    scrollX: false,
+    dom:
+        "<'dt-scroll'tr>" +
+        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+    language: {
+      emptyTable: 'No monthly period data found.'
+    },
+    columnDefs: [
+      { targets: [2,3,4], className: 'td-center' },
+      { targets: [5], className: 'td-right', render: d => money(d) },
+    ],
+  });
+
+  $('#lmpSearch').on('keyup', function(){
+    table.search(this.value).draw();
+  });
+
+  const s2 = { width:'resolve', dropdownAutoWidth:false };
+
+  function initSelect2(){
+    if($.fn.select2){
+      $('#filterBranch').select2({ ...s2, placeholder:'All Branch', allowClear:true });
+      $('#filterDepartment').select2({ ...s2, placeholder:'All Department', allowClear:true });
+      $('#filterLoan').select2({ ...s2, placeholder:'All', allowClear:true });
+      $('#filterMonth').select2({ ...s2, placeholder:'All Month', allowClear:true, minimumResultsForSearch: Infinity });
+      $('#filterYear').select2({ ...s2, placeholder:'All Year', allowClear:true, minimumResultsForSearch: Infinity });
+      $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
+    }
+  }
+
+  initSelect2();
+
+  $('#btnPrint').on('click', ()=>window.print());
+
+  $('#btnDownload').on('click', function(){
+    window.location = downloadUrl + '?' + buildParams();
+  });
+
+  $('#filterBranch, #filterDepartment, #filterLoan, #filterMonth, #filterYear, #filterCutoff').on('change', loadLoans);
+
+  loadLoanOptions();
+
+  function buildParams(){
+    return $.param({
+      branch_id: $('#filterBranch').val(),
+      department_id: $('#filterDepartment').val(),
+      loan_id: $('#filterLoan').val(),
+      month: $('#filterMonth').val(),
+      year: $('#filterYear').val(),
+      cutoff: $('#filterCutoff').val(),
+    });
+  }
+
+  function loadLoanOptions(){
+    ajaxRequest({
+      method: 'GET',
+      url: loansUrl,
+      data: {},
+      successCallback: function(res){
+        renderLoanOptions(res.data || []);
+        loadLoans();
+      },
+      errorCallback: function(){
+        renderLoanOptions([]);
+        loadLoans();
+      }
+    });
+  }
+
+  function renderLoanOptions(rows){
+    const $loan = $('#filterLoan');
+
+    if ($loan.hasClass('select2-hidden-accessible')) {
+      $loan.select2('destroy');
+    }
+
+    $loan.empty().append('<option value="">All</option>');
+
+    rows.forEach((row) => {
+      $loan.append(
+        $('<option>', {
+          value: row.id,
+          text: row.name
+        })
+      );
+    });
+
+    $loan.val('');
+    initSelect2();
+  }
+
+  function loadLoans(){
+    ajaxRequest({
+      method: 'GET',
+      url: listUrl,
+      data: {
+        branch_id: $('#filterBranch').val(),
+        department_id: $('#filterDepartment').val(),
+        loan_id: $('#filterLoan').val(),
+        month: $('#filterMonth').val(),
+        year: $('#filterYear').val(),
+        cutoff: $('#filterCutoff').val(),
+      },
+      successCallback: function(res){
+        render(res.data || []);
+      },
+      errorCallback: function(){
+        render([]);
+      }
+    });
+  }
+
+  function render(rows){
+    table.clear();
+
+    rows.forEach((r,i)=>{
+      table.row.add([
+        r.no ?? (i + 1),
+        r.employee_name ?? r.name ?? '',
+        r.account_no ?? r.acct_no ?? r.account ?? '',
+        r.begin_month ?? r.beginning_month ?? '',
+        r.remaining_month ?? r.rem_month ?? '',
+        toNum(r.amount ?? 0)
+      ]);
+    });
+
+    table.draw();
+  }
+
+});
 </script>
-<script src="{{ asset('js/report/loan/MonthlyPeriod.js') }}"></script>
 @endpush

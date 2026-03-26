@@ -14,17 +14,24 @@ use Illuminate\Support\Facades\DB;
 
 class EmployeeLeaveApprovalController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:employee approval leave')->only([
+            'index',
+            'list',
+            'show',
+            'approve',
+            'disapprove',
+        ]);
+    }
+
     public function index()
     {
-        abort_unless(auth()->user()?->can('employee approval leave'), 403);
-
         return view('pages.employee_page.approval.leave.index');
     }
 
     public function list(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('employee approval leave'), 403);
-
         $approver = $this->currentEmployee();
 
         $validated = $request->validate([
@@ -53,7 +60,9 @@ class EmployeeLeaveApprovalController extends Controller
         $status = $validated['status'] ?? 'pending';
 
         if ($status === 'pending') {
-            $query->where('apprec', 0);
+            $query->where(function ($q) {
+                $q->whereNull('apprec')->orWhere('apprec', 0)->orWhere('apprec', '0');
+            });
         } elseif ($status === 'approved') {
             $query->where('apprec', 1);
         } elseif ($status === 'disapproved') {
@@ -72,8 +81,8 @@ class EmployeeLeaveApprovalController extends Controller
                 'nwd'            => (float) $leave->noworkday,
                 'leave_day'      => (float) $leave->leavenoday,
                 'status'         => $status,
-                'can_approve'    => (int) ($leave->apprec ?? 0) === 0,
-                'can_disapprove' => (int) ($leave->apprec ?? 0) === 0,
+                'can_approve'    => $this->isPending($leave),
+                'can_disapprove' => $this->isPending($leave),
             ];
         });
 
@@ -85,8 +94,6 @@ class EmployeeLeaveApprovalController extends Controller
 
     public function show(LeaveFile $leave): JsonResponse
     {
-        abort_unless(auth()->user()?->can('employee approval leave'), 403);
-
         $approver = $this->currentEmployee();
 
         abort_if((int) $leave->headapp !== (int) $approver->id, 403, 'You are not allowed to view this leave application.');
@@ -100,24 +107,26 @@ class EmployeeLeaveApprovalController extends Controller
         return response()->json([
             'success' => true,
             'data'    => [
-                'id'                 => $leave->id,
-                'employee_name'      => $leave->employee ? $this->employeeFullName($leave->employee) : '',
-                'employee_code'      => $leave->employee?->ecode ?? '',
-                'designation'        => $leave->employee?->designation ?? '',
-                'department'         => $leave->employee?->department?->name ?? '',
-                'branch'             => $leave->employee?->branchDetail?->name ?? '',
-                'filing_date'        => $leave->filingdate ? Carbon::parse($leave->filingdate)->format('Y-m-d') : '',
-                'inclusive_from'     => $leave->dincfdate ? Carbon::parse($leave->dincfdate)->format('Y-m-d') : '',
-                'inclusive_to'       => $leave->dinctdate ? Carbon::parse($leave->dinctdate)->format('Y-m-d') : '',
-                'leave_type'         => $leave->modname ?? '',
-                'purpose'            => $leave->purpose ?? '',
-                'nwd'                => (float) $leave->noworkday,
-                'apply_sl'           => (float) $leave->slnoday,
-                'apply_vl'           => (float) $leave->vlnoday,
-                'apply_total'        => (float) $leave->leavenoday,
-                'commutation'        => $this->decodeCommutation($leave->commu),
-                'spentname'          => $leave->spentname ?? '',
-                'status'             => $this->resolveStatus($leave),
+                'id'                    => $leave->id,
+                'employee_name'         => $leave->employee ? $this->employeeFullName($leave->employee) : '',
+                'employee_code'         => $leave->employee?->ecode ?? '',
+                'designation'           => $leave->employee?->designation ?? '',
+                'department'            => $leave->employee?->department?->name ?? '',
+                'branch'                => $leave->employee?->branchDetail?->name ?? '',
+                'filing_date'           => $leave->filingdate ? Carbon::parse($leave->filingdate)->format('Y-m-d') : '',
+                'inclusive_from'        => $leave->dincfdate ? Carbon::parse($leave->dincfdate)->format('Y-m-d') : '',
+                'inclusive_to'          => $leave->dinctdate ? Carbon::parse($leave->dinctdate)->format('Y-m-d') : '',
+                'leave_type'            => $leave->modname ?? '',
+                'purpose'               => $leave->purpose ?? '',
+                'nwd'                   => (float) $leave->noworkday,
+                'apply_sl'              => (float) $leave->slnoday,
+                'apply_vl'              => (float) $leave->vlnoday,
+                'apply_total'           => (float) $leave->leavenoday,
+                'commutation'           => $this->decodeCommutation($leave->commu),
+                'spentname'             => $leave->spentname ?? '',
+                'status'                => $this->resolveStatus($leave),
+                'can_approve'           => $this->isPending($leave),
+                'can_disapprove'        => $this->isPending($leave),
                 'recommendation_status' => match ((int) ($leave->supervisorApprovalRecord?->rem ?? 0)) {
                     1 => 'Recommended',
                     2 => 'Disapproved',
@@ -129,64 +138,74 @@ class EmployeeLeaveApprovalController extends Controller
 
     public function approve(Request $request, LeaveFile $leave): JsonResponse
     {
-        abort_unless(auth()->user()?->can('employee approval leave'), 403);
-
-        $approver = $this->currentEmployee();
-
-        abort_if((int) $leave->headapp !== (int) $approver->id, 403, 'You are not allowed to approve this leave.');
-        abort_if((int) ($leave->apprec ?? 0) !== 0, 422, 'Only pending leave applications can be approved.');
-
         $validated = $request->validate([
             'recommendation_remark' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        DB::transaction(function () use ($leave, $validated) {
-            $leave->update([
+        $approver = $this->currentEmployee();
+
+        $response = DB::transaction(function () use ($leave, $approver, $validated) {
+            $lockedLeave = LeaveFile::query()
+                ->whereKey($leave->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            abort_if((int) $lockedLeave->headapp !== (int) $approver->id, 403, 'You are not allowed to approve this leave.');
+            abort_if(!$this->isPending($lockedLeave), 422, 'Only pending leave applications can be approved.');
+
+            $lockedLeave->update([
                 'apprec'     => 1,
-                'apprecname' => '',
+                'apprecname' => $validated['recommendation_remark'] ?? '',
             ]);
 
             Leavesuperapp::updateOrCreate(
-                ['leavefile' => $leave->id],
+                ['leavefile' => $lockedLeave->id],
                 ['rem' => 1]
             );
+
+            return [
+                'success' => true,
+                'message' => 'Leave application recommended successfully.',
+            ];
         });
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Leave application recommended successfully.',
-        ]);
+        return response()->json($response);
     }
 
     public function disapprove(Request $request, LeaveFile $leave): JsonResponse
     {
-        abort_unless(auth()->user()?->can('employee approval leave'), 403);
-
-        $approver = $this->currentEmployee();
-
-        abort_if((int) $leave->headapp !== (int) $approver->id, 403, 'You are not allowed to disapprove this leave.');
-        abort_if((int) ($leave->apprec ?? 0) !== 0, 422, 'Only pending leave applications can be disapproved.');
-
         $validated = $request->validate([
             'reason' => ['required', 'string', 'max:1000'],
         ]);
 
-        DB::transaction(function () use ($leave, $validated) {
-            $leave->update([
+        $approver = $this->currentEmployee();
+
+        $response = DB::transaction(function () use ($leave, $approver, $validated) {
+            $lockedLeave = LeaveFile::query()
+                ->whereKey($leave->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            abort_if((int) $lockedLeave->headapp !== (int) $approver->id, 403, 'You are not allowed to disapprove this leave.');
+            abort_if(!$this->isPending($lockedLeave), 422, 'Only pending leave applications can be disapproved.');
+
+            $lockedLeave->update([
                 'apprec'     => 2,
                 'apprecname' => $validated['reason'],
             ]);
 
             Leavesuperapp::updateOrCreate(
-                ['leavefile' => $leave->id],
+                ['leavefile' => $lockedLeave->id],
                 ['rem' => 2]
             );
+
+            return [
+                'success' => true,
+                'message' => 'Leave application disapproved successfully.',
+            ];
         });
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Leave application disapproved successfully.',
-        ]);
+        return response()->json($response);
     }
 
     private function currentEmployee(): EmployeeModel
@@ -209,6 +228,11 @@ class EmployeeLeaveApprovalController extends Controller
         abort_if(!$employee, 404, 'Employee record not found.');
 
         return $employee;
+    }
+
+    private function isPending(LeaveFile $leave): bool
+    {
+        return (int) ($leave->apprec ?? 0) === 0;
     }
 
     private function resolveStatus(LeaveFile $leave): string
@@ -236,8 +260,8 @@ class EmployeeLeaveApprovalController extends Controller
     private function decodeCommutation($value): ?string
     {
         return match ((int) $value) {
-            1       => 'Requested',
-            2       => 'Not Requested',
+            1 => 'Requested',
+            2 => 'Not Requested',
             default => null,
         };
     }

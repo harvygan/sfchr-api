@@ -7,6 +7,7 @@
     const DTR_LATE_CSRF = DTR_LATE_CFG.csrfToken || '';
 
     let dtrLateTable = null;
+    let stickySyncFrame = null;
 
     $(document).ready(function () {
         function daysInMonth(year, month) {
@@ -20,6 +21,17 @@
             ];
 
             return names[(Number(mm) || 1) - 1] || '';
+        }
+
+        function debounce(fn, delay = 250) {
+            let timer;
+
+            return function () {
+                clearTimeout(timer);
+                const args = arguments;
+                const context = this;
+                timer = setTimeout(() => fn.apply(context, args), delay);
+            };
         }
 
         function initSelect2() {
@@ -101,12 +113,157 @@
             row3 += '</tr>';
 
             $('#lateThead').html(row1 + row2 + row3);
+            queueStickyHeaderSync();
         }
 
         function applyTableSearch() {
             if (dtrLateTable) {
                 dtrLateTable.search($('#lateSearch').val() || '').draw();
             }
+        }
+
+        function footerHost() {
+            return document.querySelector('.dt-bottom-host[data-table-host="lateTable"]');
+        }
+
+        function pageButtons(currentPage, totalPages) {
+            const pages = [];
+            const start = Math.max(0, currentPage - 1);
+            const end = Math.min(totalPages - 1, currentPage + 1);
+
+            for (let i = start; i <= end; i++) {
+                pages.push(i);
+            }
+
+            return pages;
+        }
+
+        function footerInfoText(info) {
+            if (!info || info.recordsDisplay === 0) {
+                return 'Showing 0 to 0 of 0 entries';
+            }
+
+            return `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay} entries`;
+        }
+
+        function renderFooter() {
+            if (!dtrLateTable) return;
+
+            const host = footerHost();
+            if (!host) return;
+
+            const info = dtrLateTable.page.info();
+            const currentLength = dtrLateTable.page.len();
+            const currentPage = info.page;
+            const totalPages = Math.max(info.pages, 1);
+
+            const numberButtons = pageButtons(currentPage, totalPages)
+                .map(function (pageIndex) {
+                    const active = pageIndex === currentPage ? ' is-active' : '';
+                    return `<button type="button" class="dt-page-btn${active}" data-page="${pageIndex}">${pageIndex + 1}</button>`;
+                })
+                .join('');
+
+            host.innerHTML = `
+                <div class="dt-bottom">
+                    <div class="dt-footer__length">
+                        <label class="dt-footer__label">
+                            <select class="dt-footer__select form-select form-select-sm" data-role="length">
+                                <option value="10" ${currentLength === 10 ? 'selected' : ''}>10</option>
+                                <option value="25" ${currentLength === 25 ? 'selected' : ''}>25</option>
+                                <option value="50" ${currentLength === 50 ? 'selected' : ''}>50</option>
+                                <option value="100" ${currentLength === 100 ? 'selected' : ''}>100</option>
+                            </select>
+                            <span>entries per page</span>
+                        </label>
+                    </div>
+
+                    <div class="dt-footer__info">
+                        ${footerInfoText(info)}
+                    </div>
+
+                    <div class="dt-footer__paginate">
+                        <button type="button" class="dt-page-btn ${currentPage <= 0 ? 'is-disabled' : ''}" data-page="first" ${currentPage <= 0 ? 'disabled' : ''}>&laquo;</button>
+                        <button type="button" class="dt-page-btn ${currentPage <= 0 ? 'is-disabled' : ''}" data-page="prev" ${currentPage <= 0 ? 'disabled' : ''}>&lsaquo;</button>
+                        ${numberButtons}
+                        <button type="button" class="dt-page-btn ${currentPage >= totalPages - 1 ? 'is-disabled' : ''}" data-page="next" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&rsaquo;</button>
+                        <button type="button" class="dt-page-btn ${currentPage >= totalPages - 1 ? 'is-disabled' : ''}" data-page="last" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&raquo;</button>
+                    </div>
+                </div>
+            `;
+
+            const lengthSelect = host.querySelector('[data-role="length"]');
+            if (lengthSelect) {
+                lengthSelect.addEventListener('change', function () {
+                    dtrLateTable.page.len(Number(this.value)).draw();
+                });
+            }
+
+            host.querySelectorAll('[data-page]').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    const target = this.getAttribute('data-page');
+
+                    if (target === 'first') {
+                        dtrLateTable.page('first').draw('page');
+                        return;
+                    }
+
+                    if (target === 'prev') {
+                        dtrLateTable.page('previous').draw('page');
+                        return;
+                    }
+
+                    if (target === 'next') {
+                        dtrLateTable.page('next').draw('page');
+                        return;
+                    }
+
+                    if (target === 'last') {
+                        dtrLateTable.page('last').draw('page');
+                        return;
+                    }
+
+                    dtrLateTable.page(Number(target)).draw('page');
+                });
+            });
+        }
+
+        function syncStickyHeader() {
+            const table = document.getElementById('lateTable');
+            if (!table || !table.tHead || !$(table).is(':visible')) return;
+
+            const rows = Array.from(table.tHead.rows);
+            let topOffset = 0;
+            const totalRows = rows.length;
+
+            rows.forEach(function (row, index) {
+                const rowHeight = Math.ceil(row.getBoundingClientRect().height || row.offsetHeight || 0);
+                const baseZ = 40 + (totalRows - index);
+
+                Array.from(row.cells).forEach(function (cell) {
+                    cell.style.top = `${topOffset}px`;
+                    cell.style.zIndex = String(baseZ);
+                });
+
+                row.querySelectorAll('th.sticky-left, th.sticky-left-2').forEach(function (cell) {
+                    cell.style.zIndex = String(baseZ + 20);
+                });
+
+                topOffset += rowHeight;
+            });
+        }
+
+        function queueStickyHeaderSync() {
+            if (stickySyncFrame) {
+                cancelAnimationFrame(stickySyncFrame);
+            }
+
+            stickySyncFrame = requestAnimationFrame(function () {
+                stickySyncFrame = requestAnimationFrame(function () {
+                    syncStickyHeader();
+                    renderFooter();
+                });
+            });
         }
 
         function initTable() {
@@ -123,17 +280,19 @@
                 searching: true,
                 ordering: false,
                 lengthChange: true,
-                autoWidth: true,
+                autoWidth: false,
                 responsive: false,
                 scrollX: false,
-                dom:
-                    "<'dt-scroll'tr>" +
-                    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+                dom: "<'dt-scroll'tr>",
                 language: {
                     emptyTable: 'No data available in table'
                 },
                 drawCallback: function () {
                     applyDynamicColumnClasses();
+                    queueStickyHeaderSync();
+                },
+                initComplete: function () {
+                    queueStickyHeaderSync();
                 }
             });
 
@@ -154,13 +313,38 @@
             };
         }
 
+        function ajaxRequestSafe(options) {
+            if (typeof ajaxRequest === 'function') {
+                return ajaxRequest(options);
+            }
+
+            return $.ajax({
+                method: options.method || 'GET',
+                url: options.url,
+                data: options.data || {},
+                headers: {
+                    'X-CSRF-TOKEN': DTR_LATE_CSRF
+                },
+                success: function (res) {
+                    if (typeof options.successCallback === 'function') {
+                        options.successCallback(res);
+                    }
+                },
+                error: function (err) {
+                    if (typeof options.errorCallback === 'function') {
+                        options.errorCallback(err);
+                    }
+                }
+            });
+        }
+
         function loadLate() {
             if (!DTR_LATE_PERMISSIONS.view) {
                 render([]);
                 return;
             }
 
-            ajaxRequest({
+            ajaxRequestSafe({
                 method: 'GET',
                 url: DTR_LATE_ROUTES.list,
                 data: getFilters(),
@@ -214,7 +398,7 @@
             const yy = Number($('#filterYear').val());
 
             if (!mm || !yy) {
-                dtrLateTable.draw();
+                dtrLateTable.draw(false);
                 return;
             }
 
@@ -239,15 +423,16 @@
                 dtrLateTable.row.add(cells);
             });
 
-            dtrLateTable.draw();
+            dtrLateTable.draw(false);
             applyTableSearch();
+            queueStickyHeaderSync();
         }
 
         function setDefaultFilters() {
             try {
                 const d = new Date();
-                $('#filterMonth').val(String(d.getMonth() + 1).padStart(2, '0')).trigger('change');
-                $('#filterYear').val(String(d.getFullYear())).trigger('change');
+                $('#filterMonth').val(String(d.getMonth() + 1).padStart(2, '0'));
+                $('#filterYear').val(String(d.getFullYear()));
             } catch (e) {
                 console.error('Failed to set default date filters.', e);
             }
@@ -314,6 +499,13 @@
                 rebuild();
                 loadLate();
             });
+
+            $(window).on('resize orientationchange', debounce(function () {
+                if (dtrLateTable) {
+                    dtrLateTable.columns.adjust();
+                    queueStickyHeaderSync();
+                }
+            }, 120));
         }
 
         initSelect2();

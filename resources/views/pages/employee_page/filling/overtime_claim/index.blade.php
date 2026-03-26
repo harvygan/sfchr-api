@@ -16,13 +16,18 @@
                 <small class="text-muted">Claim existing overtime records.</small>
             </div>
 
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <input type="text" id="ocSearch" class="form-control form-control-sm table-search" placeholder="Search overtime claim...">
+            <div class="d-flex align-items-center gap-2">
+                <input
+                    type="text"
+                    id="ocSearch"
+                    class="form-control form-control-sm table-search"
+                    placeholder="Search overtime claim..."
+                >
             </div>
         </div>
 
         <div class="card-body p-3">
-            <div class="page-filters mb-3">
+            <div class="oc-filters">
                 <div class="row g-3 align-items-end">
                     <div class="col-lg-3 col-md-6">
                         <label class="form-label fw-semibold mb-1">Filing Date From</label>
@@ -36,24 +41,22 @@
                 </div>
             </div>
 
-            <div class="table-wrap">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 w-100" id="ocTable">
-                        <thead class="table-light text-uppercase small">
-                            <tr>
-                                <th width="70">No.</th>
-                                <th width="140">Filing Date</th>
-                                <th width="220">Inclusive Date</th>
-                                <th width="140">Inclusive Hours</th>
-                                <th>Target</th>
-                                <th>Accomplishment</th>
-                                <th width="140">Status</th>
-                                <th width="170" class="text-end">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
-                </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 w-100" id="ocTable">
+                    <thead class="table-light text-uppercase small">
+                        <tr>
+                            <th width="70">No.</th>
+                            <th width="140">Filing Date</th>
+                            <th width="220">Inclusive Date</th>
+                            <th width="140">Inclusive Hours</th>
+                            <th>Target</th>
+                            <th>Accomplishment</th>
+                            <th width="140">Status</th>
+                            <th width="170" class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
             </div>
         </div>
     </div>

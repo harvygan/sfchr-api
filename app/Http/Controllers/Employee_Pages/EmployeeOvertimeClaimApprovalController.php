@@ -14,6 +14,18 @@ use Illuminate\Support\Facades\Auth;
 
 class EmployeeOvertimeClaimApprovalController extends Controller
 {
+
+    public function __construct()
+    {
+        $this->middleware('permission:employee approval overtime claim')->only([
+            'index',
+            'list',
+            'show',
+            'approve',
+            'disapprove',
+        ]);
+    }
+
     public function index()
     {
         abort_unless(auth()->user()?->can('employee approval overtime claim'), 403);

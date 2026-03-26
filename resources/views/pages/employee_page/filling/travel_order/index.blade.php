@@ -5,33 +5,6 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/travel.css') }}">
-
-<style>
-  #travelSearch{
-    width:260px;
-  }
-
-  #employeeModalSearch{
-    width:280px;
-  }
-
-  #employeeModalTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-
-  #employeeModalTable th,
-  #employeeModalTable td{
-    white-space:nowrap;
-    vertical-align:middle;
-  }
-
-  @media (max-width: 992px){
-    #employeeModalSearch{
-      width:100%;
-    }
-  }
-</style>
 @endpush
 
 @section('content')
@@ -45,7 +18,12 @@
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap">
-        <input type="text" id="travelSearch" class="form-control form-control-sm table-search" placeholder="Search travel order...">
+        <input
+          type="text"
+          id="travelSearch"
+          class="form-control form-control-sm table-search"
+          placeholder="Search travel order..."
+        >
 
         <button type="button" class="btn btn-primary btn-sm px-3" id="btnAddTravel">
           <i class="bi bi-plus-lg"></i> Add New
@@ -54,7 +32,7 @@
     </div>
 
     <div class="card-body p-3">
-      <div class="page-filters mb-3">
+      <div class="travel-filters">
         <div class="row g-3 align-items-end">
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Filing Date From</label>
@@ -68,25 +46,23 @@
         </div>
       </div>
 
-      <div class="table-wrap">
-        <div class="table-responsive">
-          <table class="table table-hover align-middle mb-0 w-100" id="travelTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="70">No.</th>
-                <th>Name</th>
-                <th width="130">Filing Date</th>
-                <th width="100" class="text-center">AM In</th>
-                <th width="100" class="text-center">AM Out</th>
-                <th width="100" class="text-center">PM In</th>
-                <th width="100" class="text-center">PM Out</th>
-                <th>Status</th>
-                <th width="190" class="text-end">Action</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 w-100" id="travelTable">
+          <thead class="table-light text-uppercase small">
+            <tr>
+              <th width="70">No.</th>
+              <th>Name</th>
+              <th width="130">Filing Date</th>
+              <th width="100" class="text-center">AM In</th>
+              <th width="100" class="text-center">AM Out</th>
+              <th width="100" class="text-center">PM In</th>
+              <th width="100" class="text-center">PM Out</th>
+              <th>Status</th>
+              <th width="190" class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
       </div>
     </div>
   </div>

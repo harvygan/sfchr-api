@@ -315,3 +315,57 @@
     padding:16px;
   }
 }
+
+    #approvalSearch {
+        width: 260px;
+    }
+
+    #travelOrderApproval .card-header .btn {
+        height: 38px;
+        padding: 0 14px;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    #travelOrderApproval .dataTables_wrapper,
+    #travelOrderApproval .dataTables_scroll,
+    #travelOrderApproval .dataTables_scrollBody {
+        width: 100% !important;
+    }
+
+    #travelOrderApproval .dataTables_scrollBody {
+        overflow: visible !important;
+    }
+
+    #approvalTable {
+        width: 100% !important;
+        margin: 0 !important;
+    }
+
+    #approvalTable th,
+    #approvalTable td {
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+
+    .approval-filters {
+        background: #f8fafc;
+        border: 1px solid rgba(15, 23, 42, .08);
+        border-radius: 12px;
+        padding: 14px;
+        margin-bottom: 14px;
+    }
+
+    .approval-filters .form-select,
+    .approval-filters .form-control {
+        height: 38px;
+    }
+
+    .approval-filters .form-label {
+        margin: 0;
+        font-size: .85rem;
+        font-weight: 600;
+        color: #475569;
+    }

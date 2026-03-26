@@ -15,7 +15,7 @@ class DeductableContribution extends Model
         'sgrage1',
         'sg',
         'ser',
-        'see',
+        'see', 
         'deduction'
     ];
 }

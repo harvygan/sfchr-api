@@ -20,5 +20,4 @@ class DeductionTableModel extends Model
         'see',
         'deduction'
     ];
-
 }

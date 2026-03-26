@@ -541,7 +541,7 @@ body{
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: auto;
 }
 
 .page-section .dt-top{
@@ -613,17 +613,17 @@ body{
    BOTTOM AREA
 ========================================================= */
 .dt-bottom{
-    position:sticky;
-    left:0;
-    right:0;
-    bottom:0;
-    width:100%;
-    min-width:100%;
-    box-sizing:border-box;
-    z-index:120;
-    background:#fff;
-    border-top:1px solid rgba(15,23,42,.08);
-    padding:10px 12px 0;
+  position: sticky;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  min-width: 100%;
+  box-sizing: border-box;
+  z-index: 120;
+  background: #fff;
+  border-top: 1px solid rgba(15,23,42,.08);
+  padding: 10px 12px 0;
 }
 
 .dt-bottom .dataTables_length,
@@ -633,6 +633,15 @@ body{
   white-space: nowrap;
 }
 
+@media (max-width: 767.98px){
+  .dt-bottom{
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: .5rem;
+    min-width: 100%;
+  }
+}
 /* Keep dropdowns/modals above */
 .modal{ z-index: 20000 !important; }
 .modal-backdrop{ z-index: 19999 !important; }

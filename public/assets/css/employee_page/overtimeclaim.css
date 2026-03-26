@@ -209,3 +209,57 @@
     padding:16px;
   }
 }
+
+   #ocSearch{
+        width:260px;
+    }
+
+    #employeeOTClaim .card-header .btn{
+        height:38px;
+        padding:0 14px;
+        white-space:nowrap;
+        display:inline-flex;
+        align-items:center;
+        gap:6px;
+    }
+
+    #employeeOTClaim .dataTables_wrapper,
+    #employeeOTClaim .dataTables_scroll,
+    #employeeOTClaim .dataTables_scrollBody{
+        width:100% !important;
+    }
+
+    #employeeOTClaim .dataTables_scrollBody{
+        overflow:visible !important;
+    }
+
+    #ocTable{
+        width:100% !important;
+        margin:0 !important;
+    }
+
+    #ocTable th,
+    #ocTable td{
+        white-space:nowrap;
+        vertical-align:middle;
+    }
+
+    .oc-filters{
+        background:#f8fafc;
+        border:1px solid rgba(15,23,42,.08);
+        border-radius:12px;
+        padding:14px;
+        margin-bottom:14px;
+    }
+
+    .oc-filters .form-select,
+    .oc-filters .form-control{
+        height:38px;
+    }
+
+    .oc-filters .form-label{
+        margin:0;
+        font-size:.85rem;
+        font-weight:600;
+        color:#475569;
+    }

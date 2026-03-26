@@ -291,3 +291,75 @@
     padding:16px;
   }
 }
+
+
+  #obSearch{
+    width:260px;
+  }
+
+  #employeeModalSearch{
+    width:280px;
+  }
+
+  #employeeOB .card-header .btn{
+    height:38px;
+    padding:0 14px;
+    white-space:nowrap;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+  }
+
+  #employeeOB .dataTables_wrapper,
+  #employeeOB .dataTables_scroll,
+  #employeeOB .dataTables_scrollBody{
+    width:100% !important;
+  }
+
+  #employeeOB .dataTables_scrollBody{
+    overflow:visible !important;
+  }
+
+  #obTable{
+    width:100% !important;
+    margin:0 !important;
+  }
+
+  #obTable th,
+  #obTable td,
+  #employeeModalTable th,
+  #employeeModalTable td{
+    white-space:nowrap;
+    vertical-align:middle;
+  }
+
+  .ob-filters{
+    background:#f8fafc;
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:12px;
+    padding:14px;
+    margin-bottom:14px;
+  }
+
+  .ob-filters .form-select,
+  .ob-filters .form-control{
+    height:38px;
+  }
+
+  .ob-filters .form-label{
+    margin:0;
+    font-size:.85rem;
+    font-weight:600;
+    color:#475569;
+  }
+
+  #employeeModalTable{
+    width:100% !important;
+    margin:0 !important;
+  }
+
+  @media (max-width: 992px){
+    #employeeModalSearch{
+      width:100%;
+    }
+  }

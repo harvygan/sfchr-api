@@ -51,10 +51,14 @@
       <i class="bi bi-folder"></i><span>Filling</span>
     </button>
 
-    <button class="rb-tab {{ request()->is('setup/attendance') ? 'is-active' : '' }}" type="button" role="tab"
-    onclick="window.location='{{ url('/setup/attendance') }}'">
-      <i class="bi bi-clock-history"></i><span>MyDTR</span>
+    <button
+        class="rb-tab {{ request()->routeIs('employee_page.employee_mydtr.*') ? 'is-active' : '' }}"
+        type="button"
+        role="tab"
+        onclick="window.location='{{ route('employee_page.employee_mydtr.index') }}'">
+        <i class="bi bi-clock-history"></i><span>MyDTR</span>
     </button>
+
 
     <button class="rb-tab {{ request()->is('setup/attendance') ? 'is-active' : '' }}" type="button" role="tab"
     onclick="window.location='{{ url('/setup/attendance') }}'">

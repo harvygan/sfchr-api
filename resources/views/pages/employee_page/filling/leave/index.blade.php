@@ -39,7 +39,7 @@
         </div>
 
         <div class="card-body p-3">
-            <div class="page-filters mb-3">
+            <div class="leave-filters">
                 <div class="row g-3 align-items-end">
                     <div class="col-lg-3 col-md-6">
                         <label class="form-label fw-semibold mb-1" for="dateFrom">From</label>
@@ -53,23 +53,21 @@
                 </div>
             </div>
 
-            <div class="table-wrap">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle w-100 mb-0" id="leaveTable">
-                        <thead class="table-light">
-                            <tr>
-                                <th width="70">No.</th>
-                                <th>Filing Date</th>
-                                <th>Inclusive Date</th>
-                                <th width="90">NWD</th>
-                                <th width="110">Leave Day</th>
-                                <th>Status</th>
-                                <th width="150" class="text-end">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
-                </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle w-100 mb-0" id="leaveTable">
+                    <thead class="table-light text-uppercase small">
+                        <tr>
+                            <th width="70">No.</th>
+                            <th width="140">Filing Date</th>
+                            <th width="180">Inclusive Date</th>
+                            <th width="90" class="text-center">NWD</th>
+                            <th width="110" class="text-center">Leave Day</th>
+                            <th width="120">Status</th>
+                            <th width="150" class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
             </div>
         </div>
     </div>

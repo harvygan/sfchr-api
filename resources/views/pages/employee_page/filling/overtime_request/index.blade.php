@@ -6,32 +6,6 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/overtimerequest.css') }}">
 
-<style>
-    #otSearch {
-        width: 260px;
-    }
-
-    #employeeModalSearch {
-        width: 280px;
-    }
-
-    #employeeModalTable {
-        width: 100% !important;
-        margin: 0 !important;
-    }
-
-    #employeeModalTable th,
-    #employeeModalTable td {
-        white-space: nowrap;
-        vertical-align: middle;
-    }
-
-    @media (max-width: 992px) {
-        #employeeModalSearch {
-            width: 100%;
-        }
-    }
-</style>
 @endpush
 
 @section('content')
@@ -45,7 +19,12 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <input type="text" id="otSearch" class="form-control form-control-sm table-search" placeholder="Search overtime request...">
+                <input
+                    type="text"
+                    id="otSearch"
+                    class="form-control form-control-sm table-search"
+                    placeholder="Search overtime request..."
+                >
 
                 @can('employee filling overtime request')
                 <button type="button" class="btn btn-primary btn-sm px-3" id="btnAddOT">
@@ -56,7 +35,7 @@
         </div>
 
         <div class="card-body p-3">
-            <div class="page-filters mb-3">
+            <div class="ot-filters">
                 <div class="row g-3 align-items-end">
                     <div class="col-lg-3 col-md-6">
                         <label class="form-label fw-semibold mb-1">Filing Date From</label>
@@ -70,22 +49,20 @@
                 </div>
             </div>
 
-            <div class="table-wrap">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 w-100" id="otTable">
-                        <thead class="table-light text-uppercase small">
-                            <tr>
-                                <th width="70">No.</th>
-                                <th width="130">Filing Date</th>
-                                <th width="180">Inclusive Date</th>
-                                <th>Purpose</th>
-                                <th width="230">Status</th>
-                                <th width="170" class="text-end">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
-                </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 w-100" id="otTable">
+                    <thead class="table-light text-uppercase small">
+                        <tr>
+                            <th width="70">No.</th>
+                            <th width="130">Filing Date</th>
+                            <th width="180">Inclusive Date</th>
+                            <th>Purpose</th>
+                            <th width="230">Status</th>
+                            <th width="170" class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
             </div>
         </div>
     </div>
