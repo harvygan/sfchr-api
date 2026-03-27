@@ -9,6 +9,10 @@
             width:260px;
         }
 
+        #employeeModalSearch{
+            width:280px;
+        }
+
         #dtrmonthly .card-header .btn{
             height:38px;
             padding:0 14px;
@@ -29,34 +33,35 @@
         }
 
         #dtrTable,
-        #empPickTable{
+        #employeeTable{
             width:100% !important;
             margin:0 !important;
         }
 
         #dtrTable th,
         #dtrTable td,
-        #empPickTable th,
-        #empPickTable td{
+        #employeeTable th,
+        #employeeTable td{
             vertical-align:middle;
         }
 
         #dtrTable thead th,
-        #empPickTable thead th{
+        #employeeTable thead th{
             white-space:nowrap;
         }
 
-        #dtrTable tbody td,
-        #empPickTable tbody td{
+        #dtrTable tbody td{
             white-space:nowrap;
         }
 
-        #dtrTable tbody td:nth-child(2),
-        #empPickTable tbody td:nth-child(3),
-        #empPickTable tbody td:nth-child(4),
-        #empPickTable tbody td:nth-child(5),
-        #empPickTable tbody td:nth-child(6){
+        #dtrTable tbody td:nth-child(2){
             white-space:normal;
+        }
+
+        #employeeTable th,
+        #employeeTable td{
+            white-space:nowrap;
+            vertical-align:middle;
         }
 
         .page-filters{
@@ -103,20 +108,20 @@
         }
 
         #scheduleModal .modal-content,
-        #employeeListModal .modal-content{
+        #employeeModal .modal-content{
             border:0;
             border-radius:16px;
             overflow:hidden;
         }
 
         #scheduleModal .modal-header,
-        #employeeListModal .modal-header{
+        #employeeModal .modal-header{
             background:#f8fafc;
             border-bottom:1px solid #e9eef5;
         }
 
         #scheduleModal .modal-footer,
-        #employeeListModal .modal-footer{
+        #employeeModal .modal-footer{
             background:#f8fafc;
             border-top:1px solid #e9eef5;
         }
@@ -156,15 +161,11 @@
             color:#64748b;
         }
 
-        .pick-btn{
-            height:34px;
-            padding:0 12px;
-            display:inline-flex;
-            align-items:center;
-            justify-content:center;
-            gap:6px;
-            border-radius:10px;
-            font-weight:600;
+        @media (max-width: 575.98px){
+            #dtrSearch,
+            #employeeModalSearch{
+                width:100%;
+            }
         }
     </style>
 @endpush
@@ -322,71 +323,60 @@
         </div>
     </div>
 
-    <div class="modal fade" id="employeeListModal" tabindex="-1" aria-hidden="true">
+    <div class="modal fade" id="employeeModal" tabindex="-1">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow">
+            <div class="modal-content border-0 shadow-lg rounded-3">
 
-                <div class="modal-header px-4 py-3">
+                <div class="modal-header">
                     <div>
-                        <h5 class="modal-title fw-semibold mb-1">Employee List</h5>
-                        <small class="text-muted">Select an employee to add into the selected monthly period.</small>
+                        <h5 class="modal-title fw-bold mb-0">Employee List</h5>
+                        <small class="text-muted">Select an employee to assign monthly schedule</small>
                     </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
 
-                <div class="modal-body px-4 py-4">
-
+                <div class="modal-body">
                     <div class="row g-3 align-items-end mb-3">
-                        <div class="col-lg-4">
+                        <div class="col-lg-3 col-md-6">
                             <label class="form-label fw-semibold">Branch</label>
-                            <select class="form-select" id="empFilterBranch">
-                                <option value="">All</option>
-                                @foreach(($branches ?? collect()) as $branch)
-                                    <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-                                @endforeach
+                            <select class="form-select" id="employeeFilterBranch">
+                                <option value="">All Branch</option>
                             </select>
                         </div>
 
-                        <div class="col-lg-4">
+                        <div class="col-lg-4 col-md-6">
                             <label class="form-label fw-semibold">Department</label>
-                            <select class="form-select" id="empFilterDepartment">
-                                <option value="">All</option>
-                                @foreach(($departments ?? collect()) as $department)
-                                    <option value="{{ $department->id }}">{{ $department->name }}</option>
-                                @endforeach
+                            <select class="form-select" id="employeeFilterDepartment">
+                                <option value="">All Department</option>
                             </select>
                         </div>
 
-                        <div class="col-lg-4 d-flex justify-content-lg-end">
-                            <button class="btn btn-outline-secondary" id="btnEmpRefresh" type="button">
-                                <i class="bi bi-arrow-clockwise"></i> Refresh
-                            </button>
+                        <div class="col-lg-5 col-md-12 d-flex justify-content-end">
+                            <input
+                                type="text"
+                                id="employeeModalSearch"
+                                class="form-control form-control-sm table-search"
+                                placeholder="Search employee..."
+                            >
                         </div>
                     </div>
 
                     <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0 w-100" id="empPickTable">
+                        <table class="table table-hover align-middle w-100" id="employeeTable">
                             <thead class="table-light text-uppercase small">
-                            <tr>
+                              <tr>
                                 <th width="70">No.</th>
                                 <th width="140">Code</th>
                                 <th>Name</th>
-                                <th width="180">Designation</th>
+                                <th width="200">Designation</th>
                                 <th width="240">Department</th>
                                 <th width="200">Branch</th>
                                 <th width="120" class="text-center">Action</th>
-                            </tr>
+                              </tr>
                             </thead>
                             <tbody></tbody>
                         </table>
                     </div>
-
-                </div>
-
-                <div class="modal-footer px-4 py-3">
-                    <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">
-                        Close
-                    </button>
                 </div>
 
             </div>

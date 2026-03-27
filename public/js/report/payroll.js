@@ -6,6 +6,7 @@ const CSRF = CFG.csrfToken || '';
 let payrollTable = null;
 let payrollColumns = [];
 let payrollTotals = {};
+let stickySyncFrame = null;
 
 $(document).ready(function () {
     initPayrollPage();
@@ -26,7 +27,24 @@ function initPayrollPage() {
     loadPeriods();
 }
 
+function debounce(fn, delay = 250) {
+    let timer;
+
+    return function () {
+        clearTimeout(timer);
+        const args = arguments;
+        const context = this;
+        timer = setTimeout(function () {
+            fn.apply(context, args);
+        }, delay);
+    };
+}
+
 function initSelect2() {
+    if (!$.fn.select2) {
+        return;
+    }
+
     const select2Config = {
         width: 'resolve',
         dropdownAutoWidth: false
@@ -108,6 +126,13 @@ function bindPayrollEvents() {
         }
         loadPeriods();
     });
+
+    $(window).on('resize orientationchange', debounce(function () {
+        if (payrollTable) {
+            payrollTable.columns.adjust();
+            queueStickyHeaderSync();
+        }
+    }, 120));
 }
 
 function applyPermissionUI() {
@@ -138,7 +163,158 @@ function buildPayrollParams() {
     });
 }
 
+function footerHost() {
+    return document.querySelector('.dt-bottom-host[data-table-host="payrollTable"]');
+}
+
+function pageButtons(currentPage, totalPages) {
+    const pages = [];
+    const start = Math.max(0, currentPage - 1);
+    const end = Math.min(totalPages - 1, currentPage + 1);
+
+    for (let i = start; i <= end; i++) {
+        pages.push(i);
+    }
+
+    return pages;
+}
+
+function footerInfoText(info) {
+    if (!info || info.recordsDisplay === 0) {
+        return 'Showing 0 to 0 of 0 entries';
+    }
+
+    return `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay} entries`;
+}
+
+function renderFooter() {
+    if (!payrollTable) return;
+
+    const host = footerHost();
+    if (!host) return;
+
+    const info = payrollTable.page.info();
+    const currentLength = payrollTable.page.len();
+    const currentPage = info.page;
+    const totalPages = Math.max(info.pages, 1);
+
+    const numberButtons = pageButtons(currentPage, totalPages)
+        .map(function (pageIndex) {
+            const active = pageIndex === currentPage ? ' is-active' : '';
+            return `<button type="button" class="dt-page-btn${active}" data-page="${pageIndex}">${pageIndex + 1}</button>`;
+        })
+        .join('');
+
+    host.innerHTML = `
+        <div class="dt-bottom">
+            <div class="dt-footer__length">
+                <label class="dt-footer__label">
+                    <select class="dt-footer__select form-select form-select-sm" data-role="length">
+                        <option value="10" ${currentLength === 10 ? 'selected' : ''}>10</option>
+                        <option value="25" ${currentLength === 25 ? 'selected' : ''}>25</option>
+                        <option value="50" ${currentLength === 50 ? 'selected' : ''}>50</option>
+                        <option value="100" ${currentLength === 100 ? 'selected' : ''}>100</option>
+                    </select>
+                    <span>entries per page</span>
+                </label>
+            </div>
+
+            <div class="dt-footer__info">
+                ${footerInfoText(info)}
+            </div>
+
+            <div class="dt-footer__paginate">
+                <button type="button" class="dt-page-btn ${currentPage <= 0 ? 'is-disabled' : ''}" data-page="first" ${currentPage <= 0 ? 'disabled' : ''}>&laquo;</button>
+                <button type="button" class="dt-page-btn ${currentPage <= 0 ? 'is-disabled' : ''}" data-page="prev" ${currentPage <= 0 ? 'disabled' : ''}>&lsaquo;</button>
+                ${numberButtons}
+                <button type="button" class="dt-page-btn ${currentPage >= totalPages - 1 ? 'is-disabled' : ''}" data-page="next" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&rsaquo;</button>
+                <button type="button" class="dt-page-btn ${currentPage >= totalPages - 1 ? 'is-disabled' : ''}" data-page="last" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&raquo;</button>
+            </div>
+        </div>
+    `;
+
+    const lengthSelect = host.querySelector('[data-role="length"]');
+    if (lengthSelect) {
+        lengthSelect.addEventListener('change', function () {
+            payrollTable.page.len(Number(this.value)).draw();
+        });
+    }
+
+    host.querySelectorAll('[data-page]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const target = this.getAttribute('data-page');
+
+            if (target === 'first') {
+                payrollTable.page('first').draw('page');
+                return;
+            }
+
+            if (target === 'prev') {
+                payrollTable.page('previous').draw('page');
+                return;
+            }
+
+            if (target === 'next') {
+                payrollTable.page('next').draw('page');
+                return;
+            }
+
+            if (target === 'last') {
+                payrollTable.page('last').draw('page');
+                return;
+            }
+
+            payrollTable.page(Number(target)).draw('page');
+        });
+    });
+}
+
+function syncStickyHeader() {
+    const table = document.getElementById('payrollTable');
+    if (!table || !table.tHead || !$(table).is(':visible')) return;
+
+    const rows = Array.from(table.tHead.rows);
+    let topOffset = 0;
+    const totalRows = rows.length;
+
+    rows.forEach(function (row, index) {
+        const rowHeight = Math.ceil(row.getBoundingClientRect().height || row.offsetHeight || 0);
+        const baseZ = 40 + (totalRows - index);
+
+        Array.from(row.cells).forEach(function (cell) {
+            cell.style.top = `${topOffset}px`;
+            cell.style.zIndex = String(baseZ);
+        });
+
+        row.querySelectorAll('th.sticky-col-1, th.sticky-col-2, th.sticky-col-3, th.sticky-col-4').forEach(function (cell) {
+            cell.style.zIndex = String(baseZ + 20);
+        });
+
+        topOffset += rowHeight;
+    });
+}
+
+function queueStickyHeaderSync() {
+    if (stickySyncFrame) {
+        cancelAnimationFrame(stickySyncFrame);
+    }
+
+    stickySyncFrame = requestAnimationFrame(function () {
+        stickySyncFrame = requestAnimationFrame(function () {
+            syncStickyHeader();
+            renderFooter();
+        });
+    });
+}
+
 function initPayrollTable() {
+    if ($.fn.dataTable.isDataTable('#payrollTable')) {
+        $('#payrollTable').DataTable().destroy();
+    }
+
+    $('#payrollTable tbody').empty();
+    $('#payrollTable tfoot').empty();
+
     payrollTable = $('#payrollTable').DataTable({
         paging: true,
         searching: true,
@@ -146,20 +322,21 @@ function initPayrollTable() {
         lengthChange: true,
         autoWidth: false,
         responsive: false,
-        scrollX: true,
-        scrollCollapse: true,
-        fixedColumns: {
-            leftColumns: 5,
-            rightColumns: 2
-        },
-        dom: "<'dt-scroll'tr>" +
-             "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        scrollX: false,
+        dom: "<'dt-scroll'tr>",
         language: {
             emptyTable: 'No data available in table'
         },
         columnDefs: [
-            { targets: [4, 5, 6], className: 'text-end' }
-        ]
+            { targets: [4, 5, 6], className: 'text-end money-col' }
+        ],
+        drawCallback: function () {
+            applyDynamicColumnClasses();
+            queueStickyHeaderSync();
+        },
+        initComplete: function () {
+            queueStickyHeaderSync();
+        }
     });
 }
 
@@ -180,23 +357,25 @@ function rebuildPayrollTable(columns) {
     if (!payrollColumns.length) {
         $thead.html(`
             <tr>
-                <th width="70">No.</th>
-                <th width="120">ID</th>
-                <th width="180">Acct #</th>
-                <th width="320">Name</th>
-                <th width="160" class="text-end">Salary</th>
-                <th width="160" class="text-end">Total Deduction</th>
-                <th width="150" class="text-end">Total</th>
+                <th class="sticky-col-1 col-no">No.</th>
+                <th class="sticky-col-2 col-id">ID</th>
+                <th class="sticky-col-3 col-acct">Acct #</th>
+                <th class="sticky-col-4 col-name">Name</th>
+                <th class="money-col text-end">Salary</th>
+                <th class="money-col text-end">Total Deduction</th>
+                <th class="money-col text-end">Total</th>
             </tr>
         `);
     } else {
         $thead.html(`
             <tr>
-                <th width="70">No.</th>
-                <th width="120">ID</th>
-                <th width="180">Acct #</th>
-                <th width="320">Name</th>
-                ${payrollColumns.map(col => `<th class="text-end">${escapeHtml(col.name || '')}</th>`).join('')}
+                <th class="sticky-col-1 col-no">No.</th>
+                <th class="sticky-col-2 col-id">ID</th>
+                <th class="sticky-col-3 col-acct">Acct #</th>
+                <th class="sticky-col-4 col-name">Name</th>
+                ${payrollColumns.map(function (col) {
+                    return `<th class="money-col text-end">${escapeHtml(col.name || '')}</th>`;
+                }).join('')}
             </tr>
         `);
     }
@@ -208,30 +387,50 @@ function rebuildPayrollTable(columns) {
         lengthChange: true,
         autoWidth: false,
         responsive: false,
-        scrollX: true,
-        scrollCollapse: true,
-        fixedColumns: {
-            leftColumns: 5,
-            rightColumns: 2
-        },
-        dom: "<'dt-scroll'tr>" +
-             "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        scrollX: false,
+        dom: "<'dt-scroll'tr>",
         language: {
             emptyTable: 'No data available in table'
         },
         columnDefs: [
             {
                 targets: payrollColumns.length
-                    ? [...Array(payrollColumns.length).keys()].map(index => index + 4)
+                    ? [...Array(payrollColumns.length).keys()].map(function (index) { return index + 4; })
                     : [4, 5, 6],
-                className: 'text-end'
+                className: 'text-end money-col'
             }
-        ]
+        ],
+        drawCallback: function () {
+            applyDynamicColumnClasses();
+            queueStickyHeaderSync();
+        },
+        initComplete: function () {
+            queueStickyHeaderSync();
+        }
     });
 
     const searchValue = $('#payrollSearch').val();
     if (searchValue) {
         payrollTable.search(searchValue).draw();
+    }
+}
+
+function applyDynamicColumnClasses() {
+    $('#payrollTable tbody tr').each(function () {
+        const $td = $(this).find('td');
+
+        $td.eq(0).addClass('sticky-col-1 col-no');
+        $td.eq(1).addClass('sticky-col-2 col-id');
+        $td.eq(2).addClass('sticky-col-3 col-acct');
+        $td.eq(3).addClass('sticky-col-4 col-name');
+
+        for (let i = 4; i < $td.length; i++) {
+            $td.eq(i).addClass('money-col text-end');
+        }
+    });
+
+    if (payrollTable) {
+        payrollTable.columns.adjust();
     }
 }
 
@@ -260,7 +459,7 @@ function renderPeriods(rows) {
     const $period = $('#filterPeriod');
     const previousValue = $period.val();
 
-    if ($period.hasClass('select2-hidden-accessible')) {
+    if ($.fn.select2 && $period.hasClass('select2-hidden-accessible')) {
         $period.select2('destroy');
     }
 
@@ -285,11 +484,13 @@ function renderPeriods(rows) {
         });
     }
 
-    $period.select2({
-        width: 'resolve',
-        dropdownAutoWidth: false,
-        minimumResultsForSearch: Infinity
-    });
+    if ($.fn.select2) {
+        $period.select2({
+            width: 'resolve',
+            dropdownAutoWidth: false,
+            minimumResultsForSearch: Infinity
+        });
+    }
 
     $period.on('change.payrollPeriod select2:select.payrollPeriod', function () {
         loadPayroll();
@@ -357,8 +558,13 @@ function renderPayrollTable(columns, rows, totals) {
 
     payrollTotals = totals || {};
 
-    const existingColumnKeys = payrollColumns.map(item => item.key || item.name || item);
-    const incomingColumnKeys = normalizedColumns.map(item => item.key || item.name || item);
+    const existingColumnKeys = payrollColumns.map(function (item) {
+        return item.key || item.name || item;
+    });
+
+    const incomingColumnKeys = normalizedColumns.map(function (item) {
+        return item.key || item.name || item;
+    });
 
     const needsRebuild = JSON.stringify(existingColumnKeys) !== JSON.stringify(incomingColumnKeys)
         || !$.fn.DataTable.isDataTable('#payrollTable');
@@ -372,13 +578,13 @@ function renderPayrollTable(columns, rows, totals) {
     if (!normalizedColumns.length) {
         normalizedRows.forEach(function (row, index) {
             payrollTable.row.add([
-                row.no ?? (index + 1),
-                escapeHtml(row.employee_code ?? ''),
-                escapeHtml(row.acct_no ?? ''),
-                escapeHtml(row.employee_name ?? ''),
-                formatMoney(row.salary ?? row?.cells?.salary ?? 0),
-                formatMoney(row.total_deduction ?? row?.cells?.total_deduction ?? 0),
-                formatMoney(row.total ?? row?.cells?.total ?? 0)
+                `<div class="cell-value">${row.no ?? (index + 1)}</div>`,
+                `<div class="cell-value">${escapeHtml(row.employee_code ?? '')}</div>`,
+                `<div class="cell-value">${escapeHtml(row.acct_no ?? '')}</div>`,
+                `<div class="employee-name">${escapeHtml(row.employee_name ?? '')}</div>`,
+                `<div class="money-value">${formatMoney(row.salary ?? row?.cells?.salary ?? 0)}</div>`,
+                `<div class="money-value">${formatMoney(row.total_deduction ?? row?.cells?.total_deduction ?? 0)}</div>`,
+                `<div class="money-value">${formatMoney(row.total ?? row?.cells?.total ?? 0)}</div>`
             ]);
         });
 
@@ -386,10 +592,10 @@ function renderPayrollTable(columns, rows, totals) {
             '',
             '',
             '',
-            'TOTAL',
-            formatMoney(payrollTotals.salary ?? 0),
-            formatMoney(payrollTotals.total_deduction ?? 0),
-            formatMoney(payrollTotals.total ?? 0)
+            '<div class="employee-name">TOTAL</div>',
+            `<div class="money-value">${formatMoney(payrollTotals.salary ?? 0)}</div>`,
+            `<div class="money-value">${formatMoney(payrollTotals.total_deduction ?? 0)}</div>`,
+            `<div class="money-value">${formatMoney(payrollTotals.total ?? 0)}</div>`
         ]);
     } else {
         normalizedRows.forEach(function (row, index) {
@@ -408,14 +614,14 @@ function renderPayrollTable(columns, rows, totals) {
                     value = row.total;
                 }
 
-                return formatMoney(value ?? 0);
+                return `<div class="money-value">${formatMoney(value ?? 0)}</div>`;
             });
 
             payrollTable.row.add([
-                row.no ?? (index + 1),
-                escapeHtml(row.employee_code ?? ''),
-                escapeHtml(row.acct_no ?? ''),
-                escapeHtml(row.employee_name ?? ''),
+                `<div class="cell-value">${row.no ?? (index + 1)}</div>`,
+                `<div class="cell-value">${escapeHtml(row.employee_code ?? '')}</div>`,
+                `<div class="cell-value">${escapeHtml(row.acct_no ?? '')}</div>`,
+                `<div class="employee-name">${escapeHtml(row.employee_name ?? '')}</div>`,
                 ...cells
             ]);
         });
@@ -424,13 +630,16 @@ function renderPayrollTable(columns, rows, totals) {
             '',
             '',
             '',
-            'TOTAL',
-            ...normalizedColumns.map(column => formatMoney(payrollTotals?.[column.key] ?? 0))
+            '<div class="employee-name">TOTAL</div>',
+            ...normalizedColumns.map(function (column) {
+                return `<div class="money-value">${formatMoney(payrollTotals?.[column.key] ?? 0)}</div>`;
+            })
         ]);
     }
 
     payrollTable.draw(false);
     $('#payrollTable tbody tr:last').addClass('total-row');
+    queueStickyHeaderSync();
 }
 
 function renderExpenseSummary(items) {

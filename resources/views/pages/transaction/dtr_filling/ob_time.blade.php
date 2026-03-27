@@ -16,7 +16,7 @@
                 <small class="text-muted">Manage official business time records.</small>
             </div>
 
-            <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+            <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end ob-toolbar">
                 <button class="btn btn-primary" type="button" id="btnOpenObModal">
                     <i class="bi bi-plus-lg"></i> Add New
                 </button>
@@ -52,25 +52,28 @@
                 </div>
             </div>
 
-            <div class="table-wrap">
+            <div class="table-shell">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0 w-100" id="obTable">
-                        <thead class="table-light text-uppercase small">
-                            <tr>
-                                <th width="70">No.</th>
-                                <th>Name</th>
-                                <th width="130">Filing Date</th>
-                                <th width="110" class="text-center">AM In</th>
-                                <th width="110" class="text-center">AM Out</th>
-                                <th width="110" class="text-center">PM In</th>
-                                <th width="110" class="text-center">PM Out</th>
-                                <th>Status</th>
-                                <th width="170" class="text-end">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
+                    <div class="table-scroll">
+                        <table class="table table-hover align-middle mb-0 obDataTable" id="obTable">
+                            <thead>
+                                <tr>
+                                    <th class="col-no">No.</th>
+                                    <th class="col-name">Name</th>
+                                    <th class="col-filing-date">Filing Date</th>
+                                    <th class="col-time text-center">AM In</th>
+                                    <th class="col-time text-center">AM Out</th>
+                                    <th class="col-time text-center">PM In</th>
+                                    <th class="col-time text-center">PM Out</th>
+                                    <th class="col-status">Status</th>
+                                    <th class="col-action text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
                 </div>
+                <div class="dt-bottom-host" data-table-host="obTable"></div>
             </div>
         </div>
     </div>
@@ -151,44 +154,6 @@
                         <div class="ob-card">
                             <div class="ob-card-head">
                                 <div class="ob-card-head-icon">
-                                    <i class="bi bi-file-earmark-text"></i>
-                                </div>
-                                <div>
-                                    <h6>Official Business Details</h6>
-                                    <small>Purpose, destination, and date range</small>
-                                </div>
-                            </div>
-
-                            <div class="ob-card-body">
-                                <div class="row g-3">
-                                    <div class="col-12">
-                                        <label class="form-label" for="ob_purpose">Purpose</label>
-                                        <textarea class="form-control" name="purpose" id="ob_purpose" rows="3" required></textarea>
-                                    </div>
-
-                                    <div class="col-12">
-                                        <label class="form-label" for="ob_destination">Destination</label>
-                                        <textarea class="form-control" name="destination" id="ob_destination" rows="3" required></textarea>
-                                    </div>
-
-                                    <div class="col-md-6">
-                                        <label class="form-label" for="ob_date_from">Date From</label>
-                                        <input type="date" class="form-control" name="travel_from" id="ob_date_from" required>
-                                    </div>
-
-                                    <div class="col-md-6">
-                                        <label class="form-label" for="ob_date_to">Date To</label>
-                                        <input type="date" class="form-control" name="travel_to" id="ob_date_to" required>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="ob-stack">
-                        <div class="ob-card">
-                            <div class="ob-card-head">
-                                <div class="ob-card-head-icon">
                                     <i class="bi bi-clock-history"></i>
                                 </div>
                                 <div>
@@ -222,6 +187,44 @@
                                     <div class="ob-time-box">
                                         <label class="form-label" for="ob_pm_out">PM OUT</label>
                                         <input type="time" class="form-control" name="pm_out" id="ob_pm_out" required>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="ob-stack">
+                        <div class="ob-card">
+                            <div class="ob-card-head">
+                                <div class="ob-card-head-icon">
+                                    <i class="bi bi-file-earmark-text"></i>
+                                </div>
+                                <div>
+                                    <h6>Official Business Details</h6>
+                                    <small>Purpose, destination, and date range</small>
+                                </div>
+                            </div>
+
+                            <div class="ob-card-body">
+                                <div class="row g-3">
+                                    <div class="col-12">
+                                        <label class="form-label" for="ob_purpose">Purpose</label>
+                                        <textarea class="form-control" name="purpose" id="ob_purpose" rows="3" required></textarea>
+                                    </div>
+
+                                    <div class="col-12">
+                                        <label class="form-label" for="ob_destination">Destination</label>
+                                        <textarea class="form-control" name="destination" id="ob_destination" rows="3" required></textarea>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="ob_date_from">Date From</label>
+                                        <input type="date" class="form-control" name="travel_from" id="ob_date_from" required>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="ob_date_to">Date To</label>
+                                        <input type="date" class="form-control" name="travel_to" id="ob_date_to" required>
                                     </div>
                                 </div>
                             </div>
@@ -280,21 +283,26 @@
                     </div>
                 </div>
 
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle w-100" id="employeeModalTable">
-                        <thead class="table-light text-uppercase small">
-                            <tr>
-                                <th width="70">No.</th>
-                                <th width="140">Code</th>
-                                <th>Name</th>
-                                <th width="200">Designation</th>
-                                <th width="240">Department</th>
-                                <th width="200">Branch</th>
-                                <th width="120" class="text-center">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
+                <div class="table-shell modal-table-shell">
+                    <div class="table-responsive">
+                        <div class="table-scroll">
+                            <table class="table table-hover align-middle mb-0 obDataTable" id="employeeModalTable">
+                                <thead>
+                                    <tr>
+                                        <th class="col-no">No.</th>
+                                        <th class="col-code">Code</th>
+                                        <th class="col-emp-name">Name</th>
+                                        <th class="col-designation">Designation</th>
+                                        <th class="col-department">Department</th>
+                                        <th class="col-branch">Branch</th>
+                                        <th class="col-pick-action text-center">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="dt-bottom-host" data-table-host="employeeModalTable"></div>
                 </div>
             </div>
         </div>

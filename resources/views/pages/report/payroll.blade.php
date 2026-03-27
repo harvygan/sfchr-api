@@ -4,11 +4,11 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="https://cdn.datatables.net/fixedcolumns/4.3.0/css/fixedColumns.dataTables.min.css">
 
 <style>
   #payrollSearch{
     width:280px;
+    max-width:100%;
   }
 
   .ps-action-btn{
@@ -20,40 +20,320 @@
     gap:6px;
   }
 
-  #payroll .dataTables_scrollFoot,
-  #payroll .dataTables_scrollFootInner{
-    display:none !important;
-    height:0 !important;
-    overflow:hidden !important;
+  #payroll .table-shell{
+    display:flex;
+    flex-direction:column;
+    flex:1 1 auto;
+    min-height:0;
+    min-width:0;
+    width:100%;
+    max-width:100%;
+    overflow:hidden;
   }
 
-  #payroll .dataTables_scrollHead{
+  #payroll .table-responsive{
+    display:flex;
+    flex-direction:column;
+    flex:1 1 auto;
+    min-height:0;
+    min-width:0;
+    width:100%;
+    max-width:100%;
+    overflow:hidden;
+    border-radius:10px 10px 0 0;
+  }
+
+  #payroll .table-scroll{
+    flex:1 1 auto;
+    min-height:0;
+    max-height:70vh;
+    overflow:auto;
+    border-radius:10px 10px 0 0;
+    background:#fff;
+    scrollbar-gutter:stable;
+    -webkit-overflow-scrolling:touch;
+    isolation:isolate;
+  }
+
+  #payroll .dataTables_wrapper{
+    display:flex;
+    flex-direction:column;
+    flex:1 1 auto;
+    min-height:0;
+    width:max-content;
+    min-width:100%;
+    overflow:visible;
+  }
+
+  #payroll .dt-scroll{
+    display:block;
+    width:max-content;
+    min-width:100%;
+    overflow:visible;
+  }
+
+  #payroll .dt-bottom-host{
+    flex:0 0 auto;
+    width:100%;
+    min-width:0;
+    max-width:100%;
+    background:#fff;
+    border-top:1px solid rgba(15,23,42,.08);
+    border-radius:0 0 10px 10px;
+    overflow:hidden;
+  }
+
+  #payroll .dt-bottom-host:empty{
+    display:none;
+  }
+
+  #payroll .dt-bottom{
+    display:grid;
+    grid-template-columns:max-content 1fr max-content;
+    align-items:center;
+    column-gap:16px;
+    row-gap:8px;
+    width:100%;
+    min-width:0;
+    max-width:100%;
+    box-sizing:border-box;
+    background:#fff;
+    padding:8px 10px;
+  }
+
+  #payroll .dt-footer__length,
+  #payroll .dt-footer__info,
+  #payroll .dt-footer__paginate{
+    min-width:0;
+  }
+
+  #payroll .dt-footer__length{
+    justify-self:start;
+  }
+
+  #payroll .dt-footer__label{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    margin:0;
+    color:#374151;
+    font-size:13px;
+    font-weight:500;
+    white-space:nowrap;
+  }
+
+  #payroll .dt-footer__select{
+    width:70px;
+    min-width:70px;
+    height:38px;
+    padding:0 30px 0 12px;
+    border:1px solid rgba(15,23,42,.14);
+    border-radius:8px;
+    background-color:#fff;
+    box-shadow:none !important;
+    font-size:14px;
+    font-weight:500;
+    line-height:38px;
+  }
+
+  #payroll .dt-footer__select:focus{
+    border-color:rgba(43,87,154,.35);
+    box-shadow:0 0 0 .15rem rgba(43,87,154,.10) !important;
+  }
+
+  #payroll .dt-footer__info{
+    text-align:center;
+    color:#374151;
+    font-size:14px;
+    font-weight:500;
+    white-space:nowrap;
+  }
+
+  #payroll .dt-footer__paginate{
+    justify-self:end;
+    display:flex;
+    align-items:center;
+    gap:4px;
+    white-space:nowrap;
+  }
+
+  #payroll .dt-page-btn{
+    border:1px solid transparent;
+    background:#fff;
+    color:#475569;
+    border-radius:8px;
+    min-width:34px;
+    height:38px;
+    padding:0 10px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    font-size:14px;
+    font-weight:500;
+    line-height:1;
+    cursor:pointer;
+    transition:background .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease;
+  }
+
+  #payroll .dt-page-btn:hover:not(.is-disabled):not(.is-active){
+    background:#f8fafc;
+    border-color:rgba(15,23,42,.10);
+    color:#111827;
+  }
+
+  #payroll .dt-page-btn.is-active{
+    background:#fff;
+    border-color:rgba(15,23,42,.14);
+    color:#111827;
+    box-shadow:0 1px 2px rgba(15,23,42,.06);
+  }
+
+  #payroll .dt-page-btn.is-disabled{
+    opacity:.45;
+    cursor:not-allowed;
+  }
+
+  #payrollTable{
+    table-layout:auto;
+    border-collapse:separate;
+    border-spacing:0;
+    width:max-content;
+    min-width:100%;
+    margin:0 !important;
+  }
+
+  #payrollTable thead th{
     position:sticky;
     top:0;
-    z-index:60;
+    z-index:5;
     background:#f8fafc;
+    text-align:center;
+    vertical-align:middle;
+    font-size:13px;
+    font-weight:600;
+    padding:.55rem .6rem;
+    white-space:nowrap;
+    line-height:1.25;
+    box-shadow:inset 0 -1px 0 rgba(15,23,42,.08);
+    text-transform:uppercase;
   }
 
-  #payroll .dataTables_scrollBody{
-    position:relative;
-    z-index:1 !important;
+  #payrollTable tbody td{
+    font-size:13px;
+    padding:.5rem .6rem;
+    vertical-align:middle;
+    white-space:nowrap;
+    line-height:1.3;
   }
 
-  #payroll .dtfc-fixed-left,
-  #payroll .dtfc-fixed-right{
-    z-index:30 !important;
+  #payrollTable th.sticky-col-1,
+  #payrollTable td.sticky-col-1{
+    position:sticky;
+    left:0;
+    z-index:6;
     background:#fff;
   }
 
-  #payroll table.dataTable thead th{
-    background:#f8fafc;
-    white-space:nowrap;
-    vertical-align:middle;
+  #payrollTable th.sticky-col-2,
+  #payrollTable td.sticky-col-2{
+    position:sticky;
+    left:70px;
+    z-index:6;
+    background:#fff;
   }
 
-  #payroll table.dataTable tbody td{
+  #payrollTable th.sticky-col-3,
+  #payrollTable td.sticky-col-3{
+    position:sticky;
+    left:190px;
+    z-index:6;
+    background:#fff;
+  }
+
+  #payrollTable th.sticky-col-4,
+  #payrollTable td.sticky-col-4{
+    position:sticky;
+    left:370px;
+    z-index:6;
+    background:#fff;
+  }
+
+  #payrollTable thead .sticky-col-1,
+  #payrollTable thead .sticky-col-2,
+  #payrollTable thead .sticky-col-3,
+  #payrollTable thead .sticky-col-4{
+    z-index:8;
+    background:#f1f5f9;
+  }
+
+  #payrollTable .col-no{
+    width:70px;
+    min-width:70px;
+    text-align:center;
+  }
+
+  #payrollTable .col-id{
+    width:120px;
+    min-width:120px;
+  }
+
+  #payrollTable .col-acct{
+    width:180px;
+    min-width:180px;
+  }
+
+  #payrollTable .col-name{
+    width:320px;
+    min-width:320px;
+    text-align:left !important;
+  }
+
+  #payrollTable .money-col{
+    min-width:160px;
+    text-align:right !important;
+  }
+
+  #payrollTable td.sticky-col-1,
+  #payrollTable td.sticky-col-2,
+  #payrollTable td.sticky-col-3,
+  #payrollTable td.sticky-col-4{
+    box-shadow:1px 0 0 rgba(15,23,42,.06);
+  }
+
+  #payrollTable .employee-name{
+    display:block;
+    white-space:normal !important;
+    word-break:break-word;
+    text-align:left;
+    font-weight:600;
+    line-height:1.3;
+  }
+
+  #payrollTable .cell-value{
+    display:block;
     white-space:nowrap;
-    vertical-align:middle;
+  }
+
+  #payrollTable .money-value{
+    display:block;
+    text-align:right;
+    white-space:nowrap;
+    font-variant-numeric:tabular-nums;
+  }
+
+  #payrollTable tbody tr:nth-child(even) td{
+    background:#fcfcfd;
+  }
+
+  #payrollTable tbody tr:hover td{
+    background:#f8fafc;
+  }
+
+  #payrollTable tbody tr:hover td.sticky-col-1,
+  #payrollTable tbody tr:hover td.sticky-col-2,
+  #payrollTable tbody tr:hover td.sticky-col-3,
+  #payrollTable tbody tr:hover td.sticky-col-4{
+    background:#f8fafc;
   }
 
   #payroll tbody tr.total-row td{
@@ -62,24 +342,79 @@
     border-top:2px solid rgba(15,23,42,.12);
   }
 
-  .expense-summary{
-    margin-top:16px;
-    border-top:1px solid rgba(15,23,42,.10);
-    padding-top:12px;
+  #payroll tbody tr.total-row td.sticky-col-1,
+  #payroll tbody tr.total-row td.sticky-col-2,
+  #payroll tbody tr.total-row td.sticky-col-3,
+  #payroll tbody tr.total-row td.sticky-col-4{
+    background:#fff;
   }
 
-  .expense-row{
-    display:flex;
-    justify-content:space-between;
-    gap:16px;
-    padding:6px 0;
-    font-weight:600;
+.expense-summary{
+  margin-top:6px;
+  border-top:1px solid rgba(15,23,42,.08);
+  padding-top:4px;
+}
+
+.expense-row{
+  display:flex;
+  justify-content:space-between;
+  gap:8px;
+  padding:2px 0;
+  font-weight:600;
+  font-size:12px;
+  line-height:1.2;
+}
+
+.expense-row .amount{
+  min-width:110px;
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+}
+
+  @media (max-width: 991.98px){
+    #payroll .card-header{
+      align-items:stretch !important;
+    }
+
+    #payrollSearch{
+      width:100%;
+    }
   }
 
-  .expense-row .amount{
-    min-width:180px;
-    text-align:right;
-    font-variant-numeric:tabular-nums;
+  @media (max-width: 767.98px){
+    #payroll .dt-bottom{
+      grid-template-columns:1fr;
+      gap:.65rem;
+    }
+
+    #payroll .dt-footer__length,
+    #payroll .dt-footer__info,
+    #payroll .dt-footer__paginate{
+      justify-self:stretch;
+    }
+
+    #payroll .dt-footer__info{
+      text-align:left;
+      white-space:normal;
+    }
+
+    #payroll .dt-footer__paginate{
+      justify-self:start;
+      flex-wrap:wrap;
+    }
+
+    #payrollTable th.sticky-col-1,
+    #payrollTable td.sticky-col-1,
+    #payrollTable th.sticky-col-2,
+    #payrollTable td.sticky-col-2,
+    #payrollTable th.sticky-col-3,
+    #payrollTable td.sticky-col-3,
+    #payrollTable th.sticky-col-4,
+    #payrollTable td.sticky-col-4{
+      position:static;
+      left:auto;
+      box-shadow:none;
+    }
   }
 </style>
 @endpush
@@ -172,24 +507,27 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="payrollTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="70">No.</th>
-                <th width="120">ID</th>
-                <th width="180">Acct #</th>
-                <th width="320">Name</th>
-                <th width="160" class="text-end">Salary</th>
-                <th width="160" class="text-end">Total Deduction</th>
-                <th width="150" class="text-end">Total</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-            <tfoot></tfoot>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0" id="payrollTable">
+              <thead>
+                <tr>
+                  <th class="sticky-col-1 col-no">No.</th>
+                  <th class="sticky-col-2 col-id">ID</th>
+                  <th class="sticky-col-3 col-acct">Acct #</th>
+                  <th class="sticky-col-4 col-name">Name</th>
+                  <th class="money-col text-end">Salary</th>
+                  <th class="money-col text-end">Total Deduction</th>
+                  <th class="money-col text-end">Total</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+              <tfoot></tfoot>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="payrollTable"></div>
       </div>
 
       <div class="expense-summary" id="expenseSummary" style="display:none;"></div>
@@ -201,9 +539,6 @@
 @endsection
 
 @push('scripts')
-<script src="https://cdn.datatables.net/fixedcolumns/4.3.0/js/dataTables.fixedColumns.min.js"></script>
-<script src="https://cdn.datatables.net/fixedheader/3.4.0/js/dataTables.fixedHeader.min.js"></script>
-
 <script>
     window.pageConfig = {
         routes: {

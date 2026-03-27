@@ -9,11 +9,15 @@ let dtrAdjModalInstance = null;
 let employeeModalInstance = null;
 let employeeRows = [];
 
+const TABLE_IDS = ['dtrAdjTable', 'employeeModalTable'];
+const stickySyncFrames = {};
+
 $(document).ready(function () {
     initModals();
     initTables();
     initSelect2();
     bindEvents();
+    bindResizeEvents();
     applyPermissionUI();
 
     if (PERMISSIONS.view) {
@@ -35,10 +39,6 @@ function initModals() {
 }
 
 function initTables() {
-    const dtDom =
-        "<'dt-scroll'tr>" +
-        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
-
     dtrAdjTable = $('#dtrAdjTable').DataTable({
         processing: true,
         paging: true,
@@ -48,14 +48,20 @@ function initTables() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: dtDom,
+        dom: dtDom(),
         pageLength: 10,
         language: {
             emptyTable: 'No DTR adjustment records found.'
         },
         columnDefs: [
             { targets: [7], orderable: false, searchable: false, className: 'text-end' }
-        ]
+        ],
+        drawCallback: function () {
+            queueTableSync('dtrAdjTable');
+        },
+        initComplete: function () {
+            queueTableSync('dtrAdjTable');
+        }
     });
 
     employeeModalTable = $('#employeeModalTable').DataTable({
@@ -67,15 +73,24 @@ function initTables() {
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: dtDom,
+        dom: dtDom(),
         pageLength: 10,
         language: {
             emptyTable: 'No employees found.'
         },
         columnDefs: [
             { targets: [6], orderable: false, searchable: false, className: 'text-center' }
-        ]
+        ],
+        drawCallback: function () {
+            queueTableSync('employeeModalTable');
+        },
+        initComplete: function () {
+            queueTableSync('employeeModalTable');
+        }
     });
+
+    adjustVisibleTables();
+    queueAllTableSync();
 }
 
 function initSelect2() {
@@ -83,28 +98,36 @@ function initSelect2() {
         return;
     }
 
-    $('#employeeFilterBranch').select2({
+    const s2 = {
         width: '100%',
-        placeholder: 'All Branch',
-        allowClear: true,
+        dropdownAutoWidth: false,
         dropdownParent: $('#employeeModal')
+    };
+
+    $('#employeeFilterBranch').select2({
+        ...s2,
+        placeholder: 'All Branch',
+        allowClear: true
     });
 
     $('#employeeFilterDepartment').select2({
-        width: '100%',
+        ...s2,
         placeholder: 'All Department',
-        allowClear: true,
-        dropdownParent: $('#employeeModal')
+        allowClear: true
     });
 }
 
 function bindEvents() {
     $('#dtrAdjSearch').on('keyup', function () {
-        dtrAdjTable.search(this.value).draw();
+        if (dtrAdjTable) {
+            dtrAdjTable.search(this.value).draw();
+        }
     });
 
     $('#employeeModalSearch').on('keyup', function () {
-        employeeModalTable.search(this.value).draw();
+        if (employeeModalTable) {
+            employeeModalTable.search(this.value).draw();
+        }
     });
 
     $('#dtrAdjFrom, #dtrAdjTo').on('change', function () {
@@ -161,8 +184,34 @@ function bindEvents() {
     });
 
     $('#employeeModal').on('shown.bs.modal', function () {
-        employeeModalTable.columns.adjust().draw(false);
+        adjustVisibleTables();
+        queueAllTableSync();
+        if (employeeModalTable) {
+            employeeModalTable.columns.adjust().draw(false);
+        }
     });
+}
+
+function bindResizeEvents() {
+    const onResize = debounce(function () {
+        adjustVisibleTables();
+        queueAllTableSync();
+    }, 120);
+
+    $(window).on('resize orientationchange', onResize);
+}
+
+function debounce(fn, wait) {
+    let timer = null;
+
+    return function (...args) {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn.apply(this, args), wait);
+    };
+}
+
+function dtDom() {
+    return "<'dt-scroll'tr>";
 }
 
 function applyPermissionUI() {
@@ -180,9 +229,201 @@ function getFilters() {
     };
 }
 
+function adjustVisibleTables() {
+    window.requestAnimationFrame(function () {
+        if ($.fn.dataTable) {
+            $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
+        }
+
+        syncVisibleStickyHeaders();
+        renderAllFooters();
+    });
+}
+
+function queueTableSync(tableIdOrSelector) {
+    const selector = tableIdOrSelector.startsWith('#') ? tableIdOrSelector : `#${tableIdOrSelector}`;
+    const key = selector;
+
+    if (stickySyncFrames[key]) {
+        cancelAnimationFrame(stickySyncFrames[key]);
+    }
+
+    stickySyncFrames[key] = requestAnimationFrame(function () {
+        stickySyncFrames[key] = requestAnimationFrame(function () {
+            syncStickyHeader(selector);
+            renderFooter(selector);
+        });
+    });
+}
+
+function queueAllTableSync() {
+    TABLE_IDS.forEach(function (id) {
+        queueTableSync(id);
+    });
+}
+
+function syncStickyHeader(selector) {
+    const $table = $(selector);
+
+    if (!$table.length || !$table.is(':visible')) {
+        return;
+    }
+
+    const table = $table.get(0);
+    const rows = Array.from(table.tHead?.rows || []);
+
+    if (!rows.length) {
+        return;
+    }
+
+    let topOffset = 0;
+    const totalRows = rows.length;
+
+    rows.forEach(function (row, index) {
+        const rowHeight = Math.ceil(row.getBoundingClientRect().height || row.offsetHeight || 0);
+        const baseZ = 40 + (totalRows - index);
+
+        Array.from(row.cells).forEach(function (cell) {
+            cell.style.top = `${topOffset}px`;
+            cell.style.zIndex = String(baseZ);
+        });
+
+        topOffset += rowHeight;
+    });
+}
+
+function syncVisibleStickyHeaders() {
+    $('table:visible').each(function () {
+        queueTableSync(this.id);
+    });
+}
+
+function getTableApiById(tableId) {
+    if (tableId === 'dtrAdjTable') return dtrAdjTable;
+    if (tableId === 'employeeModalTable') return employeeModalTable;
+    return null;
+}
+
+function footerHost(tableId) {
+    return document.querySelector(`.dt-bottom-host[data-table-host="${tableId}"]`);
+}
+
+function pageButtons(currentPage, totalPages) {
+    const pages = [];
+    const start = Math.max(0, currentPage - 1);
+    const end = Math.min(totalPages - 1, currentPage + 1);
+
+    for (let i = start; i <= end; i++) {
+        pages.push(i);
+    }
+
+    return pages;
+}
+
+function footerInfoText(info) {
+    if (!info || info.recordsDisplay === 0) {
+        return 'Showing 0 to 0 of 0 entries';
+    }
+
+    return `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay} entries`;
+}
+
+function renderFooter(selector) {
+    const $table = $(selector);
+    if (!$table.length) return;
+
+    const tableId = $table.attr('id');
+    const dt = getTableApiById(tableId);
+    const host = footerHost(tableId);
+
+    if (!dt || !host) return;
+
+    const info = dt.page.info();
+    const currentLength = dt.page.len();
+    const currentPage = info.page;
+    const totalPages = Math.max(info.pages, 1);
+
+    const numberButtons = pageButtons(currentPage, totalPages)
+        .map(function (pageIndex) {
+            const active = pageIndex === currentPage ? ' is-active' : '';
+            return `<button type="button" class="dt-page-btn${active}" data-page="${pageIndex}">${pageIndex + 1}</button>`;
+        })
+        .join('');
+
+    host.innerHTML = `
+        <div class="dt-bottom">
+            <div class="dt-footer__length">
+                <label class="dt-footer__label">
+                    <select class="dt-footer__select form-select form-select-sm" data-role="length">
+                        <option value="10" ${currentLength === 10 ? 'selected' : ''}>10</option>
+                        <option value="25" ${currentLength === 25 ? 'selected' : ''}>25</option>
+                        <option value="50" ${currentLength === 50 ? 'selected' : ''}>50</option>
+                        <option value="100" ${currentLength === 100 ? 'selected' : ''}>100</option>
+                    </select>
+                    <span>entries per page</span>
+                </label>
+            </div>
+
+            <div class="dt-footer__info">
+                ${footerInfoText(info)}
+            </div>
+
+            <div class="dt-footer__paginate">
+                <button type="button" class="dt-page-btn ${currentPage <= 0 ? 'is-disabled' : ''}" data-page="first" ${currentPage <= 0 ? 'disabled' : ''}>&laquo;</button>
+                <button type="button" class="dt-page-btn ${currentPage <= 0 ? 'is-disabled' : ''}" data-page="prev" ${currentPage <= 0 ? 'disabled' : ''}>&lsaquo;</button>
+                ${numberButtons}
+                <button type="button" class="dt-page-btn ${currentPage >= totalPages - 1 ? 'is-disabled' : ''}" data-page="next" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&rsaquo;</button>
+                <button type="button" class="dt-page-btn ${currentPage >= totalPages - 1 ? 'is-disabled' : ''}" data-page="last" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&raquo;</button>
+            </div>
+        </div>
+    `;
+
+    const lengthSelect = host.querySelector('[data-role="length"]');
+    if (lengthSelect) {
+        lengthSelect.addEventListener('change', function () {
+            dt.page.len(Number(this.value)).draw();
+        });
+    }
+
+    host.querySelectorAll('[data-page]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const target = this.getAttribute('data-page');
+
+            if (target === 'first') {
+                dt.page('first').draw('page');
+                return;
+            }
+
+            if (target === 'prev') {
+                dt.page('previous').draw('page');
+                return;
+            }
+
+            if (target === 'next') {
+                dt.page('next').draw('page');
+                return;
+            }
+
+            if (target === 'last') {
+                dt.page('last').draw('page');
+                return;
+            }
+
+            dt.page(Number(target)).draw('page');
+        });
+    });
+}
+
+function renderAllFooters() {
+    TABLE_IDS.forEach(function (id) {
+        renderFooter(`#${id}`);
+    });
+}
+
 function loadDtrAdjustment() {
     if (!PERMISSIONS.view) {
         dtrAdjTable.clear().draw(false);
+        renderFooter('#dtrAdjTable');
         return;
     }
 
@@ -237,9 +478,11 @@ function loadDtrAdjustment() {
 
             dtrAdjTable.clear().rows.add(rows).draw(false);
             dtrAdjTable.columns.adjust().draw(false);
+            queueTableSync('dtrAdjTable');
         },
         errorCallback: function (xhr) {
             dtrAdjTable.clear().draw(false);
+            renderFooter('#dtrAdjTable');
             Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load DTR adjustment list.', 'error');
         }
     });
@@ -357,6 +600,10 @@ function renderEmployeeRows(rows) {
 
     employeeModalTable.draw(false);
     employeeModalTable.columns.adjust().draw(false);
+    if ($('#employeeModalSearch').val()) {
+        employeeModalTable.search($('#employeeModalSearch').val()).draw();
+    }
+    queueTableSync('employeeModalTable');
 }
 
 function saveDtrAdjustment() {

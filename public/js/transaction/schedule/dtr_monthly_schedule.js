@@ -8,7 +8,8 @@ const DT_DOM =
     "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
 
 let dtrTable = null;
-let empPickTable = null;
+let employeeDT = null;
+let EMPLOYEE_MODAL_ROWS = [];
 
 $(document).ready(function () {
     initTables();
@@ -44,23 +45,24 @@ function initTables() {
         ]
     });
 
-    empPickTable = $('#empPickTable').DataTable({
-        deferRender: true,
+    employeeDT = $('#employeeTable').DataTable({
         processing: true,
         paging: true,
         searching: true,
-        ordering: false,
+        ordering: true,
         lengthChange: true,
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: DT_DOM,
+        dom:
+            "<'dt-scroll'tr>" +
+            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         pageLength: 10,
         language: {
-            emptyTable: 'No available employees for the selected monthly period.'
+            emptyTable: 'No employees found.'
         },
         columnDefs: [
-            { targets: [6], orderable: false, searchable: false, className: 'text-center' }
+            { targets: -1, orderable: false, searchable: false, className: 'text-center' }
         ]
     });
 }
@@ -82,19 +84,23 @@ function initFilters() {
         minimumResultsForSearch: Infinity
     });
 
-    $('#empFilterBranch').select2({
-        width: '100%',
-        placeholder: 'All',
-        allowClear: true,
-        dropdownParent: $('#employeeListModal')
-    });
+    if (!$('#employeeFilterBranch').hasClass('select2-hidden-accessible')) {
+        $('#employeeFilterBranch').select2({
+            width: 'resolve',
+            placeholder: 'All Branch',
+            allowClear: true,
+            dropdownParent: $('#employeeModal')
+        });
+    }
 
-    $('#empFilterDepartment').select2({
-        width: '100%',
-        placeholder: 'All',
-        allowClear: true,
-        dropdownParent: $('#employeeListModal')
-    });
+    if (!$('#employeeFilterDepartment').hasClass('select2-hidden-accessible')) {
+        $('#employeeFilterDepartment').select2({
+            width: 'resolve',
+            placeholder: 'All Department',
+            allowClear: true,
+            dropdownParent: $('#employeeModal')
+        });
+    }
 }
 
 function initEvents() {
@@ -106,19 +112,20 @@ function initEvents() {
         if (!PERMISSIONS.view) {
             return;
         }
+
         loadDtrMonthly();
     });
 
     $('#btnAddEmployee').on('click', function () {
-        openAddNewEmployee();
+        openEmployeeModal();
     });
 
-    $('#btnEmpRefresh').on('click', function () {
-        loadEmployeeOptions();
+    $('#employeeModalSearch').on('keyup', function () {
+        loadEmployees();
     });
 
-    $('#empFilterBranch, #empFilterDepartment').on('change', function () {
-        loadEmployeeOptions();
+    $('#employeeFilterBranch, #employeeFilterDepartment').on('change', function () {
+        loadEmployees();
     });
 
     $('#scheduleForm').on('submit', function (e) {
@@ -153,8 +160,8 @@ function initEvents() {
         });
     });
 
-    $('#employeeListModal').on('shown.bs.modal', function () {
-        empPickTable.columns.adjust().draw(false);
+    $('#employeeModal').on('shown.bs.modal', function () {
+        employeeDT.columns.adjust().draw(false);
     });
 
     $('#scheduleModal').on('shown.bs.modal', function () {
@@ -164,15 +171,12 @@ function initEvents() {
         }
     });
 
-    $('#empPickTable tbody').on('click', 'button[data-pick-emp="1"]', function (e) {
-        e.preventDefault();
-
+    $('#employeeTable tbody').on('click', '.btn-pick-employee', function () {
         if (!PERMISSIONS.add) {
             return;
         }
 
-        const empId = $(this).attr('data-id');
-        addEmployeeToMonthly(empId);
+        addEmployeeToMonthly($(this).data('id'));
     });
 
     $('#btnAutoFillWeekdays').on('click', function () {
@@ -274,17 +278,20 @@ function buildDeleteButton(scheduleId, name) {
     `;
 }
 
-function openAddNewEmployee() {
+function openEmployeeModal() {
     if (!PERMISSIONS.add) {
         return;
     }
 
-    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('employeeListModal'));
-    modal.show();
-    loadEmployeeOptions();
+    $('#employeeModalSearch').val('');
+    $('#employeeFilterBranch').val('').trigger('change.select2');
+    $('#employeeFilterDepartment').val('').trigger('change.select2');
+
+    loadEmployees();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('employeeModal')).show();
 }
 
-function loadEmployeeOptions() {
+function loadEmployees() {
     if (!PERMISSIONS.add) {
         return;
     }
@@ -297,60 +304,107 @@ function loadEmployeeOptions() {
         data: {
             month: period.month,
             year: period.year,
-            branch_id: $('#empFilterBranch').val(),
-            department_id: $('#empFilterDepartment').val()
+            q: $('#employeeModalSearch').val(),
+            branch_id: $('#employeeFilterBranch').val(),
+            department_id: $('#employeeFilterDepartment').val()
         },
         success: function (res) {
-            const opts = Array.isArray(res?.data?.employees) ? res.data.employees : [];
-            renderEmployeeOptions(opts);
+            const list = res?.data?.list || [];
+            EMPLOYEE_MODAL_ROWS = list;
+            hydrateEmployeeFilters();
+            renderEmployeeModalRows(list);
+            employeeDT.search($('#employeeModalSearch').val()).draw();
         },
         error: function (xhr) {
-            renderEmployeeOptions([]);
+            EMPLOYEE_MODAL_ROWS = [];
+            renderEmployeeModalRows([]);
             Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load employee list.', 'error');
         }
     });
 }
 
-function renderEmployeeOptions(opts) {
-    const rows = opts.map(function (employee, index) {
-        const id = employee.id ?? '';
-        const code = employee.code ?? '';
-        const name = employee.name ?? '';
-        const designation = employee.position ?? '';
-        const department = employee.department ?? '';
-        const branch = employee.branch_detail ?? '';
+function hydrateEmployeeFilters() {
+    const currentBranch = $('#employeeFilterBranch').val();
+    const currentDept = $('#employeeFilterDepartment').val();
 
-        return [
-            index + 1,
-            escapeHtml(code),
-            escapeHtml(name),
-            escapeHtml(designation),
-            escapeHtml(department),
-            escapeHtml(branch),
-            buildSelectEmployeeButton(id, name)
-        ];
+    const branchMap = new Map();
+    const deptMap = new Map();
+
+    EMPLOYEE_MODAL_ROWS.forEach(function (row) {
+        const branchId = String(row.branch_id ?? '');
+        const branchName = row.branch ?? '';
+
+        if (branchId && branchName) {
+            branchMap.set(branchId, branchName);
+        }
+
+        const deptId = String(row.department_id ?? '');
+        const deptName = row.department ?? '';
+
+        if (deptId && deptName) {
+            deptMap.set(deptId, deptName);
+        }
     });
 
-    empPickTable.clear().rows.add(rows).draw(false);
-    empPickTable.columns.adjust().draw(false);
-}
+    $('#employeeFilterBranch').find('option:not(:first)').remove();
+    $('#employeeFilterDepartment').find('option:not(:first)').remove();
 
-function buildSelectEmployeeButton(id, name) {
-    if (!PERMISSIONS.add) {
-        return `<div class="text-muted small">No Access</div>`;
+    Array.from(branchMap.entries())
+        .sort((a, b) => a[1].localeCompare(b[1]))
+        .forEach(function ([id, name]) {
+            $('#employeeFilterBranch').append(new Option(name, id, false, false));
+        });
+
+    Array.from(deptMap.entries())
+        .sort((a, b) => a[1].localeCompare(b[1]))
+        .forEach(function ([id, name]) {
+            $('#employeeFilterDepartment').append(new Option(name, id, false, false));
+        });
+
+    if (currentBranch && $('#employeeFilterBranch option[value="' + currentBranch + '"]').length) {
+        $('#employeeFilterBranch').val(currentBranch);
+    } else {
+        $('#employeeFilterBranch').val('');
     }
 
-    return `
-        <button
-            type="button"
-            class="btn btn-sm btn-outline-primary fw-semibold"
-            data-pick-emp="1"
-            data-id="${id}"
-            data-name="${escapeHtml(name)}"
-        >
-            Select
-        </button>
-    `;
+    if (currentDept && $('#employeeFilterDepartment option[value="' + currentDept + '"]').length) {
+        $('#employeeFilterDepartment').val(currentDept);
+    } else {
+        $('#employeeFilterDepartment').val('');
+    }
+
+    $('#employeeFilterBranch').trigger('change.select2');
+    $('#employeeFilterDepartment').trigger('change.select2');
+}
+
+function renderEmployeeModalRows(rows) {
+    employeeDT.clear();
+
+    rows.forEach(function (employee, index) {
+        const actionHtml = PERMISSIONS.add
+            ? `
+                <button
+                    type="button"
+                    class="btn btn-sm btn-outline-primary fw-semibold btn-pick-employee"
+                    data-id="${employee.id ?? ''}">
+                    Select
+                </button>
+              `
+            : `<span class="text-muted small">No Access</span>`;
+
+        employeeDT.row.add([
+            index + 1,
+            escapeHtml(employee.emp_id_no ?? ''),
+            escapeHtml(employee.name ?? ''),
+            escapeHtml(employee.designation ?? ''),
+            escapeHtml(employee.department ?? ''),
+            escapeHtml(employee.branch ?? ''),
+            actionHtml
+        ]);
+    });
+
+    employeeDT.draw(false);
+    employeeDT.columns.adjust().draw(false);
 }
 
 function addEmployeeToMonthly(empId) {
@@ -378,7 +432,7 @@ function addEmployeeToMonthly(empId) {
                     showConfirmButton: false
                 });
 
-                bootstrap.Modal.getOrCreateInstance(document.getElementById('employeeListModal')).hide();
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('employeeModal')).hide();
                 loadDtrMonthly();
                 return;
             }

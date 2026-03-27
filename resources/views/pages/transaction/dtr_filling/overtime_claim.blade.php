@@ -16,7 +16,7 @@
                 <small class="text-muted">Track overtime claims by filing date range.</small>
             </div>
 
-            <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+            <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end otclaim-toolbar">
                 <input
                     type="text"
                     id="otClaimSearch"
@@ -27,7 +27,7 @@
         </div>
 
         <div class="card-body p-3">
-            <ul class="nav nav-tabs" id="otClaimTabs" role="tablist">
+            <ul class="nav nav-tabs otclaim-tabs" id="otClaimTabs" role="tablist">
                 <li class="nav-item" role="presentation">
                     <button
                         class="nav-link active"
@@ -92,67 +92,70 @@
 
             <div class="tab-content pt-2">
                 <div class="tab-pane fade show active" id="pane-ot-pending" role="tabpanel">
-                    <div class="table-wrap">
+                    <div class="table-shell">
                         <div class="table-responsive">
                             <div class="table-scroll">
                                 <table class="table table-hover align-middle mb-0 otTable" id="otPendingTable">
-                                    <thead class="table-light text-uppercase small">
+                                    <thead>
                                         <tr>
-                                            <th width="70">No.</th>
-                                            <th style="min-width:260px;">Name</th>
-                                            <th width="140">Filing Date</th>
-                                            <th width="180">Inclusive Date</th>
-                                            <th width="140">Inclusive Hrs</th>
-                                            <th style="min-width:260px;">Accomplishment</th>
+                                            <th class="col-no">No.</th>
+                                            <th class="col-name">Name</th>
+                                            <th class="col-filing-date">Filing Date</th>
+                                            <th class="col-inclusive-date">Inclusive Date</th>
+                                            <th class="col-inclusive-hrs">Inclusive Hrs</th>
+                                            <th class="col-accomplishment">Accomplishment</th>
                                         </tr>
                                     </thead>
                                     <tbody></tbody>
                                 </table>
                             </div>
                         </div>
+                        <div class="dt-bottom-host" data-table-host="otPendingTable"></div>
                     </div>
                 </div>
 
                 <div class="tab-pane fade" id="pane-ot-approved" role="tabpanel">
-                    <div class="table-wrap">
+                    <div class="table-shell">
                         <div class="table-responsive">
                             <div class="table-scroll">
                                 <table class="table table-hover align-middle mb-0 otTable" id="otApprovedTable">
-                                    <thead class="table-light text-uppercase small">
+                                    <thead>
                                         <tr>
-                                            <th width="70">No.</th>
-                                            <th style="min-width:260px;">Name</th>
-                                            <th width="140">Filing Date</th>
-                                            <th width="180">Inclusive Date</th>
-                                            <th style="min-width:260px;">Accomplishment</th>
+                                            <th class="col-no">No.</th>
+                                            <th class="col-name">Name</th>
+                                            <th class="col-filing-date">Filing Date</th>
+                                            <th class="col-inclusive-date">Inclusive Date</th>
+                                            <th class="col-accomplishment">Accomplishment</th>
                                         </tr>
                                     </thead>
                                     <tbody></tbody>
                                 </table>
                             </div>
                         </div>
+                        <div class="dt-bottom-host" data-table-host="otApprovedTable"></div>
                     </div>
                 </div>
 
                 <div class="tab-pane fade" id="pane-ot-disapproved" role="tabpanel">
-                    <div class="table-wrap">
+                    <div class="table-shell">
                         <div class="table-responsive">
                             <div class="table-scroll">
                                 <table class="table table-hover align-middle mb-0 otTable" id="otDisapprovedTable">
-                                    <thead class="table-light text-uppercase small">
+                                    <thead>
                                         <tr>
-                                            <th width="70">No.</th>
-                                            <th style="min-width:260px;">Name</th>
-                                            <th width="140">Filing Date</th>
-                                            <th width="180">Inclusive Date</th>
-                                            <th style="min-width:260px;">Purpose</th>
-                                            <th width="180">Target</th>
+                                            <th class="col-no">No.</th>
+                                            <th class="col-name">Name</th>
+                                            <th class="col-filing-date">Filing Date</th>
+                                            <th class="col-inclusive-date">Inclusive Date</th>
+                                            <th class="col-purpose">Purpose</th>
+                                            <th class="col-target">Target</th>
                                         </tr>
                                     </thead>
                                     <tbody></tbody>
                                 </table>
                             </div>
                         </div>
+                        <div class="dt-bottom-host" data-table-host="otDisapprovedTable"></div>
                     </div>
                 </div>
             </div>

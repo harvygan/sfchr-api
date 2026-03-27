@@ -16,7 +16,7 @@
         <small class="text-muted">Legacy-aligned travel order transaction module.</small>
       </div>
 
-      <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+      <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end to-toolbar">
         <button class="btn btn-primary" type="button" id="btnOpenToModal">
           <i class="bi bi-plus-lg"></i> Add New
         </button>
@@ -54,25 +54,26 @@
         </div>
       </div>
 
-      <div class="table-wrap">
+      <div class="table-shell">
         <div class="table-responsive">
           <div class="table-scroll">
-            <table class="table table-hover align-middle mb-0 w-100" id="toTable">
-              <thead class="table-light text-uppercase small">
+            <table class="table table-hover align-middle mb-0 travelTable" id="toTable">
+              <thead>
                 <tr>
-                  <th width="70">No.</th>
-                  <th style="min-width:280px;">Name</th>
-                  <th width="140">Filing Date</th>
-                  <th width="140">Date From</th>
-                  <th width="140">Date To</th>
-                  <th width="120">Status</th>
-                  <th width="180" class="text-end">Action</th>
+                  <th class="col-no">No.</th>
+                  <th class="col-name">Name</th>
+                  <th class="col-filing-date">Filing Date</th>
+                  <th class="col-date">Date From</th>
+                  <th class="col-date">Date To</th>
+                  <th class="col-status">Status</th>
+                  <th class="col-action text-end">Action</th>
                 </tr>
               </thead>
               <tbody></tbody>
             </table>
           </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="toTable"></div>
       </div>
     </div>
   </div>
@@ -224,21 +225,26 @@
           </div>
         </div>
 
-        <div class="table-responsive">
-          <table class="table table-hover align-middle w-100" id="employeePickerTableTO">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="70">No.</th>
-                <th width="120">Code</th>
-                <th>Name</th>
-                <th>Designation</th>
-                <th>Department</th>
-                <th>Branch</th>
-                <th width="120" class="text-center">Action</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+        <div class="table-shell modal-table-shell">
+          <div class="table-responsive">
+            <div class="table-scroll">
+              <table class="table table-hover align-middle mb-0 travelTable" id="employeePickerTableTO">
+                <thead>
+                  <tr>
+                    <th class="col-no">No.</th>
+                    <th class="col-code">Code</th>
+                    <th class="col-emp-name">Name</th>
+                    <th class="col-designation">Designation</th>
+                    <th class="col-department">Department</th>
+                    <th class="col-branch">Branch</th>
+                    <th class="col-pick-action text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="dt-bottom-host" data-table-host="employeePickerTableTO"></div>
         </div>
       </div>
     </div>

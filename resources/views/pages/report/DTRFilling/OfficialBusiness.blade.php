@@ -4,11 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<style>
-  #obSearch{
-    width:260px;
-  }
-</style>
+<link rel="stylesheet" href="{{ asset('assets/css/report/DTRFilling/OfficialBusiness.css') }}">
 @endpush
 
 @section('content')
@@ -73,30 +69,33 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="obTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th rowspan="2" width="70">No.</th>
-                <th rowspan="2" width="240">Name</th>
-                <th rowspan="2" width="140">Date Filed</th>
-                <th rowspan="2" width="260">Purpose</th>
-                <th rowspan="2" width="180">Effectivity</th>
-                <th colspan="2" class="text-center">AM</th>
-                <th colspan="2" class="text-center">PM</th>
-                <th rowspan="2" width="220">Superior</th>
-              </tr>
-              <tr>
-                <th class="text-center">IN</th>
-                <th class="text-center">OUT</th>
-                <th class="text-center">IN</th>
-                <th class="text-center">OUT</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0" id="obTable">
+              <thead>
+                <tr>
+                  <th class="sticky-left col-no" rowspan="2">No.</th>
+                  <th class="sticky-left-2 col-name" rowspan="2">Name</th>
+                  <th class="col-date-filed" rowspan="2">Date Filed</th>
+                  <th class="col-purpose" rowspan="2">Purpose</th>
+                  <th class="col-effectivity" rowspan="2">Effectivity</th>
+                  <th colspan="2" class="text-center">AM</th>
+                  <th colspan="2" class="text-center">PM</th>
+                  <th class="col-superior" rowspan="2">Superior</th>
+                </tr>
+                <tr>
+                  <th class="col-am text-center">IN</th>
+                  <th class="col-am text-center">OUT</th>
+                  <th class="col-pm text-center">IN</th>
+                  <th class="col-pm text-center">OUT</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="obTable"></div>
       </div>
 
     </div>

@@ -4,11 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<style>
-  #leaveSearch{
-    width:260px;
-  }
-</style>
+<link rel="stylesheet" href="{{ asset('assets/css/report/DTRFilling/leave.css') }}">
 @endpush
 
 @section('content')
@@ -32,7 +28,6 @@
           <i class="bi bi-printer"></i> Print
         </button>
         @endcan
-
       </div>
     </div>
 
@@ -74,23 +69,26 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="leaveTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="70">No.</th>
-                <th>Name</th>
-                <th width="160">Filing Date</th>
-                <th>Purpose</th>
-                <th width="160">Date From</th>
-                <th width="160">Date To</th>
-                <th width="140">No of Day(s)</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0" id="leaveTable">
+              <thead>
+                <tr>
+                  <th class="sticky-left col-no">No.</th>
+                  <th class="sticky-left-2 col-name">Name</th>
+                  <th class="col-filing-date">Filing Date</th>
+                  <th class="col-purpose">Purpose</th>
+                  <th class="col-date-from">Date From</th>
+                  <th class="col-date-to">Date To</th>
+                  <th class="col-days">No of Day(s)</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="leaveTable"></div>
       </div>
 
     </div>
@@ -114,5 +112,4 @@
 </script>
 
 <script src="{{ asset('js/report/DTRFilling/leave.js') }}"></script>
-
 @endpush

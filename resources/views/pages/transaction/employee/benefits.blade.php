@@ -4,137 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-
-<style>
-  #benefitsSearch{
-    width:260px;
-  }
-
-  #employeeBenefits .table-scroll{
-    max-height:62vh;
-  }
-
-  #benefitsTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-
-  #benefitsTable th,
-  #benefitsTable td{
-    white-space:nowrap;
-    vertical-align:middle;
-  }
-
-  #benefitsTable thead th{
-    position:sticky;
-    top:0;
-    z-index:20;
-    background:#f8fafc !important;
-    font-weight:700;
-    box-shadow:inset 0 -1px 0 #dbe3ee;
-  }
-
-  #benefitsTable th.sticky-col-1,
-  #benefitsTable td.sticky-col-1{
-    position:sticky;
-    left:0;
-    z-index:25;
-    background:#fff;
-    min-width:90px;
-    max-width:90px;
-    box-shadow:1px 0 0 #e5e7eb;
-  }
-
-  #benefitsTable th.sticky-col-2,
-  #benefitsTable td.sticky-col-2{
-    position:sticky;
-    left:90px;
-    z-index:25;
-    background:#fff;
-    min-width:280px;
-    max-width:280px;
-    box-shadow:1px 0 0 #e5e7eb;
-  }
-
-  #benefitsTable thead th.sticky-col-1,
-  #benefitsTable thead th.sticky-col-2{
-    z-index:30;
-    background:#f8fafc !important;
-  }
-
-  .name-cell{
-    white-space:nowrap;
-    overflow:hidden;
-    text-overflow:ellipsis;
-    font-weight:600;
-    color:#0f172a;
-  }
-
-  .benefit-input{
-    min-width:120px;
-    height:34px;
-    text-align:right;
-    border-radius:10px;
-    border:1px solid #d7dee8;
-    padding:6px 10px;
-    background:#fff;
-  }
-
-  .benefit-input:focus{
-    border-color:#3b82f6;
-    box-shadow:0 0 0 .2rem rgba(59,130,246,.12);
-  }
-
-  .benefit-input.is-saving{
-    background:#fff7ed;
-    border-color:#fdba74;
-  }
-
-  .benefit-input.is-saved{
-    background:#ecfdf5;
-    border-color:#86efac;
-  }
-
-  .benefit-input.is-error{
-    background:#fef2f2;
-    border-color:#fca5a5;
-  }
-
-  .head-benefit{
-    display:flex;
-    flex-direction:column;
-    gap:2px;
-    min-width:130px;
-  }
-
-  .head-benefit .title{
-    font-weight:700;
-    line-height:1.15;
-  }
-
-  .head-benefit .meta{
-    font-size:.72rem;
-    color:#64748b;
-    font-weight:600;
-  }
-
-  .text-total{
-    font-weight:800;
-    color:#0f172a;
-  }
-
-  .mini-note{
-    font-size:.80rem;
-    color:#64748b;
-  }
-
-  .table-empty{
-    padding:30px 16px;
-    text-align:center;
-    color:#64748b;
-    font-weight:600;
-  }
-</style>
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/employee/benefits.css') }}">
 @endpush
 
 @section('content')
@@ -194,28 +64,24 @@
       </div>
 
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-        <div class="mini-note">
-          Sticky columns: <b>ID</b> and <b>Name</b>
-        </div>
         <div class="mini-note" id="benefitsSummary">Ready.</div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0" id="benefitsTable">
-            <thead>
-              <tr id="headerRow">
-                <th class="sticky-col-1 text-center">ID</th>
-                <th class="sticky-col-2">Name</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td colspan="2" class="table-empty">Loading...</td>
-              </tr>
-            </tbody>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0" id="benefitsTable">
+              <thead>
+                <tr id="headerRow">
+                  <th class="sticky-col-1 text-center">ID</th>
+                  <th class="sticky-col-2">Name</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="benefitsTable"></div>
       </div>
 
     </div>

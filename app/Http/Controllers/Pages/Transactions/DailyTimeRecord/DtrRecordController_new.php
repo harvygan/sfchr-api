@@ -1,0 +1,2308 @@
+<?php
+
+namespace App\Http\Controllers\Pages\Transactions\DailyTimeRecord;
+
+use App\Http\Controllers\Controller;
+use App\Models\BenefitModel;
+use App\Models\ComBranch;
+use App\Models\DeductionModel;
+use App\Models\DepartmentModel;
+use App\Models\DtrMac;
+use App\Models\DtrRec;
+use App\Models\DtrRecPrint;
+use App\Models\EmployeeLateDeductionModel;
+use App\Models\EmployeeModel;
+use App\Models\EmployeeOvertimeAddModel;
+use App\Models\EmployeeSalaryModel;
+use App\Models\EmSched;
+use App\Models\Emleaverec;
+use App\Models\EvalTime;
+use App\Models\LateRecordPost;
+use App\Models\LeaveCreditRecord;
+use App\Models\Ovtimerec;
+use App\Models\Ovtimeset;
+use App\Models\SalaryGrade;
+use App\Models\SchedSpecial;
+use App\Models\System\LogHistory;
+use App\Services\DTR\DtrEvaluationService;
+use App\Services\DTR\DtrOtEvaluationService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\View\View;
+
+class DtrRecordController extends Controller
+{
+    public function __construct(
+        private DtrEvaluationService $dtrEvaluationService,
+        private DtrOtEvaluationService $dtrOtEvaluationService
+    ) {
+        $this->middleware('auth');
+
+        $this->middleware('permission:transdtr dtrrecord')->only([
+            'index',
+            'branches',
+            'departments',
+            'deductions',
+            'benefits',
+            'load',
+            'monthlyList',
+            'dtrAll',
+            'lateBreakdown',
+            'otBreakdown',
+        ]);
+
+        $this->middleware('permission:transdtr dtrrecord import')->only([
+            'import',
+        ]);
+
+        $this->middleware('permission:transdtr dtrrecord delete')->only([
+            'deleteBatch',
+            'deleteOne',
+        ]);
+
+        $this->middleware('permission:transdtr dtrrecord adjust')->only([
+            'adjustmentGrid',
+            'verifyAdjustPassword',
+            'updateAdjustment',
+        ]);
+
+        $this->middleware('permission:transdtr dtrrecord print')->only([
+            'printOne',
+            'printAll',
+        ]);
+
+        $this->middleware('permission:transdtr dtrrecord evaluate')->only([
+            'evaluateAll',
+            'evaluateMonthlyAll',
+            'evaluateOne',
+            'evaluateOtOne',
+        ]);
+
+        $this->middleware('permission:transdtr dtrrecord post late')->only([
+            'latePostForm',
+            'latePostSalary',
+            'latePostLeave',
+            'latePostHistory',
+            'deleteLatePostHistory',
+        ]);
+
+        $this->middleware('permission:transdtr dtrrecord post ot')->only([
+            'otPostForm',
+            'otPostSave',
+            'otPostHistory',
+            'deleteOtPostHistory',
+        ]);
+    }
+
+    public function index(): View
+    {
+        $this->logHistory('View DTR Record Page', 'View');
+
+        return view('pages.transaction.daily_time_record.dtr_record');
+    }
+
+    public function branches(): JsonResponse
+    {
+        $branches = ComBranch::query()
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->get();
+
+        return response()->json([
+            'data' => $branches,
+        ]);
+    }
+
+    public function departments(): JsonResponse
+    {
+        $departments = DepartmentModel::query()
+            ->select('id', 'name')
+            ->orderBy('name')
+            ->get();
+
+        return response()->json([
+            'data' => $departments,
+        ]);
+    }
+
+    public function deductions(): JsonResponse
+    {
+        $rows = DeductionModel::query()
+            ->select('id', 'code', 'name')
+            ->where('obliga', '<>', '1')
+            ->orderBy('code')
+            ->orderBy('name')
+            ->get();
+
+        return response()->json(['data' => $rows]);
+    }
+
+    public function benefits(): JsonResponse
+    {
+        $rows = BenefitModel::query()
+            ->select('id', 'code', 'name')
+            ->where('typebeni', 2)
+            ->orderBy('code')
+            ->orderBy('name')
+            ->get();
+
+        return response()->json(['data' => $rows]);
+    }
+
+    public function lateBreakdown(Request $request): JsonResponse
+    {
+        return $this->latePostForm($request);
+    }
+
+    public function otBreakdown(Request $request): JsonResponse
+    {
+        return $this->otPostForm($request);
+    }
+
+    public function load(Request $request): JsonResponse
+    {
+        $branch = $request->filled('branch') ? (int) $request->branch : null;
+        $department = $request->filled('department') ? (int) $request->department : null;
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+
+        [$from, $to] = $this->resolveRange(
+            $month,
+            $year,
+            $cutoff,
+            $request->input('base_from'),
+            $request->input('base_to')
+        );
+
+        $employees = $this->employeeBaseQuery($branch, $department)->get();
+
+        $employeeIds = $employees->pluck('id')->filter()->values();
+        $dtrIds = $employees->pluck('dtrid')->filter()->values();
+
+        $statusMap = [];
+        if (!$employeeIds->isEmpty() && Schema::hasTable('emsalary')) {
+            $statusMap = EmployeeSalaryModel::query()
+                ->whereIn('emid', $employeeIds)
+                ->pluck('emstat', 'emid')
+                ->toArray();
+        }
+
+        $lateMap = $this->loadLateMap($dtrIds, $from, $to);
+
+        $postedLateMap = [];
+        $postedLateCountMap = [];
+        if (!$dtrIds->isEmpty() && Schema::hasTable('laterecordpost')) {
+            $postedLateRows = LateRecordPost::query()
+                ->selectRaw('emid, COALESCE(SUM(nolate),0) AS total_posted, COUNT(*) AS total_count')
+                ->whereIn('emid', $dtrIds)
+                ->where('recmon', str_pad((string) $month, 2, '0', STR_PAD_LEFT))
+                ->where('recyr', (string) $year)
+                ->where('rtype', $cutoff)
+                ->groupBy('emid')
+                ->get();
+
+            foreach ($postedLateRows as $postedLateRow) {
+                $postedLateMap[(string) $postedLateRow->emid] = (int) ($postedLateRow->total_posted ?? 0);
+                $postedLateCountMap[(string) $postedLateRow->emid] = (int) ($postedLateRow->total_count ?? 0);
+            }
+        }
+
+        $otMap = $this->loadOvertimeMap($dtrIds, $from, $to);
+        $postedOtMap = [];
+        $postedOtCountMap = [];
+        if (!$dtrIds->isEmpty() && Schema::hasTable('emotadd')) {
+            $postedOtRows = DB::table('emotadd')
+                ->selectRaw('emdtrid, COALESCE(SUM(payeeamt),0) AS total_amount, COUNT(*) AS total_count')
+                ->whereIn('emdtrid', $dtrIds)
+                ->where('monot', str_pad((string) $month, 2, '0', STR_PAD_LEFT))
+                ->where('yrot', (string) $year)
+                ->where('typeot', $cutoff)
+                ->groupBy('emdtrid')
+                ->get();
+
+            foreach ($postedOtRows as $postedOtRow) {
+                $postedOtMap[(string) $postedOtRow->emdtrid] = (float) ($postedOtRow->total_amount ?? 0);
+                $postedOtCountMap[(string) $postedOtRow->emdtrid] = (int) ($postedOtRow->total_count ?? 0);
+            }
+        }
+
+        $rows = [];
+        foreach ($employees as $index => $employee) {
+            $empId = (int) $employee->id;
+            $dtrId = (string) ($employee->dtrid ?? '');
+            $empCode = (string) ($employee->ecode ?? '');
+
+            $status = ((int) ($statusMap[$empId] ?? 1) === 0)
+                ? 'Regular'
+                : 'Probationary';
+
+            $lateMinutes = (int) ($lateMap[$dtrId] ?? 0);
+            $postedLateMinutes = (int) ($postedLateMap[$dtrId] ?? 0);
+            $postedLateCount = (int) ($postedLateCountMap[$dtrId] ?? 0);
+            $remainingLate = max(0, $lateMinutes - $postedLateMinutes);
+            $otMinutes = (int) ($otMap[$dtrId] ?? 0);
+            $postedOtAmount = (float) ($postedOtMap[$dtrId] ?? 0);
+            $postedOtCount = (int) ($postedOtCountMap[$dtrId] ?? 0);
+
+            $rows[] = [
+                'no'                  => $index + 1,
+                'employee_row_id'     => (int) $employee->id,
+                'dtrid'               => $dtrId,
+                'empid'               => $empCode,
+                'name'                => $this->employeeName($employee),
+                'status'              => $status,
+                'late'                => $this->gdayhrmin($remainingLate),
+                'late_minutes'        => $remainingLate,
+                'posted_late'         => $this->gdayhrmin($postedLateMinutes),
+                'posted_late_minutes' => $postedLateMinutes,
+                'posted_late_count'   => $postedLateCount,
+                'ot'                  => $this->gdayhrmin($otMinutes),
+                'ot_minutes'          => $otMinutes,
+                'posted_ot_amount'    => round($postedOtAmount, 2),
+                'posted_ot_count'     => $postedOtCount,
+                'posted_ot_label'     => $postedOtAmount > 0 ? ('PHP ' . number_format($postedOtAmount, 2)) : 'Posted',
+            ];
+        }
+
+        $this->logHistory(
+            'Load DTR Record: ' . json_encode([
+                'branch'     => $branch,
+                'department' => $department,
+                'month'      => $month,
+                'year'       => $year,
+                'cutoff'     => $cutoff,
+                'base_from'  => $from,
+                'base_to'    => $to,
+            ]),
+            'View'
+        );
+
+        return response()->json([
+            'data' => [
+                'list' => $rows,
+            ],
+        ]);
+    }
+
+    public function monthlyList(Request $request): JsonResponse
+    {
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+
+        if (!Schema::hasTable('schedspecial')) {
+            return response()->json([
+                'data' => [
+                    'list' => [],
+                ],
+            ]);
+        }
+
+        $rows = SchedSpecial::query()
+            ->from('schedspecial as ss')
+            ->join('employee as e', 'e.dtrid', '=', 'ss.emid')
+            ->select([
+                'ss.emid as employee_id',
+                'e.lname',
+                'e.fname',
+                'e.mname',
+            ])
+            ->where('ss.lmnth', str_pad((string) $month, 2, '0', STR_PAD_LEFT))
+            ->where('ss.lyr', (string) $year)
+            ->where('e.emrem', 1)
+            ->orderBy('e.lname')
+            ->orderBy('e.fname')
+            ->orderBy('e.mname')
+            ->get();
+
+        $list = $rows->values()->map(function ($row, int $index) {
+            return [
+                'no'            => $index + 1,
+                'employee_id'   => (string) $row->employee_id,
+                'employee_name' => trim(
+                    ($row->lname ?? '') . ', ' .
+                    ($row->fname ?? '') .
+                    (!empty($row->mname) ? ' ' . $row->mname : '')
+                ),
+            ];
+        });
+
+        return response()->json([
+            'data' => [
+                'list' => $list,
+            ],
+        ]);
+    }
+
+    public function dtrAll(Request $request): JsonResponse
+    {
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+        $dtrid = (string) $request->input('dtrid');
+
+        [$from, $to] = $this->resolveRange(
+            $month,
+            $year,
+            $cutoff,
+            $request->input('base_from'),
+            $request->input('base_to')
+        );
+
+        $table = $this->resolveDtrTable();
+        if (!$table) {
+            return response()->json(['data' => ['list' => []]]);
+        }
+
+        $dateColumn = $this->firstExistingColumn($table, ['dtrdate', 'ddate', 'datefile']);
+        $employeeColumn = $this->firstExistingColumn($table, ['emid', 'emdtrid']);
+
+        if (!$dateColumn || !$employeeColumn) {
+            return response()->json(['data' => ['list' => []]]);
+        }
+
+        $rows = DB::table($table)
+            ->where($employeeColumn, $dtrid)
+            ->whereBetween($dateColumn, [$from, $to])
+            ->orderBy($dateColumn)
+            ->get([
+                DB::raw("{$dateColumn} as dtrdate"),
+                DB::raw($this->safeColumnSql($table, 'amin')),
+                DB::raw($this->safeColumnSql($table, 'amout')),
+                DB::raw($this->safeColumnSql($table, 'pmin')),
+                DB::raw($this->safeColumnSql($table, 'pmout')),
+                DB::raw($this->safeColumnSql($table, 'otin')),
+                DB::raw($this->safeColumnSql($table, 'otout')),
+                DB::raw($this->safeColumnSql($table, 'olev')),
+                DB::raw($this->safeColumnSql($table, 'cntprob')),
+                DB::raw($this->safeColumnSql($table, 'otdtr')),
+            ]);
+
+        return response()->json([
+            'data' => [
+                'list' => $rows,
+            ],
+        ]);
+    }
+
+    public function latePostForm(Request $request): JsonResponse
+    {
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+        $dtrid = (string) $request->input('dtrid');
+
+        [$from, $to] = $this->resolveRange(
+            $month,
+            $year,
+            $cutoff,
+            $request->input('base_from'),
+            $request->input('base_to')
+        );
+
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
+        if (!$employee) {
+            return response()->json([
+                'message' => 'Employee not found.',
+            ], 404);
+        }
+
+        $remainingLate = $this->getRemainingLateMinutesForPeriod($dtrid, $month, $year, $cutoff, $from, $to);
+        $rates = $this->resolveEmployeeRates((int) $employee->id);
+        $split = $this->splitMinutes($remainingLate);
+
+        $dayEq = (float) $split['days'];
+        $hourEq = round($split['hours'] * 0.125, 3);
+        $minuteEq = round($split['minutes'] * (0.125 / 60), 4);
+
+        [$totalRem, $slRem, $vlRem] = $this->resolveLegacyLeaveBalancesForDtrRecord((string) $employee->dtrid, (int) $employee->id, $year, $month);
+
+        $halfDays = round($split['days'] / 2, 3);
+        $halfHours = round(($split['hours'] / 2) / 10, 3);
+        $halfMinutes = round((($split['minutes'] / 2) / 10) / 100, 3);
+        $halfTotal = round($halfDays + $halfHours + $halfMinutes, 3);
+
+        return response()->json([
+            'data' => [
+                'employee_name' => $this->employeeName($employee),
+                'salary' => [
+                    'days' => [
+                        'late' => $split['days'],
+                        'equivalent' => $dayEq,
+                        'post' => $split['days'],
+                        'rate' => $rates['daily'],
+                        'total' => round($split['days'] * $rates['daily'], 2),
+                    ],
+                    'hours' => [
+                        'late' => $split['hours'],
+                        'equivalent' => $hourEq,
+                        'post' => $split['hours'],
+                        'rate' => $rates['hourly'],
+                        'total' => round($split['hours'] * $rates['hourly'], 2),
+                    ],
+                    'minutes' => [
+                        'late' => $split['minutes'],
+                        'equivalent' => $minuteEq,
+                        'post' => $split['minutes'],
+                        'rate' => $rates['minute'],
+                        'total' => round($split['minutes'] * $rates['minute'], 2),
+                    ],
+                    'grand_total' => round(
+                        ($split['days'] * $rates['daily']) +
+                        ($split['hours'] * $rates['hourly']) +
+                        ($split['minutes'] * $rates['minute']),
+                        2
+                    ),
+                ],
+                'leave' => [
+                    'sl_remaining' => $slRem,
+                    'vl_remaining' => $vlRem,
+                    'total_remaining' => $totalRem,
+                    'days' => [
+                        'late' => $split['days'],
+                        'equivalent' => $dayEq,
+                        'sl_post' => $halfDays,
+                        'vl_post' => $halfDays,
+                    ],
+                    'hours' => [
+                        'late' => $split['hours'],
+                        'equivalent' => $hourEq,
+                        'sl_post' => $halfHours,
+                        'vl_post' => $halfHours,
+                    ],
+                    'minutes' => [
+                        'late' => $split['minutes'],
+                        'equivalent' => $minuteEq,
+                        'sl_post' => $halfMinutes,
+                        'vl_post' => $halfMinutes,
+                    ],
+                    'sl_total' => $halfTotal,
+                    'vl_total' => $halfTotal,
+                ],
+            ],
+        ]);
+    }
+
+    public function latePostSalary(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'dtrid' => ['required', 'string'],
+            'month' => ['required'],
+            'year' => ['required'],
+            'cutoff' => ['required', 'in:1,2,3'],
+            'post_month' => ['required'],
+            'post_year' => ['required'],
+            'post_cutoff' => ['required', 'in:1,2'],
+            'deduction_id' => ['nullable', 'integer', 'exists:deduction,id'],
+            'post_days' => ['nullable', 'numeric', 'min:0'],
+            'post_hours' => ['nullable', 'numeric', 'min:0'],
+            'post_minutes' => ['nullable', 'numeric', 'min:0'],
+            'salary_day' => ['nullable', 'numeric', 'min:0'],
+            'salary_hour' => ['nullable', 'numeric', 'min:0'],
+            'salary_minute' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $employee = EmployeeModel::query()->where('dtrid', (string) $validated['dtrid'])->first();
+        if (!$employee) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Employee not found.',
+            ], 404);
+        }
+
+        $day = (float) ($validated['post_days'] ?? 0);
+        $hours = (float) ($validated['post_hours'] ?? 0);
+        $minutesOnly = (float) ($validated['post_minutes'] ?? 0);
+
+        $totalMinutes = (int) round(($day * 480) + ($hours * 60) + $minutesOnly);
+
+        if ($totalMinutes <= 0) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Post value is invalid.',
+            ], 422);
+        }
+
+        $sourceMonth = str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT);
+        $sourceYear = (string) $validated['year'];
+        $sourceCutoff = (string) $validated['cutoff'];
+        $postMonth = str_pad((string) $validated['post_month'], 2, '0', STR_PAD_LEFT);
+        $postYear = (string) $validated['post_year'];
+        $postCutoff = (string) $validated['post_cutoff'];
+
+        $defaultRates = $this->resolveEmployeeRates((int) $employee->id);
+        $salDay = (float) ($validated['salary_day'] ?? $defaultRates['daily']);
+        $salHour = (float) ($validated['salary_hour'] ?? $defaultRates['hourly']);
+        $salMinute = (float) ($validated['salary_minute'] ?? $defaultRates['minute']);
+        $payeeAmount = round(($day * $salDay) + ($hours * $salHour) + ($minutesOnly * $salMinute), 2);
+
+        DB::transaction(function () use (
+            $employee,
+            $validated,
+            $day,
+            $hours,
+            $minutesOnly,
+            $totalMinutes,
+            $salDay,
+            $salHour,
+            $salMinute,
+            $payeeAmount,
+            $sourceMonth,
+            $sourceYear,
+            $sourceCutoff,
+            $postMonth,
+            $postYear,
+            $postCutoff
+        ) {
+            DB::table('emlatededuc')->updateOrInsert(
+                [
+                    'emdtrid' => (string) $employee->dtrid,
+                    'paymon' => $sourceMonth,
+                    'payyr' => $sourceYear,
+                    'paytype' => $sourceCutoff,
+                ],
+                [
+                    'emid' => (int) $employee->id,
+                    'nolate' => $totalMinutes,
+                    'crday' => $day,
+                    'crhr' => $hours,
+                    'crmn' => $minutesOnly,
+                    'crsalday' => $salDay,
+                    'crsalhr' => $salHour,
+                    'crsalmn' => $salMinute,
+                    'paymonpost' => $postMonth,
+                    'payyrpost' => $postYear,
+                    'paytypepost' => $postCutoff,
+                    'payeeamt' => $payeeAmount,
+                    'payroll' => 0,
+                    'deducid' => !empty($validated['deduction_id']) ? (int) $validated['deduction_id'] : 0,
+                    'postad' => 0,
+                ]
+            );
+
+            LateRecordPost::query()->updateOrCreate(
+                [
+                    'emid' => (string) $employee->dtrid,
+                    'recmon' => $sourceMonth,
+                    'recyr' => $sourceYear,
+                    'rtype' => $sourceCutoff,
+                    'crtype' => 1,
+                ],
+                [
+                    'nolate' => $totalMinutes,
+                    'nod' => $day,
+                    'nohr' => $hours,
+                    'nomin' => $minutesOnly,
+                    'postdate' => now()->toDateString(),
+                    'postad' => 0,
+                    'postype' => 1,
+                ]
+            );
+        });
+
+        $this->logHistory(
+            "Post late record to salary: {$employee->dtrid}, source {$sourceMonth}/{$sourceYear}/{$sourceCutoff}, post {$postMonth}/{$postYear}/{$postCutoff}, minutes {$totalMinutes}",
+            'Create'
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Late salary posted successfully.',
+        ]);
+    }
+
+    public function latePostLeave(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'dtrid' => ['required', 'string'],
+            'month' => ['required'],
+            'year' => ['required'],
+            'cutoff' => ['required', 'in:1,2,3'],
+            'post_date' => ['required', 'date'],
+            'sl_days' => ['nullable', 'numeric', 'min:0'],
+            'sl_hours' => ['nullable', 'numeric', 'min:0'],
+            'sl_minutes' => ['nullable', 'numeric', 'min:0'],
+            'vl_days' => ['nullable', 'numeric', 'min:0'],
+            'vl_hours' => ['nullable', 'numeric', 'min:0'],
+            'vl_minutes' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $employee = EmployeeModel::query()->where('dtrid', (string) $validated['dtrid'])->first();
+        if (!$employee) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Employee not found.',
+            ], 404);
+        }
+
+        $slDays = (float) ($validated['sl_days'] ?? 0);
+        $slHoursEq = (float) ($validated['sl_hours'] ?? 0);
+        $slMinutesEq = (float) ($validated['sl_minutes'] ?? 0);
+        $vlDays = (float) ($validated['vl_days'] ?? 0);
+        $vlHoursEq = (float) ($validated['vl_hours'] ?? 0);
+        $vlMinutesEq = (float) ($validated['vl_minutes'] ?? 0);
+
+        $slTotal = round($slDays + $slHoursEq + $slMinutesEq, 3);
+        $vlTotal = round($vlDays + $vlHoursEq + $vlMinutesEq, 3);
+
+        if ($slTotal <= 0 && $vlTotal <= 0) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Post value is invalid.',
+            ], 422);
+        }
+
+        [$totalRem, $slRem, $vlRem] = $this->resolveLegacyLeaveBalancesForDtrRecord((string) $employee->dtrid, (int) $employee->id, (int) $validated['year'], (int) $validated['month']);
+        unset($totalRem);
+
+        if ($slTotal > $slRem) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Please post sick leave not more than the remaining sick leave.',
+            ], 422);
+        }
+
+        if ($vlTotal > $vlRem) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Please post vacation leave not more than the remaining vacation leave.',
+            ], 422);
+        }
+
+        $totalMinutes = (int) round((($slTotal + $vlTotal) * 480));
+
+        $sourceMonth = str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT);
+        $sourceYear = (string) $validated['year'];
+        $sourceCutoff = (string) $validated['cutoff'];
+
+        DB::transaction(function () use (
+            $employee,
+            $validated,
+            $slTotal,
+            $vlTotal,
+            $totalMinutes,
+            $sourceMonth,
+            $sourceYear,
+            $sourceCutoff
+        ) {
+            $post = LateRecordPost::query()->firstOrNew([
+                'emid' => (string) $employee->dtrid,
+                'recmon' => $sourceMonth,
+                'recyr' => $sourceYear,
+                'rtype' => $sourceCutoff,
+                'crtype' => 2,
+            ]);
+
+            $post->fill([
+                'nolate' => $totalMinutes,
+                'nod' => 0,
+                'nohr' => 0,
+                'nomin' => $totalMinutes,
+                'postdate' => $validated['post_date'],
+                'postad' => 0,
+                'postype' => 2,
+            ]);
+            $post->save();
+
+            LeaveCreditRecord::query()->updateOrCreate(
+                [
+                    'emdtrid' => (string) $employee->dtrid,
+                    'recid' => (int) $post->id,
+                    'typerec' => 5,
+                ],
+                [
+                    'sickrec' => $slTotal,
+                    'vacrec' => $vlTotal,
+                    'yrlv' => (int) $sourceYear,
+                    'postad' => 0,
+                ]
+            );
+        });
+
+        $this->logHistory(
+            "Post late record to leave credit: {$employee->dtrid}, source {$sourceMonth}/{$sourceYear}/{$sourceCutoff}, SL {$slTotal}, VL {$vlTotal}",
+            'Create'
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Late leave credit posted successfully.',
+        ]);
+    }
+
+    public function otPostForm(Request $request): JsonResponse
+    {
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+        $dtrid = (string) $request->input('dtrid');
+
+        [$from, $to] = $this->resolveRange(
+            $month,
+            $year,
+            $cutoff,
+            $request->input('base_from'),
+            $request->input('base_to')
+        );
+
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
+        if (!$employee) {
+            return response()->json([
+                'message' => 'Employee not found.',
+            ], 404);
+        }
+
+        $hourlyRate = $this->resolveEmployeeRates((int) $employee->id)['hourly'];
+        $rows = $this->buildOtPostingRows($dtrid, $from, $to, $hourlyRate);
+
+        return response()->json([
+            'data' => [
+                'employee_name' => $this->employeeName($employee),
+                'rows' => $rows['rows'],
+                'grand_total' => $rows['grand_total'],
+                'grand_total_text' => number_format($rows['grand_total'], 2),
+            ],
+        ]);
+    }
+
+    public function otPostSave(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'dtrid' => ['required', 'string'],
+            'month' => ['required'],
+            'year' => ['required'],
+            'cutoff' => ['required', 'in:1,2,3'],
+            'post_month' => ['required'],
+            'post_year' => ['required'],
+            'post_cutoff' => ['required', 'in:1,2'],
+            'benefit_id' => ['required', 'integer', 'exists:benefit,id'],
+            'rows' => ['required', 'string'],
+        ]);
+
+        $employee = EmployeeModel::query()->where('dtrid', (string) $validated['dtrid'])->first();
+        if (!$employee) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Employee not found.',
+            ], 404);
+        }
+
+        $rows = json_decode((string) $validated['rows'], true);
+        if (!is_array($rows) || count($rows) === 0) {
+            return response()->json([
+                'status' => false,
+                'message' => 'No OT rows to post.',
+            ], 422);
+        }
+
+        $amount = round(collect($rows)->sum(function ($row) {
+            return (float) ($row['total'] ?? 0);
+        }), 2);
+
+        $sourceMonth = str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT);
+        $sourceYear = (string) $validated['year'];
+        $sourceCutoff = (string) $validated['cutoff'];
+        $postMonth = str_pad((string) $validated['post_month'], 2, '0', STR_PAD_LEFT);
+        $postYear = (string) $validated['post_year'];
+        $postCutoff = (string) $validated['post_cutoff'];
+
+        DB::table('emotadd')->updateOrInsert(
+            [
+                'emdtrid' => (string) $employee->dtrid,
+                'monot' => $sourceMonth,
+                'yrot' => $sourceYear,
+                'typeot' => $sourceCutoff,
+            ],
+            [
+                'emid' => (int) $employee->id,
+                'paymon' => $postMonth,
+                'payyr' => $postYear,
+                'paytype' => $postCutoff,
+                'payeeamt' => $amount,
+                'payrelease' => 0,
+                'benid' => (int) $validated['benefit_id'],
+            ]
+        );
+
+        $this->logHistory(
+            "Post overtime: {$employee->dtrid}, source {$sourceMonth}/{$sourceYear}/{$sourceCutoff}, post {$postMonth}/{$postYear}/{$postCutoff}, amount {$amount}",
+            'Create'
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'OT posted successfully.',
+        ]);
+    }
+
+    public function adjustmentGrid(Request $request): JsonResponse
+    {
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $dtrid = (string) $request->input('dtrid');
+
+        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+        $table = $this->resolveDtrTable();
+
+        $rows = [];
+        for ($day = 1; $day <= $daysInMonth; $day++) {
+            $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
+            $weekday = date('D', strtotime($date));
+
+            $record = null;
+            if ($table) {
+                $record = DB::table($table)
+                    ->where($this->firstExistingColumn($table, ['emid', 'emdtrid']), $dtrid)
+                    ->where($this->firstExistingColumn($table, ['dtrdate', 'ddate', 'datefile']), $date)
+                    ->first();
+            }
+
+            $rows[] = [
+                'day_no' => $day,
+                'date' => $date,
+                'weekday' => $weekday,
+                'record_id' => $record->id ?? null,
+                'amin' => $record->amin ?? '',
+                'amout' => $record->amout ?? '',
+                'pmin' => $record->pmin ?? '',
+                'pmout' => $record->pmout ?? '',
+            ];
+        }
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'list' => $rows,
+            ],
+        ]);
+    }
+
+    public function verifyAdjustPassword(Request $request): JsonResponse
+    {
+        $request->validate([
+            'password' => ['required', 'string'],
+        ]);
+
+        if (!Schema::hasTable('muser')) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Password verification table not found.',
+            ], 422);
+        }
+
+        $user = DB::table('muser')
+            ->where('levid', '1')
+            ->where('spassword', md5((string) $request->password))
+            ->first();
+
+        return response()->json([
+            'status' => (bool) $user,
+        ]);
+    }
+
+    public function updateAdjustment(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'record_id' => ['nullable'],
+            'dtrid' => ['required'],
+            'date' => ['required', 'date'],
+            'field' => ['required', 'in:amin,amout,pmin,pmout'],
+            'value' => ['nullable', 'string', 'max:20'],
+            'old_value' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        $dtrid = (string) $validated['dtrid'];
+        $date = (string) $validated['date'];
+        $field = (string) $validated['field'];
+        $value = trim((string) ($validated['value'] ?? ''));
+        $oldValue = trim((string) ($validated['old_value'] ?? ''));
+
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
+        if (! $employee) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Employee not found.',
+            ], 404);
+        }
+
+        DB::beginTransaction();
+
+        try {
+            $dtr = DtrRec::query()->firstOrNew([
+                'emid' => $dtrid,
+                'dtrdate' => $date,
+            ]);
+
+            if (! $dtr->exists) {
+                $dtr->amin = null;
+                $dtr->amout = null;
+                $dtr->pmin = null;
+                $dtr->pmout = null;
+                $dtr->otin = null;
+                $dtr->otout = null;
+                $dtr->olev = 0;
+                $dtr->cntprob = 1;
+                $dtr->otdtr = 0;
+            }
+
+            $dtr->{$field} = $value === '' ? null : $this->normalizeTime($value);
+            $dtr->save();
+
+            if ($oldValue !== '' && Schema::hasTable('dtrmac')) {
+                DtrMac::query()
+                    ->where('emid', $dtrid)
+                    ->where('ddate', $date)
+                    ->where('dtime', $this->normalizeTime($oldValue))
+                    ->update([
+                        'dtime' => $value === '' ? '00:00:00' : $this->normalizeTime($value),
+                    ]);
+            }
+
+            $this->dtrEvaluationService->evaluateEmployeeDate($dtrid, $date, $employee);
+            $this->dtrOtEvaluationService->evaluateEmployeeOt($dtrid, $date, $date);
+
+            DB::commit();
+
+            $this->logHistory(
+                "Modify DTR: {$date}, DTR ID {$dtrid}, field {$field}, value {$value}",
+                'Update'
+            );
+
+            return response()->json([
+                'status' => true,
+                'record_id' => $dtr->id,
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => false,
+                'message' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+
+    public function import(Request $request): JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt,dat'],
+        ]);
+
+        if (!Schema::hasTable('dtrmac')) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'Table dtrmac does not exist.',
+            ], 422);
+        }
+
+        try {
+            $path = $request->file('file')->getRealPath();
+            $handle = fopen($path, 'r');
+
+            if (!$handle) {
+                return response()->json([
+                    'status'  => false,
+                    'message' => 'Unable to read file.',
+                ], 422);
+            }
+
+            $firstRow = fgetcsv($handle, 0, ',');
+            $rows = [];
+
+            if ($firstRow !== false) {
+                if ($this->looksLikeDtrImportDataRow($firstRow)) {
+                    $rows[] = $firstRow;
+                }
+            }
+
+            while (($row = fgetcsv($handle, 0, ',')) !== false) {
+                $rows[] = $row;
+            }
+
+            $inserted = 0;
+            DB::beginTransaction();
+
+            foreach ($rows as $row) {
+                if (!is_array($row) || count($row) < 4) {
+                    continue;
+                }
+
+                $emid = trim((string) $row[0]);
+                $dateTimeRaw = trim((string) $row[1]);
+                $dno = trim((string) $row[2]);
+                $dtype = trim((string) $row[3]);
+
+                if ($emid === '' || $dateTimeRaw === '') {
+                    continue;
+                }
+
+                $dt = date_create($dateTimeRaw);
+                if (! $dt) {
+                    continue;
+                }
+
+                $ddate = $dt->format('Y-m-d');
+                $dtime = $dt->format('H:i:s');
+
+                $exists = DB::table('dtrmac')
+                    ->where('emid', $emid)
+                    ->where('ddate', $ddate)
+                    ->where('dtime', $dtime)
+                    ->where('dtype', $dtype)
+                    ->exists();
+
+                if (! $exists) {
+                    DB::table('dtrmac')->insert([
+                        'emid'  => $emid,
+                        'ddate' => $ddate,
+                        'dtime' => $dtime,
+                        'dno'   => $dno === '' ? 0 : $dno,
+                        'dtype' => $dtype === '' ? null : $dtype,
+                    ]);
+                    $inserted++;
+                }
+            }
+
+            fclose($handle);
+            DB::commit();
+
+            $this->logHistory("Import DTR: {$inserted} record(s) added", 'Create');
+
+            return response()->json([
+                'status'  => true,
+                'message' => "Imported successfully. {$inserted} record(s) added.",
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            Log::error('DTR import failed', [
+                'message' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'status'  => false,
+                'message' => 'Import failed. ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    public function deleteBatch(Request $request): JsonResponse
+    {
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+
+        [$from, $to] = $this->resolveRange($month, $year, $cutoff, null, null);
+
+        DB::transaction(function () use ($from, $to) {
+            $this->deleteRangeByDate('dtrrec', ['dtrdate', 'ddate', 'datefile'], $from, $to);
+            $this->deleteRangeByDate('dtrrecprint', ['dtrdate', 'ddate', 'datefile'], $from, $to);
+            $this->deleteRangeByDate('evaltime', ['ddate', 'dtrdate', 'datefile'], $from, $to);
+        });
+
+        $this->logHistory("Delete DTR Batch: {$from} to {$to}", 'Delete');
+
+        return response()->json([
+            'status' => true,
+            'message' => 'DTR records deleted successfully.',
+        ]);
+    }
+
+    public function deleteOne(Request $request): JsonResponse
+    {
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+        $dtrid = (string) $request->input('dtrid');
+
+        [$from, $to] = $this->resolveRange($month, $year, $cutoff, null, null);
+
+        DB::transaction(function () use ($dtrid, $from, $to) {
+            $this->deleteEmployeeRange('dtrrec', ['emid', 'emdtrid'], ['dtrdate', 'ddate', 'datefile'], $dtrid, $from, $to);
+            $this->deleteEmployeeRange('dtrrecprint', ['emid', 'emdtrid'], ['dtrdate', 'ddate', 'datefile'], $dtrid, $from, $to);
+            $this->deleteEmployeeRange('evaltime', ['emdtrid', 'emid'], ['ddate', 'dtrdate', 'datefile'], $dtrid, $from, $to);
+        });
+
+        $this->logHistory("Delete Employee DTR: {$dtrid}, {$from} to {$to}", 'Delete');
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Employee DTR records deleted successfully.',
+        ]);
+    }
+
+    public function printOne(Request $request): View
+    {
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+        [$from, $to] = $this->resolveRange($month, $year, $cutoff, $request->input('base_from'), $request->input('base_to'));
+
+        $employee = null;
+        $employeeId = $request->input('employee_id');
+        $dtrid = $request->input('dtrid');
+
+        if ($employeeId) {
+            $employee = EmployeeModel::query()->where('id', $employeeId)->first();
+        }
+
+        if (!$employee && $dtrid) {
+            $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
+        }
+
+        abort_unless($employee, 404);
+
+        $print = $this->buildCsForm48Data($employee, $month, $year, $from, $to);
+
+        $this->logHistory(
+            "Print DTR One: employee_id {$employee->id}, {$print['month_label']}, range {$from} to {$to}",
+            'Print'
+        );
+
+        return view('pages.transaction.daily_time_record.dtr_record_print_one', $print);
+    }
+
+    public function printAll(Request $request): View
+    {
+        $branch = $request->filled('branch') ? (int) $request->branch : null;
+        $department = $request->filled('department') ? (int) $request->department : null;
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+        [$from, $to] = $this->resolveRange($month, $year, $cutoff, $request->input('base_from'), $request->input('base_to'));
+
+        $employees = $this->employeeBaseQuery($branch, $department)->get();
+
+        $documents = $employees->map(function ($employee) use ($month, $year, $from, $to) {
+            return $this->buildCsForm48Data($employee, $month, $year, $from, $to);
+        });
+
+        $this->logHistory("Print DTR All: {$month}/{$year}, range {$from} to {$to}", 'Print');
+
+        return view('pages.transaction.daily_time_record.dtr_record_print_all', [
+            'documents' => $documents,
+            'month' => $month,
+            'year' => $year,
+            'from' => $from,
+            'to' => $to,
+        ]);
+    }
+
+    public function evaluateAll(Request $request): JsonResponse
+    {
+        $branch = $request->filled('branch') ? (int) $request->branch : null;
+        $department = $request->filled('department') ? (int) $request->department : null;
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+
+        [$from, $to] = $this->resolveRange(
+            $month,
+            $year,
+            $cutoff,
+            $request->input('base_from'),
+            $request->input('base_to')
+        );
+
+        $employees = $this->employeeBaseQuery($branch, $department)->get(['id', 'dtrid']);
+
+        DB::beginTransaction();
+        try {
+            $this->dtrEvaluationService->evaluate([
+                'employees' => $employees,
+                'from' => $from,
+                'to' => $to,
+            ]);
+
+            DB::commit();
+
+            $this->logHistory("Evaluate All DTR: {$from} to {$to}", 'Update');
+
+            return response()->json([
+                'status' => true,
+                'message' => 'DTR evaluation completed.',
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('Evaluate All DTR failed', ['message' => $e->getMessage()]);
+
+            return response()->json([
+                'status' => false,
+                'message' => 'DTR evaluation failed. ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    public function evaluateMonthlyAll(Request $request): JsonResponse
+    {
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+
+        [$from, $to] = $this->resolveRange(
+            $month,
+            $year,
+            $cutoff,
+            $request->input('base_from'),
+            $request->input('base_to')
+        );
+
+        if (!Schema::hasTable('schedspecial')) {
+            return response()->json([
+                'status' => false,
+                'message' => 'schedspecial table not found.',
+            ], 422);
+        }
+
+        $employees = DB::table('schedspecial as ss')
+            ->join('employee as e', 'e.dtrid', '=', 'ss.emid')
+            ->where('ss.lmnth', str_pad((string) $month, 2, '0', STR_PAD_LEFT))
+            ->where('ss.lyr', (string) $year)
+            ->where('e.emrem', 1)
+            ->orderBy('e.lname')
+            ->orderBy('e.fname')
+            ->orderBy('e.mname')
+            ->get([
+                'e.id',
+                'e.dtrid',
+            ]);
+
+        DB::beginTransaction();
+        try {
+            $this->dtrEvaluationService->evaluate([
+                'employees' => $employees,
+                'from' => $from,
+                'to' => $to,
+            ]);
+
+            DB::commit();
+
+            $this->logHistory("Evaluate Monthly DTR: {$from} to {$to}", 'Update');
+
+            return response()->json([
+                'status' => true,
+                'message' => 'Monthly DTR evaluation completed.',
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('Evaluate Monthly DTR failed', ['message' => $e->getMessage()]);
+
+            return response()->json([
+                'status' => false,
+                'message' => 'Monthly DTR evaluation failed. ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    public function evaluateOne(Request $request): JsonResponse
+    {
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+        $monthlyMode = (int) $request->input('monthly_mode', 0);
+
+        [$from, $to] = $monthlyMode === 1
+            ? $this->resolveRange($month, $year, $cutoff, $request->input('base_from'), $request->input('base_to'))
+            : $this->resolveRange($month, $year, '3', null, null);
+
+        $dtrid = (string) ($request->input('emp_id') ?: $request->input('dtrid'));
+
+        DB::beginTransaction();
+        try {
+            $this->dtrEvaluationService->evaluateEmployee($dtrid, $from, $to);
+
+            DB::commit();
+
+            $this->logHistory("Evaluate One DTR: {$dtrid}, {$from} to {$to}", 'Update');
+
+            return response()->json([
+                'status' => true,
+                'message' => 'Individual DTR evaluation completed.',
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('Evaluate One DTR failed', ['message' => $e->getMessage()]);
+
+            return response()->json([
+                'status' => false,
+                'message' => 'Individual DTR evaluation failed. ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    public function evaluateOtOne(Request $request): JsonResponse
+    {
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+
+        [$from, $to] = $this->resolveRange($month, $year, $cutoff, null, null);
+        $dtrid = (string) ($request->input('emp_id') ?: $request->input('dtrid'));
+
+        DB::beginTransaction();
+        try {
+            $this->dtrOtEvaluationService->evaluateEmployeeOt($dtrid, $from, $to);
+
+            DB::commit();
+
+            $this->logHistory("Evaluate OT One: {$dtrid}, {$from} to {$to}", 'Update');
+
+            return response()->json([
+                'status' => true,
+                'message' => 'Individual OT evaluation completed.',
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('Evaluate OT One failed', ['message' => $e->getMessage()]);
+
+            return response()->json([
+                'status' => false,
+                'message' => 'Individual OT evaluation failed. ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    private function resolveLegacyLeaveBalancesForDtrRecord(string $dtrid, int $employeeId, int $requestedYear, int $requestedMonth): array
+    {
+        if (!Schema::hasTable('emleaverec')) {
+            return [0.0, 0.0, 0.0];
+        }
+
+        $candidateYears = array_values(array_unique([(int) now()->format('Y'), $requestedYear]));
+        $candidateMonths = array_values(array_unique([(int) now()->format('m'), $requestedMonth]));
+        $candidateIds = array_values(array_unique(array_filter([$dtrid, (string) $employeeId], fn ($v) => (string) $v !== '')));
+
+        foreach ($candidateYears as $year) {
+            foreach ($candidateIds as $candidateId) {
+                $base = DB::table('emleaverec')
+                    ->where('emid', $candidateId)
+                    ->where('yrleave', $year)
+                    ->first();
+
+                if (!$base) {
+                    continue;
+                }
+
+                foreach ($candidateMonths as $month) {
+                    $rvl = (float) ($base->vacleave ?? 0);
+                    $rsl = (float) ($base->sickleave ?? 0);
+                    $rremvl = (float) ($base->remvleave ?? 0);
+                    $rremsl = (float) ($base->remsleave ?? 0);
+
+                    $rtotleavsl = ($rsl * $month) + $rremsl;
+                    $rtotleavvl = ($rvl * $month) + $rremvl;
+                    $rtotalleave = (($rsl + $rvl) * $month) + $rremvl + $rremsl;
+
+                    $sumSl = 0.0;
+                    $sumVl = 0.0;
+
+                    if (Schema::hasTable('leavecreditrec')) {
+                        $used = DB::table('leavecreditrec')
+                            ->selectRaw('COALESCE(SUM(sickrec),0) as slcon, COALESCE(SUM(vacrec),0) as vlcon')
+                            ->where('emdtrid', $candidateId)
+                            ->where('yrlv', $year)
+                            ->first();
+
+                        $sumSl = (float) ($used->slcon ?? 0);
+                        $sumVl = (float) ($used->vlcon ?? 0);
+                    }
+
+                    $remTotal = max(0, $rtotalleave - ($sumSl + $sumVl));
+                    $remSl = max(0, $rtotleavsl - $sumSl);
+                    $remVl = max(0, $rtotleavvl - $sumVl);
+
+                    return [
+                        round($remTotal, 3),
+                        round($remSl, 3),
+                        round($remVl, 3),
+                    ];
+                }
+            }
+        }
+
+        return [0.0, 0.0, 0.0];
+    }
+
+    private function resolveEmployeeScheduleRow(int $employeeId, string $date): array
+    {
+        $dayMap = [
+            'Mon' => 1,
+            'Tue' => 2,
+            'Wed' => 3,
+            'Thu' => 4,
+            'Fri' => 5,
+            'Sat' => 6,
+            'Sun' => 7,
+        ];
+
+        $dow = date('D', strtotime($date));
+        $sday = $dayMap[$dow] ?? null;
+
+        $row = EmSched::query()
+            ->where('emid', $employeeId)
+            ->where('sday', $sday)
+            ->first();
+
+        return [
+            'sinam' => (string) ($row->sinam ?? '00:00:00'),
+            'soutam' => (string) ($row->soutam ?? '00:00:00'),
+            'sinpm' => (string) ($row->sinpm ?? '00:00:00'),
+            'soutpm' => (string) ($row->soutpm ?? '00:00:00'),
+        ];
+    }
+
+    private function computeAdjustmentLate(?string $actual, string $official): int
+    {
+        $actual = trim((string) $actual);
+        $official = trim((string) $official);
+
+        if ($official === '' || substr($official, 0, 2) < 1) {
+            return 0;
+        }
+
+        if ($actual === '') {
+            return 120;
+        }
+
+        $diff = (int) floor((strtotime($this->normalizeTime($actual)) - strtotime($official)) / 60);
+        if ($diff < 1) {
+            return 0;
+        }
+
+        return $diff === 240 ? 120 : $diff;
+    }
+
+    private function computeAdjustmentUnder(?string $actual, string $official): int
+    {
+        $actual = trim((string) $actual);
+        $official = trim((string) $official);
+
+        if ($official === '' || substr($official, 0, 2) < 1) {
+            return 0;
+        }
+
+        if ($actual === '') {
+            return 120;
+        }
+
+        $diff = (int) floor((strtotime($official) - strtotime($this->normalizeTime($actual))) / 60);
+        if ($diff < 1) {
+            return 0;
+        }
+
+        return $diff === 240 ? 120 : $diff;
+    }
+
+    private function legacyOtHoursFromMinutes(int $minutes): float
+    {
+        if ($minutes <= 0) {
+            return 0.0;
+        }
+
+        $hour = intdiv($minutes, 60);
+        $min = $minutes % 60;
+
+        if ($hour > 0) {
+            return (float) ($hour . '.' . $min);
+        }
+
+        if ($min > 0) {
+            return (float) ('0.' . $min);
+        }
+
+        return 0.0;
+    }
+
+    private function resolveOtRatePercent(string $dtrid, string $date): float
+    {
+        $rate = Ovtimerec::query()
+            ->where('dtremid', $dtrid)
+            ->where('ddate', $date)
+            ->value('ratehr');
+
+        if ($rate !== null) {
+            return (float) $rate;
+        }
+
+        $rate = Ovtimeset::query()
+            ->where('dtremid', $dtrid)
+            ->where('ddate', $date)
+            ->value('ratehr');
+
+        return $rate !== null ? (float) $rate : 0.0;
+    }
+
+    public function latePostHistory(Request $request): JsonResponse
+    {
+        $dtrid = (string) $request->input('dtrid');
+
+        if ($dtrid === '' || !Schema::hasTable('laterecordpost')) {
+            return response()->json(['data' => ['list' => []]]);
+        }
+
+        $rows = DB::table('laterecordpost')
+            ->selectRaw('MIN(id) as id, emid, COALESCE(SUM(nolate),0) as total_posted, recmon, recyr, rtype, crtype')
+            ->where('emid', $dtrid)
+            ->groupBy('emid', 'recmon', 'recyr', 'rtype', 'crtype')
+            ->orderByDesc('recyr')
+            ->orderByDesc('recmon')
+            ->orderByDesc('rtype')
+            ->get();
+
+        $list = $rows->values()->map(function ($row, int $index) {
+            return [
+                'id' => (int) $row->id,
+                'no' => $index + 1,
+                'period' => sprintf('%s/%s - %s', $row->recyr, str_pad((string) $row->recmon, 2, '0', STR_PAD_LEFT), $this->cutoffLabel((string) $row->rtype)),
+                'late' => $this->gdayhrmin((int) ($row->total_posted ?? 0)),
+                'remark' => ((int) $row->crtype === 2) ? 'Leave Credit' : 'Salary',
+                'recmon' => (string) $row->recmon,
+                'recyr' => (string) $row->recyr,
+                'rtype' => (string) $row->rtype,
+                'crtype' => (string) $row->crtype,
+            ];
+        });
+
+        return response()->json(['data' => ['list' => $list]]);
+    }
+
+    public function deleteLatePostHistory(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'dtrid' => ['required'],
+            'recmon' => ['required'],
+            'recyr' => ['required'],
+            'rtype' => ['required'],
+            'crtype' => ['required'],
+        ]);
+
+        DB::transaction(function () use ($validated) {
+            $dtrid = (string) $validated['dtrid'];
+            $recmon = str_pad((string) $validated['recmon'], 2, '0', STR_PAD_LEFT);
+            $recyr = (string) $validated['recyr'];
+            $rtype = (string) $validated['rtype'];
+            $crtype = (string) $validated['crtype'];
+
+            $ids = DB::table('laterecordpost')
+                ->where('emid', $dtrid)
+                ->where('recmon', $recmon)
+                ->where('recyr', $recyr)
+                ->where('rtype', $rtype)
+                ->where('crtype', $crtype)
+                ->pluck('id')
+                ->all();
+
+            if ($crtype === '1' && Schema::hasTable('emlatededuc')) {
+                DB::table('emlatededuc')
+                    ->where('emdtrid', $dtrid)
+                    ->where('paymon', $recmon)
+                    ->where('payyr', $recyr)
+                    ->where('paytype', $rtype)
+                    ->delete();
+            }
+
+            if ($crtype === '2' && Schema::hasTable('leavecreditrec') && !empty($ids)) {
+                DB::table('leavecreditrec')
+                    ->where('emdtrid', $dtrid)
+                    ->whereIn('recid', $ids)
+                    ->where('typerec', 5)
+                    ->delete();
+            }
+
+            DB::table('laterecordpost')
+                ->where('emid', $dtrid)
+                ->where('recmon', $recmon)
+                ->where('recyr', $recyr)
+                ->where('rtype', $rtype)
+                ->where('crtype', $crtype)
+                ->delete();
+        });
+
+        $this->logHistory("Delete Late Post History: {$validated['dtrid']} {$validated['recyr']}/{$validated['recmon']} {$validated['rtype']} {$validated['crtype']}", 'Delete');
+
+        return response()->json(['status' => true, 'message' => 'Posted late record deleted successfully.']);
+    }
+
+    public function otPostHistory(Request $request): JsonResponse
+    {
+        $dtrid = (string) $request->input('dtrid');
+
+        if ($dtrid === '' || !Schema::hasTable('emotadd')) {
+            return response()->json(['data' => ['list' => []]]);
+        }
+
+        $rows = DB::table('emotadd as eo')
+            ->leftJoin('benefit as b', 'b.id', '=', 'eo.benid')
+            ->where('eo.emdtrid', $dtrid)
+            ->orderByDesc('eo.yrot')
+            ->orderByDesc('eo.monot')
+            ->orderByDesc('eo.typeot')
+            ->get([
+                'eo.id',
+                'eo.monot',
+                'eo.yrot',
+                'eo.typeot',
+                'eo.paymon',
+                'eo.payyr',
+                'eo.paytype',
+                'eo.payeeamt',
+                'b.code as benefit_code',
+                'b.name as benefit_name',
+            ]);
+
+        $list = $rows->values()->map(function ($row, int $index) {
+            return [
+                'id' => (int) $row->id,
+                'no' => $index + 1,
+                'source_period' => sprintf('%s/%s - %s', $row->yrot, str_pad((string) $row->monot, 2, '0', STR_PAD_LEFT), $this->cutoffLabel((string) $row->typeot)),
+                'post_period' => sprintf('%s/%s - %s', $row->payyr, str_pad((string) $row->paymon, 2, '0', STR_PAD_LEFT), $this->cutoffLabel((string) $row->paytype)),
+                'total' => number_format((float) ($row->payeeamt ?? 0), 2),
+                'benefit' => trim(((string) ($row->benefit_code ?? '')) . (((string) ($row->benefit_name ?? '')) !== '' ? ' - ' . $row->benefit_name : '')),
+            ];
+        });
+
+        return response()->json(['data' => ['list' => $list]]);
+    }
+
+    public function deleteOtPostHistory(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'id' => ['required', 'integer'],
+        ]);
+
+        DB::table('emotadd')->where('id', (int) $validated['id'])->delete();
+
+        $this->logHistory("Delete OT Post History: {$validated['id']}", 'Delete');
+
+        return response()->json(['status' => true, 'message' => 'Posted OT record deleted successfully.']);
+    }
+
+    private function employeeBaseQuery(?int $branch, ?int $department)
+    {
+        return EmployeeModel::query()
+            ->select([
+                'id',
+                'dtrid',
+                'ecode',
+                'lname',
+                'fname',
+                'mname',
+                'branch',
+                'dept',
+                'emrem',
+            ])
+            ->where('emrem', 1)
+            ->when($branch !== null && $department !== null, function ($query) use ($branch, $department) {
+                $query->where('branch', $branch)
+                    ->where('dept', $department);
+            })
+            ->when($branch !== null && $department === null, function ($query) use ($branch) {
+                $query->where('branch', $branch);
+            })
+            ->when($branch === null && $department !== null, function ($query) use ($department) {
+                $query->where('dept', $department);
+            })
+            ->orderBy('lname')
+            ->orderBy('fname')
+            ->orderBy('mname');
+    }
+
+    private function resolveDtrTable(): ?string
+    {
+        if (Schema::hasTable('dtrrec')) {
+            return 'dtrrec';
+        }
+
+        if (Schema::hasTable('dtrrecord')) {
+            return 'dtrrecord';
+        }
+
+        return null;
+    }
+
+    private function resolveDtrPrintTable(): ?string
+    {
+        if (Schema::hasTable('dtrrecprint')) {
+            return 'dtrrecprint';
+        }
+
+        return $this->resolveDtrTable();
+    }
+
+    private function resolveOtPostTable(): ?string
+    {
+        foreach (['otpost', 'ovtimepost', 'ovtimesetpost', 'otbenefitpost'] as $table) {
+            if (Schema::hasTable($table)) {
+                return $table;
+            }
+        }
+
+        return null;
+    }
+
+    private function buildCsForm48Data(EmployeeModel $employee, int $month, int $year, string $from, string $to): array
+    {
+        $monthStart = sprintf('%04d-%02d-01', $year, $month);
+        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+
+        $printTable = $this->resolveDtrPrintTable();
+        $printMap = [];
+
+        if ($printTable) {
+            $dateColumn = $this->firstExistingColumn($printTable, ['dtrdate', 'ddate', 'datefile']);
+            $employeeColumn = $this->firstExistingColumn($printTable, ['emid', 'emdtrid']);
+
+            if ($dateColumn && $employeeColumn) {
+                $printRows = DB::table($printTable)
+                    ->where($employeeColumn, $employee->dtrid)
+                    ->whereBetween($dateColumn, [$from, $to])
+                    ->orderBy($dateColumn)
+                    ->get([
+                        DB::raw("{$dateColumn} as dtrdate"),
+                        DB::raw($this->safeColumnSql($printTable, 'amin')),
+                        DB::raw($this->safeColumnSql($printTable, 'amout')),
+                        DB::raw($this->safeColumnSql($printTable, 'pmin')),
+                        DB::raw($this->safeColumnSql($printTable, 'pmout')),
+                    ]);
+
+                foreach ($printRows as $row) {
+                    $printMap[$row->dtrdate] = $row;
+                }
+            }
+        }
+
+        $evalMap = [];
+        if (Schema::hasTable('evaltime')) {
+            $dateColumn = $this->firstExistingColumn('evaltime', ['ddate', 'dtrdate', 'datefile']);
+            $employeeColumn = $this->firstExistingColumn('evaltime', ['emdtrid', 'emid']);
+
+            if ($dateColumn && $employeeColumn) {
+                $evalRows = DB::table('evaltime')
+                    ->selectRaw("
+                        {$dateColumn} as ddate,
+                        COALESCE(nlateam,0) as nlateam,
+                        COALESCE(nlateoutam,0) as nlateoutam,
+                        COALESCE(nlatepm,0) as nlatepm,
+                        COALESCE(nlateoutpm,0) as nlateoutpm
+                    ")
+                    ->where($employeeColumn, $employee->dtrid)
+                    ->whereBetween($dateColumn, [$from, $to])
+                    ->get();
+
+                foreach ($evalRows as $row) {
+                    $evalMap[$row->ddate] = $row;
+                }
+            }
+        }
+
+        $totalLate = 0;
+        $totalLateAm = 0;
+        $totalLatePm = 0;
+        $totalOt = 0;
+
+        if (Schema::hasTable('evaltime')) {
+            $dateColumn = $this->firstExistingColumn('evaltime', ['ddate', 'dtrdate', 'datefile']);
+            $employeeColumn = $this->firstExistingColumn('evaltime', ['emdtrid', 'emid']);
+            $otColumn = $this->firstExistingColumn('evaltime', ['otime', 'otmin', 'otmins']);
+
+            if ($dateColumn && $employeeColumn) {
+                $totals = DB::table('evaltime')
+                    ->selectRaw("
+                        COALESCE(SUM(nlateam),0) + COALESCE(SUM(nlateoutam),0) + COALESCE(SUM(nlatepm),0) + COALESCE(SUM(nlateoutpm),0) as total_late,
+                        COALESCE(SUM(nlateam),0) + COALESCE(SUM(nlateoutam),0) as total_late_am,
+                        COALESCE(SUM(nlatepm),0) + COALESCE(SUM(nlateoutpm),0) as total_late_pm,
+                        COALESCE(SUM(" . ($otColumn ?: '0') . "),0) as total_ot
+                    ")
+                    ->where($employeeColumn, $employee->dtrid)
+                    ->whereBetween($dateColumn, [$from, $to])
+                    ->first();
+
+                $totalLate = (int) ($totals->total_late ?? 0);
+                $totalLateAm = (int) ($totals->total_late_am ?? 0);
+                $totalLatePm = (int) ($totals->total_late_pm ?? 0);
+                $totalOt = (int) ($totals->total_ot ?? 0);
+            }
+        }
+
+        $days = [];
+        for ($day = 1; $day <= $daysInMonth; $day++) {
+            $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
+            $printRow = $printMap[$date] ?? null;
+            $evalRow = $evalMap[$date] ?? null;
+
+            $lateAm = 0;
+            $latePm = 0;
+
+            if ($evalRow) {
+                $lateAm = (int) ($evalRow->nlateam ?? 0) + (int) ($evalRow->nlateoutam ?? 0);
+                $latePm = (int) ($evalRow->nlatepm ?? 0) + (int) ($evalRow->nlateoutpm ?? 0);
+            }
+
+            $days[] = [
+                'day' => $day,
+                'date' => $date,
+                'am_in' => $this->formatPrintTime($printRow->amin ?? ''),
+                'am_out' => $this->formatPrintTime($printRow->amout ?? ''),
+                'pm_in' => $this->formatPrintTime($printRow->pmin ?? ''),
+                'pm_out' => $this->formatPrintTime($printRow->pmout ?? ''),
+                'late_am' => $this->comdhm($lateAm),
+                'late_pm' => $this->comdhm($latePm),
+                'undertime' => $this->comdhm($lateAm + $latePm),
+            ];
+        }
+
+        return [
+            'employee' => $employee,
+            'employee_name_upper' => strtoupper(trim($employee->lname . ', ' . $employee->fname . ($employee->mname ? ' ' . $employee->mname : ''))),
+            'month_label' => date('F Y', strtotime($monthStart)),
+            'days' => $days,
+            'total_late' => $this->gdayhrmin($totalLate),
+            'total_late_am' => $this->gdayhrmin($totalLateAm),
+            'total_late_pm' => $this->gdayhrmin($totalLatePm),
+            'total_ot' => $this->gdayhrmin($totalOt),
+            'range_from' => $from,
+            'range_to' => $to,
+        ];
+    }
+
+    private function loadLateMap($dtrIds, string $from, string $to): array
+    {
+        if ($dtrIds->isEmpty() || !Schema::hasTable('evaltime')) {
+            return [];
+        }
+
+        $dateColumn = $this->firstExistingColumn('evaltime', ['ddate', 'dtrdate', 'datefile']);
+        $employeeColumn = $this->firstExistingColumn('evaltime', ['emdtrid', 'emid']);
+
+        if (!$dateColumn || !$employeeColumn) {
+            return [];
+        }
+
+        return EvalTime::query()
+            ->selectRaw("{$employeeColumn} as emdtrid, COALESCE(SUM(nlateam),0) + COALESCE(SUM(nlateoutam),0) + COALESCE(SUM(nlatepm),0) + COALESCE(SUM(nlateoutpm),0) AS nolate")
+            ->whereIn($employeeColumn, $dtrIds)
+            ->whereBetween($dateColumn, [$from, $to])
+            ->groupBy($employeeColumn)
+            ->pluck('nolate', 'emdtrid')
+            ->toArray();
+    }
+
+    private function loadOvertimeMap($dtrIds, string $from, string $to): array
+    {
+        if ($dtrIds->isEmpty() || !Schema::hasTable('evaltime')) {
+            return [];
+        }
+
+        $dateColumn = $this->firstExistingColumn('evaltime', ['ddate', 'dtrdate', 'datefile']);
+        $employeeColumn = $this->firstExistingColumn('evaltime', ['emdtrid', 'emid']);
+        $otColumn = $this->firstExistingColumn('evaltime', ['otime', 'otmin', 'otmins']);
+
+        if (!$dateColumn || !$employeeColumn || !$otColumn) {
+            return [];
+        }
+
+        return DB::table('evaltime')
+            ->selectRaw("{$employeeColumn} as emdtrid, COALESCE(SUM({$otColumn}),0) as total_ot")
+            ->whereIn($employeeColumn, $dtrIds)
+            ->whereBetween($dateColumn, [$from, $to])
+            ->groupBy($employeeColumn)
+            ->pluck('total_ot', 'emdtrid')
+            ->toArray();
+    }
+
+    private function getRemainingLateMinutesForPeriod(string $dtrid, int $month, int $year, string $cutoff, string $from, string $to): int
+    {
+        $lateMap = $this->loadLateMap(collect([$dtrid]), $from, $to);
+        $lateMinutes = (int) ($lateMap[$dtrid] ?? 0);
+
+        $posted = 0;
+        if (Schema::hasTable('laterecordpost')) {
+            $query = DB::table('laterecordpost')->where('emid', $dtrid);
+
+            if (Schema::hasColumn('laterecordpost', 'recmon')) {
+                $query->where('recmon', str_pad((string) $month, 2, '0', STR_PAD_LEFT));
+            }
+            if (Schema::hasColumn('laterecordpost', 'recyr')) {
+                $query->where('recyr', (string) $year);
+            }
+            if (Schema::hasColumn('laterecordpost', 'rtype')) {
+                $query->where('rtype', $cutoff);
+            }
+
+            $posted = (int) $query->sum(Schema::hasColumn('laterecordpost', 'nolate') ? 'nolate' : DB::raw('0'));
+        }
+
+        return max(0, $lateMinutes - $posted);
+    }
+
+    private function resolveEmployeeRates(int $employeeId): array
+    {
+        $row = EmployeeSalaryModel::query()
+            ->from('emsalary as es')
+            ->join('salarygrade as sg', 'sg.id', '=', 'es.salid')
+            ->where('es.emid', $employeeId)
+            ->first([
+                'sg.sgamount',
+                'sg.sghalf',
+                'sg.dayamt',
+                'sg.hramt',
+                'sg.mnamt',
+            ]);
+
+        return [
+            'monthly' => round((float) ($row->sgamount ?? 0), 2),
+            'half' => round((float) ($row->sghalf ?? 0), 2),
+            'daily' => round((float) ($row->dayamt ?? 0), 2),
+            'hourly' => round((float) ($row->hramt ?? 0), 2),
+            'minute' => round((float) ($row->mnamt ?? 0), 2),
+        ];
+    }
+
+    private function looksLikeDtrImportDataRow(array $row): bool
+    {
+        if (count($row) < 2) {
+            return false;
+        }
+
+        $emid = trim((string) ($row[0] ?? ''));
+        $dateTimeRaw = trim((string) ($row[1] ?? ''));
+
+        if ($emid === '' || $dateTimeRaw === '') {
+            return false;
+        }
+
+        return date_create($dateTimeRaw) !== false;
+    }
+
+
+    private function splitMinutes(int $minutes): array
+    {
+        $days = intdiv($minutes, 480);
+        $remaining = $minutes - ($days * 480);
+        $hours = intdiv($remaining, 60);
+        $mins = $remaining - ($hours * 60);
+
+        return [
+            'days' => $days,
+            'hours' => $hours,
+            'minutes' => $mins,
+        ];
+    }
+
+    private function resolveLeaveBalance(int $employeeId, string $type): float
+    {
+        $candidateTables = ['leavecredit', 'empleave', 'leave_credits'];
+
+        foreach ($candidateTables as $table) {
+            if (!Schema::hasTable($table)) {
+                continue;
+            }
+
+            $employeeColumn = $this->firstExistingColumn($table, ['emid', 'employee_id']);
+            if (!$employeeColumn) {
+                continue;
+            }
+
+            $row = DB::table($table)->where($employeeColumn, $employeeId)->first();
+            if (!$row) {
+                continue;
+            }
+
+            $candidates = $type === 'sl'
+                ? ['sl', 'slbal', 'sl_balance', 'sleave']
+                : ['vl', 'vlbal', 'vl_balance', 'vleave'];
+
+            foreach ($candidates as $col) {
+                if (isset($row->$col) && is_numeric($row->$col)) {
+                    return round((float) $row->$col, 3);
+                }
+            }
+        }
+
+        return 0.0;
+    }
+
+    private function buildLateLeavePayload(string $dtrid, string $postDate, float $equivalent, string $leaveType): array
+    {
+        $payload = [];
+
+        if (Schema::hasColumn('laterecordpost', 'emid')) {
+            $payload['emid'] = $dtrid;
+        }
+        if (Schema::hasColumn('laterecordpost', 'dateposted')) {
+            $payload['dateposted'] = $postDate;
+        }
+        if (Schema::hasColumn('laterecordpost', 'postdate')) {
+            $payload['postdate'] = $postDate;
+        }
+        if (Schema::hasColumn('laterecordpost', 'nolate')) {
+            $payload['nolate'] = (int) round($equivalent * 480);
+        }
+        if (Schema::hasColumn('laterecordpost', 'remarks')) {
+            $payload['remarks'] = $leaveType;
+        }
+        if (Schema::hasColumn('laterecordpost', 'dtype')) {
+            $payload['dtype'] = 'leave_credit';
+        }
+        if (Schema::hasColumn('laterecordpost', 'uid')) {
+            $payload['uid'] = auth()->id();
+        }
+
+        return $payload;
+    }
+
+    private function buildOtPostingRows(string $dtrid, string $from, string $to, float $hourlyRate): array
+    {
+        $rows = [];
+        $grandTotal = 0.0;
+
+        if (!Schema::hasTable('evaltime')) {
+            return ['rows' => [], 'grand_total' => 0.0];
+        }
+
+        $otRows = EvalTime::query()
+            ->where('emdtrid', $dtrid)
+            ->whereBetween('ddate', [$from, $to])
+            ->where('otime', '>', 0)
+            ->orderBy('ddate')
+            ->get();
+
+        $i = 1;
+        foreach ($otRows as $row) {
+            $minutes = (int) ($row->otime ?? 0);
+            if ($minutes <= 0) {
+                continue;
+            }
+
+            $hours = $this->legacyOtHoursFromMinutes($minutes);
+            $displayDate = date('Y-m-d', strtotime((string) $row->ddate));
+            $ratePercent = $this->resolveOtRatePercent($dtrid, $displayDate);
+            $total = round($hours * $hourlyRate * ($ratePercent / 100), 2);
+            $grandTotal += $total;
+
+            $rows[] = [
+                'no' => $i++,
+                'date' => $displayDate,
+                'hours' => number_format($hours, 2, '.', ''),
+                'rate_percent' => $ratePercent,
+                'rate_percent_text' => number_format($ratePercent, 2),
+                'rate_per_hour' => round($hourlyRate, 2),
+                'rate_per_hour_text' => number_format($hourlyRate, 2),
+                'total' => $total,
+                'total_text' => number_format($total, 2),
+            ];
+        }
+
+        return [
+            'rows' => $rows,
+            'grand_total' => round($grandTotal, 2),
+        ];
+    }
+
+    private function deleteRangeByDate(string $table, array $dateColumns, string $from, string $to): void
+    {
+        if (!Schema::hasTable($table)) {
+            return;
+        }
+
+        $dateColumn = $this->firstExistingColumn($table, $dateColumns);
+        if (!$dateColumn) {
+            return;
+        }
+
+        DB::table($table)
+            ->whereBetween($dateColumn, [$from, $to])
+            ->delete();
+    }
+
+    private function deleteEmployeeRange(string $table, array $employeeColumns, array $dateColumns, string $employeeValue, string $from, string $to): void
+    {
+        if (!Schema::hasTable($table)) {
+            return;
+        }
+
+        $employeeColumn = $this->firstExistingColumn($table, $employeeColumns);
+        $dateColumn = $this->firstExistingColumn($table, $dateColumns);
+
+        if (!$employeeColumn || !$dateColumn) {
+            return;
+        }
+
+        DB::table($table)
+            ->where($employeeColumn, $employeeValue)
+            ->whereBetween($dateColumn, [$from, $to])
+            ->delete();
+    }
+
+    private function firstExistingColumn(string $table, array $columns): ?string
+    {
+        foreach ($columns as $column) {
+            if (Schema::hasColumn($table, $column)) {
+                return $column;
+            }
+        }
+
+        return null;
+    }
+
+    private function safeColumnSql(string $table, string $column): string
+    {
+        if (Schema::hasColumn($table, $column)) {
+            return "{$column} as {$column}";
+        }
+
+        return "'' as {$column}";
+    }
+
+    private function resolveRange(int $month, int $year, string $cutoff, ?string $baseFrom, ?string $baseTo): array
+    {
+        if (!empty($baseFrom) && !empty($baseTo)) {
+            return [$baseFrom, $baseTo];
+        }
+
+        if ($cutoff === '1') {
+            $startMonth = $month - 1;
+            $startYear = $year;
+
+            if ($startMonth < 1) {
+                $startMonth = 12;
+                $startYear--;
+            }
+
+            $start = new \DateTime(sprintf('%04d-%02d-26', $startYear, $startMonth));
+            $end = (clone $start)->modify('+15 days');
+
+            return [$start->format('Y-m-d'), $end->format('Y-m-d')];
+        }
+
+        if ($cutoff === '2') {
+            $start = new \DateTime(sprintf('%04d-%02d-11', $year, $month));
+            $end = (clone $start)->modify('+15 days');
+
+            return [$start->format('Y-m-d'), $end->format('Y-m-d')];
+        }
+
+        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+        $start = new \DateTime(sprintf('%04d-%02d-01', $year, $month));
+        $end = new \DateTime(sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth));
+
+        return [$start->format('Y-m-d'), $end->format('Y-m-d')];
+    }
+
+    private function normalizeTime($value): string
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return '';
+        }
+
+        $ts = strtotime($value);
+        if ($ts === false) {
+            return $value;
+        }
+
+        return date('H:i:s', $ts);
+    }
+
+    private function formatPrintTime($value): string
+    {
+        $value = trim((string) $value);
+
+        if ($value === '' || $value === '0') {
+            return '';
+        }
+
+        if (in_array($value, ['Leave', 'OB', 'TO', 'Holiday'])) {
+            return $value;
+        }
+
+        $timestamp = strtotime($value);
+        if ($timestamp !== false) {
+            return date('h:i', $timestamp);
+        }
+
+        return $value;
+    }
+
+    private function comdhm(int $minutes): string
+    {
+        if ($minutes <= 0) {
+            return '';
+        }
+
+        $hours = intdiv($minutes, 60);
+        $mins = $minutes % 60;
+
+        if ($hours > 0 && $mins > 0) {
+            return $hours . '.' . str_pad((string) $mins, 2, '0', STR_PAD_LEFT) . ' Hr';
+        }
+
+        if ($hours > 0) {
+            return $hours . ' Hr';
+        }
+
+        return $mins . ' Min';
+    }
+
+    private function employeeName(EmployeeModel $employee): string
+    {
+        return trim(
+            ($employee->lname ?? '') . ', ' .
+            ($employee->fname ?? '') .
+            (!empty($employee->mname) ? ' ' . $employee->mname : '')
+        );
+    }
+
+    private function gdayhrmin(int $minutes): string
+    {
+        if ($minutes <= 0) {
+            return '0';
+        }
+
+        $day = intdiv($minutes, 480);
+        $hour = intdiv($minutes - ($day * 480), 60);
+        $min = $minutes - ($day * 480) - ($hour * 60);
+
+        if ($day > 0) {
+            return $day . 'd ' . $hour . 'h ' . $min . 'm';
+        }
+
+        if ($hour > 0) {
+            return $hour . 'h ' . $min . 'm';
+        }
+
+        if ($min > 0) {
+            return $min . 'm';
+        }
+
+        return '0';
+    }
+
+    private function cutoffLabel(string $cutoff): string
+    {
+        return match ((string) $cutoff) {
+            '1' => '15th of the Month',
+            '2' => '30th of the Month',
+            '3' => 'One Month',
+            default => 'Period',
+        };
+    }
+
+    private function logHistory(string $activity, string $actionType = 'View'): void
+    {
+        try {
+            LogHistory::create([
+                'uid'        => auth()->id(),
+                'activity'   => $activity,
+                'logdate'    => now(),
+                'actionType' => $actionType,
+            ]);
+        } catch (\Throwable $e) {
+            // keep silent to match project pattern
+        }
+    }
+}

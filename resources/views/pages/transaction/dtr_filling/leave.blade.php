@@ -22,7 +22,7 @@
                 <small class="text-muted">Manage leave filings, approvals, and dis-approvals.</small>
             </div>
 
-            <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+            <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end leave-toolbar">
                 <input
                     type="text"
                     id="leaveSearch"
@@ -96,71 +96,82 @@
             </div>
 
             <div class="tab-content pt-2">
+
                 <div class="tab-pane fade show active" id="pane-pending" role="tabpanel">
-                    <div class="table-wrap">
+                    <div class="table-shell">
                         <div class="table-responsive">
-                            <table class="table table-hover align-middle mb-0 leaveTable" id="leavePendingTable">
-                                <thead class="table-light text-uppercase small">
-                                    <tr>
-                                        <th width="70">No.</th>
-                                        <th width="140">Filing Date</th>
-                                        <th width="180">Inclusive Date</th>
-                                        <th>Name</th>
-                                        <th width="90">NWD</th>
-                                        <th width="120">Leave Day</th>
-                                        <th width="120">Status</th>
-                                        <th width="160" class="text-end">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody></tbody>
-                            </table>
+                            <div class="table-scroll">
+                                <table class="table table-hover align-middle mb-0 leaveTable" id="leavePendingTable">
+                                    <thead>
+                                        <tr>
+                                            <th class="col-no">No.</th>
+                                            <th class="col-date">Filing Date</th>
+                                            <th class="col-inclusive">Inclusive Date</th>
+                                            <th class="col-name">Name</th>
+                                            <th class="col-nwd">NWD</th>
+                                            <th class="col-leave-day">Leave Day</th>
+                                            <th class="col-status">Status</th>
+                                            <th class="col-action text-end">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
                         </div>
+                        <div class="dt-bottom-host" data-table-host="leavePendingTable"></div>
                     </div>
                 </div>
 
                 <div class="tab-pane fade" id="pane-approved" role="tabpanel">
-                    <div class="table-wrap">
+                    <div class="table-shell">
                         <div class="table-responsive">
-                            <table class="table table-hover align-middle mb-0 leaveTable" id="leaveApprovedTable">
-                                <thead class="table-light text-uppercase small">
-                                    <tr>
-                                        <th width="70">No.</th>
-                                        <th width="140">Filing Date</th>
-                                        <th width="180">Inclusive Date</th>
-                                        <th>Name</th>
-                                        <th width="90">NWD</th>
-                                        <th width="120">Leave Day</th>
-                                        <th width="120">Status</th>
-                                        <th width="160" class="text-end">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody></tbody>
-                            </table>
+                            <div class="table-scroll">
+                                <table class="table table-hover align-middle mb-0 leaveTable" id="leaveApprovedTable">
+                                    <thead>
+                                        <tr>
+                                            <th class="col-no">No.</th>
+                                            <th class="col-date">Filing Date</th>
+                                            <th class="col-inclusive">Inclusive Date</th>
+                                            <th class="col-name">Name</th>
+                                            <th class="col-nwd">NWD</th>
+                                            <th class="col-leave-day">Leave Day</th>
+                                            <th class="col-status">Status</th>
+                                            <th class="col-action text-end">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
                         </div>
+                        <div class="dt-bottom-host" data-table-host="leaveApprovedTable"></div>
                     </div>
                 </div>
 
                 <div class="tab-pane fade" id="pane-disapproved" role="tabpanel">
-                    <div class="table-wrap">
+                    <div class="table-shell">
                         <div class="table-responsive">
-                            <table class="table table-hover align-middle mb-0 leaveTable" id="leaveDisapprovedTable">
-                                <thead class="table-light text-uppercase small">
-                                    <tr>
-                                        <th width="70">No.</th>
-                                        <th width="140">Filing Date</th>
-                                        <th width="180">Inclusive Date</th>
-                                        <th>Name</th>
-                                        <th width="90">NWD</th>
-                                        <th width="120">Leave Day</th>
-                                        <th width="120">Status</th>
-                                        <th width="160" class="text-end">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody></tbody>
-                            </table>
+                            <div class="table-scroll">
+                                <table class="table table-hover align-middle mb-0 leaveTable" id="leaveDisapprovedTable">
+                                    <thead>
+                                        <tr>
+                                            <th class="col-no">No.</th>
+                                            <th class="col-date">Filing Date</th>
+                                            <th class="col-inclusive">Inclusive Date</th>
+                                            <th class="col-name">Name</th>
+                                            <th class="col-nwd">NWD</th>
+                                            <th class="col-leave-day">Leave Day</th>
+                                            <th class="col-status">Status</th>
+                                            <th class="col-action text-end">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody></tbody>
+                                </table>
+                            </div>
                         </div>
+                        <div class="dt-bottom-host" data-table-host="leaveDisapprovedTable"></div>
                     </div>
                 </div>
+
             </div>
         </div>
     </div>

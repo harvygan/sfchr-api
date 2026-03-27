@@ -8,10 +8,13 @@ let dtApproved = null;
 let dtDisapproved = null;
 let leaveActionModalInstance = null;
 
+const LEAVE_TABLE_IDS = ['leavePendingTable', 'leaveApprovedTable', 'leaveDisapprovedTable'];
+
 $(document).ready(function () {
     initLeaveTables();
     initLeaveModal();
     bindLeaveEvents();
+    bindResizeEvents();
     applyLeavePermissionUI();
 
     if (PERMISSIONS.view) {
@@ -20,10 +23,6 @@ $(document).ready(function () {
 });
 
 function initLeaveTables() {
-    const dtDom =
-        "<'dt-scroll'tr>" +
-        "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
-
     const tableConfig = function (emptyText) {
         return {
             deferRender: true,
@@ -35,20 +34,29 @@ function initLeaveTables() {
             autoWidth: false,
             responsive: false,
             scrollX: false,
-            dom: dtDom,
+            dom: dtDom(),
             pageLength: 10,
             language: {
                 emptyTable: emptyText
             },
             columnDefs: [
                 { targets: [7], orderable: false, searchable: false, className: 'text-end' }
-            ]
+            ],
+            drawCallback: function () {
+                renderFooter(`#${this.api().table().node().id}`);
+            },
+            initComplete: function () {
+                renderFooter(`#${this.api().table().node().id}`);
+            }
         };
     };
 
     dtPending = $('#leavePendingTable').DataTable(tableConfig('No leave filing records found.'));
     dtApproved = $('#leaveApprovedTable').DataTable(tableConfig('No approved leave records found.'));
     dtDisapproved = $('#leaveDisapprovedTable').DataTable(tableConfig('No dis-approved leave records found.'));
+
+    adjustVisibleTables();
+    renderAllFooters();
 }
 
 function initLeaveModal() {
@@ -60,15 +68,19 @@ function initLeaveModal() {
 
 function bindLeaveEvents() {
     $('#leaveSearch').on('keyup', function () {
-        getActiveDT().search(this.value).draw();
+        const dt = getActiveDT();
+        if (dt) {
+            dt.search(this.value).draw();
+        }
     });
 
     $('#leaveFrom, #leaveTo').on('change', function () {
         loadActiveLeaveTab();
     });
 
-    $('#leaveTabs').on('shown.bs.tab', function () {
-        getActiveDT().search($('#leaveSearch').val()).draw();
+    $('#leaveTabs [data-bs-toggle="tab"]').on('shown.bs.tab', function () {
+        adjustVisibleTables();
+        applyTableSearch();
         loadActiveLeaveTab();
     });
 
@@ -85,6 +97,23 @@ function bindLeaveEvents() {
     });
 }
 
+function bindResizeEvents() {
+    const onResize = debounce(function () {
+        adjustVisibleTables();
+    }, 120);
+
+    $(window).on('resize orientationchange', onResize);
+}
+
+function debounce(fn, wait) {
+    let timer = null;
+
+    return function (...args) {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn.apply(this, args), wait);
+    };
+}
+
 function applyLeavePermissionUI() {
     if (!PERMISSIONS.approve) {
         $('#btnApproveLeave').hide();
@@ -92,6 +121,27 @@ function applyLeavePermissionUI() {
 
     if (!PERMISSIONS.disapprove) {
         $('#btnDisapproveLeave').hide();
+    }
+}
+
+function dtDom() {
+    return "<'dt-scroll'tr>";
+}
+
+function adjustVisibleTables() {
+    window.requestAnimationFrame(function () {
+        if ($.fn.dataTable) {
+            $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
+        }
+
+        renderAllFooters();
+    });
+}
+
+function applyTableSearch() {
+    const dt = getActiveDT();
+    if (dt) {
+        dt.search($('#leaveSearch').val() || '').draw();
     }
 }
 
@@ -134,6 +184,129 @@ function getActiveDT() {
     return dtPending;
 }
 
+function getTableApiById(tableId) {
+    if (tableId === 'leavePendingTable') return dtPending;
+    if (tableId === 'leaveApprovedTable') return dtApproved;
+    if (tableId === 'leaveDisapprovedTable') return dtDisapproved;
+    return null;
+}
+
+function footerHost(tableId) {
+    return document.querySelector(`.dt-bottom-host[data-table-host="${tableId}"]`);
+}
+
+function pageButtons(currentPage, totalPages) {
+    const pages = [];
+    const start = Math.max(0, currentPage - 1);
+    const end = Math.min(totalPages - 1, currentPage + 1);
+
+    for (let i = start; i <= end; i++) {
+        pages.push(i);
+    }
+
+    return pages;
+}
+
+function footerInfoText(info) {
+    if (!info || info.recordsDisplay === 0) {
+        return 'Showing 0 to 0 of 0 entries';
+    }
+
+    return `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay} entries`;
+}
+
+function renderFooter(selector) {
+    const $table = $(selector);
+    if (!$table.length) return;
+
+    const tableId = $table.attr('id');
+    const dt = getTableApiById(tableId);
+    const host = footerHost(tableId);
+
+    if (!dt || !host) return;
+
+    const info = dt.page.info();
+    const currentLength = dt.page.len();
+    const currentPage = info.page;
+    const totalPages = Math.max(info.pages, 1);
+
+    const numberButtons = pageButtons(currentPage, totalPages)
+        .map(function (pageIndex) {
+            const active = pageIndex === currentPage ? ' is-active' : '';
+            return `<button type="button" class="dt-page-btn${active}" data-page="${pageIndex}">${pageIndex + 1}</button>`;
+        })
+        .join('');
+
+    host.innerHTML = `
+        <div class="dt-bottom">
+            <div class="dt-footer__length">
+                <label class="dt-footer__label">
+                    <select class="dt-footer__select form-select form-select-sm" data-role="length">
+                        <option value="10" ${currentLength === 10 ? 'selected' : ''}>10</option>
+                        <option value="25" ${currentLength === 25 ? 'selected' : ''}>25</option>
+                        <option value="50" ${currentLength === 50 ? 'selected' : ''}>50</option>
+                        <option value="100" ${currentLength === 100 ? 'selected' : ''}>100</option>
+                    </select>
+                    <span>entries per page</span>
+                </label>
+            </div>
+
+            <div class="dt-footer__info">
+                ${footerInfoText(info)}
+            </div>
+
+            <div class="dt-footer__paginate">
+                <button type="button" class="dt-page-btn ${currentPage <= 0 ? 'is-disabled' : ''}" data-page="first" ${currentPage <= 0 ? 'disabled' : ''}>&laquo;</button>
+                <button type="button" class="dt-page-btn ${currentPage <= 0 ? 'is-disabled' : ''}" data-page="prev" ${currentPage <= 0 ? 'disabled' : ''}>&lsaquo;</button>
+                ${numberButtons}
+                <button type="button" class="dt-page-btn ${currentPage >= totalPages - 1 ? 'is-disabled' : ''}" data-page="next" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&rsaquo;</button>
+                <button type="button" class="dt-page-btn ${currentPage >= totalPages - 1 ? 'is-disabled' : ''}" data-page="last" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&raquo;</button>
+            </div>
+        </div>
+    `;
+
+    const lengthSelect = host.querySelector('[data-role="length"]');
+    if (lengthSelect) {
+        lengthSelect.addEventListener('change', function () {
+            dt.page.len(Number(this.value)).draw();
+        });
+    }
+
+    host.querySelectorAll('[data-page]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const target = this.getAttribute('data-page');
+
+            if (target === 'first') {
+                dt.page('first').draw('page');
+                return;
+            }
+
+            if (target === 'prev') {
+                dt.page('previous').draw('page');
+                return;
+            }
+
+            if (target === 'next') {
+                dt.page('next').draw('page');
+                return;
+            }
+
+            if (target === 'last') {
+                dt.page('last').draw('page');
+                return;
+            }
+
+            dt.page(Number(target)).draw('page');
+        });
+    });
+}
+
+function renderAllFooters() {
+    LEAVE_TABLE_IDS.forEach(function (id) {
+        renderFooter(`#${id}`);
+    });
+}
+
 function loadActiveLeaveTab() {
     const key = getActiveKey();
 
@@ -160,6 +333,7 @@ function loadLeavePending() {
         },
         errorCallback: function (xhr) {
             dtPending.clear().draw(false);
+            renderFooter('#leavePendingTable');
             Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load pending leave list.', 'error');
         }
     });
@@ -175,6 +349,7 @@ function loadLeaveApproved() {
         },
         errorCallback: function (xhr) {
             dtApproved.clear().draw(false);
+            renderFooter('#leaveApprovedTable');
             Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load approved leave list.', 'error');
         }
     });
@@ -190,6 +365,7 @@ function loadLeaveDisapproved() {
         },
         errorCallback: function (xhr) {
             dtDisapproved.clear().draw(false);
+            renderFooter('#leaveDisapprovedTable');
             Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load dis-approved leave list.', 'error');
         }
     });
@@ -222,6 +398,8 @@ function populateTable(table, list) {
 
     table.clear().rows.add(rows).draw(false);
     table.columns.adjust().draw(false);
+    applyTableSearch();
+    renderFooter(`#${table.table().node().id}`);
 }
 
 function viewLeave(id) {

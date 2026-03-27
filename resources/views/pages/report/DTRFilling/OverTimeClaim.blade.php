@@ -4,11 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<style>
-  #otSearch{
-    width:260px;
-  }
-</style>
+<link rel="stylesheet" href="{{ asset('assets/css/report/DTRFilling/OvertimeClaim.css') }}">
 @endpush
 
 @section('content')
@@ -58,21 +54,24 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="overtimeTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="70">No.</th>
-                <th>Name</th>
-                <th width="160">Filing Date</th>
-                <th width="170">Inclusive Date</th>
-                <th>Accomplishment</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0" id="overtimeTable">
+              <thead>
+                <tr>
+                  <th class="sticky-left col-no">No.</th>
+                  <th class="sticky-left-2 col-name">Name</th>
+                  <th class="col-filing-date">Filing Date</th>
+                  <th class="col-inclusive-date">Inclusive Date</th>
+                  <th class="col-accomplishment">Accomplishment</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="overtimeTable"></div>
       </div>
 
     </div>

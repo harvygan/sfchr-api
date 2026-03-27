@@ -4,6 +4,7 @@ const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 
 let benefitsDT = null;
+let stickySyncFrame = null;
 
 function ajaxRequestCompat(options) {
     if (typeof ajaxRequest === 'function') {
@@ -14,6 +15,9 @@ function ajaxRequestCompat(options) {
         type: options.method || 'GET',
         url: options.url,
         data: options.data || {},
+        headers: {
+            'X-CSRF-TOKEN': CSRF
+        },
         success: function (response) {
             if (typeof options.successCallback === 'function') {
                 options.successCallback(response);
@@ -46,6 +50,163 @@ function formatMoney(value) {
     return toNumber(value).toLocaleString(undefined, {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
+    });
+}
+
+function debounce(fn, delay = 250) {
+    let timer;
+
+    return function () {
+        clearTimeout(timer);
+        const args = arguments;
+        const context = this;
+        timer = setTimeout(function () {
+            fn.apply(context, args);
+        }, delay);
+    };
+}
+
+function footerHost() {
+    return document.querySelector('.dt-bottom-host[data-table-host="benefitsTable"]');
+}
+
+function pageButtons(currentPage, totalPages) {
+    const pages = [];
+    const start = Math.max(0, currentPage - 1);
+    const end = Math.min(totalPages - 1, currentPage + 1);
+
+    for (let i = start; i <= end; i++) {
+        pages.push(i);
+    }
+
+    return pages;
+}
+
+function footerInfoText(info) {
+    if (!info || info.recordsDisplay === 0) {
+        return 'Showing 0 to 0 of 0 entries';
+    }
+
+    return `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay} entries`;
+}
+
+function renderFooter() {
+    if (!benefitsDT) return;
+
+    const host = footerHost();
+    if (!host) return;
+
+    const info = benefitsDT.page.info();
+    const currentLength = benefitsDT.page.len();
+    const currentPage = info.page;
+    const totalPages = Math.max(info.pages, 1);
+
+    const numberButtons = pageButtons(currentPage, totalPages)
+        .map(function (pageIndex) {
+            const active = pageIndex === currentPage ? ' is-active' : '';
+            return `<button type="button" class="dt-page-btn${active}" data-page="${pageIndex}">${pageIndex + 1}</button>`;
+        })
+        .join('');
+
+    host.innerHTML = `
+        <div class="dt-bottom">
+            <div class="dt-footer__length">
+                <label class="dt-footer__label">
+                    <select class="dt-footer__select form-select form-select-sm" data-role="length">
+                        <option value="10" ${currentLength === 10 ? 'selected' : ''}>10</option>
+                        <option value="25" ${currentLength === 25 ? 'selected' : ''}>25</option>
+                        <option value="50" ${currentLength === 50 ? 'selected' : ''}>50</option>
+                        <option value="100" ${currentLength === 100 ? 'selected' : ''}>100</option>
+                    </select>
+                    <span>entries per page</span>
+                </label>
+            </div>
+
+            <div class="dt-footer__info">
+                ${footerInfoText(info)}
+            </div>
+
+            <div class="dt-footer__paginate">
+                <button type="button" class="dt-page-btn ${currentPage <= 0 ? 'is-disabled' : ''}" data-page="first" ${currentPage <= 0 ? 'disabled' : ''}>&laquo;</button>
+                <button type="button" class="dt-page-btn ${currentPage <= 0 ? 'is-disabled' : ''}" data-page="prev" ${currentPage <= 0 ? 'disabled' : ''}>&lsaquo;</button>
+                ${numberButtons}
+                <button type="button" class="dt-page-btn ${currentPage >= totalPages - 1 ? 'is-disabled' : ''}" data-page="next" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&rsaquo;</button>
+                <button type="button" class="dt-page-btn ${currentPage >= totalPages - 1 ? 'is-disabled' : ''}" data-page="last" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&raquo;</button>
+            </div>
+        </div>
+    `;
+
+    const lengthSelect = host.querySelector('[data-role="length"]');
+    if (lengthSelect) {
+        lengthSelect.addEventListener('change', function () {
+            benefitsDT.page.len(Number(this.value)).draw();
+        });
+    }
+
+    host.querySelectorAll('[data-page]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const target = this.getAttribute('data-page');
+
+            if (target === 'first') {
+                benefitsDT.page('first').draw('page');
+                return;
+            }
+
+            if (target === 'prev') {
+                benefitsDT.page('previous').draw('page');
+                return;
+            }
+
+            if (target === 'next') {
+                benefitsDT.page('next').draw('page');
+                return;
+            }
+
+            if (target === 'last') {
+                benefitsDT.page('last').draw('page');
+                return;
+            }
+
+            benefitsDT.page(Number(target)).draw('page');
+        });
+    });
+}
+
+function syncStickyHeader() {
+    const table = document.getElementById('benefitsTable');
+    if (!table || !table.tHead || !$(table).is(':visible')) return;
+
+    const rows = Array.from(table.tHead.rows);
+    let topOffset = 0;
+    const totalRows = rows.length;
+
+    rows.forEach(function (row, index) {
+        const rowHeight = Math.ceil(row.getBoundingClientRect().height || row.offsetHeight || 0);
+        const baseZ = 40 + (totalRows - index);
+
+        Array.from(row.cells).forEach(function (cell) {
+            cell.style.top = `${topOffset}px`;
+            cell.style.zIndex = String(baseZ);
+        });
+
+        row.querySelectorAll('th.sticky-col-1, th.sticky-col-2').forEach(function (cell) {
+            cell.style.zIndex = String(baseZ + 20);
+        });
+
+        topOffset += rowHeight;
+    });
+}
+
+function queueStickyHeaderSync() {
+    if (stickySyncFrame) {
+        cancelAnimationFrame(stickySyncFrame);
+    }
+
+    stickySyncFrame = requestAnimationFrame(function () {
+        stickySyncFrame = requestAnimationFrame(function () {
+            syncStickyHeader();
+            renderFooter();
+        });
     });
 }
 
@@ -167,7 +328,53 @@ function loadDepartments() {
     });
 }
 
+function initBenefitsTable() {
+    if ($.fn.dataTable.isDataTable('#benefitsTable')) {
+        $('#benefitsTable').DataTable().destroy();
+    }
+
+    benefitsDT = $('#benefitsTable').DataTable({
+        deferRender: true,
+        paging: true,
+        searching: true,
+        ordering: false,
+        lengthChange: true,
+        pageLength: 25,
+        autoWidth: false,
+        responsive: false,
+        scrollX: false,
+        info: true,
+        dom: "<'dt-scroll'tr>",
+        language: {
+            emptyTable: 'No employee records found.'
+        },
+        columnDefs: [
+            { targets: '_all', defaultContent: '' }
+        ],
+        drawCallback: function () {
+            queueStickyHeaderSync();
+        },
+        initComplete: function () {
+            queueStickyHeaderSync();
+        }
+    });
+
+    applyTableSearch();
+}
+
+function applyTableSearch() {
+    if (benefitsDT) {
+        benefitsDT.search($('#benefitsSearch').val() || '').draw();
+    }
+}
+
 function loadBenefits() {
+    if (!PERMISSIONS.view) {
+        renderBenefits({ headers: [], rows: [] });
+        $('#benefitsSummary').text('You do not have permission to view this page.');
+        return;
+    }
+
     ajaxRequestCompat({
         method: 'GET',
         url: ROUTES.list,
@@ -215,25 +422,12 @@ function renderBenefits(payload) {
         </th>
     `);
 
-    if (benefitsDT) {
-        benefitsDT.destroy();
+    if ($.fn.dataTable.isDataTable('#benefitsTable')) {
+        $('#benefitsTable').DataTable().destroy();
         benefitsDT = null;
     }
 
     $tbody.empty();
-
-    if (!rows.length) {
-        $tbody.html(`
-            <tr>
-                <td colspan="${headers.length + 3}" class="table-empty">
-                    No employees found for the selected filter.
-                </td>
-            </tr>
-        `);
-
-        $('#benefitsSummary').text(`0 employee(s), ${headers.length} scheduled benefit(s).`);
-        return;
-    }
 
     rows.forEach(function (emp) {
         let rowHtml = `
@@ -276,28 +470,9 @@ function renderBenefits(payload) {
         $tbody.append(rowHtml);
     });
 
-    benefitsDT = $('#benefitsTable').DataTable({
-        paging: true,
-        searching: true,
-        ordering: false,
-        lengthChange: true,
-        pageLength: 25,
-        autoWidth: false,
-        info: true,
-        scrollX: false,
-        dom:
-            "<'dt-scroll'tr>" +
-            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        language: {
-            emptyTable: 'No employee records found.'
-        },
-        columnDefs: [
-            { targets: '_all', defaultContent: '' }
-        ]
-    });
-
-    $('#benefitsSearch').trigger('keyup');
+    initBenefitsTable();
     $('#benefitsSummary').text(`${rows.length} employee(s), ${headers.length} scheduled benefit(s).`);
+    queueStickyHeaderSync();
 }
 
 function saveBenefitCell($input) {
@@ -390,6 +565,13 @@ function bindEvents() {
         clearTimeout($input.data('timer'));
         saveBenefitCell($input);
     });
+
+    $(window).on('resize orientationchange', debounce(function () {
+        if (benefitsDT) {
+            benefitsDT.columns.adjust();
+            queueStickyHeaderSync();
+        }
+    }, 120));
 }
 
 $(document).ready(function () {
@@ -400,5 +582,8 @@ $(document).ready(function () {
         loadBranches();
         loadDepartments();
         loadBenefits();
+    } else {
+        renderBenefits({ headers: [], rows: [] });
+        $('#benefitsSummary').text('You do not have permission to view this page.');
     }
 });

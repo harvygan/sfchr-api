@@ -8,8 +8,21 @@
 }
 
 #toSearch{
-  height:38px;
   width:280px;
+  max-width:100%;
+  height:38px;
+}
+
+#employeePickerSearchTO{
+  width:280px;
+  max-width:100%;
+}
+
+#travelorder .to-toolbar{
+  display:flex;
+  align-items:center;
+  gap:.5rem;
+  flex-wrap:wrap;
 }
 
 .to-filters{
@@ -63,32 +76,314 @@
   line-height:1.15;
 }
 
-.table-wrap{
+/* =========================================
+   TABLE SHELL
+========================================= */
+#travelorder .table-shell,
+#employeePickerModalTO .table-shell{
+  display:flex;
+  flex-direction:column;
+  flex:1 1 auto;
+  min-height:0;
+  min-width:0;
+  width:100%;
+  max-width:100%;
+  overflow:hidden;
+}
+
+#travelorder .table-responsive,
+#employeePickerModalTO .table-responsive{
+  display:flex;
+  flex-direction:column;
+  flex:1 1 auto;
+  min-height:0;
+  min-width:0;
+  width:100%;
+  max-width:100%;
+  overflow:hidden;
+  border-radius:10px 10px 0 0;
+}
+
+#travelorder .table-scroll,
+#employeePickerModalTO .table-scroll{
+  position:relative;
+  flex:1 1 auto;
+  min-height:0;
+  max-height:55vh;
+  overflow:auto;
+  border-radius:10px 10px 0 0;
+  background:#fff;
+  scrollbar-gutter:stable;
+  -webkit-overflow-scrolling:touch;
+  isolation:isolate;
+  border:1px solid rgba(15,23,42,.08);
+  border-bottom:0;
+}
+
+#employeePickerModalTO .modal-table-shell .table-scroll{
+  max-height:50vh;
+}
+
+#travelorder .dataTables_wrapper,
+#employeePickerModalTO .dataTables_wrapper{
+  display:flex;
+  flex-direction:column;
+  flex:1 1 auto;
+  min-height:0;
+  width:max-content;
+  min-width:100%;
+  overflow:visible;
+}
+
+#travelorder .dt-scroll,
+#employeePickerModalTO .dt-scroll{
+  display:block;
+  width:max-content;
+  min-width:100%;
+  overflow:visible;
+}
+
+/* =========================================
+   EXTERNAL FOOTER HOST
+========================================= */
+#travelorder .dt-bottom-host,
+#employeePickerModalTO .dt-bottom-host{
+  flex:0 0 auto;
+  width:100%;
+  min-width:0;
+  max-width:100%;
   background:#fff;
   border:1px solid rgba(15,23,42,.08);
-  border-radius:12px;
-  padding:12px;
+  border-top:1px solid rgba(15,23,42,.08);
+  border-radius:0 0 10px 10px;
+  overflow:hidden;
 }
 
-#travelorder .table-scroll{
-  height:55vh;
-  overflow-y:auto;
-  overflow-x:auto;
+#travelorder .dt-bottom-host:empty,
+#employeePickerModalTO .dt-bottom-host:empty{
+  display:none;
+}
+
+#travelorder .dt-bottom,
+#employeePickerModalTO .dt-bottom{
+  display:grid;
+  grid-template-columns:max-content 1fr max-content;
+  align-items:center;
+  column-gap:16px;
+  row-gap:8px;
   width:100%;
-  border-radius:12px;
+  min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
+  background:#fff;
+  padding:8px 10px;
 }
 
-#toTable{
-  width:100% !important;
+#travelorder .dt-footer__length,
+#travelorder .dt-footer__info,
+#travelorder .dt-footer__paginate,
+#employeePickerModalTO .dt-footer__length,
+#employeePickerModalTO .dt-footer__info,
+#employeePickerModalTO .dt-footer__paginate{
+  min-width:0;
+}
+
+#travelorder .dt-footer__length,
+#employeePickerModalTO .dt-footer__length{
+  justify-self:start;
+}
+
+#travelorder .dt-footer__label,
+#employeePickerModalTO .dt-footer__label{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  margin:0;
+  color:#374151;
+  font-size:13px;
+  font-weight:500;
+  white-space:nowrap;
+}
+
+#travelorder .dt-footer__select,
+#employeePickerModalTO .dt-footer__select{
+  width:70px;
+  min-width:70px;
+  height:38px;
+  padding:0 30px 0 12px;
+  border:1px solid rgba(15,23,42,.14);
+  border-radius:8px;
+  background-color:#fff;
+  box-shadow:none !important;
+  font-size:14px;
+  font-weight:500;
+  line-height:38px;
+}
+
+#travelorder .dt-footer__select:focus,
+#employeePickerModalTO .dt-footer__select:focus{
+  border-color:rgba(43,87,154,.35);
+  box-shadow:0 0 0 .15rem rgba(43,87,154,.10) !important;
+}
+
+#travelorder .dt-footer__info,
+#employeePickerModalTO .dt-footer__info{
+  text-align:center;
+  color:#374151;
+  font-size:14px;
+  font-weight:500;
+  white-space:nowrap;
+}
+
+#travelorder .dt-footer__paginate,
+#employeePickerModalTO .dt-footer__paginate{
+  justify-self:end;
+  display:flex;
+  align-items:center;
+  gap:4px;
+  white-space:nowrap;
+}
+
+#travelorder .dt-page-btn,
+#employeePickerModalTO .dt-page-btn{
+  border:1px solid transparent;
+  background:#fff;
+  color:#475569;
+  border-radius:8px;
+  min-width:34px;
+  height:38px;
+  padding:0 10px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  font-size:14px;
+  font-weight:500;
+  line-height:1;
+  cursor:pointer;
+  transition:background .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease;
+}
+
+#travelorder .dt-page-btn:hover:not(.is-disabled):not(.is-active),
+#employeePickerModalTO .dt-page-btn:hover:not(.is-disabled):not(.is-active){
+  background:#f8fafc;
+  border-color:rgba(15,23,42,.10);
+  color:#111827;
+}
+
+#travelorder .dt-page-btn.is-active,
+#employeePickerModalTO .dt-page-btn.is-active{
+  background:#fff;
+  border-color:rgba(15,23,42,.14);
+  color:#111827;
+  box-shadow:0 1px 2px rgba(15,23,42,.06);
+}
+
+#travelorder .dt-page-btn.is-disabled,
+#employeePickerModalTO .dt-page-btn.is-disabled{
+  opacity:.45;
+  cursor:not-allowed;
+}
+
+/* =========================================
+   TABLE
+========================================= */
+.travelTable{
+  table-layout:auto;
+  border-collapse:separate;
+  border-spacing:0;
+  width:max-content !important;
+  min-width:100% !important;
   margin:0 !important;
 }
 
-#toTable th,
-#toTable td{
+.travelTable th,
+.travelTable td{
   white-space:nowrap;
   vertical-align:middle;
 }
 
+.travelTable thead th{
+  position:sticky;
+  top:0;
+  z-index:30;
+  background:#f8fafc;
+  background-clip:padding-box;
+  white-space:nowrap;
+  font-size:13px;
+  font-weight:700;
+  padding:.75rem .7rem;
+  line-height:1.2;
+  text-transform:uppercase;
+  box-shadow:inset 0 -1px 0 rgba(15,23,42,.08);
+}
+
+.travelTable tbody td{
+  background:#fff;
+  white-space:nowrap;
+  font-size:13px;
+  padding:.65rem .7rem;
+  line-height:1.3;
+}
+
+.travelTable tbody tr:nth-child(even) td{
+  background:#fcfcfd;
+}
+
+.travelTable tbody tr:hover td{
+  background:#f8fafc;
+}
+
+#toTable .col-no,
+#employeePickerTableTO .col-no{
+  min-width:70px;
+  width:70px;
+}
+
+#toTable .col-name{
+  min-width:280px;
+}
+
+#toTable .col-filing-date{
+  min-width:140px;
+}
+
+#toTable .col-date{
+  min-width:140px;
+}
+
+#toTable .col-status{
+  min-width:120px;
+}
+
+#toTable .col-action{
+  min-width:180px;
+}
+
+#employeePickerTableTO .col-code{
+  min-width:120px;
+}
+
+#employeePickerTableTO .col-emp-name{
+  min-width:220px;
+}
+
+#employeePickerTableTO .col-designation{
+  min-width:200px;
+}
+
+#employeePickerTableTO .col-department{
+  min-width:220px;
+}
+
+#employeePickerTableTO .col-branch{
+  min-width:180px;
+}
+
+#employeePickerTableTO .col-pick-action{
+  min-width:120px;
+}
+
+/* modal */
 .travel-modal-content{
   border:0;
   border-radius:16px;
@@ -147,21 +442,6 @@
   background:#f8f9fa;
 }
 
-#employeePickerSearchTO{
-  width:280px;
-}
-
-#employeePickerTableTO{
-  width:100% !important;
-  margin:0 !important;
-}
-
-#employeePickerTableTO th,
-#employeePickerTableTO td{
-  white-space:nowrap;
-  vertical-align:middle;
-}
-
 .modal-btn{
   min-width:110px;
   height:42px;
@@ -174,12 +454,59 @@
 }
 
 @media (max-width: 991.98px){
+  #travelorder .card-header{
+    align-items:stretch !important;
+  }
+
+  #travelorder .to-toolbar{
+    width:100%;
+  }
+
   #toSearch,
   #employeePickerSearchTO{
     width:100%;
+    flex:1 1 100%;
   }
 
   .to-row .filter-item{
     min-width:220px;
+  }
+}
+
+@media (max-width: 767.98px){
+  #travelorder .dt-bottom,
+  #employeePickerModalTO .dt-bottom{
+    grid-template-columns:1fr;
+    gap:.65rem;
+  }
+
+  #travelorder .dt-footer__length,
+  #travelorder .dt-footer__info,
+  #travelorder .dt-footer__paginate,
+  #employeePickerModalTO .dt-footer__length,
+  #employeePickerModalTO .dt-footer__info,
+  #employeePickerModalTO .dt-footer__paginate{
+    justify-self:stretch;
+  }
+
+  #travelorder .dt-footer__info,
+  #employeePickerModalTO .dt-footer__info{
+    text-align:left;
+    white-space:normal;
+  }
+
+  #travelorder .dt-footer__paginate,
+  #employeePickerModalTO .dt-footer__paginate{
+    justify-self:start;
+    flex-wrap:wrap;
+  }
+
+  .travelTable tbody td{
+    white-space:normal;
+  }
+
+  #toTable .col-name,
+  #employeePickerTableTO .col-emp-name{
+    min-width:180px;
   }
 }

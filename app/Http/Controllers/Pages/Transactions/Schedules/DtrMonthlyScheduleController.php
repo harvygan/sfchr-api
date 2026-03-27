@@ -34,42 +34,14 @@ class DtrMonthlyScheduleController extends Controller
             'deleteEmployee',
         ]);
     }
+
     public function index()
     {
-
-
-        $lookupEmployees = EmployeeModel::query()
-            ->with([
-                'department:id,name',
-                'branchDetail:id,name',
-            ])
-            ->select([
-                'id',
-                'dept',
-                'branch',
-            ])
-            ->get();
-
-        $branches = $lookupEmployees
-            ->pluck('branchDetail')
-            ->filter(fn ($item) => $item && !empty($item->id) && !empty($item->name))
-            ->unique('id')
-            ->sortBy('name')
-            ->values();
-
-        $departments = $lookupEmployees
-            ->pluck('department')
-            ->filter(fn ($item) => $item && !empty($item->id) && !empty($item->name))
-            ->unique('id')
-            ->sortBy('name')
-            ->values();
-
-        return view('pages.transaction.schedule.dtr_monthly_schedule', compact('branches', 'departments'));
+        return view('pages.transaction.schedule.dtr_monthly_schedule');
     }
 
     public function load(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'month' => 'required|integer|between:1,12',
             'year'  => 'required|integer|min:2000|max:2100',
@@ -109,37 +81,51 @@ class DtrMonthlyScheduleController extends Controller
 
     public function employeeOptions(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
-            'month'         => 'nullable|integer|between:1,12',
-            'year'          => 'nullable|integer|min:2000|max:2100',
-            'branch_id'     => 'nullable',
-            'department_id' => 'nullable',
+            'month'         => ['nullable', 'integer', 'between:1,12'],
+            'year'          => ['nullable', 'integer', 'min:2000', 'max:2100'],
+            'branch_id'     => ['nullable', 'integer'],
+            'department_id' => ['nullable', 'integer'],
+            'q'             => ['nullable', 'string'],
         ]);
 
         $month = isset($validated['month']) ? (int) $validated['month'] : null;
         $year  = isset($validated['year']) ? (int) $validated['year'] : null;
+        $q     = trim((string) ($validated['q'] ?? ''));
 
-        $query = EmployeeModel::query()
-            ->with([
-                'department:id,name',
-                'branchDetail:id,name',
-                'position:id,title',
-            ])
+        $query = DB::table('employee as em')
+            ->leftJoin('combranch as b', 'b.id', '=', 'em.branch')
+            ->leftJoin('comoffice as d', 'd.id', '=', 'em.dept')
+            ->leftJoin('emposition as p', 'p.id', '=', 'em.empos')
             ->select([
-                'id',
-                'dtrid',
-                'ecode',
-                'lname',
-                'fname',
-                'mname',
-                'designation',
-                'dept',
-                'branch',
-                'empos',
+                'em.id',
+                'em.dtrid',
+                'em.ecode as emp_id_no',
+                'em.branch as branch_id',
+                'em.dept as department_id',
+                'b.name as branch',
+                'd.name as department',
+                DB::raw("
+                    TRIM(
+                        CONCAT(
+                            COALESCE(em.lname, ''),
+                            ', ',
+                            COALESCE(em.fname, ''),
+                            CASE
+                                WHEN em.mname IS NOT NULL AND em.mname <> '' AND UPPER(em.mname) <> 'NA'
+                                THEN CONCAT(' ', em.mname)
+                                ELSE ''
+                            END
+                        )
+                    ) as name
+                "),
+                DB::raw("COALESCE(p.title, em.designation, '') as designation"),
             ])
-            ->orderBy('lname')
-            ->orderBy('fname');
+            ->whereNotNull('em.dtrid')
+            ->where('em.dtrid', '<>', '')
+            ->orderBy('em.lname')
+            ->orderBy('em.fname')
+            ->orderBy('em.mname');
 
         if ($month && $year) {
             $existingDtrIds = SchedSpecial::query()
@@ -151,48 +137,50 @@ class DtrMonthlyScheduleController extends Controller
                 ->all();
 
             if (!empty($existingDtrIds)) {
-                $query->whereNotIn('dtrid', $existingDtrIds);
+                $query->whereNotIn('em.dtrid', $existingDtrIds);
             }
         }
 
         if (!empty($validated['branch_id'])) {
-            $query->where('branch', $validated['branch_id']);
+            $query->where('em.branch', (int) $validated['branch_id']);
         }
 
         if (!empty($validated['department_id'])) {
-            $query->where('dept', $validated['department_id']);
+            $query->where('em.dept', (int) $validated['department_id']);
         }
 
-        $employees = $query->get();
+        if ($q !== '') {
+            $query->where(function ($sub) use ($q) {
+                $sub->where('em.ecode', 'like', "%{$q}%")
+                    ->orWhere('em.lname', 'like', "%{$q}%")
+                    ->orWhere('em.fname', 'like', "%{$q}%")
+                    ->orWhere('em.mname', 'like', "%{$q}%");
+            });
+        }
 
-        $mapped = $employees->map(function ($employee) {
-            $name = trim(
-                $employee->lname . ', ' .
-                $employee->fname .
-                ($employee->mname && strtoupper($employee->mname) !== 'NA' ? ' ' . $employee->mname : '')
-            );
-
+        $list = $query->limit(500)->get()->map(function ($row) {
             return [
-                'id'            => $employee->id,
-                'code'          => $employee->ecode ?? '',
-                'name'          => $name,
-                'position'      => $employee->position?->title ?? ($employee->designation ?? ''),
-                'department'    => $employee->department?->name ?? '',
-                'branch_detail' => $employee->branchDetail?->name ?? '',
+                'id'            => (int) $row->id,
+                'emp_id_no'     => $row->emp_id_no,
+                'name'          => trim((string) $row->name),
+                'branch_id'     => $row->branch_id ? (int) $row->branch_id : null,
+                'branch'        => $row->branch ?? '',
+                'department_id' => $row->department_id ? (int) $row->department_id : null,
+                'department'    => $row->department ?? '',
+                'designation'   => $row->designation ?? '',
             ];
         });
 
         return response()->json([
             'status' => true,
             'data'   => [
-                'employees' => $mapped,
+                'list' => $list,
             ],
         ]);
     }
 
     public function addEmployee(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'emp_id' => 'required|integer|exists:employee,id',
             'month'  => 'required|integer|between:1,12',
@@ -291,7 +279,6 @@ class DtrMonthlyScheduleController extends Controller
 
     public function loadSchedule(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'emp_id' => 'required|integer',
             'month'  => 'required|integer|between:1,12',
@@ -359,7 +346,6 @@ class DtrMonthlyScheduleController extends Controller
 
     public function saveSchedule(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'emp_id' => 'required|integer',
             'month'  => 'required|integer|between:1,12',
@@ -453,7 +439,6 @@ class DtrMonthlyScheduleController extends Controller
 
     public function deleteEmployee(Request $request, $empId): JsonResponse
     {
-
         $validated = $request->validate([
             'month' => 'required|integer|between:1,12',
             'year'  => 'required|integer|min:2000|max:2100',

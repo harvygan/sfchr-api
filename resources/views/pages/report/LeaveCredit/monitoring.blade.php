@@ -4,7 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/report/leavecremonitoring.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/report/LeaveCredit/Monitoring.css') }}">
 
 @endpush
 

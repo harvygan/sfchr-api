@@ -4,7 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/approvedovertimerequest.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/overtimerequest.css') }}">
 @endpush
 
 @section('content')
@@ -16,7 +16,7 @@
                 <small class="text-muted">Process approved overtime requests and mark them ready for claim.</small>
             </div>
 
-            <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+            <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end otreq-toolbar">
                 <input
                     type="text"
                     id="otReqSearch"
@@ -27,7 +27,7 @@
         </div>
 
         <div class="card-body p-3">
-            <ul class="nav nav-tabs" id="otReqTabs" role="tablist">
+            <ul class="nav nav-tabs otreq-tabs" id="otReqTabs" role="tablist">
                 <li class="nav-item" role="presentation">
                     <button
                         class="nav-link active"
@@ -79,49 +79,51 @@
 
             <div class="tab-content pt-2">
                 <div class="tab-pane fade show active" id="pane-otr-req" role="tabpanel">
-                    <div class="table-wrap">
+                    <div class="table-shell">
                         <div class="table-responsive">
                             <div class="table-scroll">
                                 <table class="table table-hover align-middle mb-0 otReqTable" id="otrTableReq">
-                                    <thead class="table-light text-uppercase small">
+                                    <thead>
                                         <tr>
-                                            <th width="70">No.</th>
-                                            <th style="min-width:240px;">Name</th>
-                                            <th width="140">Filing Date</th>
-                                            <th width="180">Inclusive Date</th>
-                                            <th width="120">Inclusive Hrs</th>
-                                            <th style="min-width:240px;">Purpose</th>
-                                            <th width="180">Target</th>
-                                            <th width="150" class="text-end">Action</th>
+                                            <th class="col-no">No.</th>
+                                            <th class="col-name">Name</th>
+                                            <th class="col-filing-date">Filing Date</th>
+                                            <th class="col-inclusive-date">Inclusive Date</th>
+                                            <th class="col-inclusive-hrs">Inclusive Hrs</th>
+                                            <th class="col-purpose">Purpose</th>
+                                            <th class="col-target">Target</th>
+                                            <th class="col-action text-end">Action</th>
                                         </tr>
                                     </thead>
                                     <tbody></tbody>
                                 </table>
                             </div>
                         </div>
+                        <div class="dt-bottom-host" data-table-host="otrTableReq"></div>
                     </div>
                 </div>
 
                 <div class="tab-pane fade" id="pane-otr-approved" role="tabpanel">
-                    <div class="table-wrap">
+                    <div class="table-shell">
                         <div class="table-responsive">
                             <div class="table-scroll">
                                 <table class="table table-hover align-middle mb-0 otReqTable" id="otrTableApproved">
-                                    <thead class="table-light text-uppercase small">
+                                    <thead>
                                         <tr>
-                                            <th width="70">No.</th>
-                                            <th style="min-width:240px;">Name</th>
-                                            <th width="140">Filing Date</th>
-                                            <th width="180">Inclusive Date</th>
-                                            <th width="120">Inclusive Hrs</th>
-                                            <th style="min-width:240px;">Purpose</th>
-                                            <th width="180">Target</th>
+                                            <th class="col-no">No.</th>
+                                            <th class="col-name">Name</th>
+                                            <th class="col-filing-date">Filing Date</th>
+                                            <th class="col-inclusive-date">Inclusive Date</th>
+                                            <th class="col-inclusive-hrs">Inclusive Hrs</th>
+                                            <th class="col-purpose">Purpose</th>
+                                            <th class="col-target">Target</th>
                                         </tr>
                                     </thead>
                                     <tbody></tbody>
                                 </table>
                             </div>
                         </div>
+                        <div class="dt-bottom-host" data-table-host="otrTableApproved"></div>
                     </div>
                 </div>
             </div>
