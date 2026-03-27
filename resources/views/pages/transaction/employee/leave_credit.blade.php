@@ -4,150 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-
-<style>
-  #leaveSearch { width: 260px; }
-
-  #leave_credit .dataTables_wrapper,
-  #leave_credit .dataTables_scroll,
-  #leave_credit .dataTables_scrollBody{
-    width:100% !important;
-  }
-
-  #leave_credit .dataTables_scrollBody{
-    overflow:visible !important;
-  }
-
-  #leaveTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-
-  #leaveTable th,
-  #leaveTable td{
-    vertical-align:middle;
-  }
-
-  #leaveTable thead th{
-    white-space:nowrap;
-    font-weight:800;
-  }
-
-  #leaveTable tbody td{
-    white-space:nowrap;
-  }
-
-  .lc-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-
-  .lc-filters .form-select,
-  .lc-filters .form-control{
-    height:38px;
-  }
-
-  .lc-filters .form-label{
-    margin:0;
-    font-size:.85rem;
-    font-weight:600;
-    color:#475569;
-  }
-
-  .lc-input{
-    height:34px;
-    padding:6px 10px;
-    text-align:right;
-    min-width:120px;
-  }
-
-  .lc-select{
-    height:34px;
-    min-width:140px;
-  }
-
-  .lc-apply-btn{
-    min-width:38px;
-    height:30px;
-    padding:0 10px;
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
-    border-radius:8px;
-    font-size:.82rem;
-    font-weight:700;
-    border:none;
-    color:#fff;
-    box-shadow:none;
-  }
-
-  .lc-apply-btn i{
-    font-size:.9rem;
-  }
-
-  .lc-apply-btn-vl{
-    background:#0d6efd;
-  }
-
-  .lc-apply-btn-vl:hover{
-    background:#0b5ed7;
-  }
-
-  .lc-apply-btn-sl{
-    background:#198754;
-  }
-
-  .lc-apply-btn-sl:hover{
-    background:#157347;
-  }
-
-  .th-flex{
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    gap:8px;
-  }
-
-  .lc-status{
-    font-size:.82rem;
-    color:#64748b;
-  }
-
-  .lc-readonly{
-    font-weight:700;
-    text-align:right;
-    display:block;
-  }
-
-  #monthlyLeaveModal .modal-content{
-    border-radius:14px;
-  }
-
-  #monthlyLeaveModal .modal-header{
-    background:#f8fafc;
-    border-bottom:1px solid #e5e7eb;
-  }
-
-  #monthlyLeaveModal .modal-footer{
-    background:#f8fafc;
-    border-top:1px solid #e5e7eb;
-  }
-
-  #monthlyLeaveModalLabel small{
-    display:block;
-    font-size:.78rem;
-    font-weight:500;
-    color:#64748b;
-    margin-top:2px;
-  }
-
-  #mlSingleInput{
-    text-align:right;
-  }
-</style>
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/employee/leavecredit.css') }}">
 @endpush
 
 @section('content')
@@ -161,7 +18,7 @@
         <small class="text-muted">Filter by branch, department, year, and mode. Changes save automatically.</small>
       </div>
 
-      <div class="d-flex align-items-center gap-3 flex-wrap justify-content-end">
+      <div class="d-flex align-items-center gap-3 flex-wrap justify-content-end lc-toolbar">
         <div class="lc-status" id="autoSaveStatus">Auto-save ready</div>
 
         <input
@@ -214,40 +71,45 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="leaveTable">
-          <thead class="table-light text-uppercase small">
-            <tr>
-              <th width="80" class="text-center">No.</th>
-              <th>Name</th>
-              <th width="140" class="text-center" id="thRemVL">{{ date('Y') - 1 }}<br>Rem. VL</th>
-              <th width="140" class="text-center" id="thRemSL">{{ date('Y') - 1 }}<br>Rem. SL</th>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 leaveCreditTable" id="leaveTable">
+              <thead>
+                <tr>
+                  <th class="col-no text-center">No.</th>
+                  <th class="col-name">Name</th>
+                  <th class="col-small text-center" id="thRemVL">{{ date('Y') - 1 }}<br>Rem. VL</th>
+                  <th class="col-small text-center" id="thRemSL">{{ date('Y') - 1 }}<br>Rem. SL</th>
 
-              <th width="170" class="text-center">
-                <div class="th-flex">
-                  <span>Monthly<br>VL</span>
-                  <button class="lc-apply-btn lc-apply-btn-vl" type="button" id="btnMonthlyVL" title="Apply Vacation Leave to all rows">
-                    <i class="bi bi-plus-lg"></i>
-                  </button>
-                </div>
-              </th>
+                  <th class="col-input text-center">
+                    <div class="th-flex">
+                      <span>Monthly<br>VL</span>
+                      <button class="lc-apply-btn lc-apply-btn-vl" type="button" id="btnMonthlyVL" title="Apply Vacation Leave to all rows">
+                        <i class="bi bi-plus-lg"></i>
+                      </button>
+                    </div>
+                  </th>
 
-              <th width="170" class="text-center">
-                <div class="th-flex">
-                  <span>Monthly<br>SL</span>
-                  <button class="lc-apply-btn lc-apply-btn-sl" type="button" id="btnMonthlySL" title="Apply Sick Leave to all rows">
-                    <i class="bi bi-plus-lg"></i>
-                  </button>
-                </div>
-              </th>
+                  <th class="col-input text-center">
+                    <div class="th-flex">
+                      <span>Monthly<br>SL</span>
+                      <button class="lc-apply-btn lc-apply-btn-sl" type="button" id="btnMonthlySL" title="Apply Sick Leave to all rows">
+                        <i class="bi bi-plus-lg"></i>
+                      </button>
+                    </div>
+                  </th>
 
-              <th width="140" class="text-center">Annually</th>
-              <th width="140" class="text-center">Total</th>
-              <th width="170" class="text-center">Effectivity</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+                  <th class="col-small text-center">Annually</th>
+                  <th class="col-small text-center">Total</th>
+                  <th class="col-effectivity text-center">Effectivity</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="leaveTable"></div>
       </div>
 
     </div>

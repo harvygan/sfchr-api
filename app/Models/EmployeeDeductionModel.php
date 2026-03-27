@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\EmployeeModel;
+use App\Models\DeductionModel;
 
 class EmployeeDeductionModel extends Model
 {
@@ -21,4 +23,15 @@ class EmployeeDeductionModel extends Model
         'eramt',
         'dextra'
     ];
+
+    public function employee()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'emid', 'id');
+    }
+
+    public function deduction()
+    {
+        return $this->belongsTo(DeductionModel::class, 'deducid', 'id');
+    }
+
 }

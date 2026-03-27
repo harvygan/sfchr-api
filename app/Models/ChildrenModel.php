@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\EmployeeModel;
 
 class ChildrenModel extends Model
 {
@@ -16,4 +17,10 @@ class ChildrenModel extends Model
         'bdate',
         'emid'
     ];
+
+    public function employee()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'emid', 'id');
+    }
+
 }

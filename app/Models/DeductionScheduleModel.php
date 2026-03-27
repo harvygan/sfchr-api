@@ -20,8 +20,8 @@ class DeductionScheduleModel extends Model
         'schedtype'
     ];
 
-    public function deduction(){
-        return $this->hasOne(DeductionModel::class, 'id', 'deducid');
+    public function deduction()
+    {
+        return $this->belongsTo(DeductionModel::class, 'deducid', 'id');
     }
-
 }

@@ -102,6 +102,7 @@ use App\Http\Controllers\Employee_Pages\EmployeeOfficialBusinessApprovalControll
 use App\Http\Controllers\Employee_Pages\EmployeeOvertimeRequestApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeeMyDTRController;
 use App\Http\Controllers\Employee_Pages\EmployeeOvertimeClaimApprovalController;
+use App\Http\Controllers\Employee_Pages\EmployeePayslipController;
 
 // test model
 use App\Http\Controllers\TestModelController;
@@ -123,6 +124,16 @@ Route::prefix('employee_page')
     ->name('employee_page.')
     ->middleware('role:employee')
     ->group(function () {
+
+    Route::prefix('employee-pay-slip')
+            ->name('employee_pay_slip.')
+            ->controller(EmployeePayslipController::class)
+            ->middleware('permission:employee payslip.view')
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/periods', 'periods')->name('periods');
+                Route::get('/show', 'show')->name('show');
+            });
 
         Route::prefix('filling')
             ->name('filling.')

@@ -55,4 +55,5 @@ class EmLoanModel extends Model
     {
         return $this->hasMany(EmLoanScheduleModel::class, 'emloan', 'id');
     }
+
 }

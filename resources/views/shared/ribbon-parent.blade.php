@@ -60,10 +60,15 @@
     </button>
 
 
-    <button class="rb-tab {{ request()->is('setup/attendance') ? 'is-active' : '' }}" type="button" role="tab"
-    onclick="window.location='{{ url('/setup/attendance') }}'">
-      <i class="bi bi-receipt"></i><span>PaySlip</span>
+    <button
+        class="rb-tab {{ request()->routeIs('employee_page.employee_pay_slip.*') ? 'is-active' : '' }}"
+        type="button"
+        role="tab"
+        onclick="window.location='{{ route('employee_page.employee_pay_slip.index') }}'">
+        <i class="bi bi-receipt"></i><span>PaySlip</span>
     </button>
+
+
 
     <button class="rb-tab {{ $activeRibbon === 'approval' ? 'is-active' : '' }}" type="button" data-ribbon="approval" role="tab">
       <i class="bi bi-check"></i><span>Approval</span>

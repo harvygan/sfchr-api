@@ -4,75 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-
-<style>
-  #salary_setup .card-header .btn{
-    height:38px;
-    padding:0 14px;
-    white-space:nowrap;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-  }
-
-  #salarySearch{
-    width:260px;
-  }
-
-  #salaryTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-
-  #salaryTable th,
-  #salaryTable td{
-    white-space:nowrap;
-    vertical-align:middle;
-  }
-
-  .salary-select{
-    min-width:180px;
-    height:34px;
-  }
-
-  .salary-check{
-    width:18px;
-    height:18px;
-  }
-
-  .salary-num{
-    text-align:right;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .salary-status{
-    font-size:.82rem;
-    color:#64748b;
-  }
-
-  #salaryTable .select2-container{
-    min-width:180px !important;
-  }
-
-  #salaryTable .select2-container .select2-selection--single{
-    height:34px !important;
-    min-height:34px !important;
-    border-radius:8px !important;
-    display:flex !important;
-    align-items:center !important;
-    border:1px solid #ced4da !important;
-  }
-
-  #salaryTable .select2-container .select2-selection__rendered{
-    line-height:32px !important;
-    padding-left:10px !important;
-    padding-right:28px !important;
-  }
-
-  #salaryTable .select2-container .select2-selection__arrow{
-    height:32px !important;
-  }
-</style>
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/employee/salary.css') }}">
 @endpush
 
 @section('content')
@@ -86,7 +18,7 @@
         <small class="text-muted">Manage employee salary grades and computed salary breakdown.</small>
       </div>
 
-      <div class="d-flex align-items-center gap-2">
+      <div class="d-flex align-items-center gap-2 flex-wrap salary-toolbar">
         <div class="salary-status" id="salaryAutoSaveStatus">Auto-save ready</div>
 
         <input
@@ -120,26 +52,29 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="salaryTable">
-            <thead class="table-light text-uppercase small">
-              <tr>
-                <th width="70" class="text-center">No.</th>
-                <th>Name</th>
-                <th width="220">Salary</th>
-                <th width="120" class="text-center">On Hold</th>
-                <th width="140" class="text-center">Probationary</th>
-                <th width="140" class="text-end">Month</th>
-                <th width="140" class="text-end">Half Month</th>
-                <th width="120" class="text-end">Day</th>
-                <th width="120" class="text-end">Hour</th>
-                <th width="100" class="text-end">Min</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 salaryTable" id="salaryTable">
+              <thead>
+                <tr>
+                  <th class="col-no text-center">No.</th>
+                  <th class="col-name">Name</th>
+                  <th class="col-salary">Salary</th>
+                  <th class="col-check text-center">On Hold</th>
+                  <th class="col-check text-center">Probationary</th>
+                  <th class="col-amount text-end">Month</th>
+                  <th class="col-amount text-end">Half Month</th>
+                  <th class="col-small-amount text-end">Day</th>
+                  <th class="col-small-amount text-end">Hour</th>
+                  <th class="col-small-amount text-end">Min</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="salaryTable"></div>
       </div>
 
     </div>

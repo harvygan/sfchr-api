@@ -61,10 +61,9 @@
 }
 
 /* =========================================
-   TABLE SHELL
+   TABLE SHELL - MAIN TABLE ONLY
 ========================================= */
-#employeeDtrAdjustment .table-shell,
-#employeeModal .table-shell{
+#employeeDtrAdjustment .table-shell{
   display:flex;
   flex-direction:column;
   flex:1 1 auto;
@@ -75,8 +74,7 @@
   overflow:hidden;
 }
 
-#employeeDtrAdjustment .table-responsive,
-#employeeModal .table-responsive{
+#employeeDtrAdjustment .table-responsive{
   display:flex;
   flex-direction:column;
   flex:1 1 auto;
@@ -88,8 +86,7 @@
   border-radius:10px 10px 0 0;
 }
 
-#employeeDtrAdjustment .table-scroll,
-#employeeModal .table-scroll{
+#employeeDtrAdjustment .table-scroll{
   position:relative;
   flex:1 1 auto;
   min-height:0;
@@ -104,12 +101,7 @@
   border-bottom:0;
 }
 
-#employeeModal .modal-table-shell .table-scroll{
-  max-height:50vh;
-}
-
-#employeeDtrAdjustment .dataTables_wrapper,
-#employeeModal .dataTables_wrapper{
+#employeeDtrAdjustment .dataTables_wrapper{
   display:flex;
   flex-direction:column;
   flex:1 1 auto;
@@ -119,8 +111,7 @@
   overflow:visible;
 }
 
-#employeeDtrAdjustment .dt-scroll,
-#employeeModal .dt-scroll{
+#employeeDtrAdjustment .dt-scroll{
   display:block;
   width:max-content;
   min-width:100%;
@@ -128,10 +119,9 @@
 }
 
 /* =========================================
-   EXTERNAL FOOTER HOST
+   EXTERNAL FOOTER HOST - MAIN TABLE ONLY
 ========================================= */
-#employeeDtrAdjustment .dt-bottom-host,
-#employeeModal .dt-bottom-host{
+#employeeDtrAdjustment .dt-bottom-host{
   flex:0 0 auto;
   width:100%;
   min-width:0;
@@ -143,13 +133,11 @@
   overflow:hidden;
 }
 
-#employeeDtrAdjustment .dt-bottom-host:empty,
-#employeeModal .dt-bottom-host:empty{
+#employeeDtrAdjustment .dt-bottom-host:empty{
   display:none;
 }
 
-#employeeDtrAdjustment .dt-bottom,
-#employeeModal .dt-bottom{
+#employeeDtrAdjustment .dt-bottom{
   display:grid;
   grid-template-columns:max-content 1fr max-content;
   align-items:center;
@@ -165,20 +153,15 @@
 
 #employeeDtrAdjustment .dt-footer__length,
 #employeeDtrAdjustment .dt-footer__info,
-#employeeDtrAdjustment .dt-footer__paginate,
-#employeeModal .dt-footer__length,
-#employeeModal .dt-footer__info,
-#employeeModal .dt-footer__paginate{
+#employeeDtrAdjustment .dt-footer__paginate{
   min-width:0;
 }
 
-#employeeDtrAdjustment .dt-footer__length,
-#employeeModal .dt-footer__length{
+#employeeDtrAdjustment .dt-footer__length{
   justify-self:start;
 }
 
-#employeeDtrAdjustment .dt-footer__label,
-#employeeModal .dt-footer__label{
+#employeeDtrAdjustment .dt-footer__label{
   display:inline-flex;
   align-items:center;
   gap:8px;
@@ -189,8 +172,7 @@
   white-space:nowrap;
 }
 
-#employeeDtrAdjustment .dt-footer__select,
-#employeeModal .dt-footer__select{
+#employeeDtrAdjustment .dt-footer__select{
   width:70px;
   min-width:70px;
   height:38px;
@@ -204,14 +186,12 @@
   line-height:38px;
 }
 
-#employeeDtrAdjustment .dt-footer__select:focus,
-#employeeModal .dt-footer__select:focus{
+#employeeDtrAdjustment .dt-footer__select:focus{
   border-color:rgba(43,87,154,.35);
   box-shadow:0 0 0 .15rem rgba(43,87,154,.10) !important;
 }
 
-#employeeDtrAdjustment .dt-footer__info,
-#employeeModal .dt-footer__info{
+#employeeDtrAdjustment .dt-footer__info{
   text-align:center;
   color:#374151;
   font-size:14px;
@@ -219,8 +199,7 @@
   white-space:nowrap;
 }
 
-#employeeDtrAdjustment .dt-footer__paginate,
-#employeeModal .dt-footer__paginate{
+#employeeDtrAdjustment .dt-footer__paginate{
   justify-self:end;
   display:flex;
   align-items:center;
@@ -228,8 +207,7 @@
   white-space:nowrap;
 }
 
-#employeeDtrAdjustment .dt-page-btn,
-#employeeModal .dt-page-btn{
+#employeeDtrAdjustment .dt-page-btn{
   border:1px solid transparent;
   background:#fff;
   color:#475569;
@@ -247,23 +225,20 @@
   transition:background .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease;
 }
 
-#employeeDtrAdjustment .dt-page-btn:hover:not(.is-disabled):not(.is-active),
-#employeeModal .dt-page-btn:hover:not(.is-disabled):not(.is-active){
+#employeeDtrAdjustment .dt-page-btn:hover:not(.is-disabled):not(.is-active){
   background:#f8fafc;
   border-color:rgba(15,23,42,.10);
   color:#111827;
 }
 
-#employeeDtrAdjustment .dt-page-btn.is-active,
-#employeeModal .dt-page-btn.is-active{
+#employeeDtrAdjustment .dt-page-btn.is-active{
   background:#fff;
   border-color:rgba(15,23,42,.14);
   color:#111827;
   box-shadow:0 1px 2px rgba(15,23,42,.06);
 }
 
-#employeeDtrAdjustment .dt-page-btn.is-disabled,
-#employeeModal .dt-page-btn.is-disabled{
+#employeeDtrAdjustment .dt-page-btn.is-disabled{
   opacity:.45;
   cursor:not-allowed;
 }
@@ -316,8 +291,7 @@
   background:#f8fafc;
 }
 
-#dtrAdjTable .col-no,
-#employeeModalTable .col-no{
+#dtrAdjTable .col-no{
   min-width:70px;
   width:70px;
 }
@@ -338,28 +312,15 @@
   min-width:140px;
 }
 
-#employeeModalTable .col-code{
-  min-width:140px;
+#employeeModalTable{
+  width:100% !important;
+  margin:0 !important;
 }
 
-#employeeModalTable .col-emp-name{
-  min-width:240px;
-}
-
-#employeeModalTable .col-designation{
-  min-width:200px;
-}
-
-#employeeModalTable .col-department{
-  min-width:240px;
-}
-
-#employeeModalTable .col-branch{
-  min-width:200px;
-}
-
-#employeeModalTable .col-pick-action{
-  min-width:120px;
+#employeeModalTable th,
+#employeeModalTable td{
+  white-space:nowrap;
+  vertical-align:middle;
 }
 
 .dtradj-action-btn{
@@ -501,6 +462,16 @@
   margin-bottom:7px;
 }
 
+#employeeModal .dataTables_wrapper,
+#employeeModal .dataTables_scroll,
+#employeeModal .dataTables_scrollBody{
+  width:100% !important;
+}
+
+#employeeModal .dataTables_scrollBody{
+  overflow:visible !important;
+}
+
 /* responsive */
 @media (max-width: 991.98px){
   #employeeDtrAdjustment .card-header{
@@ -532,29 +503,23 @@
 }
 
 @media (max-width: 767.98px){
-  #employeeDtrAdjustment .dt-bottom,
-  #employeeModal .dt-bottom{
+  #employeeDtrAdjustment .dt-bottom{
     grid-template-columns:1fr;
     gap:.65rem;
   }
 
   #employeeDtrAdjustment .dt-footer__length,
   #employeeDtrAdjustment .dt-footer__info,
-  #employeeDtrAdjustment .dt-footer__paginate,
-  #employeeModal .dt-footer__length,
-  #employeeModal .dt-footer__info,
-  #employeeModal .dt-footer__paginate{
+  #employeeDtrAdjustment .dt-footer__paginate{
     justify-self:stretch;
   }
 
-  #employeeDtrAdjustment .dt-footer__info,
-  #employeeModal .dt-footer__info{
+  #employeeDtrAdjustment .dt-footer__info{
     text-align:left;
     white-space:normal;
   }
 
-  #employeeDtrAdjustment .dt-footer__paginate,
-  #employeeModal .dt-footer__paginate{
+  #employeeDtrAdjustment .dt-footer__paginate{
     justify-self:start;
     flex-wrap:wrap;
   }
@@ -567,7 +532,7 @@
     min-width:180px;
   }
 
-  #employeeModalTable .col-emp-name{
-    min-width:180px;
+  #employeeModalTable{
+    width:100% !important;
   }
 }

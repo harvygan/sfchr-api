@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\EmployeeModel;
+use App\Models\BenefitModel;
 
 class EmployeeOvertimeAddModel extends Model
 {
@@ -44,4 +46,10 @@ class EmployeeOvertimeAddModel extends Model
     {
         return $this->belongsTo(BenefitModel::class, 'benid', 'id');
     }
+
+    public function employeeByDtr()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'emdtrid', 'dtrid');
+    }
+
 }

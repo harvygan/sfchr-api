@@ -3,6 +3,9 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Payperiodrec;
+use App\Models\BenefitModel;
+use App\Models\DeductionModel;
 
 class LegacyPayReleaseModel extends Model
 {
@@ -50,4 +53,20 @@ class LegacyPayReleaseModel extends Model
     {
         return $this->belongsTo(EmLoanModel::class, 'lnid', 'id');
     }
+
+    public function period()
+    {
+        return $this->belongsTo(Payperiodrec::class, 'payprd', 'id');
+    }
+
+    public function benefit()
+    {
+        return $this->belongsTo(BenefitModel::class, 'payid', 'id');
+    }
+
+    public function deduction()
+    {
+        return $this->belongsTo(DeductionModel::class, 'payid', 'id');
+    }
+
 }

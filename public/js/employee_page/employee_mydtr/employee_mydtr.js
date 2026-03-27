@@ -4,6 +4,7 @@
     const form = document.getElementById('employee-mydtr-filter-form');
     const alertBox = document.getElementById('employee-mydtr-alert');
     const preview = document.getElementById('employee-mydtr-preview');
+    const previewScroll = document.getElementById('employee-mydtr-preview-scroll');
     const tableBody = document.querySelector('#employee-mydtr-table tbody');
     const printButton = document.getElementById('print-dtr-btn');
     const downloadButton = document.getElementById('download-dtr-btn');
@@ -14,6 +15,8 @@
     if (!form) {
         return;
     }
+
+    initSelect2();
 
     form.addEventListener('submit', function (event) {
         event.preventDefault();
@@ -31,6 +34,22 @@
     downloadButton.addEventListener('click', function () {
         downloadPdf();
     });
+
+    function initSelect2() {
+        if (!window.jQuery || !$.fn.select2) {
+            return;
+        }
+
+        const options = {
+            width: '100%',
+            dropdownAutoWidth: false,
+            minimumResultsForSearch: Infinity
+        };
+
+        $('#month').select2(options);
+        $('#year').select2(options);
+        $('#type').select2(options);
+    }
 
     async function loadPreview() {
         hideError();
@@ -56,6 +75,11 @@
             renderPayload(payload);
             printButton.disabled = false;
             downloadButton.disabled = false;
+
+            if (previewScroll) {
+                previewScroll.scrollTop = 0;
+                previewScroll.scrollLeft = 0;
+            }
         } catch (error) {
             latestPayload = null;
             printButton.disabled = true;
@@ -78,10 +102,6 @@
             payload.employee.department,
             payload.employee.branch
         ].filter(Boolean).join(' | ');
-
-        document.getElementById('employee-name').textContent = employeeName;
-        document.getElementById('employee-meta').textContent = employeeMeta;
-        document.getElementById('period-label').textContent = periodLabel;
 
         document.getElementById('employee-name-form').textContent = employeeName;
         document.getElementById('employee-meta-form').textContent = employeeMeta;

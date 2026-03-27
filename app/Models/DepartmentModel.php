@@ -14,6 +14,7 @@ use App\Models\Ovtimerec;
 use App\Models\Ovtimeset;
 use App\Models\LeaveFile;
 use App\Models\SchedSpecial;
+use App\Models\LegacyPayReleaseModel;
 
 class DepartmentModel extends Model
 {
@@ -144,5 +145,18 @@ class DepartmentModel extends Model
             'dtrid'     // employee.dtrid
         )->where('obtime.typerec', 3);
     }
+
+    public function payReleases()
+    {
+        return $this->hasManyThrough(
+            LegacyPayReleaseModel::class,
+            EmployeeModel::class,
+            'dept',
+            'emid',
+            'id',
+            'id'
+        );
+    }
+
     
 }

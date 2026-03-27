@@ -6,6 +6,10 @@ use Illuminate\Database\Eloquent\Model;
 use App\Models\Ovtime;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimeset;
+use App\Models\EmployeeBenefitModel;
+use App\Models\EmployeeBenefitAdjustModel;
+use App\Models\EmployeeOvertimeAddModel;
+use App\Models\LegacyPayReleaseModel;
 
 class BenefitModel extends Model
 {
@@ -44,4 +48,25 @@ class BenefitModel extends Model
     {
         return $this->hasMany(Ovtimeset::class, 'benifid', 'id');
     }
+
+    public function employeeBenefits()
+    {
+        return $this->hasMany(EmployeeBenefitModel::class, 'benefitid', 'id');
+    }
+
+    public function employeeBenefitAdjustments()
+    {
+        return $this->hasMany(EmployeeBenefitAdjustModel::class, 'benefitid', 'id');
+    }
+
+    public function overtimeAdditions()
+    {
+        return $this->hasMany(EmployeeOvertimeAddModel::class, 'benid', 'id');
+    }
+
+    public function payReleases()
+    {
+        return $this->hasMany(LegacyPayReleaseModel::class, 'payid', 'id');
+    }
+
 }

@@ -3,6 +3,9 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\EmployeeModel;
+use App\Models\Sex;
+use App\Models\EmployeeStatusModel;
 
 class EmployeeInformationModel extends Model
 {
@@ -28,4 +31,20 @@ class EmployeeInformationModel extends Model
         'contactpemer',
         'contactnoemer'
     ];
+
+    public function employee()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'id', 'id');
+    }
+
+    public function sexDetail()
+    {
+        return $this->belongsTo(Sex::class, 'sex', 'id');
+    }
+
+    public function civilStatus()
+    {
+        return $this->belongsTo(EmployeeStatusModel::class, 'cstatus', 'id');
+    }
+
 }

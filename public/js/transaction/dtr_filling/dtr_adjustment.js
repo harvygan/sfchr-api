@@ -9,7 +9,7 @@ let dtrAdjModalInstance = null;
 let employeeModalInstance = null;
 let employeeRows = [];
 
-const TABLE_IDS = ['dtrAdjTable', 'employeeModalTable'];
+const TABLE_IDS = ['dtrAdjTable'];
 const stickySyncFrames = {};
 
 $(document).ready(function () {
@@ -68,25 +68,21 @@ function initTables() {
         processing: true,
         paging: true,
         searching: true,
-        ordering: false,
+        ordering: true,
         lengthChange: true,
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: dtDom(),
+        dom:
+            "<'dt-scroll'tr>" +
+            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         pageLength: 10,
         language: {
             emptyTable: 'No employees found.'
         },
         columnDefs: [
             { targets: [6], orderable: false, searchable: false, className: 'text-center' }
-        ],
-        drawCallback: function () {
-            queueTableSync('employeeModalTable');
-        },
-        initComplete: function () {
-            queueTableSync('employeeModalTable');
-        }
+        ]
     });
 
     adjustVisibleTables();
@@ -143,8 +139,8 @@ function bindEvents() {
 
     $('#btnPickEmployee').on('click', function () {
         $('#employeeModalSearch').val('');
-        $('#employeeFilterBranch').val('').trigger('change');
-        $('#employeeFilterDepartment').val('').trigger('change');
+        $('#employeeFilterBranch').val('').trigger('change.select2');
+        $('#employeeFilterDepartment').val('').trigger('change.select2');
         loadEmployees();
         employeeModalInstance.show();
     });
@@ -185,7 +181,6 @@ function bindEvents() {
 
     $('#employeeModal').on('shown.bs.modal', function () {
         adjustVisibleTables();
-        queueAllTableSync();
         if (employeeModalTable) {
             employeeModalTable.columns.adjust().draw(false);
         }
@@ -293,14 +288,13 @@ function syncStickyHeader(selector) {
 }
 
 function syncVisibleStickyHeaders() {
-    $('table:visible').each(function () {
-        queueTableSync(this.id);
+    TABLE_IDS.forEach(function (id) {
+        queueTableSync(id);
     });
 }
 
 function getTableApiById(tableId) {
     if (tableId === 'dtrAdjTable') return dtrAdjTable;
-    if (tableId === 'employeeModalTable') return employeeModalTable;
     return null;
 }
 
@@ -600,10 +594,10 @@ function renderEmployeeRows(rows) {
 
     employeeModalTable.draw(false);
     employeeModalTable.columns.adjust().draw(false);
+
     if ($('#employeeModalSearch').val()) {
         employeeModalTable.search($('#employeeModalSearch').val()).draw();
     }
-    queueTableSync('employeeModalTable');
 }
 
 function saveDtrAdjustment() {

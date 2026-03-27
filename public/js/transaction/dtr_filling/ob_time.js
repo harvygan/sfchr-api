@@ -4,13 +4,13 @@ const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 
 let obTable = null;
-let employeeModalTable = null;
+let employeeTable = null;
 let obModalInstance = null;
 let employeeModalInstance = null;
 let pickerTarget = null;
 let employeeRows = [];
 
-const TABLE_IDS = ['obTable', 'employeeModalTable'];
+const TABLE_IDS = ['obTable'];
 const stickySyncFrames = {};
 
 $(document).ready(function () {
@@ -67,29 +67,25 @@ function initTables() {
         }
     });
 
-    employeeModalTable = $('#employeeModalTable').DataTable({
+    employeeTable = $('#employeeTable').DataTable({
         processing: true,
         paging: true,
         searching: true,
-        ordering: false,
+        ordering: true,
         lengthChange: true,
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: dtDom(),
+        dom:
+            "<'dt-scroll'tr>" +
+            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         pageLength: 10,
         language: {
             emptyTable: 'No employees found.'
         },
         columnDefs: [
             { targets: [6], orderable: false, searchable: false, className: 'text-center' }
-        ],
-        drawCallback: function () {
-            queueTableSync('employeeModalTable');
-        },
-        initComplete: function () {
-            queueTableSync('employeeModalTable');
-        }
+        ]
     });
 
     adjustVisibleTables();
@@ -128,8 +124,8 @@ function bindEvents() {
     });
 
     $('#employeeModalSearch').on('keyup', function () {
-        if (employeeModalTable) {
-            employeeModalTable.search(this.value).draw();
+        if (employeeTable) {
+            employeeTable.search(this.value).draw();
         }
     });
 
@@ -168,7 +164,7 @@ function bindEvents() {
         renderEmployees(employeeRows);
     });
 
-    $('#employeeModalTable tbody').on('click', 'button[data-pick="1"]', function () {
+    $('#employeeTable tbody').on('click', 'button[data-pick="1"]', function () {
         const id = $(this).data('id');
         const name = $(this).data('name');
 
@@ -206,10 +202,9 @@ function bindEvents() {
 
     $('#employeeModal').on('shown.bs.modal', function () {
         adjustVisibleTables();
-        queueAllTableSync();
 
-        if (employeeModalTable) {
-            employeeModalTable.columns.adjust().draw(false);
+        if (employeeTable) {
+            employeeTable.columns.adjust().draw(false);
         }
     });
 }
@@ -314,14 +309,13 @@ function syncStickyHeader(selector) {
 }
 
 function syncVisibleStickyHeaders() {
-    $('table:visible').each(function () {
-        queueTableSync(this.id);
+    TABLE_IDS.forEach(function (id) {
+        queueTableSync(id);
     });
 }
 
 function getTableApiById(tableId) {
     if (tableId === 'obTable') return obTable;
-    if (tableId === 'employeeModalTable') return employeeModalTable;
     return null;
 }
 
@@ -680,7 +674,7 @@ function renderEmployees(rows) {
         return true;
     });
 
-    employeeModalTable.clear();
+    employeeTable.clear();
 
     filtered.forEach(function (row, index) {
         const empId = row.id ?? row.employee_id ?? '';
@@ -690,7 +684,7 @@ function renderEmployees(rows) {
         const dept = row.department_name ?? row.department ?? '';
         const branchName = row.branch_name ?? row.branch ?? '';
 
-        employeeModalTable.row.add([
+        employeeTable.row.add([
             index + 1,
             escapeHtml(code),
             escapeHtml(name),
@@ -711,14 +705,12 @@ function renderEmployees(rows) {
         ]);
     });
 
-    employeeModalTable.draw(false);
-    employeeModalTable.columns.adjust().draw(false);
+    employeeTable.draw(false);
+    employeeTable.columns.adjust().draw(false);
 
     if ($('#employeeModalSearch').val()) {
-        employeeModalTable.search($('#employeeModalSearch').val()).draw();
+        employeeTable.search($('#employeeModalSearch').val()).draw();
     }
-
-    queueTableSync('employeeModalTable');
 }
 
 function renderStatus(status) {

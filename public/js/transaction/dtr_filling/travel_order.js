@@ -7,13 +7,15 @@ let toDT = null;
 let employeePickerDT = null;
 let toModalInstance = null;
 let employeePickerModalInstance = null;
+let employeeRows = [];
 
-const TABLE_IDS = ['toTable', 'employeePickerTableTO'];
+const TABLE_IDS = ['toTable'];
 const stickySyncFrames = {};
 
 $(document).ready(function () {
     initTravelOrderModals();
     initTravelOrderTables();
+    initTravelOrderSelect2();
     bindTravelOrderEvents();
     bindResizeEvents();
     applyTravelOrderPermissionUI();
@@ -59,29 +61,49 @@ function initTravelOrderTables() {
         processing: true,
         paging: true,
         searching: true,
-        ordering: false,
+        ordering: true,
         lengthChange: true,
         autoWidth: false,
         responsive: false,
         scrollX: false,
-        dom: dtDom(),
+        dom:
+            "<'dt-scroll'tr>" +
+            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         pageLength: 10,
         columnDefs: [
             { targets: [6], orderable: false, searchable: false, className: 'text-center' }
         ],
         language: {
             emptyTable: 'No employees found.'
-        },
-        drawCallback: function () {
-            queueTableSync('employeePickerTableTO');
-        },
-        initComplete: function () {
-            queueTableSync('employeePickerTableTO');
         }
     });
 
     adjustVisibleTables();
     queueAllTableSync();
+}
+
+function initTravelOrderSelect2() {
+    if (!$.fn.select2) {
+        return;
+    }
+
+    const s2 = {
+        width: '100%',
+        dropdownAutoWidth: false,
+        dropdownParent: $('#employeePickerModalTO')
+    };
+
+    $('#employeeFilterBranchTO').select2({
+        ...s2,
+        placeholder: 'All Branch',
+        allowClear: true
+    });
+
+    $('#employeeFilterDepartmentTO').select2({
+        ...s2,
+        placeholder: 'All Department',
+        allowClear: true
+    });
 }
 
 function bindTravelOrderEvents() {
@@ -167,9 +189,12 @@ function bindTravelOrderEvents() {
         clearApprovedByTO();
     });
 
+    $('#employeeFilterBranchTO, #employeeFilterDepartmentTO').on('change', function () {
+        renderEmployeesTO(employeeRows);
+    });
+
     $('#employeePickerModalTO').on('shown.bs.modal', function () {
         adjustVisibleTables();
-        queueAllTableSync();
 
         if (employeePickerDT) {
             employeePickerDT.columns.adjust().draw(false);
@@ -263,14 +288,13 @@ function syncStickyHeader(selector) {
 }
 
 function syncVisibleStickyHeaders() {
-    $('table:visible').each(function () {
-        queueTableSync(this.id);
+    TABLE_IDS.forEach(function (id) {
+        queueTableSync(id);
     });
 }
 
 function getTableApiById(tableId) {
     if (tableId === 'toTable') return toDT;
-    if (tableId === 'employeePickerTableTO') return employeePickerDT;
     return null;
 }
 
@@ -588,41 +612,97 @@ function loadEmployeesTO() {
         url: ROUTES.employees,
         data: null,
         successCallback: function (res) {
-            const rows = Array.isArray(res?.data) ? res.data : [];
-            employeePickerDT.clear();
-
-            rows.forEach(function (row, index) {
-                employeePickerDT.row.add([
-                    index + 1,
-                    escapeHtml(row.code ?? ''),
-                    escapeHtml(row.employee_name ?? ''),
-                    escapeHtml(row.designation ?? ''),
-                    escapeHtml(row.department_name ?? ''),
-                    escapeHtml(row.branch_name ?? ''),
-                    `<button type="button"
-                            class="btn btn-outline-primary btn-sm fw-semibold"
-                            data-pick="1"
-                            data-id="${escapeAttr(row.id)}"
-                            data-name="${escapeAttr(row.employee_name ?? '')}">
-                        Select
-                    </button>`
-                ]);
-            });
-
-            employeePickerDT.draw(false);
-            employeePickerDT.columns.adjust().draw(false);
-
-            if ($('#employeePickerSearchTO').val()) {
-                employeePickerDT.search($('#employeePickerSearchTO').val()).draw();
-            }
-
-            queueTableSync('employeePickerTableTO');
+            employeeRows = Array.isArray(res?.data) ? res.data : [];
+            hydrateEmployeePickerFiltersTO(employeeRows);
+            renderEmployeesTO(employeeRows);
         },
         errorCallback: function () {
-            employeePickerDT.clear().draw(false);
-            renderFooter('#employeePickerTableTO');
+            employeeRows = [];
+            hydrateEmployeePickerFiltersTO([]);
+            renderEmployeesTO([]);
         }
     });
+}
+
+function hydrateEmployeePickerFiltersTO(rows) {
+    const currentBranch = $('#employeeFilterBranchTO').val();
+    const currentDepartment = $('#employeeFilterDepartmentTO').val();
+
+    $('#employeeFilterBranchTO').find('option:not(:first)').remove();
+    $('#employeeFilterDepartmentTO').find('option:not(:first)').remove();
+
+    const seenBranches = new Set();
+    const seenDepartments = new Set();
+
+    rows.forEach(function (row) {
+        const branch = row.branch_name ?? row.branch ?? '';
+        const department = row.department_name ?? row.department ?? '';
+
+        if (branch && !seenBranches.has(branch)) {
+            seenBranches.add(branch);
+            $('#employeeFilterBranchTO').append(new Option(branch, branch, false, false));
+        }
+
+        if (department && !seenDepartments.has(department)) {
+            seenDepartments.add(department);
+            $('#employeeFilterDepartmentTO').append(new Option(department, department, false, false));
+        }
+    });
+
+    $('#employeeFilterBranchTO').val(
+        currentBranch && $('#employeeFilterBranchTO option[value="' + currentBranch + '"]').length ? currentBranch : ''
+    );
+
+    $('#employeeFilterDepartmentTO').val(
+        currentDepartment && $('#employeeFilterDepartmentTO option[value="' + currentDepartment + '"]').length ? currentDepartment : ''
+    );
+
+    if ($.fn.select2) {
+        $('#employeeFilterBranchTO').trigger('change.select2');
+        $('#employeeFilterDepartmentTO').trigger('change.select2');
+    }
+}
+
+function renderEmployeesTO(rows) {
+    const branch = String($('#employeeFilterBranchTO').val() || '');
+    const department = String($('#employeeFilterDepartmentTO').val() || '');
+
+    const filtered = rows.filter(function (row) {
+        const rowBranch = String(row.branch_name ?? row.branch ?? '');
+        const rowDepartment = String(row.department_name ?? row.department ?? '');
+
+        if (branch && rowBranch !== branch) return false;
+        if (department && rowDepartment !== department) return false;
+
+        return true;
+    });
+
+    employeePickerDT.clear();
+
+    filtered.forEach(function (row, index) {
+        employeePickerDT.row.add([
+            index + 1,
+            escapeHtml(row.code ?? ''),
+            escapeHtml(row.employee_name ?? ''),
+            escapeHtml(row.designation ?? ''),
+            escapeHtml(row.department_name ?? ''),
+            escapeHtml(row.branch_name ?? ''),
+            `<button type="button"
+                    class="btn btn-outline-primary btn-sm fw-semibold"
+                    data-pick="1"
+                    data-id="${escapeAttr(row.id)}"
+                    data-name="${escapeAttr(row.employee_name ?? '')}">
+                Select
+            </button>`
+        ]);
+    });
+
+    employeePickerDT.draw(false);
+    employeePickerDT.columns.adjust().draw(false);
+
+    if ($('#employeePickerSearchTO').val()) {
+        employeePickerDT.search($('#employeePickerSearchTO').val()).draw();
+    }
 }
 
 function openToModal() {
@@ -637,6 +717,8 @@ function openToModal() {
 function openEmployeePickerTO(target) {
     $('#picker_target').val(target);
     $('#employeePickerSearchTO').val('');
+    $('#employeeFilterBranchTO').val('').trigger('change.select2');
+    $('#employeeFilterDepartmentTO').val('').trigger('change.select2');
     loadEmployeesTO();
     employeePickerModalInstance.show();
 }

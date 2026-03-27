@@ -1,0 +1,249 @@
+#employee_mydtr_page .card-header .btn{
+  height:38px;
+  padding:0 14px;
+  white-space:nowrap;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+
+#employee_mydtr_page .dtr-filters{
+  background:#f8fafc;
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  padding:14px;
+}
+
+#employee_mydtr_page .dtr-filters .form-select,
+#employee_mydtr_page .dtr-filters .form-control{
+  height:38px;
+}
+
+#employee_mydtr_page .dtr-filters .form-label{
+  margin:0;
+  font-size:.85rem;
+  font-weight:600;
+  color:#475569;
+}
+
+#employee_mydtr_page .dtr-action-row .btn{
+  min-height:38px;
+  white-space:nowrap;
+}
+
+/* Select2 */
+#employee_mydtr_page .select2-container{
+  width:100% !important;
+}
+
+#employee_mydtr_page .select2-container .select2-selection--single{
+  height:38px !important;
+  min-height:38px !important;
+  border-radius:8px !important;
+  display:flex !important;
+  align-items:center !important;
+  border:1px solid #ced4da !important;
+  box-shadow:none !important;
+  background:#fff !important;
+}
+
+#employee_mydtr_page .select2-container .select2-selection__rendered{
+  line-height:36px !important;
+  padding-left:12px !important;
+  padding-right:30px !important;
+  font-size:.95rem;
+  color:#212529 !important;
+}
+
+#employee_mydtr_page .select2-container .select2-selection__arrow{
+  height:36px !important;
+}
+
+#employee_mydtr_page .select2-container--default.select2-container--focus .select2-selection--single,
+#employee_mydtr_page .select2-container--default.select2-container--open .select2-selection--single{
+  border-color:#86b7fe !important;
+  box-shadow:0 0 0 .18rem rgba(13,110,253,.10) !important;
+}
+
+/* Preview wrapper */
+#employee_mydtr_page .dtr-preview-shell{
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:16px;
+  overflow:hidden;
+  background:#fff;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+}
+
+#employee_mydtr_page .dtr-preview-scroll{
+  max-height:calc(100vh - 310px);
+  min-height:420px;
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:16px;
+  background:linear-gradient(180deg,#fbfcff 0%,#f7faff 100%);
+  scrollbar-gutter:stable;
+  -webkit-overflow-scrolling:touch;
+}
+
+#employee_mydtr_page .dtr-preview-scroll::-webkit-scrollbar{
+  width:10px;
+  height:10px;
+}
+
+#employee_mydtr_page .dtr-preview-scroll::-webkit-scrollbar-thumb{
+  background:rgba(15,23,42,.18);
+  border-radius:999px;
+}
+
+#employee_mydtr_page .dtr-preview-scroll::-webkit-scrollbar-track{
+  background:rgba(15,23,42,.05);
+}
+
+#employee_mydtr_page .dtr-form-preview{
+  width:100%;
+  max-width:920px;
+  margin:0 auto;
+  color:#111;
+  font-size:.78rem;
+  background:#fff;
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:14px;
+  padding:18px 20px;
+  box-shadow:0 8px 24px rgba(15,23,42,.04);
+  box-sizing:border-box;
+}
+
+#employee_mydtr_page .dtr-sheet-title{
+  font-size:1rem;
+}
+
+#employee_mydtr_page .dtr-line-wrap{
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+
+#employee_mydtr_page .dtr-label{
+  min-width:120px;
+  font-weight:600;
+  font-size:.78rem;
+}
+
+#employee_mydtr_page .dtr-line-value{
+  flex:1;
+  border-bottom:1px solid #111;
+  min-height:20px;
+  padding:1px 4px;
+  font-size:.78rem;
+}
+
+#employee_mydtr_page .dtr-meta{
+  font-size:.72rem;
+}
+
+#employee_mydtr_page .dtr-certification{
+  font-size:.7rem;
+  line-height:1.35;
+}
+
+#employee_mydtr_page .dtr-table-wrap{
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  background:#fff;
+  overflow-x:auto;
+  overflow-y:visible;
+}
+
+#employee-mydtr-table{
+  border-collapse:collapse;
+  background:#fff;
+  margin:0 !important;
+  width:100%;
+  min-width:760px;
+}
+
+#employee-mydtr-table th,
+#employee-mydtr-table td{
+  font-size:.74rem;
+  text-align:center;
+  vertical-align:middle;
+  border:1px solid #7a7a7a;
+  padding:4px 5px;
+  font-weight:400;
+  line-height:1.1;
+  white-space:nowrap;
+}
+
+#employee-mydtr-table thead th{
+  background:#f8fafc;
+  font-weight:700;
+  padding:5px 4px;
+  position:static !important;
+  top:auto !important;
+  z-index:auto !important;
+}
+
+#employee-mydtr-table tbody tr:nth-child(even) td{
+  background:#fcfcfd;
+}
+
+#employee-mydtr-table tbody tr:hover td{
+  background:#f8fafc;
+}
+
+@media (max-width: 991.98px){
+  #employee_mydtr_page .card-header{
+    align-items:stretch !important;
+  }
+
+  #employee_mydtr_page .dtr-action-row{
+    flex-wrap:wrap;
+  }
+
+  #employee_mydtr_page .dtr-action-row .btn{
+    flex:1 1 100%;
+  }
+
+  #employee_mydtr_page .dtr-preview-scroll{
+    max-height:calc(100vh - 260px);
+    min-height:360px;
+  }
+}
+
+@media (max-width: 767.98px){
+  #employee_mydtr_page .dtr-line-wrap{
+    flex-direction:column;
+    align-items:flex-start;
+    gap:4px;
+  }
+
+  #employee_mydtr_page .dtr-label{
+    min-width:auto;
+  }
+
+  #employee_mydtr_page .dtr-line-value{
+    width:100%;
+  }
+
+  #employee_mydtr_page .dtr-preview-scroll{
+    padding:10px;
+    max-height:calc(100vh - 220px);
+    min-height:320px;
+  }
+
+  #employee_mydtr_page .dtr-form-preview{
+    padding:14px;
+  }
+
+  #employee-mydtr-table{
+    min-width:700px;
+  }
+
+  #employee-mydtr-table th,
+  #employee-mydtr-table td{
+    font-size:.7rem;
+    padding:3px 4px;
+  }
+}

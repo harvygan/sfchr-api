@@ -4,87 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-
-<style>
-  #odSearch{
-    width:260px;
-  }
-
-  #obligatory_deduction .card-header .btn,
-  #obligatory_deduction .modal-footer .btn,
-  #obligatory_deduction .modal-header .btn{
-    height:38px;
-    padding:0 14px;
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-    white-space:nowrap;
-  }
-
-  #obligTable,
-  #additionalTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-
-  #obligTable th, #obligTable td,
-  #additionalTable th, #additionalTable td{
-    white-space:nowrap;
-    vertical-align:middle;
-  }
-
-  #obligatory_deduction .dataTables_wrapper,
-  #obligatory_deduction .dataTables_scroll,
-  #obligatory_deduction .dataTables_scrollBody{
-    width:100% !important;
-  }
-
-  #obligatory_deduction .dataTables_scrollBody{
-    overflow:visible !important;
-  }
-
-  .od-filters{
-    background:#f8fafc;
-    border:1px solid rgba(15,23,42,.08);
-    border-radius:12px;
-    padding:14px;
-    margin-bottom:14px;
-  }
-
-  .od-filters .form-select,
-  .od-filters .form-control{
-    height:38px;
-  }
-
-  .od-filters .form-label{
-    margin:0;
-    font-size:.85rem;
-    font-weight:600;
-    color:#475569;
-  }
-
-  .od-input{
-    height:34px;
-    min-width:140px;
-    text-align:right;
-    padding:6px 10px;
-  }
-
-  .od-modal-note{
-    font-size:.83rem;
-    color:#64748b;
-  }
-
-  .od-status{
-    font-size:.82rem;
-    color:#64748b;
-  }
-
-  .od-money{
-    text-align:right;
-    font-variant-numeric:tabular-nums;
-  }
-</style>
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/employee/obligatorydeduction.css') }}">
 @endpush
 
 @section('content')
@@ -98,7 +18,7 @@
         <small class="text-muted">Legacy PS behavior: BS + dynamic deduction columns. Additional entries are editable.</small>
       </div>
 
-      <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+      <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end od-toolbar">
         <div class="od-status" id="odStatus">Ready</div>
 
         <input
@@ -154,17 +74,22 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="obligTable">
-          <thead class="table-light text-uppercase small">
-            <tr id="obligHeadRow">
-              <th width="80" class="text-center">No.</th>
-              <th>Name</th>
-              <th width="160" class="text-center">BS</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 obligatoryTable" id="obligTable">
+              <thead>
+                <tr id="obligHeadRow">
+                  <th class="col-no text-center">No.</th>
+                  <th class="col-name">Name</th>
+                  <th class="col-bs text-center">BS</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="dt-bottom-host" data-table-host="obligTable"></div>
       </div>
 
     </div>
@@ -193,21 +118,25 @@
               id="additionalSearch"
               class="form-control form-control-sm table-search"
               placeholder="Search employee..."
-              style="width:260px;"
             >
           </div>
         </div>
 
-        <div class="table-responsive">
-          <table class="table table-hover align-middle w-100" id="additionalTable">
-            <thead class="table-light text-uppercase small">
-              <tr id="additionalHeadRow">
-                <th width="80" class="text-center">No.</th>
-                <th>Name</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+        <div class="table-shell modal-table-shell">
+          <div class="table-responsive">
+            <div class="table-scroll">
+              <table class="table table-hover align-middle mb-0 obligatoryTable" id="additionalTable">
+                <thead>
+                  <tr id="additionalHeadRow">
+                    <th class="col-no text-center">No.</th>
+                    <th class="col-name">Name</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="dt-bottom-host" data-table-host="additionalTable"></div>
         </div>
       </div>
 

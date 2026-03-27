@@ -44,6 +44,11 @@ use App\Models\DtrRecPrint;
 use App\Models\Obtimerec;
 use App\Models\EmResignedModel;
 use App\Models\DtrMac;
+use App\Models\Empayroll;
+use App\Models\LegacyPayReleaseModel;
+use App\Models\Payreleasenet;
+use App\Models\Paycontribreak;
+use App\Models\EmLoanModel;
 
 class EmployeeModel extends Model
 {
@@ -143,6 +148,11 @@ class EmployeeModel extends Model
     public function emstatus()
     {
         return $this->belongsTo(EmployeeStatusModel::class, 'id', 'id');
+    }
+
+    public function personalInfo()
+    {
+        return $this->hasOne(EmployeeInformationModel::class, 'id', 'id');
     }
 
     public function benefits()
@@ -408,5 +418,29 @@ class EmployeeModel extends Model
         return $this->hasMany(DtrMac::class, 'emid', 'dtrid');
     }
 
+    public function payrollEntries()
+    {
+        return $this->hasMany(Empayroll::class, 'emid', 'id');
+    }
+
+    public function payReleases()
+    {
+        return $this->hasMany(LegacyPayReleaseModel::class, 'emid', 'id');
+    }
+
+    public function payReleaseNets()
+    {
+        return $this->hasMany(Payreleasenet::class, 'emid', 'id');
+    }
+
+    public function payContributionBreakdowns()
+    {
+        return $this->hasMany(Paycontribreak::class, 'emid', 'id');
+    }
+
+    public function loans()
+    {
+        return $this->hasMany(EmLoanModel::class, 'employee', 'id');
+    }
 
 }

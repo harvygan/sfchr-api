@@ -215,7 +215,21 @@
 
       <div class="modal-body">
         <div class="row g-3 align-items-end mb-3">
-          <div class="col-lg-12 d-flex justify-content-end">
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Branch</label>
+            <select class="form-select" id="employeeFilterBranchTO">
+              <option value="">All Branch</option>
+            </select>
+          </div>
+
+          <div class="col-lg-4 col-md-6">
+            <label class="form-label fw-semibold">Department</label>
+            <select class="form-select" id="employeeFilterDepartmentTO">
+              <option value="">All Department</option>
+            </select>
+          </div>
+
+          <div class="col-lg-5 col-md-12 d-flex justify-content-end">
             <input
               type="text"
               id="employeePickerSearchTO"
@@ -225,26 +239,21 @@
           </div>
         </div>
 
-        <div class="table-shell modal-table-shell">
-          <div class="table-responsive">
-            <div class="table-scroll">
-              <table class="table table-hover align-middle mb-0 travelTable" id="employeePickerTableTO">
-                <thead>
-                  <tr>
-                    <th class="col-no">No.</th>
-                    <th class="col-code">Code</th>
-                    <th class="col-emp-name">Name</th>
-                    <th class="col-designation">Designation</th>
-                    <th class="col-department">Department</th>
-                    <th class="col-branch">Branch</th>
-                    <th class="col-pick-action text-center">Action</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-          </div>
-          <div class="dt-bottom-host" data-table-host="employeePickerTableTO"></div>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle w-100" id="employeePickerTableTO">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th width="70">No.</th>
+                <th width="140">Code</th>
+                <th>Name</th>
+                <th width="200">Designation</th>
+                <th width="240">Department</th>
+                <th width="200">Branch</th>
+                <th width="120" class="text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
         </div>
       </div>
     </div>

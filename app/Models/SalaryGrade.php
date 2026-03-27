@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Models\Empayroll;
 
 class SalaryGrade extends Model
 {
@@ -18,4 +19,10 @@ class SalaryGrade extends Model
         'hramt',
         'mnamt'
     ];
+
+    public function payrollEntries()
+    {
+        return $this->hasMany(Empayroll::class, 'bdid', 'id');
+    }
+
 }

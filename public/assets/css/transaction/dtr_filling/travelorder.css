@@ -77,10 +77,9 @@
 }
 
 /* =========================================
-   TABLE SHELL
+   TABLE SHELL - MAIN TABLE ONLY
 ========================================= */
-#travelorder .table-shell,
-#employeePickerModalTO .table-shell{
+#travelorder .table-shell{
   display:flex;
   flex-direction:column;
   flex:1 1 auto;
@@ -91,8 +90,7 @@
   overflow:hidden;
 }
 
-#travelorder .table-responsive,
-#employeePickerModalTO .table-responsive{
+#travelorder .table-responsive{
   display:flex;
   flex-direction:column;
   flex:1 1 auto;
@@ -104,8 +102,7 @@
   border-radius:10px 10px 0 0;
 }
 
-#travelorder .table-scroll,
-#employeePickerModalTO .table-scroll{
+#travelorder .table-scroll{
   position:relative;
   flex:1 1 auto;
   min-height:0;
@@ -120,12 +117,7 @@
   border-bottom:0;
 }
 
-#employeePickerModalTO .modal-table-shell .table-scroll{
-  max-height:50vh;
-}
-
-#travelorder .dataTables_wrapper,
-#employeePickerModalTO .dataTables_wrapper{
+#travelorder .dataTables_wrapper{
   display:flex;
   flex-direction:column;
   flex:1 1 auto;
@@ -135,8 +127,7 @@
   overflow:visible;
 }
 
-#travelorder .dt-scroll,
-#employeePickerModalTO .dt-scroll{
+#travelorder .dt-scroll{
   display:block;
   width:max-content;
   min-width:100%;
@@ -144,10 +135,9 @@
 }
 
 /* =========================================
-   EXTERNAL FOOTER HOST
+   EXTERNAL FOOTER HOST - MAIN TABLE ONLY
 ========================================= */
-#travelorder .dt-bottom-host,
-#employeePickerModalTO .dt-bottom-host{
+#travelorder .dt-bottom-host{
   flex:0 0 auto;
   width:100%;
   min-width:0;
@@ -159,13 +149,11 @@
   overflow:hidden;
 }
 
-#travelorder .dt-bottom-host:empty,
-#employeePickerModalTO .dt-bottom-host:empty{
+#travelorder .dt-bottom-host:empty{
   display:none;
 }
 
-#travelorder .dt-bottom,
-#employeePickerModalTO .dt-bottom{
+#travelorder .dt-bottom{
   display:grid;
   grid-template-columns:max-content 1fr max-content;
   align-items:center;
@@ -181,20 +169,15 @@
 
 #travelorder .dt-footer__length,
 #travelorder .dt-footer__info,
-#travelorder .dt-footer__paginate,
-#employeePickerModalTO .dt-footer__length,
-#employeePickerModalTO .dt-footer__info,
-#employeePickerModalTO .dt-footer__paginate{
+#travelorder .dt-footer__paginate{
   min-width:0;
 }
 
-#travelorder .dt-footer__length,
-#employeePickerModalTO .dt-footer__length{
+#travelorder .dt-footer__length{
   justify-self:start;
 }
 
-#travelorder .dt-footer__label,
-#employeePickerModalTO .dt-footer__label{
+#travelorder .dt-footer__label{
   display:inline-flex;
   align-items:center;
   gap:8px;
@@ -205,8 +188,7 @@
   white-space:nowrap;
 }
 
-#travelorder .dt-footer__select,
-#employeePickerModalTO .dt-footer__select{
+#travelorder .dt-footer__select{
   width:70px;
   min-width:70px;
   height:38px;
@@ -220,14 +202,12 @@
   line-height:38px;
 }
 
-#travelorder .dt-footer__select:focus,
-#employeePickerModalTO .dt-footer__select:focus{
+#travelorder .dt-footer__select:focus{
   border-color:rgba(43,87,154,.35);
   box-shadow:0 0 0 .15rem rgba(43,87,154,.10) !important;
 }
 
-#travelorder .dt-footer__info,
-#employeePickerModalTO .dt-footer__info{
+#travelorder .dt-footer__info{
   text-align:center;
   color:#374151;
   font-size:14px;
@@ -235,8 +215,7 @@
   white-space:nowrap;
 }
 
-#travelorder .dt-footer__paginate,
-#employeePickerModalTO .dt-footer__paginate{
+#travelorder .dt-footer__paginate{
   justify-self:end;
   display:flex;
   align-items:center;
@@ -244,8 +223,7 @@
   white-space:nowrap;
 }
 
-#travelorder .dt-page-btn,
-#employeePickerModalTO .dt-page-btn{
+#travelorder .dt-page-btn{
   border:1px solid transparent;
   background:#fff;
   color:#475569;
@@ -263,23 +241,20 @@
   transition:background .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease;
 }
 
-#travelorder .dt-page-btn:hover:not(.is-disabled):not(.is-active),
-#employeePickerModalTO .dt-page-btn:hover:not(.is-disabled):not(.is-active){
+#travelorder .dt-page-btn:hover:not(.is-disabled):not(.is-active){
   background:#f8fafc;
   border-color:rgba(15,23,42,.10);
   color:#111827;
 }
 
-#travelorder .dt-page-btn.is-active,
-#employeePickerModalTO .dt-page-btn.is-active{
+#travelorder .dt-page-btn.is-active{
   background:#fff;
   border-color:rgba(15,23,42,.14);
   color:#111827;
   box-shadow:0 1px 2px rgba(15,23,42,.06);
 }
 
-#travelorder .dt-page-btn.is-disabled,
-#employeePickerModalTO .dt-page-btn.is-disabled{
+#travelorder .dt-page-btn.is-disabled{
   opacity:.45;
   cursor:not-allowed;
 }
@@ -333,8 +308,7 @@
   background:#f8fafc;
 }
 
-#toTable .col-no,
-#employeePickerTableTO .col-no{
+#toTable .col-no{
   min-width:70px;
   width:70px;
 }
@@ -359,28 +333,15 @@
   min-width:180px;
 }
 
-#employeePickerTableTO .col-code{
-  min-width:120px;
+#employeePickerTableTO{
+  width:100% !important;
+  margin:0 !important;
 }
 
-#employeePickerTableTO .col-emp-name{
-  min-width:220px;
-}
-
-#employeePickerTableTO .col-designation{
-  min-width:200px;
-}
-
-#employeePickerTableTO .col-department{
-  min-width:220px;
-}
-
-#employeePickerTableTO .col-branch{
-  min-width:180px;
-}
-
-#employeePickerTableTO .col-pick-action{
-  min-width:120px;
+#employeePickerTableTO th,
+#employeePickerTableTO td{
+  white-space:nowrap;
+  vertical-align:middle;
 }
 
 /* modal */
@@ -453,6 +414,31 @@
   font-weight:600;
 }
 
+/* employee picker */
+#employeePickerModalTO .modal-content{
+  border:0;
+  border-radius:18px;
+  overflow:hidden;
+}
+
+#employeePickerModalTO .modal-header{
+  border-bottom:1px solid rgba(15,23,42,.08);
+}
+
+#employeePickerModalTO .modal-body{
+  background:#fff;
+}
+
+#employeePickerModalTO .dataTables_wrapper,
+#employeePickerModalTO .dataTables_scroll,
+#employeePickerModalTO .dataTables_scrollBody{
+  width:100% !important;
+}
+
+#employeePickerModalTO .dataTables_scrollBody{
+  overflow:visible !important;
+}
+
 @media (max-width: 991.98px){
   #travelorder .card-header{
     align-items:stretch !important;
@@ -474,29 +460,23 @@
 }
 
 @media (max-width: 767.98px){
-  #travelorder .dt-bottom,
-  #employeePickerModalTO .dt-bottom{
+  #travelorder .dt-bottom{
     grid-template-columns:1fr;
     gap:.65rem;
   }
 
   #travelorder .dt-footer__length,
   #travelorder .dt-footer__info,
-  #travelorder .dt-footer__paginate,
-  #employeePickerModalTO .dt-footer__length,
-  #employeePickerModalTO .dt-footer__info,
-  #employeePickerModalTO .dt-footer__paginate{
+  #travelorder .dt-footer__paginate{
     justify-self:stretch;
   }
 
-  #travelorder .dt-footer__info,
-  #employeePickerModalTO .dt-footer__info{
+  #travelorder .dt-footer__info{
     text-align:left;
     white-space:normal;
   }
 
-  #travelorder .dt-footer__paginate,
-  #employeePickerModalTO .dt-footer__paginate{
+  #travelorder .dt-footer__paginate{
     justify-self:start;
     flex-wrap:wrap;
   }
@@ -505,8 +485,11 @@
     white-space:normal;
   }
 
-  #toTable .col-name,
-  #employeePickerTableTO .col-emp-name{
+  #toTable .col-name{
     min-width:180px;
+  }
+
+  #employeePickerSearchTO{
+    width:100%;
   }
 }
