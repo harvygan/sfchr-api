@@ -19,6 +19,7 @@ use App\Models\EmprevDesignationModel;
 use App\Models\Sex;
 use App\Models\System\LogHistory;
 use App\Models\UserManagement\UserModel;
+use Illuminate\Support\Facades\Hash;
 
 class EmployeeController extends Controller
 {
@@ -137,10 +138,14 @@ class EmployeeController extends Controller
 
         // only set defaults when creating new linked account
         if (!$user->exists) {
-            $user->levid     = 5; // only if this matches your legacy meaning
-            $user->username  = $employee->accname ?: null;
-            $user->uname     = $employee->accname ?: null;
-            $user->spassword = $employee->accpass ?: null;
+            $user->levid    = 5; // only if this matches your legacy meaning
+            $user->username = $employee->accname ?: null;
+            $user->uname    = $employee->accname ?: null;
+
+            // do not auto-copy password unless it already exists and is already hashed
+            if (!empty($employee->accpass)) {
+                $user->spassword = $employee->accpass;
+            }
         }
 
         $user->save();
@@ -260,8 +265,11 @@ class EmployeeController extends Controller
             // update employee table for legacy compatibility
             $employee->accname = $validated['accname'];
 
+            $hashedPassword = null;
+
             if (!empty($validated['accpass'])) {
-                $employee->accpass = md5($validated['accpass']);
+                $hashedPassword = Hash::make($validated['accpass']);
+                $employee->accpass = $hashedPassword;
             }
 
             $employee->save();
@@ -278,8 +286,8 @@ class EmployeeController extends Controller
             $user->username  = $validated['accname'];
             $user->uname     = $validated['accname'];
 
-            if (!empty($validated['accpass'])) {
-                $user->spassword = md5($validated['accpass']);
+            if ($hashedPassword !== null) {
+                $user->spassword = $hashedPassword;
             }
 
             if (!$user->exists) {
