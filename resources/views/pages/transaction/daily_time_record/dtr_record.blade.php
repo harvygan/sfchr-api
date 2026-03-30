@@ -384,7 +384,7 @@
             <select class="form-select" id="periodYear"></select>
           </div>
 
-          <div class="filter-item cutoff-col">
+          <div class="filter-item cutoff-col" hidden>
             <label class="form-label">Cutoff</label>
             <select class="form-select" id="periodCutoff">
               <option value="1" selected>15th</option>
@@ -669,7 +669,7 @@
                 <label class="form-label">&nbsp;</label>
                 <select class="form-select" id="lateSalaryPostYear"></select>
               </div>
-              <div class="col-md-3">
+              <div class="col-md-3" hidden>
                 <label class="form-label">&nbsp;</label>
                 <select class="form-select" id="lateSalaryPostCutoff">
                   <option value="1">15th of the Month</option>

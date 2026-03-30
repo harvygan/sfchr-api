@@ -503,6 +503,8 @@ class DtrRecordController extends Controller
             'salary_day' => ['nullable', 'numeric', 'min:0'],
             'salary_hour' => ['nullable', 'numeric', 'min:0'],
             'salary_minute' => ['nullable', 'numeric', 'min:0'],
+            'base_from' => ['required'],
+            'base_to' => ['required'],
         ]);
 
         $employee = EmployeeModel::query()->where('dtrid', (string) $validated['dtrid'])->first();
@@ -532,6 +534,8 @@ class DtrRecordController extends Controller
         $postMonth = str_pad((string) $validated['post_month'], 2, '0', STR_PAD_LEFT);
         $postYear = (string) $validated['post_year'];
         $postCutoff = (string) $validated['post_cutoff'];
+        $basefrom = $validated['base_from'];
+        $baseto = $validated['base_to'];
 
         $defaultRates = $this->resolveEmployeeRates((int) $employee->id);
         $salDay = (float) ($validated['salary_day'] ?? $defaultRates['daily']);
@@ -555,7 +559,9 @@ class DtrRecordController extends Controller
             $sourceCutoff,
             $postMonth,
             $postYear,
-            $postCutoff
+            $postCutoff,
+            $basefrom,
+            $baseto,
         ) {
             DB::table('emlatededuc')->updateOrInsert(
                 [
@@ -580,6 +586,8 @@ class DtrRecordController extends Controller
                     'payroll' => 0,
                     'deducid' => !empty($validated['deduction_id']) ? (int) $validated['deduction_id'] : 0,
                     'postad' => 0,
+                    'basedatefr' => $basefrom,
+                    'basedateto' => $baseto,
                 ]
             );
 
@@ -1052,25 +1060,30 @@ class DtrRecordController extends Controller
             $inserted = 0;
             DB::beginTransaction();
 
-            while (($row = fgetcsv($handle, 0, ',')) !== false) {
-                if (count($row) < 4) {
+            while (($row = fgets($handle)) !== false){
+                if ($row === '') continue;
+
+                preg_match_all('/\[(.*?)\]/', $row, $matches);
+
+                if (count($matches[1]) < 4) continue;
+
+                [$emid, $dateRaw, $timeRaw, $dtype] = $matches[1];
+
+                try {
+                    $dt = \Carbon\Carbon::createFromFormat('mdY Hi', $dateRaw . ' ' . $timeRaw);
+                } catch (\Exception $e) {
                     continue;
                 }
+                $dno = "";
 
-                $emid = trim((string) $row[0]);
-                $dateTimeRaw = trim((string) $row[1]);
-                $dno = trim((string) $row[2]);
                 $dtype = trim((string) $row[3]);
 
-                if ($emid === '' || $dateTimeRaw === '') {
-                    continue;
+                // Convert letter O (or o) to zero
+                if (strtoupper($dtype) == 'O') {
+                    $dtype = 0;
+                }else{
+                    $dtype = 1;
                 }
-
-                $dt = date_create($dateTimeRaw);
-                if (!$dt) {
-                    continue;
-                }
-
                 $ddate = $dt->format('Y-m-d');
                 $dtime = $dt->format('H:i:s');
 

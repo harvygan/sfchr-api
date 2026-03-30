@@ -34,7 +34,9 @@ class EmployeeLateDeductionModel extends Model
         'payeeamt',
         'payroll',
         'deducid',
-        'postad'
+        'postad',
+        'basedatefr',
+        'basedateto'
     ];
 
     public function employee()

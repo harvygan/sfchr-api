@@ -690,20 +690,36 @@ function submitImport() {
     }
 
     const file = document.getElementById('importFile').files[0];
+
     if (!file) {
         Swal.fire('Validation', 'Please choose a file.', 'warning');
         return;
     }
 
-    const fd = new FormData(document.getElementById('importForm'));
-
-    request({
+    let fd = new FormData();
+    fd.append('file', file);
+    fd.append('_token', document.querySelector('input[name="_token"]').value);
+    //console.log(fd);
+    console.log(fd instanceof FormData);
+    $.ajax({
         method: 'POST',
         url: ROUTES.import,
         data: fd,
         processData: false,
         contentType: false,
+         beforeSend: function() {
+                Swal.fire({
+                title: 'DTR Record',
+                text: 'Please wait while importing...',
+                allowOutsideClick: false,
+                allowEscapeKey: false,
+                didOpen: () => {
+                    Swal.showLoading();
+                }
+            });
+            },
         success: function (res) {
+            console.log(res);
             if (res.status) {
                 Swal.fire({
                     icon: 'success',
@@ -719,8 +735,12 @@ function submitImport() {
             }
         },
         error: function (xhr) {
+            console.log('ERROR:', xhr);
             Swal.fire('Error', xhr?.responseJSON?.message || 'Import failed.', 'error');
-        }
+        },
+        complete: function() {
+            Swal.close();
+            }
     });
 }
 
@@ -1382,6 +1402,17 @@ function evaluateMonthlyOne(empDtrId) {
             emp_id: empDtrId,
             monthly_mode: 1
         }, f),
+        beforeSend: function() {
+                Swal.fire({
+                title: 'DTR Record',
+                text: 'Please wait while evaluating...',
+                allowOutsideClick: false,
+                allowEscapeKey: false,
+                didOpen: () => {
+                    Swal.showLoading();
+                }
+            });
+            },
         success: function (res) {
             if (res.status) {
                 Swal.fire({ icon: 'success', title: 'Evaluated!', timer: 900, showConfirmButton: false });
@@ -1392,7 +1423,10 @@ function evaluateMonthlyOne(empDtrId) {
         },
         error: function (xhr) {
             Swal.fire('Error', xhr?.responseJSON?.message || 'Evaluate failed.', 'error');
-        }
+        },
+         complete: function() {
+            Swal.close();
+            }
     });
 }
 

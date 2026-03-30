@@ -455,7 +455,7 @@ class PayrollSalaryGenerationService
             }
         }
 
-        foreach ($this->lateRows($employeeId, (int) $employee->dtrid, $month, $year, $cutoff) as $row) {
+        foreach ($this->lateRows($employeeId, (int) $employee->dtrid, $month, $year, $cutoff, $dateFrom, $dateTo) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $payType = ((int) ($row->taxable ?? 0) === 1) ? 4 : 6;
@@ -770,7 +770,7 @@ class PayrollSalaryGenerationService
         return $rows->values();
     }
 
-    private function lateRows(int $employeeId, int $dtrId, int $month, int $year, int $cutoff): Collection
+    private function lateRows(int $employeeId, int $dtrId, int $month, int $year, int $cutoff, $basedatefr, $basedateto): Collection
     {
         if (!Schema::hasTable('emlatededuc') || !Schema::hasTable('deduction')) {
             return collect();
@@ -792,7 +792,9 @@ class PayrollSalaryGenerationService
             ->where("eld.{$employeeIdColumn}", $employeeId)
             ->where("eld.{$monthColumn}", str_pad((string) $month, 2, '0', STR_PAD_LEFT))
             ->where("eld.{$yearColumn}", (string) $year)
-            ->where("eld.{$periodColumn}", $cutoff);
+            ->where("eld.{$periodColumn}", $cutoff)
+            ->where("eld.basedatefr", $basedatefr)
+            ->where("eld.basedateto", $basedateto);
 
         if ($dtrIdColumn) {
             $query->where("eld.{$dtrIdColumn}", $dtrId);
