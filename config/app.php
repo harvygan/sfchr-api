@@ -12,6 +12,9 @@ return [
     | other UI elements where an application name needs to be displayed.
     |
     */
+    'company_name' => env('APP_COMPANY_NAME'),
+    'company_campus' => env('APP_COMPANY_CAMPUS'),
+    'company_address' => env('APP_COMPANY_ADDRESS'),
 
     'name' => env('APP_NAME', 'Laravel'),
 

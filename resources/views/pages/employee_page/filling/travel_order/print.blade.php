@@ -164,9 +164,9 @@
     </div>
 
     <div class="text-center">
-        <div class="header-title">RURAL BANK OF CAUAYAN, (ISABELA), INC.</div>
-        <div class="small">Corporate Office: Don Jose Cansler Ave., District I, Cabagan, Isabela</div>
-        <div class="small mb-10">Tel Nos.: (078) 652-1016, (078) 652-1928</div>
+        <div class="header-title">{{ config('app.company_name') }}</div>
+        <div class="small">{{ config('app.company_address') }}</div>
+        {{-- <div class="small mb-10">Tel Nos.: (078) 652-1016, (078) 652-1928</div> --}}
         <div class="travel-title">TRAVEL ORDER</div>
     </div>
 
