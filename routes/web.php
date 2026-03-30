@@ -7,6 +7,7 @@ use App\Http\Controllers\Pages\DashboardController;
 use App\Http\Controllers\Auth\LoginController;
 use Illuminate\Support\Facades\Auth;
 
+use App\Http\Controllers\Auth\ChangePasswordController;
 
 //setup
 use App\Http\Controllers\Pages\Setup\DepartmentController;
@@ -118,7 +119,8 @@ Route::middleware('auth')->group(function () {
     Route::post('logout', [LoginController::class, 'logout'])->name('api-get-logout');
 
 
-
+    Route::post('change-password', [ChangePasswordController::class, 'update'])
+        ->name('change-password.update');
 
 Route::prefix('employee_page')
     ->name('employee_page.')
@@ -192,7 +194,7 @@ Route::prefix('employee_page')
                         Route::get('/', 'index')->name('index');
 
                         Route::get('/list', 'list')->name('list');
-                        
+
                         Route::get('/employees', 'employees')->name('employees');
 
                         Route::get('/show/{id}', 'show')
@@ -316,7 +318,7 @@ Route::prefix('employee_page')
         Route::prefix('approval')
             ->name('approval.')
             ->group(function () {
-                
+
                 Route::prefix('leave')
                     ->name('leave.')
                     ->controller(EmployeeLeaveApprovalController::class)
@@ -362,7 +364,7 @@ Route::prefix('employee_page')
                             ->whereNumber('id')
                             ->name('disapprove');
                     });
-                
+
                 Route::prefix('overtime_claim')
                     ->name('overtime_claim.')
                     ->controller(EmployeeOvertimeClaimApprovalController::class)
@@ -445,9 +447,9 @@ Route::prefix('employee_page')
             ->name('employee_mydtr.')
             ->middleware('permission:employee_page.mydtr.view')
             ->group(function () {
-                
+
                 Route::get('/', [EmployeeMyDTRController::class, 'index'])->name('index');
-                
+
                 Route::get('/preview', [EmployeeMyDTRController::class, 'preview'])->name('preview');
 
                 Route::get('/download', [EmployeeMyDTRController::class, 'download'])->name('download');
@@ -1707,7 +1709,7 @@ Route::prefix('employee')
             ->name('adjustment_deductions.')
             ->controller(AdjustmentDeductionController::class)
             ->group(function () {
-                
+
                 Route::get('/', 'index')
                     ->name('index')
                     ->middleware('permission:view adjustment deduction');

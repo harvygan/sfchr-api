@@ -81,6 +81,47 @@
   });
 </script>
 
+  <div class="modal fade" id="changePasswordModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+          <form id="changePasswordForm" class="modal-content border-0 shadow-lg">
+              @csrf
+              <div class="modal-header">
+                  <h5 class="modal-title">
+                      <i class="bi bi-lock me-2"></i>Change Password
+                  </h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+              </div>
+
+              <div class="modal-body">
+                  <div class="mb-3">
+                      <label for="current_password" class="form-label">Current Password</label>
+                      <input type="password" class="form-control" id="current_password" name="current_password" required>
+                  </div>
+
+                  <div class="mb-3">
+                      <label for="new_password" class="form-label">New Password</label>
+                      <input type="password" class="form-control" id="new_password" name="new_password" required>
+                  </div>
+
+                  <div class="mb-2">
+                      <label for="new_password_confirmation" class="form-label">Confirm New Password</label>
+                      <input type="password" class="form-control" id="new_password_confirmation" name="new_password_confirmation" required>
+                  </div>
+
+                  <small class="text-muted">
+                      Password must be at least 8 characters.
+                  </small>
+              </div>
+
+              <div class="modal-footer">
+                  <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                  <button type="submit" class="btn btn-primary" id="changePasswordSubmitBtn">
+                      <i class="bi bi-check-circle me-1"></i> Update Password
+                  </button>
+              </div>
+          </form>
+      </div>
+  </div>
   {{-- Page-specific JS --}}
   @stack('scripts')
 
