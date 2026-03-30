@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
+use Illuminate\Support\Facades\Hash;
 
 class UsernameController extends Controller
 {
@@ -31,7 +32,7 @@ class UsernameController extends Controller
      * Load all users with their assigned role
      */
     public function loadUser()
-    {   
+    {
         abort_unless(auth()->user()?->can('view users'), 403);
 
         $users = UserModel::with('roles:name')
@@ -62,7 +63,7 @@ class UsernameController extends Controller
      */
     public function createUser(Request $request)
     {
-    
+
         abort_unless(auth()->user()?->can('create users') && auth()->user()?->can('assign roles'), 403);
 
         $request->validate([
@@ -79,7 +80,7 @@ class UsernameController extends Controller
                 'username'  => $request->username,
                 'uname'     => $request->username,
                 'position'  => $request->position ?? '',
-                'spassword' => md5($request->password), // ⚠️ still insecure
+                'spassword' => Hash::make($request->password),
             ]);
 
             $user->assignRole($request->role_name);
@@ -98,7 +99,7 @@ class UsernameController extends Controller
      */
     public function updateUser(Request $request)
     {
-    
+
         abort_unless(auth()->user()?->can('edit users') && auth()->user()?->can('assign roles'), 403);
         $request->validate([
             'id'        => 'required|integer|exists:muser,id',
@@ -125,7 +126,7 @@ class UsernameController extends Controller
             ];
 
             if ($request->filled('password')) {
-                $data['spassword'] = md5($request->password); // ⚠️ insecure
+                $data['spassword'] = Hash::make($request->password);
             }
 
             $user->update($data);
@@ -145,7 +146,7 @@ class UsernameController extends Controller
      */
     public function deleteUser(Request $request)
     {
-    
+
         abort_unless(auth()->user()?->can('delete users'), 403);
 
         $request->validate([

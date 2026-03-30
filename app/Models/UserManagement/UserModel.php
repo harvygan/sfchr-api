@@ -6,15 +6,12 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Spatie\Permission\Traits\HasRoles;
 use App\Models\EmployeeModel;
 
-
 class UserModel extends Authenticatable
 {
     use HasRoles;
 
-    protected $guard_name = 'web'; // important
-
+    protected $guard_name = 'web';
     protected $table = 'muser';
-
     protected $primaryKey = 'id';
 
     protected $fillable = [
@@ -33,13 +30,12 @@ class UserModel extends Authenticatable
 
     public $timestamps = false;
 
-    // Optional: set custom password column for auth
     public function getAuthPassword()
     {
         return $this->spassword;
     }
 
-        public function employee()
+    public function employee()
     {
         return $this->belongsTo(EmployeeModel::class, 'employee_id', 'id');
     }
