@@ -15,13 +15,18 @@
     <div class="rb-top">
         <a class="rb-brand" href="{{ url('/dashboard') }}">
             <span class="rb-brand-mark"><i class="bi bi-grid-1x2-fill"></i></span>
-            <span class="rb-brand-text">HRMIS PAYROLL SYSTEM</span>
+            <span class="rb-brand-text">PAYROLL SYSTEM</span>
         </a>
 
         <nav class="rb-tabs" role="tablist" aria-label="Ribbon Tabs">
             @can('setup')
                 <button class="rb-tab {{ $activeRibbon === 'setup' ? 'is-active' : '' }}" type="button" data-ribbon="setup" role="tab">
                     <i class="bi bi-gear"></i><span>Setup</span>
+                </button>
+            @endcan
+             @can('transaction')
+                <button class="rb-tab {{ $activeRibbon === 'transactions' ? 'is-active' : '' }}" type="button" data-ribbon="transactions" role="tab">
+                    <i class="bi bi-credit-card"></i><span>Transactions</span>
                 </button>
             @endcan
 
@@ -31,11 +36,7 @@
                 </button>
             @endcan
 
-            @can('transaction')
-                <button class="rb-tab {{ $activeRibbon === 'transactions' ? 'is-active' : '' }}" type="button" data-ribbon="transactions" role="tab">
-                    <i class="bi bi-credit-card"></i><span>Transactions</span>
-                </button>
-            @endcan
+
 
             @hasrole('employee')
             <button class="rb-tab {{ $activeRibbon === 'filling' ? 'is-active' : '' }}" type="button" data-ribbon="filling" role="tab">
