@@ -7,7 +7,6 @@
     --empdash-text-faint: #95a2b5;
     --empdash-border: rgba(15, 23, 42, 0.08);
     --empdash-surface: #ffffff;
-    --empdash-surface-soft: #f8fafc;
     --empdash-shadow-sm: 0 8px 18px rgba(15, 23, 42, 0.05);
     --empdash-shadow-md: 0 16px 32px rgba(15, 23, 42, 0.08);
     --empdash-shadow-lg: 0 22px 50px rgba(15, 23, 42, 0.12);
@@ -75,7 +74,8 @@
 
 .empdash-hero,
 .empdash-card,
-.empdash-stat {
+.empdash-stat,
+.empdash-salary-card {
     position: relative;
     overflow: hidden;
     border: 1px solid var(--empdash-border);
@@ -84,6 +84,33 @@
 .empdash-hero,
 .empdash-card {
     border-radius: 24px;
+}
+
+.empdash-hover-card {
+    --mx: 50%;
+    --my: 50%;
+    --rx: 0deg;
+    --ry: 0deg;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.empdash-hover-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at var(--mx) var(--my), rgba(255, 255, 255, 0.18), transparent 38%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+}
+
+.empdash-hover-card.is-interactive {
+    transform: perspective(1000px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(-3px);
+}
+
+.empdash-hover-card.is-interactive::before,
+.empdash-hover-card:hover::before {
+    opacity: 1;
 }
 
 .empdash-hero {
@@ -101,31 +128,19 @@
     isolation: isolate;
 }
 
-.empdash-hero::before,
 .empdash-hero::after {
     content: "";
     position: absolute;
-    border-radius: 999px;
-    filter: blur(18px);
-    pointer-events: none;
-    opacity: 0.78;
-    z-index: 0;
-}
-
-.empdash-hero::before {
-    top: -80px;
-    right: -30px;
-    width: 220px;
-    height: 220px;
-    background: rgba(255, 255, 255, 0.10);
-}
-
-.empdash-hero::after {
     left: -70px;
     bottom: -100px;
     width: 240px;
     height: 240px;
+    border-radius: 999px;
+    filter: blur(18px);
+    pointer-events: none;
+    opacity: 0.78;
     background: rgba(59, 130, 246, 0.18);
+    z-index: 0;
 }
 
 .empdash-hero__content,
@@ -209,7 +224,7 @@
 
 .empdash-salary {
     display: block;
-    font-size: clamp(1.9rem, 3vw, 2.9rem);
+    font-size: clamp(1.8rem, 3vw, 2.8rem);
     line-height: 1;
     font-weight: 900;
     letter-spacing: -0.04em;
@@ -220,6 +235,32 @@
     color: rgba(255, 255, 255, 0.8);
     font-size: 0.92rem;
     line-height: 1.45;
+}
+
+.empdash-salary-card__status {
+    margin-top: 0.35rem;
+}
+
+.empdash-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 34px;
+    padding: 0.35rem 0.8rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 800;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #fff;
+}
+
+.empdash-status-pill.is-active i {
+    color: #86efac;
+}
+
+.empdash-status-pill.is-pending i {
+    color: #fde68a;
 }
 
 .empdash-stats {
@@ -267,12 +308,12 @@
 .empdash-stat {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.35rem;
     min-width: 0;
-    min-height: 126px;
+    min-height: 132px;
     padding: 1rem;
     border-radius: 22px;
-    background: rgba(255, 255, 255, 0.96);
+    background: rgba(255, 255, 255, 0.98);
     box-shadow: var(--empdash-shadow-sm);
 }
 
@@ -405,8 +446,8 @@
     gap: 0.8rem;
     align-items: end;
     min-width: 0;
-    min-height: 245px;
-    padding-top: 0.25rem;
+    min-height: 220px;
+    padding-top: 0.2rem;
 }
 
 .empdash-chart-scroll {
@@ -452,7 +493,7 @@
     align-items: end;
     justify-content: center;
     width: 100%;
-    height: 176px;
+    height: 150px;
     padding: 0.55rem;
     border-radius: 18px;
     background: linear-gradient(180deg, #ffffff, #f3f6fb);
@@ -462,14 +503,14 @@
 .empdash-chart__bar {
     display: block;
     width: 100%;
+    height: 0;
     border-radius: 14px;
     background: linear-gradient(180deg, var(--empdash-info), var(--empdash-primary));
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    transition: height 0.75s ease;
 }
 
 .empdash-chart__bar.is-empty {
-    height: 0 !important;
-    min-height: 0;
     background: transparent;
     box-shadow: none;
 }
@@ -489,6 +530,7 @@
     color: var(--empdash-text-faint);
     font-size: 0.74rem;
     font-weight: 700;
+    text-align: center;
 }
 
 .empdash-card--summary {
@@ -559,8 +601,7 @@
         border-radius: 20px;
     }
 
-    .empdash-stats,
-    .empdash-chart {
+    .empdash-stats {
         grid-template-columns: 1fr;
     }
 
@@ -603,5 +644,17 @@
 
     .empdash-chart__bar-wrap {
         height: 120px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .empdash-hover-card,
+    .empdash-hover-card::before,
+    .empdash-chart__bar {
+        transition: none !important;
+    }
+
+    .empdash-hover-card.is-interactive {
+        transform: none !important;
     }
 }

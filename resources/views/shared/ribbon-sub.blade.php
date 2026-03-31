@@ -27,6 +27,11 @@
         <a class="rb-tile" href="{{ url('/report/payslip') }}">
           <i class="bi bi-file-earmark-text"></i><span>Payslip</span>
         </a>
+        @can('report activity logs view')
+        <a class="rb-tile" href="{{ url('/report/activitylogs') }}">
+          <i class="bi bi-journal-text"></i><span>Activity Logs</span>
+        </a>
+        @endcan
       </div>
     </div>
 

@@ -2,24 +2,26 @@
 
 @section('title', 'Employee Dashboard')
 
+@php
+    $salaryAssigned = $salaryAmount > 0;
+@endphp
+
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee_dashboard.css') }}">
 @endpush
 
-@unlessrole('employee')
-@endunlessrole
-
 @hasrole('employee')
 @section('content')
 <div class="page-section" id="employee_dashboard_page" role="tabpanel">
-    <div class="empdash-dashboard">
+    <div class="empdash-dashboard" id="empdashDashboard">
         <div class="empdash-container">
-            <section class="empdash-hero">
+
+            <section class="empdash-hero empdash-hover-card">
                 <div class="empdash-hero__content">
                     <span class="empdash-eyebrow">Employee Self-Service Overview</span>
                     <h1 class="empdash-title">Welcome back, {{ $employee->fname ?: $employee->full_name }}.</h1>
                     <p class="empdash-subtitle">
-                        Track your current salary profile and late attendance summary in one view.
+                        Track your salary profile and late attendance summary in one dashboard.
                     </p>
 
                     <div class="empdash-meta">
@@ -35,21 +37,30 @@
                     </div>
                 </div>
 
-                <aside class="empdash-salary-card">
+                <aside class="empdash-salary-card empdash-hover-card">
                     <span class="empdash-salary-card__label">Current Salary</span>
                     <strong class="empdash-salary">
-                        {{ $salaryAmount > 0 ? 'PHP ' . number_format($salaryAmount, 2) : 'Not assigned' }}
+                        {{ $salaryAssigned ? 'PHP ' . number_format($salaryAmount, 2) : 'Not assigned' }}
                     </strong>
                     <span class="empdash-salary-card__meta">
                         {{ $salaryGradeCode ? 'Salary Grade ' . $salaryGradeCode : 'No active salary grade linked yet' }}
                     </span>
+
+                    <div class="empdash-salary-card__status">
+                        <span class="empdash-status-pill {{ $salaryAssigned ? 'is-active' : 'is-pending' }}">
+                            <i class="bi {{ $salaryAssigned ? 'bi-check-circle-fill' : 'bi-exclamation-circle-fill' }}"></i>
+                            {{ $salaryAssigned ? 'Active Salary Setup' : 'Pending Salary Setup' }}
+                        </span>
+                    </div>
                 </aside>
             </section>
 
             <section class="empdash-stats">
-                <article class="empdash-card empdash-stat">
+                <article class="empdash-stat empdash-hover-card">
                     <div class="empdash-stat__top">
-                        <span class="empdash-stat__label">Weekly Late</span>
+                        <div>
+                            <span class="empdash-stat__label">Weekly Late</span>
+                        </div>
 
                         <form method="GET" class="empdash-filter">
                             <input type="hidden" name="monthly_month" value="{{ $selectedMonthlyMonth }}">
@@ -58,8 +69,7 @@
                             <select
                                 name="weekly_period"
                                 id="weekly_period"
-                                class="empdash-filter__select js-empdash-select2"
-                                onchange="this.form.submit()"
+                                class="empdash-filter__select js-empdash-select2 js-empdash-submit"
                             >
                                 @foreach ($availableWeeks as $week)
                                     <option value="{{ $week['value'] }}" @selected($week['value'] === $selectedWeeklyPeriod)>{{ $week['label'] }}</option>
@@ -68,14 +78,16 @@
                         </form>
                     </div>
 
-                    <strong class="empdash-stat__value">{{ number_format($weeklyLateCount) }}</strong>
+                    <strong class="empdash-stat__value empdash-counter" data-target="{{ $weeklyLateCount }}">{{ number_format($weeklyLateCount) }}</strong>
                     <span class="empdash-stat__meta">{{ $weekRangeLabel }}</span>
                     <span class="empdash-stat__submeta">{{ $weeklyLateMinutesLabel }}</span>
                 </article>
 
-                <article class="empdash-card empdash-stat">
+                <article class="empdash-stat empdash-hover-card">
                     <div class="empdash-stat__top">
-                        <span class="empdash-stat__label">Monthly Late</span>
+                        <div>
+                            <span class="empdash-stat__label">Monthly Late</span>
+                        </div>
 
                         <form method="GET" class="empdash-filter">
                             <input type="hidden" name="weekly_period" value="{{ $selectedWeeklyPeriod }}">
@@ -84,8 +96,7 @@
                             <select
                                 name="monthly_month"
                                 id="monthly_month"
-                                class="empdash-filter__select js-empdash-select2"
-                                onchange="this.form.submit()"
+                                class="empdash-filter__select js-empdash-select2 js-empdash-submit"
                             >
                                 @foreach ($availableMonths as $month)
                                     <option value="{{ $month['value'] }}" @selected((int) $month['value'] === (int) $selectedMonthlyMonth)>{{ $month['label'] }}</option>
@@ -94,14 +105,16 @@
                         </form>
                     </div>
 
-                    <strong class="empdash-stat__value">{{ number_format($monthlyLateCount) }}</strong>
+                    <strong class="empdash-stat__value empdash-counter" data-target="{{ $monthlyLateCount }}">{{ number_format($monthlyLateCount) }}</strong>
                     <span class="empdash-stat__meta">{{ $monthLabel }}</span>
                     <span class="empdash-stat__submeta">{{ $monthlyLateMinutesLabel }}</span>
                 </article>
 
-                <article class="empdash-card empdash-stat">
+                <article class="empdash-stat empdash-hover-card">
                     <div class="empdash-stat__top">
-                        <span class="empdash-stat__label">Yearly Late</span>
+                        <div>
+                            <span class="empdash-stat__label">Yearly Late</span>
+                        </div>
 
                         <form method="GET" class="empdash-filter">
                             <input type="hidden" name="weekly_period" value="{{ $selectedWeeklyPeriod }}">
@@ -110,8 +123,7 @@
                             <select
                                 name="yearly_year"
                                 id="yearly_year"
-                                class="empdash-filter__select js-empdash-select2"
-                                onchange="this.form.submit()"
+                                class="empdash-filter__select js-empdash-select2 js-empdash-submit"
                             >
                                 @foreach ($availableYears as $year)
                                     <option value="{{ $year }}" @selected((int) $year === (int) $selectedYear)>{{ $year }}</option>
@@ -120,39 +132,46 @@
                         </form>
                     </div>
 
-                    <strong class="empdash-stat__value">{{ number_format($totalLateCount) }}</strong>
+                    <strong class="empdash-stat__value empdash-counter" data-target="{{ $totalLateCount }}">{{ number_format($totalLateCount) }}</strong>
                     <span class="empdash-stat__meta">Filtered for {{ $selectedYear }}</span>
                     <span class="empdash-stat__submeta">{{ $totalLateMinutesLabel }}</span>
                 </article>
             </section>
 
             <section class="empdash-grid">
-                <article class="empdash-card">
+                <article class="empdash-card empdash-hover-card">
                     <div class="empdash-card__header">
                         <div>
                             <h2 class="empdash-card__title">7-Day Late Trend</h2>
-                            <p class="empdash-card__subtitle">Late attendance records based on evaluated daily attendance.</p>
+                            <p class="empdash-card__subtitle">Late attendance based on evaluated daily records.</p>
                         </div>
                     </div>
 
                     <div class="empdash-chart-scroll">
                         <div class="empdash-chart" aria-label="Late attendance chart">
+                            @php
+                                $trendMax = max(1, (int) collect($lateTrend ?? [])->max('minutes'));
+                            @endphp
+
                             @foreach ($lateTrend as $point)
                                 @php
-                                    $height = $point['minutes'] > 0 && $maxTrendMinutes > 0
-                                        ? max(10, (int) round(($point['minutes'] / $maxTrendMinutes) * 100))
+                                    $height = $point['minutes'] > 0
+                                        ? max(10, (int) round(($point['minutes'] / $trendMax) * 100))
                                         : 0;
                                 @endphp
                                 <div class="empdash-chart__item">
                                     <span class="empdash-chart__count">
                                         {{ $point['minutes'] > 0 ? $point['minutes_compact'] : '' }}
                                     </span>
+
                                     <div class="empdash-chart__bar-wrap">
                                         <span
                                             class="empdash-chart__bar{{ $point['minutes'] === 0 ? ' is-empty' : '' }}"
-                                            style="height: {{ $height }}%;"
+                                            data-height="{{ $height }}"
+                                            data-delay="{{ $loop->index * 70 }}"
                                         ></span>
                                     </div>
+
                                     <span class="empdash-chart__label">{{ $point['label'] }}</span>
                                     <span class="empdash-chart__date">{{ $point['full_label'] }}</span>
                                     <span class="empdash-chart__minutes">{{ $point['status_label'] }}</span>
@@ -162,11 +181,11 @@
                     </div>
                 </article>
 
-                <article class="empdash-card empdash-card--summary">
+                <article class="empdash-card empdash-card--summary empdash-hover-card">
                     <div class="empdash-card__header">
                         <div>
                             <h2 class="empdash-card__title">Attendance Snapshot</h2>
-                            <p class="empdash-card__subtitle">Quick context for your current dashboard totals.</p>
+                            <p class="empdash-card__subtitle">Quick context for your current totals and setup.</p>
                         </div>
                     </div>
 
@@ -176,20 +195,23 @@
                             <strong>{{ $weeklyLateCount }} record{{ $weeklyLateCount === 1 ? '' : 's' }}</strong>
                             <small>{{ $weeklyLateMinutesLabel }}</small>
                         </div>
+
                         <div class="empdash-summary-item">
                             <span>This month</span>
                             <strong>{{ $monthlyLateCount }} record{{ $monthlyLateCount === 1 ? '' : 's' }}</strong>
                             <small>{{ $monthlyLateMinutesLabel }}</small>
                         </div>
+
                         <div class="empdash-summary-item">
                             <span>{{ $selectedYear }} total</span>
                             <strong>{{ $totalLateCount }} record{{ $totalLateCount === 1 ? '' : 's' }}</strong>
                             <small>{{ $totalLateMinutesLabel }}</small>
                         </div>
+
                         <div class="empdash-summary-item">
                             <span>Salary status</span>
-                            <strong>{{ $salaryAmount > 0 ? 'Active' : 'Pending setup' }}</strong>
-                            <small>{{ $salaryAmount > 0 ? 'Current salary grade is assigned' : 'No salary grade linked yet' }}</small>
+                            <strong>{{ $salaryAssigned ? 'Active' : 'Pending setup' }}</strong>
+                            <small>{{ $salaryAssigned ? 'Current salary grade is assigned' : 'No salary grade linked yet' }}</small>
                         </div>
                     </div>
                 </article>
@@ -198,20 +220,8 @@
     </div>
 </div>
 @endsection
+@endhasrole
 
 @push('scripts')
-<script>
-    $(function () {
-        const $yearFilter = $('.js-empdash-select2');
-
-        if ($yearFilter.length && $.fn.select2) {
-            $yearFilter.select2({
-                width: '100%',
-                minimumResultsForSearch: Infinity,
-                dropdownCssClass: 'empdash-select2-dropdown'
-            });
-        }
-    });
-</script>
+<script src="{{ asset('js/employee_page/employee_dashboard/employee_dashboard.js') }}"></script>
 @endpush
-@endhasrole

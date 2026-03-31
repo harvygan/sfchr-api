@@ -1,0 +1,157 @@
+#activityLogsSearch {
+    width: 300px;
+    max-width: 100%;
+}
+
+#activity_logs .table-scroll {
+    overflow: auto;
+}
+
+#activity_logs #activityLogsTable thead th {
+    white-space: nowrap;
+}
+
+#activity_logs #activityLogsTable tbody td {
+    vertical-align: top;
+}
+
+.activitylogs-filter-note {
+    color: #64748b;
+    font-size: 12px;
+}
+
+.activitylogs-actor,
+.activitylogs-employee {
+    min-width: 0;
+}
+
+.activitylogs-primary {
+    color: #0f172a;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.activitylogs-secondary {
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.35;
+    margin-top: 2px;
+}
+
+.activitylogs-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 28px;
+    padding: 0.2rem 0.7rem;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+.activitylogs-badge--module {
+    background: #eef4ff;
+    color: #1d4ed8;
+    border-color: rgba(29, 78, 216, 0.18);
+}
+
+.activitylogs-badge--action-view {
+    background: #eef2ff;
+    color: #4338ca;
+    border-color: rgba(67, 56, 202, 0.18);
+}
+
+.activitylogs-badge--action-create {
+    background: #ecfdf5;
+    color: #047857;
+    border-color: rgba(4, 120, 87, 0.18);
+}
+
+.activitylogs-badge--action-update {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border-color: rgba(29, 78, 216, 0.18);
+}
+
+.activitylogs-badge--action-delete,
+.activitylogs-badge--action-disapprove {
+    background: #fef2f2;
+    color: #b91c1c;
+    border-color: rgba(185, 28, 28, 0.18);
+}
+
+.activitylogs-badge--action-approve,
+.activitylogs-badge--action-login {
+    background: #f0fdf4;
+    color: #15803d;
+    border-color: rgba(21, 128, 61, 0.18);
+}
+
+.activitylogs-badge--action-download,
+.activitylogs-badge--action-print {
+    background: #fff7ed;
+    color: #c2410c;
+    border-color: rgba(194, 65, 12, 0.18);
+}
+
+.activitylogs-badge--action-logout,
+.activitylogs-badge--action-other {
+    background: #f8fafc;
+    color: #475569;
+    border-color: rgba(71, 85, 105, 0.18);
+}
+
+.activitylogs-activity {
+    min-width: 260px;
+}
+
+.activitylogs-activity-text {
+    color: #0f172a;
+    line-height: 1.45;
+    white-space: normal;
+    word-break: break-word;
+}
+
+.activitylogs-detail-card {
+    height: 100%;
+    background: #f8fafc;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 12px;
+    padding: 12px 14px;
+}
+
+.activitylogs-detail-label {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 4px;
+}
+
+.activitylogs-detail-value {
+    color: #0f172a;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.45;
+    word-break: break-word;
+}
+
+.activitylogs-detail-pre {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 1.55;
+    color: #0f172a;
+}
+
+@media (max-width: 991.98px) {
+    #activityLogsSearch {
+        width: 100%;
+    }
+}

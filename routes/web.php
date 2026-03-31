@@ -74,6 +74,8 @@ use App\Http\Controllers\Pages\Report\DtrFilling\DtrFillingTravelOrderController
 use App\Http\Controllers\Pages\Report\DtrFilling\DtrFillingOfficialBusiness;
 use App\Http\Controllers\Pages\Report\DtrFilling\DtrFillingOvertimeRequestController;
 
+use App\Http\Controllers\Pages\Report\ReportActivityLogsController;
+
 //FOR EMPLOYEE LIST MODAL
 use App\Http\Controllers\Pages\Report\employee\ReportEmployeeController;
 
@@ -466,6 +468,18 @@ Route::prefix('report')
         Route::get('employee/list', [ReportEmployeeController::class, 'list'])
             ->name('employee.list');
 
+        Route::prefix('activitylogs')
+            ->name('activitylogs.')
+            ->group(function () {
+                Route::get('/', [ReportActivityLogsController::class, 'index'])
+                    ->middleware('permission:report activity logs view')
+                    ->name('index');
+
+                Route::get('list', [ReportActivityLogsController::class, 'list'])
+                    ->middleware('permission:report activity logs view')
+                    ->name('list');
+            });
+            
         Route::prefix('payroll')
             ->name('payroll.')
             ->group(function () {
