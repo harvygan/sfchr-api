@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HRMIS Payroll System - Login</title>
+  <title>PS - Login</title>
+  <link rel="icon" href="{{ asset('images/favicon.png') }}" type="image/x-icon">
 
   <link rel="stylesheet" href="{{ asset('assets/css/bootstrap.min.css') }}">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet" />
@@ -26,7 +27,7 @@
   </div>
 
   <main class="auth-shell">
-  
+
 
     <!-- Card -->
     <section class="auth-card">
@@ -38,7 +39,7 @@
             <span class="brand-mark"><i class="fa-solid fa-layer-group"></i></span>
           </div>
           <div>
-            <div class="auth-title">HRMIS Payroll System</div>
+            <div class="auth-title">Payroll System</div>
             <div class="auth-sub">Secure employee payroll access</div>
           </div>
         </div>
@@ -65,7 +66,7 @@
           </div>
 
           <button id="btn-login" type="button" class="btn auth-btn w-100">
-            Sign In 
+            Sign In
           </button>
 
           <div class="auth-footnote">
@@ -89,18 +90,18 @@
                   <stop offset="0" stop-color="#E7EEF8"/>
                   <stop offset="1" stop-color="#C9D9F2"/>
                 </linearGradient>
-            
+
                 <linearGradient id="g2" x1="0" x2="1">
                   <stop offset="0" stop-color="#2B579A"/>
                   <stop offset="1" stop-color="#4472C4"/>
                 </linearGradient>
               </defs>
-            
+
               <!-- Background rings -->
               <circle cx="420" cy="210" r="220" fill="url(#g1)"/>
               <circle cx="420" cy="210" r="170" fill="rgba(43,87,154,.08)"/>
               <circle cx="420" cy="210" r="125" fill="rgba(43,87,154,.12)"/>
-            
+
               <!-- Laptop -->
               <g transform="translate(180,140)">
                 <rect x="40" y="0" width="230" height="150" rx="12" fill="#ffffff" stroke="#2B579A" stroke-width="6"/>
@@ -112,7 +113,7 @@
                 <rect x="75" y="70" width="160" height="10" rx="5" fill="#2B579A" opacity=".18"/>
                 <rect x="75" y="90" width="140" height="10" rx="5" fill="#2B579A" opacity=".16"/>
               </g>
-            
+
               <!-- Plant -->
               <g transform="translate(450,250)">
                 <path d="M40 10c12 6 22 22 12 42-10-8-24-16-12-42Z" fill="url(#g2)" opacity=".85"/>
@@ -121,7 +122,7 @@
                 <rect x="5" y="54" width="80" height="64" rx="14" fill="#ffffff" opacity=".95"/>
                 <rect x="15" y="64" width="60" height="10" rx="5" fill="#2B579A" opacity=".20"/>
               </g>
-            
+
               <!-- Coffee -->
               <g transform="translate(325,260)">
                 <rect x="0" y="20" width="60" height="55" rx="14" fill="#ffffff" opacity=".95"/>
@@ -171,7 +172,7 @@
       submitLogin();
     });
   </script>
-  
+
  <script>
 (() => {
   const blobs = document.querySelectorAll('.blob');
