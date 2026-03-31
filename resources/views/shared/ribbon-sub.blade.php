@@ -5,9 +5,10 @@
         str_starts_with($path, 'setup') ? 'setup' :
         (str_starts_with($path, 'report') ? 'reports' :
         (str_starts_with($path, 'transaction') ? 'transactions' :
+        (str_starts_with($path, 'employee_page/dashboard') ? 'employee-dashboard' :
         (str_starts_with($path, 'employee_page/filling') ? 'filling' :
         (str_starts_with($path, 'employee_page/approval') ? 'approval' :
-        'setup'))));
+        'setup')))));
 @endphp
 
 <div class="rb-ribbon">
@@ -341,6 +342,19 @@
 
 
 @hasrole('employee')
+  <section class="rb-page {{ $activeRibbon === 'employee-dashboard' ? 'is-active' : '' }}" data-ribbon-page="employee-dashboard">
+
+    <div class="rb-group">
+      <div class="rb-group-title">Overview</div>
+      <div class="rb-group-items">
+        <a class="rb-tile" href="{{ route('employee_page.dashboard') }}">
+          <i class="bi bi-house-door"></i><span>Dashboard</span>
+        </a>
+      </div>
+    </div>
+
+  </section>
+
   <section class="rb-page {{ $activeRibbon === 'filling' ? 'is-active' : '' }}" data-ribbon-page="filling">
 
     <div class="rb-group">

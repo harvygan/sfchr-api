@@ -5,9 +5,10 @@
         str_starts_with($path, 'setup') ? 'setup' :
         (str_starts_with($path, 'report') ? 'reports' :
         (str_starts_with($path, 'transaction') ? 'transactions' :
+        (str_starts_with($path, 'employee_page/dashboard') ? 'employee-dashboard' :
         (str_starts_with($path, 'employee_page/filling') ? 'filling' :
         (str_starts_with($path, 'employee_page/approval') ? 'approval' :
-        'setup'))));
+        'setup')))));
 @endphp
 
 <header class="rb">
@@ -38,6 +39,14 @@
             @endcan
 
             @hasrole('employee')
+            <button
+                class="rb-tab {{ request()->routeIs('employee_page.dashboard') ? 'is-active' : '' }}"
+                type="button"
+                role="tab"
+                onclick="window.location='{{ route('employee_page.dashboard') }}'">
+                <i class="bi bi-house-door"></i><span>Dashboard</span>
+            </button>
+
             <button class="rb-tab {{ $activeRibbon === 'filling' ? 'is-active' : '' }}" type="button" data-ribbon="filling" role="tab">
                 <i class="bi bi-folder"></i><span>Filling</span>
             </button>
