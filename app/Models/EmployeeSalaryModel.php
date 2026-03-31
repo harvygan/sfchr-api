@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use App\Models\EmployeeModel;
+use App\Models\SalaryGrade;
 
 class EmployeeSalaryModel extends Model
 {
@@ -23,6 +24,11 @@ class EmployeeSalaryModel extends Model
     public function employee()
     {
         return $this->belongsTo(EmployeeModel::class, 'emid', 'id');
+    }
+
+    public function salaryGrade()
+    {
+        return $this->belongsTo(SalaryGrade::class, 'salid', 'id');
     }
 
 }

@@ -104,6 +104,7 @@ use App\Http\Controllers\Employee_Pages\EmployeeOvertimeRequestApprovalControlle
 use App\Http\Controllers\Employee_Pages\EmployeeMyDTRController;
 use App\Http\Controllers\Employee_Pages\EmployeeOvertimeClaimApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeePayslipController;
+use App\Http\Controllers\Employee_Pages\EmployeeDashboardController;
 
 // test model
 use App\Http\Controllers\TestModelController;
@@ -126,6 +127,8 @@ Route::prefix('employee_page')
     ->name('employee_page.')
     ->middleware('role:employee')
     ->group(function () {
+
+    Route::get('dashboard', [EmployeeDashboardController::class, 'index'])->name('dashboard');
 
     Route::prefix('employee-pay-slip')
             ->name('employee_pay_slip.')
