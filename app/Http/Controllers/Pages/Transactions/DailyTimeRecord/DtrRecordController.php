@@ -23,9 +23,9 @@ use App\Models\Ovtimerec;
 use App\Models\Ovtimeset;
 use App\Models\SalaryGrade;
 use App\Models\SchedSpecial;
-use App\Models\System\LogHistory;
 use App\Services\DTR\DtrEvaluationService;
 use App\Services\DTR\DtrOtEvaluationService;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,9 +35,12 @@ use Illuminate\View\View;
 
 class DtrRecordController extends Controller
 {
+    private const MODULE_KEY = 'dtr_record';
+
     public function __construct(
         private DtrEvaluationService $dtrEvaluationService,
-        private DtrOtEvaluationService $dtrOtEvaluationService
+        private DtrOtEvaluationService $dtrOtEvaluationService,
+        private readonly ActivityLogger $activityLogger
     ) {
         $this->middleware('auth');
 
@@ -99,7 +102,10 @@ class DtrRecordController extends Controller
 
     public function index(): View
     {
-        $this->logHistory('View DTR Record Page', 'View');
+        $this->logActivity(
+            'view',
+            'Viewed DTR record page for reviewing, adjusting, evaluating, printing, and posting employee daily time records.'
+        );
 
         return view('pages.transaction.daily_time_record.dtr_record');
     }
@@ -267,19 +273,6 @@ class DtrRecordController extends Controller
                 'posted_ot_label'     => $postedOtAmount > 0 ? ('PHP ' . number_format($postedOtAmount, 2)) : 'Posted',
             ];
         }
-
-        $this->logHistory(
-            'Load DTR Record: ' . json_encode([
-                'branch'     => $branch,
-                'department' => $department,
-                'month'      => $month,
-                'year'       => $year,
-                'cutoff'     => $cutoff,
-                'base_from'  => $from,
-                'base_to'    => $to,
-            ]),
-            'View'
-        );
 
         return response()->json([
             'data' => [
@@ -536,6 +529,9 @@ class DtrRecordController extends Controller
         $postCutoff = (string) $validated['post_cutoff'];
         $basefrom = $validated['base_from'];
         $baseto = $validated['base_to'];
+        $deduction = !empty($validated['deduction_id'])
+            ? DeductionModel::query()->select('id', 'code', 'name')->find((int) $validated['deduction_id'])
+            : null;
 
         $defaultRates = $this->resolveEmployeeRates((int) $employee->id);
         $salDay = (float) ($validated['salary_day'] ?? $defaultRates['daily']);
@@ -611,9 +607,26 @@ class DtrRecordController extends Controller
             );
         });
 
-        $this->logHistory(
-            "Post late record to salary: {$employee->dtrid}, source {$sourceMonth}/{$sourceYear}/{$sourceCutoff}, post {$postMonth}/{$postYear}/{$postCutoff}, minutes {$totalMinutes}",
-            'Create'
+        $this->logActivity(
+            'create',
+            sprintf(
+                'Posted late record to salary: employee=%s, source_period=%s, post_period=%s, base_date_from=%s, base_date_to=%s, late_minutes=%d, post_days=%s, post_hours=%s, post_minutes=%s, deduction=%s, salary_day=%s, salary_hour=%s, salary_minute=%s, payee_amount=%s.',
+                $this->formatEmployeeReference($employee),
+                $this->formatPeriodLabel($sourceMonth, $sourceYear, $sourceCutoff),
+                $this->formatPeriodLabel($postMonth, $postYear, $postCutoff),
+                $this->formatAuditValue($basefrom),
+                $this->formatAuditValue($baseto),
+                $totalMinutes,
+                $this->formatDecimal($day, 3),
+                $this->formatDecimal($hours, 3),
+                $this->formatDecimal($minutesOnly, 3),
+                $this->formatDeductionReference(!empty($validated['deduction_id']) ? (int) $validated['deduction_id'] : null, $deduction),
+                $this->formatDecimal($salDay),
+                $this->formatDecimal($salHour),
+                $this->formatDecimal($salMinute),
+                $this->formatDecimal($payeeAmount)
+            ),
+            (int) $employee->id
         );
 
         return response()->json([
@@ -730,9 +743,20 @@ class DtrRecordController extends Controller
             );
         });
 
-        $this->logHistory(
-            "Post late record to leave credit: {$employee->dtrid}, source {$sourceMonth}/{$sourceYear}/{$sourceCutoff}, SL {$slTotal}, VL {$vlTotal}",
-            'Create'
+        $this->logActivity(
+            'create',
+            sprintf(
+                'Posted late record to leave credit: employee=%s, source_period=%s, post_date=%s, sick_leave_posted=%s, vacation_leave_posted=%s, sick_leave_remaining_before=%s, vacation_leave_remaining_before=%s, total_minutes=%d.',
+                $this->formatEmployeeReference($employee),
+                $this->formatPeriodLabel($sourceMonth, $sourceYear, $sourceCutoff),
+                $this->formatAuditValue($validated['post_date']),
+                $this->formatDecimal($slTotal, 3),
+                $this->formatDecimal($vlTotal, 3),
+                $this->formatDecimal($slRem, 3),
+                $this->formatDecimal($vlRem, 3),
+                $totalMinutes
+            ),
+            (int) $employee->id
         );
 
         return response()->json([
@@ -816,6 +840,7 @@ class DtrRecordController extends Controller
         $postMonth = str_pad((string) $validated['post_month'], 2, '0', STR_PAD_LEFT);
         $postYear = (string) $validated['post_year'];
         $postCutoff = (string) $validated['post_cutoff'];
+        $benefit = BenefitModel::query()->select('id', 'code', 'name')->findOrFail((int) $validated['benefit_id']);
 
         DB::table('emotadd')->updateOrInsert(
             [
@@ -835,9 +860,18 @@ class DtrRecordController extends Controller
             ]
         );
 
-        $this->logHistory(
-            "Post overtime: {$employee->dtrid}, source {$sourceMonth}/{$sourceYear}/{$sourceCutoff}, post {$postMonth}/{$postYear}/{$postCutoff}, amount {$amount}",
-            'Create'
+        $this->logActivity(
+            'create',
+            sprintf(
+                'Posted overtime amount: employee=%s, source_period=%s, post_period=%s, benefit=%s, row_count=%d, total_amount=%s.',
+                $this->formatEmployeeReference($employee),
+                $this->formatPeriodLabel($sourceMonth, $sourceYear, $sourceCutoff),
+                $this->formatPeriodLabel($postMonth, $postYear, $postCutoff),
+                $this->formatBenefitReference((int) $validated['benefit_id'], $benefit),
+                count($rows),
+                $this->formatDecimal($amount)
+            ),
+            (int) $employee->id
         );
 
         return response()->json([
@@ -927,6 +961,8 @@ class DtrRecordController extends Controller
         $field = (string) $validated['field'];
         $value = trim((string) ($validated['value'] ?? ''));
         $oldValue = trim((string) ($validated['old_value'] ?? ''));
+        $normalizedOldValue = $oldValue === '' ? null : $this->normalizeTime($oldValue);
+        $normalizedNewValue = $value === '' ? null : $this->normalizeTime($value);
 
         $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
         if (!$employee) {
@@ -956,7 +992,7 @@ class DtrRecordController extends Controller
                 $dtr->otdtr = 0;
             }
 
-            $dtr->{$field} = $value === '' ? null : $this->normalizeTime($value);
+            $dtr->{$field} = $normalizedNewValue;
             $dtr->save();
 
             $print = DtrRecPrint::query()->firstOrNew([
@@ -973,7 +1009,7 @@ class DtrRecordController extends Controller
                 $print->olev = 0;
                 $print->cntprob = 1;
             }
-            $print->{$field} = $value === '' ? '0' : $this->normalizeTime($value);
+            $print->{$field} = $normalizedNewValue === null ? '0' : $normalizedNewValue;
             $print->save();
 
             $schedule = $this->resolveEmployeeScheduleRow((int) $employee->id, $date);
@@ -1006,15 +1042,24 @@ class DtrRecordController extends Controller
                 DtrMac::query()
                     ->where('emid', $dtrid)
                     ->where('ddate', $date)
-                    ->where('dtime', $this->normalizeTime($oldValue))
-                    ->update(['dtime' => $value === '' ? '00:00:00' : $this->normalizeTime($value)]);
+                    ->where('dtime', $normalizedOldValue)
+                    ->update(['dtime' => $normalizedNewValue === null ? '00:00:00' : $normalizedNewValue]);
             }
 
             DB::commit();
 
-            $this->logHistory(
-                "Modify DTR: {$date}, DTR ID {$dtrid}, field {$field}, value {$value}",
-                'Update'
+            $this->logActivity(
+                'update',
+                sprintf(
+                    'Updated DTR adjustment: employee=%s, date=%s, field=%s, old_value=%s, new_value=%s, record_id=%s.',
+                    $this->formatEmployeeReference($employee),
+                    $this->formatAuditValue($date),
+                    $this->formatAuditValue($field),
+                    $this->formatAuditValue($normalizedOldValue),
+                    $this->formatAuditValue($normalizedNewValue),
+                    $this->formatAuditValue($dtr->id)
+                ),
+                (int) $employee->id
             );
 
             return response()->json([
@@ -1036,6 +1081,7 @@ class DtrRecordController extends Controller
         $request->validate([
             'file' => ['required', 'file', 'mimes:csv,txt,dat'],
         ]);
+        $uploadedFile = $request->file('file');
 
         if (!Schema::hasTable('dtrmac')) {
             return response()->json([
@@ -1045,7 +1091,7 @@ class DtrRecordController extends Controller
         }
 
         try {
-            $path = $request->file('file')->getRealPath();
+            $path = $uploadedFile->getRealPath();
             $handle = fopen($path, 'r');
 
             if (!$handle) {
@@ -1109,7 +1155,14 @@ class DtrRecordController extends Controller
             fclose($handle);
             DB::commit();
 
-            $this->logHistory("Import DTR: {$inserted} record(s) added", 'Create');
+            $this->logActivity(
+                'create',
+                sprintf(
+                    'Imported DTR machine logs: file=%s, inserted_records=%d.',
+                    $this->formatAuditValue($uploadedFile?->getClientOriginalName()),
+                    $inserted
+                )
+            );
 
             return response()->json([
                 'status'  => true,
@@ -1134,6 +1187,7 @@ class DtrRecordController extends Controller
         $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
         $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
         $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+        $periodMonth = str_pad((string) $month, 2, '0', STR_PAD_LEFT);
 
         [$from, $to] = $this->resolveRange($month, $year, $cutoff, null, null);
 
@@ -1143,7 +1197,15 @@ class DtrRecordController extends Controller
             $this->deleteRangeByDate('evaltime', ['ddate', 'dtrdate', 'datefile'], $from, $to);
         });
 
-        $this->logHistory("Delete DTR Batch: {$from} to {$to}", 'Delete');
+        $this->logActivity(
+            'delete',
+            sprintf(
+                'Deleted DTR batch records: period=%s, range=%s to %s.',
+                $this->formatPeriodLabel($periodMonth, (string) $year, $cutoff),
+                $this->formatAuditValue($from),
+                $this->formatAuditValue($to)
+            )
+        );
 
         return response()->json([
             'status' => true,
@@ -1157,6 +1219,8 @@ class DtrRecordController extends Controller
         $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
         $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
         $dtrid = (string) $request->input('dtrid');
+        $periodMonth = str_pad((string) $month, 2, '0', STR_PAD_LEFT);
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
 
         [$from, $to] = $this->resolveRange($month, $year, $cutoff, null, null);
 
@@ -1166,7 +1230,17 @@ class DtrRecordController extends Controller
             $this->deleteEmployeeRange('evaltime', ['emdtrid', 'emid'], ['ddate', 'dtrdate', 'datefile'], $dtrid, $from, $to);
         });
 
-        $this->logHistory("Delete Employee DTR: {$dtrid}, {$from} to {$to}", 'Delete');
+        $this->logActivity(
+            'delete',
+            sprintf(
+                'Deleted employee DTR records: employee=%s, period=%s, range=%s to %s.',
+                $this->formatEmployeeReference($employee, $dtrid),
+                $this->formatPeriodLabel($periodMonth, (string) $year, $cutoff),
+                $this->formatAuditValue($from),
+                $this->formatAuditValue($to)
+            ),
+            $employee?->id
+        );
 
         return response()->json([
             'status' => true,
@@ -1197,9 +1271,16 @@ class DtrRecordController extends Controller
 
         $print = $this->buildCsForm48Data($employee, $month, $year, $from, $to);
 
-        $this->logHistory(
-            "Print DTR One: employee_id {$employee->id}, {$print['month_label']}, range {$from} to {$to}",
-            'Print'
+        $this->logActivity(
+            'print',
+            sprintf(
+                'Printed DTR record: employee=%s, month=%s, range=%s to %s.',
+                $this->formatEmployeeReference($employee),
+                $this->formatAuditValue($print['month_label']),
+                $this->formatAuditValue($from),
+                $this->formatAuditValue($to)
+            ),
+            (int) $employee->id
         );
 
         return view('pages.transaction.daily_time_record.dtr_record_print_one', $print);
@@ -1220,7 +1301,18 @@ class DtrRecordController extends Controller
             return $this->buildCsForm48Data($employee, $month, $year, $from, $to);
         });
 
-        $this->logHistory("Print DTR All: {$month}/{$year}, range {$from} to {$to}", 'Print');
+        $this->logActivity(
+            'print',
+            sprintf(
+                'Printed DTR records for employee scope: branch=%s, department=%s, period=%s, range=%s to %s, employee_count=%d.',
+                $this->formatBranchReference($branch),
+                $this->formatDepartmentReference($department),
+                $this->formatPeriodLabel(str_pad((string) $month, 2, '0', STR_PAD_LEFT), (string) $year, $cutoff),
+                $this->formatAuditValue($from),
+                $this->formatAuditValue($to),
+                $employees->count()
+            )
+        );
 
         return view('pages.transaction.daily_time_record.dtr_record_print_all', [
             'documents' => $documents,
@@ -1259,7 +1351,18 @@ class DtrRecordController extends Controller
 
             DB::commit();
 
-            $this->logHistory("Evaluate All DTR: {$from} to {$to}", 'Update');
+            $this->logActivity(
+                'update',
+                sprintf(
+                    'Evaluated DTR records for employee scope: branch=%s, department=%s, period=%s, range=%s to %s, employee_count=%d.',
+                    $this->formatBranchReference($branch),
+                    $this->formatDepartmentReference($department),
+                    $this->formatPeriodLabel(str_pad((string) $month, 2, '0', STR_PAD_LEFT), (string) $year, $cutoff),
+                    $this->formatAuditValue($from),
+                    $this->formatAuditValue($to),
+                    $employees->count()
+                )
+            );
 
             return response()->json([
                 'status' => true,
@@ -1320,7 +1423,16 @@ class DtrRecordController extends Controller
 
             DB::commit();
 
-            $this->logHistory("Evaluate Monthly DTR: {$from} to {$to}", 'Update');
+            $this->logActivity(
+                'update',
+                sprintf(
+                    'Evaluated monthly DTR records for employees with special schedules: period=%s, range=%s to %s, employee_count=%d.',
+                    $this->formatPeriodLabel(str_pad((string) $month, 2, '0', STR_PAD_LEFT), (string) $year, $cutoff),
+                    $this->formatAuditValue($from),
+                    $this->formatAuditValue($to),
+                    $employees->count()
+                )
+            );
 
             return response()->json([
                 'status' => true,
@@ -1349,6 +1461,7 @@ class DtrRecordController extends Controller
             : $this->resolveRange($month, $year, '3', null, null);
 
         $dtrid = (string) ($request->input('emp_id') ?: $request->input('dtrid'));
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
 
         DB::beginTransaction();
         try {
@@ -1356,7 +1469,17 @@ class DtrRecordController extends Controller
 
             DB::commit();
 
-            $this->logHistory("Evaluate One DTR: {$dtrid}, {$from} to {$to}", 'Update');
+            $this->logActivity(
+                'update',
+                sprintf(
+                    'Evaluated employee DTR records: employee=%s, range=%s to %s, mode=%s.',
+                    $this->formatEmployeeReference($employee, $dtrid),
+                    $this->formatAuditValue($from),
+                    $this->formatAuditValue($to),
+                    $monthlyMode === 1 ? 'monthly_range' : 'one_month'
+                ),
+                $employee?->id
+            );
 
             return response()->json([
                 'status' => true,
@@ -1381,6 +1504,7 @@ class DtrRecordController extends Controller
 
         [$from, $to] = $this->resolveRange($month, $year, $cutoff, null, null);
         $dtrid = (string) ($request->input('emp_id') ?: $request->input('dtrid'));
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
 
         DB::beginTransaction();
         try {
@@ -1388,7 +1512,16 @@ class DtrRecordController extends Controller
 
             DB::commit();
 
-            $this->logHistory("Evaluate OT One: {$dtrid}, {$from} to {$to}", 'Update');
+            $this->logActivity(
+                'update',
+                sprintf(
+                    'Evaluated employee overtime from DTR records: employee=%s, range=%s to %s.',
+                    $this->formatEmployeeReference($employee, $dtrid),
+                    $this->formatAuditValue($from),
+                    $this->formatAuditValue($to)
+                ),
+                $employee?->id
+            );
 
             return response()->json([
                 'status' => true,
@@ -1618,6 +1751,12 @@ class DtrRecordController extends Controller
             'rtype' => ['required'],
             'crtype' => ['required'],
         ]);
+        $dtrid = (string) $validated['dtrid'];
+        $recmon = str_pad((string) $validated['recmon'], 2, '0', STR_PAD_LEFT);
+        $recyr = (string) $validated['recyr'];
+        $rtype = (string) $validated['rtype'];
+        $crtype = (string) $validated['crtype'];
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
 
         DB::transaction(function () use ($validated) {
             $dtrid = (string) $validated['dtrid'];
@@ -1661,7 +1800,16 @@ class DtrRecordController extends Controller
                 ->delete();
         });
 
-        $this->logHistory("Delete Late Post History: {$validated['dtrid']} {$validated['recyr']}/{$validated['recmon']} {$validated['rtype']} {$validated['crtype']}", 'Delete');
+        $this->logActivity(
+            'delete',
+            sprintf(
+                'Deleted posted late history: employee=%s, source_period=%s, post_type=%s.',
+                $this->formatEmployeeReference($employee, $dtrid),
+                $this->formatPeriodLabel($recmon, $recyr, $rtype),
+                $crtype === '2' ? 'Leave Credit' : 'Salary'
+            ),
+            $employee?->id
+        );
 
         return response()->json(['status' => true, 'message' => 'Posted late record deleted successfully.']);
     }
@@ -1712,10 +1860,32 @@ class DtrRecordController extends Controller
         $validated = $request->validate([
             'id' => ['required', 'integer'],
         ]);
+        $postRow = DB::table('emotadd')
+            ->where('id', (int) $validated['id'])
+            ->first();
+        $employee = null;
+
+        if ($postRow?->emid) {
+            $employee = EmployeeModel::query()->where('id', (int) $postRow->emid)->first();
+        } elseif ($postRow?->emdtrid) {
+            $employee = EmployeeModel::query()->where('dtrid', (string) $postRow->emdtrid)->first();
+        }
 
         DB::table('emotadd')->where('id', (int) $validated['id'])->delete();
 
-        $this->logHistory("Delete OT Post History: {$validated['id']}", 'Delete');
+        $this->logActivity(
+            'delete',
+            sprintf(
+                'Deleted posted overtime history: id=%d, employee=%s, source_period=%s, post_period=%s, benefit=%s, amount=%s.',
+                (int) $validated['id'],
+                $this->formatEmployeeReference($employee, (string) ($postRow->emdtrid ?? '')),
+                $postRow ? $this->formatPeriodLabel((string) $postRow->monot, (string) $postRow->yrot, (string) $postRow->typeot) : 'Unknown',
+                $postRow ? $this->formatPeriodLabel((string) $postRow->paymon, (string) $postRow->payyr, (string) $postRow->paytype) : 'Unknown',
+                $postRow ? $this->formatBenefitReference(!empty($postRow->benid) ? (int) $postRow->benid : null) : 'Unknown',
+                $this->formatDecimal((float) ($postRow->payeeamt ?? 0))
+            ),
+            $employee?->id
+        );
 
         return response()->json(['status' => true, 'message' => 'Posted OT record deleted successfully.']);
     }
@@ -2341,17 +2511,133 @@ class DtrRecordController extends Controller
         };
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function formatPeriodLabel(string $month, string $year, string $cutoff): string
+    {
+        return sprintf(
+            '%s/%s - %s',
+            $year,
+            str_pad($month, 2, '0', STR_PAD_LEFT),
+            $this->cutoffLabel($cutoff)
+        );
+    }
+
+    private function formatEmployeeReference(?EmployeeModel $employee, ?string $fallbackDtrId = null): string
+    {
+        if (!$employee) {
+            return sprintf(
+                'id=null, dtrid=%s, ecode=Unknown, name=Unknown',
+                $this->formatAuditValue($fallbackDtrId)
+            );
+        }
+
+        return sprintf(
+            'id=%d, dtrid=%s, ecode=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->dtrid ?? null),
+            $this->formatAuditValue($employee->ecode ?? null),
+            $this->formatAuditValue($this->employeeName($employee))
+        );
+    }
+
+    private function formatDeductionReference(?int $deductionId, ?DeductionModel $deduction = null): string
+    {
+        if (empty($deductionId)) {
+            return 'null';
+        }
+
+        $deduction ??= DeductionModel::query()
+            ->select('id', 'code', 'name')
+            ->find($deductionId);
+
+        return sprintf(
+            'id=%d, code=%s, name=%s',
+            $deductionId,
+            $this->formatAuditValue($deduction?->code ?? 'Unknown'),
+            $this->formatAuditValue($deduction?->name ?? 'Unknown')
+        );
+    }
+
+    private function formatBenefitReference(?int $benefitId, ?BenefitModel $benefit = null): string
+    {
+        if (empty($benefitId)) {
+            return 'null';
+        }
+
+        $benefit ??= BenefitModel::query()
+            ->select('id', 'code', 'name')
+            ->find($benefitId);
+
+        return sprintf(
+            'id=%d, code=%s, name=%s',
+            $benefitId,
+            $this->formatAuditValue($benefit?->code ?? 'Unknown'),
+            $this->formatAuditValue($benefit?->name ?? 'Unknown')
+        );
+    }
+
+    private function formatBranchReference(?int $branchId): string
+    {
+        if ($branchId === null) {
+            return 'All';
+        }
+
+        $branch = ComBranch::query()
+            ->select('id', 'name')
+            ->find($branchId);
+
+        return sprintf(
+            'id=%d, name=%s',
+            $branchId,
+            $this->formatAuditValue($branch?->name ?? 'Unknown')
+        );
+    }
+
+    private function formatDepartmentReference(?int $departmentId): string
+    {
+        if ($departmentId === null) {
+            return 'All';
+        }
+
+        $department = DepartmentModel::query()
+            ->select('id', 'name')
+            ->find($departmentId);
+
+        return sprintf(
+            'id=%d, name=%s',
+            $departmentId,
+            $this->formatAuditValue($department?->name ?? 'Unknown')
+        );
+    }
+
+    private function formatDecimal(float $value, int $precision = 2): string
+    {
+        return number_format($value, $precision, '.', '');
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
             // keep silent to match project pattern
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

@@ -8,25 +8,51 @@ use App\Models\System\LogHistory;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 class ActivityLogReportService
 {
+    private const FILTER_KEY_CACHE = 'report_activity_logs_filter_keys';
+    private const FILTER_KEY_CACHE_TTL_MINUTES = 15;
+
     private const MODULE_OPTIONS = [
-        'authentication' => 'Authentication',
+        'benefit' => 'Benefit',
         'attendance' => 'Attendance',
-        'contribution' => 'Contribution',
-        'dtr' => 'DTR',
+        'branch' => 'Branch',
+        'deduction' => 'Deduction',
+        'department' => 'Department',
         'employee' => 'Employee',
-        'leave' => 'Leave',
+        'position' => 'Position',
+        'salary_grade' => 'Salary Grade',
+        'user_level' => 'User Level',
+        'username' => 'Username',
+        'holiday' => 'Holiday',
         'loan' => 'Loan',
-        'official_business' => 'Official Business',
-        'overtime' => 'Overtime',
-        'payroll' => 'Payroll',
-        'setup' => 'Setup',
-        'system' => 'System',
-        'travel_order' => 'Travel Order',
-        'user_management' => 'User Management',
+        'obligatory_deduction' => 'Obligatory Deduction',
+        'dtr_monthly_schedule' => 'DTR Monthly Schedule',
+        'schedule_of_benefits' => 'Schedule of Benefits',
+        'schedule_of_deduction' => 'Schedule of Deduction',
+        'other_benefits' => 'Other Benefits',
+        'payroll_sheet' => 'Payroll Sheet',
+        'payroll_salary' => 'Payroll Salary',
+        'adjustment_benefit' => 'Adjustment Benefit',
+        'adjustment_deduction' => 'Adjustment Deduction',
+        'employee_benefit' => 'Employee Benefit',
+        'employee_dtr_schedule' => 'Employee DTR Schedule',
+        'employee_obligatory_deduction' => 'Employee Obligatory Deduction',
+        'employee_leave_credit' => 'Employee Leave Credit',
+        'resign' => 'Resign',
+        'employee_salary' => 'Employee Salary',
+        'employee_dtr_adjustment' => 'Employee DTR Adjustment',
+        'dtr_filling_leave' => 'DTR Filling Leave',
+        'dtr_filling_official_business' => 'DTR Filling Official Business',
+        'dtr_filling_overtime_claim' => 'DTR Filling Overtime Claim',
+        'dtr_filling_overtime_request' => 'DTR Filling Overtime Request',
+        'dtr_filling_travel_order' => 'DTR Filling Travel Order',
+        'dtr_overtime' => 'DTR Overtime',
+        'dtr_late_record' => 'DTR Late Record',
+        'dtr_record' => 'DTR Record',
     ];
 
     private const ACTION_OPTIONS = [
@@ -45,12 +71,18 @@ class ActivityLogReportService
 
     public function moduleOptions(): array
     {
-        return self::MODULE_OPTIONS;
+        return $this->filterOptionsByAvailableKeys(
+            self::MODULE_OPTIONS,
+            $this->availableFilterKeys()['modules']
+        );
     }
 
     public function actionOptions(): array
     {
-        return self::ACTION_OPTIONS;
+        return $this->filterOptionsByAvailableKeys(
+            self::ACTION_OPTIONS,
+            $this->availableFilterKeys()['actions']
+        );
     }
 
     public function datatable(Request $request): array
@@ -96,22 +128,16 @@ class ActivityLogReportService
     {
         return LogHistory::query()
             ->from('ulog as ul')
-            ->where('ul.log_version', 2)
             ->leftJoin('muser as u', 'ul.actor_user_id', '=', 'u.id')
             ->leftJoin('employee as e', 'ul.employee_id', '=', 'e.id')
             ->select([
                 'ul.logid',
-                'ul.uid',
                 'ul.activity',
-                'ul.logdate',
-                'ul.actionType',
                 'ul.logged_at',
                 'ul.module_key',
                 'ul.action_key',
                 'ul.actor_user_id',
                 'ul.employee_id',
-                'ul.log_version',
-                'u.id as user_id',
                 'u.fullname as user_fullname',
                 'u.username as username',
                 'e.ecode as employee_code',
@@ -174,7 +200,7 @@ class ActivityLogReportService
         match ($columnIndex) {
             1 => $query->orderBy('ul.logged_at', $direction)->orderBy('ul.logid', $direction),
             2 => $query->orderByRaw(
-                "COALESCE(NULLIF(TRIM(u.fullname), ''), NULLIF(TRIM(u.username), ''), CAST(ul.actor_user_id AS CHAR), ul.uid) {$direction}"
+                "COALESCE(NULLIF(TRIM(u.fullname), ''), NULLIF(TRIM(u.username), ''), CAST(ul.actor_user_id AS CHAR)) {$direction}"
             ),
             3 => $query->orderByRaw($this->employeeNameExpression() . ' ' . $direction),
             6 => $query->orderBy('ul.activity', $direction),
@@ -186,7 +212,6 @@ class ActivityLogReportService
     {
         $moduleKey = trim((string) ($row->module_key ?? ''));
         $actionKey = trim((string) ($row->action_key ?? ''));
-        $legacyUid = trim((string) ($row->uid ?? ''));
         $actorUserId = isset($row->actor_user_id) ? (int) $row->actor_user_id : null;
 
         $userDisplay = trim((string) ($row->user_fullname ?? ''));
@@ -197,7 +222,7 @@ class ActivityLogReportService
         if ($userDisplay === '') {
             $userDisplay = $actorUserId !== null && $actorUserId > 0
                 ? 'User #' . $actorUserId
-                : ($legacyUid !== '' ? 'User #' . $legacyUid : 'Unknown User');
+                : 'Unknown User';
         }
 
         $employeeName = trim((string) ($row->employee_name ?? ''));
@@ -205,9 +230,8 @@ class ActivityLogReportService
         return [
             'row_number' => $rowNumber,
             'logid' => (int) ($row->logid ?? 0),
-            'uid' => $legacyUid,
             'actor_user_id' => $actorUserId,
-            'logged_at' => $this->formatLoggedAt($row->logged_at ?? null, $row->logdate ?? null),
+            'logged_at' => $this->formatLoggedAt($row->logged_at ?? null),
             'user_display' => $userDisplay,
             'username' => $this->cleanValue((string) ($row->username ?? '')),
             'employee_name' => $employeeName !== '' ? $employeeName : 'N/A',
@@ -216,7 +240,6 @@ class ActivityLogReportService
             'module_label' => $this->resolveLabel($moduleKey, self::MODULE_OPTIONS, 'System'),
             'action_key' => $actionKey !== '' ? $actionKey : 'other',
             'action_label' => $this->resolveLabel($actionKey, self::ACTION_OPTIONS, 'Other'),
-            'stored_action_type' => $this->cleanValue((string) ($row->actionType ?? '')),
             'activity' => $this->cleanValue((string) ($row->activity ?? '')),
             'activity_preview' => $this->preview((string) ($row->activity ?? '')),
         ];
@@ -237,7 +260,54 @@ class ActivityLogReportService
         return Str::headline(str_replace('_', ' ', $normalizedKey));
     }
 
-    private function formatLoggedAt(mixed $loggedAt, mixed $rawLogDate): string
+    private function availableFilterKeys(): array
+    {
+        return Cache::remember(
+            self::FILTER_KEY_CACHE,
+            now()->addMinutes(self::FILTER_KEY_CACHE_TTL_MINUTES),
+            function (): array {
+                return [
+                    'modules' => LogHistory::query()
+                        ->from('ulog as ul')
+                        ->whereNotNull('ul.module_key')
+                        ->where('ul.module_key', '!=', '')
+                        ->distinct()
+                        ->pluck('ul.module_key')
+                        ->map(fn ($value) => trim((string) $value))
+                        ->filter(fn (string $key) => isset(self::MODULE_OPTIONS[$key]))
+                        ->values()
+                        ->all(),
+                    'actions' => LogHistory::query()
+                        ->from('ulog as ul')
+                        ->whereNotNull('ul.action_key')
+                        ->where('ul.action_key', '!=', '')
+                        ->distinct()
+                        ->pluck('ul.action_key')
+                        ->map(fn ($value) => trim((string) $value))
+                        ->filter(fn (string $key) => isset(self::ACTION_OPTIONS[$key]))
+                        ->values()
+                        ->all(),
+                ];
+            }
+        );
+    }
+
+    private function filterOptionsByAvailableKeys(array $masterOptions, array $availableKeys): array
+    {
+        if ($availableKeys === []) {
+            return [];
+        }
+
+        $availableLookup = array_fill_keys($availableKeys, true);
+
+        return array_filter(
+            $masterOptions,
+            static fn (string $key): bool => isset($availableLookup[$key]),
+            ARRAY_FILTER_USE_KEY
+        );
+    }
+
+    private function formatLoggedAt(mixed $loggedAt): string
     {
         $parsedValue = trim((string) ($loggedAt ?? ''));
 
@@ -245,13 +315,11 @@ class ActivityLogReportService
             try {
                 return Carbon::parse($parsedValue)->format('Y-m-d h:i:s A');
             } catch (\Throwable) {
-                // Fall back to the raw value below.
+                return $parsedValue;
             }
         }
 
-        $rawValue = trim((string) ($rawLogDate ?? ''));
-
-        return $rawValue !== '' ? $rawValue : 'N/A';
+        return 'N/A';
     }
 
     private function preview(string $value): string
@@ -277,7 +345,6 @@ class ActivityLogReportService
     {
         return "LOWER(CONCAT_WS(' ',
             COALESCE(ul.activity, ''),
-            COALESCE(ul.actionType, ''),
             COALESCE(ul.module_key, ''),
             COALESCE(ul.action_key, ''),
             COALESCE(CAST(ul.logid AS CHAR), ''),

@@ -7,15 +7,22 @@ namespace App\Http\Controllers\Pages\Transactions\DtrFilling;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
+use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class ObTimeController extends Controller
 {
-    public function __construct()
+    private const TYPE_OFFICIAL_BUSINESS = 1;
+    private const MODULE_KEY = 'dtr_filling_official_business';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('permission:transaction official business')->only([
             'index',
@@ -23,20 +30,23 @@ class ObTimeController extends Controller
             'show',
         ]);
 
-                $this->middleware('permission:store transaction official business')->only([
+        $this->middleware('permission:store transaction official business')->only([
             'store',
         ]);
 
-                $this->middleware('permission:deleteBatch transaction official business')->only([
+        $this->middleware('permission:deleteBatch transaction official business')->only([
             'deleteBatch',
         ]);
     }
 
-    private const TYPE_OFFICIAL_BUSINESS = 1;
-
     public function index()
     {
         abort_unless(auth()->user()?->can('transaction official business'), 403);
+
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed official business filing page for managing employee official business requests.'
+        );
 
         return view('pages.transaction.dtr_filling.ob_time');
     }
@@ -162,14 +172,39 @@ class ObTimeController extends Controller
             'noted_by_id'  => ['required', 'integer', 'exists:employee,id'],
         ]);
 
-        $employee = EmployeeModel::query()->findOrFail($validated['employee_id']);
-        $notedBy = EmployeeModel::query()->findOrFail($validated['noted_by_id']);
+        $employee = EmployeeModel::query()
+            ->select('id', 'dtrid', 'ecode', 'lname', 'fname', 'mname')
+            ->findOrFail($validated['employee_id']);
+        $notedBy = EmployeeModel::query()
+            ->select('id', 'ecode', 'lname', 'fname', 'mname')
+            ->findOrFail($validated['noted_by_id']);
 
-        DB::transaction(function () use ($validated, $employee, $notedBy): void {
+        $actionKey = !empty($validated['id']) ? 'update' : 'create';
+        $activity = '';
+
+        DB::transaction(function () use ($validated, $employee, $notedBy, &$activity, $actionKey): void {
+            $oldSnapshot = null;
+
             if (!empty($validated['id'])) {
                 $ob = OBTime::query()
                     ->officialBusiness()
+                    ->with(['employee', 'notedEmployee'])
                     ->findOrFail($validated['id']);
+
+                $oldSnapshot = [
+                    'employee' => $ob->employee,
+                    'filing_date' => optional($ob->filingdate)->format('Y-m-d'),
+                    'purpose' => $ob->lpurpos ?? '',
+                    'destination' => $ob->placevisit ?? '',
+                    'travel_from' => optional($ob->dfdate)->format('Y-m-d'),
+                    'travel_to' => optional($ob->dtdate)->format('Y-m-d'),
+                    'am_in' => $this->normalizeTime($ob->tinam),
+                    'am_out' => $this->normalizeTime($ob->toutam),
+                    'pm_in' => $this->normalizeTime($ob->tinpm),
+                    'pm_out' => $this->normalizeTime($ob->toutpm),
+                    'days' => (float) ($ob->noday ?? 0),
+                    'noted_by' => $ob->notedEmployee,
+                ];
             } else {
                 $ob = new OBTime();
                 $ob->typerec = self::TYPE_OFFICIAL_BUSINESS;
@@ -219,7 +254,53 @@ class ObTimeController extends Controller
                     'obtype'   => 0,
                 ]);
             }
+
+            $activity = $actionKey === 'create'
+                ? sprintf(
+                    'Created official business filing: id=%d, employee=%s, filing_date=%s, destination=%s, purpose=%s, travel_from=%s, travel_to=%s, am_in=%s, am_out=%s, pm_in=%s, pm_out=%s, days=%s, noted_by=%s.',
+                    (int) $ob->id,
+                    $this->formatEmployeeReference($employee),
+                    $this->formatAuditValue($validated['filing_date']),
+                    $this->formatAuditValue(trim($validated['destination'])),
+                    $this->formatAuditValue(trim($validated['purpose'])),
+                    $this->formatAuditValue($validated['travel_from']),
+                    $this->formatAuditValue($validated['travel_to']),
+                    $this->formatAuditValue($validated['am_in']),
+                    $this->formatAuditValue($validated['am_out']),
+                    $this->formatAuditValue($validated['pm_in']),
+                    $this->formatAuditValue($validated['pm_out']),
+                    $this->formatAuditValue($this->computeNumberOfDays($validated['travel_from'], $validated['travel_to'])),
+                    $this->formatEmployeeReference($notedBy)
+                )
+                : sprintf(
+                    'Updated official business filing: id=%d, employee=%s; changes: %s.',
+                    (int) $ob->id,
+                    $this->formatEmployeeReference($employee),
+                    $this->buildOfficialBusinessChangeSummary(
+                        $oldSnapshot,
+                        [
+                            'employee' => $employee,
+                            'filing_date' => $validated['filing_date'],
+                            'purpose' => trim($validated['purpose']),
+                            'destination' => trim($validated['destination']),
+                            'travel_from' => $validated['travel_from'],
+                            'travel_to' => $validated['travel_to'],
+                            'am_in' => $validated['am_in'],
+                            'am_out' => $validated['am_out'],
+                            'pm_in' => $validated['pm_in'],
+                            'pm_out' => $validated['pm_out'],
+                            'days' => $this->computeNumberOfDays($validated['travel_from'], $validated['travel_to']),
+                            'noted_by' => $notedBy,
+                        ]
+                    )
+                );
         });
+
+        $this->logActivity(
+            actionKey: $actionKey,
+            activity: $activity,
+            employeeId: (int) $employee->id
+        );
 
         return response()->json([
             'status'  => true,
@@ -238,17 +319,33 @@ class ObTimeController extends Controller
             'ids.*' => ['integer', 'exists:obtime,id'],
         ]);
 
-        DB::transaction(function () use ($validated): void {
+        $deletedRows = collect();
+
+        DB::transaction(function () use ($validated, &$deletedRows): void {
             $rows = OBTime::query()
                 ->officialBusiness()
+                ->with(['employee', 'notedEmployee'])
+                ->withCount('dailyRecords')
                 ->whereIn('id', $validated['ids'])
                 ->get();
+
+            $deletedRows = $rows;
 
             foreach ($rows as $row) {
                 $row->dailyRecords()->delete();
                 $row->delete();
             }
         });
+
+        $this->logActivity(
+            actionKey: 'delete',
+            activity: sprintf(
+                'Deleted official business filing record(s): count=%d; records=%s.',
+                $deletedRows->count(),
+                $this->buildOfficialBusinessDeleteSummary($deletedRows)
+            ),
+            employeeId: $deletedRows->count() === 1 ? $deletedRows->first()?->employee?->id : null
+        );
 
         return response()->json([
             'status'  => true,
@@ -282,5 +379,152 @@ class ObTimeController extends Controller
         }
 
         return substr((string) $value, 0, 8);
+    }
+
+    private function buildOfficialBusinessChangeSummary(?array $old, array $new): string
+    {
+        if ($old === null) {
+            return 'no previous values captured';
+        }
+
+        $changes = [];
+
+        if (($old['employee']?->id ?? null) !== ($new['employee']?->id ?? null)) {
+            $changes[] = sprintf(
+                'employee: %s -> %s',
+                $this->formatEmployeeReference($old['employee'], $old['employee']?->id),
+                $this->formatEmployeeReference($new['employee'], $new['employee']?->id)
+            );
+        }
+
+        foreach ([
+                     'filing_date',
+                     'purpose',
+                     'destination',
+                     'travel_from',
+                     'travel_to',
+                     'am_in',
+                     'am_out',
+                     'pm_in',
+                     'pm_out',
+                 ] as $field) {
+            if ((string) ($old[$field] ?? '') !== (string) ($new[$field] ?? '')) {
+                $changes[] = sprintf(
+                    '%s: %s -> %s',
+                    $field,
+                    $this->formatAuditValue($old[$field] ?? null),
+                    $this->formatAuditValue($new[$field] ?? null)
+                );
+            }
+        }
+
+        if ((float) ($old['days'] ?? 0) !== (float) ($new['days'] ?? 0)) {
+            $changes[] = sprintf(
+                'days: %s -> %s',
+                $this->formatAuditValue($old['days'] ?? null),
+                $this->formatAuditValue($new['days'] ?? null)
+            );
+        }
+
+        if (($old['noted_by']?->id ?? null) !== ($new['noted_by']?->id ?? null)) {
+            $changes[] = sprintf(
+                'noted_by: %s -> %s',
+                $this->formatEmployeeReference($old['noted_by'], $old['noted_by']?->id),
+                $this->formatEmployeeReference($new['noted_by'], $new['noted_by']?->id)
+            );
+        }
+
+        return $changes === []
+            ? 'no field values changed'
+            : implode('; ', $changes);
+    }
+
+    private function buildOfficialBusinessDeleteSummary(Collection $rows): string
+    {
+        if ($rows->isEmpty()) {
+            return 'none';
+        }
+
+        $summaries = [];
+
+        foreach ($rows->take(3) as $row) {
+            $summaries[] = sprintf(
+                'id=%d, employee=%s, filing_date=%s, destination=%s, travel_from=%s, travel_to=%s, daily_records=%d',
+                (int) $row->id,
+                $this->formatEmployeeReference($row->employee, $row->employee?->id),
+                $this->formatAuditValue(optional($row->filingdate)->format('Y-m-d')),
+                $this->formatAuditValue($row->placevisit),
+                $this->formatAuditValue(optional($row->dfdate)->format('Y-m-d')),
+                $this->formatAuditValue(optional($row->dtdate)->format('Y-m-d')),
+                (int) ($row->daily_records_count ?? 0)
+            );
+        }
+
+        if ($rows->count() > 3) {
+            $summaries[] = sprintf('plus %d more record(s)', $rows->count() - 3);
+        }
+
+        return implode('; ', $summaries);
+    }
+
+    private function formatEmployeeReference(?EmployeeModel $employee, ?int $fallbackId = null): string
+    {
+        if ($employee === null) {
+            return sprintf(
+                'id=%s, ecode=%s, name=%s',
+                $this->formatAuditValue($fallbackId),
+                'Unknown',
+                'Unknown'
+            );
+        }
+
+        return sprintf(
+            'id=%d, ecode=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->ecode),
+            $this->formatAuditValue($employee->full_name ?? $this->buildEmployeeName($employee))
+        );
+    }
+
+    private function buildEmployeeName(EmployeeModel $employee): string
+    {
+        $last = trim((string) $employee->lname);
+        $first = trim((string) $employee->fname);
+        $middle = trim((string) $employee->mname);
+
+        $given = trim($first . ' ' . $middle);
+
+        if ($last !== '' && $given !== '') {
+            return $last . ', ' . $given;
+        }
+
+        return trim($last . ' ' . $given);
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
+    {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep logging non-blocking so official business actions still work.
+        }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

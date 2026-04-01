@@ -1,18 +1,26 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Transactions\Employee;
 
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
-use App\Models\System\LogHistory;
+use App\Models\SalaryGrade;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class SalaryController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'employee_salary';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('permission:view employee salary')->only([
             'index',
@@ -28,13 +36,16 @@ class SalaryController extends Controller
 
     public function index()
     {
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed employee salary page for maintaining employee salary grade, hold status, and probationary status.'
+        );
 
         return view('pages.transaction.employee.salary');
     }
 
-    public function branches()
+    public function branches(): JsonResponse
     {
-
         return response()->json([
             'data' => ComBranch::query()
                 ->select('id', 'name')
@@ -43,9 +54,8 @@ class SalaryController extends Controller
         ]);
     }
 
-    public function departments(Request $request)
+    public function departments(Request $request): JsonResponse
     {
-
         return response()->json([
             'data' => DepartmentModel::query()
                 ->select('id', 'name')
@@ -54,9 +64,8 @@ class SalaryController extends Controller
         ]);
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
@@ -125,16 +134,13 @@ class SalaryController extends Controller
             ];
         }
 
-        $this->logHistory('Load Salary Setup List', 'View');
-
         return response()->json([
             'data' => $rows,
         ]);
     }
 
-    public function save(Request $request)
+    public function save(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'employee_id'      => ['required', 'integer', 'exists:employee,id'],
             'salary_grade_id'  => ['nullable', 'integer'],
@@ -143,16 +149,27 @@ class SalaryController extends Controller
         ]);
 
         $employeeId = (int) $validated['employee_id'];
+        $employee = EmployeeModel::query()
+            ->select('id', 'ecode', 'lname', 'fname', 'mname')
+            ->findOrFail($employeeId);
 
         $existing = DB::table('emsalary')
             ->where('emid', $employeeId)
             ->first();
 
+        $oldSalaryGradeId = !empty($existing->salid) ? (int) $existing->salid : null;
+        $newSalaryGradeId = !empty($validated['salary_grade_id']) ? (int) $validated['salary_grade_id'] : null;
+
         $payload = [
-            'salid'  => !empty($validated['salary_grade_id']) ? (int) $validated['salary_grade_id'] : 0,
+            'salid'  => $newSalaryGradeId ?? 0,
             'ohs'    => (int) ($validated['on_hold'] ?? 0),
             'emstat' => (int) ($validated['probationary'] ?? 0),
         ];
+
+        $salaryGrades = SalaryGrade::query()
+            ->whereIn('id', array_filter([$oldSalaryGradeId, $newSalaryGradeId]))
+            ->get(['id', 'code', 'sgamount'])
+            ->keyBy('id');
 
         if ($existing) {
             DB::table('emsalary')
@@ -167,7 +184,25 @@ class SalaryController extends Controller
             ]);
         }
 
-        $this->logHistory('Save Salary Setup Record', 'Update');
+        $actionKey = $existing ? 'update' : 'create';
+
+        $this->logActivity(
+            actionKey: $actionKey,
+            activity: $existing
+                ? sprintf(
+                    'Updated employee salary setup: employee=%s; changes: %s.',
+                    $this->formatEmployeeReference($employee),
+                    $this->buildSalaryChangeSummary($existing, $payload, $salaryGrades)
+                )
+                : sprintf(
+                    'Created employee salary setup: employee=%s; salary_grade=%s; on_hold=%s; probationary=%s.',
+                    $this->formatEmployeeReference($employee),
+                    $this->formatSalaryGradeReference($newSalaryGradeId, $salaryGrades->get($newSalaryGradeId)),
+                    $this->formatBooleanStatus($payload['ohs']),
+                    $this->formatBooleanStatus($payload['emstat'])
+                ),
+            employeeId: $employeeId
+        );
 
         return response()->json([
             'success' => true,
@@ -184,16 +219,108 @@ class SalaryController extends Controller
         );
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function formatEmployeeReference(EmployeeModel $employee): string
+    {
+        return sprintf(
+            'id=%d, ecode=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->ecode),
+            $this->formatAuditValue($this->employeeName($employee))
+        );
+    }
+
+    private function formatSalaryGradeReference(?int $salaryGradeId, mixed $salaryGrade = null): string
+    {
+        if (empty($salaryGradeId)) {
+            return 'null';
+        }
+
+        $salaryGrade ??= SalaryGrade::query()
+            ->select('id', 'code', 'sgamount')
+            ->find($salaryGradeId);
+
+        return sprintf(
+            'id=%d, code=%s, month=%s',
+            $salaryGradeId,
+            $this->formatAuditValue($salaryGrade?->code ?? 'Unknown'),
+            $this->formatAmount((float) ($salaryGrade?->sgamount ?? 0))
+        );
+    }
+
+    private function buildSalaryChangeSummary(object $existing, array $payload, $salaryGrades): string
+    {
+        $changes = [];
+
+        $oldSalaryGradeId = !empty($existing->salid) ? (int) $existing->salid : null;
+        $newSalaryGradeId = !empty($payload['salid']) ? (int) $payload['salid'] : null;
+
+        if ($oldSalaryGradeId !== $newSalaryGradeId) {
+            $changes[] = sprintf(
+                'salary_grade: %s -> %s',
+                $this->formatSalaryGradeReference($oldSalaryGradeId, $salaryGrades->get($oldSalaryGradeId)),
+                $this->formatSalaryGradeReference($newSalaryGradeId, $salaryGrades->get($newSalaryGradeId))
+            );
+        }
+
+        $oldOnHold = (int) ($existing->ohs ?? 0);
+        $newOnHold = (int) ($payload['ohs'] ?? 0);
+        if ($oldOnHold !== $newOnHold) {
+            $changes[] = sprintf(
+                'on_hold: %s -> %s',
+                $this->formatBooleanStatus($oldOnHold),
+                $this->formatBooleanStatus($newOnHold)
+            );
+        }
+
+        $oldProbationary = (int) ($existing->emstat ?? 0);
+        $newProbationary = (int) ($payload['emstat'] ?? 0);
+        if ($oldProbationary !== $newProbationary) {
+            $changes[] = sprintf(
+                'probationary: %s -> %s',
+                $this->formatBooleanStatus($oldProbationary),
+                $this->formatBooleanStatus($newProbationary)
+            );
+        }
+
+        return $changes === []
+            ? 'no field values changed'
+            : implode('; ', $changes);
+    }
+
+    private function formatBooleanStatus(mixed $value): string
+    {
+        return (int) $value === 1 ? 'Yes' : 'No';
+    }
+
+    private function formatAmount(float $value): string
+    {
+        return number_format($value, 2, '.', '');
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep logging non-blocking so employee salary actions still work.
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

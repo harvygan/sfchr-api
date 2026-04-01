@@ -12,7 +12,15 @@ class SalaryGradeBenefit extends Model
 
     protected $fillable = ['id', 'sgid','benid','sgamnt'];
 
-    
+    public function salaryGrade()
+    {
+        return $this->belongsTo(SalaryGrade::class, 'sgid', 'id');
+    }
+
+    public function benefit()
+    {
+        return $this->belongsTo(BenefitModel::class, 'benid', 'id');
+    }
 
 }
 

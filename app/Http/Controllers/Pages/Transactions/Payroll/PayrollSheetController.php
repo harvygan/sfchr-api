@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Pages\Transactions\Payroll;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -13,29 +13,30 @@ use Illuminate\Validation\Rule;
 
 class PayrollSheetController extends Controller
 {
-    public function __construct()
-    {
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
         $this->middleware('permission:view payroll sheet')
-        ->only([
-            'index', 
-            'load', 
-            'print'
-        ]);
+            ->only([
+                'index',
+                'load',
+                'print',
+            ]);
 
         $this->middleware('permission:update payroll sheet hold')
-        ->only([
-            'toggleHold'
-        ]);
+            ->only([
+                'toggleHold',
+            ]);
 
         $this->middleware('permission:release payroll sheet')
-        ->only([
-            'release'
+            ->only([
+                'release',
             ]);
 
         $this->middleware('permission:download payroll sheet')
-        ->only([
-            'download'
-        ]);
+            ->only([
+                'download',
+            ]);
     }
 
     public function index()
@@ -52,7 +53,10 @@ class PayrollSheetController extends Controller
 
         $periods = $this->payPeriodOptions();
 
-        $this->logHistory('View Payroll Sheet Page', 'View');
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed payroll sheet page.'
+        );
 
         return view('pages.transaction.payroll.payroll_sheet', compact('branches', 'departments', 'periods'));
     }
@@ -62,8 +66,6 @@ class PayrollSheetController extends Controller
         try {
             $filters = $this->validatedFilters($request);
             $payload = $this->buildPayload($filters, true);
-
-            $this->logHistory('Load Payroll Sheet: ' . json_encode($filters), 'View');
 
             return response()->json([
                 'status' => true,
@@ -102,6 +104,13 @@ class PayrollSheetController extends Controller
         $cutoff = (int) $validated['cutoff'];
         $onHold = (int) $validated['on_hold'];
 
+        $previousOnHold = DB::table('payrelease')
+            ->where('emid', $employeeId)
+            ->where('lmnth', $month)
+            ->where('lyr', $year)
+            ->where('payprd', $cutoff)
+            ->value('onhold');
+
         DB::transaction(function () use ($employeeId, $month, $year, $cutoff, $onHold) {
             DB::table('payrelease')
                 ->where('emid', $employeeId)
@@ -117,13 +126,19 @@ class PayrollSheetController extends Controller
             }
         });
 
-        $this->logHistory('Update Payroll Sheet Hold: ' . json_encode([
-            'employee_id' => $employeeId,
-            'month' => $month,
-            'year' => $year,
-            'cutoff' => $cutoff,
-            'on_hold' => $onHold,
-        ]), 'Update');
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf(
+                'Updated payroll sheet hold status: employee=%s, month=%s, year=%d, cutoff=%s, on_hold=%s -> %s.',
+                $this->employeeAuditLabel($employeeId),
+                date('F', strtotime(sprintf('%04d-%02d-01', $year, $month))),
+                $year,
+                $this->cutoffLabel($cutoff),
+                $this->holdLabel($previousOnHold),
+                $this->holdLabel($onHold)
+            ),
+            employeeId: $employeeId
+        );
 
         return response()->json([
             'status' => true,
@@ -194,11 +209,15 @@ class PayrollSheetController extends Controller
             ->where('payprd', $filters['cutoff'])
             ->update(['payrel' => 1]);
 
-        $this->logHistory('Release Payroll Sheet: ' . json_encode([
-            'filters' => $filters,
-            'matched_rows' => $matchingRows,
-            'released_rows' => $unreleasedRows,
-        ]), 'Update');
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf(
+                'Released payroll sheet: %s, matched_rows=%d, released_rows=%d.',
+                $this->formatFilterAudit($filters),
+                $matchingRows,
+                $unreleasedRows
+            )
+        );
 
         return response()->json([
             'status' => true,
@@ -211,12 +230,18 @@ class PayrollSheetController extends Controller
         $filters = $this->validatedFilters($request);
         $payload = $this->buildPayload($filters, true);
 
-        $this->logHistory('Print Payroll Sheet: ' . json_encode($filters), 'Print');
+        $this->logActivity(
+            actionKey: 'print',
+            activity: sprintf(
+                'Printed payroll sheet: %s.',
+                $this->formatFilterAudit($filters)
+            )
+        );
 
         return view('pages.transaction.payroll.payroll_sheet_print', $payload + [
-            'download_mode' => false,
-            'auto_print' => true,
-        ]);
+                'download_mode' => false,
+                'auto_print' => true,
+            ]);
     }
 
     public function download(Request $request, string $type)
@@ -225,10 +250,18 @@ class PayrollSheetController extends Controller
         $payload = $this->buildPayload($filters, true);
         $safeType = strtolower($type);
 
-        $this->logHistory('Download Payroll Sheet: ' . json_encode([
-            'type' => $safeType,
-            'filters' => $filters,
-        ]), 'Download');
+        if (!in_array($safeType, ['csv', 'xls', 'word', 'doc', 'pdf'], true)) {
+            abort(404);
+        }
+
+        $this->logActivity(
+            actionKey: 'download',
+            activity: sprintf(
+                'Downloaded payroll sheet: format=%s, %s.',
+                $safeType,
+                $this->formatFilterAudit($filters)
+            )
+        );
 
         return match ($safeType) {
             'csv' => $this->downloadCsv($payload),
@@ -243,7 +276,6 @@ class PayrollSheetController extends Controller
                 'payroll_sheet_' . $payload['file_stub'] . '.doc'
             ),
             'pdf' => $this->downloadPdf($payload),
-            default => abort(404),
         };
     }
 
@@ -612,9 +644,9 @@ class PayrollSheetController extends Controller
     private function downloadHtmlTable(array $payload, string $contentType, string $filename)
     {
         $html = view('pages.transaction.payroll.payroll_sheet_print', $payload + [
-            'download_mode' => true,
-            'auto_print' => false,
-        ])->render();
+                'download_mode' => true,
+                'auto_print' => false,
+            ])->render();
 
         return response($html)
             ->header('Content-Type', $contentType . '; charset=UTF-8')
@@ -624,9 +656,9 @@ class PayrollSheetController extends Controller
     private function downloadPdf(array $payload)
     {
         $html = view('pages.transaction.payroll.payroll_sheet_print', $payload + [
-            'download_mode' => true,
-            'auto_print' => false,
-        ])->render();
+                'download_mode' => true,
+                'auto_print' => false,
+            ])->render();
 
         if (class_exists('Dompdf\\Dompdf')) {
             $dompdf = new \Dompdf\Dompdf(['isRemoteEnabled' => true]);
@@ -644,17 +676,79 @@ class PayrollSheetController extends Controller
             ->header('Content-Disposition', 'attachment; filename="payroll_sheet_' . $payload['file_stub'] . '.pdf"');
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid' => auth()->id(),
-                'activity' => $activity,
-                'logdate' => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: 'payroll_sheet',
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
             // keep silent to match project pattern
         }
+    }
+
+    private function formatFilterAudit(array $filters): string
+    {
+        $branchLabel = $filters['branch_id']
+            ? sprintf(
+                'id=%d, name=%s',
+                $filters['branch_id'],
+                ComBranch::query()->where('id', $filters['branch_id'])->value('name') ?? 'Unknown'
+            )
+            : 'All Branch';
+
+        $departmentLabel = $filters['department_id']
+            ? sprintf(
+                'id=%d, name=%s',
+                $filters['department_id'],
+                DepartmentModel::query()->where('id', $filters['department_id'])->value('name') ?? 'Unknown'
+            )
+            : 'All Department';
+
+        return sprintf(
+            'branch=%s, department=%s, month=%s, year=%d, cutoff=%s, on_hold=%s',
+            $branchLabel,
+            $departmentLabel,
+            date('F', strtotime(sprintf('%04d-%02d-01', $filters['year'], $filters['month']))),
+            $filters['year'],
+            $this->cutoffLabel((int) $filters['cutoff']),
+            $this->holdLabel($filters['on_hold'])
+        );
+    }
+
+    private function employeeAuditLabel(int $employeeId): string
+    {
+        $employee = DB::table('employee')
+            ->where('id', $employeeId)
+            ->first([
+                'id',
+                'ecode',
+                'lname',
+                'fname',
+                'mname',
+            ]);
+
+        if (!$employee) {
+            return sprintf('id=%d, code=Unknown, name=Unknown', $employeeId);
+        }
+
+        return sprintf(
+            'id=%d, code=%s, name=%s',
+            $employeeId,
+            $employee->ecode ?? 'Unknown',
+            $this->formatEmployeeName($employee->lname, $employee->fname, $employee->mname)
+        );
+    }
+
+    private function holdLabel($value): string
+    {
+        if ($value === null) {
+            return 'Unknown';
+        }
+
+        return (int) $value === 1 ? 'Yes' : 'No';
     }
 }

@@ -5,34 +5,33 @@ namespace App\Http\Controllers\Pages\Setup;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\PositionModel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\ValidationException;
 
 class PositionController extends Controller
 {
-    public function __construct()
-    {
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
         $this->middleware('auth');
     }
 
     public function index()
     {
         abort_unless(auth()->user()?->can('view position'), 403);
-        // Return the Blade view for the Branch page
+
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed position management page.'
+        );
+
         return view('pages.setup.positions.index');
     }
 
     public function loadPosition(): JsonResponse
     {
         abort_unless(auth()->user()?->can('view position'), 403);
-
-        LogHistory::create([
-            'uid'      => auth()->id(),
-            'activity' => "Get Data Position",
-            'logdate'  => now(),
-            'actionType' => "View"
-        ]);
 
         return response()->json([
             'status' => true,
@@ -43,14 +42,13 @@ class PositionController extends Controller
         ]);
     }
 
-    public function createPosition(Request $request) : JsonResponse
+    public function createPosition(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('create position'), 403);
 
         try {
-
             $validated = $request->validate([
-                'title'    => 'required|string',
+                'title' => 'required|string',
             ]);
 
             if (PositionModel::where('title', $validated['title'])->exists()) {
@@ -63,13 +61,14 @@ class PositionController extends Controller
 
             $position = PositionModel::create($validated);
 
-            LogHistory::create([
-                'uid'      => auth()->id(),
-                'activity' => "Created Position: Title={$position->title}",
-                'logdate'  => now(),
-                'actionType' => "Create"
-            ]);
-
+            $this->logActivity(
+                actionKey: 'create',
+                activity: sprintf(
+                    'Created position: id=%d, title=%s.',
+                    $position->id,
+                    $position->title
+                )
+            );
 
             return response()->json([
                 'success' => true,
@@ -78,7 +77,6 @@ class PositionController extends Controller
             ], 201);
 
         } catch (ValidationException $e) {
-
             return response()->json([
                 'success' => false,
                 'message' => 'Validation failed',
@@ -86,7 +84,6 @@ class PositionController extends Controller
             ], 422);
 
         } catch (\Exception $e) {
-
             return response()->json([
                 'success' => false,
                 'message' => 'Something went wrong!',
@@ -95,18 +92,16 @@ class PositionController extends Controller
         }
     }
 
-    public function updatePosition(Request $request) : JsonResponse
+    public function updatePosition(Request $request): JsonResponse
     {
-        
         abort_unless(auth()->user()?->can('update position'), 403);
-    
+
         try {
             $validated = $request->validate([
-                'id'      => 'required|integer|exists:emposition,id',
-                'title'    => 'required|string',
+                'id'    => 'required|integer|exists:emposition,id',
+                'title' => 'required|string',
             ]);
 
-            // Check duplicate code (excluding current branch)
             if (PositionModel::where('title', $validated['title'])
                 ->where('id', '!=', $validated['id'])->exists()) {
                 return response()->json([
@@ -116,17 +111,19 @@ class PositionController extends Controller
             }
 
             $position = PositionModel::find($validated['id']);
-            $old    = $position->getOriginal();
+            $oldTitle = $position->title;
 
             $position->update($validated);
 
-
-            LogHistory::create([
-                'uid'      => auth()->id(),
-                'activity' => "Updated Position: ID={$position->id}, Old=" . json_encode($old) . ", New=" . json_encode($position->getAttributes()),
-                'logdate'  => now(),
-                'actionType' => "Update"
-            ]);
+            $this->logActivity(
+                actionKey: 'update',
+                activity: sprintf(
+                    'Updated position: id=%d, title=%s -> %s.',
+                    $position->id,
+                    $oldTitle,
+                    $position->title
+                )
+            );
 
             return response()->json([
                 'success' => true,
@@ -140,6 +137,7 @@ class PositionController extends Controller
                 'message' => 'Validation failed',
                 'errors' => $e->errors()
             ], 422);
+
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
@@ -148,47 +146,59 @@ class PositionController extends Controller
             ], 500);
         }
     }
-    
+
     public function deletePosition(Request $request): JsonResponse
-{
-    abort_unless(auth()->user()?->can('delete position'), 403);
-    
-    try {
-        $validated = $request->validate([
-            'id' => 'required|integer|exists:emposition,id',
-        ]);
+    {
+        abort_unless(auth()->user()?->can('delete position'), 403);
 
-        $position = PositionModel::findOrFail($validated['id']);
-        $old = $position->getOriginal();
+        try {
+            $validated = $request->validate([
+                'id' => 'required|integer|exists:emposition,id',
+            ]);
 
-        $position->delete();
+            $position = PositionModel::findOrFail($validated['id']);
+            $positionId = $position->id;
+            $positionTitle = $position->title;
 
-        LogHistory::create([
-            'uid'        => auth()->id(),
-            'activity'   => "Deleted Position: ID={$validated['id']}, Data=" . json_encode($old),
-            'logdate'    => now(),
-            'actionType' => "Delete"
-        ]);
+            $position->delete();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Position deleted successfully!'
-        ], 200);
+            $this->logActivity(
+                actionKey: 'delete',
+                activity: sprintf(
+                    'Deleted position: id=%d, title=%s.',
+                    $positionId,
+                    $positionTitle
+                )
+            );
 
-    } catch (ValidationException $e) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Validation failed',
-            'errors'  => $e->errors()
-        ], 422);
+            return response()->json([
+                'success' => true,
+                'message' => 'Position deleted successfully!'
+            ], 200);
 
-    } catch (\Exception $e) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Something went wrong!',
-            'error'   => $e->getMessage()
-        ], 500);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Validation failed',
+                'errors'  => $e->errors()
+            ], 422);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Something went wrong!',
+                'error'   => $e->getMessage()
+            ], 500);
+        }
     }
-}
 
+    private function logActivity(string $actionKey, string $activity): void
+    {
+        $this->activityLogger->write(
+            moduleKey: 'position',
+            actionKey: $actionKey,
+            activity: $activity,
+            employeeId: null
+        );
+    }
 }

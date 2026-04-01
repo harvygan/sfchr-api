@@ -25,4 +25,14 @@ class SalaryGrade extends Model
         return $this->hasMany(Empayroll::class, 'bdid', 'id');
     }
 
+    public function salaryGradeBenefits()
+    {
+        return $this->hasMany(SalaryGradeBenefit::class, 'sgid', 'id');
+    }
+
+    public function benefits()
+    {
+        return $this->belongsToMany(BenefitModel::class, 'salarygradebeni', 'sgid', 'benid')
+            ->withPivot('id', 'sgamnt');
+    }
 }

@@ -9,40 +9,46 @@ use App\Models\BenefitModel;
 use App\Models\Ovtime;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimereq;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class OvertimeRequestController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'dtr_filling_overtime_request';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('permission:view overtime request transaction')
-        ->only([
-            'index',
-            'load',
-            'approved',
-            'showProcessModal',
-            'benefitOptions',
-        ]);
+            ->only([
+                'index',
+                'load',
+                'approved',
+                'showProcessModal',
+                'benefitOptions',
+            ]);
 
         $this->middleware('permission:process overtime request transaction')
-        ->only([
-            'process',
-        ]);
+            ->only([
+                'process',
+            ]);
     }
 
     public function index()
     {
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed overtime request processing page for pending and processed overtime requests.'
+        );
 
         return view('pages.transaction.dtr_filling.overtime_request');
     }
 
     public function load(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'from' => ['nullable', 'date'],
             'to'   => ['nullable', 'date', 'after_or_equal:from'],
@@ -101,7 +107,6 @@ class OvertimeRequestController extends Controller
 
     public function approved(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'from' => ['nullable', 'date'],
             'to'   => ['nullable', 'date', 'after_or_equal:from'],
@@ -157,7 +162,6 @@ class OvertimeRequestController extends Controller
 
     public function showProcessModal(int $id): JsonResponse
     {
-
         $row = Ovtimereq::query()
             ->with([
                 'employee:id,fname,mname,lname,dtrid',
@@ -204,7 +208,6 @@ class OvertimeRequestController extends Controller
 
     public function benefitOptions(): JsonResponse
     {
-
         $rows = BenefitModel::query()
             ->where('typebeni', 2)
             ->orderBy('name')
@@ -226,7 +229,6 @@ class OvertimeRequestController extends Controller
 
     public function process(Request $request, int $id): JsonResponse
     {
-
         $validated = $request->validate([
             'benefit_id' => ['required', 'integer', 'exists:benefit,id'],
             'rate_per_hour' => ['required', 'numeric', 'min:0'],
@@ -239,6 +241,10 @@ class OvertimeRequestController extends Controller
         ]);
 
         $row = Ovtimereq::query()
+            ->with([
+                'employee:id,ecode,fname,mname,lname,dtrid',
+                'employeeByDtr:id,ecode,fname,mname,lname,dtrid',
+            ])
             ->where('id', $id)
             ->where('appnoted', '1')
             ->where('apphead', '1')
@@ -260,6 +266,10 @@ class OvertimeRequestController extends Controller
             ], 404);
         }
 
+        $benefit = BenefitModel::query()
+            ->select('id', 'code', 'name')
+            ->findOrFail($validated['benefit_id']);
+
         $inclusiveHours = $this->calculateInclusiveHours(
             $validated['am_in'] ?? null,
             $validated['am_out'] ?? null,
@@ -267,7 +277,10 @@ class OvertimeRequestController extends Controller
             $validated['pm_out'] ?? null
         );
 
-        DB::transaction(function () use ($row, $validated, $inclusiveHours) {
+        $employee = $row->employeeByDtr ?: $row->employee;
+        $activity = '';
+
+        DB::transaction(function () use ($row, $validated, $inclusiveHours, $benefit, $employee, &$activity) {
             $ovtime = Ovtime::query()->create([
                 'dtremid' => $row->emdtrid,
                 'dfdate'  => $validated['date_from'],
@@ -282,7 +295,7 @@ class OvertimeRequestController extends Controller
                 'otreq'   => $row->id,
             ]);
 
-            Ovtimerec::query()->create([
+            $overtimeRecord = Ovtimerec::query()->create([
                 'dtremid'  => $row->emdtrid,
                 'ovtimeid' => $ovtime->id,
                 'ddate'    => $validated['date_from'],
@@ -304,9 +317,28 @@ class OvertimeRequestController extends Controller
             $row->pmout = $validated['pm_out'] ?? null;
             $row->hrrec = '1';
             $row->save();
+
+            $activity = sprintf(
+                'Processed overtime request: request_id=%d, employee=%s, benefit=%s, filing_date=%s, inclusive_date=%s, purpose=%s, target=%s, rate_per_hour=%s, inclusive_hours=%s, overtime_id=%d, overtime_record_id=%d.',
+                (int) $row->id,
+                $this->formatEmployeeReference($employee, $row->emdtrid),
+                $this->formatBenefitReference($benefit),
+                $this->formatAuditValue($row->datefiling),
+                $this->formatInclusiveDate($validated['date_from'], $validated['date_to']),
+                $this->formatAuditValue($row->purpose),
+                $this->formatAuditValue($row->targetacc),
+                $this->formatDecimal((float) $validated['rate_per_hour']),
+                $this->formatDecimal($inclusiveHours, 3),
+                (int) $ovtime->id,
+                (int) $overtimeRecord->id
+            );
         });
 
-        $this->writeLog('Processed overtime request ID ' . $row->id . '.');
+        $this->logActivity(
+            actionKey: 'update',
+            activity: $activity,
+            employeeId: $employee?->id
+        );
 
         return response()->json([
             'status'  => true,
@@ -384,16 +416,78 @@ class OvertimeRequestController extends Controller
         return substr((string) $value, 0, 5);
     }
 
-    private function writeLog(string $activity): void
+    private function formatEmployeeReference(?object $employee, ?int $fallbackDtrId = null): string
+    {
+        if ($employee === null) {
+            return sprintf(
+                'id=null, dtrid=%s, ecode=Unknown, name=Unknown',
+                $this->formatAuditValue($fallbackDtrId)
+            );
+        }
+
+        return sprintf(
+            'id=%d, dtrid=%s, ecode=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->dtrid ?? null),
+            $this->formatAuditValue($employee->ecode ?? null),
+            $this->formatAuditValue($employee->full_name ?? $this->buildEmployeeName($employee))
+        );
+    }
+
+    private function buildEmployeeName(object $employee): string
+    {
+        $last = trim((string) ($employee->lname ?? ''));
+        $first = trim((string) ($employee->fname ?? ''));
+        $middle = trim((string) ($employee->mname ?? ''));
+
+        $given = trim($first . ' ' . $middle);
+
+        if ($last !== '' && $given !== '') {
+            return $last . ', ' . $given;
+        }
+
+        return trim($last . ' ' . $given);
+    }
+
+    private function formatBenefitReference(BenefitModel $benefit): string
+    {
+        return sprintf(
+            'id=%d, code=%s, name=%s',
+            (int) $benefit->id,
+            $this->formatAuditValue($benefit->code),
+            $this->formatAuditValue($benefit->name)
+        );
+    }
+
+    private function formatDecimal(float $value, int $precision = 2): string
+    {
+        return number_format($value, $precision, '.', '');
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::query()->create([
-                'uid'        => Auth::id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => 'Transaction Overtime Request',
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep logging non-blocking so overtime request actions still work.
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

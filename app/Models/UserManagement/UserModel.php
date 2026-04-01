@@ -7,7 +7,6 @@ use Spatie\Permission\Traits\HasRoles;
 use App\Models\EmployeeModel;
 use App\Models\System\LogHistory;
 
-
 class UserModel extends Authenticatable
 {
     use HasRoles;
@@ -44,7 +43,6 @@ class UserModel extends Authenticatable
 
     public function activityLogs()
     {
-        return $this->hasMany(LogHistory::class, 'uid', 'id');
+        return $this->hasMany(LogHistory::class, 'actor_user_id', 'id');
     }
-
 }

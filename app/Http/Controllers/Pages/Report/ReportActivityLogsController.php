@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Pages\Report;
 
 use App\Http\Controllers\Controller;
-use App\Models\System\LogHistory;
 use App\Services\Report\ActivityLogReportService;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -12,8 +12,10 @@ use Illuminate\View\View;
 
 class ReportActivityLogsController extends Controller
 {
-    public function __construct(private ActivityLogReportService $activityLogReportService)
-    {
+    public function __construct(
+        private ActivityLogReportService $activityLogReportService,
+        private ActivityLogger $activityLogger
+    ) {
         $this->middleware('auth');
     }
 
@@ -51,21 +53,7 @@ class ReportActivityLogsController extends Controller
     private function writeLog(string $activity, string $actionKey = 'view'): void
     {
         try {
-            $loggedAt = now();
-            $userId = auth()->id();
-
-            LogHistory::create([
-                'uid' => $userId,
-                'activity' => $activity,
-                'logdate' => $loggedAt,
-                'actionType' => ucfirst($actionKey),
-                'logged_at' => $loggedAt,
-                'module_key' => 'system',
-                'action_key' => $actionKey,
-                'actor_user_id' => $userId,
-                'employee_id' => null,
-                'log_version' => 2,
-            ]);
+            $this->activityLogger->write('system', $actionKey, $activity);
         } catch (\Throwable) {
             // Keep silent so the audit page never blocks the main request.
         }

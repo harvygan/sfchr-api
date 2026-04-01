@@ -18,4 +18,10 @@ class TaxTableAmount extends Model
         'sgamt'
     ];
 
+    public function bracket()
+    {
+        return $this->belongsTo(TaxTableNameModel::class, 'taxtablename', 'id');
+    }
+
+
 }

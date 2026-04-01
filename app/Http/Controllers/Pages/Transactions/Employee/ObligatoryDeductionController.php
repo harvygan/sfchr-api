@@ -1,20 +1,23 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Transactions\Employee;
 
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class ObligatoryDeductionController extends Controller
 {
-    public function __construct()
-    {
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
         $this->middleware('permission:view obligatory deduction')->only([
             'index',
             'branches',
@@ -31,13 +34,16 @@ class ObligatoryDeductionController extends Controller
 
     public function index()
     {
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed obligatory deduction page.'
+        );
 
         return view('pages.transaction.employee.obligatory_deduction');
     }
 
     public function branches()
     {
-
         $rows = ComBranch::query()
             ->select('id', 'name')
             ->orderBy('name')
@@ -50,7 +56,6 @@ class ObligatoryDeductionController extends Controller
 
     public function departments(Request $request)
     {
-
         $rows = DepartmentModel::query()
             ->select('id', 'name')
             ->orderBy('name')
@@ -63,7 +68,6 @@ class ObligatoryDeductionController extends Controller
 
     public function list(Request $request)
     {
-
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
@@ -156,8 +160,6 @@ class ObligatoryDeductionController extends Controller
             $rows[] = $row;
         }
 
-        $this->logHistory('Load Obligatory Deduction List', 'View');
-
         return response()->json([
             'columns' => $columns,
             'data'    => $rows,
@@ -166,7 +168,6 @@ class ObligatoryDeductionController extends Controller
 
     public function update(Request $request)
     {
-
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
@@ -319,7 +320,20 @@ class ObligatoryDeductionController extends Controller
 
             DB::commit();
 
-            $this->logHistory('Update Obligatory Deduction Records', 'Update');
+            $this->logActivity(
+                actionKey: 'update',
+                activity: sprintf(
+                    'Updated obligatory deductions: %s, employees=%d, deductions=%d, saved_rows=%d.',
+                    $this->formatFilterAudit(
+                        !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null,
+                        !empty($validated['department_id']) ? (int) $validated['department_id'] : null,
+                        $period
+                    ),
+                    $employees->count(),
+                    $deductions->count(),
+                    $saved
+                )
+            );
 
             return response()->json([
                 'success'     => true,
@@ -345,7 +359,6 @@ class ObligatoryDeductionController extends Controller
 
     public function additionalList(Request $request)
     {
-
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
@@ -427,8 +440,6 @@ class ObligatoryDeductionController extends Controller
             $rows[] = $row;
         }
 
-        $this->logHistory('Load Additional Obligatory Deduction List', 'View');
-
         return response()->json([
             'columns' => $columns,
             'data'    => $rows,
@@ -437,7 +448,6 @@ class ObligatoryDeductionController extends Controller
 
     public function additionalSave(Request $request)
     {
-
         $validated = $request->validate([
             'period'              => ['required', 'in:1,2,3,15,30'],
             'items'               => ['required', 'array'],
@@ -488,7 +498,20 @@ class ObligatoryDeductionController extends Controller
 
             DB::commit();
 
-            $this->logHistory('Save Additional Obligatory Deduction Records', 'Update');
+            $employeeCount = collect($validated['items'])
+                ->pluck('employee_id')
+                ->unique()
+                ->count();
+
+            $this->logActivity(
+                actionKey: 'update',
+                activity: sprintf(
+                    'Saved additional obligatory deductions: period=%s, employees=%d, saved_rows=%d.',
+                    $this->periodLabel($period),
+                    $employeeCount,
+                    $saved
+                )
+            );
 
             return response()->json([
                 'success'     => true,
@@ -530,16 +553,62 @@ class ObligatoryDeductionController extends Controller
         );
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: 'employee_obligatory_deduction',
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
         }
+    }
+
+    private function formatFilterAudit(?int $branchId, ?int $departmentId, string $period): string
+    {
+        return sprintf(
+            'period=%s, branch=%s, department=%s',
+            $this->periodLabel($period),
+            $this->branchAuditLabel($branchId),
+            $this->departmentAuditLabel($departmentId)
+        );
+    }
+
+    private function branchAuditLabel(?int $branchId): string
+    {
+        if (empty($branchId)) {
+            return 'All Branch';
+        }
+
+        return sprintf(
+            'id=%d, name=%s',
+            $branchId,
+            ComBranch::query()->where('id', $branchId)->value('name') ?? 'Unknown'
+        );
+    }
+
+    private function departmentAuditLabel(?int $departmentId): string
+    {
+        if (empty($departmentId)) {
+            return 'All Department';
+        }
+
+        return sprintf(
+            'id=%d, name=%s',
+            $departmentId,
+            DepartmentModel::query()->where('id', $departmentId)->value('name') ?? 'Unknown'
+        );
+    }
+
+    private function periodLabel(string $period): string
+    {
+        return match ($period) {
+            '1' => '1st Cutoff',
+            '2' => '2nd Cutoff',
+            '3' => 'Period 3',
+            default => 'Unknown',
+        };
     }
 }

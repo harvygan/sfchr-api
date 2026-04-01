@@ -1,36 +1,48 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Setup;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Validation\ValidationException;
-use Illuminate\Validation\Rule;
-use Illuminate\Support\Facades\DB;
-use App\Models\TaxTableNameModel;
-use App\Models\EmployeeRemarkModel;
-use App\Models\EmployeeModel;
-use App\Models\PositionModel;
-use App\Models\EmployeeStatusModel;
-use App\Models\EmployeeInformationModel;
 use App\Models\ChildrenModel;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
+use App\Models\EmployeeInformationModel;
+use App\Models\EmployeeModel;
+use App\Models\EmployeeRemarkModel;
+use App\Models\EmployeeStatusModel;
 use App\Models\EmprevDesignationModel;
+use App\Models\PositionModel;
 use App\Models\Sex;
-use App\Models\System\LogHistory;
+use App\Models\TaxTableNameModel;
 use App\Models\UserManagement\UserModel;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class EmployeeController extends Controller
 {
-    public function __construct()
-    {
+    private const MODULE_KEY = 'employee';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
         $this->middleware('auth');
     }
 
     public function index()
     {
         abort_unless(auth()->user()?->can('view employee'), 403);
+
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed employee setup page for employee profile and account management.'
+        );
 
         return view('pages.setup.employee.index');
     }
@@ -41,20 +53,12 @@ class EmployeeController extends Controller
 
         $empremark = EmployeeRemarkModel::orderBy('title')->get();
 
-
-        LogHistory::create([
-        'uid'      => auth()->id(),
-        'activity' => "Get Data Employee",
-        'logdate'  => now(),
-            'actionType' => "View"
-        ]);
-
         return response()->json([
             'status' => true,
-            'code'   => 200,
-            'data'   => [
-                'EmployeeRemark' => $empremark
-            ]
+            'code' => 200,
+            'data' => [
+                'EmployeeRemark' => $empremark,
+            ],
         ]);
     }
 
@@ -64,19 +68,12 @@ class EmployeeController extends Controller
 
         $taxExemptions = TaxTableNameModel::orderBy('taxtitle')->get();
 
-        LogHistory::create([
-        'uid'      => auth()->id(),
-        'activity' => "Get Data Tax Exemption",
-        'logdate'  => now(),
-            'actionType' => "View"
-        ]);
-
         return response()->json([
             'status' => true,
-            'code'   => 200,
-            'data'   => [
-                'taxExemptions' => $taxExemptions
-            ]
+            'code' => 200,
+            'data' => [
+                'taxExemptions' => $taxExemptions,
+            ],
         ]);
     }
 
@@ -88,10 +85,10 @@ class EmployeeController extends Controller
 
         return response()->json([
             'status' => true,
-            'code'   => 200,
-            'data'   => [
-                'emstatus' => $emstatus
-            ]
+            'code' => 200,
+            'data' => [
+                'emstatus' => $emstatus,
+            ],
         ]);
     }
 
@@ -103,10 +100,10 @@ class EmployeeController extends Controller
 
         return response()->json([
             'status' => true,
-            'code'   => 200,
-            'data'   => [
-                'sex' => $sex
-            ]
+            'code' => 200,
+            'data' => [
+                'sex' => $sex,
+            ],
         ]);
     }
 
@@ -131,27 +128,24 @@ class EmployeeController extends Controller
             'employee_id' => $employee->id,
         ]);
 
-        $user->fullname    = $fullname;
-        $user->dept        = $employee->dept;
-        $user->position    = $employee->empos;
-        $user->role_type   = 5;
+        $user->fullname = $fullname;
+        $user->dept = $employee->dept;
+        $user->position = $employee->empos;
+        $user->role_type = 5;
 
-        // only set defaults when creating new linked account
-        if (!$user->exists) {
-            $user->levid    = 5; // only if this matches your legacy meaning
+        if (! $user->exists) {
+            $user->levid = 5;
             $user->username = $employee->accname ?: null;
-            $user->uname    = $employee->accname ?: null;
+            $user->uname = $employee->accname ?: null;
 
-            // do not auto-copy password unless it already exists and is already hashed
-            if (!empty($employee->accpass)) {
+            if (! empty($employee->accpass)) {
                 $user->spassword = $employee->accpass;
             }
         }
 
         $user->save();
 
-        // assign default role if not yet assigned
-        if (!$user->hasRole('employee')) {
+        if (! $user->hasRole('employee')) {
             $user->assignRole('employee');
         }
 
@@ -163,11 +157,11 @@ class EmployeeController extends Controller
         abort_unless(auth()->user()?->can('view employee'), 403);
 
         $employee = EmployeeModel::with([
-                'department:id,name',
-                'branchDetail:id,name',
-                'position:id,title',
-                'taxExemption:id,taxtitle',
-            ])
+            'department:id,name',
+            'branchDetail:id,name',
+            'position:id,title',
+            'taxExemption:id,taxtitle',
+        ])
             ->select([
                 'id',
                 'ecode',
@@ -200,10 +194,10 @@ class EmployeeController extends Controller
 
         return response()->json([
             'status' => true,
-            'code'   => 200,
-            'data'   => [
-                'Employee' => $employee
-            ]
+            'code' => 200,
+            'data' => [
+                'Employee' => $employee,
+            ],
         ]);
     }
 
@@ -214,10 +208,10 @@ class EmployeeController extends Controller
         $employee = EmployeeModel::select('id', 'lname', 'fname', 'mname', 'accname')
             ->find($id);
 
-        if (!$employee) {
+        if (! $employee) {
             return response()->json([
                 'status' => false,
-                'message' => 'Employee not found.'
+                'message' => 'Employee not found.',
             ], 404);
         }
 
@@ -229,8 +223,8 @@ class EmployeeController extends Controller
                 'employee' => $employee,
                 'account' => [
                     'username' => $user?->username ?? $employee->accname,
-                ]
-            ]
+                ],
+            ],
         ]);
     }
 
@@ -239,7 +233,17 @@ class EmployeeController extends Controller
         try {
             abort_unless(auth()->user()?->can('update employee'), 403);
 
-            $employee = EmployeeModel::findOrFail($request->id);
+            $employee = EmployeeModel::with([
+                'department:id,name',
+                'branchDetail:id,name',
+                'position:id,title',
+                'taxExemption:id,taxtitle',
+                'remark:id,title',
+                'supervisor:id,ecode,lname,fname,mname',
+            ])->findOrFail($request->id);
+
+            $existingUser = UserModel::where('employee_id', $employee->id)->first();
+            $oldUsername = $existingUser?->username ?? $employee->accname;
 
             $validated = $request->validate([
                 'id' => ['required', 'integer', 'exists:employee,id'],
@@ -262,51 +266,61 @@ class EmployeeController extends Controller
 
             DB::beginTransaction();
 
-            // update employee table for legacy compatibility
             $employee->accname = $validated['accname'];
 
             $hashedPassword = null;
 
-            if (!empty($validated['accpass'])) {
+            if (! empty($validated['accpass'])) {
                 $hashedPassword = Hash::make($validated['accpass']);
                 $employee->accpass = $hashedPassword;
             }
 
             $employee->save();
 
-            // update or create muser account
             $user = UserModel::firstOrNew([
                 'employee_id' => $employee->id,
             ]);
 
-            $user->fullname  = $this->buildEmployeeFullname($employee);
-            $user->dept      = $employee->dept;
-            $user->position  = $employee->empos;
+            $user->fullname = $this->buildEmployeeFullname($employee);
+            $user->dept = $employee->dept;
+            $user->position = $employee->empos;
             $user->role_type = 5;
-            $user->username  = $validated['accname'];
-            $user->uname     = $validated['accname'];
+            $user->username = $validated['accname'];
+            $user->uname = $validated['accname'];
 
             if ($hashedPassword !== null) {
                 $user->spassword = $hashedPassword;
             }
 
-            if (!$user->exists) {
-                $user->levid = 5; // only if needed in your legacy structure
+            if (! $user->exists) {
+                $user->levid = 5;
             }
 
             $user->save();
 
-            if (!$user->hasRole('employee')) {
+            if (! $user->hasRole('employee')) {
                 $user->assignRole('employee');
             }
 
             DB::commit();
 
+            $this->logActivity(
+                actionKey: 'update',
+                activity: sprintf(
+                    'Updated employee account: %s; username=%s -> %s; password=%s; linked_user_id=%s.',
+                    $this->describeEmployeeIdentity($employee),
+                    $this->formatAuditValue($oldUsername),
+                    $this->formatAuditValue($user->username),
+                    $hashedPassword !== null ? 'updated' : 'unchanged',
+                    $this->formatAuditValue($user->id)
+                ),
+                employeeId: (int) $employee->id
+            );
+
             return response()->json([
                 'status' => true,
-                'message' => 'Employee account saved successfully.'
+                'message' => 'Employee account saved successfully.',
             ]);
-
         } catch (ValidationException $e) {
             DB::rollBack();
 
@@ -315,7 +329,6 @@ class EmployeeController extends Controller
                 'message' => 'Validation failed.',
                 'errors' => $e->errors(),
             ], 422);
-
         } catch (\Throwable $e) {
             DB::rollBack();
 
@@ -326,64 +339,35 @@ class EmployeeController extends Controller
         }
     }
 
-    // public function profile($id): JsonResponse
-    // {
-    //     abort_unless(auth()->user()?->can('view profile'), 403);
-
-    //     $employee = EmployeeModel::with([
-    //             'department:id,name',
-    //             'branchDetail:id,name',
-    //             'position:id,title',
-    //             'taxExemption:id,taxtitle',
-    //         ])
-    //         ->find($id);
-
-    //     if (!$employee) {
-    //         return response()->json([
-    //             'status'  => false,
-    //             'code'    => 404,
-    //             'message' => 'Employee not found.'
-    //         ], 404);
-    //     }
-
-    //     return response()->json([
-    //         'status' => true,
-    //         'code'   => 200,
-    //         'data'   => [
-    //             'employee' => $employee
-    //         ]
-    //     ]);
-    // }
-
     public function edit($id): JsonResponse
     {
         abort_unless(auth()->user()?->can('update employee'), 403);
 
         $employee = EmployeeModel::with([
-                'department:id,name',
-                'branchDetail:id,name',
-                'position:id,title',
-                'taxExemption:id,taxtitle',
-                'eminfo',
-                'children',
-                'previousDesignations',
-            ])
+            'department:id,name',
+            'branchDetail:id,name',
+            'position:id,title',
+            'taxExemption:id,taxtitle',
+            'eminfo',
+            'children',
+            'previousDesignations',
+        ])
             ->find($id);
 
-        if (!$employee) {
+        if (! $employee) {
             return response()->json([
-                'status'  => false,
-                'code'    => 404,
-                'message' => 'Employee not found.'
+                'status' => false,
+                'code' => 404,
+                'message' => 'Employee not found.',
             ], 404);
         }
 
         return response()->json([
             'status' => true,
-            'code'   => 200,
-            'data'   => [
-                'employee' => $employee
-            ]
+            'code' => 200,
+            'data' => [
+                'employee' => $employee,
+            ],
         ]);
     }
 
@@ -394,15 +378,27 @@ class EmployeeController extends Controller
         DB::beginTransaction();
 
         try {
-            $employee = EmployeeModel::find($id);
+            $employee = EmployeeModel::with([
+                'department:id,name',
+                'branchDetail:id,name',
+                'position:id,title',
+                'taxExemption:id,taxtitle',
+                'remark:id,title',
+                'supervisor:id,ecode,lname,fname,mname',
+            ])->find($id);
 
-            if (!$employee) {
+            if (! $employee) {
+                DB::rollBack();
+
                 return response()->json([
-                    'status'  => false,
-                    'code'    => 404,
-                    'message' => 'Employee not found.'
+                    'status' => false,
+                    'code' => 404,
+                    'message' => 'Employee not found.',
                 ], 404);
             }
+
+            $employeeSummary = $this->describeEmployee($employee);
+            $hadLinkedUser = UserModel::where('employee_id', $employee->id)->exists();
 
             UserModel::where('employee_id', $employee->id)->delete();
 
@@ -410,10 +406,20 @@ class EmployeeController extends Controller
 
             DB::commit();
 
+            $this->logActivity(
+                actionKey: 'delete',
+                activity: sprintf(
+                    'Deleted employee: %s; deleted linked user account=%s.',
+                    $employeeSummary,
+                    $hadLinkedUser ? 'yes' : 'no'
+                ),
+                employeeId: (int) $employee->id
+            );
+
             return response()->json([
-                'status'  => true,
-                'code'    => 200,
-                'message' => 'Employee deleted successfully.'
+                'status' => true,
+                'code' => 200,
+                'message' => 'Employee deleted successfully.',
             ]);
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -427,241 +433,277 @@ class EmployeeController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-    DB::beginTransaction();
+        DB::beginTransaction();
 
-    try {
-        $id = $request->input('id');
+        try {
+            $id = $request->input('id');
 
-        if ($id) {
-            abort_unless(auth()->user()?->can('update employee'), 403);
-        } else {
-            abort_unless(auth()->user()?->can('create employee'), 403);
-        }
-
-        $validated = $request->validate([
-            // employee
-            'lname' => ['required', 'string', 'max:100'],
-            'fname' => ['required', 'string', 'max:100'],
-            'mname' => ['nullable', 'string', 'max:100'],
-            'ecode' => ['required', 'string', 'max:50', Rule::unique('employee', 'ecode')->ignore($id, 'id')],
-            'dtrid' => ['nullable'],
-            'bankacc' => ['nullable', 'string', 'max:100'],
-            'birthdate' => ['nullable'],
-            'branch' => ['nullable'],
-            'department' => ['nullable'],
-            'empos' => ['nullable'],
-            'superid' => ['nullable'],
-            'emremark' => ['nullable'],
-            'taxexemp' => ['nullable'],
-            'entrydate' => ['nullable'],
-            'dateperma' => ['nullable'],
-            'dateeffect' => ['nullable'],
-            'sssno' => ['nullable', 'string', 'max:50'],
-            'tin' => ['nullable', 'string', 'max:50'],
-            'philno' => ['nullable', 'string', 'max:50'],
-            'pagibigmid' => ['nullable', 'string', 'max:50'],
-            'pagibigtrack' => ['nullable', 'string', 'max:50'],
-
-            // eminfo
-            'street' => ['nullable', 'string', 'max:255'],
-            'barangay' => ['nullable', 'string', 'max:255'],
-            'municipality' => ['nullable', 'string', 'max:255'],
-            'province' => ['nullable', 'string', 'max:255'],
-            'zipcode' => ['nullable', 'string', 'max:50'],
-            'citizenship' => ['nullable', 'string', 'max:100'],
-            'age' => ['nullable'],
-            'sex' => ['nullable'],
-            'cstatus' => ['nullable'],
-            'contactno' => ['nullable', 'string', 'max:100'],
-            'emailadd' => ['nullable', 'string', 'max:150'],
-            'spousename' => ['nullable', 'string', 'max:150'],
-            'contactpemer' => ['nullable', 'string', 'max:150'],
-            'contactnoemer' => ['nullable', 'string', 'max:100'],
-
-            // children
-            'children_name' => ['nullable', 'array'],
-            'children_name.*' => ['nullable', 'string', 'max:150'],
-            'children_bdate' => ['nullable', 'array'],
-            'children_bdate.*' => ['nullable'],
-
-            // previous designation
-            'prev_designation_name' => ['nullable', 'array'],
-            'prev_designation_name.*' => ['nullable', 'string', 'max:150'],
-            'prev_designation_from' => ['nullable', 'array'],
-            'prev_designation_from.*' => ['nullable'],
-            'prev_designation_to' => ['nullable', 'array'],
-            'prev_designation_to.*' => ['nullable'],
-        ]);
-
-        // 1) SAVE EMPLOYEE
-        $employeePayload = [
-            'lname'        => $validated['lname'],
-            'fname'        => $validated['fname'],
-            'mname'        => $validated['mname'] ?? null,
-            'ecode'        => $validated['ecode'],
-            'dtrid'        => $validated['dtrid'] ?? null,
-            'bankacc'      => $validated['bankacc'] ?? null,
-            'bday'         => $validated['birthdate'] ?? null,
-
-            'branch'       => $validated['branch'] ?: null,
-            'dept'         => $validated['department'] ?: null,
-            'empos'        => $validated['empos'] ?: null,
-            'designation'  => $validated['empos'] ?: 0,
-
-            'superid'      => $validated['superid'] ?: 0,
-            'emrem'        => $request->has('active') ? 1 : 0,
-            'emremark'     => $validated['emremark'] ?: null,
-
-            'entrydate'    => $validated['entrydate'] ?: null,
-            'dateperma'    => $validated['dateperma'] ?: null,
-            'dateeffect'   => $validated['dateeffect'] ?: null,
-
-            'taxexemp'     => $validated['taxexemp'] ?: null,
-            'sssno'        => $validated['sssno'] ?? null,
-            'tin'          => $validated['tin'] ?? null,
-            'philno'       => $validated['philno'] ?? null,
-            'pagibigmid'   => $validated['pagibigmid'] ?? null,
-            'pagibigtrack' => $validated['pagibigtrack'] ?? null,
-        ];
-
-        if ($id) {
-            $employee = EmployeeModel::findOrFail($id);
-            $employee->fill($employeePayload);
-            $employee->save();
-        } else {
-            $employee = EmployeeModel::create($employeePayload);
-        }
-
-        $employeeId = $employee->id;
-
-        // sync linked auth/account record in muser
-        $this->syncEmployeeToUser($employee);
-
-        // 2) SAVE EMINFO
-        $eminfoPayload = [
-            'id'            => $employeeId,
-            'zipcode'       => $validated['zipcode'] ?? null,
-            'street'        => $validated['street'] ?? null,
-            'barangay'      => $validated['barangay'] ?? null,
-            'municipality'  => $validated['municipality'] ?? null,
-            'province'      => $validated['province'] ?? null,
-            'age'           => $validated['age'] ?? null,
-            'sex'           => $validated['sex'] ?? null,
-            'cstatus'       => $validated['cstatus'] ?? null,
-            'bdate'         => $validated['birthdate'] ?? null,
-            'citizenship'   => $validated['citizenship'] ?? null,
-            'contactno'     => $validated['contactno'] ?? null,
-            'emailadd'      => $validated['emailadd'] ?? null,
-            'spousename'    => $validated['spousename'] ?? null,
-            'contactpemer'  => $validated['contactpemer'] ?? null,
-            'contactnoemer' => $validated['contactnoemer'] ?? null,
-        ];
-
-        EmployeeInformationModel::updateOrCreate(
-            ['id' => $employeeId],
-            $eminfoPayload
-        );
-
-        // 3) SAVE CHILDREN
-        ChildrenModel::where('emid', $employeeId)->delete();
-
-        $childrenNames = $request->input('children_name', []);
-        $childrenBdates = $request->input('children_bdate', []);
-
-        foreach ($childrenNames as $index => $childName) {
-            if (!filled($childName)) {
-                continue;
+            if ($id) {
+                abort_unless(auth()->user()?->can('update employee'), 403);
+            } else {
+                abort_unless(auth()->user()?->can('create employee'), 403);
             }
 
-            ChildrenModel::create([
-                'emid'  => $employeeId,
-                'name'  => $childName,
-                'bdate' => $childrenBdates[$index] ?? null,
+            $validated = $request->validate([
+                'lname' => ['required', 'string', 'max:100'],
+                'fname' => ['required', 'string', 'max:100'],
+                'mname' => ['nullable', 'string', 'max:100'],
+                'ecode' => ['required', 'string', 'max:50', Rule::unique('employee', 'ecode')->ignore($id, 'id')],
+                'dtrid' => ['nullable'],
+                'bankacc' => ['nullable', 'string', 'max:100'],
+                'birthdate' => ['nullable'],
+                'branch' => ['nullable'],
+                'department' => ['nullable'],
+                'empos' => ['nullable'],
+                'superid' => ['nullable'],
+                'emremark' => ['nullable'],
+                'taxexemp' => ['nullable'],
+                'entrydate' => ['nullable'],
+                'dateperma' => ['nullable'],
+                'dateeffect' => ['nullable'],
+                'sssno' => ['nullable', 'string', 'max:50'],
+                'tin' => ['nullable', 'string', 'max:50'],
+                'philno' => ['nullable', 'string', 'max:50'],
+                'pagibigmid' => ['nullable', 'string', 'max:50'],
+                'pagibigtrack' => ['nullable', 'string', 'max:50'],
+                'street' => ['nullable', 'string', 'max:255'],
+                'barangay' => ['nullable', 'string', 'max:255'],
+                'municipality' => ['nullable', 'string', 'max:255'],
+                'province' => ['nullable', 'string', 'max:255'],
+                'zipcode' => ['nullable', 'string', 'max:50'],
+                'citizenship' => ['nullable', 'string', 'max:100'],
+                'age' => ['nullable'],
+                'sex' => ['nullable'],
+                'cstatus' => ['nullable'],
+                'contactno' => ['nullable', 'string', 'max:100'],
+                'emailadd' => ['nullable', 'string', 'max:150'],
+                'spousename' => ['nullable', 'string', 'max:150'],
+                'contactpemer' => ['nullable', 'string', 'max:150'],
+                'contactnoemer' => ['nullable', 'string', 'max:100'],
+                'children_name' => ['nullable', 'array'],
+                'children_name.*' => ['nullable', 'string', 'max:150'],
+                'children_bdate' => ['nullable', 'array'],
+                'children_bdate.*' => ['nullable'],
+                'prev_designation_name' => ['nullable', 'array'],
+                'prev_designation_name.*' => ['nullable', 'string', 'max:150'],
+                'prev_designation_from' => ['nullable', 'array'],
+                'prev_designation_from.*' => ['nullable'],
+                'prev_designation_to' => ['nullable', 'array'],
+                'prev_designation_to.*' => ['nullable'],
             ]);
-        }
 
-        // 4) SAVE PREVIOUS DESIGNATION
-        EmprevDesignationModel::where('emid', $employeeId)->delete();
+            $employeePayload = [
+                'lname' => $validated['lname'],
+                'fname' => $validated['fname'],
+                'mname' => $validated['mname'] ?? null,
+                'ecode' => $validated['ecode'],
+                'dtrid' => $validated['dtrid'] ?? null,
+                'bankacc' => $validated['bankacc'] ?? null,
+                'bday' => $validated['birthdate'] ?? null,
+                'branch' => $validated['branch'] ?: null,
+                'dept' => $validated['department'] ?: null,
+                'empos' => $validated['empos'] ?: null,
+                'designation' => $validated['empos'] ?: 0,
+                'superid' => $validated['superid'] ?: 0,
+                'emrem' => $request->has('active') ? 1 : 0,
+                'emremark' => $validated['emremark'] ?: null,
+                'entrydate' => $validated['entrydate'] ?: null,
+                'dateperma' => $validated['dateperma'] ?: null,
+                'dateeffect' => $validated['dateeffect'] ?: null,
+                'taxexemp' => $validated['taxexemp'] ?: null,
+                'sssno' => $validated['sssno'] ?? null,
+                'tin' => $validated['tin'] ?? null,
+                'philno' => $validated['philno'] ?? null,
+                'pagibigmid' => $validated['pagibigmid'] ?? null,
+                'pagibigtrack' => $validated['pagibigtrack'] ?? null,
+            ];
 
-        $prevNames = $request->input('prev_designation_name', []);
-        $prevFroms = $request->input('prev_designation_from', []);
-        $prevTos   = $request->input('prev_designation_to', []);
+            $oldEmployee = null;
 
-        foreach ($prevNames as $index => $prevName) {
-            if (!filled($prevName)) {
-                continue;
+            if ($id) {
+                $employee = EmployeeModel::findOrFail($id);
+                $oldEmployee = $employee->getOriginal();
+                $employee->fill($employeePayload);
+                $employee->save();
+            } else {
+                $employee = EmployeeModel::create($employeePayload);
             }
 
-            EmprevDesignationModel::create([
-                'emid' => $employeeId,
-                'name' => $prevName,
-                'dfr'  => $prevFroms[$index] ?? null,
-                'dto'  => $prevTos[$index] ?? null,
+            $employeeId = $employee->id;
+
+            $this->syncEmployeeToUser($employee);
+
+            $eminfoPayload = [
+                'id' => $employeeId,
+                'zipcode' => $validated['zipcode'] ?? null,
+                'street' => $validated['street'] ?? null,
+                'barangay' => $validated['barangay'] ?? null,
+                'municipality' => $validated['municipality'] ?? null,
+                'province' => $validated['province'] ?? null,
+                'age' => $validated['age'] ?? null,
+                'sex' => $validated['sex'] ?? null,
+                'cstatus' => $validated['cstatus'] ?? null,
+                'bdate' => $validated['birthdate'] ?? null,
+                'citizenship' => $validated['citizenship'] ?? null,
+                'contactno' => $validated['contactno'] ?? null,
+                'emailadd' => $validated['emailadd'] ?? null,
+                'spousename' => $validated['spousename'] ?? null,
+                'contactpemer' => $validated['contactpemer'] ?? null,
+                'contactnoemer' => $validated['contactnoemer'] ?? null,
+            ];
+
+            EmployeeInformationModel::updateOrCreate(
+                ['id' => $employeeId],
+                $eminfoPayload
+            );
+
+            ChildrenModel::where('emid', $employeeId)->delete();
+
+            $childrenNames = $request->input('children_name', []);
+            $childrenBdates = $request->input('children_bdate', []);
+
+            foreach ($childrenNames as $index => $childName) {
+                if (! filled($childName)) {
+                    continue;
+                }
+
+                ChildrenModel::create([
+                    'emid' => $employeeId,
+                    'name' => $childName,
+                    'bdate' => $childrenBdates[$index] ?? null,
+                ]);
+            }
+
+            EmprevDesignationModel::where('emid', $employeeId)->delete();
+
+            $prevNames = $request->input('prev_designation_name', []);
+            $prevFroms = $request->input('prev_designation_from', []);
+            $prevTos = $request->input('prev_designation_to', []);
+
+            foreach ($prevNames as $index => $prevName) {
+                if (! filled($prevName)) {
+                    continue;
+                }
+
+                EmprevDesignationModel::create([
+                    'emid' => $employeeId,
+                    'name' => $prevName,
+                    'dfr' => $prevFroms[$index] ?? null,
+                    'dto' => $prevTos[$index] ?? null,
+                ]);
+            }
+
+            DB::commit();
+
+            $employee->load([
+                'department:id,name',
+                'branchDetail:id,name',
+                'position:id,title',
+                'taxExemption:id,taxtitle',
+                'remark:id,title',
+                'supervisor:id,ecode,lname,fname,mname',
+                'eminfo',
             ]);
+
+            $childrenCount = $this->countFilledItems($childrenNames);
+            $previousDesignationCount = $this->countFilledItems($prevNames);
+
+            $this->logActivity(
+                actionKey: $id ? 'update' : 'create',
+                activity: $id
+                    ? sprintf(
+                        'Updated employee profile: %s; changes: %s; children_saved=%d; previous_designations_saved=%d.',
+                        $this->describeEmployee($employee),
+                        $this->buildEmployeeChangeSummary($oldEmployee ?? [], $employee),
+                        $childrenCount,
+                        $previousDesignationCount
+                    )
+                    : sprintf(
+                        'Created employee profile: %s; children_saved=%d; previous_designations_saved=%d.',
+                        $this->describeEmployee($employee),
+                        $childrenCount,
+                        $previousDesignationCount
+                    ),
+                employeeId: (int) $employeeId
+            );
+
+            return response()->json([
+                'status' => true,
+                'message' => $id ? 'Employee updated successfully.' : 'Employee saved successfully.',
+                'data' => [
+                    'employee' => $employee,
+                ],
+            ]);
+        } catch (ValidationException $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => false,
+                'message' => 'Validation failed.',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => false,
+                'message' => $e->getMessage(),
+                'line' => $e->getLine(),
+                'file' => $e->getFile(),
+            ], 500);
         }
-
-        DB::commit();
-
-        $employee->load([
-            'department:id,name',
-            'branchDetail:id,name',
-            'position:id,title',
-            'taxExemption:id,taxtitle',
-            'eminfo',
-        ]);
-
-        return response()->json([
-            'status'  => true,
-            'message' => $id ? 'Employee updated successfully.' : 'Employee saved successfully.',
-            'data'    => [
-                'employee' => $employee
-            ],
-        ]);
-
-    } catch (ValidationException $e) {
-        DB::rollBack();
-
-        return response()->json([
-            'status'  => false,
-            'message' => 'Validation failed.',
-            'errors'  => $e->errors(),
-        ], 422);
-
-    } catch (\Throwable $e) {
-        DB::rollBack();
-
-        return response()->json([
-            'status'  => false,
-            'message' => $e->getMessage(),
-            'line'    => $e->getLine(),
-            'file'    => $e->getFile(),
-        ], 500);
     }
-}
 
     public function toggleActive(Request $request, $id): JsonResponse
     {
         abort_unless(auth()->user()?->can('toggle employee active'), 403);
 
-        $employee = EmployeeModel::find($id);
+        $employee = EmployeeModel::with([
+            'department:id,name',
+            'branchDetail:id,name',
+            'position:id,title',
+            'taxExemption:id,taxtitle',
+            'remark:id,title',
+            'supervisor:id,ecode,lname,fname,mname',
+        ])->find($id);
 
-        if (!$employee) {
+        if (! $employee) {
             return response()->json([
-                'status'  => false,
-                'message' => 'Employee not found.'
+                'status' => false,
+                'message' => 'Employee not found.',
             ], 404);
         }
 
+        $oldActive = $employee->emrem;
+
         $employee->emrem = (int) $request->input('active', 0) ? 1 : 0;
         $employee->save();
-        $employee->refresh();
+        $employee->refresh()->load([
+            'department:id,name',
+            'branchDetail:id,name',
+            'position:id,title',
+            'taxExemption:id,taxtitle',
+            'remark:id,title',
+            'supervisor:id,ecode,lname,fname,mname',
+        ]);
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf(
+                'Updated employee active status: %s; active: %s -> %s.',
+                $this->describeEmployeeIdentity($employee),
+                $this->formatActiveStatus($oldActive),
+                $this->formatActiveStatus($employee->emrem)
+            ),
+            employeeId: (int) $employee->id
+        );
 
         return response()->json([
-            'status'  => true,
+            'status' => true,
             'message' => 'Status updated.',
-            'data'    => [
-                'active' => $employee->emrem
-            ]
+            'data' => [
+                'active' => $employee->emrem,
+            ],
         ]);
     }
 
@@ -671,19 +713,316 @@ class EmployeeController extends Controller
 
         $positions = PositionModel::orderBy('title')->get();
 
-            LogHistory::create([
-            'uid'      => auth()->id(),
-            'activity' => "Get Data Position",
-            'logdate'  => now(),
-            'actionType' => "View"
-        ]);
-
         return response()->json([
             'status' => true,
-            'code'   => 200,
-            'data'   => [
-                'position' => $positions
-            ]
+            'code' => 200,
+            'data' => [
+                'position' => $positions,
+            ],
         ]);
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
+    {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep logging non-blocking so employee setup actions still work.
+        }
+    }
+
+    private function describeEmployee(EmployeeModel $employee): string
+    {
+        $employee->loadMissing([
+            'department:id,name',
+            'branchDetail:id,name',
+            'position:id,title',
+            'taxExemption:id,taxtitle',
+            'remark:id,title',
+            'supervisor:id,ecode,lname,fname,mname',
+        ]);
+
+        return sprintf(
+            'id=%d, ecode=%s, name=%s, branch=%s, department=%s, position=%s, supervisor=%s, tax_exemption=%s, employee_remark=%s, active=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->ecode),
+            $this->formatAuditValue($this->buildEmployeeDisplayName($employee)),
+            $this->formatBranchReference($this->normalizeNullableInt($employee->branch), $employee->branchDetail),
+            $this->formatDepartmentReference($this->normalizeNullableInt($employee->dept), $employee->department),
+            $this->formatPositionReference($this->normalizeNullableInt($employee->empos), $employee->position),
+            $this->formatSupervisorReference($this->normalizeNullableInt($employee->superid), $employee->supervisor),
+            $this->formatTaxExemptionReference($this->normalizeNullableInt($employee->taxexemp), $employee->taxExemption),
+            $this->formatRemarkReference($this->normalizeNullableInt($employee->emremark), $employee->remark),
+            $this->formatActiveStatus($employee->emrem)
+        );
+    }
+
+    private function describeEmployeeIdentity(EmployeeModel $employee): string
+    {
+        return sprintf(
+            'id=%d, ecode=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->ecode),
+            $this->formatAuditValue($this->buildEmployeeDisplayName($employee))
+        );
+    }
+
+    private function buildEmployeeChangeSummary(array $old, EmployeeModel $employee): string
+    {
+        $changes = [];
+        $scalarFields = [
+            'ecode',
+            'dtrid',
+            'lname',
+            'fname',
+            'mname',
+            'bankacc',
+            'bday',
+            'entrydate',
+            'dateperma',
+            'dateeffect',
+            'sssno',
+            'tin',
+            'philno',
+            'pagibigmid',
+            'pagibigtrack',
+        ];
+
+        foreach ($scalarFields as $field) {
+            $oldValue = $old[$field] ?? null;
+            $newValue = $employee->{$field};
+
+            if ((string) $oldValue !== (string) $newValue) {
+                $changes[] = sprintf(
+                    '%s: %s -> %s',
+                    $field,
+                    $this->formatAuditValue($oldValue),
+                    $this->formatAuditValue($newValue)
+                );
+            }
+        }
+
+        $oldBranchId = $this->normalizeNullableInt($old['branch'] ?? null);
+        $newBranchId = $this->normalizeNullableInt($employee->branch);
+        if ($oldBranchId !== $newBranchId) {
+            $changes[] = sprintf(
+                'branch: %s -> %s',
+                $this->formatBranchReference($oldBranchId),
+                $this->formatBranchReference($newBranchId, $employee->branchDetail)
+            );
+        }
+
+        $oldDepartmentId = $this->normalizeNullableInt($old['dept'] ?? null);
+        $newDepartmentId = $this->normalizeNullableInt($employee->dept);
+        if ($oldDepartmentId !== $newDepartmentId) {
+            $changes[] = sprintf(
+                'department: %s -> %s',
+                $this->formatDepartmentReference($oldDepartmentId),
+                $this->formatDepartmentReference($newDepartmentId, $employee->department)
+            );
+        }
+
+        $oldPositionId = $this->normalizeNullableInt($old['empos'] ?? null);
+        $newPositionId = $this->normalizeNullableInt($employee->empos);
+        if ($oldPositionId !== $newPositionId) {
+            $changes[] = sprintf(
+                'position: %s -> %s',
+                $this->formatPositionReference($oldPositionId),
+                $this->formatPositionReference($newPositionId, $employee->position)
+            );
+        }
+
+        $oldSupervisorId = $this->normalizeNullableInt($old['superid'] ?? null);
+        $newSupervisorId = $this->normalizeNullableInt($employee->superid);
+        if ($oldSupervisorId !== $newSupervisorId) {
+            $changes[] = sprintf(
+                'supervisor: %s -> %s',
+                $this->formatSupervisorReference($oldSupervisorId),
+                $this->formatSupervisorReference($newSupervisorId, $employee->supervisor)
+            );
+        }
+
+        $oldRemarkId = $this->normalizeNullableInt($old['emremark'] ?? null);
+        $newRemarkId = $this->normalizeNullableInt($employee->emremark);
+        if ($oldRemarkId !== $newRemarkId) {
+            $changes[] = sprintf(
+                'employee_remark: %s -> %s',
+                $this->formatRemarkReference($oldRemarkId),
+                $this->formatRemarkReference($newRemarkId, $employee->remark)
+            );
+        }
+
+        $oldTaxExemptionId = $this->normalizeNullableInt($old['taxexemp'] ?? null);
+        $newTaxExemptionId = $this->normalizeNullableInt($employee->taxexemp);
+        if ($oldTaxExemptionId !== $newTaxExemptionId) {
+            $changes[] = sprintf(
+                'tax_exemption: %s -> %s',
+                $this->formatTaxExemptionReference($oldTaxExemptionId),
+                $this->formatTaxExemptionReference($newTaxExemptionId, $employee->taxExemption)
+            );
+        }
+
+        $oldActive = $old['emrem'] ?? null;
+        if ((string) $oldActive !== (string) $employee->emrem) {
+            $changes[] = sprintf(
+                'active: %s -> %s',
+                $this->formatActiveStatus($oldActive),
+                $this->formatActiveStatus($employee->emrem)
+            );
+        }
+
+        return empty($changes)
+            ? 'no field values changed'
+            : implode('; ', $changes);
+    }
+
+    private function buildEmployeeDisplayName(EmployeeModel $employee): string
+    {
+        $first = trim((string) $employee->fname);
+        $middle = trim((string) $employee->mname);
+        $last = trim((string) $employee->lname);
+
+        $givenNames = trim($first . ' ' . $middle);
+
+        if ($last !== '' && $givenNames !== '') {
+            return $last . ', ' . $givenNames;
+        }
+
+        return trim($last . ' ' . $givenNames);
+    }
+
+    private function formatBranchReference(?int $branchId, ?ComBranch $branch = null): string
+    {
+        if ($branchId === null || $branchId === 0) {
+            return 'null';
+        }
+
+        $branch ??= ComBranch::query()->find($branchId);
+
+        return sprintf(
+            'id=%d, name=%s',
+            $branchId,
+            $this->formatAuditValue($branch?->name ?? 'Unknown')
+        );
+    }
+
+    private function formatDepartmentReference(?int $departmentId, ?DepartmentModel $department = null): string
+    {
+        if ($departmentId === null || $departmentId === 0) {
+            return 'null';
+        }
+
+        $department ??= DepartmentModel::query()->find($departmentId);
+
+        return sprintf(
+            'id=%d, name=%s',
+            $departmentId,
+            $this->formatAuditValue($department?->name ?? 'Unknown')
+        );
+    }
+
+    private function formatPositionReference(?int $positionId, mixed $position = null): string
+    {
+        if ($positionId === null || $positionId === 0) {
+            return 'null';
+        }
+
+        $position ??= PositionModel::query()->find($positionId);
+        $title = is_object($position) ? ($position->title ?? 'Unknown') : 'Unknown';
+
+        return sprintf(
+            'id=%d, title=%s',
+            $positionId,
+            $this->formatAuditValue($title)
+        );
+    }
+
+    private function formatSupervisorReference(?int $supervisorId, ?EmployeeModel $supervisor = null): string
+    {
+        if ($supervisorId === null || $supervisorId === 0) {
+            return 'null';
+        }
+
+        $supervisor ??= EmployeeModel::query()
+            ->select('id', 'ecode', 'lname', 'fname', 'mname')
+            ->find($supervisorId);
+
+        return sprintf(
+            'id=%d, ecode=%s, name=%s',
+            $supervisorId,
+            $this->formatAuditValue($supervisor?->ecode ?? 'Unknown'),
+            $this->formatAuditValue($supervisor ? $this->buildEmployeeDisplayName($supervisor) : 'Unknown')
+        );
+    }
+
+    private function formatTaxExemptionReference(?int $taxExemptionId, ?TaxTableNameModel $taxExemption = null): string
+    {
+        if ($taxExemptionId === null || $taxExemptionId === 0) {
+            return 'null';
+        }
+
+        $taxExemption ??= TaxTableNameModel::query()->find($taxExemptionId);
+
+        return sprintf(
+            'id=%d, title=%s',
+            $taxExemptionId,
+            $this->formatAuditValue($taxExemption?->taxtitle ?? 'Unknown')
+        );
+    }
+
+    private function formatRemarkReference(?int $remarkId, ?EmployeeRemarkModel $remark = null): string
+    {
+        if ($remarkId === null || $remarkId === 0) {
+            return 'null';
+        }
+
+        $remark ??= EmployeeRemarkModel::query()->find($remarkId);
+
+        return sprintf(
+            'id=%d, title=%s',
+            $remarkId,
+            $this->formatAuditValue($remark?->title ?? 'Unknown')
+        );
+    }
+
+    private function countFilledItems(array $items): int
+    {
+        return count(array_filter($items, static fn ($item) => filled($item)));
+    }
+
+    private function normalizeNullableInt(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (! is_numeric($value)) {
+            return null;
+        }
+
+        return (int) $value;
+    }
+
+    private function formatActiveStatus(mixed $value): string
+    {
+        return (string) $value === '1' ? 'Active' : 'Inactive';
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

@@ -1,20 +1,27 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Transactions\Employee;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Http\JsonResponse;
-use App\Models\EmployeeModel;
+use App\Models\BenefitModel;
 use App\Models\BenefitScheduleModel;
-use App\Models\EmployeeBenefitModel;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
-use App\Models\System\LogHistory;
+use App\Models\EmployeeBenefitModel;
+use App\Models\EmployeeModel;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class BenefitsController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'employee_benefit';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('permission:view employee benefits')->only([
             'index',
@@ -30,20 +37,19 @@ class BenefitsController extends Controller
 
     public function index()
     {
-
-        $this->logHistory('View Employee Benefits Page', 'View');
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed employee benefits page for maintaining employee benefit amounts by payroll period.'
+        );
 
         return view('pages.transaction.employee.benefits');
     }
 
     public function branches(): JsonResponse
     {
-
         $branches = ComBranch::query()
             ->orderBy('name')
             ->get(['id', 'name']);
-
-        $this->logHistory('Load Employee Benefits Branch List', 'View');
 
         return response()->json([
             'status' => true,
@@ -53,7 +59,6 @@ class BenefitsController extends Controller
 
     public function departments(Request $request): JsonResponse
     {
-
         $branchId = (int) $request->get('branch_id', 0);
 
         $query = DepartmentModel::query()
@@ -65,8 +70,6 @@ class BenefitsController extends Controller
 
         $departments = $query->get(['id', 'name']);
 
-        $this->logHistory('Load Employee Benefits Department List', 'View');
-
         return response()->json([
             'status' => true,
             'data'   => $departments,
@@ -75,7 +78,6 @@ class BenefitsController extends Controller
 
     public function list(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'branch_id'     => 'nullable|integer',
             'department_id' => 'nullable|integer',
@@ -150,8 +152,6 @@ class BenefitsController extends Controller
             ];
         })->values();
 
-        $this->logHistory('Load Employee Benefits List', 'View');
-
         return response()->json([
             'status' => true,
             'data'   => [
@@ -163,7 +163,6 @@ class BenefitsController extends Controller
 
     public function saveCell(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'employee_id' => 'required|integer|exists:employee,id',
             'benefit_id'  => 'required|integer|exists:benefit,id',
@@ -175,6 +174,17 @@ class BenefitsController extends Controller
         $benefitId  = (int) $validated['benefit_id'];
         $amount     = round((float) $validated['amount'], 2);
         $period     = (int) $validated['period'];
+        $employee   = EmployeeModel::query()
+            ->select('id', 'ecode', 'lname', 'fname', 'mname')
+            ->findOrFail($employeeId);
+        $benefit    = BenefitModel::query()
+            ->select('id', 'code', 'name')
+            ->findOrFail($benefitId);
+        $existingBenefit = EmployeeBenefitModel::query()
+            ->where('emid', $employeeId)
+            ->where('benefitid', $benefitId)
+            ->first(['id', 'amt']);
+        $oldAmount = $existingBenefit ? round((float) $existingBenefit->amt, 2) : 0.0;
 
         $isScheduled = BenefitScheduleModel::query()
             ->where('schedtype', $period)
@@ -214,7 +224,22 @@ class BenefitsController extends Controller
             ->whereIn('benefitid', $scheduledBenefitIds)
             ->sum('amt');
 
-        $this->logHistory('Update Employee Benefit Amount', 'Update');
+        $actionKey = $this->resolveActionKey($oldAmount, $amount);
+
+        $this->logActivity(
+            actionKey: $actionKey,
+            activity: sprintf(
+                '%s employee benefit amount: employee=%s; benefit=%s; period=%s; amount=%s -> %s; row_total=%s.',
+                $this->actionVerb($actionKey),
+                $this->formatEmployeeReference($employee),
+                $this->formatBenefitReference($benefit),
+                $this->periodLabel($period),
+                $this->formatAmountForAudit($oldAmount),
+                $this->formatAmountForAudit($amount > 0 ? $amount : null),
+                $this->formatAmountForAudit(round((float) $rowTotal, 2))
+            ),
+            employeeId: $employeeId
+        );
 
         return response()->json([
             'status'  => true,
@@ -244,16 +269,91 @@ class BenefitsController extends Controller
         return trim(preg_replace('/\s+/', ' ', $full));
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function resolveActionKey(float $oldAmount, float $newAmount): string
+    {
+        if ($newAmount <= 0) {
+            return $oldAmount > 0 ? 'delete' : 'update';
+        }
+
+        if ($oldAmount <= 0) {
+            return 'create';
+        }
+
+        return 'update';
+    }
+
+    private function actionVerb(string $actionKey): string
+    {
+        return match ($actionKey) {
+            'create' => 'Created',
+            'delete' => 'Removed',
+            default => 'Updated',
+        };
+    }
+
+    private function periodLabel(int $period): string
+    {
+        return match ($period) {
+            1 => '15th of the Month',
+            2 => '30th of the Month',
+            3 => '15th & 30th of the Month',
+            default => 'Unknown Period',
+        };
+    }
+
+    private function formatEmployeeReference(EmployeeModel $employee): string
+    {
+        return sprintf(
+            'id=%d, ecode=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->ecode),
+            $this->formatAuditValue($this->formatEmployeeName($employee))
+        );
+    }
+
+    private function formatBenefitReference(BenefitModel $benefit): string
+    {
+        return sprintf(
+            'id=%d, code=%s, name=%s',
+            (int) $benefit->id,
+            $this->formatAuditValue($benefit->code),
+            $this->formatAuditValue($benefit->name)
+        );
+    }
+
+    private function formatAmountForAudit(?float $value): string
+    {
+        if ($value === null) {
+            return 'null';
+        }
+
+        return number_format($value, 2, '.', '');
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep logging non-blocking so employee benefits actions still work.
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

@@ -1,22 +1,28 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Transactions\DailyTimeRecord;
 
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
+use App\Models\DeductionModel;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\LateRecord;
 use App\Models\LateRecordPost;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\View\View;
 
 class DtrLateRecordController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'dtr_late_record';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('permission:transact late record view')->only([
             'index',
@@ -36,7 +42,7 @@ class DtrLateRecordController extends Controller
         ]);
     }
 
-    public function index()
+    public function index(): View
     {
         $branches = ComBranch::query()
             ->select('id', 'name')
@@ -48,7 +54,9 @@ class DtrLateRecordController extends Controller
             ->orderBy('name')
             ->get();
 
-        $this->logHistory('View DTR Late Record Page', 'View');
+        $this->writeActivityLog(
+            activity: 'Viewed DTR late record page for reviewing and posting employee late minutes.'
+        );
 
         return view('pages.transaction.daily_time_record.late_record', compact('branches', 'departments'));
     }
@@ -73,6 +81,14 @@ class DtrLateRecordController extends Controller
 
         [$startDate, $endDate, $legacyPeriod] = $this->resolvePeriod($yearInt, $monthInt, $cutoff);
 
+        $branchDetail = $branch !== null
+            ? ComBranch::query()->select('id', 'name')->find($branch)
+            : null;
+
+        $departmentDetail = $department !== null
+            ? DepartmentModel::query()->select('id', 'name')->find($department)
+            : null;
+
         $employees = EmployeeModel::query()
             ->select(['id', 'ecode', 'dtrid', 'lname', 'fname', 'mname', 'branch', 'dept', 'emrem'])
             ->where('emrem', 1)
@@ -93,7 +109,7 @@ class DtrLateRecordController extends Controller
         $dtrIds = $employees->pluck('dtrid')->filter()->map(fn ($id) => (string) $id)->values();
 
         $currentLateMap = collect();
-        if (!$dtrIds->isEmpty() && Schema::hasTable('evaltime')) {
+        if (! $dtrIds->isEmpty() && Schema::hasTable('evaltime')) {
             $currentLateMap = DB::table('evaltime')
                 ->selectRaw('emdtrid, SUM(COALESCE(nlateam,0)) + SUM(COALESCE(nlateoutam,0)) + SUM(COALESCE(nlatepm,0)) + SUM(COALESCE(nlateoutpm,0)) as nolate')
                 ->whereIn('emdtrid', $dtrIds)
@@ -102,7 +118,9 @@ class DtrLateRecordController extends Controller
                 ->pluck('nolate', 'emdtrid');
         }
 
-        DB::transaction(function () use ($employees, $currentLateMap, $month, $year, $legacyPeriod) {
+        $refreshedCount = 0;
+
+        DB::transaction(function () use ($employees, $currentLateMap, $month, $year, $legacyPeriod, &$refreshedCount) {
             foreach ($employees as $employee) {
                 $dtrid = (string) $employee->dtrid;
                 if ($dtrid === '') {
@@ -130,6 +148,8 @@ class DtrLateRecordController extends Controller
                         'nomin'  => $minute,
                     ]
                 );
+
+                $refreshedCount++;
             }
         });
 
@@ -167,19 +187,17 @@ class DtrLateRecordController extends Controller
             ];
         })->values();
 
-        $this->logHistory(
-            'Load DTR Late Record: ' . json_encode([
-                'branch' => $branch,
-                'department' => $department,
-                'month' => $month,
-                'year' => $year,
-                'cutoff' => $cutoff,
-                'legacy_type' => $legacyPeriod,
-                'start_date' => $startDate,
-                'end_date' => $endDate,
-            ]),
-            'View'
-        );
+        if ($refreshedCount > 0) {
+            $this->writeActivityLog(
+                actionKey: 'update',
+                activity: 'Refreshed DTR late records: period=' . $this->formatPostedPeriod($year, $month, (string) $legacyPeriod)
+                . ', cutoff=' . $this->formatCutoffLabel($cutoff)
+                . ', date_range=' . $startDate . ' to ' . $endDate
+                . ', ' . $this->formatNamedReference('branch', $branch, $branchDetail?->name ?? null)
+                . ', ' . $this->formatNamedReference('department', $department, $departmentDetail?->name ?? null)
+                . ', affected_employees=' . $refreshedCount . '.'
+            );
+        }
 
         return response()->json([
             'status' => true,
@@ -353,7 +371,43 @@ class DtrLateRecordController extends Controller
         $crtype = (string) $validated['crtype'];
         $nolate = (string) ($validated['nolate'] ?? '0');
 
+        $postedRecord = LateRecordPost::query()
+            ->with(['employee:id,dtrid,ecode,fname,mname,lname'])
+            ->where('id', $id)
+            ->first();
+
+        $salaryPosting = null;
+        $leaveCreditRecord = null;
+        $deduction = null;
+
+        if ($crtype === '1' && Schema::hasTable('emlatededuc')) {
+            $salaryPosting = DB::table('emlatededuc')
+                ->where('emdtrid', $dtrid)
+                ->where('paymon', $month)
+                ->where('payyr', $year)
+                ->where('paytype', $type)
+                ->first([
+                    'deducid',
+                    'paymonpost',
+                    'payyrpost',
+                    'paytypepost',
+                    'payeeamt',
+                ]);
+
+            if ($salaryPosting && Schema::hasTable('deduction') && ! blank($salaryPosting->deducid)) {
+                $deduction = DeductionModel::query()
+                    ->select('id', 'code', 'name')
+                    ->find($salaryPosting->deducid);
+            }
+        }
+
         if ($crtype === '2' && Schema::hasTable('leavecreditrec')) {
+            $leaveCreditRecord = DB::table('leavecreditrec')
+                ->where('emdtrid', $dtrid)
+                ->where('recid', $id)
+                ->where('typerec', '5')
+                ->first(['sickrec', 'vacrec']);
+
             DB::table('leavecreditrec')
                 ->where('emdtrid', $dtrid)
                 ->where('recid', $id)
@@ -392,7 +446,39 @@ class DtrLateRecordController extends Controller
             DB::table('laterecordpost')->where('id', $id)->delete();
         });
 
-        $this->logHistory(auth()->user()?->name . ': Delete DTR late posted record, ' . $dtrid . ',' . $nolate . ' delete record', 'Delete');
+        $employee = $postedRecord?->employee;
+        $activity = ((int) $crtype === 2)
+            ? 'Deleted leave credit posting for DTR late record: ' . $this->buildLeavePostingDetails(
+                employee: $employee,
+                postId: $postedRecord?->id ?? $id,
+                sourceYear: (string) ($postedRecord->recyr ?? $year),
+                sourceMonth: (string) ($postedRecord->recmon ?? $month),
+                sourceType: (string) ($postedRecord->rtype ?? $type),
+                postDate: $postedRecord?->postdate?->format('Y-m-d'),
+                totalMinutes: (int) ($postedRecord->nolate ?? $nolate),
+                sickLeave: $leaveCreditRecord?->sickrec ?? null,
+                vacationLeave: $leaveCreditRecord?->vacrec ?? null
+            ) . '.'
+            : 'Deleted salary posting for DTR late record: ' . $this->buildSalaryPostingDetails(
+                employee: $employee,
+                postId: $postedRecord?->id ?? $id,
+                sourceYear: (string) ($postedRecord->recyr ?? $year),
+                sourceMonth: (string) ($postedRecord->recmon ?? $month),
+                sourceType: (string) ($postedRecord->rtype ?? $type),
+                postingYear: isset($salaryPosting?->payyrpost) ? (string) $salaryPosting->payyrpost : null,
+                postingMonth: isset($salaryPosting?->paymonpost) ? (string) $salaryPosting->paymonpost : null,
+                postingType: isset($salaryPosting?->paytypepost) ? (string) $salaryPosting->paytypepost : null,
+                totalMinutes: (int) ($postedRecord->nolate ?? $nolate),
+                amount: $salaryPosting?->payeeamt ?? null,
+                deduction: $deduction,
+                deductionId: isset($salaryPosting?->deducid) ? (string) $salaryPosting->deducid : ''
+            ) . '.';
+
+        $this->writeActivityLog(
+            actionKey: 'delete',
+            activity: $activity,
+            employeeId: $employee?->id
+        );
 
         return response()->json([
             'status' => true,
@@ -447,6 +533,7 @@ class DtrLateRecordController extends Controller
         $postMon = str_pad((string) $validated['post_month'], 2, '0', STR_PAD_LEFT);
         $postYr = (string) $validated['post_year'];
         $dtrid = (string) $validated['dtrid'];
+        $deductionTypeId = trim((string) ($validated['deduction_type'] ?? ''));
 
         $deducExists = Schema::hasTable('emlatededuc')
             ? DB::table('emlatededuc')->where('emdtrid', $dtrid)->where('paymon', $payMon)->where('payyr', $payYr)->where('paytype', $legacyPeriod)->exists()
@@ -460,7 +547,49 @@ class DtrLateRecordController extends Controller
             ->where('crtype', 1)
             ->exists();
 
-        DB::transaction(function () use ($validated, $employee, $minutes, $days, $hours, $minutesOnly, $salDay, $salHour, $salMinute, $grandTotal, $legacyPeriod, $postLegacyPeriod, $payMon, $payYr, $postMon, $postYr, $dtrid) {
+        $hasExistingSalaryPosting = $latePostExists || $deducExists;
+
+        $existingLatePost = $hasExistingSalaryPosting
+            ? LateRecordPost::query()
+                ->where('emid', $dtrid)
+                ->where('recmon', $payMon)
+                ->where('recyr', $payYr)
+                ->where('rtype', $legacyPeriod)
+                ->where('crtype', 1)
+                ->first(['id', 'emid', 'nolate', 'recmon', 'recyr', 'rtype'])
+            : null;
+
+        $existingSalaryPosting = $hasExistingSalaryPosting && Schema::hasTable('emlatededuc')
+            ? DB::table('emlatededuc')
+                ->where('emdtrid', $dtrid)
+                ->where('paymon', $payMon)
+                ->where('payyr', $payYr)
+                ->where('paytype', $legacyPeriod)
+                ->first([
+                    'deducid',
+                    'paymonpost',
+                    'payyrpost',
+                    'paytypepost',
+                    'payeeamt',
+                    'nolate',
+                ])
+            : null;
+
+        $deduction = null;
+        if ($deductionTypeId !== '' && Schema::hasTable('deduction')) {
+            $deduction = DeductionModel::query()
+                ->select('id', 'code', 'name')
+                ->find($deductionTypeId);
+        }
+
+        $existingDeduction = null;
+        if ($existingSalaryPosting && Schema::hasTable('deduction') && ! blank($existingSalaryPosting->deducid)) {
+            $existingDeduction = DeductionModel::query()
+                ->select('id', 'code', 'name')
+                ->find($existingSalaryPosting->deducid);
+        }
+
+        $latePost = DB::transaction(function () use ($validated, $employee, $minutes, $days, $hours, $minutesOnly, $salDay, $salHour, $salMinute, $grandTotal, $legacyPeriod, $postLegacyPeriod, $payMon, $payYr, $postMon, $postYr, $dtrid) {
             if (Schema::hasTable('emlatededuc')) {
                 DB::table('emlatededuc')->updateOrInsert(
                     [
@@ -488,7 +617,7 @@ class DtrLateRecordController extends Controller
                 );
             }
 
-            LateRecordPost::query()->updateOrCreate(
+            return LateRecordPost::query()->updateOrCreate(
                 [
                     'emid' => $dtrid,
                     'recmon' => $payMon,
@@ -506,10 +635,48 @@ class DtrLateRecordController extends Controller
             );
         });
 
-        if ($latePostExists) {
-            $this->logHistory((session('acc_name') ?? auth()->user()?->name ?? 'System') . ':Update post late record to salary, ' . $dtrid . ',' . $minutes . ' update record', 'Update');
+        $newDetails = $this->buildSalaryPostingDetails(
+            employee: $employee,
+            postId: $latePost->id,
+            sourceYear: $payYr,
+            sourceMonth: $payMon,
+            sourceType: (string) $legacyPeriod,
+            postingYear: $postYr,
+            postingMonth: $postMon,
+            postingType: (string) $postLegacyPeriod,
+            totalMinutes: $minutes,
+            amount: $grandTotal,
+            deduction: $deduction,
+            deductionId: $deductionTypeId
+        );
+
+        if ($hasExistingSalaryPosting) {
+            $previousDetails = $this->buildSalaryPostingDetails(
+                employee: $employee,
+                postId: $existingLatePost?->id,
+                sourceYear: (string) ($existingLatePost->recyr ?? $payYr),
+                sourceMonth: (string) ($existingLatePost->recmon ?? $payMon),
+                sourceType: (string) ($existingLatePost->rtype ?? $legacyPeriod),
+                postingYear: isset($existingSalaryPosting?->payyrpost) ? (string) $existingSalaryPosting->payyrpost : null,
+                postingMonth: isset($existingSalaryPosting?->paymonpost) ? (string) $existingSalaryPosting->paymonpost : null,
+                postingType: isset($existingSalaryPosting?->paytypepost) ? (string) $existingSalaryPosting->paytypepost : null,
+                totalMinutes: (int) ($existingLatePost->nolate ?? $existingSalaryPosting->nolate ?? 0),
+                amount: $existingSalaryPosting->payeeamt ?? null,
+                deduction: $existingDeduction,
+                deductionId: isset($existingSalaryPosting?->deducid) ? (string) $existingSalaryPosting->deducid : ''
+            );
+
+            $this->writeActivityLog(
+                actionKey: 'update',
+                activity: 'Updated salary posting for DTR late record. Previous: ' . $previousDetails . '. New: ' . $newDetails . '.',
+                employeeId: (int) $employee->id
+            );
         } else {
-            $this->logHistory((session('acc_name') ?? auth()->user()?->name ?? 'System') . ': Post late record to salary, ' . $dtrid . ',' . $minutes . ' add record', 'Create');
+            $this->writeActivityLog(
+                actionKey: 'create',
+                activity: 'Created salary posting for DTR late record: ' . $newDetails . '.',
+                employeeId: (int) $employee->id
+            );
         }
 
         return response()->json(['status' => true, 'message' => 'Record was successfully save']);
@@ -584,7 +751,26 @@ class DtrLateRecordController extends Controller
             ->where('crtype', 2)
             ->exists();
 
-        DB::transaction(function () use ($validated, $legacyPeriod, $slTotal, $vlTotal, $totalMinutes, $slDays, $vlDays, $slActualHours, $vlActualHours, $slActualMinutes, $vlActualMinutes, $payMon, $payYr, $dtrid, $postDate) {
+        $existingLatePost = $latePostExists
+            ? LateRecordPost::query()
+                ->where('emid', $dtrid)
+                ->where('recmon', $payMon)
+                ->where('recyr', $payYr)
+                ->where('rtype', $legacyPeriod)
+                ->where('crtype', 2)
+                ->first(['id', 'emid', 'nolate', 'recmon', 'recyr', 'rtype', 'postdate'])
+            : null;
+
+        $existingLeaveCredit = null;
+        if ($existingLatePost && Schema::hasTable('leavecreditrec')) {
+            $existingLeaveCredit = DB::table('leavecreditrec')
+                ->where('emdtrid', $dtrid)
+                ->where('recid', (int) $existingLatePost->id)
+                ->where('typerec', '5')
+                ->first(['sickrec', 'vacrec']);
+        }
+
+        $latePost = DB::transaction(function () use ($legacyPeriod, $slTotal, $vlTotal, $totalMinutes, $slDays, $vlDays, $slActualHours, $vlActualHours, $slActualMinutes, $vlActualMinutes, $payMon, $payYr, $dtrid, $postDate) {
             $post = LateRecordPost::query()->updateOrCreate(
                 [
                     'emid' => $dtrid,
@@ -616,12 +802,46 @@ class DtrLateRecordController extends Controller
                     ]
                 );
             }
+
+            return $post;
         });
 
+        $newDetails = $this->buildLeavePostingDetails(
+            employee: $employee,
+            postId: $latePost->id,
+            sourceYear: $payYr,
+            sourceMonth: $payMon,
+            sourceType: (string) $legacyPeriod,
+            postDate: $postDate,
+            totalMinutes: $totalMinutes,
+            sickLeave: $slTotal,
+            vacationLeave: $vlTotal
+        );
+
         if ($latePostExists) {
-            $this->logHistory((session('acc_name') ?? auth()->user()?->name ?? 'System') . ':Update post late record to leave credit, ' . $dtrid . ',' . $totalMinutes . ' update record', 'Update');
+            $previousDetails = $this->buildLeavePostingDetails(
+                employee: $employee,
+                postId: $existingLatePost?->id,
+                sourceYear: (string) ($existingLatePost->recyr ?? $payYr),
+                sourceMonth: (string) ($existingLatePost->recmon ?? $payMon),
+                sourceType: (string) ($existingLatePost->rtype ?? $legacyPeriod),
+                postDate: $existingLatePost?->postdate?->format('Y-m-d'),
+                totalMinutes: (int) ($existingLatePost->nolate ?? 0),
+                sickLeave: $existingLeaveCredit?->sickrec ?? null,
+                vacationLeave: $existingLeaveCredit?->vacrec ?? null
+            );
+
+            $this->writeActivityLog(
+                actionKey: 'update',
+                activity: 'Updated leave credit posting for DTR late record. Previous: ' . $previousDetails . '. New: ' . $newDetails . '.',
+                employeeId: (int) $employee->id
+            );
         } else {
-            $this->logHistory((session('acc_name') ?? auth()->user()?->name ?? 'System') . ': Post late record to leave credit, ' . $dtrid . ',' . $totalMinutes . ' add record', 'Create');
+            $this->writeActivityLog(
+                actionKey: 'create',
+                activity: 'Created leave credit posting for DTR late record: ' . $newDetails . '.',
+                employeeId: (int) $employee->id
+            );
         }
 
         return response()->json(['status' => true, 'message' => 'Record was successfully save']);
@@ -750,16 +970,118 @@ class DtrLateRecordController extends Controller
         return trim("{$year}/{$month}" . ($label !== '' ? " - {$label}" : ''));
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function formatCutoffLabel(string $cutoff): string
     {
+        return match ($cutoff) {
+            '1', '15' => '1st half',
+            '2', '30' => '2nd half',
+            '3', '1530' => 'whole month',
+            default => $cutoff,
+        };
+    }
+
+    private function formatNamedReference(string $label, int|string|null $id, ?string $name): string
+    {
+        if ($id === null || $id === '') {
+            return $label . '=All';
+        }
+
+        return $label . '=id=' . $id . ', name=' . ($name !== null && trim($name) !== '' ? trim($name) : 'Unknown');
+    }
+
+    private function formatEmployeeReference(?EmployeeModel $employee): string
+    {
+        if (! $employee) {
+            return 'id=Unknown, code=Unknown, dtrid=Unknown, name=Unknown';
+        }
+
+        return 'id=' . $employee->id
+            . ', code=' . (($employee->ecode ?? '') !== '' ? $employee->ecode : 'Unknown')
+            . ', dtrid=' . (($employee->dtrid ?? '') !== '' ? $employee->dtrid : 'Unknown')
+            . ', name=' . ($employee->full_name !== '' ? $employee->full_name : 'Unknown');
+    }
+
+    private function formatDeductionReference(?DeductionModel $deduction, string $deductionId = ''): string
+    {
+        if ($deduction) {
+            return 'id=' . $deduction->id
+                . ', code=' . (($deduction->code ?? '') !== '' ? $deduction->code : 'Unknown')
+                . ', name=' . (($deduction->name ?? '') !== '' ? $deduction->name : 'Unknown');
+        }
+
+        if ($deductionId !== '') {
+            return 'id=' . $deductionId . ', code=Unknown, name=Unknown';
+        }
+
+        return 'N/A';
+    }
+
+    private function formatMinutesForActivity(int $minutes): string
+    {
+        return $this->formatLegacyDuration($minutes) . ' (' . $minutes . ' minute' . ($minutes === 1 ? '' : 's') . ')';
+    }
+
+    private function buildSalaryPostingDetails(
+        ?EmployeeModel $employee,
+        ?int $postId,
+        string $sourceYear,
+        string $sourceMonth,
+        string $sourceType,
+        ?string $postingYear,
+        ?string $postingMonth,
+        ?string $postingType,
+        int $totalMinutes,
+        float|int|null $amount,
+        ?DeductionModel $deduction = null,
+        string $deductionId = ''
+    ): string {
+        $postingPeriod = ($postingYear !== null && $postingMonth !== null && $postingType !== null && $postingYear !== '' && $postingMonth !== '' && $postingType !== '')
+            ? $this->formatPostedPeriod($postingYear, $postingMonth, $postingType)
+            : 'N/A';
+
+        return 'post_id=' . ($postId ?? 'N/A')
+            . ', employee=' . $this->formatEmployeeReference($employee)
+            . ', source_period=' . $this->formatPostedPeriod($sourceYear, $sourceMonth, $sourceType)
+            . ', posting_period=' . $postingPeriod
+            . ', posted_late=' . $this->formatMinutesForActivity($totalMinutes)
+            . ', amount=' . ($amount !== null ? number_format((float) $amount, 2, '.', '') : 'N/A')
+            . ', deduction=' . $this->formatDeductionReference($deduction, $deductionId);
+    }
+
+    private function buildLeavePostingDetails(
+        ?EmployeeModel $employee,
+        ?int $postId,
+        string $sourceYear,
+        string $sourceMonth,
+        string $sourceType,
+        ?string $postDate,
+        int $totalMinutes,
+        float|int|null $sickLeave,
+        float|int|null $vacationLeave
+    ): string {
+        return 'post_id=' . ($postId ?? 'N/A')
+            . ', employee=' . $this->formatEmployeeReference($employee)
+            . ', source_period=' . $this->formatPostedPeriod($sourceYear, $sourceMonth, $sourceType)
+            . ', post_date=' . ($postDate !== null && $postDate !== '' ? $postDate : 'N/A')
+            . ', posted_late=' . $this->formatMinutesForActivity($totalMinutes)
+            . ', sick_leave=' . ($sickLeave !== null ? number_format((float) $sickLeave, 3, '.', '') : 'N/A')
+            . ', vacation_leave=' . ($vacationLeave !== null ? number_format((float) $vacationLeave, 3, '.', '') : 'N/A');
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void {
         try {
-            LogHistory::create([
-                'uid' => auth()->id(),
-                'activity' => $activity,
-                'logdate' => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep audit logging non-blocking for existing page behavior.
         }
     }
 }

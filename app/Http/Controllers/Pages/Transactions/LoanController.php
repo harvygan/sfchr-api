@@ -7,7 +7,7 @@ use App\Models\DeductionModel;
 use App\Models\EmployeeModel;
 use App\Models\EmLoanModel;
 use App\Models\EmLoanScheduleModel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,8 +15,11 @@ use Illuminate\Support\Facades\DB;
 
 class LoanController extends Controller
 {
-    public function __construct()
-    {
+    private const MODULE_KEY = 'loan';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
         $this->middleware('permission:transother loan')->only([
             'index',
             'load',
@@ -44,15 +47,16 @@ class LoanController extends Controller
 
     public function index()
     {
-
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed employee loan transactions page.'
+        );
 
         return view('pages.transaction.loan');
     }
 
     public function deductions(): JsonResponse
     {
-
-
         $list = DeductionModel::query()
             ->select('id', 'name')
             ->orderBy('name')
@@ -68,8 +72,6 @@ class LoanController extends Controller
 
     public function load(Request $request): JsonResponse
     {
-
-
         $validated = $request->validate([
             'deduction_id' => ['nullable', 'integer'],
             'date_from' => ['nullable', 'date'],
@@ -147,8 +149,6 @@ class LoanController extends Controller
 
     public function get(Request $request): JsonResponse
     {
-
-
         $validated = $request->validate([
             'id' => ['required', 'integer', 'exists:emloan,id'],
         ]);
@@ -197,8 +197,6 @@ class LoanController extends Controller
 
     public function employees(Request $request): JsonResponse
     {
-
-
         $validated = $request->validate([
             'q' => ['nullable', 'string'],
             'branch_id' => ['nullable', 'integer'],
@@ -265,7 +263,6 @@ class LoanController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'account_no' => ['nullable', 'string', 'max:50'],
             'amount' => ['required', 'numeric', 'min:0'],
@@ -289,12 +286,21 @@ class LoanController extends Controller
                 'loanstatus' => (int) $validated['status'],
             ]);
 
-            LogHistory::create([
-                'uid' => auth()->id(),
-                'activity' => 'Add employee loan: loan_id=' . $loan->id . ', employee=' . $loan->employee . ', deduction=' . $loan->deduction . ', amount=' . $loan->loanamt . ', date=' . $loan->ldate,
-                'logdate' => now(),
-                'actionType' => 'Create',
-            ]);
+            $this->logActivity(
+                actionKey: 'create',
+                activity: sprintf(
+                    'Created employee loan: id=%d; employee=[%s]; deduction=[%s]; account_no=%s; amount=%s; no_months=%d; loan_date=%s; status=%s.',
+                    (int) $loan->id,
+                    $this->employeeAuditLabel((int) $loan->employee),
+                    $this->deductionAuditLabel((int) $loan->deduction),
+                    $this->scalarAuditValue($loan->accntno),
+                    $this->decimalAuditValue($loan->loanamt),
+                    (int) $loan->nomnth,
+                    (string) $loan->ldate,
+                    $this->scalarAuditValue($loan->loanstatus)
+                ),
+                employeeId: (int) $loan->employee
+            );
         });
 
         return response()->json([
@@ -308,7 +314,6 @@ class LoanController extends Controller
 
     public function update(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'id' => ['required', 'integer', 'exists:emloan,id'],
             'account_no' => ['nullable', 'string', 'max:50'],
@@ -334,12 +339,28 @@ class LoanController extends Controller
                 'loanstatus' => (int) $validated['status'],
             ]);
 
-            LogHistory::create([
-                'uid' => auth()->id(),
-                'activity' => 'Edit employee loan: loan_id=' . $loan->id . ', old=' . json_encode($old) . ', new=' . json_encode($loan->fresh()->getAttributes()),
-                'logdate' => now(),
-                'actionType' => 'Update',
-            ]);
+            $this->logActivity(
+                actionKey: 'update',
+                activity: sprintf(
+                    'Updated employee loan: id=%d; employee: [%s] -> [%s]; deduction: [%s] -> [%s]; account_no: %s -> %s; amount: %s -> %s; no_months: %s -> %s; loan_date: %s -> %s; status: %s -> %s.',
+                    (int) $loan->id,
+                    $this->employeeAuditLabel(isset($old['employee']) ? (int) $old['employee'] : null),
+                    $this->employeeAuditLabel((int) $loan->employee),
+                    $this->deductionAuditLabel(isset($old['deduction']) ? (int) $old['deduction'] : null),
+                    $this->deductionAuditLabel((int) $loan->deduction),
+                    $this->scalarAuditValue($old['accntno'] ?? null),
+                    $this->scalarAuditValue($loan->accntno),
+                    $this->decimalAuditValue($old['loanamt'] ?? null),
+                    $this->decimalAuditValue($loan->loanamt),
+                    $this->scalarAuditValue($old['nomnth'] ?? null),
+                    $this->scalarAuditValue($loan->nomnth),
+                    $this->scalarAuditValue($old['ldate'] ?? null),
+                    $this->scalarAuditValue($loan->ldate),
+                    $this->scalarAuditValue($old['loanstatus'] ?? null),
+                    $this->scalarAuditValue($loan->loanstatus)
+                ),
+                employeeId: (int) $loan->employee
+            );
         });
 
         return response()->json([
@@ -350,7 +371,6 @@ class LoanController extends Controller
 
     public function delete(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'id' => ['required', 'integer', 'exists:emloan,id'],
         ]);
@@ -365,12 +385,21 @@ class LoanController extends Controller
 
             $loan->delete();
 
-            LogHistory::create([
-                'uid' => auth()->id(),
-                'activity' => 'Delete employee loan: loan_id=' . $snapshot['id'],
-                'logdate' => now(),
-                'actionType' => 'Delete',
-            ]);
+            $this->logActivity(
+                actionKey: 'delete',
+                activity: sprintf(
+                    'Deleted employee loan: id=%d; employee=[%s]; deduction=[%s]; account_no=%s; amount=%s; no_months=%s; loan_date=%s; status=%s.',
+                    (int) $snapshot['id'],
+                    $this->employeeAuditLabel(isset($snapshot['employee']) ? (int) $snapshot['employee'] : null),
+                    $this->deductionAuditLabel(isset($snapshot['deduction']) ? (int) $snapshot['deduction'] : null),
+                    $this->scalarAuditValue($snapshot['accntno'] ?? null),
+                    $this->decimalAuditValue($snapshot['loanamt'] ?? null),
+                    $this->scalarAuditValue($snapshot['nomnth'] ?? null),
+                    $this->scalarAuditValue($snapshot['ldate'] ?? null),
+                    $this->scalarAuditValue($snapshot['loanstatus'] ?? null)
+                ),
+                employeeId: isset($snapshot['employee']) ? (int) $snapshot['employee'] : null
+            );
         });
 
         return response()->json([
@@ -381,7 +410,6 @@ class LoanController extends Controller
 
     public function loandeducsched(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'loan_id' => ['required', 'integer', 'exists:emloan,id'],
         ]);
@@ -450,7 +478,6 @@ class LoanController extends Controller
 
     public function loandeducschedSave(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'loan_id' => ['required', 'integer', 'exists:emloan,id'],
             'period' => ['required', 'in:1,2,3'],
@@ -525,12 +552,21 @@ class LoanController extends Controller
                 }
             }
 
-            LogHistory::create([
-                'uid' => auth()->id(),
-                'activity' => 'Save loan deduction schedule: loan_id=' . $loan->id . ', months=' . $months . ', period=' . $period . ', amortization=' . $amortization,
-                'logdate' => now(),
-                'actionType' => 'Update',
-            ]);
+            $this->logActivity(
+                actionKey: 'update',
+                activity: sprintf(
+                    'Updated loan deduction schedule: loan_id=%d; employee=[%s]; deduction=[%s]; period=%s; months=%d; start_month=%s; end_month=%s; amortization=%s.',
+                    (int) $loan->id,
+                    $this->employeeAuditLabel((int) $loan->employee),
+                    $this->deductionAuditLabel((int) $loan->deduction),
+                    $this->loanPeriodLabel($period),
+                    $months,
+                    $start->format('Y-m'),
+                    $end->format('Y-m'),
+                    $this->decimalAuditValue($amortization)
+                ),
+                employeeId: (int) $loan->employee
+            );
         });
 
         return response()->json([
@@ -541,22 +577,27 @@ class LoanController extends Controller
 
     public function loandeducschedDel(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'loan_id' => ['required', 'integer', 'exists:emloan,id'],
         ]);
 
-        DB::transaction(function () use ($validated) {
+        $loan = EmLoanModel::findOrFail((int) $validated['loan_id']);
+
+        DB::transaction(function () use ($validated, $loan) {
             EmLoanScheduleModel::query()
                 ->where('emloan', (int) $validated['loan_id'])
                 ->delete();
 
-            LogHistory::create([
-                'uid' => auth()->id(),
-                'activity' => 'Delete employee schedule loan: loan_id=' . (int) $validated['loan_id'],
-                'logdate' => now(),
-                'actionType' => 'Delete',
-            ]);
+            $this->logActivity(
+                actionKey: 'delete',
+                activity: sprintf(
+                    'Deleted all loan deduction schedule rows: loan_id=%d; employee=[%s]; deduction=[%s].',
+                    (int) $loan->id,
+                    $this->employeeAuditLabel((int) $loan->employee),
+                    $this->deductionAuditLabel((int) $loan->deduction)
+                ),
+                employeeId: (int) $loan->employee
+            );
         });
 
         return response()->json([
@@ -567,7 +608,6 @@ class LoanController extends Controller
 
     public function loandeducschedDelRow(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'loan_id' => ['required', 'integer', 'exists:emloan,id'],
             'month_label' => ['required', 'string'],
@@ -582,25 +622,130 @@ class LoanController extends Controller
             ], 422);
         }
 
-        DB::transaction(function () use ($validated, $month, $year) {
+        $loan = EmLoanModel::findOrFail((int) $validated['loan_id']);
+
+        DB::transaction(function () use ($validated, $month, $year, $loan) {
             EmLoanScheduleModel::query()
                 ->where('emloan', (int) $validated['loan_id'])
                 ->where('lmnth', (int) $month)
                 ->where('lyr', (int) $year)
                 ->delete();
 
-            LogHistory::create([
-                'uid' => auth()->id(),
-                'activity' => 'Delete loan schedule row: loan_id=' . (int) $validated['loan_id'] . ', month=' . $month . '/' . $year,
-                'logdate' => now(),
-                'actionType' => 'Delete',
-            ]);
+            $this->logActivity(
+                actionKey: 'delete',
+                activity: sprintf(
+                    'Deleted loan deduction schedule row: loan_id=%d; employee=[%s]; deduction=[%s]; month=%02d/%04d.',
+                    (int) $loan->id,
+                    $this->employeeAuditLabel((int) $loan->employee),
+                    $this->deductionAuditLabel((int) $loan->deduction),
+                    (int) $month,
+                    (int) $year
+                ),
+                employeeId: (int) $loan->employee
+            );
         });
 
         return response()->json([
             'status' => true,
             'message' => 'Schedule row deleted successfully',
         ]);
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
+    {
+        $this->activityLogger->write(
+            moduleKey: self::MODULE_KEY,
+            actionKey: $actionKey,
+            activity: $activity,
+            employeeId: $employeeId
+        );
+    }
+
+    private function employeeAuditLabel(?int $employeeId): string
+    {
+        if (!$employeeId) {
+            return 'id=null, emp_id=null, name=Unknown';
+        }
+
+        $employee = EmployeeModel::query()
+            ->select('id', 'ecode', 'lname', 'fname', 'mname')
+            ->find($employeeId);
+
+        if (!$employee) {
+            return 'id=' . $employeeId . ', emp_id=Unknown, name=Unknown';
+        }
+
+        return sprintf(
+            'id=%d, emp_id=%s, name=%s',
+            (int) $employee->id,
+            $employee->ecode ?: 'Unknown',
+            $this->employeeFullName(
+                (string) $employee->lname,
+                (string) $employee->fname,
+                $employee->mname
+            )
+        );
+    }
+
+    private function deductionAuditLabel(?int $deductionId): string
+    {
+        if (!$deductionId) {
+            return 'id=null, name=Unknown';
+        }
+
+        $deduction = DeductionModel::query()
+            ->select('id', 'name')
+            ->find($deductionId);
+
+        if (!$deduction) {
+            return 'id=' . $deductionId . ', name=Unknown';
+        }
+
+        return sprintf(
+            'id=%d, name=%s',
+            (int) $deduction->id,
+            $deduction->name ?: 'Unknown'
+        );
+    }
+
+    private function employeeFullName(string $lname, string $fname, ?string $mname): string
+    {
+        return trim(sprintf(
+            '%s, %s %s',
+            trim($lname),
+            trim($fname),
+            trim((string) $mname)
+        ));
+    }
+
+    private function scalarAuditValue(mixed $value): string
+    {
+        if ($value === null) {
+            return 'null';
+        }
+
+        $stringValue = trim((string) $value);
+
+        return $stringValue === '' ? 'null' : $stringValue;
+    }
+
+    private function decimalAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        return number_format((float) $value, 2, '.', '');
+    }
+
+    private function loanPeriodLabel(int $period): string
+    {
+        return match ($period) {
+            1 => '15th only',
+            2 => '30th only',
+            3 => '15th and 30th',
+            default => 'Unknown',
+        };
     }
 
     private function normalizeMonthValue($value): ?string

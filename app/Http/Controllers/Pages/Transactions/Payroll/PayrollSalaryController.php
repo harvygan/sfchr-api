@@ -1,18 +1,26 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Transactions\Payroll;
 
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
-use App\Models\System\LogHistory;
+use App\Models\EmployeeModel;
 use App\Services\Payroll\PayrollSalaryGenerationService;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class PayrollSalaryController extends Controller
 {
-    public function __construct(private PayrollSalaryGenerationService $payrollSalaryGenerationService)
+    private const MODULE_KEY = 'payroll_salary';
+
+    public function __construct(
+        private readonly PayrollSalaryGenerationService $payrollSalaryGenerationService,
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('auth');
     }
@@ -22,7 +30,10 @@ class PayrollSalaryController extends Controller
         $branches = ComBranch::query()->select('id', 'name')->orderBy('name')->get();
         $departments = DepartmentModel::query()->select('id', 'name')->orderBy('name')->get();
 
-        $this->logHistory('View Generate Salary Page', 'View');
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed payroll salary generation page for generating, downloading, printing, and deleting generated salary payroll.'
+        );
 
         return view('pages.transaction.payroll.salary', compact('branches', 'departments'));
     }
@@ -32,8 +43,6 @@ class PayrollSalaryController extends Controller
         try {
             $filters = $this->validatedFilters($request, false);
             $dataset = $this->payrollSalaryGenerationService->dataset($filters);
-
-            $this->logHistory('Load Generate Salary: ' . json_encode($filters), 'View');
 
             return response()->json([
                 'status' => true,
@@ -63,11 +72,17 @@ class PayrollSalaryController extends Controller
         try {
             $filters = $this->validatedFilters($request, true);
             $result = $this->payrollSalaryGenerationService->generate($filters);
+            $filterSummary = $this->describePayrollFilters($filters);
 
-            $this->logHistory('Generate Salary: ' . json_encode([
-                'filters' => $filters,
-                'result' => $result,
-            ]), 'Create');
+            $this->logActivity(
+                actionKey: 'create',
+                activity: sprintf(
+                    'Generated payroll salary: %s; generated employee count=%d.',
+                    $filterSummary,
+                    (int) ($result['employee_count'] ?? 0)
+                ),
+                employeeId: $filters['employee_id'] ?? null
+            );
 
             return response()->json([
                 'status' => true,
@@ -135,17 +150,23 @@ class PayrollSalaryController extends Controller
         $payload = $this->buildViewPayload($filters);
         $safeType = strtolower($type);
 
-        $this->logHistory('Download Generate Salary: ' . json_encode([
-            'type' => $safeType,
-            'filters' => $filters,
-        ]), 'Download');
+        abort_unless(in_array($safeType, ['csv', 'xls', 'word', 'doc', 'pdf'], true), 404);
+
+        $this->logActivity(
+            actionKey: 'download',
+            activity: sprintf(
+                'Downloaded payroll salary report: format=%s; %s.',
+                $safeType,
+                $this->describePayrollFilters($filters)
+            ),
+            employeeId: $filters['employee_id'] ?? null
+        );
 
         return match ($safeType) {
             'csv' => $this->downloadCsv($payload),
             'xls' => $this->downloadHtmlTable($payload, 'application/vnd.ms-excel', 'salary_' . $payload['file_stub'] . '.xls'),
             'word', 'doc' => $this->downloadHtmlTable($payload, 'application/msword', 'salary_' . $payload['file_stub'] . '.doc'),
             'pdf' => $this->downloadPdf($payload),
-            default => abort(404),
         };
     }
 
@@ -154,12 +175,19 @@ class PayrollSalaryController extends Controller
         $filters = $this->validatedFilters($request, false);
         $payload = $this->buildViewPayload($filters);
 
-        $this->logHistory('Print Generate Salary: ' . json_encode($filters), 'Print');
+        $this->logActivity(
+            actionKey: 'print',
+            activity: sprintf(
+                'Printed payroll salary report: %s.',
+                $this->describePayrollFilters($filters)
+            ),
+            employeeId: $filters['employee_id'] ?? null
+        );
 
         return view('pages.transaction.payroll.salary_print', $payload + [
-            'download_mode' => false,
-            'auto_print' => true,
-        ]);
+                'download_mode' => false,
+                'auto_print' => true,
+            ]);
     }
 
     public function deleteBatch(Request $request): JsonResponse
@@ -167,11 +195,17 @@ class PayrollSalaryController extends Controller
         try {
             $filters = $this->validatedFilters($request, false);
             $count = $this->payrollSalaryGenerationService->deleteGenerated($filters);
+            $filterSummary = $this->describePayrollFilters($filters);
 
-            $this->logHistory('Delete Generate Salary: ' . json_encode([
-                'filters' => $filters,
-                'deleted_count' => $count,
-            ]), 'Delete');
+            $this->logActivity(
+                actionKey: 'delete',
+                activity: sprintf(
+                    'Deleted generated payroll salary rows: %s; deleted row count=%d.',
+                    $filterSummary,
+                    $count
+                ),
+                employeeId: $filters['employee_id'] ?? null
+            );
 
             return response()->json([
                 'status' => true,
@@ -250,13 +284,8 @@ class PayrollSalaryController extends Controller
             $filters['base_date_to'] ?? null
         );
 
-        $branchName = $filters['branch_id']
-            ? (ComBranch::query()->where('id', $filters['branch_id'])->value('name') ?? 'Unknown Branch')
-            : 'All Branch';
-
-        $departmentName = $filters['department_id']
-            ? (DepartmentModel::query()->where('id', $filters['department_id'])->value('name') ?? 'Unknown Department')
-            : 'All Department';
+        $branchName = $this->resolveBranchName($filters['branch_id'] ?? null);
+        $departmentName = $this->resolveDepartmentName($filters['department_id'] ?? null);
 
         return [
             'columns' => $dataset['columns'],
@@ -325,9 +354,9 @@ class PayrollSalaryController extends Controller
     private function downloadHtmlTable(array $payload, string $contentType, string $filename)
     {
         $html = view('pages.transaction.payroll.salary_print', $payload + [
-            'download_mode' => true,
-            'auto_print' => false,
-        ])->render();
+                'download_mode' => true,
+                'auto_print' => false,
+            ])->render();
 
         return response($html)
             ->header('Content-Type', $contentType . '; charset=UTF-8')
@@ -338,9 +367,9 @@ class PayrollSalaryController extends Controller
     {
         if (class_exists('Dompdf\\Dompdf')) {
             $html = view('pages.transaction.payroll.salary_print', $payload + [
-                'download_mode' => true,
-                'auto_print' => false,
-            ])->render();
+                    'download_mode' => true,
+                    'auto_print' => false,
+                ])->render();
 
             $dompdf = new \Dompdf\Dompdf(['isRemoteEnabled' => true]);
             $dompdf->loadHtml($html);
@@ -353,26 +382,161 @@ class PayrollSalaryController extends Controller
         }
 
         $html = view('pages.transaction.payroll.salary_print', $payload + [
-            'download_mode' => true,
-            'auto_print' => false,
-        ])->render();
+                'download_mode' => true,
+                'auto_print' => false,
+            ])->render();
 
         return response($html)
             ->header('Content-Type', 'application/pdf')
             ->header('Content-Disposition', 'attachment; filename="salary_' . $payload['file_stub'] . '.pdf"');
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function describePayrollFilters(array $filters): string
+    {
+        [$rangeFrom, $rangeTo] = $this->payrollSalaryGenerationService->resolveRange(
+            (int) $filters['month'],
+            (int) $filters['year'],
+            (int) $filters['cutoff'],
+            $filters['base_date_from'] ?? null,
+            $filters['base_date_to'] ?? null
+        );
+
+        return sprintf(
+            'period=%s %d, cutoff=%s, range=%s to %s, branch=%s, department=%s, employee=%s, on_hold=%s',
+            date('F', strtotime(sprintf('%04d-%02d-01', (int) $filters['year'], (int) $filters['month']))),
+            (int) $filters['year'],
+            $this->cutoffLabel((int) $filters['cutoff']),
+            $rangeFrom,
+            $rangeTo,
+            $this->formatBranchReference($filters['branch_id'] ?? null),
+            $this->formatDepartmentReference($filters['department_id'] ?? null),
+            $this->formatEmployeeReference($filters['employee_id'] ?? null),
+            ((int) ($filters['on_hold'] ?? 0) === 1) ? 'Yes' : 'No'
+        );
+    }
+
+    private function cutoffLabel(int $cutoff): string
+    {
+        return match ($cutoff) {
+            1 => '15th of the Month',
+            2 => '30th of the Month',
+            3 => '15th & 30th of the Month',
+            default => 'Unknown Cutoff',
+        };
+    }
+
+    private function resolveBranchName(?int $branchId): string
+    {
+        if (empty($branchId)) {
+            return 'All Branch';
+        }
+
+        return ComBranch::query()
+            ->where('id', $branchId)
+            ->value('name') ?? 'Unknown Branch';
+    }
+
+    private function resolveDepartmentName(?int $departmentId): string
+    {
+        if (empty($departmentId)) {
+            return 'All Department';
+        }
+
+        return DepartmentModel::query()
+            ->where('id', $departmentId)
+            ->value('name') ?? 'Unknown Department';
+    }
+
+    private function formatBranchReference(?int $branchId): string
+    {
+        if (empty($branchId)) {
+            return 'All Branch';
+        }
+
+        return sprintf(
+            'id=%d, name=%s',
+            $branchId,
+            $this->formatAuditValue($this->resolveBranchName($branchId))
+        );
+    }
+
+    private function formatDepartmentReference(?int $departmentId): string
+    {
+        if (empty($departmentId)) {
+            return 'All Department';
+        }
+
+        return sprintf(
+            'id=%d, name=%s',
+            $departmentId,
+            $this->formatAuditValue($this->resolveDepartmentName($departmentId))
+        );
+    }
+
+    private function formatEmployeeReference(?int $employeeId): string
+    {
+        if (empty($employeeId)) {
+            return 'All Employees';
+        }
+
+        $employee = EmployeeModel::query()
+            ->select('id', 'ecode', 'lname', 'fname', 'mname')
+            ->find($employeeId);
+
+        if (! $employee) {
+            return sprintf(
+                'id=%d, ecode=Unknown, name=Unknown',
+                $employeeId
+            );
+        }
+
+        return sprintf(
+            'id=%d, ecode=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->ecode),
+            $this->formatAuditValue($this->buildEmployeeName($employee))
+        );
+    }
+
+    private function buildEmployeeName(EmployeeModel $employee): string
+    {
+        $last = trim((string) $employee->lname);
+        $first = trim((string) $employee->fname);
+        $middle = trim((string) $employee->mname);
+
+        $givenNames = trim($first . ' ' . $middle);
+
+        if ($last !== '' && $givenNames !== '') {
+            return $last . ', ' . $givenNames;
+        }
+
+        return trim($last . ' ' . $givenNames);
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid' => auth()->id(),
-                'activity' => $activity,
-                'logdate' => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
-            // keep silent to match project pattern
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep logging non-blocking so payroll salary actions still work.
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

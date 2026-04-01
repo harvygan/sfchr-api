@@ -1,11 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Transactions\Schedules;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\SchedSpecial;
 use App\Models\SchedSpecialDetModel;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,8 +16,11 @@ use Illuminate\Support\Facades\Log;
 
 class DtrMonthlyScheduleController extends Controller
 {
-    public function __construct()
-    {
+    private const MODULE_KEY = 'dtr_monthly_schedule';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
         $this->middleware('permission:transched dtrmonthsched')->only([
             'index',
             'load',
@@ -37,6 +43,11 @@ class DtrMonthlyScheduleController extends Controller
 
     public function index()
     {
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed DTR monthly schedule page for managing employee monthly schedules.'
+        );
+
         return view('pages.transaction.schedule.dtr_monthly_schedule');
     }
 
@@ -44,7 +55,7 @@ class DtrMonthlyScheduleController extends Controller
     {
         $validated = $request->validate([
             'month' => 'required|integer|between:1,12',
-            'year'  => 'required|integer|min:2000|max:2100',
+            'year' => 'required|integer|min:2000|max:2100',
         ]);
 
         $rows = DB::table('schedspecial as ss')
@@ -75,23 +86,23 @@ class DtrMonthlyScheduleController extends Controller
 
         return response()->json([
             'status' => true,
-            'data'   => $rows,
+            'data' => $rows,
         ]);
     }
 
     public function employeeOptions(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'month'         => ['nullable', 'integer', 'between:1,12'],
-            'year'          => ['nullable', 'integer', 'min:2000', 'max:2100'],
-            'branch_id'     => ['nullable', 'integer'],
+            'month' => ['nullable', 'integer', 'between:1,12'],
+            'year' => ['nullable', 'integer', 'min:2000', 'max:2100'],
+            'branch_id' => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
-            'q'             => ['nullable', 'string'],
+            'q' => ['nullable', 'string'],
         ]);
 
         $month = isset($validated['month']) ? (int) $validated['month'] : null;
-        $year  = isset($validated['year']) ? (int) $validated['year'] : null;
-        $q     = trim((string) ($validated['q'] ?? ''));
+        $year = isset($validated['year']) ? (int) $validated['year'] : null;
+        $q = trim((string) ($validated['q'] ?? ''));
 
         $query = DB::table('employee as em')
             ->leftJoin('combranch as b', 'b.id', '=', 'em.branch')
@@ -136,16 +147,16 @@ class DtrMonthlyScheduleController extends Controller
                 ->values()
                 ->all();
 
-            if (!empty($existingDtrIds)) {
+            if (! empty($existingDtrIds)) {
                 $query->whereNotIn('em.dtrid', $existingDtrIds);
             }
         }
 
-        if (!empty($validated['branch_id'])) {
+        if (! empty($validated['branch_id'])) {
             $query->where('em.branch', (int) $validated['branch_id']);
         }
 
-        if (!empty($validated['department_id'])) {
+        if (! empty($validated['department_id'])) {
             $query->where('em.dept', (int) $validated['department_id']);
         }
 
@@ -160,20 +171,20 @@ class DtrMonthlyScheduleController extends Controller
 
         $list = $query->limit(500)->get()->map(function ($row) {
             return [
-                'id'            => (int) $row->id,
-                'emp_id_no'     => $row->emp_id_no,
-                'name'          => trim((string) $row->name),
-                'branch_id'     => $row->branch_id ? (int) $row->branch_id : null,
-                'branch'        => $row->branch ?? '',
+                'id' => (int) $row->id,
+                'emp_id_no' => $row->emp_id_no,
+                'name' => trim((string) $row->name),
+                'branch_id' => $row->branch_id ? (int) $row->branch_id : null,
+                'branch' => $row->branch ?? '',
                 'department_id' => $row->department_id ? (int) $row->department_id : null,
-                'department'    => $row->department ?? '',
-                'designation'   => $row->designation ?? '',
+                'department' => $row->department ?? '',
+                'designation' => $row->designation ?? '',
             ];
         });
 
         return response()->json([
             'status' => true,
-            'data'   => [
+            'data' => [
                 'list' => $list,
             ],
         ]);
@@ -183,24 +194,24 @@ class DtrMonthlyScheduleController extends Controller
     {
         $validated = $request->validate([
             'emp_id' => 'required|integer|exists:employee,id',
-            'month'  => 'required|integer|between:1,12',
-            'year'   => 'required|integer|min:2000|max:2100',
+            'month' => 'required|integer|between:1,12',
+            'year' => 'required|integer|min:2000|max:2100',
         ]);
 
         $employee = EmployeeModel::query()
-            ->select('id', 'dtrid')
+            ->select('id', 'dtrid', 'ecode', 'lname', 'fname', 'mname')
             ->find($validated['emp_id']);
 
-        if (!$employee) {
+        if (! $employee) {
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'Employee not found.',
             ], 404);
         }
 
         if (empty($employee->dtrid)) {
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'Employee has no DTR ID.',
             ], 422);
         }
@@ -213,7 +224,7 @@ class DtrMonthlyScheduleController extends Controller
 
         if ($exists) {
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'Employee already has a monthly schedule for this period.',
             ], 409);
         }
@@ -222,9 +233,9 @@ class DtrMonthlyScheduleController extends Controller
 
         try {
             $schedule = SchedSpecial::create([
-                'emid'  => $employee->dtrid,
+                'emid' => $employee->dtrid,
                 'lmnth' => (int) $validated['month'],
-                'lyr'   => (int) $validated['year'],
+                'lyr' => (int) $validated['year'],
             ]);
 
             $daysInMonth = cal_days_in_month(
@@ -237,15 +248,15 @@ class DtrMonthlyScheduleController extends Controller
 
             for ($day = 1; $day <= $daysInMonth; $day++) {
                 $detailRows[] = [
-                    'schedspec'   => $schedule->id,
-                    'specdate'    => sprintf('%04d-%02d-%02d', (int) $validated['year'], (int) $validated['month'], $day),
-                    'amintime'    => null,
-                    'amouttime'   => null,
-                    'pmintime'    => null,
-                    'pmouttime'   => null,
-                    'aminottime'  => null,
+                    'schedspec' => $schedule->id,
+                    'specdate' => sprintf('%04d-%02d-%02d', (int) $validated['year'], (int) $validated['month'], $day),
+                    'amintime' => null,
+                    'amouttime' => null,
+                    'pmintime' => null,
+                    'pmouttime' => null,
+                    'aminottime' => null,
                     'amoutottime' => null,
-                    'pminottime'  => null,
+                    'pminottime' => null,
                     'pmoutottime' => null,
                 ];
             }
@@ -254,12 +265,22 @@ class DtrMonthlyScheduleController extends Controller
 
             DB::commit();
 
+            $this->logActivity(
+                actionKey: 'create',
+                activity: sprintf(
+                    'Created DTR monthly schedule: %s; created daily schedule rows=%d.',
+                    $this->describeSchedule($schedule, $employee),
+                    $daysInMonth
+                ),
+                employeeId: (int) $employee->id
+            );
+
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'Employee added to monthly schedule successfully.',
-                'data'    => [
+                'data' => [
                     'schedule_id' => $schedule->id,
-                    'rows_count'  => $daysInMonth,
+                    'rows_count' => $daysInMonth,
                 ],
             ]);
         } catch (\Throwable $e) {
@@ -267,11 +288,11 @@ class DtrMonthlyScheduleController extends Controller
 
             Log::error('DTR monthly addEmployee failed', [
                 'message' => $e->getMessage(),
-                'trace'   => $e->getTraceAsString(),
+                'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'Failed to add employee schedule.',
             ], 500);
         }
@@ -281,8 +302,8 @@ class DtrMonthlyScheduleController extends Controller
     {
         $validated = $request->validate([
             'emp_id' => 'required|integer',
-            'month'  => 'required|integer|between:1,12',
-            'year'   => 'required|integer|min:2000|max:2100',
+            'month' => 'required|integer|between:1,12',
+            'year' => 'required|integer|min:2000|max:2100',
         ]);
 
         try {
@@ -292,9 +313,9 @@ class DtrMonthlyScheduleController extends Controller
                 ->where('lyr', (int) $validated['year'])
                 ->first();
 
-            if (!$schedule) {
+            if (! $schedule) {
                 return response()->json([
-                    'status'  => false,
+                    'status' => false,
                     'message' => 'Schedule not found.',
                 ], 404);
             }
@@ -312,20 +333,20 @@ class DtrMonthlyScheduleController extends Controller
                     : date('Y-m-d', strtotime((string) $detail->specdate));
 
                 $mapped[$dateKey] = [
-                    'amintime'    => $this->displayTime($detail->amintime),
-                    'amouttime'   => $this->displayTime($detail->amouttime),
-                    'pmintime'    => $this->displayTime($detail->pmintime),
-                    'pmouttime'   => $this->displayTime($detail->pmouttime),
-                    'aminottime'  => $this->displayTime($detail->aminottime),
+                    'amintime' => $this->displayTime($detail->amintime),
+                    'amouttime' => $this->displayTime($detail->amouttime),
+                    'pmintime' => $this->displayTime($detail->pmintime),
+                    'pmouttime' => $this->displayTime($detail->pmouttime),
+                    'aminottime' => $this->displayTime($detail->aminottime),
                     'amoutottime' => $this->displayTime($detail->amoutottime),
-                    'pminottime'  => $this->displayTime($detail->pminottime),
+                    'pminottime' => $this->displayTime($detail->pminottime),
                     'pmoutottime' => $this->displayTime($detail->pmoutottime),
                 ];
             }
 
             return response()->json([
                 'status' => true,
-                'data'   => [
+                'data' => [
                     'sched_id' => $schedule->id,
                     'schedule' => $mapped,
                 ],
@@ -334,11 +355,11 @@ class DtrMonthlyScheduleController extends Controller
             Log::error('DTR monthly loadSchedule failed', [
                 'payload' => $request->all(),
                 'message' => $e->getMessage(),
-                'trace'   => $e->getTraceAsString(),
+                'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => $e->getMessage(),
             ], 500);
         }
@@ -348,21 +369,21 @@ class DtrMonthlyScheduleController extends Controller
     {
         $validated = $request->validate([
             'emp_id' => 'required|integer',
-            'month'  => 'required|integer|between:1,12',
-            'year'   => 'required|integer|min:2000|max:2100',
-            'rows'   => 'required',
+            'month' => 'required|integer|between:1,12',
+            'year' => 'required|integer|min:2000|max:2100',
+            'rows' => 'required',
         ]);
 
         try {
-            $schedule = SchedSpecial::query()
+            $schedule = SchedSpecial::with('employee')
                 ->where('id', (int) $validated['emp_id'])
                 ->where('lmnth', (int) $validated['month'])
                 ->where('lyr', (int) $validated['year'])
                 ->first();
 
-            if (!$schedule) {
+            if (! $schedule) {
                 return response()->json([
-                    'status'  => false,
+                    'status' => false,
                     'message' => 'Schedule not found for the selected period.',
                 ], 404);
             }
@@ -371,19 +392,28 @@ class DtrMonthlyScheduleController extends Controller
                 ? $request->rows
                 : json_decode($request->rows, true);
 
-            if (!is_array($rows)) {
+            if (! is_array($rows)) {
                 return response()->json([
-                    'status'  => false,
+                    'status' => false,
                     'message' => 'Invalid schedule rows payload.',
                 ], 422);
             }
+
+            $existingDetails = SchedSpecialDetModel::query()
+                ->where('schedspec', $schedule->id)
+                ->get()
+                ->keyBy(function (SchedSpecialDetModel $detail) {
+                    return $detail->specdate instanceof \Carbon\Carbon
+                        ? $detail->specdate->format('Y-m-d')
+                        : date('Y-m-d', strtotime((string) $detail->specdate));
+                });
 
             DB::beginTransaction();
 
             foreach ($rows as $row) {
                 $date = $row['date'] ?? null;
 
-                if (!$date) {
+                if (! $date) {
                     continue;
                 }
 
@@ -394,22 +424,22 @@ class DtrMonthlyScheduleController extends Controller
 
                 if ($existing) {
                     $existing->update([
-                        'amintime'  => $this->nullableTime($row['am_in'] ?? null),
+                        'amintime' => $this->nullableTime($row['am_in'] ?? null),
                         'amouttime' => $this->nullableTime($row['am_out'] ?? null),
-                        'pmintime'  => $this->nullableTime($row['pm_in'] ?? null),
+                        'pmintime' => $this->nullableTime($row['pm_in'] ?? null),
                         'pmouttime' => $this->nullableTime($row['pm_out'] ?? null),
                     ]);
                 } else {
                     SchedSpecialDetModel::query()->create([
-                        'schedspec'   => $schedule->id,
-                        'specdate'    => $date,
-                        'amintime'    => $this->nullableTime($row['am_in'] ?? null),
-                        'amouttime'   => $this->nullableTime($row['am_out'] ?? null),
-                        'pmintime'    => $this->nullableTime($row['pm_in'] ?? null),
-                        'pmouttime'   => $this->nullableTime($row['pm_out'] ?? null),
-                        'aminottime'  => null,
+                        'schedspec' => $schedule->id,
+                        'specdate' => $date,
+                        'amintime' => $this->nullableTime($row['am_in'] ?? null),
+                        'amouttime' => $this->nullableTime($row['am_out'] ?? null),
+                        'pmintime' => $this->nullableTime($row['pm_in'] ?? null),
+                        'pmouttime' => $this->nullableTime($row['pm_out'] ?? null),
+                        'aminottime' => null,
                         'amoutottime' => null,
-                        'pminottime'  => null,
+                        'pminottime' => null,
                         'pmoutottime' => null,
                     ]);
                 }
@@ -417,8 +447,20 @@ class DtrMonthlyScheduleController extends Controller
 
             DB::commit();
 
+            $changeSummary = $this->buildScheduleChangeSummary($rows, $existingDetails);
+
+            $this->logActivity(
+                actionKey: 'update',
+                activity: sprintf(
+                    'Updated DTR monthly schedule: %s; changes: %s.',
+                    $this->describeSchedule($schedule, $schedule->employee),
+                    $changeSummary
+                ),
+                employeeId: $schedule->employee?->id
+            );
+
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'Schedule updated successfully.',
             ]);
         } catch (\Throwable $e) {
@@ -427,11 +469,11 @@ class DtrMonthlyScheduleController extends Controller
             Log::error('DTR monthly saveSchedule failed', [
                 'payload' => $request->all(),
                 'message' => $e->getMessage(),
-                'trace'   => $e->getTraceAsString(),
+                'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => $e->getMessage(),
             ], 500);
         }
@@ -441,18 +483,18 @@ class DtrMonthlyScheduleController extends Controller
     {
         $validated = $request->validate([
             'month' => 'required|integer|between:1,12',
-            'year'  => 'required|integer|min:2000|max:2100',
+            'year' => 'required|integer|min:2000|max:2100',
         ]);
 
-        $schedule = SchedSpecial::query()
+        $schedule = SchedSpecial::with('employee')
             ->where('id', (int) $empId)
             ->where('lmnth', (int) $validated['month'])
             ->where('lyr', (int) $validated['year'])
             ->first();
 
-        if (!$schedule) {
+        if (! $schedule) {
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'No schedule found to delete.',
             ], 404);
         }
@@ -460,16 +502,33 @@ class DtrMonthlyScheduleController extends Controller
         DB::beginTransaction();
 
         try {
+            $detailsCount = SchedSpecialDetModel::query()
+                ->where('schedspec', $schedule->id)
+                ->count();
+
             SchedSpecialDetModel::query()
                 ->where('schedspec', $schedule->id)
                 ->delete();
+
+            $scheduleSummary = $this->describeSchedule($schedule, $schedule->employee);
+            $employeeId = $schedule->employee?->id;
 
             $schedule->delete();
 
             DB::commit();
 
+            $this->logActivity(
+                actionKey: 'delete',
+                activity: sprintf(
+                    'Deleted DTR monthly schedule: %s; deleted daily schedule rows=%d.',
+                    $scheduleSummary,
+                    $detailsCount
+                ),
+                employeeId: $employeeId
+            );
+
             return response()->json([
-                'status'  => true,
+                'status' => true,
                 'message' => 'Schedule deleted successfully.',
             ]);
         } catch (\Throwable $e) {
@@ -477,14 +536,136 @@ class DtrMonthlyScheduleController extends Controller
 
             Log::error('DTR monthly deleteEmployee failed', [
                 'message' => $e->getMessage(),
-                'trace'   => $e->getTraceAsString(),
+                'trace' => $e->getTraceAsString(),
             ]);
 
             return response()->json([
-                'status'  => false,
+                'status' => false,
                 'message' => 'Failed to delete schedule.',
             ], 500);
         }
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
+    {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep logging non-blocking so monthly schedule actions still work.
+        }
+    }
+
+    private function describeSchedule(SchedSpecial $schedule, ?EmployeeModel $employee = null): string
+    {
+        $employee ??= $schedule->employee;
+
+        return sprintf(
+            'schedule_id=%d, employee=%s, period=%04d-%02d',
+            (int) $schedule->id,
+            $this->describeEmployeeReference($employee, $schedule->emid),
+            (int) $schedule->lyr,
+            (int) $schedule->lmnth
+        );
+    }
+
+    private function describeEmployeeReference(?EmployeeModel $employee, mixed $dtrId = null): string
+    {
+        if ($employee === null && $dtrId !== null) {
+            $employee = EmployeeModel::query()
+                ->select('id', 'dtrid', 'ecode', 'lname', 'fname', 'mname')
+                ->where('dtrid', $dtrId)
+                ->first();
+        }
+
+        if ($employee === null) {
+            return 'id=Unknown, dtrid=' . $this->formatAuditValue($dtrId) . ', ecode=Unknown, name=Unknown';
+        }
+
+        return sprintf(
+            'id=%d, dtrid=%s, ecode=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->dtrid),
+            $this->formatAuditValue($employee->ecode),
+            $this->formatAuditValue($this->buildEmployeeName($employee))
+        );
+    }
+
+    private function buildEmployeeName(EmployeeModel $employee): string
+    {
+        $last = trim((string) $employee->lname);
+        $first = trim((string) $employee->fname);
+        $middle = trim((string) $employee->mname);
+
+        $given = trim($first . ' ' . $middle);
+
+        if ($last !== '' && $given !== '') {
+            return $last . ', ' . $given;
+        }
+
+        return trim($last . ' ' . $given);
+    }
+
+    private function buildScheduleChangeSummary(array $rows, $existingDetails): string
+    {
+        $changes = [];
+
+        foreach ($rows as $row) {
+            $date = $row['date'] ?? null;
+
+            if (! $date) {
+                continue;
+            }
+
+            $existing = $existingDetails->get($date);
+
+            $fieldMap = [
+                'am_in' => 'amintime',
+                'am_out' => 'amouttime',
+                'pm_in' => 'pmintime',
+                'pm_out' => 'pmouttime',
+            ];
+
+            $dateChanges = [];
+
+            foreach ($fieldMap as $payloadField => $dbField) {
+                $oldValue = $existing ? $this->displayTime($existing->{$dbField}) : null;
+                $newValue = $this->displayTime($this->nullableTime($row[$payloadField] ?? null));
+
+                if ((string) $oldValue !== (string) $newValue) {
+                    $dateChanges[] = sprintf(
+                        '%s: %s -> %s',
+                        $payloadField,
+                        $this->formatAuditValue($oldValue),
+                        $this->formatAuditValue($newValue)
+                    );
+                }
+            }
+
+            if ($dateChanges !== []) {
+                $changes[] = sprintf(
+                    '%s [%s]',
+                    $date,
+                    implode('; ', $dateChanges)
+                );
+            }
+        }
+
+        if ($changes === []) {
+            return 'no daily schedule values changed';
+        }
+
+        $preview = array_slice($changes, 0, 5);
+
+        if (count($changes) > 5) {
+            $preview[] = sprintf('plus %d more date changes', count($changes) - 5);
+        }
+
+        return implode('; ', $preview);
     }
 
     private function nullableTime($value): ?string
@@ -508,10 +689,23 @@ class DtrMonthlyScheduleController extends Controller
 
     private function displayTime($value): ?string
     {
-        if (!$value) {
+        if (! $value) {
             return null;
         }
 
         return substr((string) $value, 0, 5);
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

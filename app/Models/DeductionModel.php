@@ -83,5 +83,4 @@ class DeductionModel extends Model
         return $this->hasMany(LegacyPayReleaseModel::class, 'payid', 'id');
     }
 
-
 }

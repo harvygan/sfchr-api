@@ -20,4 +20,10 @@ class DeductionTableModel extends Model
         'see',
         'deduction'
     ];
+
+    public function deduction()
+    {
+        return $this->belongsTo(DeductionModel::class, 'deduction', 'id');
+    }
+
 }

@@ -1,11 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Transactions\DtrFilling;
 
 use App\Http\Controllers\Controller;
 use App\Models\Leaveconsume;
 use App\Models\LeaveFile;
 use App\Models\Leavehrapp;
+use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,8 +16,9 @@ use Illuminate\Support\Facades\DB;
 
 class LeaveController extends Controller
 {
-    public function __construct()
-    {
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
         $this->middleware('permission:transaction leave')->only([
             'index',
             'loadPending',
@@ -35,6 +39,11 @@ class LeaveController extends Controller
     public function index()
     {
         abort_unless(auth()->user()?->can('transaction leave'), 403);
+
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed leave approval page.'
+        );
 
         return view('pages.transaction.dtr_filling.leave');
     }
@@ -133,7 +142,7 @@ class LeaveController extends Controller
             'hr_remark'            => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $leave = LeaveFile::findOrFail($validated['id']);
+        $leave = LeaveFile::with(['employee'])->findOrFail($validated['id']);
 
         abort_if((int) ($leave->apprec ?? 0) !== 1, 422, 'Only recommended leave applications can be finally approved.');
 
@@ -172,6 +181,24 @@ class LeaveController extends Controller
             );
         });
 
+        $this->logActivity(
+            actionKey: 'approve',
+            activity: sprintf(
+                'Approved leave application: id=%d, employee=%s, leave_type=%s, filing_date=%s, inclusive_date=%s, approved_with_pay=%s, approved_without_pay=%s, approved_others=%s, approved_others_text=%s, hr_remark=%s.',
+                $leave->id,
+                $this->employeeAuditLabel($leave),
+                $leave->modname ?? 'Unknown',
+                $this->formatDateValue($leave->filingdate),
+                $this->formatInclusiveDate($leave->dincfdate, $leave->dinctdate),
+                $this->formatNumber($approvedWithPay),
+                $this->formatNumber($approvedWithoutPay),
+                $this->formatNumber($approvedOthers),
+                $validated['approved_others_text'] ?? '',
+                $validated['hr_remark'] ?? ''
+            ),
+            employeeId: (int) ($leave->emid ?? 0) ?: null
+        );
+
         return response()->json([
             'status'  => true,
             'message' => 'Leave approved successfully.',
@@ -187,7 +214,7 @@ class LeaveController extends Controller
             'hr_remark' => ['required', 'string', 'max:1000'],
         ]);
 
-        $leave = LeaveFile::findOrFail($validated['id']);
+        $leave = LeaveFile::with(['employee'])->findOrFail($validated['id']);
 
         abort_if((int) ($leave->apprec ?? 0) !== 1, 422, 'Only recommended leave applications can be finally disapproved.');
 
@@ -212,6 +239,20 @@ class LeaveController extends Controller
 
             Leaveconsume::where('leavefile', $leave->id)->delete();
         });
+
+        $this->logActivity(
+            actionKey: 'disapprove',
+            activity: sprintf(
+                'Disapproved leave application: id=%d, employee=%s, leave_type=%s, filing_date=%s, inclusive_date=%s, hr_remark=%s.',
+                $leave->id,
+                $this->employeeAuditLabel($leave),
+                $leave->modname ?? 'Unknown',
+                $this->formatDateValue($leave->filingdate),
+                $this->formatInclusiveDate($leave->dincfdate, $leave->dinctdate),
+                $validated['hr_remark']
+            ),
+            employeeId: (int) ($leave->emid ?? 0) ?: null
+        );
 
         return response()->json([
             'status'  => true,
@@ -303,5 +344,38 @@ class LeaveController extends Controller
             2       => 'Not Requested',
             default => null,
         };
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
+    {
+        try {
+            $this->activityLogger->write(
+                moduleKey: 'dtr_filling_leave',
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable $e) {
+            // keep silent to preserve existing controller behavior
+        }
+    }
+
+    private function employeeAuditLabel(LeaveFile $leave): string
+    {
+        return sprintf(
+            'id=%d, name=%s',
+            (int) ($leave->emid ?? 0),
+            $leave->employee?->full_name ?? 'Unknown'
+        );
+    }
+
+    private function formatDateValue($date): string
+    {
+        return $date ? Carbon::parse($date)->format('Y-m-d') : '';
+    }
+
+    private function formatNumber(float $value): string
+    {
+        return number_format($value, 2, '.', '');
     }
 }

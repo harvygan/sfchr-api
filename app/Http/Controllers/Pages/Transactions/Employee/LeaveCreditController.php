@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Transactions\Employee;
 
 use App\Http\Controllers\Controller;
@@ -7,14 +9,19 @@ use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\Emleaverec;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class LeaveCreditController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'employee_leave_credit';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('permission:view leave credit')->only([
             'index',
@@ -27,12 +34,18 @@ class LeaveCreditController extends Controller
             'save',
         ]);
     }
+
     public function index()
     {
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed leave credit page for maintaining employee leave credit balances and monthly accrual values.'
+        );
+
         return view('pages.transaction.employee.leave_credit');
     }
 
-    public function branches()
+    public function branches(): JsonResponse
     {
         $rows = ComBranch::query()
             ->select('id', 'name')
@@ -44,7 +57,7 @@ class LeaveCreditController extends Controller
         ]);
     }
 
-    public function departments(Request $request)
+    public function departments(Request $request): JsonResponse
     {
         $rows = DepartmentModel::query()
             ->select('id', 'name')
@@ -56,9 +69,8 @@ class LeaveCreditController extends Controller
         ]);
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
@@ -130,16 +142,13 @@ class LeaveCreditController extends Controller
             ];
         });
 
-        $this->logHistory('Load Leave Credit List', 'View');
-
         return response()->json([
             'data' => $rows,
         ]);
     }
 
-    public function save(Request $request)
+    public function save(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'year'                     => ['required', 'integer', 'min:2000', 'max:2100'],
             'items'                    => ['required', 'array'],
@@ -189,13 +198,16 @@ class LeaveCreditController extends Controller
 
         try {
             $employeeMap = EmployeeModel::query()
-                ->select('id', 'dtrid')
+                ->select('id', 'dtrid', 'ecode', 'lname', 'fname', 'mname')
                 ->whereIn('id', array_keys($normalizedItems))
                 ->get()
                 ->keyBy('id');
 
             $savedCount = 0;
+            $createdCount = 0;
+            $updatedCount = 0;
             $skipped = [];
+            $savedDetails = [];
 
             foreach ($normalizedItems as $employeeId => $item) {
                 $employee = $employeeMap->get($employeeId);
@@ -231,6 +243,14 @@ class LeaveCreditController extends Controller
                     ->where('yrleave', $year)
                     ->first();
 
+                $oldValues = [
+                    'rem_vl' => round((float) ($existing->remvleave ?? 0), 2),
+                    'rem_sl' => round((float) ($existing->remsleave ?? 0), 2),
+                    'monthly_vl' => round((float) ($existing->vacleave ?? 0), 2),
+                    'monthly_sl' => round((float) ($existing->sickleave ?? 0), 2),
+                    'montheffect' => isset($existing->montheffect) ? (int) $existing->montheffect : null,
+                ];
+
                 if ($existing) {
                     $affected = DB::table('emleaverec')
                         ->where('emid', $employee->dtrid)
@@ -238,6 +258,7 @@ class LeaveCreditController extends Controller
                         ->update($data);
 
                     $savedCount += ($affected >= 0 ? 1 : 0);
+                    $updatedCount += ($affected >= 0 ? 1 : 0);
                 } else {
                     DB::table('emleaverec')->insert([
                         'emid'        => $employee->dtrid,
@@ -250,7 +271,21 @@ class LeaveCreditController extends Controller
                     ]);
 
                     $savedCount++;
+                    $createdCount++;
                 }
+
+                $savedDetails[] = [
+                    'employee_id' => (int) $employee->id,
+                    'employee' => $employee,
+                    'old' => $oldValues,
+                    'new' => [
+                        'rem_vl' => round((float) $item['rem_vl'], 2),
+                        'rem_sl' => round((float) $item['rem_sl'], 2),
+                        'monthly_vl' => round((float) $item['monthly_vl'], 2),
+                        'monthly_sl' => round((float) $item['monthly_sl'], 2),
+                        'montheffect' => $monthEffect,
+                    ],
+                ];
             }
 
             if ($savedCount === 0) {
@@ -271,7 +306,22 @@ class LeaveCreditController extends Controller
 
             DB::commit();
 
-            $this->logHistory('Save Leave Credit Records', 'Update');
+            $actionKey = $this->resolveSaveActionKey($createdCount, $updatedCount);
+
+            $this->logActivity(
+                actionKey: $actionKey,
+                activity: sprintf(
+                    '%s leave credit records: year=%d; saved_count=%d; created=%d; updated=%d; skipped=%d; changes=%s.',
+                    $this->actionVerb($actionKey),
+                    $year,
+                    $savedCount,
+                    $createdCount,
+                    $updatedCount,
+                    count($skipped),
+                    $this->buildSavedDetailsSummary($savedDetails)
+                ),
+                employeeId: $this->resolveAuditEmployeeId($savedDetails)
+            );
 
             return response()->json([
                 'success'    => true,
@@ -357,16 +407,120 @@ class LeaveCreditController extends Controller
         return $map[$monthName] ?? null;
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function resolveSaveActionKey(int $createdCount, int $updatedCount): string
+    {
+        if ($createdCount > 0 && $updatedCount === 0) {
+            return 'create';
+        }
+
+        return 'update';
+    }
+
+    private function actionVerb(string $actionKey): string
+    {
+        return match ($actionKey) {
+            'create' => 'Created',
+            default => 'Updated',
+        };
+    }
+
+    private function buildSavedDetailsSummary(array $savedDetails): string
+    {
+        if ($savedDetails === []) {
+            return 'none';
+        }
+
+        $summaries = [];
+
+        foreach (array_slice($savedDetails, 0, 3) as $detail) {
+            /** @var \App\Models\EmployeeModel $employee */
+            $employee = $detail['employee'];
+            $old = $detail['old'];
+            $new = $detail['new'];
+
+            $summaries[] = sprintf(
+                'employee=%s; rem_vl=%s -> %s; rem_sl=%s -> %s; monthly_vl=%s -> %s; monthly_sl=%s -> %s; effectivity=%s -> %s',
+                $this->formatEmployeeReference($employee),
+                $this->formatAmount($old['rem_vl']),
+                $this->formatAmount($new['rem_vl']),
+                $this->formatAmount($old['rem_sl']),
+                $this->formatAmount($new['rem_sl']),
+                $this->formatAmount($old['monthly_vl']),
+                $this->formatAmount($new['monthly_vl']),
+                $this->formatAmount($old['monthly_sl']),
+                $this->formatAmount($new['monthly_sl']),
+                $this->formatMonthValue($old['montheffect']),
+                $this->formatMonthValue($new['montheffect'])
+            );
+        }
+
+        if (count($savedDetails) > 3) {
+            $summaries[] = sprintf(
+                'plus %d more employee leave credit change(s)',
+                count($savedDetails) - 3
+            );
+        }
+
+        return implode('; ', $summaries);
+    }
+
+    private function resolveAuditEmployeeId(array $savedDetails): ?int
+    {
+        if (count($savedDetails) !== 1) {
+            return null;
+        }
+
+        return (int) ($savedDetails[0]['employee_id'] ?? 0) ?: null;
+    }
+
+    private function formatEmployeeReference(EmployeeModel $employee): string
+    {
+        return sprintf(
+            'id=%d, ecode=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->ecode),
+            $this->formatAuditValue($this->employeeName($employee))
+        );
+    }
+
+    private function formatMonthValue(?int $month): string
+    {
+        if ($month === null) {
+            return 'null';
+        }
+
+        return $this->formatAuditValue($this->monthName($month));
+    }
+
+    private function formatAmount(float $value): string
+    {
+        return number_format($value, 2, '.', '');
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep logging non-blocking so leave credit actions still work.
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

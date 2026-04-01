@@ -1,19 +1,23 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Setup;
 
 use App\Http\Controllers\Controller;
+use App\Models\Permission;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
-// use Spatie\Permission\Models\Permission;
-use App\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
 class UserLevelController extends Controller
 {
-    public function __construct()
-    {
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
         $this->middleware('auth');
     }
 
@@ -24,10 +28,15 @@ class UserLevelController extends Controller
     {
         abort_unless(auth()->user()?->can('view roles'), 403);
 
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed user level management page.'
+        );
+
         return view('pages.setup.userlevel.index');
     }
 
-    public function loadLevel()
+    public function loadLevel(): JsonResponse
     {
         abort_unless(auth()->user()?->can('view roles'), 403);
 
@@ -42,7 +51,7 @@ class UserLevelController extends Controller
     /**
      * Create a new role
      */
-    public function createLevel(Request $request)
+    public function createLevel(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('create roles'), 403);
 
@@ -50,14 +59,25 @@ class UserLevelController extends Controller
             'code' => 'required|string|max:100|unique:roles,name',
         ]);
 
-        DB::transaction(function () use ($request) {
-            Role::create([
+        $role = DB::transaction(function () use ($request) {
+            $role = Role::create([
                 'name' => $request->code,
                 'guard_name' => 'web',
             ]);
 
             app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+            return $role;
         });
+
+        $this->logActivity(
+            actionKey: 'create',
+            activity: sprintf(
+                'Created user level: role=id=%d, name=%s.',
+                $role->id,
+                $role->name
+            )
+        );
 
         return response()->json([
             'success' => true,
@@ -68,9 +88,8 @@ class UserLevelController extends Controller
     /**
      * Update an existing role
      */
-    public function updateLevel(Request $request)
+    public function updateLevel(Request $request): JsonResponse
     {
-    
         abort_unless(auth()->user()?->can('edit roles'), 403);
 
         $request->validate([
@@ -80,16 +99,27 @@ class UserLevelController extends Controller
 
         $role = Role::findOrFail($request->role_id);
 
-        // OPTIONAL: protect system roles
-        if (in_array($role->name, ['super-admin'])) {
+        if (in_array($role->name, ['super-admin'], true)) {
             abort(403, 'This role cannot be renamed.');
         }
+
+        $oldRoleName = $role->name;
 
         DB::transaction(function () use ($role, $request) {
             $role->update(['name' => $request->code]);
 
             app(PermissionRegistrar::class)->forgetCachedPermissions();
         });
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf(
+                'Updated user level: role=id=%d, name=%s -> %s.',
+                $role->id,
+                $oldRoleName,
+                $role->name
+            )
+        );
 
         return response()->json([
             'success' => true,
@@ -100,27 +130,23 @@ class UserLevelController extends Controller
     /**
      * Delete a role
      */
-    public function deleteLevel(Request $request)
+    public function deleteLevel(Request $request): JsonResponse
     {
-        // ✅ Ensure user has permission
         abort_unless(auth()->user()?->can('delete roles'), 403);
 
-        // ✅ Validate input
         $request->validate([
             'role_id' => 'required|integer|exists:roles,id',
         ]);
 
         $role = Role::findOrFail($request->role_id);
 
-        // ❌ Protect system roles
-        if (in_array($role->name, ['admin', 'super-admin'])) {
+        if (in_array($role->name, ['admin', 'super-admin'], true)) {
             return response()->json([
                 'success' => false,
                 'message' => 'This role cannot be deleted.',
             ], 403);
         }
 
-        // Prevent deletion if assigned to users
         if ($role->users()->exists()) {
             return response()->json([
                 'success' => false,
@@ -128,14 +154,23 @@ class UserLevelController extends Controller
             ], 409);
         }
 
-        // 🔥 Detach permissions first
+        $roleId = $role->id;
+        $roleName = $role->name;
+
         $role->syncPermissions([]);
 
-        // 🔥 Clear Spatie cache
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        // 🔥 Delete role
         $role->delete();
+
+        $this->logActivity(
+            actionKey: 'delete',
+            activity: sprintf(
+                'Deleted user level: role=id=%d, name=%s.',
+                $roleId,
+                $roleName
+            )
+        );
 
         return response()->json([
             'success' => true,
@@ -146,7 +181,7 @@ class UserLevelController extends Controller
     /**
      * Get permissions for a role
      */
-    public function getPrivileges($role_id)
+    public function getPrivileges($role_id): JsonResponse
     {
         abort_unless(auth()->user()?->can('assign permissions'), 403);
 
@@ -172,9 +207,8 @@ class UserLevelController extends Controller
     /**
      * Save permissions for a role
      */
-    public function savePrivileges(Request $request)
+    public function savePrivileges(Request $request): JsonResponse
     {
-        
         abort_unless(auth()->user()?->can('assign permissions'), 403);
 
         $request->validate([
@@ -183,7 +217,13 @@ class UserLevelController extends Controller
             'permissions.*' => 'integer|exists:permissions,id',
         ]);
 
-        $role = Role::findOrFail($request->role_id);
+        $role = Role::with('permissions')->findOrFail($request->role_id);
+
+        $oldPermissionNames = $role->permissions
+            ->pluck('name')
+            ->sort()
+            ->values()
+            ->toArray();
 
         $permissionNames = Permission::whereIn(
             'id',
@@ -196,9 +236,38 @@ class UserLevelController extends Controller
             app(PermissionRegistrar::class)->forgetCachedPermissions();
         });
 
+        $oldPermissionsText = empty($oldPermissionNames)
+            ? '(none)'
+            : implode(', ', $oldPermissionNames);
+
+        $newPermissionsText = empty($permissionNames)
+            ? '(none)'
+            : implode(', ', $permissionNames);
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf(
+                'Updated role privileges: role=id=%d, name=%s, permissions=%s -> %s.',
+                $role->id,
+                $role->name,
+                $oldPermissionsText,
+                $newPermissionsText
+            )
+        );
+
         return response()->json([
             'success' => true,
             'message' => 'Permissions saved successfully.',
         ]);
+    }
+
+    private function logActivity(string $actionKey, string $activity): void
+    {
+        $this->activityLogger->write(
+            moduleKey: 'user_level',
+            actionKey: $actionKey,
+            activity: $activity,
+            employeeId: null
+        );
     }
 }

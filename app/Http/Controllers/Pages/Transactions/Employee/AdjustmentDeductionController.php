@@ -1,18 +1,22 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Transactions\Employee;
 
 use App\Http\Controllers\Controller;
+use App\Models\DeductionModel;
+use App\Models\EmployeeDeductionAdjustModel;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use App\Models\EmployeeDeductionAdjustModel;
-use App\Models\DeductionModel;
-use App\Models\System\LogHistory;
 
 class AdjustmentDeductionController extends Controller
 {
-    public function __construct()
-    {
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
         $this->middleware('permission:view adjustment deduction')->only([
             'index',
             'list',
@@ -35,17 +39,18 @@ class AdjustmentDeductionController extends Controller
 
     public function index()
     {
-
         $deductions = DeductionModel::orderBy('id')->get();
 
-        $this->logHistory('View Adjustment Deduction Page', 'View');
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed adjustment deduction page.'
+        );
 
         return view('pages.transaction.employee.adjustment_deduction', compact('deductions'));
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'month'  => 'nullable|integer|min:1|max:12',
             'year'   => 'nullable|integer',
@@ -79,7 +84,7 @@ class AdjustmentDeductionController extends Controller
                         ($row->employee->lname ?? '') . ', ' .
                         ($row->employee->fname ?? '') .
                         (!empty($row->employee->mname)
-                            ? ' ' . strtoupper(substr($row->employee->mname, 0, 1)) . '.'
+                            ? ' ' . strtoupper(substr((string) $row->employee->mname, 0, 1)) . '.'
                             : '')
                     );
                 }
@@ -97,19 +102,16 @@ class AdjustmentDeductionController extends Controller
                 ];
             });
 
-        $this->logHistory('Load Adjustment Deduction List', 'View');
-
         return response()->json([
             'success' => true,
-            'data'    => $rows
+            'data'    => $rows,
         ]);
     }
 
-    public function employeeList(Request $request)
+    public function employeeList(Request $request): JsonResponse
     {
-
         $branch = $request->branch_id;
-        $dept   = $request->department_id;
+        $dept = $request->department_id;
 
         $rows = DB::table('employee as e')
             ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
@@ -132,17 +134,14 @@ class AdjustmentDeductionController extends Controller
             ->limit(2000)
             ->get();
 
-        $this->logHistory('Load Adjustment Deduction Employee Picker', 'View');
-
         return response()->json([
             'success' => true,
-            'data'    => $rows
+            'data'    => $rows,
         ]);
     }
 
-    public function show($id)
+    public function show($id): JsonResponse
     {
-
         $row = EmployeeDeductionAdjustModel::with(['employee', 'deduction'])->findOrFail($id);
 
         $employeeName = '';
@@ -151,12 +150,10 @@ class AdjustmentDeductionController extends Controller
                 ($row->employee->lname ?? '') . ', ' .
                 ($row->employee->fname ?? '') .
                 (!empty($row->employee->mname)
-                    ? ' ' . strtoupper(substr($row->employee->mname, 0, 1)) . '.'
+                    ? ' ' . strtoupper(substr((string) $row->employee->mname, 0, 1)) . '.'
                     : '')
             );
         }
-
-        $this->logHistory('View Adjustment Deduction Record', 'View');
 
         return response()->json([
             'success' => true,
@@ -169,13 +166,12 @@ class AdjustmentDeductionController extends Controller
                 'mnth'          => $row->mnth,
                 'yr'            => $row->yr,
                 'employee_name' => $employeeName,
-            ]
+            ],
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'deducid' => 'required|integer|exists:deduction,id',
             'emid'    => 'required|integer|exists:employee,id',
@@ -194,18 +190,31 @@ class AdjustmentDeductionController extends Controller
             'yr'      => $validated['yr'],
         ]);
 
-        $this->logHistory('Create Adjustment Deduction Record', 'Create');
+        $row->load(['employee', 'deduction']);
+
+        $this->logActivity(
+            actionKey: 'create',
+            activity: sprintf(
+                'Created adjustment deduction: id=%d, employee=%s, deduction=%s, amount=%s, period=%s, month_year=%s.',
+                $row->id,
+                $this->employeeAuditLabel($row->employee, (int) $row->emid),
+                $this->deductionAuditLabel($row->deduction, (int) $row->deducid),
+                $this->formatAmount((float) $row->amt),
+                $this->periodLabel((int) $row->period),
+                $this->monthYearLabel((int) $row->mnth, (int) $row->yr)
+            ),
+            employeeId: (int) $row->emid
+        );
 
         return response()->json([
             'success' => true,
             'message' => 'Adjustment deduction added successfully.',
-            'data'    => $row
+            'data'    => $row,
         ]);
     }
 
-    public function update(Request $request, $id)
+    public function update(Request $request, $id): JsonResponse
     {
-
         $validated = $request->validate([
             'deducid' => 'required|integer|exists:deduction,id',
             'emid'    => 'required|integer|exists:employee,id',
@@ -215,7 +224,14 @@ class AdjustmentDeductionController extends Controller
             'yr'      => 'required|integer|min:2000|max:2100',
         ]);
 
-        $row = EmployeeDeductionAdjustModel::findOrFail($id);
+        $row = EmployeeDeductionAdjustModel::with(['employee', 'deduction'])->findOrFail($id);
+
+        $oldEmployeeId = (int) $row->emid;
+        $oldEmployeeLabel = $this->employeeAuditLabel($row->employee, $oldEmployeeId);
+        $oldDeductionLabel = $this->deductionAuditLabel($row->deduction, (int) $row->deducid);
+        $oldAmount = $this->formatAmount((float) $row->amt);
+        $oldPeriod = $this->periodLabel((int) $row->period);
+        $oldMonthYear = $this->monthYearLabel((int) $row->mnth, (int) $row->yr);
 
         $row->update([
             'deducid' => $validated['deducid'],
@@ -226,39 +242,133 @@ class AdjustmentDeductionController extends Controller
             'yr'      => $validated['yr'],
         ]);
 
-        $this->logHistory('Update Adjustment Deduction Record', 'Update');
+        $row->load(['employee', 'deduction']);
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf(
+                'Updated adjustment deduction: id=%d, employee=%s -> %s, deduction=%s -> %s, amount=%s -> %s, period=%s -> %s, month_year=%s -> %s.',
+                $row->id,
+                $oldEmployeeLabel,
+                $this->employeeAuditLabel($row->employee, (int) $row->emid),
+                $oldDeductionLabel,
+                $this->deductionAuditLabel($row->deduction, (int) $row->deducid),
+                $oldAmount,
+                $this->formatAmount((float) $row->amt),
+                $oldPeriod,
+                $this->periodLabel((int) $row->period),
+                $oldMonthYear,
+                $this->monthYearLabel((int) $row->mnth, (int) $row->yr)
+            ),
+            employeeId: (int) $row->emid
+        );
 
         return response()->json([
             'success' => true,
             'message' => 'Adjustment deduction updated successfully.',
-            'data'    => $row
+            'data'    => $row,
         ]);
     }
 
-    public function destroy($id)
+    public function destroy($id): JsonResponse
     {
+        $row = EmployeeDeductionAdjustModel::with(['employee', 'deduction'])->findOrFail($id);
 
-        $row = EmployeeDeductionAdjustModel::findOrFail($id);
+        $rowId = (int) $row->id;
+        $employeeId = (int) $row->emid;
+        $employeeLabel = $this->employeeAuditLabel($row->employee, $employeeId);
+        $deductionLabel = $this->deductionAuditLabel($row->deduction, (int) $row->deducid);
+        $amount = $this->formatAmount((float) $row->amt);
+        $period = $this->periodLabel((int) $row->period);
+        $monthYear = $this->monthYearLabel((int) $row->mnth, (int) $row->yr);
+
         $row->delete();
 
-        $this->logHistory('Delete Adjustment Deduction Record', 'Delete');
+        $this->logActivity(
+            actionKey: 'delete',
+            activity: sprintf(
+                'Deleted adjustment deduction: id=%d, employee=%s, deduction=%s, amount=%s, period=%s, month_year=%s.',
+                $rowId,
+                $employeeLabel,
+                $deductionLabel,
+                $amount,
+                $period,
+                $monthYear
+            ),
+            employeeId: $employeeId
+        );
 
         return response()->json([
             'success' => true,
-            'message' => 'Adjustment deduction deleted successfully.'
+            'message' => 'Adjustment deduction deleted successfully.',
         ]);
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: 'adjustment_deduction',
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
+            // keep silent to preserve existing controller behavior
         }
+    }
+
+    private function employeeAuditLabel($employee, int $employeeId): string
+    {
+        if (!$employee) {
+            return sprintf('id=%d, name=Unknown', $employeeId);
+        }
+
+        return sprintf(
+            'id=%d, name=%s',
+            $employeeId,
+            $this->formatEmployeeName($employee)
+        );
+    }
+
+    private function deductionAuditLabel($deduction, int $deductionId): string
+    {
+        $deductionName = $deduction->deduction ?? $deduction->name ?? $deduction->deducname ?? 'Unknown';
+
+        return sprintf(
+            'id=%d, name=%s',
+            $deductionId,
+            $deductionName
+        );
+    }
+
+    private function formatEmployeeName($employee): string
+    {
+        return trim(
+            ($employee->lname ?? '') . ', ' .
+            ($employee->fname ?? '') .
+            (!empty($employee->mname)
+                ? ' ' . strtoupper(substr((string) $employee->mname, 0, 1)) . '.'
+                : '')
+        );
+    }
+
+    private function periodLabel(int $period): string
+    {
+        return match ($period) {
+            1 => '1st Cutoff',
+            2 => '2nd Cutoff',
+            default => 'Unknown',
+        };
+    }
+
+    private function monthYearLabel(int $month, int $year): string
+    {
+        return date('F Y', strtotime(sprintf('%04d-%02d-01', $year, $month)));
+    }
+
+    private function formatAmount(float $amount): string
+    {
+        return number_format($amount, 2, '.', '');
     }
 }

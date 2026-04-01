@@ -168,7 +168,7 @@ function initializeDataTable() {
             }
         ],
         language: {
-            emptyTable: 'No structured activity logs found for the selected filters.'
+            emptyTable: 'No activity logs found for the selected filters.'
         }
     });
 }
@@ -194,7 +194,13 @@ function bindActivityLogEvents() {
             return;
         }
 
-        activityLogsTable.search(this.value).draw();
+        const searchValue = String(this.value || '').trim();
+
+        if (searchValue !== '' && searchValue.length < 2) {
+            return;
+        }
+
+        activityLogsTable.search(searchValue).draw();
     }, 250));
 
     $('#activityLogsTable tbody').on('click', '.js-view-log', function () {
@@ -229,6 +235,7 @@ function resetFilters() {
     $('#filterModule').val('').trigger('change');
     $('#filterAction').val('').trigger('change');
     $('#activityLogsSearch').val('');
+    activityLogCache.clear();
 }
 
 function renderActorCell(row) {
@@ -237,8 +244,8 @@ function renderActorCell(row) {
         : 'Username: N/A';
 
     const actorUserId = row.actor_user_id
-        ? `Actor User ID: ${escapeHtml(row.actor_user_id)}`
-        : 'Actor User ID: N/A';
+        ? `User ID: ${escapeHtml(row.actor_user_id)}`
+        : 'User ID: N/A';
 
     return `
         <div class="activitylogs-actor">
@@ -263,14 +270,9 @@ function renderEmployeeCell(row) {
 }
 
 function renderActivityCell(row) {
-    const storedType = row.stored_action_type && row.stored_action_type !== 'N/A'
-        ? `<div class="activitylogs-secondary">Stored Type: ${escapeHtml(row.stored_action_type)}</div>`
-        : '';
-
     return `
         <div class="activitylogs-activity">
             <div class="activitylogs-activity-text">${escapeHtml(row.activity_preview)}</div>
-            ${storedType}
         </div>
     `;
 }
@@ -286,9 +288,7 @@ function renderBadge(type, key, label) {
 function openLogDetail(row) {
     $('#detailLogId').text(row.logid ?? '-');
     $('#detailLoggedAt').text(row.logged_at ?? '-');
-    $('#detailStoredActionType').text(row.stored_action_type ?? '-');
     $('#detailActorUserId').text(row.actor_user_id ?? '-');
-    $('#detailLegacyUid').text(row.uid !== '' ? row.uid : '-');
     $('#detailUser').text(formatDetailUser(row));
     $('#detailEmployee').text(formatDetailEmployee(row));
     $('#detailModule').text(row.module_label ?? '-');
@@ -311,7 +311,7 @@ function formatDetailUser(row) {
     }
 
     if (row.actor_user_id) {
-        parts.push(`Actor User ID: ${row.actor_user_id}`);
+        parts.push(`User ID: ${row.actor_user_id}`);
     }
 
     return parts.join(' | ');

@@ -1,20 +1,26 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Transactions\DailyTimeRecord;
 
 use App\Http\Controllers\Controller;
+use App\Models\BenefitModel;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\View\View;
 
 class DtrOvertimeController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'dtr_overtime';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('permission:transact overtime record view')->only([
             'index',
@@ -28,7 +34,7 @@ class DtrOvertimeController extends Controller
         ]);
     }
 
-    public function index()
+    public function index(): View
     {
         $branches = ComBranch::query()
             ->select('id', 'name')
@@ -40,7 +46,9 @@ class DtrOvertimeController extends Controller
             ->orderBy('name')
             ->get();
 
-        $this->logHistory('View DTR Overtime Record Page', 'View');
+        $this->writeActivityLog(
+            activity: 'Viewed DTR overtime record page for reviewing overtime totals by payroll period.'
+        );
 
         return view('pages.transaction.daily_time_record.overtime_record', compact(
             'branches',
@@ -62,11 +70,9 @@ class DtrOvertimeController extends Controller
         $department = $request->filled('department') ? (int) $request->department : null;
         $monthInt   = (int) $validated['month'];
         $yearInt    = (int) $validated['year'];
-        $month      = str_pad((string) $monthInt, 2, '0', STR_PAD_LEFT);
-        $year       = (string) $yearInt;
         $cutoff     = (string) ($request->cutoff ?? '15');
 
-        [$startDate, $endDate, $legacyPeriod] = $this->resolvePeriod($yearInt, $monthInt, $cutoff);
+        [$startDate, $endDate] = $this->resolvePeriod($yearInt, $monthInt, $cutoff);
 
         $employees = EmployeeModel::query()
             ->select([
@@ -132,20 +138,6 @@ class DtrOvertimeController extends Controller
                 'can_post'         => $totalMinutes > 0,
             ];
         })->values();
-
-        $this->logHistory(
-            'Load DTR Overtime Record: ' . json_encode([
-                'branch'      => $branch,
-                'department'  => $department,
-                'month'       => $month,
-                'year'        => $year,
-                'cutoff'      => $cutoff,
-                'legacy_type' => $legacyPeriod,
-                'start_date'  => $startDate,
-                'end_date'    => $endDate,
-            ]),
-            'View'
-        );
 
         return response()->json([
             'status' => true,
@@ -263,12 +255,12 @@ class DtrOvertimeController extends Controller
             ], 422);
         }
 
-        [, , $sourceLegacyPeriod] = $this->resolvePeriod(
+        [$sourceStartDate, $sourceEndDate, $sourceLegacyPeriod] = $this->resolvePeriod(
             (int) $validated['year'],
             (int) $validated['month'],
             (string) $validated['cutoff']
         );
-        [, , $postLegacyPeriod] = $this->resolvePeriod(
+        [$postStartDate, $postEndDate, $postLegacyPeriod] = $this->resolvePeriod(
             (int) $validated['post_year'],
             (int) $validated['post_month'],
             (string) $validated['post_cutoff']
@@ -281,13 +273,23 @@ class DtrOvertimeController extends Controller
             ], 422);
         }
 
+        $recordKey = [
+            'emdtrid' => (string) $validated['dtrid'],
+            'monot'   => str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT),
+            'yrot'    => (string) $validated['year'],
+            'typeot'  => $sourceLegacyPeriod,
+        ];
+
+        $existingPostedOvertime = DB::table('emotadd')
+            ->where($recordKey)
+            ->first();
+
+        $benefitId = is_numeric($validated['benefit_id'] ?? null)
+            ? (int) $validated['benefit_id']
+            : 0;
+
         DB::table('emotadd')->updateOrInsert(
-            [
-                'emdtrid' => (string) $validated['dtrid'],
-                'monot'   => str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT),
-                'yrot'    => (string) $validated['year'],
-                'typeot'  => $sourceLegacyPeriod,
-            ],
+            $recordKey,
             [
                 'emid'       => (int) $employee->id,
                 'paymon'     => str_pad((string) $validated['post_month'], 2, '0', STR_PAD_LEFT),
@@ -295,14 +297,60 @@ class DtrOvertimeController extends Controller
                 'paytype'    => $postLegacyPeriod,
                 'payeeamt'   => $total,
                 'payrelease' => 0,
-                'benid'      => is_numeric($validated['benefit_id'] ?? null) ? (int) $validated['benefit_id'] : 0,
+                'benid'      => $benefitId,
             ]
         );
 
-        $this->logHistory(
-            "Post Overtime: DTR ID {$validated['dtrid']}, source {$validated['month']}/{$validated['year']}/{$sourceLegacyPeriod}, post {$validated['post_month']}/{$validated['post_year']}/{$postLegacyPeriod}, total {$total}",
-            'Create'
-        );
+        $employeeReference = $this->formatEmployeeReference($employee);
+        $sourcePeriod = $this->formatPeriodRange($sourceStartDate, $sourceEndDate);
+        $postPeriod = $this->formatPeriodRange($postStartDate, $postEndDate);
+        $benefitReference = $this->formatBenefitReference($benefitId);
+        $rowsCount = count($decodedRows);
+
+        if ($existingPostedOvertime) {
+            $previousBenefitId = (int) ($existingPostedOvertime->benid ?? 0);
+            $previousPostStartDate = null;
+            $previousPostEndDate = null;
+
+            if (
+                isset($existingPostedOvertime->payyr, $existingPostedOvertime->paymon, $existingPostedOvertime->paytype)
+                && is_numeric($existingPostedOvertime->payyr)
+                && is_numeric($existingPostedOvertime->paymon)
+            ) {
+                [$previousPostStartDate, $previousPostEndDate] = $this->resolvePeriod(
+                    (int) $existingPostedOvertime->payyr,
+                    (int) $existingPostedOvertime->paymon,
+                    (string) $existingPostedOvertime->paytype
+                );
+            }
+
+            $previousPostPeriod = $previousPostStartDate && $previousPostEndDate
+                ? $this->formatPeriodRange($previousPostStartDate, $previousPostEndDate)
+                : 'Unknown';
+
+            $this->writeActivityLog(
+                actionKey: 'update',
+                activity: 'Updated posted DTR overtime record: employee=' . $employeeReference
+                . ', source_period=' . $sourcePeriod
+                . ', post_period=' . $previousPostPeriod . ' -> ' . $postPeriod
+                . ', benefit=' . $this->formatBenefitReference($previousBenefitId) . ' -> ' . $benefitReference
+                . ', total=' . number_format((float) ($existingPostedOvertime->payeeamt ?? 0), 2, '.', '')
+                . ' -> ' . number_format($total, 2, '.', '')
+                . ', rows=' . $rowsCount . '.',
+                employeeId: (int) $employee->id
+            );
+        } else {
+            $this->writeActivityLog(
+                actionKey: 'create',
+                activity: 'Posted DTR overtime record: employee=' . $employeeReference
+                . ', source_period=' . $sourcePeriod
+                . ', post_period=' . $postPeriod
+                . ', benefit=' . $benefitReference
+                . ', total=' . number_format($total, 2, '.', '')
+                . ', rows=' . $rowsCount . '.',
+                employeeId: (int) $employee->id
+            );
+        }
 
         return response()->json([
             'status' => true,
@@ -445,16 +493,60 @@ class DtrOvertimeController extends Controller
         return '0';
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function formatEmployeeReference(EmployeeModel $employee): string
+    {
+        return 'id=' . (int) $employee->id
+            . ', code=' . ($employee->ecode ?? 'Unknown')
+            . ', name=' . ($employee->full_name ?? trim(
+                ($employee->lname ?? '') . ', ' .
+                ($employee->fname ?? '') .
+                (empty($employee->mname) ? '' : ' ' . $employee->mname)
+            ))
+            . ', dtrid=' . ($employee->dtrid ?? 'Unknown');
+    }
+
+    private function formatBenefitReference(int $benefitId): string
+    {
+        if ($benefitId <= 0) {
+            return 'N/A';
+        }
+
+        $benefit = null;
+
+        if (Schema::hasTable('benefit')) {
+            try {
+                $benefit = BenefitModel::query()
+                    ->select('id', 'code', 'name')
+                    ->find($benefitId);
+            } catch (\Throwable) {
+                $benefit = null;
+            }
+        }
+
+        return 'id=' . $benefitId
+            . ', code=' . ($benefit?->code ?? 'Unknown')
+            . ', name=' . ($benefit?->name ?? 'Unknown');
+    }
+
+    private function formatPeriodRange(string $startDate, string $endDate): string
+    {
+        return $startDate . ' to ' . $endDate;
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
             // Keep page functional even if logging fails
         }
     }

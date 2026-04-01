@@ -7,7 +7,7 @@ namespace App\Http\Controllers\Pages\Transactions;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\Holiday;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,9 +15,9 @@ use Illuminate\Validation\Rule;
 
 class HolidayController extends Controller
 {
-
-    public function __construct()
-    {
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
         $this->middleware('permission:transother holiday')->only([
             'index',
             'load',
@@ -39,13 +39,16 @@ class HolidayController extends Controller
 
     public function index()
     {
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed holiday transaction management page.'
+        );
 
         return view('pages.transaction.holiday');
     }
 
     public function branches(): JsonResponse
     {
-
         $data = ComBranch::query()
             ->orderBy('name')
             ->get(['id', 'name']);
@@ -58,7 +61,6 @@ class HolidayController extends Controller
 
     public function load(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'year' => ['nullable', 'digits:4'],
         ]);
@@ -99,7 +101,6 @@ class HolidayController extends Controller
 
     public function add(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'description'  => ['required', 'string'],
             'type'         => ['required', Rule::in(['0', '1', 0, 1])],
@@ -137,14 +138,19 @@ class HolidayController extends Controller
                 'branchhol' => $branchId,
                 'title'     => $validated['description'],
             ]);
-
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => 'Add New Holiday: ID=' . $holiday->id . ', Date=' . $holiday->ddate->format('Y-m-d') . ', Branch=' . $branchId . ', Type=' . $holiday->typehol,
-                'logdate'    => now(),
-                'actionType' => 'Create',
-            ]);
         });
+
+        $this->logActivity(
+            actionKey: 'create',
+            activity: sprintf(
+                'Created holiday: id=%d, description=%s, date=%s, branch=%s, type=%d.',
+                $holiday->id,
+                $holiday->title,
+                $this->formatDateValue($holiday->ddate),
+                $this->resolveBranchAuditLabel((int) $holiday->branchhol),
+                (int) $holiday->typehol
+            )
+        );
 
         return response()->json([
             'status'  => true,
@@ -157,7 +163,6 @@ class HolidayController extends Controller
 
     public function save(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'id'           => ['required', 'integer', 'exists:holiday,id'],
             'description'  => ['required', 'string'],
@@ -173,23 +178,39 @@ class HolidayController extends Controller
         }
 
         $holiday = Holiday::findOrFail((int) $validated['id']);
-        $oldData = $holiday->getOriginal();
 
-        DB::transaction(function () use ($holiday, $validated, $branchId, $oldData) {
+        $oldDescription = (string) $holiday->title;
+        $oldDate = $this->formatDateValue($holiday->ddate);
+        $oldBranchId = (int) $holiday->branchhol;
+        $oldBranchLabel = $this->resolveBranchAuditLabel($oldBranchId);
+        $oldType = (int) $holiday->typehol;
+
+        DB::transaction(function () use ($holiday, $validated, $branchId) {
             $holiday->update([
                 'ddate'     => $validated['holiday_date'],
                 'typehol'   => (int) $validated['type'],
                 'branchhol' => $branchId,
                 'title'     => $validated['description'],
             ]);
-
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => 'Update Holiday: ID=' . $holiday->id . ', Old=' . json_encode($oldData) . ', New=' . json_encode($holiday->fresh()->getAttributes()),
-                'logdate'    => now(),
-                'actionType' => 'Update',
-            ]);
         });
+
+        $holiday->refresh();
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf(
+                'Updated holiday: id=%d, description=%s -> %s, date=%s -> %s, branch=%s -> %s, type=%d -> %d.',
+                $holiday->id,
+                $oldDescription,
+                $holiday->title,
+                $oldDate,
+                $this->formatDateValue($holiday->ddate),
+                $oldBranchLabel,
+                $this->resolveBranchAuditLabel((int) $holiday->branchhol),
+                $oldType,
+                (int) $holiday->typehol
+            )
+        );
 
         return response()->json([
             'status'  => true,
@@ -199,24 +220,33 @@ class HolidayController extends Controller
 
     public function destroy(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'id' => ['required', 'integer', 'exists:holiday,id'],
         ]);
 
         $holiday = Holiday::findOrFail((int) $validated['id']);
-        $oldData = $holiday->getOriginal();
 
-        DB::transaction(function () use ($holiday, $oldData) {
+        $holidayId = (int) $holiday->id;
+        $holidayTitle = (string) $holiday->title;
+        $holidayDate = $this->formatDateValue($holiday->ddate);
+        $branchLabel = $this->resolveBranchAuditLabel((int) $holiday->branchhol);
+        $type = (int) $holiday->typehol;
+
+        DB::transaction(function () use ($holiday) {
             $holiday->delete();
-
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => 'Delete Holiday: ID=' . $oldData['id'] . ', Data=' . json_encode($oldData),
-                'logdate'    => now(),
-                'actionType' => 'Delete',
-            ]);
         });
+
+        $this->logActivity(
+            actionKey: 'delete',
+            activity: sprintf(
+                'Deleted holiday: id=%d, description=%s, date=%s, branch=%s, type=%d.',
+                $holidayId,
+                $holidayTitle,
+                $holidayDate,
+                $branchLabel,
+                $type
+            )
+        );
 
         return response()->json([
             'status'  => true,
@@ -231,5 +261,39 @@ class HolidayController extends Controller
         }
 
         return (int) $branch;
+    }
+
+    private function logActivity(string $actionKey, string $activity): void
+    {
+        $this->activityLogger->write(
+            moduleKey: 'holiday',
+            actionKey: $actionKey,
+            activity: $activity,
+            employeeId: null
+        );
+    }
+
+    private function resolveBranchAuditLabel(int $branchId): string
+    {
+        if ($branchId === 0) {
+            return 'id=0, name=All';
+        }
+
+        $branch = ComBranch::query()->find($branchId);
+
+        return sprintf(
+            'id=%d, name=%s',
+            $branchId,
+            $branch?->name ?? 'Unknown'
+        );
+    }
+
+    private function formatDateValue(mixed $date): string
+    {
+        if (empty($date)) {
+            return 'Unknown';
+        }
+
+        return \Carbon\Carbon::parse($date)->format('Y-m-d');
     }
 }

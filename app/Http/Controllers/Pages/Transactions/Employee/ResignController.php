@@ -6,17 +6,20 @@ use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
-use App\Models\EmResignedModel;
 use App\Models\EmployeeRemarkModel;
-use App\Models\System\LogHistory;
+use App\Models\EmResignedModel;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class ResignController extends Controller
 {
-    public function __construct()
-    {
+    private const MODULE_KEY = 'resign';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
         $this->middleware('permission:view employee resign')->only([
             'index',
             'show',
@@ -38,7 +41,7 @@ class ResignController extends Controller
         if ($request->ajax() || $request->wantsJson()) {
             $validated = $request->validate([
                 'date_from' => ['nullable', 'date'],
-                'date_to'   => ['nullable', 'date'],
+                'date_to' => ['nullable', 'date'],
             ]);
 
             $rows = EmResignedModel::query()
@@ -65,25 +68,30 @@ class ResignController extends Controller
                     );
 
                     return [
-                        'id'             => (int) $row->id,
-                        'employee_id'    => (int) $row->emid,
-                        'employee_name'  => $employeeName,
-                        'filing_date'    => optional($row->datefile)->format('Y-m-d'),
-                        'reason'         => $row->reason ?? '',
+                        'id' => (int) $row->id,
+                        'employee_id' => (int) $row->emid,
+                        'employee_name' => $employeeName,
+                        'filing_date' => optional($row->datefile)->format('Y-m-d'),
+                        'reason' => $row->reason ?? '',
                         'effective_date' => optional($row->dateeffect)->format('Y-m-d'),
-                        'remarks'        => $row->remark?->title ?? '',
-                        'remarks_id'     => $row->remarks,
-                        'clearance'      => $row->clearance_label,
-                        'clearance_id'   => $row->clearance,
+                        'remarks' => $row->remark?->title ?? '',
+                        'remarks_id' => $row->remarks,
+                        'clearance' => $row->clearance_label,
+                        'clearance_id' => $row->clearance,
                     ];
                 })
                 ->values();
 
             return response()->json([
                 'status' => true,
-                'data'   => $rows,
+                'data' => $rows,
             ]);
         }
+
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed employee resignation records page.'
+        );
 
         return view('pages.transaction.employee.resign');
     }
@@ -91,8 +99,8 @@ class ResignController extends Controller
     public function employees(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'search'        => ['nullable', 'string'],
-            'branch_id'     => ['nullable', 'integer'],
+            'search' => ['nullable', 'string'],
+            'branch_id' => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
         ]);
 
@@ -145,9 +153,9 @@ class ResignController extends Controller
 
         return response()->json([
             'status' => true,
-            'data'   => [
-                'employees'   => $employees,
-                'branches'    => $branches,
+            'data' => [
+                'employees' => $employees,
+                'branches' => $branches,
                 'departments' => $departments,
             ],
         ]);
@@ -162,52 +170,67 @@ class ResignController extends Controller
 
         return response()->json([
             'status' => true,
-            'data'   => $rows,
+            'data' => $rows,
         ]);
     }
 
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'employee_id'    => ['required', 'integer', 'exists:employee,id'],
-            'filing_date'    => ['required', 'date'],
-            'reason'         => ['nullable', 'string'],
+            'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'filing_date' => ['required', 'date'],
+            'reason' => ['nullable', 'string'],
             'effective_date' => ['nullable', 'date'],
-            'remarks_id'     => ['nullable', 'integer', 'exists:emremark,id'],
-            'clearance'      => ['nullable', 'in:1,2,3'],
+            'remarks_id' => ['nullable', 'integer', 'exists:emremark,id'],
+            'clearance' => ['nullable', 'in:1,2,3'],
         ]);
 
         $record = null;
 
         DB::transaction(function () use (&$record, $validated) {
             $record = EmResignedModel::create([
-                'emid'       => (int) $validated['employee_id'],
-                'datefile'   => $validated['filing_date'],
-                'reason'     => $validated['reason'] ?? '',
+                'emid' => (int) $validated['employee_id'],
+                'datefile' => $validated['filing_date'],
+                'reason' => $validated['reason'] ?? '',
                 'dateeffect' => $validated['effective_date'] ?? null,
-                'remarks'    => $validated['remarks_id'] ?? null,
-                'clearance'  => isset($validated['clearance']) ? (int) $validated['clearance'] : null,
+                'remarks' => $validated['remarks_id'] ?? null,
+                'clearance' => isset($validated['clearance']) ? (int) $validated['clearance'] : null,
             ]);
 
             EmployeeModel::query()
                 ->where('id', (int) $validated['employee_id'])
                 ->update([
-                    'emremark'        => $validated['remarks_id'] ?? null,
-                    'dateregsign'     => $validated['filing_date'],
+                    'emremark' => $validated['remarks_id'] ?? null,
+                    'dateregsign' => $validated['filing_date'],
                     'reasonforresign' => $validated['reason'] ?? '',
-                    'lastdaywork'     => $validated['effective_date'] ?? null,
+                    'lastdaywork' => $validated['effective_date'] ?? null,
                 ]);
 
-            $this->logHistory(
-                'Create employee resign record: resign_id=' . $record->id . ', employee_id=' . $validated['employee_id'],
-                'Create'
+            $record->load([
+                'employee:id,ecode,fname,mname,lname',
+                'remark:id,title',
+            ]);
+
+            $this->logActivity(
+                actionKey: 'create',
+                activity: sprintf(
+                    'Created employee resignation record: id=%d, employee=%s, filing_date=%s, effective_date=%s, remarks=%s, clearance=%s, reason=%s.',
+                    (int) $record->id,
+                    $this->employeeAuditLabel($record->employee, (int) $record->emid),
+                    $this->dateAuditValue($record->datefile),
+                    $this->dateAuditValue($record->dateeffect),
+                    $this->remarkAuditLabel($record->remark, $record->remarks),
+                    $this->clearanceAuditLabel($record->clearance, $record->clearance_label ?? null),
+                    $this->textAuditValue($record->reason)
+                ),
+                employeeId: (int) $record->emid
             );
         });
 
         return response()->json([
-            'status'  => true,
+            'status' => true,
             'message' => 'Record saved successfully.',
-            'data'    => [
+            'data' => [
                 'id' => $record->id,
             ],
         ]);
@@ -232,17 +255,17 @@ class ResignController extends Controller
 
         return response()->json([
             'status' => true,
-            'data'   => [
-                'id'             => (int) $row->id,
-                'employee_id'    => (int) $row->emid,
-                'employee_name'  => $employeeName,
-                'filing_date'    => optional($row->datefile)->format('Y-m-d'),
-                'reason'         => $row->reason ?? '',
+            'data' => [
+                'id' => (int) $row->id,
+                'employee_id' => (int) $row->emid,
+                'employee_name' => $employeeName,
+                'filing_date' => optional($row->datefile)->format('Y-m-d'),
+                'reason' => $row->reason ?? '',
                 'effective_date' => optional($row->dateeffect)->format('Y-m-d'),
-                'remarks'        => $row->remark?->title ?? '',
-                'remarks_id'     => $row->remarks,
-                'clearance'      => $row->clearance_label,
-                'clearance_id'   => $row->clearance,
+                'remarks' => $row->remark?->title ?? '',
+                'remarks_id' => $row->remarks,
+                'clearance' => $row->clearance_label,
+                'clearance_id' => $row->clearance,
             ],
         ]);
     }
@@ -250,69 +273,179 @@ class ResignController extends Controller
     public function update(Request $request, string $id): JsonResponse
     {
         $validated = $request->validate([
-            'employee_id'    => ['required', 'integer', 'exists:employee,id'],
-            'filing_date'    => ['required', 'date'],
-            'reason'         => ['nullable', 'string'],
+            'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'filing_date' => ['required', 'date'],
+            'reason' => ['nullable', 'string'],
             'effective_date' => ['nullable', 'date'],
-            'remarks_id'     => ['nullable', 'integer', 'exists:emremark,id'],
-            'clearance'      => ['nullable', 'in:1,2,3'],
+            'remarks_id' => ['nullable', 'integer', 'exists:emremark,id'],
+            'clearance' => ['nullable', 'in:1,2,3'],
         ]);
 
         DB::transaction(function () use ($validated, $id) {
-            $record = EmResignedModel::query()->findOrFail((int) $id);
+            $record = EmResignedModel::query()
+                ->with([
+                    'employee:id,ecode,fname,mname,lname',
+                    'remark:id,title',
+                ])
+                ->findOrFail((int) $id);
+
             $oldEmployeeId = (int) $record->emid;
+            $oldEmployeeLabel = $this->employeeAuditLabel($record->employee, $oldEmployeeId);
+            $oldFilingDate = $this->dateAuditValue($record->datefile);
+            $oldReason = $this->textAuditValue($record->reason);
+            $oldEffectiveDate = $this->dateAuditValue($record->dateeffect);
+            $oldRemarkLabel = $this->remarkAuditLabel($record->remark, $record->remarks);
+            $oldClearanceLabel = $this->clearanceAuditLabel($record->clearance, $record->clearance_label ?? null);
 
             $record->update([
-                'emid'       => (int) $validated['employee_id'],
-                'datefile'   => $validated['filing_date'],
-                'reason'     => $validated['reason'] ?? '',
+                'emid' => (int) $validated['employee_id'],
+                'datefile' => $validated['filing_date'],
+                'reason' => $validated['reason'] ?? '',
                 'dateeffect' => $validated['effective_date'] ?? null,
-                'remarks'    => $validated['remarks_id'] ?? null,
-                'clearance'  => isset($validated['clearance']) ? (int) $validated['clearance'] : null,
+                'remarks' => $validated['remarks_id'] ?? null,
+                'clearance' => isset($validated['clearance']) ? (int) $validated['clearance'] : null,
             ]);
 
             if ($oldEmployeeId !== (int) $validated['employee_id']) {
                 EmployeeModel::query()
                     ->where('id', $oldEmployeeId)
                     ->update([
-                        'emremark'        => null,
-                        'dateregsign'     => null,
+                        'emremark' => null,
+                        'dateregsign' => null,
                         'reasonforresign' => null,
-                        'lastdaywork'     => null,
+                        'lastdaywork' => null,
                     ]);
             }
 
             EmployeeModel::query()
                 ->where('id', (int) $validated['employee_id'])
                 ->update([
-                    'emremark'        => $validated['remarks_id'] ?? null,
-                    'dateregsign'     => $validated['filing_date'],
+                    'emremark' => $validated['remarks_id'] ?? null,
+                    'dateregsign' => $validated['filing_date'],
                     'reasonforresign' => $validated['reason'] ?? '',
-                    'lastdaywork'     => $validated['effective_date'] ?? null,
+                    'lastdaywork' => $validated['effective_date'] ?? null,
                 ]);
 
-            $this->logHistory(
-                'Update employee resign record: resign_id=' . $record->id . ', employee_id=' . $validated['employee_id'],
-                'Update'
+            $record->refresh()->load([
+                'employee:id,ecode,fname,mname,lname',
+                'remark:id,title',
+            ]);
+
+            $this->logActivity(
+                actionKey: 'update',
+                activity: sprintf(
+                    'Updated employee resignation record: id=%d, employee=%s -> %s, filing_date=%s -> %s, effective_date=%s -> %s, remarks=%s -> %s, clearance=%s -> %s, reason=%s -> %s.',
+                    (int) $record->id,
+                    $oldEmployeeLabel,
+                    $this->employeeAuditLabel($record->employee, (int) $record->emid),
+                    $oldFilingDate,
+                    $this->dateAuditValue($record->datefile),
+                    $oldEffectiveDate,
+                    $this->dateAuditValue($record->dateeffect),
+                    $oldRemarkLabel,
+                    $this->remarkAuditLabel($record->remark, $record->remarks),
+                    $oldClearanceLabel,
+                    $this->clearanceAuditLabel($record->clearance, $record->clearance_label ?? null),
+                    $oldReason,
+                    $this->textAuditValue($record->reason)
+                ),
+                employeeId: (int) $record->emid
             );
         });
 
         return response()->json([
-            'status'  => true,
+            'status' => true,
             'message' => 'Record updated successfully.',
         ]);
     }
 
-    private function logHistory(string $activity, string $actionType): void
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
+            // keep logging non-blocking by existing project pattern
         }
+    }
+
+    private function employeeAuditLabel($employee, int $employeeId): string
+    {
+        if (! $employee) {
+            $employee = EmployeeModel::query()
+                ->select('id', 'ecode', 'fname', 'mname', 'lname')
+                ->find($employeeId);
+        }
+
+        if (! $employee) {
+            return sprintf('id=%d, code=Unknown, name=Unknown', $employeeId);
+        }
+
+        $name = trim(
+            ($employee->lname ?? '') . ', ' .
+            ($employee->fname ?? '') .
+            (!empty($employee->mname) ? ' ' . $employee->mname : '')
+        );
+
+        return sprintf(
+            'id=%d, code=%s, name=%s',
+            (int) $employeeId,
+            $employee->ecode ?? 'Unknown',
+            $name !== '' ? $name : 'Unknown'
+        );
+    }
+
+    private function remarkAuditLabel($remark, ?int $remarkId): string
+    {
+        if ($remarkId === null) {
+            return 'null';
+        }
+
+        if (! $remark) {
+            $remark = EmployeeRemarkModel::query()
+                ->select('id', 'title')
+                ->find($remarkId);
+        }
+
+        return sprintf(
+            'id=%d, title=%s',
+            (int) $remarkId,
+            $remark?->title ?: 'Unknown'
+        );
+    }
+
+    private function clearanceAuditLabel(?int $clearanceId, ?string $clearanceLabel): string
+    {
+        if ($clearanceId === null) {
+            return 'null';
+        }
+
+        return sprintf(
+            'id=%d, label=%s',
+            (int) $clearanceId,
+            $clearanceLabel ?: 'Unknown'
+        );
+    }
+
+    private function dateAuditValue($value): string
+    {
+        return !empty($value) ? (string) optional($value)->format('Y-m-d') : 'null';
+    }
+
+    private function textAuditValue(?string $value): string
+    {
+        $value = trim((string) $value);
+
+        if ($value === '') {
+            return 'none';
+        }
+
+        $value = preg_replace('/\s+/', ' ', $value) ?? $value;
+
+        return '"' . $value . '"';
     }
 }

@@ -5,8 +5,9 @@ namespace App\Http\Controllers\Pages\Transactions\Payroll;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
-use App\Models\System\LogHistory;
+use App\Models\EmployeeModel;
 use App\Services\Payroll\OtherBenefitsGenerationService;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Response;
@@ -15,10 +16,12 @@ use Illuminate\View\View;
 
 class OtherBenefitsController extends Controller
 {
-    
-    public function __construct(private OtherBenefitsGenerationService $generationService)
-    {
+    private const MODULE_KEY = 'other_benefits';
 
+    public function __construct(
+        private OtherBenefitsGenerationService $generationService,
+        private readonly ActivityLogger $activityLogger
+    ) {
         $this->middleware('permission:view payroll other benefits')->only([
             'index',
             'branches',
@@ -37,12 +40,14 @@ class OtherBenefitsController extends Controller
         $this->middleware('permission:print payroll other benefits')->only([
             'print',
         ]);
-
     }
 
     public function index(): View
     {
-        $this->logHistory('View Generate Other Benefits Page', 'View');
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed payroll other benefits generation page.'
+        );
 
         return view('pages.transaction.payroll.other_benefits');
     }
@@ -72,15 +77,6 @@ class OtherBenefitsController extends Controller
         $filters = $this->validatedFilters($request, false);
         $dataset = $this->generationService->dataset($filters);
 
-        $this->logHistory('Load Generate Other Benefits: ' . json_encode([
-            'branch' => $filters['branch_id'],
-            'department' => $filters['department_id'],
-            'month' => $filters['month'],
-            'year' => $filters['year'],
-            'type' => $filters['type'],
-            'on_hold' => $filters['on_hold'],
-        ]), 'View');
-
         return response()->json([
             'status' => true,
             'data' => [
@@ -98,26 +94,28 @@ class OtherBenefitsController extends Controller
             $result = $this->generationService->generate($filters);
             $meta = $this->generationService->typeMeta($filters['type']);
 
-            $this->logHistory(
-                sprintf(
-                    'Generate Other Benefits: %s, month %02d, year %d, branch %s, department %s, employee %s, onhold %d, regular %d, probationary %d, baseon %s, bonus %.2f, tax %d, employees %d, eligible %d, rows %d',
+            $this->logActivity(
+                actionKey: 'create',
+                activity: sprintf(
+                    'Generated payroll other benefits: type=%s, month=%02d, year=%d, branch=%s, department=%s, employee=%s, on_hold=%s, for_regular=%s, for_probationary=%s, base_on=%s, bonus_enabled=%s, bonus_amount=%s, with_tax=%s, matched_employees=%d, eligible_employees=%d, rows_written=%d.',
                     $meta['label'],
                     $filters['month'],
                     $filters['year'],
-                    $filters['branch_id'] ?? 'all',
-                    $filters['department_id'] ?? 'all',
-                    $filters['generate_employee_id'] ?? 'batch',
-                    $filters['on_hold'],
-                    $filters['for_regular'],
-                    $filters['for_probationary'],
+                    $this->branchAuditLabel($filters['branch_id']),
+                    $this->departmentAuditLabel($filters['department_id']),
+                    $this->employeeAuditLabel($filters['generate_employee_id']),
+                    $this->yesNoLabel((int) $filters['on_hold']),
+                    $this->yesNoLabel((int) $filters['for_regular']),
+                    $this->yesNoLabel((int) $filters['for_probationary']),
                     $filters['base_on'],
-                    $filters['bonus_amount'],
-                    $filters['with_tax'],
+                    $this->yesNoLabel((int) $filters['bonus_enabled']),
+                    number_format((float) $filters['bonus_amount'], 2, '.', ''),
+                    $this->yesNoLabel((int) $filters['with_tax']),
                     $result['employee_count'],
                     $result['eligible_count'],
-                    $result['row_count'],
+                    $result['row_count']
                 ),
-                'Create'
+                employeeId: $filters['generate_employee_id']
             );
 
             return response()->json([
@@ -145,9 +143,21 @@ class OtherBenefitsController extends Controller
         $dataset = $this->generationService->dataset($filters);
         $meta = $this->generationService->typeMeta($filters['type']);
 
-        $this->logHistory(
-            sprintf('Print Other Benefits: %s, month %02d, year %d', $meta['label'], $filters['month'], $filters['year']),
-            'Print'
+        $this->logActivity(
+            actionKey: 'print',
+            activity: sprintf(
+                'Printed payroll other benefits report: type=%s, month=%02d, year=%d, branch=%s, department=%s, employee=%s, on_hold=%s, rows=%d, grand_total=%s.',
+                $meta['label'],
+                $filters['month'],
+                $filters['year'],
+                $this->branchAuditLabel($filters['branch_id']),
+                $this->departmentAuditLabel($filters['department_id']),
+                $this->employeeAuditLabel($filters['generate_employee_id']),
+                $this->yesNoLabel((int) $filters['on_hold']),
+                count($dataset['rows']),
+                $dataset['grand_total_text']
+            ),
+            employeeId: $filters['generate_employee_id']
         );
 
         return view('pages.transaction.payroll.other_benefits_print', [
@@ -167,9 +177,29 @@ class OtherBenefitsController extends Controller
         $downloadType = strtolower(trim($type));
         $filenameBase = sprintf('other-benefits-%s-%04d-%02d', Str::slug($meta['label']), $filters['year'], $filters['month']);
 
-        $this->logHistory(
-            sprintf('Download Other Benefits: %s, format %s, month %02d, year %d', $meta['label'], strtoupper($downloadType), $filters['month'], $filters['year']),
-            'Print'
+        if (!in_array($downloadType, ['csv', 'xls', 'word', 'pdf'], true)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Invalid download type.',
+            ], 422);
+        }
+
+        $this->logActivity(
+            actionKey: 'download',
+            activity: sprintf(
+                'Downloaded payroll other benefits report: type=%s, format=%s, month=%02d, year=%d, branch=%s, department=%s, employee=%s, on_hold=%s, rows=%d, grand_total=%s.',
+                $meta['label'],
+                strtoupper($downloadType),
+                $filters['month'],
+                $filters['year'],
+                $this->branchAuditLabel($filters['branch_id']),
+                $this->departmentAuditLabel($filters['department_id']),
+                $this->employeeAuditLabel($filters['generate_employee_id']),
+                $this->yesNoLabel((int) $filters['on_hold']),
+                count($dataset['rows']),
+                $dataset['grand_total_text']
+            ),
+            employeeId: $filters['generate_employee_id']
         );
 
         return match ($downloadType) {
@@ -182,10 +212,6 @@ class OtherBenefitsController extends Controller
                 'typeLabel' => $meta['label'],
                 'downloadMode' => $downloadType,
             ], 200, $this->downloadHeaders($downloadType, $filenameBase . '.' . $this->extensionFor($downloadType))),
-            default => response()->json([
-                'status' => false,
-                'message' => 'Invalid download type.',
-            ], 422),
         };
     }
 
@@ -302,17 +328,93 @@ class OtherBenefitsController extends Controller
         };
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid' => auth()->id(),
-                'activity' => $activity,
-                'logdate' => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
-            // silent by project pattern
+            // keep non-blocking logging behavior consistent with existing controller pattern
         }
+    }
+
+    private function branchAuditLabel(?int $branchId): string
+    {
+        if (!$branchId) {
+            return 'all';
+        }
+
+        $branch = ComBranch::query()
+            ->select('id', 'name')
+            ->find($branchId);
+
+        if (!$branch) {
+            return 'id=' . $branchId . ', name=Unknown';
+        }
+
+        return sprintf(
+            'id=%d, name=%s',
+            (int) $branch->id,
+            $branch->name ?: 'Unknown'
+        );
+    }
+
+    private function departmentAuditLabel(?int $departmentId): string
+    {
+        if (!$departmentId) {
+            return 'all';
+        }
+
+        $department = DepartmentModel::query()
+            ->select('id', 'name')
+            ->find($departmentId);
+
+        if (!$department) {
+            return 'id=' . $departmentId . ', name=Unknown';
+        }
+
+        return sprintf(
+            'id=%d, name=%s',
+            (int) $department->id,
+            $department->name ?: 'Unknown'
+        );
+    }
+
+    private function employeeAuditLabel(?int $employeeId): string
+    {
+        if (!$employeeId) {
+            return 'batch';
+        }
+
+        $employee = EmployeeModel::query()
+            ->select('id', 'ecode', 'lname', 'fname', 'mname')
+            ->find($employeeId);
+
+        if (!$employee) {
+            return 'id=' . $employeeId . ', emp_id=Unknown, name=Unknown';
+        }
+
+        $middle = trim((string) ($employee->mname ?? ''));
+        $fullName = trim(
+            (string) ($employee->lname ?? '') . ', ' .
+            (string) ($employee->fname ?? '') .
+            ($middle !== '' ? ' ' . $middle : '')
+        );
+
+        return sprintf(
+            'id=%d, emp_id=%s, name=%s',
+            (int) $employee->id,
+            $employee->ecode ?: 'Unknown',
+            $fullName !== '' ? $fullName : 'Unknown'
+        );
+    }
+
+    private function yesNoLabel(int $value): string
+    {
+        return $value === 1 ? 'yes' : 'no';
     }
 }

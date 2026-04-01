@@ -1,34 +1,41 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Setup;
 
 use App\Http\Controllers\Controller;
+use App\Models\BenefitModel;
+use App\Models\SalaryGrade;
+use App\Models\SalaryGradeBenefit;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-use App\Models\SalaryGrade;
-use App\Models\BenefitModel;
-use App\Models\SalaryGradeBenefit;
-
 class SalaryGradeController extends Controller
 {
-    public function __construct()
-    {
+    private const MODULE_KEY = 'salary_grade';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
         $this->middleware('auth');
     }
-
 
     public function index()
     {
         abort_unless(auth()->user()?->can('view salarygrade'), 403);
 
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed salary grade setup page for salary grade and salary grade benefit management.'
+        );
+
         return view('pages.setup.salarygrade.index');
     }
 
-    /* =========================
-       LOAD TABLE
-    ========================== */
-    public function loadSalaryGrade()
+    public function loadSalaryGrade(): JsonResponse
     {
         abort_unless(auth()->user()?->can('view salarygrade'), 403);
 
@@ -37,25 +44,22 @@ class SalaryGradeController extends Controller
         return response()->json([
             'success' => true,
             'data' => [
-                'salarygrade' => $rows
-            ]
+                'salarygrade' => $rows,
+            ],
         ]);
     }
 
-    /* =========================
-       CREATE
-    ========================== */
-    public function createSalaryGrade(Request $request)
+    public function createSalaryGrade(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('create salarygrade'), 403);
 
         $request->validate([
-            'code'     => 'required|string|max:15',
+            'code' => 'required|string|max:15',
             'sgamount' => 'nullable|numeric',
-            'sghalf'   => 'nullable|numeric',
-            'dayamt'   => 'nullable|numeric',
-            'hramt'    => 'nullable|numeric',
-            'mnamt'    => 'nullable|numeric',
+            'sghalf' => 'nullable|numeric',
+            'dayamt' => 'nullable|numeric',
+            'hramt' => 'nullable|numeric',
+            'mnamt' => 'nullable|numeric',
         ]);
 
         $dup = SalaryGrade::where('code', $request->code)->exists();
@@ -63,40 +67,45 @@ class SalaryGradeController extends Controller
         if ($dup) {
             return response()->json([
                 'success' => false,
-                'message' => 'Salary Grade code already exists.'
+                'message' => 'Salary Grade code already exists.',
             ], 409);
         }
 
-        SalaryGrade::create([
-            'code'     => $request->code,
+        $salaryGrade = SalaryGrade::create([
+            'code' => $request->code,
             'sgamount' => $request->sgamount ?? 0,
-            'sghalf'   => $request->sghalf ?? 0,
-            'dayamt'   => $request->dayamt ?? 0,
-            'hramt'    => $request->hramt ?? 0,
-            'mnamt'    => $request->mnamt ?? 0,
+            'sghalf' => $request->sghalf ?? 0,
+            'dayamt' => $request->dayamt ?? 0,
+            'hramt' => $request->hramt ?? 0,
+            'mnamt' => $request->mnamt ?? 0,
         ]);
+
+        $this->logActivity(
+            actionKey: 'create',
+            activity: sprintf(
+                'Created salary grade: %s.',
+                $this->describeSalaryGrade($salaryGrade)
+            )
+        );
 
         return response()->json([
             'success' => true,
-            'message' => 'Saved successfully.'
+            'message' => 'Saved successfully.',
         ]);
     }
 
-    /* =========================
-       UPDATE
-    ========================== */
-    public function updateSalaryGrade(Request $request)
+    public function updateSalaryGrade(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('update salarygrade'), 403);
 
         $request->validate([
-            'id'       => 'required|integer',
-            'code'     => 'required|string|max:15',
+            'id' => 'required|integer',
+            'code' => 'required|string|max:15',
             'sgamount' => 'nullable|numeric',
-            'sghalf'   => 'nullable|numeric',
-            'dayamt'   => 'nullable|numeric',
-            'hramt'    => 'nullable|numeric',
-            'mnamt'    => 'nullable|numeric',
+            'sghalf' => 'nullable|numeric',
+            'dayamt' => 'nullable|numeric',
+            'hramt' => 'nullable|numeric',
+            'mnamt' => 'nullable|numeric',
         ]);
 
         $dup = SalaryGrade::where('code', $request->code)
@@ -106,84 +115,101 @@ class SalaryGradeController extends Controller
         if ($dup) {
             return response()->json([
                 'success' => false,
-                'message' => 'Salary Grade code already exists.'
+                'message' => 'Salary Grade code already exists.',
             ], 409);
         }
 
-        SalaryGrade::where('id', $request->id)->update([
-            'code'     => $request->code,
+        $salaryGrade = SalaryGrade::findOrFail($request->id);
+        $old = $salaryGrade->getOriginal();
+
+        $salaryGrade->update([
+            'code' => $request->code,
             'sgamount' => $request->sgamount ?? 0,
-            'sghalf'   => $request->sghalf ?? 0,
-            'dayamt'   => $request->dayamt ?? 0,
-            'hramt'    => $request->hramt ?? 0,
-            'mnamt'    => $request->mnamt ?? 0,
+            'sghalf' => $request->sghalf ?? 0,
+            'dayamt' => $request->dayamt ?? 0,
+            'hramt' => $request->hramt ?? 0,
+            'mnamt' => $request->mnamt ?? 0,
         ]);
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf(
+                'Updated salary grade: %s; changes: %s.',
+                $this->describeSalaryGrade($salaryGrade),
+                $this->buildSalaryGradeChangeSummary($old, $salaryGrade)
+            )
+        );
 
         return response()->json([
             'success' => true,
-            'message' => 'Updated successfully.'
+            'message' => 'Updated successfully.',
         ]);
     }
 
-    /* =========================
-       DELETE
-    ========================== */
-    public function deleteSalaryGrade(Request $request)
+    public function deleteSalaryGrade(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('delete salarygrade'), 403);
 
         $request->validate([
-            'id' => 'required|integer'
+            'id' => 'required|integer',
         ]);
 
         DB::beginTransaction();
 
         try {
+            $salaryGrade = SalaryGrade::findOrFail($request->id);
+            $salaryGradeSummary = $this->describeSalaryGrade($salaryGrade);
+            $linkedBenefitCount = SalaryGradeBenefit::where('sgid', $request->id)->count();
+
             SalaryGradeBenefit::where('sgid', $request->id)->delete();
-            SalaryGrade::where('id', $request->id)->delete();
+            $salaryGrade->delete();
 
             DB::commit();
 
+            $this->logActivity(
+                actionKey: 'delete',
+                activity: sprintf(
+                    'Deleted salary grade: %s; deleted linked salary grade benefit rows=%d.',
+                    $salaryGradeSummary,
+                    $linkedBenefitCount
+                )
+            );
+
             return response()->json([
                 'success' => true,
-                'message' => 'Deleted successfully.'
+                'message' => 'Deleted successfully.',
             ]);
-
         } catch (\Throwable $e) {
-
             DB::rollBack();
 
             return response()->json([
                 'success' => false,
-                'message' => 'Delete failed.'
+                'message' => 'Delete failed.',
             ], 500);
         }
     }
 
-    /* =========================
-       LOAD BENEFITS MODAL
-    ========================== */
-    public function salaryGradeBenefits($id)
+    public function salaryGradeBenefits($id): JsonResponse
     {
         abort_unless(auth()->user()?->can('view salarygradebenefits'), 403);
 
         $sg = SalaryGrade::find($id);
 
-        if (!$sg) {
+        if (! $sg) {
             return response()->json([
                 'success' => false,
-                'message' => 'Salary Grade not found.'
+                'message' => 'Salary Grade not found.',
             ], 404);
         }
 
         $benefits = BenefitModel::select(
-                'benefit.id as benid',
-                'benefit.name',
-                DB::raw('COALESCE(salarygradebeni.sgamnt,0) as amount')
-            )
+            'benefit.id as benid',
+            'benefit.name',
+            DB::raw('COALESCE(salarygradebeni.sgamnt,0) as amount')
+        )
             ->leftJoin('salarygradebeni', function ($join) use ($id) {
                 $join->on('salarygradebeni.benid', '=', 'benefit.id')
-                     ->where('salarygradebeni.sgid', '=', $id);
+                    ->where('salarygradebeni.sgid', '=', $id);
             })
             ->orderBy('benefit.id', 'asc')
             ->get();
@@ -192,15 +218,12 @@ class SalaryGradeController extends Controller
             'success' => true,
             'data' => [
                 'salarygrade' => $sg,
-                'benefits' => $benefits
-            ]
+                'benefits' => $benefits,
+            ],
         ]);
     }
 
-    /* =========================
-       SAVE BENEFITS
-    ========================== */
-    public function updateSalaryGradeBenefits(Request $request)
+    public function updateSalaryGradeBenefits(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('update salarygradebenefits'), 403);
 
@@ -214,35 +237,162 @@ class SalaryGradeController extends Controller
         DB::beginTransaction();
 
         try {
+            $salaryGrade = SalaryGrade::findOrFail($request->sgid);
+
+            $benefitIds = collect($request->items)
+                ->pluck('benid')
+                ->map(static fn ($value) => (int) $value)
+                ->unique()
+                ->values()
+                ->all();
+
+            $existingAmounts = SalaryGradeBenefit::query()
+                ->where('sgid', $request->sgid)
+                ->whereIn('benid', $benefitIds)
+                ->pluck('sgamnt', 'benid');
+
+            $benefits = BenefitModel::query()
+                ->whereIn('id', $benefitIds)
+                ->get(['id', 'code', 'name'])
+                ->keyBy('id');
 
             foreach ($request->items as $item) {
-
                 SalaryGradeBenefit::updateOrCreate(
                     [
-                        'sgid'  => $request->sgid,
-                        'benid' => $item['benid']
+                        'sgid' => $request->sgid,
+                        'benid' => $item['benid'],
                     ],
                     [
-                        'sgamnt' => $item['amount'] ?? 0
+                        'sgamnt' => $item['amount'] ?? 0,
                     ]
                 );
             }
 
             DB::commit();
 
+            $this->logActivity(
+                actionKey: 'update',
+                activity: sprintf(
+                    'Updated salary grade benefits: %s; benefit changes: %s.',
+                    $this->describeSalaryGrade($salaryGrade),
+                    $this->buildSalaryGradeBenefitChangeSummary($request->items, $existingAmounts->all(), $benefits->all())
+                )
+            );
+
             return response()->json([
                 'success' => true,
-                'message' => 'Benefits saved.'
+                'message' => 'Benefits saved.',
             ]);
-
         } catch (\Throwable $e) {
-
             DB::rollBack();
 
             return response()->json([
                 'success' => false,
-                'message' => 'Failed to save benefits.'
+                'message' => 'Failed to save benefits.',
             ], 500);
         }
+    }
+
+    private function logActivity(string $actionKey, string $activity): void
+    {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: null
+            );
+        } catch (\Throwable) {
+            // Keep logging non-blocking so salary grade setup actions still work.
+        }
+    }
+
+    private function describeSalaryGrade(SalaryGrade $salaryGrade): string
+    {
+        return sprintf(
+            'id=%d, code=%s, sgamount=%s, sghalf=%s, dayamt=%s, hramt=%s, mnamt=%s',
+            (int) $salaryGrade->id,
+            $this->formatAuditValue($salaryGrade->code),
+            $this->formatAuditValue($salaryGrade->sgamount),
+            $this->formatAuditValue($salaryGrade->sghalf),
+            $this->formatAuditValue($salaryGrade->dayamt),
+            $this->formatAuditValue($salaryGrade->hramt),
+            $this->formatAuditValue($salaryGrade->mnamt)
+        );
+    }
+
+    private function buildSalaryGradeChangeSummary(array $old, SalaryGrade $salaryGrade): string
+    {
+        $fields = ['code', 'sgamount', 'sghalf', 'dayamt', 'hramt', 'mnamt'];
+        $changes = [];
+
+        foreach ($fields as $field) {
+            $oldValue = $old[$field] ?? null;
+            $newValue = $salaryGrade->{$field};
+
+            if ((string) $oldValue !== (string) $newValue) {
+                $changes[] = sprintf(
+                    '%s: %s -> %s',
+                    $field,
+                    $this->formatAuditValue($oldValue),
+                    $this->formatAuditValue($newValue)
+                );
+            }
+        }
+
+        return empty($changes)
+            ? 'no field values changed'
+            : implode('; ', $changes);
+    }
+
+    private function buildSalaryGradeBenefitChangeSummary(array $items, array $existingAmounts, array $benefits): string
+    {
+        $changes = [];
+
+        foreach ($items as $item) {
+            $benefitId = (int) ($item['benid'] ?? 0);
+            $oldAmount = $existingAmounts[$benefitId] ?? 0;
+            $newAmount = $item['amount'] ?? 0;
+
+            if ((string) $oldAmount === (string) $newAmount) {
+                continue;
+            }
+
+            $changes[] = sprintf(
+                '%s amount: %s -> %s',
+                $this->formatBenefitReference($benefitId, $benefits[$benefitId] ?? null),
+                $this->formatAuditValue($oldAmount),
+                $this->formatAuditValue($newAmount)
+            );
+        }
+
+        return empty($changes)
+            ? 'no benefit amounts changed'
+            : implode('; ', $changes);
+    }
+
+    private function formatBenefitReference(int $benefitId, mixed $benefit = null): string
+    {
+        $benefit ??= BenefitModel::query()->find($benefitId);
+
+        return sprintf(
+            'benefit=id=%d, code=%s, name=%s',
+            $benefitId,
+            $this->formatAuditValue($benefit?->code ?? 'Unknown'),
+            $this->formatAuditValue($benefit?->name ?? 'Unknown')
+        );
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

@@ -9,15 +9,19 @@ use App\Models\EmployeeModel;
 use App\Models\OBTime;
 use App\Models\Obtimerec;
 use App\Models\Obtimetravel;
+use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class TravelOrderController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'dtr_filling_travel_order';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('permission:transaction travel order')->only([
             'index',
@@ -35,8 +39,11 @@ class TravelOrderController extends Controller
         ]);
     }
 
-    public function index()
+    public function index(): View
     {
+        $this->writeActivityLog(
+            activity: 'Viewed travel order transaction page for managing employee travel orders.'
+        );
 
         return view('pages.transaction.dtr_filling.travel_order');
     }
@@ -169,7 +176,6 @@ class TravelOrderController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'id'             => ['nullable', 'integer'],
             'employee_id'    => ['required', 'integer', 'exists:employee,id'],
@@ -185,12 +191,30 @@ class TravelOrderController extends Controller
             'approved_by_id' => ['nullable', 'integer', 'exists:employee,id'],
         ]);
 
-        $employee = EmployeeModel::query()->findOrFail($validated['employee_id']);
+        $employee = EmployeeModel::query()
+            ->select('id', 'dtrid', 'ecode', 'fname', 'mname', 'lname')
+            ->findOrFail($validated['employee_id']);
+
+        $existingTravelOrder = null;
+
+        if (! empty($validated['id'])) {
+            $existingTravelOrder = OBTime::query()
+                ->travelOrder()
+                ->with([
+                    'employee:id,dtrid,ecode,fname,mname,lname',
+                    'notedEmployee:id,fname,mname,lname',
+                    'approvedBy:id,fname,mname,lname',
+                ])
+                ->where('id', $validated['id'])
+                ->first();
+
+            abort_if(! $existingTravelOrder, 404, 'Record not found.');
+        }
 
         $travelOrder = DB::transaction(function () use ($validated, $employee) {
             $travelOrder = null;
 
-            if (!empty($validated['id'])) {
+            if (! empty($validated['id'])) {
                 $travelOrder = OBTime::query()
                     ->travelOrder()
                     ->where('id', $validated['id'])
@@ -251,6 +275,29 @@ class TravelOrderController extends Controller
             return $travelOrder;
         });
 
+        $travelOrder->loadMissing([
+            'employee:id,dtrid,ecode,fname,mname,lname',
+            'notedEmployee:id,fname,mname,lname',
+            'approvedBy:id,fname,mname,lname',
+        ]);
+
+        if ($existingTravelOrder) {
+            $this->writeActivityLog(
+                actionKey: 'update',
+                activity: 'Updated travel order: id=' . $travelOrder->id
+                . '. Previous: ' . $this->buildTravelOrderSummary($existingTravelOrder)
+                . '. New: ' . $this->buildTravelOrderSummary($travelOrder),
+                employeeId: $travelOrder->employee?->id
+            );
+        } else {
+            $this->writeActivityLog(
+                actionKey: 'create',
+                activity: 'Created travel order: id=' . $travelOrder->id
+                . ', ' . $this->buildTravelOrderSummary($travelOrder) . '.',
+                employeeId: $travelOrder->employee?->id
+            );
+        }
+
         return response()->json([
             'status'  => true,
             'message' => 'Travel order saved successfully.',
@@ -260,11 +307,21 @@ class TravelOrderController extends Controller
 
     public function deleteBatch(Request $request): JsonResponse
     {
-
         $validated = $request->validate([
             'ids'   => ['required', 'array', 'min:1'],
             'ids.*' => ['integer'],
         ]);
+
+        $travelOrders = OBTime::query()
+            ->travelOrder()
+            ->with([
+                'employee:id,dtrid,ecode,fname,mname,lname',
+                'notedEmployee:id,fname,mname,lname',
+                'approvedBy:id,fname,mname,lname',
+            ])
+            ->whereIn('id', $validated['ids'])
+            ->orderBy('id')
+            ->get();
 
         DB::transaction(function () use ($validated) {
             $ids = $validated['ids'];
@@ -273,6 +330,32 @@ class TravelOrderController extends Controller
             Obtimetravel::query()->whereIn('obtime', $ids)->delete();
             OBTime::query()->whereIn('id', $ids)->where('typerec', 3)->delete();
         });
+
+        if ($travelOrders->isNotEmpty()) {
+            $travelOrderSummaries = $travelOrders
+                ->take(10)
+                ->map(function (OBTime $travelOrder): string {
+                    return 'id=' . $travelOrder->id . ', ' . $this->buildTravelOrderSummary($travelOrder);
+                })
+                ->values();
+
+            $activity = 'Deleted travel order record'
+                . ($travelOrders->count() > 1 ? 's' : '')
+                . ': count=' . $travelOrders->count()
+                . '. Records: ' . $travelOrderSummaries->implode('; ');
+
+            if ($travelOrders->count() > 10) {
+                $activity .= '; and ' . ($travelOrders->count() - 10) . ' more record(s)';
+            }
+
+            $activity .= '.';
+
+            $this->writeActivityLog(
+                actionKey: 'delete',
+                activity: $activity,
+                employeeId: $travelOrders->count() === 1 ? $travelOrders->first()?->employee?->id : null
+            );
+        }
 
         return response()->json([
             'status'  => true,
@@ -312,5 +395,67 @@ class TravelOrderController extends Controller
             0 => 'Approved',
             default => 'Approved',
         };
+    }
+
+    private function buildTravelOrderSummary(OBTime $travelOrder): string
+    {
+        return 'employee=' . $this->formatEmployeeReference(
+                employee: $travelOrder->employee,
+                employeeId: $travelOrder->employee?->id,
+                includeCode: true
+            )
+            . ', filing_date=' . ($travelOrder->filingdate?->format('Y-m-d') ?? 'N/A')
+            . ', date_from=' . ($travelOrder->dfdate?->format('Y-m-d') ?? 'N/A')
+            . ', date_to=' . ($travelOrder->dtdate?->format('Y-m-d') ?? 'N/A')
+            . ', purpose=' . ($travelOrder->lpurpos ?? '')
+            . ', am_in=' . ($this->normalizeTime($travelOrder->tinam) ?? 'N/A')
+            . ', am_out=' . ($this->normalizeTime($travelOrder->toutam) ?? 'N/A')
+            . ', pm_in=' . ($this->normalizeTime($travelOrder->tinpm) ?? 'N/A')
+            . ', pm_out=' . ($this->normalizeTime($travelOrder->toutpm) ?? 'N/A')
+            . ', checked_by=' . $this->formatEmployeeReference(
+                employee: $travelOrder->notedEmployee,
+                employeeId: $travelOrder->noteid ?: null
+            )
+            . ', approved_by=' . $this->formatEmployeeReference(
+                employee: $travelOrder->approvedBy,
+                employeeId: $travelOrder->approvid ?: null
+            )
+            . ', status=' . $this->resolveStatus($travelOrder);
+    }
+
+    private function formatEmployeeReference(
+        ?EmployeeModel $employee,
+        ?int $employeeId = null,
+        bool $includeCode = false
+    ): string {
+        if (! $employeeId && ! $employee) {
+            return 'N/A';
+        }
+
+        $resolvedEmployeeId = $employee?->id ?? $employeeId;
+        $reference = 'id=' . ($resolvedEmployeeId ?? 0);
+
+        if ($includeCode) {
+            $reference .= ', code=' . ($employee?->ecode ?: 'Unknown');
+        }
+
+        return $reference . ', name=' . ($employee?->full_name ?? 'Unknown');
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep audit logging non-blocking for existing page behavior.
+        }
     }
 }

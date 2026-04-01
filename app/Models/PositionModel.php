@@ -16,4 +16,8 @@ class PositionModel extends Model
 
     public $timestamps = false;
 
+    public function employees()
+    {
+        return $this->hasMany(EmployeeModel::class, 'empos', 'id');
+    }
 }
