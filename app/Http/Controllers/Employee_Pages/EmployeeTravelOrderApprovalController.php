@@ -7,16 +7,19 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class EmployeeTravelOrderApprovalController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'travel_order_approval';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('permission:employee approval travel order')->only([
             'index',
@@ -27,9 +30,16 @@ class EmployeeTravelOrderApprovalController extends Controller
         ]);
     }
 
-    public function index()
+    public function index(): View
     {
         abort_unless(auth()->user()?->can('employee approval travel order'), 403);
+
+        $approver = $this->currentEmployee();
+
+        $this->writeActivityLog(
+            activity: 'Viewed employee travel order approval page: approver=' . $this->formatEmployeeReference($approver) . '.',
+            employeeId: (int) $approver->id
+        );
 
         return view('pages.employee_page.approval.travel_order.index');
     }
@@ -199,11 +209,19 @@ class EmployeeTravelOrderApprovalController extends Controller
 
         $travelOrder = OBTime::query()
             ->travelOrder()
+            ->with([
+                'employee:id,dtrid,ecode,fname,mname,lname',
+                'notedEmployee:id,fname,mname,lname',
+                'approvedBy:id,fname,mname,lname',
+            ])
             ->where('id', $id)
             ->first();
 
         abort_if(!$travelOrder, 404, 'Travel order not found.');
         abort_if(!$this->canApprove($travelOrder, $approver), 422, 'You are not allowed to approve this record.');
+
+        $previousStatus = $this->resolveStatus($travelOrder);
+        $approvalStage = $this->approvalStageLabel($travelOrder, $approver);
 
         DB::transaction(function () use ($travelOrder, $approver) {
             if ((int) $travelOrder->saplv === 1 && (int) $travelOrder->noteid === (int) $approver->id) {
@@ -239,11 +257,14 @@ class EmployeeTravelOrderApprovalController extends Controller
             }
         });
 
-        $this->logHistory(sprintf(
-            '%s: approved employee travel order, record id %s',
-            session('acc_name', Auth::user()?->name ?? 'System'),
-            $travelOrder->id
-        ));
+        $this->writeActivityLog(
+            actionKey: 'approve',
+            activity: 'Approved employee travel order: id=' . $travelOrder->id
+            . ', stage=' . $approvalStage
+            . ', ' . $this->travelOrderAuditSummary($travelOrder)
+            . ', status=' . $previousStatus . ' -> ' . $this->resolveStatus($travelOrder) . '.',
+            employeeId: $travelOrder->employee?->id
+        );
 
         return response()->json([
             'status'  => true,
@@ -259,11 +280,19 @@ class EmployeeTravelOrderApprovalController extends Controller
 
         $travelOrder = OBTime::query()
             ->travelOrder()
+            ->with([
+                'employee:id,dtrid,ecode,fname,mname,lname',
+                'notedEmployee:id,fname,mname,lname',
+                'approvedBy:id,fname,mname,lname',
+            ])
             ->where('id', $id)
             ->first();
 
         abort_if(!$travelOrder, 404, 'Travel order not found.');
         abort_if(!$this->canApprove($travelOrder, $approver), 422, 'You are not allowed to disapprove this record.');
+
+        $previousStatus = $this->resolveStatus($travelOrder);
+        $approvalStage = $this->approvalStageLabel($travelOrder, $approver);
 
         DB::transaction(function () use ($travelOrder) {
             $currentSaplv = (int) $travelOrder->saplv;
@@ -274,11 +303,14 @@ class EmployeeTravelOrderApprovalController extends Controller
             $travelOrder->save();
         });
 
-        $this->logHistory(sprintf(
-            '%s: disapproved employee travel order, record id %s',
-            session('acc_name', Auth::user()?->name ?? 'System'),
-            $travelOrder->id
-        ));
+        $this->writeActivityLog(
+            actionKey: 'disapprove',
+            activity: 'Disapproved employee travel order: id=' . $travelOrder->id
+            . ', stage=' . $approvalStage
+            . ', ' . $this->travelOrderAuditSummary($travelOrder)
+            . ', status=' . $previousStatus . ' -> ' . $this->resolveStatus($travelOrder) . '.',
+            employeeId: $travelOrder->employee?->id
+        );
 
         return response()->json([
             'status'  => true,
@@ -354,12 +386,65 @@ class EmployeeTravelOrderApprovalController extends Controller
         };
     }
 
-    private function logHistory(string $activity): void
+    private function formatEmployeeReference(?EmployeeModel $employee): string
     {
-        LogHistory::query()->create([
-            'uid'      => (string) (session('acc_id') ?? Auth::id() ?? 0),
-            'activity' => $activity,
-            'logdate'  => now()->format('Y-m-d h:i:s A'),
-        ]);
+        if (! $employee) {
+            return 'id=0, code=Unknown, name=Unknown';
+        }
+
+        return 'id=' . (int) $employee->id
+            . ', code=' . ($employee->ecode ?? 'Unknown')
+            . ', name=' . ($employee->full_name ?? 'Unknown');
+    }
+
+    private function formatApproverReference(?EmployeeModel $employee, ?int $employeeId): string
+    {
+        if (! $employee && ! $employeeId) {
+            return 'N/A';
+        }
+
+        return 'id=' . ($employee?->id ?? $employeeId ?? 0)
+            . ', name=' . ($employee?->full_name ?? 'Unknown');
+    }
+
+    private function approvalStageLabel(OBTime $travelOrder, EmployeeModel $approver): string
+    {
+        if ((int) ($travelOrder->saplv ?? 0) === 1 && (int) $travelOrder->noteid === (int) $approver->id) {
+            return 'Immediate Superior';
+        }
+
+        if ((int) ($travelOrder->saplv ?? 0) === 2 && (int) $travelOrder->approvid === (int) $approver->id) {
+            return 'Head Superior';
+        }
+
+        return 'Unknown';
+    }
+
+    private function travelOrderAuditSummary(OBTime $travelOrder): string
+    {
+        return 'employee=' . $this->formatEmployeeReference($travelOrder->employee)
+            . ', filing_date=' . ($travelOrder->filingdate ? Carbon::parse($travelOrder->filingdate)->format('Y-m-d') : 'N/A')
+            . ', travel_from=' . ($travelOrder->dfdate ? Carbon::parse($travelOrder->dfdate)->format('Y-m-d') : 'N/A')
+            . ', travel_to=' . ($travelOrder->dtdate ? Carbon::parse($travelOrder->dtdate)->format('Y-m-d') : 'N/A')
+            . ', purpose=' . trim((string) ($travelOrder->lpurpos ?? ''))
+            . ', checked_by=' . $this->formatApproverReference($travelOrder->notedEmployee, $travelOrder->noteid)
+            . ', approved_by=' . $this->formatApproverReference($travelOrder->approvedBy, $travelOrder->approvid);
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep approval flows working even if audit logging fails.
+        }
     }
 }

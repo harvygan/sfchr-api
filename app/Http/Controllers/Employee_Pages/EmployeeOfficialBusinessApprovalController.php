@@ -7,16 +7,20 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class EmployeeOfficialBusinessApprovalController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'official_business_approval';
+    private const TYPE_OFFICIAL_BUSINESS = 1;
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('permission:employee approval official business')->only([
             'index',
@@ -27,11 +31,20 @@ class EmployeeOfficialBusinessApprovalController extends Controller
         ]);
     }
 
-    private const TYPE_OFFICIAL_BUSINESS = 1;
-
     public function index()
     {
         abort_unless(auth()->user()?->can('employee approval official business'), 403);
+
+        $approver = $this->currentEmployee();
+
+        $this->logActivity(
+            'view',
+            sprintf(
+                'Viewed official business approval page: approver=%s.',
+                $this->formatEmployeeReference($approver)
+            ),
+            $approver->id
+        );
 
         return view('pages.employee_page.approval.official_business.index');
     }
@@ -155,6 +168,10 @@ class EmployeeOfficialBusinessApprovalController extends Controller
 
         $row = OBTime::query()
             ->officialBusiness()
+            ->with([
+                'employee',
+                'notedEmployee',
+            ])
             ->where('id', $id)
             ->where('noteid', $approver->id)
             ->first();
@@ -178,11 +195,27 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 ]);
         });
 
-        $this->logHistory(sprintf(
-            '%s: noted employee official business, record id %s',
-            session('acc_name', Auth::user()?->name ?? 'System'),
-            $row->id
-        ));
+        $row->refresh()->loadMissing([
+            'employee',
+            'notedEmployee',
+        ]);
+
+        $this->logActivity(
+            'approve',
+            sprintf(
+                'Approved official business request: id=%d, employee=%s, approver=%s, filing_date=%s, travel_from=%s, travel_to=%s, destination=%s, purpose=%s, status=%s.',
+                (int) $row->id,
+                $this->formatEmployeeReference($row->employee),
+                $this->formatEmployeeReference($approver),
+                $this->formatAuditValue($row->filingdate?->format('Y-m-d')),
+                $this->formatAuditValue($row->dfdate?->format('Y-m-d')),
+                $this->formatAuditValue($row->dtdate?->format('Y-m-d')),
+                $this->formatAuditValue($row->placevisit ?? null),
+                $this->formatAuditValue($row->lpurpos ?? null),
+                $this->formatAuditValue($this->resolveStatus($row))
+            ),
+            $row->employee?->id
+        );
 
         return response()->json([
             'status'  => true,
@@ -202,6 +235,10 @@ class EmployeeOfficialBusinessApprovalController extends Controller
 
         $row = OBTime::query()
             ->officialBusiness()
+            ->with([
+                'employee',
+                'notedEmployee',
+            ])
             ->where('id', $id)
             ->where('noteid', $approver->id)
             ->first();
@@ -216,11 +253,27 @@ class EmployeeOfficialBusinessApprovalController extends Controller
             $row->save();
         });
 
-        $this->logHistory(sprintf(
-            '%s: disapproved employee official business, record id %s',
-            session('acc_name', Auth::user()?->name ?? 'System'),
-            $row->id
-        ));
+        $row->refresh()->loadMissing([
+            'employee',
+            'notedEmployee',
+        ]);
+
+        $this->logActivity(
+            'disapprove',
+            sprintf(
+                'Disapproved official business request: id=%d, employee=%s, approver=%s, filing_date=%s, travel_from=%s, travel_to=%s, destination=%s, purpose=%s, reason=%s.',
+                (int) $row->id,
+                $this->formatEmployeeReference($row->employee),
+                $this->formatEmployeeReference($approver),
+                $this->formatAuditValue($row->filingdate?->format('Y-m-d')),
+                $this->formatAuditValue($row->dfdate?->format('Y-m-d')),
+                $this->formatAuditValue($row->dtdate?->format('Y-m-d')),
+                $this->formatAuditValue($row->placevisit ?? null),
+                $this->formatAuditValue($row->lpurpos ?? null),
+                $this->formatAuditValue($request->input('reason'))
+            ),
+            $row->employee?->id
+        );
 
         return response()->json([
             'status'  => true,
@@ -278,12 +331,50 @@ class EmployeeOfficialBusinessApprovalController extends Controller
         return substr((string) $value, 0, 8);
     }
 
-    private function logHistory(string $activity): void
+    private function formatEmployeeReference(?EmployeeModel $employee): string
     {
-        LogHistory::query()->create([
-            'uid'      => (string) (session('acc_id') ?? Auth::id() ?? 0),
-            'activity' => $activity,
-            'logdate'  => now()->format('Y-m-d h:i:s A'),
-        ]);
+        if (! $employee) {
+            return 'id=null, ecode=null, name=Unknown';
+        }
+
+        $name = trim(
+            ($employee->lname ?? '') . ', ' .
+            ($employee->fname ?? '') .
+            (!empty($employee->mname) ? ' ' . $employee->mname : '')
+        );
+
+        return sprintf(
+            'id=%d, ecode=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->ecode ?? null),
+            $this->formatAuditValue($name !== '' ? $name : null)
+        );
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
+    {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable $e) {
+            // keep logging non-blocking for approval actions
+        }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

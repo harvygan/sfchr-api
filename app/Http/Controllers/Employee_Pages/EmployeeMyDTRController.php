@@ -9,6 +9,7 @@ use App\Models\DtrRecPrint;
 use App\Models\EmployeeModel;
 use App\Models\EvalTime;
 use App\Models\Obtimerec;
+use App\Services\System\ActivityLogger;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -18,13 +19,28 @@ use Illuminate\View\View;
 
 class EmployeeMyDTRController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'employee_my_dtr';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware(['role:employee', 'permission:employee_page.mydtr.view']);
     }
 
     public function index(): View
     {
+        $employee = $this->resolveEmployee();
+
+        $this->logActivity(
+            'view',
+            sprintf(
+                'Viewed My Daily Time Record page: employee=%s.',
+                $this->formatEmployeeReference($employee)
+            ),
+            $employee?->id
+        );
+
         return view('pages.employee_page.employee_mydtr.index', [
             'pageTitle' => 'My Daily Time Record',
         ]);
@@ -77,10 +93,23 @@ class EmployeeMyDTRController extends Controller
 
         $filename = 'dtr-' . $employee->dtrid . '-' . $payload['period']['date_from'] . '-' . $payload['period']['date_to'] . '.pdf';
 
+        $this->logActivity(
+            'download',
+            sprintf(
+                'Downloaded My Daily Time Record PDF: employee=%s, period=%s, date_from=%s, date_to=%s, file=%s.',
+                $this->formatEmployeeReference($employee),
+                $this->formatAuditValue($payload['period']['label'] ?? null),
+                $this->formatAuditValue($payload['period']['date_from'] ?? null),
+                $this->formatAuditValue($payload['period']['date_to'] ?? null),
+                $this->formatAuditValue($filename)
+            ),
+            $employee->id
+        );
+
         return Pdf::loadView('pages.employee_page.employee_mydtr.pdf', [
             'payload' => $payload,
         ])->setPaper('a4', 'portrait')
-          ->download($filename);
+            ->download($filename);
     }
 
     private function buildPayload(EmployeeModel $employee, int $year, int $month, int $type): array
@@ -290,5 +319,46 @@ class EmployeeMyDTRController extends Controller
         }
 
         return "{$mins} Min";
+    }
+
+    private function formatEmployeeReference(?EmployeeModel $employee): string
+    {
+        if (! $employee) {
+            return 'id=null, dtrid=null, name=Unknown';
+        }
+
+        return sprintf(
+            'id=%d, dtrid=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->dtrid ?? null),
+            $this->formatAuditValue($this->formatEmployeeName($employee))
+        );
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
+    {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable $e) {
+            // do not break employee page flow if logging fails
+        }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

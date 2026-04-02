@@ -3,17 +3,24 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\System\LogHistory;
+use App\Models\EmployeeModel;
+use App\Services\System\ActivityLogger;
+use App\Models\UserManagement\UserModel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use App\Models\UserManagement\UserModel;
-use App\Models\EmployeeModel;
+use Illuminate\View\View;
 
 class LoginController extends Controller
 {
+    private const MODULE_KEY = 'authentication';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
+    }
+
     public function viewLogin(): View
     {
         return view('pages.login.index');
@@ -47,12 +54,18 @@ class LoginController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        LogHistory::create([
-            'uid'        => $user->id,
-            'activity'   => $user->username . ' logged in',
-            'logdate'    => now(),
-            'actionType' => 'View',
-        ]);
+        $employee = $this->resolveEmployeeForUser($user);
+
+        $this->logActivity(
+            'login',
+            sprintf(
+                'User logged in: user_id=%d, username=%s, employee=%s.',
+                (int) $user->id,
+                $this->formatAuditValue($user->username),
+                $this->formatEmployeeReference($employee)
+            ),
+            $employee?->id
+        );
 
         return response()->json([
             'status' => 200,
@@ -67,12 +80,20 @@ class LoginController extends Controller
         $user = Auth::user();
 
         if ($user) {
-            LogHistory::create([
-                'uid'        => $user->id,
-                'activity'   => $user->username . ' logged out',
-                'logdate'    => now(),
-                'actionType' => 'View'
-            ]);
+            $employee = $user instanceof UserModel
+                ? $this->resolveEmployeeForUser($user)
+                : null;
+
+            $this->logActivity(
+                'logout',
+                sprintf(
+                    'User logged out: user_id=%d, username=%s, employee=%s.',
+                    (int) $user->id,
+                    $this->formatAuditValue($user->username ?? null),
+                    $this->formatEmployeeReference($employee)
+                ),
+                $employee?->id
+            );
         }
 
         Auth::logout();
@@ -80,5 +101,74 @@ class LoginController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->route('dashboard');
+    }
+
+    private function resolveEmployeeForUser(UserModel $user): ?EmployeeModel
+    {
+        if ($user->relationLoaded('employee') && $user->employee instanceof EmployeeModel) {
+            return $user->employee;
+        }
+
+        if (!empty($user->employee_id)) {
+            $employee = EmployeeModel::query()
+                ->select(['id', 'ecode', 'fname', 'mname', 'lname', 'accname'])
+                ->find((int) $user->employee_id);
+
+            if ($employee) {
+                return $employee;
+            }
+        }
+
+        $accountName = trim((string) ($user->username ?? $user->uname ?? ''));
+
+        if ($accountName === '') {
+            return null;
+        }
+
+        return EmployeeModel::query()
+            ->select(['id', 'ecode', 'fname', 'mname', 'lname', 'accname'])
+            ->where('accname', $accountName)
+            ->first();
+    }
+
+    private function formatEmployeeReference(?EmployeeModel $employee): string
+    {
+        if (!$employee) {
+            return 'id=null, ecode=null, name=Unknown';
+        }
+
+        return sprintf(
+            'id=%d, ecode=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->ecode ?? null),
+            $this->formatAuditValue($employee->full_name ?? null)
+        );
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
+    {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable $e) {
+            // keep authentication flow non-blocking if logging fails
+        }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

@@ -7,14 +7,17 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\Ovtimereq;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\View\View;
 
 class EmployeeOvertimeRequestApprovalController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'overtime_request_approval';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('permission:employee approval overtime request')->only([
             'index',
@@ -25,9 +28,16 @@ class EmployeeOvertimeRequestApprovalController extends Controller
         ]);
     }
 
-    public function index()
+    public function index(): View
     {
         abort_unless(auth()->user()?->can('employee approval overtime request'), 403);
+
+        $approver = $this->currentEmployee();
+
+        $this->writeActivityLog(
+            activity: 'Viewed employee overtime request approval page: approver=' . $this->formatEmployeeReference($approver) . '.',
+            employeeId: (int) $approver->id
+        );
 
         return view('pages.employee_page.approval.overtime_request.index');
     }
@@ -102,17 +112,17 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                     ->orWhere('hrhead', (string) $approver->id)
                     ->orWhere('appro', (string) $approver->id);
             })
-            ->where(function ($q) {
-                $q->whereNull('delclaim')->orWhere('delclaim', '0');
-            })
-            ->where('appreq', '1');
+                ->where(function ($q) {
+                    $q->whereNull('delclaim')->orWhere('delclaim', '0');
+                })
+                ->where('appreq', '1');
         } elseif ($status === 'deleted') {
             $query->where(function ($query) use ($approver) {
                 $query->where('notedby', (string) $approver->id)
                     ->orWhere('hrhead', (string) $approver->id)
                     ->orWhere('appro', (string) $approver->id);
             })
-            ->where('delclaim', '1');
+                ->where('delclaim', '1');
         } else {
             $query->where(function ($query) use ($approver) {
                 $query->where('notedby', (string) $approver->id)
@@ -149,22 +159,22 @@ class EmployeeOvertimeRequestApprovalController extends Controller
         $approver = $this->currentEmployee();
 
         $row = Ovtimereq::query()
-        ->with([
-            'employee:id,fname,mname,lname,dtrid,ecode,designation,dept,branch',
-            'employee.department:id,name',
-            'employee.branchDetail:id,name',
-            'requestedBy:id,fname,mname,lname',
-            'notedBy:id,fname,mname,lname',
-            'hrHeadEmployee:id,fname,mname,lname',
-            'approvedBy:id,fname,mname,lname',
-        ])
-        ->where('id', $id)
-        ->where(function ($query) use ($approver) {
-            $query->where('notedby', (string) $approver->id)
-                ->orWhere('hrhead', (string) $approver->id)
-                ->orWhere('appro', (string) $approver->id);
-        })
-        ->first();
+            ->with([
+                'employee:id,fname,mname,lname,dtrid,ecode,designation,dept,branch',
+                'employee.department:id,name',
+                'employee.branchDetail:id,name',
+                'requestedBy:id,fname,mname,lname',
+                'notedBy:id,fname,mname,lname',
+                'hrHeadEmployee:id,fname,mname,lname',
+                'approvedBy:id,fname,mname,lname',
+            ])
+            ->where('id', $id)
+            ->where(function ($query) use ($approver) {
+                $query->where('notedby', (string) $approver->id)
+                    ->orWhere('hrhead', (string) $approver->id)
+                    ->orWhere('appro', (string) $approver->id);
+            })
+            ->first();
 
         if (!$row) {
             return response()->json([
@@ -211,6 +221,13 @@ class EmployeeOvertimeRequestApprovalController extends Controller
         $approver = $this->currentEmployee();
 
         $row = Ovtimereq::query()
+            ->with([
+                'employee:id,fname,mname,lname,dtrid,ecode',
+                'requestedBy:id,fname,mname,lname',
+                'notedBy:id,fname,mname,lname',
+                'hrHeadEmployee:id,fname,mname,lname',
+                'approvedBy:id,fname,mname,lname',
+            ])
             ->where('id', $id)
             ->where(function ($query) use ($approver) {
                 $query->where('notedby', (string) $approver->id)
@@ -232,6 +249,9 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                 'message' => 'This overtime request is not pending for your approval.',
             ], 422);
         }
+
+        $previousStatus = $this->resolveStatus($row);
+        $approvalStage = $this->approvalStageLabel($row, $approver);
 
         if ((string) $row->notedby === (string) $approver->id && $this->enumZero($row->appnoted)) {
             $row->appnoted = '1';
@@ -257,7 +277,14 @@ class EmployeeOvertimeRequestApprovalController extends Controller
 
         $row->save();
 
-        $this->writeLog('Approved employee overtime request.');
+        $this->writeActivityLog(
+            actionKey: 'approve',
+            activity: 'Approved employee overtime request: id=' . $row->id
+            . ', stage=' . $approvalStage
+            . ', ' . $this->overtimeRequestAuditSummary($row)
+            . ', status=' . $previousStatus . ' -> ' . $this->resolveStatus($row) . '.',
+            employeeId: $row->employee?->id
+        );
 
         return response()->json([
             'status'  => true,
@@ -276,6 +303,13 @@ class EmployeeOvertimeRequestApprovalController extends Controller
         ]);
 
         $row = Ovtimereq::query()
+            ->with([
+                'employee:id,fname,mname,lname,dtrid,ecode',
+                'requestedBy:id,fname,mname,lname',
+                'notedBy:id,fname,mname,lname',
+                'hrHeadEmployee:id,fname,mname,lname',
+                'approvedBy:id,fname,mname,lname',
+            ])
             ->where('id', $id)
             ->where(function ($query) use ($approver) {
                 $query->where('notedby', (string) $approver->id)
@@ -298,11 +332,22 @@ class EmployeeOvertimeRequestApprovalController extends Controller
             ], 422);
         }
 
+        $previousStatus = $this->resolveStatus($row);
+        $approvalStage = $this->approvalStageLabel($row, $approver);
+
         $row->delclaim = '1';
         $row->reqrem = $validated['reason'] ?? null;
         $row->save();
 
-        $this->writeLog('Disapproved employee overtime request.');
+        $this->writeActivityLog(
+            actionKey: 'disapprove',
+            activity: 'Disapproved employee overtime request: id=' . $row->id
+            . ', stage=' . $approvalStage
+            . ', ' . $this->overtimeRequestAuditSummary($row)
+            . ', reason=' . $this->formatReason($validated['reason'] ?? null)
+            . ', status=' . $previousStatus . ' -> ' . $this->resolveStatus($row) . '.',
+            employeeId: $row->employee?->id
+        );
 
         return response()->json([
             'status'  => true,
@@ -399,16 +444,78 @@ class EmployeeOvertimeRequestApprovalController extends Controller
         return (string) $value === '1';
     }
 
-    private function writeLog(string $activity): void
+    private function formatEmployeeReference(?EmployeeModel $employee): string
     {
+        if (! $employee) {
+            return 'id=0, code=Unknown, name=Unknown';
+        }
+
+        return 'id=' . (int) $employee->id
+            . ', code=' . ($employee->ecode ?? 'Unknown')
+            . ', name=' . ($employee->full_name ?? 'Unknown');
+    }
+
+    private function approvalStageLabel(Ovtimereq $row, EmployeeModel $approver): string
+    {
+        if ((string) $row->notedby === (string) $approver->id && $this->enumZero($row->appnoted)) {
+            return 'Immediate Superior';
+        }
+
+        if (
+            (string) $row->hrhead === (string) $approver->id
+            && $this->enumOne($row->appnoted)
+            && $this->enumZero($row->apphead)
+        ) {
+            return 'HRAD';
+        }
+
+        if (
+            (string) $row->appro === (string) $approver->id
+            && $this->enumOne($row->appnoted)
+            && $this->enumOne($row->apphead)
+            && $this->enumZero($row->appreq)
+        ) {
+            return 'Approving Authority';
+        }
+
+        return 'Unknown';
+    }
+
+    private function overtimeRequestAuditSummary(Ovtimereq $row): string
+    {
+        return 'employee=' . $this->formatEmployeeReference($row->employee)
+            . ', filing_date=' . ($row->datefiling ?: 'N/A')
+            . ', inclusive_from=' . ($row->dincfdate ?: 'N/A')
+            . ', inclusive_to=' . ($row->dinctdate ?: 'N/A')
+            . ', am_in=' . ($this->normalizeTime($row->amin) ?? 'N/A')
+            . ', am_out=' . ($this->normalizeTime($row->amout) ?? 'N/A')
+            . ', pm_in=' . ($this->normalizeTime($row->pmin) ?? 'N/A')
+            . ', pm_out=' . ($this->normalizeTime($row->pmout) ?? 'N/A')
+            . ', purpose=' . trim((string) ($row->purpose ?? ''))
+            . ', target_accomplishment=' . trim((string) ($row->targetacc ?? ''))
+            . ', filed_by=' . ($row->requestedBy?->full_name ?? 'Unknown');
+    }
+
+    private function formatReason(?string $reason): string
+    {
+        $reason = trim((string) $reason);
+
+        return $reason !== '' ? $reason : 'N/A';
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void {
         try {
-            LogHistory::query()->create([
-                'uid'        => Auth::id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => 'Employee Overtime Request Approval',
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
             // do nothing so it will not affect other modules
         }
     }

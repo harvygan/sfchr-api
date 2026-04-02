@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
+use App\Services\System\ActivityLogger;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,9 +16,17 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class EmployeePayslipController extends Controller
 {
+    private const MODULE_KEY = 'employee_payslip';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
+    }
+
     public function index(): View
     {
         $employeeId = $this->resolveEmployeeId();
+        $employee = $this->resolveEmployeeRecord($employeeId);
 
         $years = DB::table('payrelease')
             ->where('emid', $employeeId)
@@ -29,6 +38,15 @@ class EmployeePayslipController extends Controller
 
         $defaultYear = (int) ($years->first() ?? now()->year);
         $defaultMonth = str_pad((string) now()->month, 2, '0', STR_PAD_LEFT);
+
+        $this->logActivity(
+            'view',
+            sprintf(
+                'Viewed employee payslip page: employee=%s.',
+                $this->formatEmployeeReference($employee)
+            ),
+            $employeeId
+        );
 
         return view('pages.employee_page.employee_pay_slip.index', [
             'years' => $years,
@@ -179,6 +197,19 @@ class EmployeePayslipController extends Controller
 
         $monthLabel = Carbon::createFromDate($year, $month, 1)->format('F');
 
+        $this->logActivity(
+            'view',
+            sprintf(
+                'Viewed employee payslip details: employee=%s, month=%s, year=%s, period_id=%d, period_title=%s.',
+                $this->formatEmployeeReference($employee),
+                $this->formatAuditValue($monthLabel),
+                $this->formatAuditValue($year),
+                $period,
+                $this->formatAuditValue($periodInfo->title ?? 'Payroll Period')
+            ),
+            $employeeId
+        );
+
         return response()->json([
             'employee' => [
                 'id' => $employee->id,
@@ -231,5 +262,66 @@ class EmployeePayslipController extends Controller
         }
 
         throw new AccessDeniedHttpException('No employee account is linked to this user.');
+    }
+
+    private function resolveEmployeeRecord(int $employeeId): ?object
+    {
+        return DB::table('employee')
+            ->where('id', $employeeId)
+            ->select([
+                'id',
+                'ecode',
+                'fname',
+                'mname',
+                'lname',
+            ])
+            ->first();
+    }
+
+    private function formatEmployeeReference(?object $employee): string
+    {
+        if (! $employee) {
+            return 'id=null, ecode=null, name=Unknown';
+        }
+
+        $name = trim(
+            trim((string) ($employee->fname ?? '')) . ' ' .
+            trim((string) ($employee->mname ?? '')) . ' ' .
+            trim((string) ($employee->lname ?? ''))
+        );
+
+        return sprintf(
+            'id=%d, ecode=%s, name=%s',
+            (int) ($employee->id ?? 0),
+            $this->formatAuditValue($employee->ecode ?? null),
+            $this->formatAuditValue($name !== '' ? $name : null)
+        );
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
+    {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable $e) {
+            // keep logging non-blocking for payslip access
+        }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

@@ -77,6 +77,20 @@ class ActivityLogReportService
         'travel_order_report' => 'Travel Order Report',
         'contribution_summary_report' => 'Contribution Summary Report',
         'contribution_report' => 'Contribution Report',
+        'leave_approval' => 'Leave Approval',
+        'filling_leave' => 'Filling Leave',
+        'employee_my_dtr' => 'Employee My DTR',
+        'official_business_approval' => 'Official Business Approval',
+        'filling_official_business' => 'Filling Official Business',
+        'overtime_claim_approval' => 'Overtime Claim Approval',
+        'filling_overtime_claim' => 'Filling Overtime Claim',
+        'overtime_request_approval' => 'Overtime Request Approval',
+        'filling_overtime_request' => 'Filling Overtime Request',
+        'employee_payslip' => 'Employee Payslip',
+        'travel_order_approval' => 'Travel Order Approval',
+        'filling_travel_order' => 'Filling Travel Order',
+        'authentication' => 'Authentication',
+        'change_password' => 'Change Password',
     ];
 
     private const ACTION_OPTIONS = [

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
@@ -12,6 +14,7 @@ use App\Models\Leaveconsume;
 use App\Models\LeaveFile;
 use App\Models\Leavesuperapp;
 use App\Models\OBTime;
+use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
@@ -19,10 +22,17 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class EmployeeLeaveController extends Controller
 {
-    public function index()
+    private const MODULE_KEY = 'filling_leave';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
+    {
+    }
+
+    public function index(): View
     {
         $employee = $this->currentEmployee();
 
@@ -34,6 +44,11 @@ class EmployeeLeaveController extends Controller
 
         $branches = ComBranch::query()->orderBy('name')->get(['id', 'name']);
         $departments = DepartmentModel::query()->orderBy('name')->get(['id', 'name']);
+
+        $this->writeActivityLog(
+            activity: 'Viewed employee leave filing page: employee=' . $this->formatEmployeeReference($employee) . '.',
+            employeeId: (int) $employee->id
+        );
 
         return view('pages.employee_page.filling.leave.index', [
             'employeeName'   => $this->employeeFullName($employee),
@@ -56,11 +71,11 @@ class EmployeeLeaveController extends Controller
         ]);
 
         $query = LeaveFile::with([
-                'headApprover',
-                'hrApprover',
-                'supervisorApprovalRecord',
-                'hrApprovalRecord',
-            ])
+            'headApprover',
+            'hrApprover',
+            'supervisorApprovalRecord',
+            'hrApprovalRecord',
+        ])
             ->where('emid', $employee->id);
 
         if (!empty($validated['from'])) {
@@ -252,7 +267,15 @@ class EmployeeLeaveController extends Controller
 
         [$remainingSl, $remainingVl] = $this->computeBalanceValues($employee, $validated['filing_date']);
 
-        DB::transaction(function () use ($validated, $employee, $applySl, $applyVl, $applyTotal, $remainingSl, $remainingVl) {
+        $leave = DB::transaction(function () use (
+            $validated,
+            $employee,
+            $applySl,
+            $applyVl,
+            $applyTotal,
+            $remainingSl,
+            $remainingVl
+        ) {
             [$modleave, $modname] = $this->mapLeaveType(
                 $validated['leave_type'],
                 $validated['leave_type_other'] ?? null
@@ -293,7 +316,17 @@ class EmployeeLeaveController extends Controller
                 ['leavefile' => $leave->id],
                 ['rem' => 0]
             );
+
+            return $leave;
         });
+
+        $leave->loadMissing('headApprover');
+
+        $this->writeActivityLog(
+            actionKey: 'create',
+            activity: 'Submitted leave application: id=' . $leave->id . ', ' . $this->leaveAuditSummary($leave, $employee) . '.',
+            employeeId: (int) $employee->id
+        );
 
         return response()->json([
             'success' => true,
@@ -308,6 +341,9 @@ class EmployeeLeaveController extends Controller
         $employee = $this->currentEmployee();
         abort_if((int) $leave->emid !== (int) $employee->id, 403);
         abort_if((int) ($leave->apprec ?? 0) !== 0, 422, 'Only leave records awaiting superior approval can be edited.');
+
+        $leave->loadMissing('headApprover');
+        $originalSummary = $this->leaveAuditSummary($leave, $employee);
 
         $validated = $this->validateLeave($request);
 
@@ -358,6 +394,16 @@ class EmployeeLeaveController extends Controller
             ]);
         });
 
+        $leave->refresh()->loadMissing('headApprover');
+
+        $this->writeActivityLog(
+            actionKey: 'update',
+            activity: 'Updated leave application: id=' . $leave->id
+            . '. Previous: ' . $originalSummary
+            . '. New: ' . $this->leaveAuditSummary($leave, $employee) . '.',
+            employeeId: (int) $employee->id
+        );
+
         return response()->json([
             'success' => true,
             'message' => 'Leave application updated successfully.',
@@ -371,6 +417,9 @@ class EmployeeLeaveController extends Controller
         $employee = $this->currentEmployee();
         abort_if((int) $leave->emid !== (int) $employee->id, 403);
         abort_if((int) ($leave->apprec ?? 0) !== 0, 422, 'Only leave records awaiting superior approval can be deleted.');
+
+        $leave->loadMissing('headApprover');
+        $leaveSummary = $this->leaveAuditSummary($leave, $employee);
 
         DB::transaction(function () use ($leave) {
             $obTimeIds = OBTime::where('leavefile', $leave->id)->pluck('id');
@@ -387,6 +436,12 @@ class EmployeeLeaveController extends Controller
 
             $leave->delete();
         });
+
+        $this->writeActivityLog(
+            actionKey: 'delete',
+            activity: 'Deleted leave application: id=' . $leave->id . ', ' . $leaveSummary . '.',
+            employeeId: (int) $employee->id
+        );
 
         return response()->json([
             'success' => true,
@@ -500,6 +555,19 @@ class EmployeeLeaveController extends Controller
                 DB::table('obtimerec')->insert($rows);
             }
         });
+
+        $this->writeActivityLog(
+            actionKey: 'update',
+            activity: 'Saved leave DTR schedule: leave_id=' . $leave->id
+            . ', employee=' . $this->formatEmployeeReference($employee)
+            . ', inclusive_date=' . $this->formatInclusiveDate($leave->dincfdate, $leave->dinctdate)
+            . ', resume_date=' . $validated['resume_date']
+            . ', in_am=' . $validated['in_am']
+            . ', out_am=' . $validated['out_am']
+            . ', in_pm=' . $validated['in_pm']
+            . ', out_pm=' . $validated['out_pm'] . '.',
+            employeeId: (int) $employee->id
+        );
 
         return response()->json([
             'success' => true,
@@ -721,5 +789,59 @@ class EmployeeLeaveController extends Controller
             ($employee->fname ?? '') .
             (!empty($employee->mname) ? ' ' . $employee->mname : '')
         );
+    }
+
+    private function formatEmployeeReference(EmployeeModel $employee): string
+    {
+        return 'id=' . (int) $employee->id
+            . ', code=' . ($employee->ecode ?? 'Unknown')
+            . ', name=' . $this->employeePickerName($employee);
+    }
+
+    private function formatApproverReference(?EmployeeModel $employee, ?int $employeeId): string
+    {
+        if (! $employee && ! $employeeId) {
+            return 'N/A';
+        }
+
+        return 'id=' . ($employee?->id ?? $employeeId ?? 0)
+            . ', name=' . ($employee ? $this->employeePickerName($employee) : 'Unknown');
+    }
+
+    private function leaveAuditSummary(LeaveFile $leave, EmployeeModel $employee): string
+    {
+        $typeInfo = $this->decodeLeaveType($leave->modleave, $leave->modname);
+
+        return 'employee=' . $this->formatEmployeeReference($employee)
+            . ', filing_date=' . ($leave->filingdate ? Carbon::parse($leave->filingdate)->format('Y-m-d') : 'N/A')
+            . ', leave_type=' . $typeInfo['leave_type']
+            . ($typeInfo['leave_type'] === 'Others' && $typeInfo['leave_type_other'] !== ''
+                ? ', leave_type_other=' . $typeInfo['leave_type_other']
+                : '')
+            . ', inclusive_date=' . $this->formatInclusiveDate($leave->dincfdate, $leave->dinctdate)
+            . ', nwd=' . (float) ($leave->noworkday ?? 0)
+            . ', apply_sl=' . (float) ($leave->slnoday ?? 0)
+            . ', apply_vl=' . (float) ($leave->vlnoday ?? 0)
+            . ', apply_total=' . (float) ($leave->leavenoday ?? 0)
+            . ', recommended_by=' . $this->formatApproverReference($leave->headApprover, $leave->headapp)
+            . ', purpose=' . trim((string) ($leave->purpose ?? ''))
+            . ', status=' . $this->resolveStatus($leave);
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep existing employee leave flows working even if audit logging fails.
+        }
     }
 }

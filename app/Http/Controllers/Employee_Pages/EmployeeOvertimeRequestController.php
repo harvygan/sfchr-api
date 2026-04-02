@@ -10,13 +10,20 @@ use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\Evaluatorleave;
 use App\Models\Ovtimereq;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class EmployeeOvertimeRequestController extends Controller
 {
+    private const MODULE_KEY = 'employee_overtime_request';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
+    }
+
     public function index()
     {
         abort_unless(auth()->user()?->can('view employee overtime request'), 403);
@@ -25,6 +32,17 @@ class EmployeeOvertimeRequestController extends Controller
         $hrHead = $this->defaultHrHead();
         $branches = ComBranch::query()->orderBy('name')->get(['id', 'name']);
         $departments = DepartmentModel::query()->orderBy('name')->get(['id', 'name']);
+
+        $this->logActivity(
+            'view',
+            sprintf(
+                'Viewed employee overtime request page: employee=%s, immediate_superior=%s, hrad=%s.',
+                $this->formatEmployeeReference($employee),
+                $this->formatEmployeeReference($employee->supervisor),
+                $this->formatEmployeeReference($hrHead)
+            ),
+            $employee->id
+        );
 
         return view('pages.employee_page.filling.overtime_request.index', [
             'employeeName'   => $employee->full_name,
@@ -210,6 +228,13 @@ class EmployeeOvertimeRequestController extends Controller
 
         if (!empty($validated['id'])) {
             $row = Ovtimereq::query()
+                ->with([
+                    'employee',
+                    'requestedBy',
+                    'notedBy',
+                    'hrHeadEmployee',
+                    'approvedBy',
+                ])
                 ->where('id', $validated['id'])
                 ->where('emdtrid', $employee->dtrid)
                 ->first();
@@ -228,6 +253,18 @@ class EmployeeOvertimeRequestController extends Controller
                 ], 422);
             }
 
+            $oldPurpose = (string) ($row->purpose ?? '');
+            $oldInclusiveFrom = (string) ($row->dincfdate ?? '');
+            $oldInclusiveTo = (string) ($row->dinctdate ?? '');
+            $oldAmIn = $this->normalizeTime($row->amin);
+            $oldAmOut = $this->normalizeTime($row->amout);
+            $oldPmIn = $this->normalizeTime($row->pmin);
+            $oldPmOut = $this->normalizeTime($row->pmout);
+            $oldTargetAccomplishment = (string) ($row->targetacc ?? '');
+            $oldImmediateSuperior = $row->notedBy;
+            $oldHrad = $row->hrHeadEmployee;
+            $oldApprovedBy = $row->approvedBy;
+
             $payload = array_merge($payload, [
                 'appnoted'    => (string) ($row->appnoted ?? '0'),
                 'apphead'     => (string) ($row->apphead ?? '0'),
@@ -242,7 +279,46 @@ class EmployeeOvertimeRequestController extends Controller
 
             $row->update($payload);
 
-            $this->writeLog('Updated employee overtime request.');
+            $row->refresh()->loadMissing([
+                'employee',
+                'requestedBy',
+                'notedBy',
+                'hrHeadEmployee',
+                'approvedBy',
+            ]);
+
+            $this->logActivity(
+                'update',
+                sprintf(
+                    'Updated employee overtime request: id=%d, employee=%s, filing_date=%s, purpose=%s -> %s, inclusive_from=%s -> %s, inclusive_to=%s -> %s, am_in=%s -> %s, am_out=%s -> %s, pm_in=%s -> %s, pm_out=%s -> %s, target_accomplishment=%s -> %s, immediate_superior=%s -> %s, hrad=%s -> %s, approved_by=%s -> %s.',
+                    (int) $row->id,
+                    $this->formatEmployeeReference($employee),
+                    $this->formatAuditValue($row->datefiling ?? null),
+                    $this->formatAuditValue($oldPurpose),
+                    $this->formatAuditValue($row->purpose ?? null),
+                    $this->formatAuditValue($oldInclusiveFrom),
+                    $this->formatAuditValue($row->dincfdate ?? null),
+                    $this->formatAuditValue($oldInclusiveTo),
+                    $this->formatAuditValue($row->dinctdate ?? null),
+                    $this->formatAuditValue($oldAmIn),
+                    $this->formatAuditValue($this->normalizeTime($row->amin)),
+                    $this->formatAuditValue($oldAmOut),
+                    $this->formatAuditValue($this->normalizeTime($row->amout)),
+                    $this->formatAuditValue($oldPmIn),
+                    $this->formatAuditValue($this->normalizeTime($row->pmin)),
+                    $this->formatAuditValue($oldPmOut),
+                    $this->formatAuditValue($this->normalizeTime($row->pmout)),
+                    $this->formatAuditValue($oldTargetAccomplishment),
+                    $this->formatAuditValue($row->targetacc ?? null),
+                    $this->formatEmployeeReference($oldImmediateSuperior),
+                    $this->formatEmployeeReference($row->notedBy),
+                    $this->formatEmployeeReference($oldHrad),
+                    $this->formatEmployeeReference($row->hrHeadEmployee),
+                    $this->formatEmployeeReference($oldApprovedBy),
+                    $this->formatEmployeeReference($row->approvedBy)
+                ),
+                $employee->id
+            );
 
             return response()->json([
                 'status'  => true,
@@ -262,9 +338,37 @@ class EmployeeOvertimeRequestController extends Controller
             'reqrem'      => '0',
         ]);
 
-        Ovtimereq::query()->create($payload);
+        $row = Ovtimereq::query()->create($payload);
 
-        $this->writeLog('Created employee overtime request.');
+        $row->loadMissing([
+            'employee',
+            'requestedBy',
+            'notedBy',
+            'hrHeadEmployee',
+            'approvedBy',
+        ]);
+
+        $this->logActivity(
+            'create',
+            sprintf(
+                'Created employee overtime request: id=%d, employee=%s, filing_date=%s, purpose=%s, inclusive_from=%s, inclusive_to=%s, am_in=%s, am_out=%s, pm_in=%s, pm_out=%s, target_accomplishment=%s, immediate_superior=%s, hrad=%s, approved_by=%s.',
+                (int) $row->id,
+                $this->formatEmployeeReference($employee),
+                $this->formatAuditValue($row->datefiling ?? null),
+                $this->formatAuditValue($row->purpose ?? null),
+                $this->formatAuditValue($row->dincfdate ?? null),
+                $this->formatAuditValue($row->dinctdate ?? null),
+                $this->formatAuditValue($this->normalizeTime($row->amin)),
+                $this->formatAuditValue($this->normalizeTime($row->amout)),
+                $this->formatAuditValue($this->normalizeTime($row->pmin)),
+                $this->formatAuditValue($this->normalizeTime($row->pmout)),
+                $this->formatAuditValue($row->targetacc ?? null),
+                $this->formatEmployeeReference($row->notedBy),
+                $this->formatEmployeeReference($row->hrHeadEmployee),
+                $this->formatEmployeeReference($row->approvedBy)
+            ),
+            $employee->id
+        );
 
         return response()->json([
             'status'  => true,
@@ -279,6 +383,13 @@ class EmployeeOvertimeRequestController extends Controller
         $employee = $this->currentEmployee();
 
         $row = Ovtimereq::query()
+            ->with([
+                'employee',
+                'requestedBy',
+                'notedBy',
+                'hrHeadEmployee',
+                'approvedBy',
+            ])
             ->where('id', $id)
             ->where('emdtrid', $employee->dtrid)
             ->first();
@@ -297,9 +408,22 @@ class EmployeeOvertimeRequestController extends Controller
             ], 422);
         }
 
+        $activity = sprintf(
+            'Deleted employee overtime request: id=%d, employee=%s, filing_date=%s, purpose=%s, inclusive_from=%s, inclusive_to=%s, immediate_superior=%s, hrad=%s, approved_by=%s.',
+            (int) $row->id,
+            $this->formatEmployeeReference($employee),
+            $this->formatAuditValue($row->datefiling ?? null),
+            $this->formatAuditValue($row->purpose ?? null),
+            $this->formatAuditValue($row->dincfdate ?? null),
+            $this->formatAuditValue($row->dinctdate ?? null),
+            $this->formatEmployeeReference($row->notedBy),
+            $this->formatEmployeeReference($row->hrHeadEmployee),
+            $this->formatEmployeeReference($row->approvedBy)
+        );
+
         $row->delete();
 
-        $this->writeLog('Deleted employee overtime request.');
+        $this->logActivity('delete', $activity, $employee->id);
 
         return response()->json([
             'status'  => true,
@@ -432,17 +556,44 @@ class EmployeeOvertimeRequestController extends Controller
         return $this->canEdit($row);
     }
 
-    private function writeLog(string $activity): void
+    private function formatEmployeeReference(?EmployeeModel $employee): string
+    {
+        if (! $employee) {
+            return 'id=null, ecode=null, name=Unknown';
+        }
+
+        return sprintf(
+            'id=%d, ecode=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->ecode ?? null),
+            $this->formatAuditValue($employee->full_name ?? null)
+        );
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::query()->create([
-                'uid'        => Auth::id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => 'Employee Overtime Request',
-            ]);
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
-            // do nothing so it will not affect other modules
+            // keep logging non-blocking for employee overtime request actions
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

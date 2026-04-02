@@ -9,15 +9,19 @@ use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
+use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class EmployeeOfficialBusinessController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'filling_official_business';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('permission:view employee official business')->only([
             'index',
@@ -33,12 +37,17 @@ class EmployeeOfficialBusinessController extends Controller
 
     private const TYPE_OFFICIAL_BUSINESS = 1;
 
-    public function index()
+    public function index(): View
     {
 
         $employee = $this->currentEmployee();
         $branches = ComBranch::query()->orderBy('name')->get(['id', 'name']);
         $departments = DepartmentModel::query()->orderBy('name')->get(['id', 'name']);
+
+        $this->writeActivityLog(
+            activity: 'Viewed employee official business filing page: employee=' . $this->formatEmployeeReference($employee) . '.',
+            employeeId: (int) $employee->id
+        );
 
         return view('pages.employee_page.filling.official_business.index', [
             'employeeName'   => $employee->full_name,
@@ -165,7 +174,24 @@ class EmployeeOfficialBusinessController extends Controller
 
         $notedBy = EmployeeModel::query()->findOrFail($validated['noted_by_id']);
 
-        DB::transaction(function () use ($validated, $employee, $notedBy): void {
+        $originalSummary = null;
+
+        if (!empty($validated['id'])) {
+            $existingRecord = OBTime::query()
+                ->officialBusiness()
+                ->with(['employee', 'notedEmployee'])
+                ->where('id', $validated['id'])
+                ->where('dtremid', $employee->dtrid)
+                ->firstOrFail();
+
+            if (!$this->canEdit($existingRecord)) {
+                abort(422, 'This official business record can no longer be edited.');
+            }
+
+            $originalSummary = $this->officialBusinessAuditSummary($existingRecord, $employee);
+        }
+
+        $ob = DB::transaction(function () use ($validated, $employee, $notedBy): OBTime {
             if (!empty($validated['id'])) {
                 $ob = OBTime::query()
                     ->officialBusiness()
@@ -223,7 +249,28 @@ class EmployeeOfficialBusinessController extends Controller
                     'obtype'   => 0,
                 ]);
             }
+
+            return $ob;
         });
+
+        $ob->loadMissing(['employee', 'notedEmployee']);
+
+        if (!empty($validated['id'])) {
+            $this->writeActivityLog(
+                actionKey: 'update',
+                activity: 'Updated employee official business: id=' . $ob->id
+                . '. Previous: ' . $originalSummary
+                . '. New: ' . $this->officialBusinessAuditSummary($ob, $employee) . '.',
+                employeeId: (int) $employee->id
+            );
+        } else {
+            $this->writeActivityLog(
+                actionKey: 'create',
+                activity: 'Submitted employee official business: id=' . $ob->id
+                . ', ' . $this->officialBusinessAuditSummary($ob, $employee) . '.',
+                employeeId: (int) $employee->id
+            );
+        }
 
         return response()->json([
             'status'  => true,
@@ -258,10 +305,19 @@ class EmployeeOfficialBusinessController extends Controller
             ], 422);
         }
 
+        $row->loadMissing(['employee', 'notedEmployee']);
+        $rowSummary = $this->officialBusinessAuditSummary($row, $employee);
+
         DB::transaction(function () use ($row): void {
             $row->dailyRecords()->delete();
             $row->delete();
         });
+
+        $this->writeActivityLog(
+            actionKey: 'delete',
+            activity: 'Deleted employee official business: id=' . $row->id . ', ' . $rowSummary . '.',
+            employeeId: (int) $employee->id
+        );
 
         return response()->json([
             'status'  => true,
@@ -338,5 +394,56 @@ class EmployeeOfficialBusinessController extends Controller
         }
 
         return substr((string) $value, 0, 8);
+    }
+
+    private function formatEmployeeReference(EmployeeModel $employee): string
+    {
+        return 'id=' . (int) $employee->id
+            . ', code=' . ($employee->ecode ?? 'Unknown')
+            . ', name=' . ($employee->full_name ?? 'Unknown');
+    }
+
+    private function formatApproverReference(?EmployeeModel $employee, ?int $employeeId): string
+    {
+        if (!$employee && !$employeeId) {
+            return 'N/A';
+        }
+
+        return 'id=' . ($employee?->id ?? $employeeId ?? 0)
+            . ', name=' . ($employee?->full_name ?? 'Unknown');
+    }
+
+    private function officialBusinessAuditSummary(OBTime $row, EmployeeModel $employee): string
+    {
+        return 'employee=' . $this->formatEmployeeReference($employee)
+            . ', filing_date=' . (optional($row->filingdate)->format('Y-m-d') ?: $row->filingdate ?: 'N/A')
+            . ', purpose=' . trim((string) ($row->lpurpos ?? ''))
+            . ', destination=' . trim((string) ($row->placevisit ?? ''))
+            . ', travel_from=' . (optional($row->dfdate)->format('Y-m-d') ?: $row->dfdate ?: 'N/A')
+            . ', travel_to=' . (optional($row->dtdate)->format('Y-m-d') ?: $row->dtdate ?: 'N/A')
+            . ', am_in=' . ($this->normalizeTime($row->tinam) ?? 'N/A')
+            . ', am_out=' . ($this->normalizeTime($row->toutam) ?? 'N/A')
+            . ', pm_in=' . ($this->normalizeTime($row->tinpm) ?? 'N/A')
+            . ', pm_out=' . ($this->normalizeTime($row->toutpm) ?? 'N/A')
+            . ', no_of_days=' . (float) ($row->noday ?? 0)
+            . ', noted_by=' . $this->formatApproverReference($row->notedEmployee, $row->noteid)
+            . ', status=' . $this->resolveStatus($row);
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep official business flows working even if audit logging fails.
+        }
     }
 }

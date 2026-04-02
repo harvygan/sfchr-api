@@ -1,20 +1,26 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\LeaveFile;
 use App\Models\Leavesuperapp;
+use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class EmployeeLeaveApprovalController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'leave_approval';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('permission:employee approval leave')->only([
             'index',
@@ -25,8 +31,12 @@ class EmployeeLeaveApprovalController extends Controller
         ]);
     }
 
-    public function index()
+    public function index(): View
     {
+        $this->writeActivityLog(
+            activity: 'Viewed leave approval page for reviewing employee leave applications.'
+        );
+
         return view('pages.employee_page.approval.leave.index');
     }
 
@@ -146,6 +156,7 @@ class EmployeeLeaveApprovalController extends Controller
 
         $response = DB::transaction(function () use ($leave, $approver, $validated) {
             $lockedLeave = LeaveFile::query()
+                ->with('employee:id,ecode,fname,mname,lname')
                 ->whereKey($leave->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -166,8 +177,23 @@ class EmployeeLeaveApprovalController extends Controller
             return [
                 'success' => true,
                 'message' => 'Leave application recommended successfully.',
+                'activity' => $this->buildLeaveApprovalActivity(
+                    $lockedLeave,
+                    'Recommended',
+                    $validated['recommendation_remark'] ?? null,
+                    'recommendation_remark'
+                ),
+                'employee_id' => (int) $lockedLeave->emid,
             ];
         });
+
+        $this->writeActivityLog(
+            actionKey: 'approve',
+            activity: $response['activity'],
+            employeeId: $response['employee_id']
+        );
+
+        unset($response['activity'], $response['employee_id']);
 
         return response()->json($response);
     }
@@ -182,6 +208,7 @@ class EmployeeLeaveApprovalController extends Controller
 
         $response = DB::transaction(function () use ($leave, $approver, $validated) {
             $lockedLeave = LeaveFile::query()
+                ->with('employee:id,ecode,fname,mname,lname')
                 ->whereKey($leave->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -202,8 +229,23 @@ class EmployeeLeaveApprovalController extends Controller
             return [
                 'success' => true,
                 'message' => 'Leave application disapproved successfully.',
+                'activity' => $this->buildLeaveApprovalActivity(
+                    $lockedLeave,
+                    'Disapproved',
+                    $validated['reason'],
+                    'reason'
+                ),
+                'employee_id' => (int) $lockedLeave->emid,
             ];
         });
+
+        $this->writeActivityLog(
+            actionKey: 'disapprove',
+            activity: $response['activity'],
+            employeeId: $response['employee_id']
+        );
+
+        unset($response['activity'], $response['employee_id']);
 
         return response()->json($response);
     }
@@ -264,5 +306,66 @@ class EmployeeLeaveApprovalController extends Controller
             2 => 'Not Requested',
             default => null,
         };
+    }
+
+    private function buildLeaveApprovalActivity(
+        LeaveFile $leave,
+        string $actionLabel,
+        ?string $remark = null,
+        string $remarkLabel = 'remark'
+    ): string {
+        $employee = $leave->employee;
+        $inclusiveDate = $this->formatInclusiveDate($leave->dincfdate, $leave->dinctdate);
+
+        $activity = $actionLabel . ' leave application: leave_id=' . $leave->id
+            . ', employee=' . $this->formatEmployeeReference($employee, (int) $leave->emid)
+            . ', leave_type=' . $this->logValue($leave->modname)
+            . ', filing_date=' . ($leave->filingdate ? Carbon::parse($leave->filingdate)->format('Y-m-d') : 'N/A')
+            . ', inclusive_date=' . ($inclusiveDate !== '' ? $inclusiveDate : 'N/A')
+            . ', total_days=' . number_format((float) $leave->leavenoday, 2, '.', '');
+
+        $cleanRemark = $this->logValue($remark, '');
+
+        if ($cleanRemark !== '') {
+            $activity .= ', ' . $remarkLabel . '=' . $cleanRemark;
+        }
+
+        return $activity . '.';
+    }
+
+    private function formatEmployeeReference(?EmployeeModel $employee, int $employeeId): string
+    {
+        if (!$employee) {
+            return 'id=' . $employeeId . ', code=Unknown, name=Unknown';
+        }
+
+        return 'id=' . $employee->id
+            . ', code=' . $this->logValue($employee->ecode)
+            . ', name=' . $this->logValue($this->employeeFullName($employee));
+    }
+
+    private function logValue($value, string $fallback = 'N/A'): string
+    {
+        $text = preg_replace('/\s+/', ' ', trim((string) ($value ?? '')));
+
+        return $text !== null && $text !== '' ? $text : $fallback;
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void
+    {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep approval flow non-blocking if logging fails.
+        }
     }
 }

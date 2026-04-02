@@ -11,23 +11,35 @@ use App\Models\EmployeeModel;
 use App\Models\OBTime;
 use App\Models\Obtimerec;
 use App\Models\Obtimetravel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class EmployeeTravelOrderController extends Controller
 {
-    public function index()
+    private const MODULE_KEY = 'travel_order';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
+    {
+    }
+
+    public function index(): View
     {
         abort_unless(auth()->user()?->can('employee filling travel order'), 403);
 
         $employee = $this->currentEmployee();
         $branches = ComBranch::query()->orderBy('name')->get(['id', 'name']);
         $departments = DepartmentModel::query()->orderBy('name')->get(['id', 'name']);
+
+        $this->writeActivityLog(
+            activity: 'Viewed travel order page for filing and managing personal travel orders.',
+            employeeId: (int) $employee->id
+        );
 
         return view('pages.employee_page.filling.travel_order.index', [
             'employeeName' => $employee->full_name,
@@ -200,8 +212,10 @@ class EmployeeTravelOrderController extends Controller
             'approved_by_id' => ['nullable', 'integer', 'exists:employee,id'],
         ]);
 
-        $travelOrder = DB::transaction(function () use ($validated, $employee) {
+        $result = DB::transaction(function () use ($validated, $employee) {
             $travelOrder = null;
+            $originalTravelOrder = null;
+            $isUpdate = false;
 
             if (!empty($validated['id'])) {
                 $travelOrder = OBTime::query()
@@ -212,6 +226,9 @@ class EmployeeTravelOrderController extends Controller
 
                 abort_if(!$travelOrder, 404, 'Record not found.');
                 abort_if(!$travelOrder->isEmployeeEditable(), 422, 'This travel order can no longer be edited.');
+
+                $originalTravelOrder = $this->travelOrderSnapshotData($travelOrder);
+                $isUpdate = true;
             }
 
             if (!$travelOrder) {
@@ -263,25 +280,29 @@ class EmployeeTravelOrderController extends Controller
                 ]);
             }
 
-            return $travelOrder;
+            return [
+                'travelOrder' => $travelOrder,
+                'originalTravelOrder' => $originalTravelOrder,
+                'isUpdate' => $isUpdate,
+            ];
         });
 
-        $this->logHistory(
-            !empty($validated['id'])
-                ? sprintf(
-                    '%s: edit employee obtime, %s, %s-%s edit record',
-                    session('acc_name', Auth::user()?->name ?? 'System'),
-                    $employee->dtrid,
-                    $validated['travel_from'],
-                    $validated['travel_to']
-                )
-                : sprintf(
-                    '%s: add employee obtime, %s, %s-%s add record',
-                    session('acc_name', Auth::user()?->name ?? 'System'),
-                    $employee->dtrid,
-                    $validated['travel_from'],
-                    $validated['travel_to']
-                )
+        $travelOrder = $result['travelOrder']->load([
+            'employee:id,dtrid,ecode,fname,mname,lname',
+            'notedEmployee:id,fname,mname,lname',
+            'approvedBy:id,fname,mname,lname',
+        ]);
+
+        $this->writeActivityLog(
+            actionKey: $result['isUpdate'] ? 'update' : 'create',
+            activity: $result['isUpdate']
+                ? 'Updated travel order. Previous: '
+                . $this->formatTravelOrderSnapshot($result['originalTravelOrder'], $employee)
+                . '. New: '
+                . $this->formatTravelOrderDetails($travelOrder, $employee)
+                . '.'
+                : 'Created travel order: ' . $this->formatTravelOrderDetails($travelOrder, $employee) . '.',
+            employeeId: (int) $employee->id
         );
 
         return response()->json([
@@ -301,6 +322,11 @@ class EmployeeTravelOrderController extends Controller
 
         $travelOrder = OBTime::query()
             ->travelOrder()
+            ->with([
+                'employee:id,dtrid,ecode,fname,mname,lname',
+                'notedEmployee:id,fname,mname,lname',
+                'approvedBy:id,fname,mname,lname',
+            ])
             ->where('id', $id)
             ->where('dtremid', $employee->dtrid)
             ->first();
@@ -314,18 +340,18 @@ class EmployeeTravelOrderController extends Controller
 
         abort_if(!$travelOrder->isEmployeeEditable(), 422, 'This travel order can no longer be deleted.');
 
+        $activity = 'Deleted travel order: ' . $this->formatTravelOrderDetails($travelOrder, $employee) . '.';
+
         DB::transaction(function () use ($travelOrder) {
             Obtimerec::query()->where('obtimeid', $travelOrder->id)->delete();
             Obtimetravel::query()->where('obtime', $travelOrder->id)->delete();
             $travelOrder->delete();
         });
 
-        $this->logHistory(
-            sprintf(
-                '%s: delete employee obtime, %s delete record',
-                session('acc_name', Auth::user()?->name ?? 'System'),
-                $travelOrder->dtremid
-            )
+        $this->writeActivityLog(
+            actionKey: 'delete',
+            activity: $activity,
+            employeeId: (int) $employee->id
         );
 
         return response()->json([
@@ -401,6 +427,8 @@ class EmployeeTravelOrderController extends Controller
         ]);
 
         $itinerary = null;
+        $originalItinerary = null;
+        $isUpdate = false;
 
         if (!empty($validated['itinerary_id'])) {
             $itinerary = Obtimetravel::query()
@@ -409,6 +437,9 @@ class EmployeeTravelOrderController extends Controller
                 ->first();
 
             abort_if(!$itinerary, 404, 'Itinerary not found.');
+
+            $originalItinerary = $this->itinerarySnapshotData($itinerary);
+            $isUpdate = true;
         }
 
         if (!$itinerary) {
@@ -427,22 +458,18 @@ class EmployeeTravelOrderController extends Controller
         $itinerary->totalamnt = (string) ($validated['totalamnt'] ?? 0);
         $itinerary->save();
 
-        $this->logHistory(
-            !empty($validated['itinerary_id'])
-                ? sprintf(
-                    '%s: edit itinerary travel, %s, %s-%s edit record',
-                    session('acc_name', Auth::user()?->name ?? 'System'),
-                    $travelOrder->id,
-                    $validated['datetravel'],
-                    $validated['placevisit']
-                )
-                : sprintf(
-                    '%s: add itinerary travel, %s, %s-%s add record',
-                    session('acc_name', Auth::user()?->name ?? 'System'),
-                    $travelOrder->id,
-                    $validated['datetravel'],
-                    $validated['placevisit']
-                )
+        $this->writeActivityLog(
+            actionKey: $isUpdate ? 'update' : 'create',
+            activity: $isUpdate
+                ? 'Updated travel itinerary. Previous: '
+                . $this->formatItinerarySnapshot($originalItinerary, $travelOrder->id, $employee)
+                . '. New: '
+                . $this->formatItineraryDetails($itinerary, $travelOrder->id, $employee)
+                . '.'
+                : 'Created travel itinerary: '
+                . $this->formatItineraryDetails($itinerary, $travelOrder->id, $employee)
+                . '.',
+            employeeId: (int) $employee->id
         );
 
         return response()->json([
@@ -473,7 +500,17 @@ class EmployeeTravelOrderController extends Controller
 
         abort_if(!$itinerary, 404, 'Itinerary not found.');
 
+        $activity = 'Deleted travel itinerary: '
+            . $this->formatItineraryDetails($itinerary, $travelOrder->id, $employee)
+            . '.';
+
         $itinerary->delete();
+
+        $this->writeActivityLog(
+            actionKey: 'delete',
+            activity: $activity,
+            employeeId: (int) $employee->id
+        );
 
         return response()->json([
             'status'  => true,
@@ -481,7 +518,7 @@ class EmployeeTravelOrderController extends Controller
         ]);
     }
 
-    public function print(int $id)
+    public function print(int $id): View
     {
         abort_unless(auth()->user()?->can('employee filling travel order'), 403);
 
@@ -500,6 +537,14 @@ class EmployeeTravelOrderController extends Controller
             ->where('id', $id)
             ->where('dtremid', $employee->dtrid)
             ->firstOrFail();
+
+        $this->writeActivityLog(
+            actionKey: 'print',
+            activity: 'Printed travel order: '
+            . $this->formatTravelOrderDetails($travelOrder, $employee)
+            . ', itinerary_count=' . $travelOrder->travelItineraries->count() . '.',
+            employeeId: (int) $employee->id
+        );
 
         return view('pages.employee_page.filling.travel_order.print', [
             'travelOrder' => $travelOrder,
@@ -584,12 +629,158 @@ class EmployeeTravelOrderController extends Controller
         return $saplv > 0 ? 'Filling' : 'Approved';
     }
 
-    private function logHistory(string $activity): void
+    private function travelOrderSnapshotData(OBTime $travelOrder): array
     {
-        LogHistory::query()->create([
-            'uid'      => (string) (session('acc_id') ?? Auth::id() ?? 0),
-            'activity' => $activity,
-            'logdate'  => now()->format('Y-m-d h:i:s A'),
-        ]);
+        return [
+            'id' => (int) $travelOrder->id,
+            'filingdate' => $travelOrder->filingdate ? (string) $travelOrder->filingdate : '',
+            'dfdate' => $travelOrder->dfdate ? (string) $travelOrder->dfdate : '',
+            'dtdate' => $travelOrder->dtdate ? (string) $travelOrder->dtdate : '',
+            'lpurpos' => (string) ($travelOrder->lpurpos ?? ''),
+            'noteid' => (int) ($travelOrder->noteid ?? 0),
+            'approvid' => (int) ($travelOrder->approvid ?? 0),
+        ];
+    }
+
+    private function formatTravelOrderSnapshot(array $snapshot, EmployeeModel $employee): string
+    {
+        return 'id=' . $snapshot['id']
+            . ', employee=' . $this->formatEmployeeReference($employee)
+            . ', filing_date=' . $this->logValue($snapshot['filingdate'])
+            . ', travel_from=' . $this->logValue($snapshot['dfdate'])
+            . ', travel_to=' . $this->logValue($snapshot['dtdate'])
+            . ', purpose=' . $this->logValue($snapshot['lpurpos'])
+            . ', checked_by=' . $this->lookupEmployeeReference((int) $snapshot['noteid'])
+            . ', approved_by=' . $this->lookupEmployeeReference((int) $snapshot['approvid']);
+    }
+
+    private function formatTravelOrderDetails(OBTime $travelOrder, EmployeeModel $employee): string
+    {
+        return 'id=' . $travelOrder->id
+            . ', employee=' . $this->formatEmployeeReference($employee)
+            . ', filing_date=' . $this->logValue($travelOrder->filingdate ? (string) $travelOrder->filingdate : '')
+            . ', travel_from=' . $this->logValue($travelOrder->dfdate ? (string) $travelOrder->dfdate : '')
+            . ', travel_to=' . $this->logValue($travelOrder->dtdate ? (string) $travelOrder->dtdate : '')
+            . ', purpose=' . $this->logValue($travelOrder->lpurpos)
+            . ', checked_by=' . $this->formatOptionalEmployeeReference($travelOrder->notedEmployee, (int) ($travelOrder->noteid ?? 0))
+            . ', approved_by=' . $this->formatOptionalEmployeeReference($travelOrder->approvedBy, (int) ($travelOrder->approvid ?? 0));
+    }
+
+    private function itinerarySnapshotData(Obtimetravel $itinerary): array
+    {
+        return [
+            'id' => (int) $itinerary->id,
+            'datetravel' => $itinerary->datetravel ? (string) $itinerary->datetravel : '',
+            'placevisit' => (string) ($itinerary->placevisit ?? ''),
+            'departime' => $itinerary->departime ? (string) $itinerary->departime : '',
+            'arrivaltime' => $itinerary->arrivaltime ? (string) $itinerary->arrivaltime : '',
+            'meanstransport' => (string) ($itinerary->meanstransport ?? ''),
+            'transportation' => (string) ($itinerary->transportation ?? ''),
+            'allowance' => (string) ($itinerary->allowance ?? ''),
+            'totalamnt' => (string) ($itinerary->totalamnt ?? ''),
+        ];
+    }
+
+    private function formatItinerarySnapshot(array $snapshot, int $travelOrderId, EmployeeModel $employee): string
+    {
+        return 'id=' . $snapshot['id']
+            . ', travel_order_id=' . $travelOrderId
+            . ', employee=' . $this->formatEmployeeReference($employee)
+            . ', datetravel=' . $this->logValue($snapshot['datetravel'])
+            . ', placevisit=' . $this->logValue($snapshot['placevisit'])
+            . ', departime=' . $this->logValue($snapshot['departime'])
+            . ', arrivaltime=' . $this->logValue($snapshot['arrivaltime'])
+            . ', meanstransport=' . $this->logValue($snapshot['meanstransport'])
+            . ', transportation=' . $this->logValue($snapshot['transportation'])
+            . ', allowance=' . $this->logValue($snapshot['allowance'])
+            . ', totalamnt=' . $this->logValue($snapshot['totalamnt']);
+    }
+
+    private function formatItineraryDetails(Obtimetravel $itinerary, int $travelOrderId, EmployeeModel $employee): string
+    {
+        return 'id=' . $itinerary->id
+            . ', travel_order_id=' . $travelOrderId
+            . ', employee=' . $this->formatEmployeeReference($employee)
+            . ', datetravel=' . $this->logValue($itinerary->datetravel ? (string) $itinerary->datetravel : '')
+            . ', placevisit=' . $this->logValue($itinerary->placevisit)
+            . ', departime=' . $this->logValue($itinerary->departime ? (string) $itinerary->departime : '')
+            . ', arrivaltime=' . $this->logValue($itinerary->arrivaltime ? (string) $itinerary->arrivaltime : '')
+            . ', meanstransport=' . $this->logValue($itinerary->meanstransport)
+            . ', transportation=' . $this->logValue($itinerary->transportation)
+            . ', allowance=' . $this->logValue($itinerary->allowance)
+            . ', totalamnt=' . $this->logValue($itinerary->totalamnt);
+    }
+
+    private function formatEmployeeReference(EmployeeModel $employee): string
+    {
+        return 'id=' . $employee->id
+            . ', code=' . $this->logValue($employee->ecode ?: $employee->dtrid)
+            . ', name=' . $this->logValue($employee->full_name ?? $this->employeeFullName($employee));
+    }
+
+    private function formatOptionalEmployeeReference(?EmployeeModel $employee, int $employeeId): string
+    {
+        if ($employeeId <= 0) {
+            return 'N/A';
+        }
+
+        if (!$employee) {
+            return 'id=' . $employeeId . ', name=Unknown';
+        }
+
+        return 'id=' . $employee->id
+            . ', name=' . $this->logValue($employee->full_name ?? $this->employeeFullName($employee));
+    }
+
+    private function lookupEmployeeReference(int $employeeId): string
+    {
+        if ($employeeId <= 0) {
+            return 'N/A';
+        }
+
+        $employee = EmployeeModel::query()
+            ->select('id', 'fname', 'mname', 'lname')
+            ->find($employeeId);
+
+        if (!$employee) {
+            return 'id=' . $employeeId . ', name=Unknown';
+        }
+
+        return 'id=' . $employee->id
+            . ', name=' . $this->logValue($employee->full_name ?? $this->employeeFullName($employee));
+    }
+
+    private function employeeFullName(EmployeeModel $employee): string
+    {
+        return trim(
+            ($employee->fname ?? '') . ' ' .
+            ($employee->mname ?? '') . ' ' .
+            ($employee->lname ?? '')
+        );
+    }
+
+    private function logValue($value, string $fallback = 'N/A'): string
+    {
+        $text = preg_replace('/\s+/', ' ', trim((string) ($value ?? '')));
+
+        return $text !== null && $text !== '' ? $text : $fallback;
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void
+    {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep travel order flow non-blocking if logging fails.
+        }
     }
 }

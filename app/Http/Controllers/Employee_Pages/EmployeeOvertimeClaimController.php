@@ -7,16 +7,27 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\Ovtimereq;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\View\View;
 
 class EmployeeOvertimeClaimController extends Controller
 {
-    public function index()
+    private const MODULE_KEY = 'overtime_claim';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
+    {
+    }
+
+    public function index(): View
     {
         abort_unless(auth()->user()?->can('view employee overtime claim'), 403);
+
+        $this->writeActivityLog(
+            activity: 'Viewed overtime claim page for submitting and tracking personal overtime claims.'
+        );
 
         return view('pages.employee_page.filling.overtime_claim.index');
     }
@@ -134,6 +145,10 @@ class EmployeeOvertimeClaimController extends Controller
         $employee = $this->currentEmployee();
 
         $row = $this->ownedClaimsQuery($employee)
+            ->with([
+                'employee:id,ecode,fname,mname,lname,dtrid',
+                'employeeByDtr:id,ecode,fname,mname,lname,dtrid',
+            ])
             ->where('id', $id)
             ->where('appreq', '1')
             ->where('hrrec', '1')
@@ -154,19 +169,38 @@ class EmployeeOvertimeClaimController extends Controller
             ], 422);
         }
 
+        $beforeFilingDate = $row->reqfiling ?: '';
+        $beforeAccomplishment = $row->accomplish ?? '';
+        $beforeStatus = $this->resolveStatus($row);
+
         $row->reqfiling   = $validated['filing_date'];
         $row->accomplish  = trim($validated['accomplishment']);
-        $row->reqclaim = '2';
+        $row->reqclaim    = '2';
         $row->appreqclaim = '2';
         $row->save();
+
+        $freshRow = $row->fresh();
+
+        $this->writeActivityLog(
+            actionKey: 'update',
+            activity: $this->buildClaimSubmissionActivity(
+                row: $row,
+                currentEmployee: $employee,
+                beforeFilingDate: $beforeFilingDate,
+                beforeAccomplishment: $beforeAccomplishment,
+                beforeStatus: $beforeStatus,
+                afterStatus: $freshRow ? $this->resolveStatus($freshRow) : $this->resolveStatus($row)
+            ),
+            employeeId: $this->resolveClaimEmployeeId($row, $employee)
+        );
 
         return response()->json([
             'status'  => true,
             'message' => 'Overtime claim submitted successfully.',
             'data'    => [
                 'id'                => (int) $row->id,
-                'status'            => $this->resolveStatus($row->fresh()),
-                'is_claim_editable' => $this->isClaimEditable($row->fresh()),
+                'status'            => $this->resolveStatus($freshRow ?? $row),
+                'is_claim_editable' => $this->isClaimEditable($freshRow ?? $row),
             ],
         ]);
     }
@@ -178,6 +212,10 @@ class EmployeeOvertimeClaimController extends Controller
         $employee = $this->currentEmployee();
 
         $row = $this->ownedClaimsQuery($employee)
+            ->with([
+                'employee:id,ecode,fname,mname,lname,dtrid',
+                'employeeByDtr:id,ecode,fname,mname,lname,dtrid',
+            ])
             ->where('id', $id)
             ->where('appreq', '1')
             ->where('hrrec', '1')
@@ -202,12 +240,11 @@ class EmployeeOvertimeClaimController extends Controller
             'delclaim' => '1',
         ]);
 
-        LogHistory::query()->create([
-            'uid'        => (int) auth()->id(),
-            'activity'   => 'Deleted overtime claim record ID ' . $row->id,
-            'logdate'    => now(),
-            'actionType' => 'DELETE',
-        ]);
+        $this->writeActivityLog(
+            actionKey: 'delete',
+            activity: $this->buildDeleteClaimActivity($row, $employee),
+            employeeId: $this->resolveClaimEmployeeId($row, $employee)
+        );
 
         return response()->json([
             'status'  => true,
@@ -306,5 +343,94 @@ class EmployeeOvertimeClaimController extends Controller
         }
 
         return $from . ' - ' . $to;
+    }
+
+    private function buildClaimSubmissionActivity(
+        Ovtimereq $row,
+        EmployeeModel $currentEmployee,
+        string $beforeFilingDate,
+        string $beforeAccomplishment,
+        string $beforeStatus,
+        string $afterStatus
+    ): string {
+        $employee = $row->employee ?? $row->employeeByDtr ?? $currentEmployee;
+
+        return 'Submitted overtime claim: claim_id=' . $row->id
+            . ', employee=' . $this->formatEmployeeReference($employee, $currentEmployee)
+            . ', filing_date=' . $this->formatValueTransition($beforeFilingDate, (string) $row->reqfiling)
+            . ', inclusive_date=' . $this->logValue($this->formatInclusiveDate($row->dincfdate, $row->dinctdate))
+            . ', inclusive_hours=' . $this->logValue($row->inchr)
+            . ', target=' . $this->logValue($row->targetacc)
+            . ', accomplishment=' . $this->formatValueTransition($beforeAccomplishment, (string) $row->accomplish)
+            . ', status=' . $beforeStatus . ' -> ' . $afterStatus . '.';
+    }
+
+    private function buildDeleteClaimActivity(Ovtimereq $row, EmployeeModel $currentEmployee): string
+    {
+        $employee = $row->employee ?? $row->employeeByDtr ?? $currentEmployee;
+
+        return 'Deleted overtime claim: claim_id=' . $row->id
+            . ', employee=' . $this->formatEmployeeReference($employee, $currentEmployee)
+            . ', filing_date=' . $this->logValue($row->reqfiling ?: $row->datefiling)
+            . ', inclusive_date=' . $this->logValue($this->formatInclusiveDate($row->dincfdate, $row->dinctdate))
+            . ', inclusive_hours=' . $this->logValue($row->inchr)
+            . ', target=' . $this->logValue($row->targetacc)
+            . ', accomplishment=' . $this->logValue($row->accomplish)
+            . ', previous_status=' . $this->resolveStatus($row) . '.';
+    }
+
+    private function formatEmployeeReference(?EmployeeModel $employee, EmployeeModel $fallbackEmployee): string
+    {
+        $resolvedEmployee = $employee ?? $fallbackEmployee;
+
+        return 'id=' . $resolvedEmployee->id
+            . ', code=' . $this->logValue($resolvedEmployee->ecode ?: $resolvedEmployee->dtrid)
+            . ', name=' . $this->logValue($this->employeeFullName($resolvedEmployee));
+    }
+
+    private function employeeFullName(EmployeeModel $employee): string
+    {
+        return trim(
+            ($employee->fname ?? '') . ' ' .
+            ($employee->mname ?? '') . ' ' .
+            ($employee->lname ?? '')
+        );
+    }
+
+    private function resolveClaimEmployeeId(Ovtimereq $row, EmployeeModel $currentEmployee): int
+    {
+        $employeeId = (int) ($row->emid ?? 0);
+
+        return $employeeId > 0 ? $employeeId : (int) $currentEmployee->id;
+    }
+
+    private function formatValueTransition(?string $before, ?string $after): string
+    {
+        return $this->logValue($before, 'N/A') . ' -> ' . $this->logValue($after, 'N/A');
+    }
+
+    private function logValue($value, string $fallback = 'N/A'): string
+    {
+        $text = preg_replace('/\s+/', ' ', trim((string) ($value ?? '')));
+
+        return $text !== null && $text !== '' ? $text : $fallback;
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void
+    {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep overtime claim flow non-blocking if logging fails.
+        }
     }
 }
