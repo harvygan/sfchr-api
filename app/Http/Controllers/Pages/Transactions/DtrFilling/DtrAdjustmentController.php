@@ -19,10 +19,7 @@ use Illuminate\Support\Facades\DB;
 
 class DtrAdjustmentController extends Controller
 {
-    /**
-     * IMPORTANT:
-     * Change this only if your old PS uses another typerec value for DTR Adjustment.
-     */
+   
     private const TYPE_DTR_ADJUSTMENT = 4;
     private const MODULE_KEY = 'employee_dtr_adjustment';
 

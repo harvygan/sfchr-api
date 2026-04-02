@@ -65,20 +65,7 @@ class LeaveCreditSummary extends Controller
         return number_format($number, 3, '.', '');
     }
 
-    /**
-     * Verified legacy summary logic from:
-     * - ps/modules/rptleavecredit/summary/view.php
-     * - ps/includes/leavecredit.php
-     * - ps/includes/emleavecrrec.php
-     *
-     * Behavior:
-     * - emleaverec keyed by employee.dtrid + yrleave
-     * - leavecreditrec keyed by employee.dtrid + yrlv
-     * - annually = (monthly_vl + monthly_sl) * 12
-     * - total = prev_rem_vl + prev_rem_sl + annually
-     * - rem_leave = total - (used_vl + used_sl)
-     * - montheffect is NOT used in this report
-     */
+
     private function rows(Request $request)
     {
         $validated = $this->validateFilters($request);

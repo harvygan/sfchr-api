@@ -94,16 +94,7 @@ class LeaveCreditIndividual extends Controller
         ];
     }
 
-    /**
-     * Legacy source:
-     * ps/modules/rptleavecredit/summary/view.php
-     *
-     * Business rule:
-     * - annual multiplier is fixed at 12
-     * - montheffect is not used in summary computation
-     * - usage comes from leavecreditrec
-     * - no negative clamping in summary
-     */
+
     private function buildLegacySummary(int $employeeId, int $year): array
     {
         $employee = $this->employeeOrFail($employeeId);
@@ -120,7 +111,6 @@ class LeaveCreditIndividual extends Controller
 
         $annualMultiplier = 12;
 
-        // exact legacy summary behavior
         $annually = ($monthlyVl + $monthlySl) * $annualMultiplier;
         $total = $prevRemVl + $prevRemSl + $annually;
 

@@ -42,10 +42,7 @@ class ReportBranchController extends Controller
 
     public function loans(): JsonResponse
     {
-        /*
-         * Legacy behavior:
-         * loan filter options come from loan records that actually exist.
-         */
+       
         $rows = EmLoanModel::query()
             ->from('emloan as l')
             ->join('deduction as d', 'd.id', '=', 'l.deduction')
@@ -159,21 +156,6 @@ class ReportBranchController extends Controller
 
     private function buildBranchRows(?int $loanId, ?int $month, ?int $year, string $cutoff): array
     {
-        /*
-         * Legacy-style source of truth:
-         * payrelease holds the actual paid amount.
-         *
-         * Relations:
-         * - combranch.id = employee.branch
-         * - employee.id = emloan.employee
-         * - payrelease.emid = employee.id
-         * - payrelease.lnid = emloan.id
-         * - payrelease.payid = emloan.deduction
-         *
-         * Filters:
-         * - paytype = 5
-         * - payprd = 1/2 depending on cutoff
-         */
         $query = ComBranch::query()
             ->from('combranch as b')
             ->leftJoin('employee as e', 'e.branch', '=', 'b.id')

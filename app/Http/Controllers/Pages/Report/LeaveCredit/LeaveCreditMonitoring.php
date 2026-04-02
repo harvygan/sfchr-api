@@ -105,9 +105,7 @@ class LeaveCreditMonitoring extends Controller
         ];
     }
 
-    /**
-     * Truncate without rounding.
-     */
+  
     private function trunc(float|int|string|null $value, int $precision = 3): float
     {
         $num = (float) ($value ?? 0);

@@ -28,7 +28,6 @@
      <link href="{{ asset('theme/css/select2.min.css') }}" rel="stylesheet" />
    <link href="{{ asset('theme/css/all.min.css') }}" rel="stylesheet" />
    <link href="{{ asset('theme/css/bootstrap-icons.css') }}" rel="stylesheet" />
-   <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/uicons-regular-rounded/css/uicons-regular-rounded.css">
    <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
   <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 
@@ -41,7 +40,7 @@
   {{-- <link href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css" rel="stylesheet"> --}}
   {{-- <script src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script> --}}
   {{-- <script src="https://cdn.datatables.net/responsive/2.5.0/js/responsive.bootstrap5.min.js"></script> --}}
-  <!-- ✅ FixedHeader extension -->
+  <!--  FixedHeader extension -->
 {{-- <link rel="stylesheet" href="https://cdn.datatables.net/fixedheader/3.4.0/css/fixedHeader.dataTables.min.css"> --}}
 {{-- <script src="https://cdn.datatables.net/fixedheader/3.4.0/js/dataTables.fixedHeader.min.js"></script> --}}
     <!-- Dropdown Select -->

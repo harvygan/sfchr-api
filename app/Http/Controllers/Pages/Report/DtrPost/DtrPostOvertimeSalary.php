@@ -21,11 +21,7 @@ class DtrPostOvertimeSalary extends Controller
         $this->middleware('auth');
     }
 
-    /**
-     * UI cutoff -> DB paytype (old system)
-     * UI: 15, 30, 1530
-     * DB:  1,  2,   3
-     */
+ 
     private function cutoffToPaytype(?string $cutoff): ?int
     {
         abort_unless(auth()->user()?->can('report dtrpost overtime salary'), 403);

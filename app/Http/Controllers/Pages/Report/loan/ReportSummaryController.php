@@ -163,17 +163,7 @@ class ReportSummaryController extends Controller
 
     private function buildRows(?int $branchId, ?int $departmentId, ?int $loanId): array
     {
-        /*
-         * EXACT OLD PS LOGIC
-         *
-         * emloan
-         * join employee
-         * join payrelease
-         * group by emloan.id
-         * balance = loanamt - SUM(eeamt)
-         * show only balance > 0
-         */
-
+      
         $query = DB::table('emloan as l')
             ->join('employee as e', 'e.id', '=', 'l.employee')
             ->join('payrelease as pr', function ($join) {
