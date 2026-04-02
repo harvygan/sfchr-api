@@ -19,11 +19,11 @@
                     </small>
                 </div>
 
-                <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end activitylogs-toolbar">
                     <input type="text"
                            id="activityLogsSearch"
                            class="form-control form-control-sm table-search"
-                           placeholder="Search logs">
+                           placeholder="Search logs...">
 
                     <button class="btn btn-outline-secondary btn-sm px-3 fw-semibold" id="btnResetFilters" type="button">
                         <i class="bi bi-arrow-counterclockwise"></i> Reset
@@ -36,7 +36,7 @@
             </div>
 
             <div class="card-body p-3">
-                <div class="page-filters">
+                <div class="page-filters activitylogs-page-filters">
                     <div class="row g-2 align-items-end">
                         <div class="col-xl-3 col-lg-4 col-md-6">
                             <label class="form-label fw-semibold mb-1">Date From</label>
@@ -74,24 +74,27 @@
                     </div>
                 </div>
 
-                <div class="table-responsive">
-                    <div class="table-scroll">
-                        <table class="table table-hover align-middle mb-0 w-100" id="activityLogsTable">
-                            <thead class="table-light text-uppercase small">
-                            <tr>
-                                <th width="80">No.</th>
-                                <th width="185">Date / Time</th>
-                                <th width="240">User</th>
-                                <th width="220">Employee</th>
-                                <th width="150">Module</th>
-                                <th width="130">Action</th>
-                                <th>Activity</th>
-                                <th width="110" class="text-center">Details</th>
-                            </tr>
-                            </thead>
-                            <tbody></tbody>
-                        </table>
+                <div class="table-shell">
+                    <div class="table-responsive">
+                        <div class="table-scroll">
+                            <table class="table table-hover align-middle mb-0 activityLogsTable" id="activityLogsTable">
+                                <thead>
+                                <tr>
+                                    <th width="80">No.</th>
+                                    <th width="185">Date / Time</th>
+                                    <th width="240">User</th>
+                                    <th width="220">Employee</th>
+                                    <th width="150">Module</th>
+                                    <th width="130">Action</th>
+                                    <th>Activity</th>
+                                    <th width="110" class="text-center">Details</th>
+                                </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
                     </div>
+                    <div class="dt-bottom-host" data-table-host="activityLogsTable"></div>
                 </div>
             </div>
         </div>

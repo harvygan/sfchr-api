@@ -304,6 +304,23 @@ function autoLoadOtherBenefits() {
     }, 180);
 }
 
+function normalizeOtherBenefitsColumns(columns) {
+    const normalized = [];
+    const seen = new Set();
+
+    (columns || []).forEach(function (column) {
+        const key = String(column?.key || '').trim();
+        if (!key || seen.has(key)) {
+            return;
+        }
+
+        seen.add(key);
+        normalized.push(column);
+    });
+
+    return normalized;
+}
+
 function openOtherBenefitsGenerateModal(employeeId = '', employeeName = '') {
     syncOtherBenefitsGenerateFilters();
 
@@ -359,7 +376,7 @@ function loadOtherBenefits() {
         data: getOtherBenefitsFilters(),
         successCallback: function (res) {
             const payload = res?.data || {};
-            obColumns = payload.columns || [];
+            obColumns = normalizeOtherBenefitsColumns(payload.columns || []);
             obRows = payload.rows || [];
             renderOtherBenefitsTable(obColumns, obRows);
         },
@@ -370,52 +387,97 @@ function loadOtherBenefits() {
     });
 }
 
-function renderOtherBenefitsTable(columns, rows) {
-    const $thead = $('#obTable thead');
-    const $tbody = $('#obTable tbody');
+function renderOtherBenefitsEmployeeCell(row, type) {
+    const employeeName = String(row?.employee_name || '');
 
-    let header = '<tr><th class="col-no text-center">No.</th><th class="col-name">Name</th>';
+    if (type !== 'display') {
+        return employeeName;
+    }
 
-    columns.forEach(function (column) {
-        header += `<th class="col-amount text-end">${escapeHtml(column.label || '')}</th>`;
-    });
+    return `
+        <button
+            type="button"
+            class="employee-pill btnOpenSingleGenerate"
+            data-employee-id="${escapeHtml(row?.employee_id || '')}"
+            data-employee-name="${escapeHtml(employeeName)}"
+            ${!PERMISSIONS.create ? 'disabled' : ''}
+        >
+            ${escapeHtml(employeeName)}
+        </button>
+    `;
+}
 
-    header += '<th class="col-total text-end">Total</th></tr>';
-    $thead.html(header);
+function renderOtherBenefitsAmountCell(text, type) {
+    const valueText = String(text || '0.00');
 
-    let body = '';
+    if (type !== 'display') {
+        return valueText;
+    }
 
-    rows.forEach(function (row, index) {
-        body += '<tr>';
-        body += `<td>${index + 1}</td>`;
-        body += `
-            <td>
-                <button
-                    type="button"
-                    class="employee-pill btnOpenSingleGenerate"
-                    data-employee-id="${escapeHtml(row.employee_id || '')}"
-                    data-employee-name="${escapeHtml(row.employee_name || '')}"
-                    ${!PERMISSIONS.create ? 'disabled' : ''}
-                >
-                    ${escapeHtml(row.employee_name || '')}
-                </button>
-            </td>
-        `;
+    return `<span class="value-pill">${escapeHtml(valueText)}</span>`;
+}
 
-        columns.forEach(function (column) {
-            const cell = row.cells?.[column.key];
-            body += `<td class="text-end"><span class="value-pill">${escapeHtml(cell?.text || '0.00')}</span></td>`;
+function buildOtherBenefitsTableColumns(columns) {
+    const tableColumns = [
+        {
+            data: null,
+            title: 'No.',
+            className: 'col-no text-center',
+            width: '70px',
+            searchable: false,
+            render: function (_, type, __, meta) {
+                const rowNumber = meta.row + meta.settings._iDisplayStart + 1;
+                return type === 'display' ? String(rowNumber) : rowNumber;
+            }
+        },
+        {
+            data: null,
+            title: 'Name',
+            className: 'col-name',
+            width: '240px',
+            render: function (_, type, row) {
+                return renderOtherBenefitsEmployeeCell(row, type);
+            }
+        }
+    ];
+
+    (columns || []).forEach(function (column) {
+        tableColumns.push({
+            data: null,
+            title: escapeHtml(column?.label || ''),
+            className: 'col-amount text-end',
+            width: '160px',
+            render: function (_, type, row) {
+                const cell = row?.cells?.[column.key];
+                return renderOtherBenefitsAmountCell(cell?.text || '0.00', type);
+            }
         });
-
-        body += `<td class="text-end"><span class="value-pill">${escapeHtml(row.total_text || '0.00')}</span></td>`;
-        body += '</tr>';
     });
 
-    $tbody.html(body);
+    tableColumns.push({
+        data: null,
+        title: 'Total',
+        className: 'col-total text-end',
+        width: '160px',
+        render: function (_, type, row) {
+            return renderOtherBenefitsAmountCell(row?.total_text || '0.00', type);
+        }
+    });
 
+    return tableColumns;
+}
+
+function renderOtherBenefitsTable(columns, rows) {
     if (obDT) {
         obDT.destroy();
+        obDT = null;
     }
+
+    const $table = $('#obTable');
+    $table.find('colgroup').remove();
+    $table.children('thead').remove();
+    $table.children('tbody').remove();
+    $table.append('<thead></thead><tbody></tbody>');
 
     obDT = $('#obTable').DataTable({
         destroy: true,
@@ -429,12 +491,9 @@ function renderOtherBenefitsTable(columns, rows) {
         scrollX: false,
         pageLength: 10,
         dom: dtDom(),
+        data: rows || [],
+        columns: buildOtherBenefitsTableColumns(columns),
         language: { emptyTable: 'No employees found.' },
-        columnDefs: [
-            { targets: 0, className: 'text-center', width: '70px' },
-            { targets: 1, width: '240px' },
-            { targets: '_all', defaultContent: '' }
-        ],
         drawCallback: function () {
             queueTableSync('obTable');
         },
