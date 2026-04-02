@@ -47,15 +47,7 @@ class IndividualController extends Controller
 
         $employeeId = (int) $validated['employee_id'];
 
-        /*
-         * Legacy PS source:
-         * includes/emloan.php -> emloanindi($emid)
-         *
-         * Legacy join conditions:
-         * - emloan.employee = payrelease.emid
-         * - emloan.id = payrelease.lnid
-         * - emloan.deduction = payrelease.payid
-         */
+      
         $rows = EmLoanModel::query()
             ->from('emloan as l')
             ->join('employee as e', 'e.id', '=', 'l.employee')
@@ -137,15 +129,7 @@ class IndividualController extends Controller
             ->where('employee', $employeeId)
             ->firstOrFail();
 
-        /*
-         * Legacy PS source:
-         * includes/emloan.php
-         * - emloanindiyr($loanId)
-         * - emloanindimon($loanId)
-         * - emloanindiamtmon($loanId, $month, $year)
-         *
-         * Base structure comes from emloansched.
-         */
+   
         $scheduleRows = DB::table('emloansched as s')
             ->join('emloan as l', 'l.id', '=', 's.emloan')
             ->where('l.id', $loanId)

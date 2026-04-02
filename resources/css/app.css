@@ -1,7 +1,7 @@
 
 :root{
 
-  /* ---------------- WORD-LIKE COLORS ---------------- */
+  /* ---------------- COLORS ---------------- */
   --accent: #2b579a;                 
   --accent2: #1e4f8f;                 
   --accentSoft: rgba(255,255,255,.18);
@@ -88,9 +88,7 @@
   --scrollThumb2Hover: rgba(43,87,154,.55);
 }
 
-/* =========================================================
-   2) BASE RESET
-========================================================= */
+
 .rb, .rb *{ box-sizing:border-box; }
 .rb a{ text-decoration:none; color:inherit; }
 .rb button{ font:inherit; color:inherit; border:0; background:none; cursor:pointer; }
@@ -101,17 +99,15 @@
   border-radius: 10px;
 }
 
-/* ✅ Prevent PAGE horizontal scroll (only ribbon scrolls) */
+
 html, body{
   height: 100%;
-  overflow-x: hidden;   /* ✅ only ribbon scrolls sideways */
-  overflow-y: hidden;   /* keep your locked page scroll behavior */
+  overflow-x: hidden;   
+  overflow-y: hidden;  
   width: 100%;
 }
 
-/* =========================================================
-   3) FIXED RIBBON CONTAINER
-========================================================= */
+
 .rb{
   position: fixed;
   top:0; left:0; right:0;
@@ -121,9 +117,7 @@ html, body{
   overflow: visible;
 }
 
-/* =========================================================
-   4) TOP BAR (BLUEISH)
-========================================================= */
+
 .rb-top{
   height: var(--topH);
   display:flex;
@@ -181,7 +175,7 @@ html, body{
   scrollbar-width: thin;
 }
 
-/* ✅ Tabs scrollbar (blue topbar style) */
+
 .rb-tabs::-webkit-scrollbar{ height: 8px; }
 .rb-tabs::-webkit-scrollbar-track{
   background: var(--scrollTrack);
@@ -219,7 +213,7 @@ html, body{
   color: #ffffff;
 }
 
-/* ACTIVE TAB (clean Word-like) */
+
 .rb-tab.is-active{
   background: rgba(255,255,255,.18);
   border-color: rgba(255,255,255,.34);
@@ -227,9 +221,7 @@ html, body{
   box-shadow: inset 0 -2px 0 #ffffff;
 }
 
-/* =========================================================
-   USER AREA (DROPDOWN FIXED)
-========================================================= */
+
 .rb-right{ display:flex; align-items:center; gap:10px; }
 .rb-user{ position: relative; } /* ✅ required */
 
@@ -269,7 +261,7 @@ html, body{
   white-space:nowrap;
 }
 
-/* ✅ Dropdown Menu (works with .open class) */
+
 .rb-menu{
   position:absolute;
   right:0;
@@ -283,7 +275,7 @@ html, body{
   border: 1px solid rgba(15,23,42,.12);
   box-shadow: var(--shadow3);
 
-  z-index: 20050;          /* ✅ above ribbon */
+  z-index: 20050;          
   display:none;
 }
 .rb-menu.open{ display:block; }
@@ -308,7 +300,7 @@ html, body{
   margin:6px 0;
 }
 
-/* ✅ Logout button (force base*/
+
 .rb-menu .rb-logout-btn{
   width:100%;
   display:flex;
@@ -318,8 +310,8 @@ html, body{
   border-radius: 10px;
   font-weight: 900;
 
-  background: #fffcfc !important;    /* ✅ always visible */
-  color: #000000 !important;         /* ✅ text visible */
+  background: #fffcfc !important;   
+  color: #000000 !important;        
   cursor:pointer;
   outline:none;
 }
@@ -328,14 +320,12 @@ html, body{
   background: rgba(43,87,154,.08) !important;    
 }
 
-/* =========================================================
-   5) SUB RIBBON (SCROLL SAFE + COLORED SCROLLBAR)
-========================================================= */
+
 .rb-ribbon{
   height: var(--subH);
   transition: max-height .25s ease, padding .25s ease, border-width .25s ease;
 
-  /* ✅ texture is on the element (so it stays while scrolling) */
+  
   background-color: var(--ribbonBlue);
   background-image:
     radial-gradient(circle at 10% 0%, rgba(43,87,154,.05), transparent 40%),
@@ -344,7 +334,7 @@ html, body{
 
   border-bottom: 1px solid var(--rb-border);
 
-  overflow-x: auto;     /* ✅ only bottom scrolls */
+  overflow-x: auto;     
   overflow-y: hidden;
   white-space:nowrap;
   padding: 8px 10px;
@@ -352,7 +342,7 @@ html, body{
   scrollbar-width: thin;
 }
 
-/* ✅ Ribbon scrollbar (matches design) */
+
 .rb-ribbon::-webkit-scrollbar{ height: 10px; }
 .rb-ribbon::-webkit-scrollbar-track{
   background: var(--scrollTrack2);
@@ -384,9 +374,7 @@ html, body{
   min-width: max-content;
 }
 
-/* =========================================================
-   6) GROUPS
-========================================================= */
+
 .rb-group{
   padding: var(--groupPadY) var(--groupPadX);
   position: relative;
@@ -410,9 +398,7 @@ html, body{
   margin-bottom: var(--groupTitleGap);
 }
 
-/* =========================================================
-   7) TILES
-========================================================= */
+
 .rb-group-items{
   display:grid;
   grid-template-rows: repeat(2, var(--tileH));
@@ -459,9 +445,7 @@ html, body{
   color: var(--accent);
 }
 
-/* =========================================================
-   MAIN CONTENT OFFSET (CRITICAL)
-========================================================= */
+
 .rb-main{
   background: var(--bg);
   min-height: 100vh;
@@ -551,14 +535,14 @@ body{
 .page-section .dt-scroll{
   flex: 1 1 auto;
   min-height: 0;
-  /* removed overflow: hidden; because it breaks sticky */
+ 
 }
 
 .page-section .table-responsive{
   flex: 1 1 auto;
   height: 100%;
   min-height: 0;
-  overflow: auto;   /* only this scrolls */
+  overflow: auto;
   border-radius: 10px;
 }
 
@@ -573,9 +557,7 @@ body{
   white-space: nowrap;
 }
 
-/* =========================================================
-   GENERIC HEADER BUTTON STYLE
-========================================================= */
+
 .page-section .card-header .btn{
   height: 38px;
   padding: 0 14px;
@@ -585,9 +567,6 @@ body{
   gap: 6px;
 }
 
-/* =========================================================
-   GENERIC SMALL SEARCH INPUT
-========================================================= */
 .page-section .table-search{
   height: 38px;
 }
@@ -854,5 +833,444 @@ body.collapsed .wrapper{
   .rb-toggle::after,
   .rb-ribbon{
     transition: none !important;
+  }
+}
+
+/* =========================================
+    NEW RIBBON REMODEL
+========================================= */
+:root{
+  --topH: 32px;
+  --subH: 120px;
+  --brandH: 20px;
+  --brandPadX: 4px;
+  --brandRadius: 0;
+  --brandFont: 10px;
+  --brandMark: 16px;
+  --tabH: 32px;
+  --tabPadX: 11px;
+  --tabRadius: 0;
+  --tabFont: 11px;
+  --tabGap: 5px;
+  --userH: 23px;
+  --avatar: 18px;
+  --userFont: 10px;
+  --usernameMax: 108px;
+  --groupPadX: 12px;
+  --groupPadY: 5px;
+  --groupGap: 0;
+  --groupTitleFont: 12px;
+  --groupTitleGap: 5px;
+  --tileH: 22px;
+  --tilePadX: 3px;
+  --tilePadY: 2px;
+  --tileFont: 14px;
+  --tileIcon: 10px;
+  --tileRadius: 6px;
+  --heroTileW: 62px;
+  --heroIcon: 23px;
+  --gap: 4px 8px;
+}
+
+.rb{
+  grid-template-rows: var(--topH) auto;
+}
+
+.rb-top{
+  height: var(--topH);
+  align-items: stretch;
+  gap: 0;
+  padding: 0 4px 0 2px;
+  overflow: visible;
+}
+
+.rb-brand{
+  align-self: stretch;
+  gap: 5px;
+  height: 100%;
+  padding: 0 7px 0 4px;
+  background: transparent;
+  border: 0;
+  border-right: 1px solid rgba(255,255,255,.18);
+  box-shadow: none;
+  font-size: var(--brandFont);
+  font-weight: 800;
+  letter-spacing: .04em;
+}
+
+.rb-brand:hover{
+  background: rgba(255,255,255,.08);
+}
+
+.rb-brand-mark{
+  width: var(--brandMark);
+  height: var(--brandMark);
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: rgba(255,255,255,.16);
+}
+
+.rb-tabs{
+  align-items: stretch;
+  gap: 0;
+  min-width: 0;
+  overflow: auto hidden;
+}
+
+.rb-tab{
+  height: 100%;
+  padding: 0 var(--tabPadX);
+  border-radius: 0;
+  border-right: 1px solid rgba(255,255,255,.14);
+  font-size: var(--tabFont);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rb-tab:hover{
+  background: rgba(255,255,255,.08);
+  border-color: rgba(255,255,255,.14);
+}
+
+.rb-tab.is-active{
+  background: #eef3fb;
+  color: var(--accent);
+  border-color: rgba(43,87,154,.18);
+  box-shadow: inset 0 -1px 0 rgba(255,255,255,.70);
+}
+
+.rb-right{
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  padding-left: 6px;
+  position: relative;
+  z-index: 30;
+}
+
+.rb-userbtn{
+  height: var(--userH);
+  padding: 0 5px 0 3px;
+  border-radius: 6px;
+  background: rgba(255,255,255,.10);
+  border: 1px solid rgba(255,255,255,.16);
+  font-size: var(--userFont);
+}
+
+.rb-avatar{
+  width: var(--avatar);
+  height: var(--avatar);
+}
+
+.rb-user{
+  position: relative;
+  z-index: 40;
+}
+
+.rb-menu{
+  z-index: 20060;
+}
+
+.rb-ribbon{
+  height: auto;
+  min-height: var(--subH);
+  max-height: none !important;
+  padding: 4px 6px 5px;
+  background: linear-gradient(180deg, rgba(255,255,255,.97), rgba(243,245,248,.96));
+  border-bottom: 1px solid rgba(15,23,42,.08);
+  box-shadow: 0 6px 14px rgba(15,23,42,.06);
+  overflow-x: auto;
+  overflow-y: hidden;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+.rb-pages{
+  min-width: max-content;
+}
+
+.rb-page.is-active{
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-width: max-content;
+}
+
+.rb-group{
+  position: relative;
+  min-width: 152px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: calc(var(--groupPadY) + 1px) 10px 5px;
+}
+
+.rb-group + .rb-group::before{
+  content: "";
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: rgba(15,23,42,.10);
+}
+
+.rb-group-title{
+  margin-bottom: var(--groupTitleGap);
+  text-align: center;
+  font-size: var(--groupTitleFont);
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: .02em;
+}
+
+.rb-group-items{
+  display: grid;
+  grid-template-rows: repeat(3, minmax(20px, auto));
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  gap: var(--gap);
+  align-items: start;
+  justify-content: start;
+}
+
+.rb-group--hero .rb-group-items{
+  grid-template-rows: repeat(3, minmax(22px, auto));
+  grid-auto-columns: max-content;
+  column-gap: 10px;
+}
+
+.rb-group--balanced{
+  min-width: 136px;
+}
+
+.rb-group--balanced .rb-group-items{
+  padding-left: 0;
+  grid-auto-columns: max-content;
+}
+
+.rb-tile{
+  display: flex;
+  align-items: center;
+  height: auto;
+  min-height: var(--tileH);
+  gap: 6px;
+  padding: var(--tilePadY) var(--tilePadX);
+  border: 0;
+  border-radius: var(--tileRadius);
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--tileFont);
+  font-weight: 600;
+  color: var(--subTileText);
+  white-space: nowrap;
+}
+
+.rb-tile:hover{
+  background: rgba(43,87,154,.06);
+  border-color: transparent;
+}
+
+.rb-tile.is-active{
+  background: rgba(43,87,154,.10);
+  border: 0;
+  box-shadow: none;
+  color: var(--accent);
+}
+
+.rb-tile span{
+  line-height: 1.05;
+}
+
+.rb-brand-mark img,
+.rb-tab img,
+.rb-tile img{
+  display: inline-block;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+
+.rb-brand-mark img{
+  width: 12px;
+  height: 12px;
+}
+
+.rb-tab img{
+  width: 14px;
+  height: 14px;
+}
+
+.rb-tile img{
+  width: 20px;
+  height: 20px;
+  filter: drop-shadow(0 1px 1px rgba(15,23,42,.12));
+}
+
+.rb-tile--hero{
+  grid-row: 1 / span 3;
+  align-self: stretch;
+  justify-self: start;
+  width: var(--heroTileW);
+  min-width: var(--heroTileW);
+  min-height: calc((var(--tileH) * 3) + 18px);
+  padding: 4px 4px;
+  gap: 5px;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+  border-radius: calc(var(--tileRadius) + 2px);
+}
+
+.rb-tile--hero:hover{
+  background: rgba(43,87,154,.08);
+}
+
+.rb-tile--hero.is-active{
+  background: rgba(43,87,154,.12);
+  box-shadow: inset 0 0 0 1px rgba(43,87,154,.12);
+}
+
+.rb-tile--hero span{
+  max-width: calc(var(--heroTileW) - 4px);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.12;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.rb-group--hero .rb-tile--hero img{
+  width: 30px;
+  height: 30px;
+  flex-basis: 30px;
+  margin: 0 auto;
+  filter: drop-shadow(0 2px 3px rgba(15,23,42,.14));
+}
+
+.rb--menu-closed{
+  grid-template-rows: var(--topH) 0 !important;
+}
+
+.rb-ribbon.is-closed{
+  display: none;
+  min-height: 0;
+  padding: 0;
+  border-bottom: 0;
+  box-shadow: none;
+}
+
+.rb-toggle{
+  display: none;
+}
+
+.rb.collapsed{
+  grid-template-rows: var(--topH) auto;
+}
+
+.rb.collapsed .rb-ribbon{
+  padding-top: 10px !important;
+  padding-bottom: 12px !important;
+  border-bottom-width: 1px !important;
+}
+
+body.collapsed{
+  padding-top: var(--rb-fixed-h);
+}
+
+body.collapsed .wrapper{
+  height: calc(100vh - var(--rb-fixed-h));
+}
+
+@media (max-width: 991.98px){
+  :root{
+    --topH: auto;
+    --subH: auto;
+    --groupPadX: 10px;
+    --heroTileW: 58px;
+    --gap: 4px 7px;
+  }
+
+  .rb{
+    grid-template-rows: auto auto;
+  }
+
+  .rb-top{
+    padding: 4px 6px;
+    flex-wrap: wrap;
+  }
+
+  .rb-brand{
+    height: 24px;
+    border-right: 0;
+  }
+
+  .rb-tabs{
+    order: 3;
+    flex: 1 0 100%;
+    padding-bottom: 2px;
+  }
+
+  .rb-tab{
+    height: 26px;
+    border-right: 0;
+    border-radius: 6px;
+  }
+
+  .rb-right{
+    margin-left: 0;
+  }
+
+  .rb-ribbon{
+    padding: 4px 3px 8px;
+  }
+
+  .rb-group{
+    min-width: 142px;
+    padding: 7px 9px;
+  }
+
+  .rb-group--balanced{
+    min-width: 132px;
+  }
+
+  .rb-group--balanced .rb-group-items{
+    padding-left: 0;
+    grid-auto-columns: max-content;
+  }
+
+  .rb-group--hero .rb-group-items{
+    grid-auto-columns: max-content;
+    column-gap: 8px;
+  }
+}
+
+@media (max-width: 767.98px){
+  :root{
+    --heroTileW: 54px;
+    --groupTitleFont: 11px;
+    --tileFont: 12px;
+  }
+
+  .rb-brand-text{
+    display: none;
+  }
+
+  .rb-username{
+    display: none;
+  }
+
+  .rb-group-items{
+    gap: 4px 8px;
+  }
+
+  .rb-group--hero .rb-group-items,
+  .rb-group-items{
+    grid-auto-columns: max-content;
+  }
+
+  .rb-group--balanced .rb-group-items{
+    grid-auto-columns: max-content;
   }
 }

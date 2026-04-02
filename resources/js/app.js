@@ -4,10 +4,69 @@ document.addEventListener("DOMContentLoaded", () => {
   const rb = document.querySelector(".rb");
   const tabs = document.querySelectorAll(".rb-tab");
   const pages = document.querySelectorAll(".rb-page");
+  const ribbon = document.querySelector(".rb-ribbon");
+  const brand = document.querySelector(".rb-brand");
   const rbCollapsedStorageKey = "rb.collapsed";
   const rbRibbonScrollKey = "rb.ribbon.scrollLeft";
   const rbTabsScrollKey = "rb.tabs.scrollLeft";
   const rbActiveTileKey = "rb.tile.activePath";
+
+  const ribbonIconMap = {
+    "fi-rr-apps": "/images/ribbon-icons/payroll.png",
+    "fi-rr-wallet": "/images/ribbon-icons/payroll.png",
+    "fi-rr-money-bills": "/images/ribbon-icons/payroll.png",
+    "fi-rr-bank": "/images/ribbon-icons/payroll.png",
+    "fi-rr-gear": "/images/ribbon-icons/gear.png",
+    "fi-rr-settings": "/images/ribbon-icons/gear.png",
+    "fi-rr-clipboard-list": "/images/ribbon-icons/clipboard.png",
+    "fi-rr-document": "/images/ribbon-icons/invoice.png",
+    "fi-rr-file-invoice-dollar": "/images/ribbon-icons/invoice.png",
+    "fi-rr-chart-line-up": "/images/ribbon-icons/chart.png",
+    "fi-rr-chart-pie-alt": "/images/ribbon-icons/chart.png",
+    "fi-rr-chart-histogram": "/images/ribbon-icons/chart.png",
+    "fi-rr-badge-percent": "/images/ribbon-icons/chart.png",
+    "fi-rr-house-chimney": "/images/ribbon-icons/house.png",
+    "fi-rr-building": "/images/ribbon-icons/house.png",
+    "fi-rr-folder-open": "/images/ribbon-icons/folder.png",
+    "fi-rr-calendar-lines": "/images/ribbon-icons/calendar.png",
+    "fi-rr-calendar-day": "/images/ribbon-icons/calendar.png",
+    "fi-rr-calendar-clock": "/images/ribbon-icons/calendar.png",
+    "fi-rr-alarm-clock": "/images/ribbon-icons/calendar.png",
+    "fi-rr-clock": "/images/ribbon-icons/calendar.png",
+    "fi-rr-time-check": "/images/ribbon-icons/calendar.png",
+    "fi-rr-time-past": "/images/ribbon-icons/calendar.png",
+    "fi-rr-shield-check": "/images/ribbon-icons/shield.png",
+    "fi-rr-badge-check": "/images/ribbon-icons/shield.png",
+    "fi-rr-user": "/images/ribbon-icons/employee.png",
+    "fi-rr-users": "/images/ribbon-icons/employee.png",
+    "fi-rr-comment-alt": "/images/ribbon-icons/employee.png",
+    "fi-rr-briefcase": "/images/ribbon-icons/briefcase.png",
+    "fi-rr-plane": "/images/ribbon-icons/plane.png",
+    "fi-rr-plane-alt": "/images/ribbon-icons/plane.png",
+    "fi-rr-globe": "/images/ribbon-icons/globe.png",
+    "fi-rr-truck-side": "/images/ribbon-icons/truck.png",
+    "fi-rr-gift": "/images/ribbon-icons/gift.png",
+  };
+
+  const hydrateRibbonIcons = () => {
+    const iconTargets = document.querySelectorAll(".rb-brand-mark i, .rb-tab i, .rb-tile i");
+
+    iconTargets.forEach((node) => {
+      const iconClass = Array.from(node.classList).find((cls) => cls.startsWith("fi-rr-"));
+      const src = iconClass ? ribbonIconMap[iconClass] : null;
+
+      if (!src) return;
+
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = "";
+      img.setAttribute("aria-hidden", "true");
+      img.decoding = "async";
+      img.loading = "eager";
+
+      node.replaceWith(img);
+    });
+  };
 
 
   // keep content from being blocked
@@ -24,8 +83,15 @@ document.addEventListener("DOMContentLoaded", () => {
     tabs.forEach((t) => t.classList.toggle("is-active", t.dataset.ribbon === key));
     pages.forEach((p) => p.classList.toggle("is-active", p.dataset.ribbonPage === key));
 
+    const page = key ? document.querySelector(`.rb-page[data-ribbon-page="${key}"]`) : null;
+    const hasOpenPage = Boolean(page);
+
+    if (rb) rb.classList.toggle("rb--menu-closed", !hasOpenPage);
+    if (ribbon) ribbon.classList.toggle("is-closed", !hasOpenPage);
+
+    setHeight();
+
     // if no tile active in this page, keep first tile active for UI
-    const page = document.querySelector(`.rb-page[data-ribbon-page="${key}"]`);
     if (!page) return;
 
     const hasActive = page.querySelector(".rb-tile.is-active");
@@ -40,11 +106,17 @@ document.addEventListener("DOMContentLoaded", () => {
   const path = window.location.pathname;
 
   const detectKeyFromUrl = () => {
+    if (path === "/dashboard" || path === "/") return null;
     if (path.startsWith("/transaction")) return "transactions";
     if (path.startsWith("/setup")) return "setup";
     if (path.startsWith("/report")) return "reports";
+    if (path.startsWith("/employee_page/dashboard")) return "employee-dashboard";
+    if (path.startsWith("/employee_page/filling")) return "filling";
+    if (path.startsWith("/employee_page/approval")) return "approval";
+    if (path.startsWith("/employee_page/employee-mydtr")) return "employee-mydtr";
+    if (path.startsWith("/employee_page/employee-pay-slip")) return "employee-payslip";
 
-    return localStorage.getItem("rb.active") || "reports";
+    return localStorage.getItem("rb.active") || null;
   };
 
   const markTileFromUrl = () => {
@@ -80,7 +152,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       const key = btn.dataset.ribbon;
-      localStorage.setItem("rb.active", key);
+      if (key) localStorage.setItem("rb.active", key);
       saveMenuScrollState();
       activate(key);
     });
@@ -156,7 +228,6 @@ document.addEventListener("DOMContentLoaded", () => {
   // -----------------------------
   // ribbon horizontal scroll with mouse wheel
   // -----------------------------
-  const ribbon = document.querySelector(".rb-ribbon");
   if (ribbon) {
     ribbon.addEventListener(
       "wheel",
@@ -219,16 +290,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const rbToggleBtn = document.getElementById("rbToggle");
 
   if (rbToggleBtn) {
-    // Restore the user's last ribbon state (collapsed/expanded).
-    // If no value was saved yet, keep the current default UI state.
-    const stored = localStorage.getItem(rbCollapsedStorageKey);
-    if (stored === "1") {
-      rb.classList.add("collapsed");
-      document.body.classList.add("collapsed");
-    } else if (stored === "0") {
-      rb.classList.remove("collapsed");
-      document.body.classList.remove("collapsed");
-    }
+    rb.classList.remove("collapsed");
+    document.body.classList.remove("collapsed");
+    localStorage.setItem(rbCollapsedStorageKey, "0");
 
     rbToggleBtn.addEventListener("click", (e) => {
       e.preventDefault();
@@ -266,8 +330,17 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  if (brand) {
+    brand.addEventListener("click", () => {
+      try {
+        localStorage.removeItem("rb.active");
+      } catch {}
+    });
+  }
+
   
   restoreMenuScrollState();
+  hydrateRibbonIcons();
   setHeight();
   window.addEventListener("resize", setHeight);
 

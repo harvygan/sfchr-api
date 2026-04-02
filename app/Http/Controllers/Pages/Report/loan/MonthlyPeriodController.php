@@ -35,7 +35,7 @@ class MonthlyPeriodController extends Controller
             ->orderBy('name', 'asc')
             ->get();
 
-        // Verified from old PS: Department class uses comoffice
+
         $departments = DB::table('comoffice')
             ->select('id', 'name')
             ->orderBy('name', 'asc')
@@ -183,7 +183,7 @@ class MonthlyPeriodController extends Controller
     {
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer', 'exists:combranch,id'],
-            // Verified from old PS department.php
+           
             'department_id' => ['nullable', 'integer', 'exists:comoffice,id'],
             'loan_id'       => ['nullable', 'integer'],
             'month'         => ['nullable', 'integer', 'between:1,12'],
@@ -209,26 +209,7 @@ class MonthlyPeriodController extends Controller
         ?int $year,
         string $cutoff
     ): array {
-        /*
-         * VERIFIED FROM OLD PS:
-         * emloanlistmon / emloanlistbranchmon / emloanlistdeptmon / emloanlistbranchdeptmon
-         *
-         * Old PS joins:
-         * emloan.employee = employee.id
-         * emloan.employee = payrelease.emid
-         * emloan.id = payrelease.lnid
-         *
-         * Old PS filters:
-         * employee.branch
-         * employee.dept
-         * emloan.deduction
-         * payrelease.lmnth
-         * payrelease.lyr
-         * payrelease.payprd
-         *
-         * Old PS row amount:
-         * payrelease.eeamt
-         */
+    
 
         $payreleaseSub = DB::table('payrelease as pr')
             ->selectRaw('pr.emid, pr.lnid, SUM(COALESCE(pr.eeamt, 0)) as period_amount')
@@ -244,16 +225,13 @@ class MonthlyPeriodController extends Controller
         } elseif ($cutoff === '30') {
             $payreleaseSub->where('pr.payprd', 2);
         } else {
-            // legacy "3" option is broken; correct it here
+         
             $payreleaseSub->whereIn('pr.payprd', [1, 2]);
         }
 
         $payreleaseSub->groupBy('pr.emid', 'pr.lnid');
 
-        /*
-         * VERIFIED FROM remloanmonthcnt():
-         * count distinct month/year from payrelease by employee + loan
-         */
+   
         $paidMonthCountSub = DB::table('payrelease as pr')
             ->selectRaw("pr.emid, pr.lnid, COUNT(DISTINCT CONCAT(pr.lyr, '-', LPAD(pr.lmnth, 2, '0'))) as paid_month_count")
             ->groupBy('pr.emid', 'pr.lnid');
@@ -276,7 +254,7 @@ class MonthlyPeriodController extends Controller
                 $query->where('e.branch', $branchId);
             })
             ->when(!empty($departmentId), function ($query) use ($departmentId) {
-                // Verified from old PS emloanlistdeptmon(): employee.dept
+              
                 $query->where('e.dept', $departmentId);
             })
             ->orderBy('e.lname', 'asc')
@@ -321,7 +299,7 @@ class MonthlyPeriodController extends Controller
         $fname = trim((string) ($row->fname ?? ''));
         $mname = trim((string) ($row->mname ?? ''));
 
-        // verified from viewlist.php
+       
         $full = trim($lname . ', ' . $fname . ($mname !== '' ? ' ' . strtoupper(substr($mname, 0, 1)) . '.' : ''));
 
         return trim($full, ' ,');

@@ -28,6 +28,7 @@
      <link href="{{ asset('theme/css/select2.min.css') }}" rel="stylesheet" />
    <link href="{{ asset('theme/css/all.min.css') }}" rel="stylesheet" />
    <link href="{{ asset('theme/css/bootstrap-icons.css') }}" rel="stylesheet" />
+   <link rel="stylesheet" href="https://cdn-uicons.flaticon.com/uicons-regular-rounded/css/uicons-regular-rounded.css">
    <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
   <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 

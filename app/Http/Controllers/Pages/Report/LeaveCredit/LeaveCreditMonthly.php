@@ -65,7 +65,7 @@ class LeaveCreditMonthly extends Controller
         $month = isset($validated['month']) && $validated['month'] !== '' ? (int) $validated['month'] : null;
         $year = isset($validated['year']) && $validated['year'] !== '' ? (int) $validated['year'] : null;
 
-        /*LEAVECONSUME + LEAVEFILE*/
+    
         $leaveConsume = DB::table('leaveconsume as lc')
             ->join('leavefile as lf', 'lf.id', '=', 'lc.leavefile')
             ->join('employee as e', 'e.id', '=', 'lf.emid')
@@ -87,14 +87,7 @@ class LeaveCreditMonthly extends Controller
             ->get()
             ->keyBy('employee_id');
 
-        /*
-        OBTIME + LEAVECREDITREC
-        | - employee matched by dtrid
-        | - typerec = 2
-        | - obtype = 1
-        | - leavefileapp = 1
-        | - leavecreditrec typerec = 1
-        */
+
         $obtimeRows = DB::table('obtime as o')
             ->leftJoin('leavecreditrec as lcr', function ($join) {
                 $join->on('lcr.recid', '=', 'o.id')
@@ -140,7 +133,7 @@ class LeaveCreditMonthly extends Controller
             }
         }
 
-        /* LATERECORDPOST + LEAVECREDITREC*/
+      
         $latepost = DB::table('laterecordpost as lp')
             ->join('leavecreditrec as lcr', function ($join) {
                 $join->on('lcr.recid', '=', 'lp.id')
@@ -166,7 +159,7 @@ class LeaveCreditMonthly extends Controller
             ->get()
             ->keyBy('employee_id');
 
-        /*EMPLOYEE LIST*/
+       
         $employees = DB::table('employee as e')
             ->when($departmentId, function ($q) use ($departmentId) {
                 $q->where('e.dept', $departmentId);
