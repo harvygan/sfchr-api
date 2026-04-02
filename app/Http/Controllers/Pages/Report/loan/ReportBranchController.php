@@ -1,18 +1,24 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Report\loan;
 
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
+use App\Models\DeductionModel;
 use App\Models\EmLoanModel;
-use App\Models\LegacyPayReleaseModel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class ReportBranchController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'loan_branch_report';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('permission:report loan branch')->only([
             'index',
@@ -25,14 +31,16 @@ class ReportBranchController extends Controller
         ]);
     }
 
-    public function index()
+    public function index(): View
     {
-        $this->logHistory('View Loan Branch Page', 'View');
+        $this->writeActivityLog(
+            activity: 'Viewed loan branch report page for reviewing loan deductions by branch.'
+        );
 
         return view('pages.report.loan.branch');
     }
 
-    public function loans()
+    public function loans(): JsonResponse
     {
         /*
          * Legacy behavior:
@@ -58,7 +66,7 @@ class ReportBranchController extends Controller
         ]);
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
         $filters = $this->validatedFilters($request);
 
@@ -68,8 +76,6 @@ class ReportBranchController extends Controller
             $filters['year'],
             $filters['cutoff']
         );
-
-        $this->logHistory('Load Loan Branch Report', 'View');
 
         return response()->json([
             'data' => $rows,
@@ -87,16 +93,25 @@ class ReportBranchController extends Controller
             $filters['cutoff']
         );
 
+        $loan = $filters['loan_id'] !== null
+            ? DeductionModel::query()
+                ->select('id', 'code', 'name')
+                ->find($filters['loan_id'])
+            : null;
+
         $loanName = 'All';
-        if (!empty($filters['loan_id'])) {
-            $loanName = DB::table('deduction')
-                ->where('id', $filters['loan_id'])
-                ->value('name') ?? 'All';
+        if ($filters['loan_id'] !== null) {
+            $loanName = $loan?->name ?? 'All';
         }
 
         $filename = 'loan_branch_' . now()->format('Ymd_His') . '.csv';
 
-        $this->logHistory('Download Loan Branch Report', 'Download');
+        $this->writeActivityLog(
+            actionKey: 'download',
+            activity: 'Downloaded loan branch report: '
+            . $this->buildFilterSummary($filters, $loan)
+            . ', branch_count=' . max(count($rows) - 1, 0) . '.'
+        );
 
         return response()->streamDownload(function () use ($rows, $filters, $loanName) {
             $out = fopen('php://output', 'w');
@@ -265,17 +280,37 @@ class ReportBranchController extends Controller
         };
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function buildFilterSummary(array $filters, ?DeductionModel $loan): string
     {
+        return 'loan=' . $this->formatLoanReference($filters['loan_id'], $loan)
+            . ', month=' . $this->monthLabel($filters['month'])
+            . ', year=' . ($filters['year'] ?? 'All Year')
+            . ', cutoff=' . $this->cutoffLabel($filters['cutoff']);
+    }
+
+    private function formatLoanReference(?int $loanId, ?DeductionModel $loan): string
+    {
+        if ($loanId === null) {
+            return 'All';
+        }
+
+        return 'id=' . $loanId
+            . ', code=' . ($loan?->code !== null && trim((string) $loan->code) !== '' ? trim((string) $loan->code) : 'Unknown')
+            . ', name=' . ($loan?->name !== null && trim((string) $loan->name) !== '' ? trim((string) $loan->name) : 'Unknown');
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view'
+    ): void {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
-            //
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity
+            );
+        } catch (\Throwable) {
+            // Keep audit logging non-blocking for existing report behavior.
         }
     }
 }

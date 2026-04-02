@@ -3,13 +3,17 @@
 namespace App\Http\Controllers\Pages\Report\DtrPost;
 
 use App\Http\Controllers\Controller;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use App\Models\System\LogHistory;
 
 class DtrPostDeductionSalaryController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'dtr_post_deduction_salary_report';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('auth');
     }
@@ -18,7 +22,10 @@ class DtrPostDeductionSalaryController extends Controller
     {
         abort_unless(auth()->user()?->can('report dtrpost deduction salary'), 403);
 
-        $this->logHistory('View DTR Post - Salary Deduction Page', 'View');
+        $this->logActivity(
+            'view',
+            'Viewed DTR post salary deduction report page for reviewing posted salary deductions by month, year, and cutoff.'
+        );
 
         return view('pages.report.DTRPost.DeductionSalary');
     }
@@ -40,11 +47,6 @@ class DtrPostDeductionSalaryController extends Controller
                 'deduction_name' => $row->deduction_name ?? 'N/A',
             ];
         });
-
-        $this->logHistory(
-            'Load DTR Post - Salary Deduction List: ' . json_encode($validated),
-            'View'
-        );
 
         return response()->json([
             'status' => true,
@@ -78,9 +80,16 @@ class DtrPostDeductionSalaryController extends Controller
 
         $filename = "dtr_deduction_salary_{$yearPart}_{$monthPart}_{$cutoffPart}.csv";
 
-        $this->logHistory(
-            'Download DTR Post - Salary Deduction: ' . json_encode($validated),
-            'Download'
+        $this->logActivity(
+            'download',
+            sprintf(
+                'Downloaded DTR post salary deduction report: month=%s, year=%s, cutoff=%s, record_count=%d, file=%s.',
+                $this->formatAuditValue($this->monthLabel($validated['month'] ?? null)),
+                $this->formatAuditValue($validated['year'] ?? 'All Year'),
+                $this->formatAuditValue($this->cutoffLabel($validated['cutoff'] ?? null)),
+                $rows->count(),
+                $this->formatAuditValue($filename)
+            )
         );
 
         return response()->streamDownload(function () use ($rows) {
@@ -142,17 +151,63 @@ class DtrPostDeductionSalaryController extends Controller
         return $query;
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function monthLabel(?int $month): string
+    {
+        if (empty($month)) {
+            return 'All Month';
+        }
+
+        return match ($month) {
+            1 => 'January',
+            2 => 'February',
+            3 => 'March',
+            4 => 'April',
+            5 => 'May',
+            6 => 'June',
+            7 => 'July',
+            8 => 'August',
+            9 => 'September',
+            10 => 'October',
+            11 => 'November',
+            12 => 'December',
+            default => 'Unknown Month',
+        };
+    }
+
+    private function cutoffLabel(?string $cutoff): string
+    {
+        return match ($cutoff) {
+            '15' => '15th of the month',
+            '30' => '30th of the month',
+            '1530' => '15th and 30th of the month',
+            default => 'All Cutoff',
+        };
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
             // do not break page if logging fails
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

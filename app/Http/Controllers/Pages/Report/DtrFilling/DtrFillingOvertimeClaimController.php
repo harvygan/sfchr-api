@@ -4,14 +4,18 @@ namespace App\Http\Controllers\Pages\Report\DtrFilling;
 
 use App\Http\Controllers\Controller;
 use App\Models\Ovtimereq;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class DtrFillingOvertimeClaimController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'overtime_claim_report';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('auth');
     }
@@ -20,7 +24,10 @@ class DtrFillingOvertimeClaimController extends Controller
     {
         abort_unless(auth()->user()?->can('report overtime claim'), 403);
 
-        $this->logHistory('View DTR Overtime Claim Report Page', 'View');
+        $this->logActivity(
+            'view',
+            'Viewed DTR filling overtime claim report page for reviewing filed overtime claims by date range and employee filter.'
+        );
 
         return view('pages.report.DTRFilling.OverTimeClaim');
     }
@@ -89,17 +96,6 @@ class DtrFillingOvertimeClaimController extends Controller
             ];
         })->values();
 
-        $this->logHistory(
-            'Load DTR Overtime Claim Report: ' . json_encode([
-                'from'     => $validated['from'] ?? null,
-                'to'       => $validated['to'] ?? null,
-                'employee' => $validated['employee'] ?? null,
-                'start'    => $start,
-                'length'   => $length,
-            ]),
-            'View'
-        );
-
         return response()->json([
             'draw'            => $draw,
             'recordsTotal'    => $recordsTotal,
@@ -110,7 +106,7 @@ class DtrFillingOvertimeClaimController extends Controller
 
     private function applyFilters(Builder $query, array $filters): Builder
     {
-        
+
         $from = $filters['from'] ?? null;
         $to = $filters['to'] ?? null;
         $employee = trim((string) ($filters['employee'] ?? ''));
@@ -147,15 +143,15 @@ class DtrFillingOvertimeClaimController extends Controller
     {
         if ($fname !== '') {
             $query->where('lname', 'like', $lname . '%')
-                  ->where('fname', 'like', $fname . '%');
+                ->where('fname', 'like', $fname . '%');
 
             return;
         }
 
         $query->where(function (Builder $q) use ($employee) {
             $q->where('fname', 'like', '%' . $employee . '%')
-              ->orWhere('lname', 'like', '%' . $employee . '%')
-              ->orWhere('mname', 'like', '%' . $employee . '%');
+                ->orWhere('lname', 'like', '%' . $employee . '%')
+                ->orWhere('mname', 'like', '%' . $employee . '%');
         });
     }
 
@@ -228,15 +224,15 @@ class DtrFillingOvertimeClaimController extends Controller
         return $fromDate !== '-' ? $fromDate : $toDate;
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
             // ignore logging failure
         }

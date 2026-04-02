@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Report\DtrPost;
 
 use App\Http\Controllers\Controller;
@@ -7,18 +9,23 @@ use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\EvalTime;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DtrPostDtrLateSummaryController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'dtr_late_summary_report';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('auth');
     }
 
-    public function index()
+    public function index(): View
     {
         abort_unless(auth()->user()?->can('report dtrpost late summary'), 403);
 
@@ -30,7 +37,9 @@ class DtrPostDtrLateSummaryController extends Controller
             ->orderBy('name')
             ->get(['id', 'name']);
 
-        $this->logHistory('View DTR Late Records Page', 'View');
+        $this->writeActivityLog(
+            activity: 'Viewed DTR late summary report page for monthly employee late records.'
+        );
 
         return view('pages.report.DTRPost.DTRLateSummary', compact('branches', 'departments'));
     }
@@ -175,7 +184,7 @@ class DtrPostDtrLateSummaryController extends Controller
         return $rows;
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('report dtrpost late summary'), 403);
 
@@ -188,18 +197,13 @@ class DtrPostDtrLateSummaryController extends Controller
 
         $data = $this->getLateSummary($validated);
 
-        $this->logHistory(
-            'Load DTR Late Records List: ' . json_encode($validated),
-            'View'
-        );
-
         return response()->json([
             'status' => true,
             'data'   => $data,
         ]);
     }
 
-    public function download(Request $request)
+    public function download(Request $request): StreamedResponse
     {
         abort_unless(auth()->user()?->can('report download dtrpost late summary'), 403);
 
@@ -218,9 +222,16 @@ class DtrPostDtrLateSummaryController extends Controller
 
         $filename = "dtr_late_summary_{$year}_{$month}.csv";
 
-        $this->logHistory(
-            'Download DTR Late Records: ' . json_encode($validated),
-            'Download'
+        $this->writeActivityLog(
+            actionKey: 'download',
+            activity: 'Downloaded DTR late summary report CSV: month=' . $this->formatMonthReference((int) $month)
+            . ', year=' . $year
+            . ', branch=' . $this->formatBranchReference(
+                ! empty($validated['branch_id']) ? (int) $validated['branch_id'] : null
+            )
+            . ', department=' . $this->formatDepartmentReference(
+                ! empty($validated['department_id']) ? (int) $validated['department_id'] : null
+            ) . '.'
         );
 
         return response()->streamDownload(function () use ($rows, $daysInMonth) {
@@ -263,16 +274,68 @@ class DtrPostDtrLateSummaryController extends Controller
         ]);
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function formatMonthReference(?int $month): string
     {
+        if (! $month) {
+            return 'Unknown';
+        }
+
+        return match ($month) {
+            1 => 'January',
+            2 => 'February',
+            3 => 'March',
+            4 => 'April',
+            5 => 'May',
+            6 => 'June',
+            7 => 'July',
+            8 => 'August',
+            9 => 'September',
+            10 => 'October',
+            11 => 'November',
+            12 => 'December',
+            default => 'Unknown',
+        };
+    }
+
+    private function formatBranchReference(?int $branchId): string
+    {
+        if (! $branchId) {
+            return 'All branches';
+        }
+
+        $branch = ComBranch::query()
+            ->select('id', 'name')
+            ->find($branchId);
+
+        return 'id=' . $branchId . ', name=' . ($branch?->name ?? 'Unknown');
+    }
+
+    private function formatDepartmentReference(?int $departmentId): string
+    {
+        if (! $departmentId) {
+            return 'All departments';
+        }
+
+        $department = DepartmentModel::query()
+            ->select('id', 'name')
+            ->find($departmentId);
+
+        return 'id=' . $departmentId . ', name=' . ($department?->name ?? 'Unknown');
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
             // do not break page if logging fails
         }
     }

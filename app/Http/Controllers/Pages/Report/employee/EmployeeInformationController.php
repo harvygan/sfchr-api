@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Report\employee;
 
 use App\Http\Controllers\Controller;
@@ -11,18 +13,22 @@ use App\Models\EmployeePositionModel;
 use App\Models\EmployeeSalaryModel;
 use App\Models\EmployeeBenefitModel;
 use App\Models\SalaryGrade;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class EmployeeInformationController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'employee_information';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('auth');
     }
 
-    public function index()
+    public function index(): View
     {
         abort_unless(auth()->user()?->can('report employee information'), 403);
 
@@ -30,7 +36,9 @@ class EmployeeInformationController extends Controller
         $departments = DepartmentModel::orderBy('name')->get();
         $emremarks = EmployeeRemarkModel::orderBy('title')->get();
 
-        $this->logHistory('View Employee Information Report Page', 'View');
+        $this->writeActivityLog(
+            activity: 'Viewed employee information report page for employee profile, assignment, and compensation details.'
+        );
 
         return view('pages.report.employee.information', compact(
             'branches',
@@ -39,7 +47,7 @@ class EmployeeInformationController extends Controller
         ));
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('report employee information'), 403);
 
@@ -73,19 +81,18 @@ class EmployeeInformationController extends Controller
                 'dateperma' => $emp->dateperma,
                 'bdate' => $emp->bdate ?? '',
                 'age' => $emp->age ?? '',
-                 'sex' => match((int)$emp->sex) {
-                        1 => 'Male',
-                        2 => 'Female',
-                        default => ''
-                    },
-                
-                    'cstatus' => match((int)$emp->cstatus) {
-                        1 => 'Single',
-                        2 => 'Married',
-                        3 => 'Widowed',
-                        4 => 'Separated',
-                        default => ''
-                    },
+                'sex' => match ((int) $emp->sex) {
+                    1 => 'Male',
+                    2 => 'Female',
+                    default => '',
+                },
+                'cstatus' => match ((int) $emp->cstatus) {
+                    1 => 'Single',
+                    2 => 'Married',
+                    3 => 'Widowed',
+                    4 => 'Separated',
+                    default => '',
+                },
                 'branch_name' => $emp->branch_name ?? '',
                 'department_name' => $emp->department_name ?? '',
                 'salary_grade_code' => $emp->salary_grade_code ?? '',
@@ -99,11 +106,6 @@ class EmployeeInformationController extends Controller
                 'tin' => $emp->tin,
             ];
         })->values();
-
-        $this->logHistory(
-            'Load Employee Information Report: ' . json_encode($validated),
-            'View'
-        );
 
         return response()->json([
             'status' => true,
@@ -127,9 +129,12 @@ class EmployeeInformationController extends Controller
         $payload = $response->getData(true);
         $employees = $payload['data'] ?? [];
 
-        $this->logHistory(
-            'Download Employee Information Report: ' . json_encode($validated),
-            'Download'
+        $this->writeActivityLog(
+            actionKey: 'download',
+            activity: 'Downloaded employee information report: ' . $this->buildFilterSummary(
+                filters: $validated,
+                rowCount: count($employees)
+            ) . '.'
         );
 
         $filename = 'employee_information_' . now()->format('Ymd_His') . '.csv';
@@ -282,10 +287,10 @@ class EmployeeInformationController extends Controller
                 $search = trim($filters['employee']);
                 $q->where(function ($x) use ($search) {
                     $x->where('employee.fname', 'LIKE', "%{$search}%")
-                      ->orWhere('employee.lname', 'LIKE', "%{$search}%")
-                      ->orWhere('employee.mname', 'LIKE', "%{$search}%")
-                      ->orWhere('employee.ecode', 'LIKE', "%{$search}%")
-                      ->orWhere('employee.dtrid', 'LIKE', "%{$search}%");
+                        ->orWhere('employee.lname', 'LIKE', "%{$search}%")
+                        ->orWhere('employee.mname', 'LIKE', "%{$search}%")
+                        ->orWhere('employee.ecode', 'LIKE', "%{$search}%")
+                        ->orWhere('employee.dtrid', 'LIKE', "%{$search}%");
                 });
             })
             ->orderBy('employee.lname')
@@ -293,16 +298,97 @@ class EmployeeInformationController extends Controller
             ->orderBy('employee.mname');
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function buildFilterSummary(array $filters, int $rowCount): string
+    {
+        $status = isset($filters['status']) && $filters['status'] !== null
+            ? (int) $filters['status']
+            : null;
+
+        $typeId = isset($filters['type']) && $filters['type'] !== null
+            ? (int) $filters['type']
+            : null;
+
+        $branchId = isset($filters['branch']) && $filters['branch'] !== null
+            ? (int) $filters['branch']
+            : null;
+
+        $departmentId = isset($filters['department']) && $filters['department'] !== null
+            ? (int) $filters['department']
+            : null;
+
+        $employeeSearch = trim((string) ($filters['employee'] ?? ''));
+
+        return 'status=' . $this->formatStatusReference($status)
+            . ', type=' . $this->formatTypeReference($typeId)
+            . ', branch=' . $this->formatBranchReference($branchId)
+            . ', department=' . $this->formatDepartmentReference($departmentId)
+            . ', employee_search=' . ($employeeSearch !== '' ? $employeeSearch : 'All')
+            . ', rows=' . $rowCount;
+    }
+
+    private function formatStatusReference(?int $status): string
+    {
+        return match ($status) {
+            null => 'All',
+            1 => 'Active',
+            2 => 'Inactive',
+            default => (string) $status,
+        };
+    }
+
+    private function formatTypeReference(?int $typeId): string
+    {
+        if ($typeId === null) {
+            return 'All';
+        }
+
+        $title = EmployeeRemarkModel::query()
+            ->where('id', $typeId)
+            ->value('title');
+
+        return 'id=' . $typeId . ', title=' . (filled($title) ? trim((string) $title) : 'Unknown');
+    }
+
+    private function formatBranchReference(?int $branchId): string
+    {
+        if ($branchId === null) {
+            return 'All';
+        }
+
+        $name = ComBranch::query()
+            ->where('id', $branchId)
+            ->value('name');
+
+        return 'id=' . $branchId . ', name=' . (filled($name) ? trim((string) $name) : 'Unknown');
+    }
+
+    private function formatDepartmentReference(?int $departmentId): string
+    {
+        if ($departmentId === null) {
+            return 'All';
+        }
+
+        $name = DepartmentModel::query()
+            ->where('id', $departmentId)
+            ->value('name');
+
+        return 'id=' . $departmentId . ', name=' . (filled($name) ? trim((string) $name) : 'Unknown');
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
         }
     }
 }

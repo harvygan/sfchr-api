@@ -5,11 +5,15 @@ namespace App\Http\Controllers\Pages\Report\employee;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\EmployeeLateDeductionModel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 
 class DeductionLeaveController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'employee_deduction_leave_report';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('auth');
     }
@@ -18,21 +22,24 @@ class DeductionLeaveController extends Controller
     {
         abort_unless(auth()->user()?->can('report employee deduction leave'), 403);
 
-        $this->logHistory('View Employees Deduction (Leave) Page', 'View');
+        $this->logActivity(
+            'view',
+            'Viewed employee deduction leave report page for reviewing posted leave deductions by period and search filters.'
+        );
 
         return view('pages.report.employee.DeductionLeave');
     }
 
     private function formatMinutesToDayHourMin($minutes): string
-{
-    $minutes = (int) $minutes;
+    {
+        $minutes = (int) $minutes;
 
-    $day = floor($minutes / 480);
-    $hour = floor(($minutes % 480) / 60);
-    $min = $minutes % 60;
+        $day = floor($minutes / 480);
+        $hour = floor(($minutes % 480) / 60);
+        $min = $minutes % 60;
 
-    return $day . 'd ' . $hour . 'h ' . $min . 'm';
-}
+        return $day . 'd ' . $hour . 'h ' . $min . 'm';
+    }
 
     private function baseQuery(Request $request)
     {
@@ -72,11 +79,11 @@ class DeductionLeaveController extends Controller
 
                 $q->where(function ($x) use ($search) {
                     $x->where('e.lname', 'LIKE', "%{$search}%")
-                      ->orWhere('e.fname', 'LIKE', "%{$search}%")
-                      ->orWhere('e.mname', 'LIKE', "%{$search}%")
-                      ->orWhere('e.dtrid', 'LIKE', "%{$search}%")
-                      ->orWhere('d.name', 'LIKE', "%{$search}%")
-                      ->orWhere('d.code', 'LIKE', "%{$search}%");
+                        ->orWhere('e.fname', 'LIKE', "%{$search}%")
+                        ->orWhere('e.mname', 'LIKE', "%{$search}%")
+                        ->orWhere('e.dtrid', 'LIKE', "%{$search}%")
+                        ->orWhere('d.name', 'LIKE', "%{$search}%")
+                        ->orWhere('d.code', 'LIKE', "%{$search}%");
                 });
             })
             ->orderBy('e.lname')
@@ -121,16 +128,6 @@ class DeductionLeaveController extends Controller
         try {
             $rows = $this->baseQuery($request)->get();
 
-            $this->logHistory(
-                'Load Employees Deduction (Leave): ' . json_encode([
-                    'month'  => $request->month,
-                    'year'   => $request->year,
-                    'cutoff' => $request->cutoff,
-                    'search' => $request->search,
-                ]),
-                'View'
-            );
-
             return response()->json([
                 'status' => true,
                 'data'   => $this->transformRows($rows),
@@ -157,17 +154,20 @@ class DeductionLeaveController extends Controller
 
         $rows = $this->transformRows($this->baseQuery($request)->get());
 
-        $this->logHistory(
-            'Download Employees Deduction (Leave): ' . json_encode([
-                'month'  => $request->month,
-                'year'   => $request->year,
-                'cutoff' => $request->cutoff,
-                'search' => $request->search,
-            ]),
-            'Download'
-        );
-
         $filename = 'employees_deduction_leave_' . now()->format('Ymd_His') . '.csv';
+
+        $this->logActivity(
+            'download',
+            sprintf(
+                'Downloaded employee deduction leave report: month=%s, year=%s, cutoff=%s, search=%s, record_count=%d, file=%s.',
+                $this->formatAuditValue($request->month),
+                $this->formatAuditValue($request->year),
+                $this->formatAuditValue($request->cutoff),
+                $this->formatAuditValue(trim((string) $request->search)),
+                $rows->count(),
+                $this->formatAuditValue($filename)
+            )
+        );
 
         $headers = [
             'Content-Type' => 'text/csv; charset=UTF-8',
@@ -203,17 +203,30 @@ class DeductionLeaveController extends Controller
         return response()->stream($callback, 200, $headers);
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
             // ignore logging failure
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

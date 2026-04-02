@@ -4,14 +4,19 @@ namespace App\Http\Controllers\Pages\Report\DtrPost;
 
 use App\Http\Controllers\Controller;
 use App\Models\BenefitModel;
+use App\Models\EmployeeModel;
 use App\Models\EmployeeOvertimeAddModel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
 class DtrPostOvertimeSalary extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'dtr_post_overtime_salary_report';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('auth');
     }
@@ -52,7 +57,7 @@ class DtrPostOvertimeSalary extends Controller
     {
         return EmployeeOvertimeAddModel::query()
             ->with([
-                'employee:id,lname,fname,mname',
+                'employee:id,ecode,lname,fname,mname',
                 'benefit:id,code,name',
             ])
             ->when($month, fn ($q) => $q->where('paymon', $month))
@@ -69,12 +74,15 @@ class DtrPostOvertimeSalary extends Controller
             ->select('id', 'code', 'name')
             ->where(function ($q) {
                 $q->where('code', 'like', 'OT-%')
-                  ->orWhere('name', 'like', 'Overtime%');
+                    ->orWhere('name', 'like', 'Overtime%');
             })
             ->orderBy('name')
             ->get();
 
-        $this->logHistory('View DTR Post - Salary Overtime Page', 'View');
+        $this->logActivity(
+            'view',
+            'Viewed DTR post salary overtime report page for reviewing posted overtime salary by benefit, month, year, and cutoff.'
+        );
 
         return view('pages.report.DTRPost.OvertimeSalary', compact('benefits'));
     }
@@ -84,8 +92,8 @@ class DtrPostOvertimeSalary extends Controller
         abort_unless(auth()->user()?->can('report dtrpost overtime salary'), 403);
 
         $validated = $request->validate([
-            'month'  => ['nullable', 'integer', 'between:1,12'],
-            'year'   => ['nullable', 'integer', 'between:2000,2100'],
+            'month'  => ['nullable', 'numeric', 'between:1,12'],
+            'year'   => ['nullable', 'numeric', 'between:2000,2100'],
             'cutoff' => ['nullable', 'string', 'in:15,30,1530,1,2,3'],
         ]);
 
@@ -125,15 +133,6 @@ class DtrPostOvertimeSalary extends Controller
             ];
         });
 
-        $this->logHistory(
-            'Load DTR Post - Salary Overtime List: ' . json_encode([
-                'month'   => $month,
-                'year'    => $year,
-                'paytype' => $paytype,
-            ]),
-            'View'
-        );
-
         return response()->json([
             'status' => true,
             'data'   => $data,
@@ -150,8 +149,8 @@ class DtrPostOvertimeSalary extends Controller
         abort_unless(auth()->user()?->can('report download dtrpost overtime salary'), 403);
 
         $validated = $request->validate([
-            'month'  => ['nullable', 'integer', 'between:1,12'],
-            'year'   => ['nullable', 'integer', 'between:2000,2100'],
+            'month'  => ['nullable', 'numeric', 'between:1,12'],
+            'year'   => ['nullable', 'numeric', 'between:2000,2100'],
             'cutoff' => ['nullable', 'string', 'in:15,30,1530,1,2,3'],
         ]);
 
@@ -167,13 +166,16 @@ class DtrPostOvertimeSalary extends Controller
 
         $rows = $this->buildQuery($month, $year, $paytype)->get();
 
-        $this->logHistory(
-            'Download DTR Post - Salary Overtime: ' . json_encode([
-                'month'   => $month,
-                'year'    => $year,
-                'paytype' => $paytype,
-            ]),
-            'Download'
+        $this->logActivity(
+            'download',
+            sprintf(
+                'Downloaded DTR post salary overtime report: month=%s, year=%s, cutoff=%s, record_count=%d, file=%s.',
+                $this->formatAuditValue($this->monthLabel($month)),
+                $this->formatAuditValue($year ?? 'All Year'),
+                $this->formatAuditValue($this->cutoffLabel($paytype)),
+                $rows->count(),
+                $this->formatAuditValue('DTR_Overtime.csv')
+            )
         );
 
         return response()->streamDownload(function () use ($rows) {
@@ -220,8 +222,8 @@ class DtrPostOvertimeSalary extends Controller
             'id'     => ['required', 'integer'],
             'benid'  => ['nullable', 'integer'],
             'amount' => ['required', 'numeric'],
-            'month'  => ['nullable', 'integer', 'between:1,12'],
-            'year'   => ['nullable', 'integer', 'between:2000,2100'],
+            'month'  => ['nullable', 'numeric', 'between:1,12'],
+            'year'   => ['nullable', 'numeric', 'between:2000,2100'],
             'cutoff' => ['nullable', 'string', 'in:15,30,1530,1,2,3'],
         ]);
 
@@ -232,7 +234,12 @@ class DtrPostOvertimeSalary extends Controller
             ], 422);
         }
 
-        $row = EmployeeOvertimeAddModel::query()->find((int) $request->id);
+        $row = EmployeeOvertimeAddModel::query()
+            ->with([
+                'employee:id,ecode,lname,fname,mname',
+                'benefit:id,code,name',
+            ])
+            ->find((int) $request->id);
 
         if (!$row) {
             return response()->json([
@@ -253,7 +260,12 @@ class DtrPostOvertimeSalary extends Controller
             ? $this->cutoffToPaytype($request->cutoff)
             : (int) $row->paytype;
 
-        $old = $row->getOriginal();
+        $oldAmount = (float) ($row->payeeamt ?? 0);
+        $oldBenefit = $row->benefit;
+        $oldBenid = $row->benid;
+        $oldMonth = (string) ($row->paymon ?? '');
+        $oldYear = (string) ($row->payyr ?? '');
+        $oldPaytype = (int) ($row->paytype ?? 0);
 
         $row->update([
             'payeeamt' => $request->amount,
@@ -266,9 +278,25 @@ class DtrPostOvertimeSalary extends Controller
             'typeot'   => $paytype,
         ]);
 
-        $this->logHistory(
-            'Update DTR Post - Salary Overtime: old=' . json_encode($old) . ', new=' . json_encode($row->fresh()->toArray()),
-            'Update'
+        $row->load([
+            'employee:id,ecode,lname,fname,mname',
+            'benefit:id,code,name',
+        ]);
+
+        $this->logActivity(
+            'update',
+            sprintf(
+                'Updated DTR post salary overtime: id=%d, employee=%s, benefit=%s -> %s, amount=%s -> %s, period=%s -> %s.',
+                (int) $row->id,
+                $this->formatEmployeeReference($row->employee, $row->emid),
+                $this->formatBenefitReference($oldBenefit, $oldBenefit?->id ?? $oldBenid),
+                $this->formatBenefitReference($row->benefit, $row->benid),
+                $this->formatDecimal($oldAmount),
+                $this->formatDecimal((float) ($row->payeeamt ?? 0)),
+                $this->formatPeriodLabel($oldMonth, $oldYear, $oldPaytype),
+                $this->formatPeriodLabel((string) ($row->paymon ?? ''), (string) ($row->payyr ?? ''), (int) ($row->paytype ?? 0))
+            ),
+            !empty($row->emid) ? (int) $row->emid : null
         );
 
         return response()->json([
@@ -285,7 +313,12 @@ class DtrPostOvertimeSalary extends Controller
             'id' => ['required', 'integer'],
         ]);
 
-        $row = EmployeeOvertimeAddModel::query()->find((int) $validated['id']);
+        $row = EmployeeOvertimeAddModel::query()
+            ->with([
+                'employee:id,ecode,lname,fname,mname',
+                'benefit:id,code,name',
+            ])
+            ->find((int) $validated['id']);
 
         if (!$row) {
             return response()->json([
@@ -294,13 +327,17 @@ class DtrPostOvertimeSalary extends Controller
             ], 404);
         }
 
-        $old = $row->toArray();
+        $activity = sprintf(
+            'Deleted DTR post salary overtime: id=%d, employee=%s, benefit=%s, amount=%s, period=%s.',
+            (int) $row->id,
+            $this->formatEmployeeReference($row->employee, $row->emid),
+            $this->formatBenefitReference($row->benefit, $row->benid),
+            $this->formatDecimal((float) ($row->payeeamt ?? 0)),
+            $this->formatPeriodLabel((string) ($row->paymon ?? ''), (string) ($row->payyr ?? ''), (int) ($row->paytype ?? 0))
+        );
         $row->delete();
 
-        $this->logHistory(
-            'Delete DTR Post - Salary Overtime: ' . json_encode($old),
-            'Delete'
-        );
+        $this->logActivity('delete', $activity, !empty($row->emid) ? (int) $row->emid : null);
 
         return response()->json([
             'success' => true,
@@ -308,17 +345,111 @@ class DtrPostOvertimeSalary extends Controller
         ]);
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function employeeName(?EmployeeModel $employee, mixed $fallbackEmployeeId = null): string
+    {
+        if (!$employee) {
+            return 'EMPID: ' . $this->formatAuditValue($fallbackEmployeeId ?? 'UNKNOWN');
+        }
+
+        return trim(
+            ($employee->lname ?? '') . ', ' .
+            ($employee->fname ?? '') .
+            (empty($employee->mname) ? '' : ' ' . $employee->mname)
+        );
+    }
+
+    private function formatEmployeeReference(?EmployeeModel $employee, mixed $fallbackEmployeeId = null): string
+    {
+        return sprintf(
+            'id=%s, ecode=%s, name=%s',
+            $this->formatAuditValue($employee?->id ?? $fallbackEmployeeId),
+            $this->formatAuditValue($employee?->ecode ?? null),
+            $this->formatAuditValue($this->employeeName($employee, $fallbackEmployeeId))
+        );
+    }
+
+    private function formatBenefitReference(?BenefitModel $benefit, mixed $fallbackBenefitId = null): string
+    {
+        return sprintf(
+            'id=%s, code=%s, name=%s',
+            $this->formatAuditValue($benefit?->id ?? $fallbackBenefitId),
+            $this->formatAuditValue($benefit?->code ?? null),
+            $this->formatAuditValue($benefit?->name ?? null)
+        );
+    }
+
+    private function monthLabel(?string $month): string
+    {
+        if (empty($month)) {
+            return 'All Month';
+        }
+
+        return match ((int) $month) {
+            1 => 'January',
+            2 => 'February',
+            3 => 'March',
+            4 => 'April',
+            5 => 'May',
+            6 => 'June',
+            7 => 'July',
+            8 => 'August',
+            9 => 'September',
+            10 => 'October',
+            11 => 'November',
+            12 => 'December',
+            default => 'Unknown Month',
+        };
+    }
+
+    private function cutoffLabel(?int $paytype): string
+    {
+        return match ($paytype) {
+            1 => '15th of the month',
+            2 => '30th of the month',
+            3 => '15th and 30th of the month',
+            default => 'All Cutoff',
+        };
+    }
+
+    private function formatPeriodLabel(?string $month, ?string $year, ?int $paytype): string
+    {
+        return sprintf(
+            '%s/%s - %s',
+            $this->formatAuditValue($year ?: 'Unknown'),
+            str_pad((string) ($month ?: '0'), 2, '0', STR_PAD_LEFT),
+            $this->cutoffLabel($paytype)
+        );
+    }
+
+    private function formatDecimal(float $value, int $precision = 2): string
+    {
+        return number_format($value, $precision, '.', '');
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
             // do not break page if logging fails
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

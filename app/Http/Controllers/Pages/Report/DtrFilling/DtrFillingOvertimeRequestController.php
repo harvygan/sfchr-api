@@ -1,31 +1,39 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Report\DtrFilling;
 
 use App\Http\Controllers\Controller;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class DtrFillingOvertimeRequestController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'overtime_request_report';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('auth');
     }
 
-    public function index()
+    public function index(): View
     {
         abort_unless(auth()->user()?->can('report overtime request'), 403);
 
-        $this->logHistory('View DTR Overtime Request Report Page', 'View');
+        $this->writeActivityLog(
+            activity: 'Viewed overtime request report page for filed overtime requests.'
+        );
 
         return view('pages.report.DTRFilling.OverTimeRequest');
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('report overtime request'), 403);
 
@@ -78,15 +86,6 @@ class DtrFillingOvertimeRequestController extends Controller
                 ];
             })->values();
 
-            $this->logHistory(
-                'Load DTR Overtime Request Report: ' . json_encode([
-                    'from'     => $fromDate,
-                    'to'       => $toDate,
-                    'employee' => $employeeKeyword,
-                ]),
-                'View'
-            );
-
             return response()->json([
                 'status' => 'success',
                 'data'   => $data,
@@ -123,11 +122,11 @@ class DtrFillingOvertimeRequestController extends Controller
             $query->where(function ($q) use ($employeeKeyword, $lname, $fname) {
                 if ($fname !== '') {
                     $q->where('e.lname', 'like', $lname . '%')
-                      ->where('e.fname', 'like', $fname . '%');
+                        ->where('e.fname', 'like', $fname . '%');
                 } else {
                     $q->where('e.fname', 'like', '%' . $employeeKeyword . '%')
-                      ->orWhere('e.mname', 'like', '%' . $employeeKeyword . '%')
-                      ->orWhere('e.lname', 'like', '%' . $employeeKeyword . '%');
+                        ->orWhere('e.mname', 'like', '%' . $employeeKeyword . '%')
+                        ->orWhere('e.lname', 'like', '%' . $employeeKeyword . '%');
                 }
             });
         }
@@ -181,16 +180,20 @@ class DtrFillingOvertimeRequestController extends Controller
         return $text !== '' ? $text : $fallback;
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
             // ignore logging failure
         }
     }

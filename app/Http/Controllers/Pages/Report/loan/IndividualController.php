@@ -6,14 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\EmLoanModel;
 use App\Models\LegacyPayReleaseModel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class IndividualController extends Controller
 {
+    private const MODULE_KEY = 'loan_individual_report';
 
-    public function __construct()
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('permission:report loan individual')->only([
             'index',
@@ -25,9 +28,14 @@ class IndividualController extends Controller
             'download',
         ]);
     }
-    
+
     public function index()
     {
+        $this->logActivity(
+            'view',
+            'Viewed individual loan report page for reviewing employee loan balances and payment history.'
+        );
+
         return view('pages.report.loan.individual');
     }
 
@@ -103,8 +111,6 @@ class IndividualController extends Controller
                     'balance'     => (float) ($row->balance ?? 0),
                 ];
             });
-
-        $this->logHistory('Load Loan Individual History', 'View');
 
         return response()->json([
             'data' => $rows,
@@ -224,8 +230,6 @@ class IndividualController extends Controller
             return $row;
         }, $yearMap));
 
-        $this->logHistory('Load Loan Individual Payment History', 'View');
-
         return response()->json([
             'employee_name' => $this->employeeName($employee),
             'loan_name'     => $loan->deductionDetail->name ?? 'Loan',
@@ -242,7 +246,7 @@ class IndividualController extends Controller
         $employeeId = (int) $validated['employee_id'];
 
         $employee = EmployeeModel::query()
-            ->select('id', 'fname', 'mname', 'lname')
+            ->select('id', 'ecode', 'fname', 'mname', 'lname')
             ->findOrFail($employeeId);
 
         $rows = EmLoanModel::query()
@@ -283,7 +287,16 @@ class IndividualController extends Controller
 
         $filename = 'loan_individual_' . $employeeId . '_' . now()->format('Ymd_His') . '.csv';
 
-        $this->logHistory('Download Loan Individual History', 'Download');
+        $this->logActivity(
+            'download',
+            sprintf(
+                'Downloaded individual loan history report: employee=%s, file=%s, record_count=%d.',
+                $this->formatEmployeeReference($employee),
+                $this->formatAuditValue($filename),
+                $rows->count()
+            ),
+            (int) $employee->id
+        );
 
         return response()->streamDownload(function () use ($rows, $employee) {
             $out = fopen('php://output', 'w');
@@ -349,17 +362,40 @@ class IndividualController extends Controller
         return trim($last . ', ' . $firstMiddle, ' ,');
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function formatEmployeeReference(EmployeeModel $employee): string
+    {
+        return sprintf(
+            'id=%d, ecode=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->ecode ?? null),
+            $this->formatAuditValue($this->employeeName($employee))
+        );
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
-            //
+            // Keep logging non-blocking so loan reports still work.
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

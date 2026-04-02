@@ -8,11 +8,15 @@ use Illuminate\Support\Facades\DB;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 
 class LeaveCreditSummary extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'leave_credit_summary';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('auth');
     }
@@ -24,7 +28,10 @@ class LeaveCreditSummary extends Controller
         $branches = ComBranch::orderBy('name')->get(['id', 'name']);
         $departments = DepartmentModel::orderBy('name')->get(['id', 'name']);
 
-        $this->logHistory('View Leave Credit Summary Page');
+        $this->logActivity(
+            'view',
+            'Viewed leave credit summary report page for reviewing employee leave credit balances by branch, department, and year.'
+        );
 
         return view('pages.report.LeaveCredit.summary', compact('branches', 'departments'));
     }
@@ -166,8 +173,6 @@ class LeaveCreditSummary extends Controller
 
         $data = $this->rows($request);
 
-        $this->logHistory('Load Leave Credit Summary List');
-
         return response()->json([
             'data' => $data,
         ]);
@@ -180,10 +185,26 @@ class LeaveCreditSummary extends Controller
         $rows = $this->rows($request);
         $validated = $this->validateFilters($request);
         $year = (int) ($validated['year'] ?? now()->year);
+        $branchName = !empty($validated['branch_id'])
+            ? (ComBranch::query()->where('id', $validated['branch_id'])->value('name') ?? 'Unknown')
+            : 'All Branch';
+        $departmentName = !empty($validated['department_id'])
+            ? (DepartmentModel::query()->where('id', $validated['department_id'])->value('name') ?? 'Unknown')
+            : 'All Department';
 
         $fileName = 'leave_credit_summary_' . $year . '.csv';
 
-        $this->logHistory('Download Leave Credit Summary Report', 'Download');
+        $this->logActivity(
+            'download',
+            sprintf(
+                'Downloaded leave credit summary report: branch=%s, department=%s, year=%s, record_count=%d, file=%s.',
+                $this->formatAuditValue($branchName),
+                $this->formatAuditValue($departmentName),
+                $this->formatAuditValue($year),
+                $rows->count(),
+                $this->formatAuditValue($fileName)
+            )
+        );
 
         return response()->streamDownload(function () use ($rows, $year) {
             $handle = fopen('php://output', 'w');
@@ -225,17 +246,30 @@ class LeaveCreditSummary extends Controller
         ]);
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
-            //
+            // Keep logging non-blocking so report actions still work.
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

@@ -3,18 +3,22 @@
 namespace App\Http\Controllers\Pages\Report\contribution;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Response;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\DeductionModel;
 use App\Models\LegacyPayReleaseModel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Response;
 
 class ContributionReportController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'contribution_report';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('auth');
 
@@ -44,7 +48,10 @@ class ContributionReportController extends Controller
             ->orderBy('name', 'asc')
             ->get(['id', 'code', 'name', 'deductype', 'contritype']);
 
-        $this->logHistory('View Contribution Report Page', 'View');
+        $this->logActivity(
+            'view',
+            'Viewed contribution report page for reviewing contribution and withholding reports by branch, department, contribution, month, year, and cutoff.'
+        );
 
         return view('pages.report.contribution.contribution', [
             'branches'      => $branches,
@@ -67,11 +74,6 @@ class ContributionReportController extends Controller
         ]);
 
         $dataset = $this->buildDataset($validated);
-
-        $this->logHistory(
-            'Load Contribution Report: ' . json_encode($validated),
-            'View'
-        );
 
         return response()->json([
             'status' => true,
@@ -100,9 +102,19 @@ class ContributionReportController extends Controller
 
         $filename = "{$slug}_{$year}_{$month}_cutoff{$cutoff}.csv";
 
-        $this->logHistory(
-            "Download Contribution Report: {$slug}, Year={$year}, Month={$month}, Cutoff={$cutoff}",
-            'Download'
+        $this->logActivity(
+            'download',
+            sprintf(
+                'Downloaded contribution report: branch=%s, department=%s, contribution=%s, month=%s, year=%s, cutoff=%s, mode=%s, file=%s.',
+                $this->formatBranchReference(!empty($validated['branch_id']) ? (int) $validated['branch_id'] : null),
+                $this->formatDepartmentReference(!empty($validated['department_id']) ? (int) $validated['department_id'] : null),
+                $this->formatContributionReference((int) $validated['contribution_id']),
+                $this->formatAuditValue($this->monthLabel((int) $validated['month'])),
+                $this->formatAuditValue($year),
+                $this->formatAuditValue($this->cutoffLabel($cutoff)),
+                $this->formatAuditValue($dataset['meta']['mode'] ?? 'contribution'),
+                $this->formatAuditValue($filename)
+            )
         );
 
         return Response::streamDownload(function () use ($dataset) {
@@ -468,17 +480,107 @@ class ContributionReportController extends Controller
         return number_format((float) $value, 2, '.', '');
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function monthLabel(int $month): string
+    {
+        return match ($month) {
+            1 => 'January',
+            2 => 'February',
+            3 => 'March',
+            4 => 'April',
+            5 => 'May',
+            6 => 'June',
+            7 => 'July',
+            8 => 'August',
+            9 => 'September',
+            10 => 'October',
+            11 => 'November',
+            12 => 'December',
+            default => 'Unknown Month',
+        };
+    }
+
+    private function cutoffLabel(int $cutoff): string
+    {
+        return match ($cutoff) {
+            1 => '15th of the month',
+            2 => '30th of the month',
+            3 => 'One month',
+            default => 'Unknown Cutoff',
+        };
+    }
+
+    private function formatBranchReference(?int $branchId): string
+    {
+        if ($branchId === null) {
+            return 'All Branches';
+        }
+
+        $branch = ComBranch::query()
+            ->select('id', 'name')
+            ->find($branchId);
+
+        return sprintf(
+            'id=%d, name=%s',
+            $branchId,
+            $this->formatAuditValue($branch?->name ?? 'Unknown')
+        );
+    }
+
+    private function formatDepartmentReference(?int $departmentId): string
+    {
+        if ($departmentId === null) {
+            return 'All Departments';
+        }
+
+        $department = DepartmentModel::query()
+            ->select('id', 'name')
+            ->find($departmentId);
+
+        return sprintf(
+            'id=%d, name=%s',
+            $departmentId,
+            $this->formatAuditValue($department?->name ?? 'Unknown')
+        );
+    }
+
+    private function formatContributionReference(int $contributionId): string
+    {
+        $contribution = DeductionModel::query()
+            ->select('id', 'code', 'name')
+            ->find($contributionId);
+
+        return sprintf(
+            'id=%d, code=%s, name=%s',
+            $contributionId,
+            $this->formatAuditValue($contribution?->code ?? 'Unknown'),
+            $this->formatAuditValue($contribution?->name ?? 'Unknown')
+        );
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
             // do not break page if logging fails
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

@@ -5,13 +5,17 @@ namespace App\Http\Controllers\Pages\Report\loan;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\EmLoanModel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class MonthlyPeriodController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'loan_monthly_report';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('permission:report loan monthly period')->only([
             'index',
@@ -37,7 +41,10 @@ class MonthlyPeriodController extends Controller
             ->orderBy('name', 'asc')
             ->get();
 
-        $this->logHistory('View Loan Monthly Period Page', 'View');
+        $this->logActivity(
+            'view',
+            'Viewed loan monthly period report page for filtering loan deductions by branch, department, month, year, and cutoff.'
+        );
 
         return view('pages.report.loan.MonthlyPeriod', compact('branches', 'departments'));
     }
@@ -76,8 +83,6 @@ class MonthlyPeriodController extends Controller
             $filters['year'],
             $filters['cutoff']
         );
-
-        $this->logHistory('Load Loan Monthly Period Report', 'View');
 
         return response()->json([
             'data' => $rows,
@@ -120,7 +125,20 @@ class MonthlyPeriodController extends Controller
 
         $filename = 'loan_monthly_period_' . now()->format('Ymd_His') . '.csv';
 
-        $this->logHistory('Download Loan Monthly Period Report', 'Download');
+        $this->logActivity(
+            'download',
+            sprintf(
+                'Downloaded loan monthly period report: branch=%s, department=%s, loan=%s, month=%s, year=%s, cutoff=%s, record_count=%d, file=%s.',
+                $this->formatAuditValue($branchName),
+                $this->formatAuditValue($departmentName),
+                $this->formatAuditValue($loanName),
+                $this->formatAuditValue($this->monthName($filters['month'])),
+                $this->formatAuditValue($filters['year'] ?: 'All Year'),
+                $this->formatAuditValue($this->cutoffLabel($filters['cutoff'])),
+                count($rows),
+                $this->formatAuditValue($filename)
+            )
+        );
 
         return response()->streamDownload(function () use ($rows, $filters, $branchName, $departmentName, $loanName) {
             $out = fopen('php://output', 'w');
@@ -353,17 +371,30 @@ class MonthlyPeriodController extends Controller
         };
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
-            //
+            // Keep logging non-blocking so report actions still work.
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

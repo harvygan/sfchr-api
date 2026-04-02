@@ -1,18 +1,24 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Report;
 
 use App\Http\Controllers\Controller;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 
 class PayslipController extends Controller
 {
+    private const MODULE_KEY = 'payslip_report';
 
-    public function __construct()
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('permission:report payslip view')->only([
             'index',
@@ -26,16 +32,20 @@ class PayslipController extends Controller
             'download',
         ]);
     }
-    
-    public function index()
+
+    public function index(): View
     {
         $branches = ComBranch::orderBy('name')->get();
         $departments = DepartmentModel::orderBy('name')->get();
 
+        $this->writeActivityLog(
+            activity: 'Viewed payslip report page for filtering, printing, and downloading employee payslips.'
+        );
+
         return view('pages.report.payslip', compact('branches', 'departments'));
     }
 
-    public function periods(Request $request)
+    public function periods(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'month' => ['required', 'integer', 'between:1,12'],
@@ -68,7 +78,7 @@ class PayslipController extends Controller
         ]);
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
@@ -161,10 +171,20 @@ class PayslipController extends Controller
         $response = $this->list($request)->getData(true);
         $data = $response['data'] ?? [];
 
+        $branchId = $request->filled('branch_id') ? (int) $request->branch_id : null;
+        $departmentId = $request->filled('department_id') ? (int) $request->department_id : null;
         $month = (int) ($request->month ?? date('n'));
         $year = (int) ($request->year ?? date('Y'));
         $periodId = (int) ($request->period_id ?? 0);
+        $onHold = (int) ($request->on_hold ?? 0);
         $periodTitle = DB::table('payperiordrec')->where('id', $periodId)->value('title') ?? '';
+
+        $this->writeActivityLog(
+            actionKey: 'download',
+            activity: 'Downloaded payslip report CSV: '
+            . $this->buildReportFilterSummary($branchId, $departmentId, $month, $year, $periodId, $onHold, $periodTitle)
+            . ', rows=' . count($data) . '.'
+        );
 
         $filename = sprintf('payslip_%d_%02d_%d.csv', $year, $month, $periodId);
 
@@ -198,16 +218,35 @@ class PayslipController extends Controller
         ]);
     }
 
-    public function print(int $employeeId, Request $request)
+    public function print(int $employeeId, Request $request): View
     {
         $payload = $this->buildPrintPayload($employeeId, $request);
 
         abort_if(!$payload, 404);
 
+        $branchId = $request->filled('branch_id') ? (int) $request->branch_id : null;
+        $departmentId = $request->filled('department_id') ? (int) $request->department_id : null;
+        $month = (int) ($request->month ?? date('n'));
+        $year = (int) ($request->year ?? date('Y'));
+        $periodId = (int) ($request->period_id ?? 0);
+        $onHold = (int) ($request->on_hold ?? 0);
+        $periodTitle = DB::table('payperiordrec')->where('id', $periodId)->value('title') ?? '';
+
+        $this->writeActivityLog(
+            actionKey: 'print',
+            activity: 'Printed payslip: employee=' . $this->formatEmployeeReference(
+                $employeeId,
+                (string) ($payload['slip']['employee_name'] ?? 'Unknown')
+            ) . ', '
+            . $this->buildReportFilterSummary($branchId, $departmentId, $month, $year, $periodId, $onHold, $periodTitle)
+            . '.',
+            employeeId: $employeeId
+        );
+
         return view('pages.report.payslip_print', $payload);
     }
 
-    public function printAll(Request $request)
+    public function printAll(Request $request): View
     {
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
@@ -249,6 +288,15 @@ class PayslipController extends Controller
                 $slips[] = $payload['slip'];
             }
         }
+
+        $periodTitle = DB::table('payperiordrec')->where('id', $periodId)->value('title') ?? '';
+
+        $this->writeActivityLog(
+            actionKey: 'print',
+            activity: 'Printed payslips in batch: '
+            . $this->buildReportFilterSummary($branchId, $departmentId, $month, $year, $periodId, $onHold, $periodTitle)
+            . ', generated_slips=' . count($slips) . '.'
+        );
 
         return view('pages.report.payslip_print', [
             'slips' => $slips,
@@ -431,6 +479,71 @@ class PayslipController extends Controller
         $mi = $mname !== '' ? ' ' . strtoupper(substr($mname, 0, 1)) . '.' : '';
 
         return trim($fname . $mi . ' ' . $lname);
+    }
+
+    private function buildReportFilterSummary(
+        ?int $branchId,
+        ?int $departmentId,
+        int $month,
+        int $year,
+        int $periodId,
+        int $onHold,
+        ?string $periodTitle = null
+    ): string {
+        return 'month=' . $this->monthName($month)
+            . ', year=' . $year
+            . ', period=id=' . $periodId . ', title=' . ($periodTitle !== null && trim($periodTitle) !== '' ? trim($periodTitle) : 'Unknown')
+            . ', ' . $this->formatBranchReference($branchId)
+            . ', ' . $this->formatDepartmentReference($departmentId)
+            . ', on_hold=' . ($onHold === 1 ? 'Yes' : 'No');
+    }
+
+    private function formatBranchReference(?int $branchId): string
+    {
+        if ($branchId === null) {
+            return 'branch=All';
+        }
+
+        $branchName = ComBranch::query()
+            ->where('id', $branchId)
+            ->value('name');
+
+        return 'branch=id=' . $branchId . ', name=' . (filled($branchName) ? trim((string) $branchName) : 'Unknown');
+    }
+
+    private function formatDepartmentReference(?int $departmentId): string
+    {
+        if ($departmentId === null) {
+            return 'department=All';
+        }
+
+        $departmentName = DepartmentModel::query()
+            ->where('id', $departmentId)
+            ->value('name');
+
+        return 'department=id=' . $departmentId . ', name=' . (filled($departmentName) ? trim((string) $departmentName) : 'Unknown');
+    }
+
+    private function formatEmployeeReference(int $employeeId, string $employeeName): string
+    {
+        return 'id=' . $employeeId . ', name=' . (trim($employeeName) !== '' ? trim($employeeName) : 'Unknown');
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep audit logging non-blocking for existing report behavior.
+        }
     }
 
     private function monthName(int $month): string

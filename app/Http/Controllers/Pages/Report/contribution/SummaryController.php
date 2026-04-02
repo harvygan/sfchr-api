@@ -1,18 +1,25 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Report\contribution;
 
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DeductionModel;
 use App\Models\LegacyPayReleaseModel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Response;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SummaryController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'contribution_summary_report';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('auth');
 
@@ -26,14 +33,16 @@ class SummaryController extends Controller
         ]);
     }
 
-    public function index()
+    public function index(): View
     {
         $contributions = DeductionModel::query()
             ->whereIn('contritype', [1, 2])
             ->orderBy('name')
             ->get(['id', 'name', 'contritype']);
 
-        $this->logHistory('View Contribution Summary Page', 'View');
+        $this->writeActivityLog(
+            activity: 'Viewed contribution summary report page for payroll contribution and withholding tax summaries.'
+        );
 
         return view('pages.report.contribution.summary', [
             'contributions'      => $contributions,
@@ -42,15 +51,10 @@ class SummaryController extends Controller
         ]);
     }
 
-    public function summary(Request $request)
+    public function summary(Request $request): JsonResponse
     {
         $filters = $this->validateFilters($request);
         $payload = $this->buildPayload($filters);
-
-        $this->logHistory(
-            'Load Contribution Summary: ' . json_encode($filters),
-            'View'
-        );
 
         return response()->json([
             'status' => true,
@@ -58,7 +62,7 @@ class SummaryController extends Controller
         ]);
     }
 
-    public function summaryDownload(Request $request)
+    public function summaryDownload(Request $request): StreamedResponse
     {
         $filters = $this->validateFilters($request);
         $payload = $this->buildPayload($filters);
@@ -66,9 +70,13 @@ class SummaryController extends Controller
         $title = $payload['title'] ?: 'Contribution Summary';
         $filename = strtolower(str_replace([' ', '/'], ['_', '-'], $title)) . '.csv';
 
-        $this->logHistory(
-            'Download Contribution Summary: ' . json_encode($filters),
-            'Download'
+        $this->writeActivityLog(
+            actionKey: 'download',
+            activity: 'Downloaded contribution summary report CSV: contribution=' . $this->formatContributionReference(
+                $filters['contribution_id']
+            ) . ', month=' . $this->formatMonthReference($filters['month'])
+            . ', year=' . ($filters['year'] ? (string) $filters['year'] : 'All years')
+            . ', cutoff=' . $this->formatCutoffReference($filters['cutoff']) . '.'
         );
 
         return Response::streamDownload(function () use ($payload) {
@@ -239,16 +247,73 @@ class SummaryController extends Controller
         ];
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function formatContributionReference(?int $contributionId): string
     {
+        if (! $contributionId) {
+            return 'N/A';
+        }
+
+        $contribution = DeductionModel::query()
+            ->select(['id', 'name', 'contritype'])
+            ->find($contributionId);
+
+        $type = match ((int) ($contribution?->contritype ?? 0)) {
+            1 => 'Contribution',
+            2 => 'Withholding Tax',
+            default => 'Unknown',
+        };
+
+        return 'id=' . $contributionId
+            . ', name=' . ($contribution?->name ?? 'Unknown')
+            . ', type=' . $type;
+    }
+
+    private function formatMonthReference(?int $month): string
+    {
+        if (! $month) {
+            return 'All months';
+        }
+
+        return match ($month) {
+            1 => 'January',
+            2 => 'February',
+            3 => 'March',
+            4 => 'April',
+            5 => 'May',
+            6 => 'June',
+            7 => 'July',
+            8 => 'August',
+            9 => 'September',
+            10 => 'October',
+            11 => 'November',
+            12 => 'December',
+            default => 'Unknown',
+        };
+    }
+
+    private function formatCutoffReference(?int $cutoff): string
+    {
+        return match ($cutoff) {
+            1 => '1st cutoff',
+            2 => '2nd cutoff',
+            3 => 'Whole month',
+            default => 'All cutoffs',
+        };
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
             // do not break page if logging fails
         }
     }

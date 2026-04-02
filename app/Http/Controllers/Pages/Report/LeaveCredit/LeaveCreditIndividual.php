@@ -8,14 +8,18 @@ use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\Emleaverec;
 use App\Models\LeaveCreditRecord;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LeaveCreditIndividual extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'leave_credit_individual_report';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    )
     {
         $this->middleware('auth');
     }
@@ -27,7 +31,10 @@ class LeaveCreditIndividual extends Controller
         $branches = ComBranch::query()->orderBy('name')->get(['id', 'name']);
         $departments = DepartmentModel::query()->orderBy('name')->get(['id', 'name']);
 
-        $this->logHistory('View Leave Credit Individual Page', 'View');
+        $this->logActivity(
+            'view',
+            'Viewed individual leave credit report page for reviewing employee leave credit summary, sick leave, and vacation leave by year.'
+        );
 
         return view('pages.report.LeaveCredit.individual', compact('branches', 'departments'));
     }
@@ -35,7 +42,7 @@ class LeaveCreditIndividual extends Controller
     private function employeeOrFail(int $employeeId): EmployeeModel
     {
         return EmployeeModel::query()
-            ->select('id', 'dtrid', 'fname', 'mname', 'lname')
+            ->select('id', 'dtrid', 'ecode', 'fname', 'mname', 'lname')
             ->findOrFail($employeeId);
     }
 
@@ -163,11 +170,6 @@ class LeaveCreditIndividual extends Controller
         try {
             $data = [$this->buildLegacySummary((int) $validated['employee_id'], (int) $validated['year'])];
 
-            $this->logHistory(
-                'Load Leave Credit Individual Summary: employee_id=' . $validated['employee_id'] . ', year=' . $validated['year'],
-                'View'
-            );
-
             return response()->json([
                 'status' => true,
                 'data'   => $data,
@@ -192,11 +194,6 @@ class LeaveCreditIndividual extends Controller
 
         try {
             $summary = $this->buildLegacySummary((int) $validated['employee_id'], (int) $validated['year']);
-
-            $this->logHistory(
-                'Load Leave Credit Individual Sick Leave: employee_id=' . $validated['employee_id'] . ', year=' . $validated['year'],
-                'View'
-            );
 
             return response()->json([
                 'status' => true,
@@ -227,11 +224,6 @@ class LeaveCreditIndividual extends Controller
         try {
             $summary = $this->buildLegacySummary((int) $validated['employee_id'], (int) $validated['year']);
 
-            $this->logHistory(
-                'Load Leave Credit Individual Vacation Leave: employee_id=' . $validated['employee_id'] . ', year=' . $validated['year'],
-                'View'
-            );
-
             return response()->json([
                 'status' => true,
                 'data'   => [[
@@ -260,12 +252,20 @@ class LeaveCreditIndividual extends Controller
         ]);
 
         $tab = $validated['tab'] ?? 'summary';
+        $employee = $this->employeeOrFail((int) $validated['employee_id']);
         $summary = $this->buildLegacySummary((int) $validated['employee_id'], (int) $validated['year']);
         $filename = 'leave_credit_individual_' . $tab . '_' . now()->format('Ymd_His') . '.csv';
 
-        $this->logHistory(
-            'Download Leave Credit Individual Report: employee_id=' . $validated['employee_id'] . ', year=' . $validated['year'] . ', tab=' . $tab,
-            'Download'
+        $this->logActivity(
+            'download',
+            sprintf(
+                'Downloaded individual leave credit report: employee=%s, year=%s, tab=%s, file=%s.',
+                $this->formatEmployeeReference($employee),
+                $this->formatAuditValue($validated['year']),
+                $this->formatAuditValue($tab),
+                $this->formatAuditValue($filename)
+            ),
+            (int) $employee->id
         );
 
         return response()->streamDownload(function () use ($summary, $tab) {
@@ -314,17 +314,40 @@ class LeaveCreditIndividual extends Controller
         ]);
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function formatEmployeeReference(EmployeeModel $employee): string
+    {
+        return sprintf(
+            'id=%d, ecode=%s, name=%s',
+            (int) $employee->id,
+            $this->formatAuditValue($employee->ecode ?? null),
+            $this->formatAuditValue($this->employeeName($employee))
+        );
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
         } catch (\Throwable $e) {
             // do not break report flow
         }
+    }
+
+    private function formatAuditValue(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return 'null';
+        }
+
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) $value;
     }
 }

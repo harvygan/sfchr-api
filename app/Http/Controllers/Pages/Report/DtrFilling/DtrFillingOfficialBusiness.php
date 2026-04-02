@@ -1,23 +1,29 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Report\DtrFilling;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Carbon\Carbon;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\OBTime;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class DtrFillingOfficialBusiness extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'official_business_report';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('auth');
     }
 
-    public function index()
+    public function index(): View
     {
         abort_unless(auth()->user()?->can('report official business'), 403);
 
@@ -29,7 +35,9 @@ class DtrFillingOfficialBusiness extends Controller
             ->orderBy('name')
             ->get(['id', 'name']);
 
-        $this->logHistory('View Official Business Time Report Page', 'View');
+        $this->writeActivityLog(
+            activity: 'Viewed official business time report page for filed official business records.'
+        );
 
         return view('pages.report.DTRFilling.OfficialBusiness', compact(
             'branches',
@@ -37,7 +45,7 @@ class DtrFillingOfficialBusiness extends Controller
         ));
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('report official business'), 403);
 
@@ -59,16 +67,18 @@ class DtrFillingOfficialBusiness extends Controller
                 ? trim(
                     ($emp->lname ?? '') . ', ' .
                     ($emp->fname ?? '') .
-                    (!empty($emp->mname) ? ' ' . $emp->mname : '')
-                , ' ,')
+                    (!empty($emp->mname) ? ' ' . $emp->mname : ''),
+                    ' ,'
+                )
                 : ('DTRID: ' . ($row->dtremid ?? 'UNKNOWN'));
 
             $superiorName = $sup
                 ? trim(
                     ($sup->lname ?? '') . ', ' .
                     ($sup->fname ?? '') .
-                    (!empty($sup->mname) ? ' ' . substr($sup->mname, 0, 1) . '.' : '')
-                , ' ,')
+                    (!empty($sup->mname) ? ' ' . substr($sup->mname, 0, 1) . '.' : ''),
+                    ' ,'
+                )
                 : ($row->noteid ? ('EMPID: ' . $row->noteid) : '');
 
             return [
@@ -83,11 +93,6 @@ class DtrFillingOfficialBusiness extends Controller
                 'superior'      => $superiorName,
             ];
         });
-
-        $this->logHistory(
-            'Load Official Business Time Report: ' . json_encode($validated),
-            'View'
-        );
 
         return response()->json([
             'status' => true,
@@ -135,11 +140,11 @@ class DtrFillingOfficialBusiness extends Controller
                     $q->where(function ($inner) use ($keyword, $lname, $fname) {
                         if ($fname !== '') {
                             $inner->where('lname', 'like', $lname . '%')
-                                  ->where('fname', 'like', $fname . '%');
+                                ->where('fname', 'like', $fname . '%');
                         } else {
                             $inner->where('lname', 'like', $keyword . '%')
-                                  ->orWhere('fname', 'like', $keyword . '%')
-                                  ->orWhere('mname', 'like', $keyword . '%');
+                                ->orWhere('fname', 'like', $keyword . '%')
+                                ->orWhere('mname', 'like', $keyword . '%');
                         }
                     });
                 }
@@ -188,7 +193,7 @@ class DtrFillingOfficialBusiness extends Controller
     private function buildEffectivity($from, $to): string
     {
         abort_unless(auth()->user()?->can('report official business'), 403);
-        
+
         $fromDate = $this->formatDate($from);
         $toDate = $this->formatDate($to);
 
@@ -201,16 +206,20 @@ class DtrFillingOfficialBusiness extends Controller
         return $fromDate ?: $toDate;
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
             // do not break page if logging fails
         }
     }

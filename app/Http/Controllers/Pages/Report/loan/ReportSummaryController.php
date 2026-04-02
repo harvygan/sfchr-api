@@ -1,16 +1,23 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Report\loan;
 
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportSummaryController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'loan_summary_report';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('permission:report loan summary')->only([
             'index',
@@ -22,7 +29,7 @@ class ReportSummaryController extends Controller
         ]);
     }
 
-    public function index()
+    public function index(): View
     {
         $branches = ComBranch::query()
             ->select('id', 'name')
@@ -41,12 +48,14 @@ class ReportSummaryController extends Controller
             ->orderBy('d.name', 'asc')
             ->get();
 
-        $this->logHistory('View Loan Summary Page', 'View');
+        $this->writeActivityLog(
+            activity: 'Viewed loan summary report page for outstanding employee loan balances.'
+        );
 
         return view('pages.report.loan.summary', compact('branches', 'departments', 'loans'));
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
         $filters = $this->validatedFilters($request);
 
@@ -56,14 +65,12 @@ class ReportSummaryController extends Controller
             $filters['loan_id']
         );
 
-        $this->logHistory('Load Loan Summary Report', 'View');
-
         return response()->json([
             'data' => $rows,
         ]);
     }
 
-    public function download(Request $request)
+    public function download(Request $request): StreamedResponse
     {
         $filters = $this->validatedFilters($request);
 
@@ -96,7 +103,12 @@ class ReportSummaryController extends Controller
 
         $filename = 'loan_summary_' . now()->format('Ymd_His') . '.csv';
 
-        $this->logHistory('Download Loan Summary Report', 'Download');
+        $this->writeActivityLog(
+            actionKey: 'download',
+            activity: 'Downloaded loan summary report CSV: branch=' . $this->formatBranchReference($filters['branch_id'])
+            . ', department=' . $this->formatDepartmentReference($filters['department_id'])
+            . ', loan=' . $this->formatLoanReference($filters['loan_id']) . '.'
+        );
 
         return response()->streamDownload(function () use ($rows, $branchName, $departmentName, $loanName) {
 
@@ -166,7 +178,7 @@ class ReportSummaryController extends Controller
             ->join('employee as e', 'e.id', '=', 'l.employee')
             ->join('payrelease as pr', function ($join) {
                 $join->on('pr.emid', '=', 'l.employee')
-                     ->on('pr.lnid', '=', 'l.id');
+                    ->on('pr.lnid', '=', 'l.id');
             })
             ->when(!empty($branchId), function ($q) use ($branchId) {
                 $q->where('e.branch', $branchId);
@@ -234,16 +246,59 @@ class ReportSummaryController extends Controller
         return number_format($number, 3, '.', '');
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function formatBranchReference(?int $branchId): string
+    {
+        if (! $branchId) {
+            return 'All branches';
+        }
+
+        $branch = ComBranch::query()
+            ->select('id', 'name')
+            ->find($branchId);
+
+        return 'id=' . $branchId . ', name=' . ($branch?->name ?? 'Unknown');
+    }
+
+    private function formatDepartmentReference(?int $departmentId): string
+    {
+        if (! $departmentId) {
+            return 'All departments';
+        }
+
+        $departmentName = DB::table('comoffice')
+            ->where('id', $departmentId)
+            ->value('name');
+
+        return 'id=' . $departmentId . ', name=' . ($departmentName ?? 'Unknown');
+    }
+
+    private function formatLoanReference(?int $loanId): string
+    {
+        if (! $loanId) {
+            return 'All loans';
+        }
+
+        $loanName = DB::table('deduction')
+            ->where('id', $loanId)
+            ->value('name');
+
+        return 'id=' . $loanId . ', name=' . ($loanName ?? 'Unknown');
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
         }
     }
 }

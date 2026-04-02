@@ -1,33 +1,41 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Report\LeaveCredit;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
+use App\Models\EmployeeModel;
+use App\Services\System\ActivityLogger;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Carbon\Carbon;
-use App\Models\ComBranch;
-use App\Models\DepartmentModel;
-use App\Models\EmployeeModel;
-use App\Models\System\LogHistory;
+use Illuminate\View\View;
 
 class LeaveCreditMonitoring extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'leave_credit_monitoring_report';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('auth');
     }
 
-    public function index()
+    public function index(): View
     {
         abort_unless(auth()->user()?->can('report leave credit monitoring'), 403);
 
         $branches = ComBranch::orderBy('name')->get();
         $departments = DepartmentModel::orderBy('name')->get();
 
-        $this->logHistory('View Leave Credit Monitoring Page');
+        $this->writeActivityLog(
+            activity: 'Viewed leave credit monitoring report page for summary, sick leave, and vacation leave balances.'
+        );
 
         return view('pages.report.LeaveCredit.monitoring', compact('branches', 'departments'));
     }
@@ -486,39 +494,33 @@ class LeaveCreditMonitoring extends Controller
         })->values();
     }
 
-    public function summary(Request $request)
+    public function summary(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('report leave credit monitoring'), 403);
 
         $this->validateFilters($request);
-
-        $this->logHistory('Load Leave Credit Monitoring Summary');
 
         return response()->json([
             'data' => $this->summaryRows($request),
         ]);
     }
 
-    public function sickLeave(Request $request)
+    public function sickLeave(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('report leave credit monitoring'), 403);
 
         $this->validateFilters($request);
-
-        $this->logHistory('Load Leave Credit Monitoring Sick Leave');
 
         return response()->json([
             'data' => $this->dailyRows($request, 'SL'),
         ]);
     }
 
-    public function vacationLeave(Request $request)
+    public function vacationLeave(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('report leave credit monitoring'), 403);
 
         $this->validateFilters($request);
-
-        $this->logHistory('Load Leave Credit Monitoring Vacation Leave');
 
         return response()->json([
             'data' => $this->dailyRows($request, 'VL'),
@@ -529,11 +531,11 @@ class LeaveCreditMonitoring extends Controller
     {
         abort_unless(auth()->user()?->can('report download leave credit monitoring'), 403);
 
-        $this->validateFilters($request);
+        $filters = $this->validateFilters($request);
 
         [$month, $year] = $this->resolveMonthYear($request);
 
-        $tab = $request->tab ?: 'summary';
+        $tab = (string) ($filters['tab'] ?? 'summary');
 
         $rows = match ($tab) {
             'sl' => $this->dailyRows($request, 'SL'),
@@ -543,8 +545,15 @@ class LeaveCreditMonitoring extends Controller
 
         [, , $monthEnd] = $this->monthBounds($month, $year);
         $daysInMonth = $monthEnd->day;
+        $branchId = !empty($filters['branch_id']) ? (int) $filters['branch_id'] : null;
+        $departmentId = !empty($filters['department_id']) ? (int) $filters['department_id'] : null;
 
-        $this->logHistory('Download Leave Credit Monitoring Report', 'Download');
+        $this->writeActivityLog(
+            actionKey: 'download',
+            activity: 'Downloaded leave credit monitoring report: '
+            . $this->buildFilterSummary($branchId, $departmentId, (int) $month, (int) $year, $tab, $rows->count())
+            . '.'
+        );
 
         $filename = 'leave_credit_monitoring_' . $tab . '_' . now()->format('Ymd_His') . '.csv';
 
@@ -618,17 +627,90 @@ class LeaveCreditMonitoring extends Controller
         ]);
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function buildFilterSummary(
+        ?int $branchId,
+        ?int $departmentId,
+        int $month,
+        int $year,
+        string $tab,
+        int $rowCount
+    ): string {
+        return 'tab=' . $this->tabLabel($tab)
+            . ', month=' . $this->monthLabel($month)
+            . ', year=' . $year
+            . ', ' . $this->formatBranchReference($branchId)
+            . ', ' . $this->formatDepartmentReference($departmentId)
+            . ', rows=' . $rowCount;
+    }
+
+    private function formatBranchReference(?int $branchId): string
     {
+        if ($branchId === null) {
+            return 'branch=All';
+        }
+
+        $branchName = ComBranch::query()
+            ->where('id', $branchId)
+            ->value('name');
+
+        return 'branch=id=' . $branchId . ', name=' . (filled($branchName) ? trim((string) $branchName) : 'Unknown');
+    }
+
+    private function formatDepartmentReference(?int $departmentId): string
+    {
+        if ($departmentId === null) {
+            return 'department=All';
+        }
+
+        $departmentName = DepartmentModel::query()
+            ->where('id', $departmentId)
+            ->value('name');
+
+        return 'department=id=' . $departmentId . ', name=' . (filled($departmentName) ? trim((string) $departmentName) : 'Unknown');
+    }
+
+    private function tabLabel(string $tab): string
+    {
+        return match ($tab) {
+            'sl' => 'Sick Leave',
+            'vl' => 'Vacation Leave',
+            default => 'Summary',
+        };
+    }
+
+    private function monthLabel(int $month): string
+    {
+        return match ($month) {
+            1 => 'January',
+            2 => 'February',
+            3 => 'March',
+            4 => 'April',
+            5 => 'May',
+            6 => 'June',
+            7 => 'July',
+            8 => 'August',
+            9 => 'September',
+            10 => 'October',
+            11 => 'November',
+            12 => 'December',
+            default => '',
+        };
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
-            //
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
+            // Keep audit logging non-blocking for existing report behavior.
         }
     }
 }

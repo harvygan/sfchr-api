@@ -1,23 +1,29 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Report\DtrFilling;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Carbon\Carbon;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\OBTime;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class DtrFillingTravelOrderController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'travel_order_report';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('auth');
     }
 
-    public function index()
+    public function index(): View
     {
         abort_unless(auth()->user()?->can('report travel order'), 403);
 
@@ -29,7 +35,9 @@ class DtrFillingTravelOrderController extends Controller
             ->orderBy('name')
             ->get(['id', 'name']);
 
-        $this->logHistory('View Travel Order Report Page', 'View');
+        $this->writeActivityLog(
+            activity: 'Viewed travel order report page for submitted travel order records.'
+        );
 
         return view('pages.report.DTRFilling.TravelOrder', compact(
             'branches',
@@ -37,10 +45,10 @@ class DtrFillingTravelOrderController extends Controller
         ));
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('report travel order'), 403);
-        
+
         $validated = $request->validate([
             'date_from'  => ['nullable', 'date'],
             'date_to'    => ['nullable', 'date'],
@@ -82,11 +90,6 @@ class DtrFillingTravelOrderController extends Controller
                     ),
                 ];
             })->values();
-
-            $this->logHistory(
-                'Load Travel Order Report: ' . json_encode($validated),
-                'View'
-            );
 
             return response()->json([
                 'status' => true,
@@ -141,11 +144,11 @@ class DtrFillingTravelOrderController extends Controller
                     $q->where(function ($inner) use ($keyword, $lname, $fname) {
                         if ($fname !== '') {
                             $inner->where('lname', 'like', $lname . '%')
-                                  ->where('fname', 'like', $fname . '%');
+                                ->where('fname', 'like', $fname . '%');
                         } else {
                             $inner->where('fname', 'like', '%' . $keyword . '%')
-                                  ->orWhere('mname', 'like', '%' . $keyword . '%')
-                                  ->orWhere('lname', 'like', '%' . $keyword . '%');
+                                ->orWhere('mname', 'like', '%' . $keyword . '%')
+                                ->orWhere('lname', 'like', '%' . $keyword . '%');
                         }
                     });
                 }
@@ -236,19 +239,23 @@ class DtrFillingTravelOrderController extends Controller
     private function nullText($value, string $fallback = '-'): string
     {
         $text = trim((string) ($value ?? ''));
+
         return $text !== '' ? $text : $fallback;
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
-    {
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
             // do not break page if logging fails
         }
     }

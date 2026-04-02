@@ -1,22 +1,28 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Report\DtrFilling;
 
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\OBTime;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class DtrFillingLeaveController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'leave_report';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('auth');
     }
 
-    public function index()
+    public function index(): View
     {
         abort_unless(auth()->user()?->can('report leave'), 403);
 
@@ -28,12 +34,14 @@ class DtrFillingLeaveController extends Controller
             ->orderBy('name')
             ->get(['id', 'name']);
 
-        $this->logHistory('View DTR Filing - Leave Report Page', 'View');
+        $this->writeActivityLog(
+            activity: 'Viewed DTR filing leave report page for submitted leave records.'
+        );
 
         return view('pages.report.DTRFilling.leave', compact('branches', 'departments'));
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('report leave'), 403);
 
@@ -67,11 +75,6 @@ class DtrFillingLeaveController extends Controller
                     'no_of_days'    => $row->noday ?? 0,
                 ];
             });
-
-        $this->logHistory(
-            'Load DTR Filing - Leave Report: ' . json_encode($validated),
-            'View'
-        );
 
         return response()->json([
             'status' => true,
@@ -119,11 +122,11 @@ class DtrFillingLeaveController extends Controller
                     $q->where(function ($inner) use ($lname, $fname, $employeeSearch) {
                         if ($fname !== '') {
                             $inner->where('lname', 'like', $lname . '%')
-                                  ->where('fname', 'like', $fname . '%');
+                                ->where('fname', 'like', $fname . '%');
                         } else {
                             $inner->where('lname', 'like', $employeeSearch . '%')
-                                  ->orWhere('fname', 'like', $employeeSearch . '%')
-                                  ->orWhere('mname', 'like', $employeeSearch . '%');
+                                ->orWhere('fname', 'like', $employeeSearch . '%')
+                                ->orWhere('mname', 'like', $employeeSearch . '%');
                         }
                     });
                 }
@@ -132,16 +135,19 @@ class DtrFillingLeaveController extends Controller
             ->limit(2000);
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
-    {
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
             // do not break page if logging fails
         }
     }

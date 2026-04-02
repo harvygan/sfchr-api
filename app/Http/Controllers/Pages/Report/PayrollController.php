@@ -1,17 +1,25 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Report;
 
 use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use App\Models\ComBranch;
-use App\Models\System\LogHistory;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PayrollController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'payroll_report';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('permission:report payroll view')->only([
             'index',
@@ -24,7 +32,7 @@ class PayrollController extends Controller
         ]);
     }
 
-    public function index()
+    public function index(): View
     {
         $branches = ComBranch::query()
             ->orderBy('name')
@@ -34,12 +42,14 @@ class PayrollController extends Controller
             ->orderBy('name')
             ->get(['id', 'name']);
 
-        $this->logHistory('View Payroll Report Page', 'View');
+        $this->writeActivityLog(
+            activity: 'Viewed payroll report page for payroll summary review and CSV export.'
+        );
 
         return view('pages.report.payroll', compact('branches', 'departments'));
     }
 
-    public function periods(Request $request)
+    public function periods(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'month' => ['required', 'integer', 'between:1,12'],
@@ -67,32 +77,15 @@ class PayrollController extends Controller
             })
             ->values();
 
-        $this->logHistory(
-            "Load Payroll Periods: Month={$month}, Year={$year}",
-            'View'
-        );
-
         return response()->json([
             'success' => true,
             'data'    => $rows,
         ]);
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
         $payload = $this->buildPayload($request);
-
-        $this->logHistory(
-            'Load Payroll List: ' . json_encode([
-                'branch_id'     => $request->branch_id,
-                'department_id' => $request->department_id,
-                'month'         => $request->month,
-                'year'          => $request->year,
-                'period_id'     => $request->period_id,
-                'on_hold'       => $request->on_hold,
-            ]),
-            'View'
-        );
 
         return response()->json([
             'success' => true,
@@ -100,13 +93,14 @@ class PayrollController extends Controller
         ]);
     }
 
-    public function download(Request $request)
+    public function download(Request $request): StreamedResponse
     {
+        $filters = $this->validatedFilters($request);
         $payload = $this->buildPayload($request);
 
-        $month    = (int) ($request->month ?? date('n'));
-        $year     = (int) ($request->year ?? date('Y'));
-        $periodId = (int) ($request->period_id ?? 0);
+        $month    = $filters['month'];
+        $year     = $filters['year'];
+        $periodId = $filters['period_id'];
 
         $periodTitle = DB::table('payperiordrec')
             ->where('id', $periodId)
@@ -114,9 +108,14 @@ class PayrollController extends Controller
 
         $filename = sprintf('payroll_%d_%02d_%d.csv', $year, $month, $periodId);
 
-        $this->logHistory(
-            "Download Payroll Report: Month={$month}, Year={$year}, Period={$periodId}, Title={$periodTitle}",
-            'Download'
+        $this->writeActivityLog(
+            actionKey: 'download',
+            activity: 'Downloaded payroll report CSV: month=' . $this->monthName($month)
+            . ' ' . $year
+            . ', period=id=' . $periodId . ', title=' . $periodTitle
+            . ', branch=' . $this->formatBranchReference($filters['branch_id'])
+            . ', department=' . $this->formatDepartmentReference($filters['department_id'])
+            . ', on_hold=' . $this->formatOnHoldLabel($filters['on_hold']) . '.'
         );
 
         return response()->streamDownload(function () use ($payload, $periodTitle, $month, $year) {
@@ -528,16 +527,51 @@ class PayrollController extends Controller
         };
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function formatBranchReference(?int $branchId): string
+    {
+        if (! $branchId) {
+            return 'All branches';
+        }
+
+        $branch = ComBranch::query()
+            ->select('id', 'name')
+            ->find($branchId);
+
+        return 'id=' . $branchId . ', name=' . ($branch?->name ?? 'Unknown');
+    }
+
+    private function formatDepartmentReference(?int $departmentId): string
+    {
+        if (! $departmentId) {
+            return 'All departments';
+        }
+
+        $department = DepartmentModel::query()
+            ->select('id', 'name')
+            ->find($departmentId);
+
+        return 'id=' . $departmentId . ', name=' . ($department?->name ?? 'Unknown');
+    }
+
+    private function formatOnHoldLabel(int $onHold): string
+    {
+        return $onHold === 1 ? 'Yes' : 'No';
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
             // Do not break payroll page if logging fails.
         }
     }

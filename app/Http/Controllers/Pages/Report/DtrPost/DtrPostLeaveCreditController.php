@@ -1,29 +1,37 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Report\DtrPost;
 
 use App\Http\Controllers\Controller;
 use App\Models\LateRecordPost;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class DtrPostLeaveCreditController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'dtr_post_leave_credit_report';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('auth');
     }
 
-    public function index()
+    public function index(): View
     {
         abort_unless(auth()->user()?->can('report dtrpost leave credit'), 403);
 
-        $this->logHistory('View DTR Post - Leave Credits Page', 'View');
+        $this->writeActivityLog(
+            activity: 'Viewed DTR post leave credit report page for posted leave credit transactions.'
+        );
 
         return view('pages.report.DTRPost.LeaveCredit');
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('report dtrpost leave credit'), 403);
 
@@ -38,13 +46,13 @@ class DtrPostLeaveCreditController extends Controller
                 $employee = $post->employee;
                 $leaveCredit = $post->leaveCreditRecords->first();
 
-               $employeeName = $employee
-                ? trim(
-                    ($employee->lname ?? '') . ', ' .
-                    ($employee->fname ?? '') .
-                    (empty($employee->mname) ? '' : ', ' . $employee->mname)
-                )
-                : ('DTRID: ' . ($post->emid ?? 'UNKNOWN'));
+                $employeeName = $employee
+                    ? trim(
+                        ($employee->lname ?? '') . ', ' .
+                        ($employee->fname ?? '') .
+                        (empty($employee->mname) ? '' : ', ' . $employee->mname)
+                    )
+                    : ('DTRID: ' . ($post->emid ?? 'UNKNOWN'));
 
                 return [
                     'no'             => $index + 1,
@@ -53,11 +61,6 @@ class DtrPostLeaveCreditController extends Controller
                     'vacation_leave' => (float) ($leaveCredit->vacrec ?? 0),
                 ];
             });
-
-        $this->logHistory(
-            'Load DTR Post - Leave Credits List: ' . json_encode($validated),
-            'View'
-        );
 
         return response()->json([
             'status' => true,
@@ -86,9 +89,10 @@ class DtrPostLeaveCreditController extends Controller
 
         $filename = "leave_credits_{$yearPart}_{$monthPart}.csv";
 
-        $this->logHistory(
-            'Download DTR Post - Leave Credits: ' . json_encode($validated),
-            'Download'
+        $this->writeActivityLog(
+            actionKey: 'download',
+            activity: 'Downloaded DTR post leave credit report: '
+            . $this->buildFilterSummary($validated, $rows->count()) . '.'
         );
 
         return response()->streamDownload(function () use ($rows) {
@@ -101,13 +105,13 @@ class DtrPostLeaveCreditController extends Controller
                 $employee = $post->employee;
                 $leaveCredit = $post->leaveCreditRecords->first();
 
-               $employeeName = $employee
-                ? trim(
-                    ($employee->lname ?? '') . ', ' .
-                    ($employee->fname ?? '') .
-                    (empty($employee->mname) ? '' : ', ' . $employee->mname)
-                )
-                : ('DTRID: ' . ($post->emid ?? 'UNKNOWN'));
+                $employeeName = $employee
+                    ? trim(
+                        ($employee->lname ?? '') . ', ' .
+                        ($employee->fname ?? '') .
+                        (empty($employee->mname) ? '' : ', ' . $employee->mname)
+                    )
+                    : ('DTRID: ' . ($post->emid ?? 'UNKNOWN'));
 
                 fputcsv($file, [
                     $employeeName ?: 'N/A',
@@ -141,16 +145,54 @@ class DtrPostLeaveCreditController extends Controller
             );
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function buildFilterSummary(array $filters, int $rowCount): string
+    {
+        $month = !empty($filters['month'])
+            ? $this->monthLabel((int) $filters['month'])
+            : 'All Months';
+
+        $year = !empty($filters['year'])
+            ? (string) $filters['year']
+            : 'All Years';
+
+        return 'month=' . $month
+            . ', year=' . $year
+            . ', rows=' . $rowCount;
+    }
+
+    private function monthLabel(int $month): string
+    {
+        return match ($month) {
+            1 => 'January',
+            2 => 'February',
+            3 => 'March',
+            4 => 'April',
+            5 => 'May',
+            6 => 'June',
+            7 => 'July',
+            8 => 'August',
+            9 => 'September',
+            10 => 'October',
+            11 => 'November',
+            12 => 'December',
+            default => '',
+        };
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void
     {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
             // do not break page if logging fails
         }
     }

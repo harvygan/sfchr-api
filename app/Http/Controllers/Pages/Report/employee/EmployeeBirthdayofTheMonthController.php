@@ -1,30 +1,39 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Pages\Report\employee;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Carbon\Carbon;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
-use App\Models\System\LogHistory;
+use App\Services\System\ActivityLogger;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EmployeeBirthdayofTheMonthController extends Controller
 {
-    public function __construct()
+    private const MODULE_KEY = 'birthday_of_the_month';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('auth');
     }
 
-    public function index()
+    public function index(): View
     {
         abort_unless(auth()->user()?->can('report employee birthday of the month'), 403);
 
         $branches = ComBranch::orderBy('name')->get();
         $departments = DepartmentModel::orderBy('name')->get();
 
-        $this->logHistory('View Birthday of the Month Page', 'View');
+        $this->writeActivityLog(
+            activity: 'Viewed birthday of the month report page for employee birthday monitoring.'
+        );
 
         return view(
             'pages.report.employee.BirthdayOfTheMonth',
@@ -32,7 +41,7 @@ class EmployeeBirthdayofTheMonthController extends Controller
         );
     }
 
-    public function list(Request $request)
+    public function list(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('report employee birthday of the month'), 403);
 
@@ -58,9 +67,9 @@ class EmployeeBirthdayofTheMonthController extends Controller
 
                 $q->where(function ($x) use ($search) {
                     $x->where('dtrid', 'LIKE', "%{$search}%")
-                      ->orWhere('fname', 'LIKE', "%{$search}%")
-                      ->orWhere('lname', 'LIKE', "%{$search}%")
-                      ->orWhere('mname', 'LIKE', "%{$search}%");
+                        ->orWhere('fname', 'LIKE', "%{$search}%")
+                        ->orWhere('lname', 'LIKE', "%{$search}%")
+                        ->orWhere('mname', 'LIKE', "%{$search}%");
                 });
             })
             ->whereHas('eminfo', function ($q) use ($month) {
@@ -86,18 +95,13 @@ class EmployeeBirthdayofTheMonthController extends Controller
             ];
         })->values();
 
-        $this->logHistory(
-            'Load Birthday of the Month Report: ' . json_encode($validated),
-            'View'
-        );
-
         return response()->json([
             'status' => true,
             'data'   => $data,
         ]);
     }
 
-    public function download(Request $request)
+    public function download(Request $request): StreamedResponse
     {
         abort_unless(auth()->user()?->can('report download employee birthday of the month'), 403);
 
@@ -123,9 +127,9 @@ class EmployeeBirthdayofTheMonthController extends Controller
 
                 $q->where(function ($x) use ($search) {
                     $x->where('dtrid', 'LIKE', "%{$search}%")
-                      ->orWhere('fname', 'LIKE', "%{$search}%")
-                      ->orWhere('lname', 'LIKE', "%{$search}%")
-                      ->orWhere('mname', 'LIKE', "%{$search}%");
+                        ->orWhere('fname', 'LIKE', "%{$search}%")
+                        ->orWhere('lname', 'LIKE', "%{$search}%")
+                        ->orWhere('mname', 'LIKE', "%{$search}%");
                 });
             })
             ->whereHas('eminfo', function ($q) use ($month) {
@@ -139,6 +143,18 @@ class EmployeeBirthdayofTheMonthController extends Controller
             ->get();
 
         $filename = 'birthday_of_the_month_' . now()->format('Ymd_His') . '.csv';
+
+        $this->writeActivityLog(
+            actionKey: 'download',
+            activity: 'Downloaded birthday of the month report CSV: month=' . $this->formatMonthReference($month)
+            . ', branch=' . $this->formatBranchReference(
+                ! empty($validated['branch']) ? (int) $validated['branch'] : null
+            )
+            . ', department=' . $this->formatDepartmentReference(
+                ! empty($validated['department']) ? (int) $validated['department'] : null
+            )
+            . ', employee_search=' . $this->formatEmployeeSearchReference($validated['employee'] ?? null) . '.'
+        );
 
         return response()->streamDownload(function () use ($employees, $month) {
             $file = fopen('php://output', 'w');
@@ -172,29 +188,25 @@ class EmployeeBirthdayofTheMonthController extends Controller
     }
 
     private function computeAge($bdate, $month)
-{
-    if (!$bdate) {
-        return '';
+    {
+        if (! $bdate) {
+            return '';
+        }
+
+        try {
+            $reportMonth = $month ?: now()->month;
+
+            $reportDate = Carbon::create(
+                now()->year,
+                $reportMonth,
+                1
+            )->endOfMonth();
+
+            return (int) Carbon::parse($bdate)->diffInYears($reportDate);
+        } catch (\Throwable $e) {
+            return '';
+        }
     }
-
-    try {
-
-        $reportMonth = $month ?: now()->month;
-
-        $reportDate = Carbon::create(
-            now()->year,
-            $reportMonth,
-            1
-        )->endOfMonth();
-
-        return (int) Carbon::parse($bdate)->diffInYears($reportDate);
-
-    } catch (\Throwable $e) {
-
-        return '';
-
-    }
-}
 
     private function formatDate($date)
     {
@@ -209,16 +221,75 @@ class EmployeeBirthdayofTheMonthController extends Controller
         }
     }
 
-    private function logHistory(string $activity, string $actionType = 'View'): void
+    private function formatMonthReference(?int $month): string
     {
+        if (! $month) {
+            return 'All months';
+        }
+
+        return match ($month) {
+            1 => 'January',
+            2 => 'February',
+            3 => 'March',
+            4 => 'April',
+            5 => 'May',
+            6 => 'June',
+            7 => 'July',
+            8 => 'August',
+            9 => 'September',
+            10 => 'October',
+            11 => 'November',
+            12 => 'December',
+            default => 'Unknown',
+        };
+    }
+
+    private function formatBranchReference(?int $branchId): string
+    {
+        if (! $branchId) {
+            return 'All branches';
+        }
+
+        $branch = ComBranch::query()
+            ->select('id', 'name')
+            ->find($branchId);
+
+        return 'id=' . $branchId . ', name=' . ($branch?->name ?? 'Unknown');
+    }
+
+    private function formatDepartmentReference(?int $departmentId): string
+    {
+        if (! $departmentId) {
+            return 'All departments';
+        }
+
+        $department = DepartmentModel::query()
+            ->select('id', 'name')
+            ->find($departmentId);
+
+        return 'id=' . $departmentId . ', name=' . ($department?->name ?? 'Unknown');
+    }
+
+    private function formatEmployeeSearchReference(?string $employeeSearch): string
+    {
+        $employeeSearch = trim((string) $employeeSearch);
+
+        return $employeeSearch !== '' ? $employeeSearch : 'None';
+    }
+
+    private function writeActivityLog(
+        string $activity,
+        string $actionKey = 'view',
+        ?int $employeeId = null
+    ): void {
         try {
-            LogHistory::create([
-                'uid'        => auth()->id(),
-                'activity'   => $activity,
-                'logdate'    => now(),
-                'actionType' => $actionType,
-            ]);
-        } catch (\Throwable $e) {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: $employeeId
+            );
+        } catch (\Throwable) {
             // ignore logging failure
         }
     }
