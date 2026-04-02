@@ -5,117 +5,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-
-<style>
-  #payrollSheetSearch{
-    width:280px;
-  }
-
-  #payrollSheetTable{
-    width:100% !important;
-    margin:0 !important;
-  }
-
-  #payroll_sheet .dataTables_scrollFoot,
-  #payroll_sheet .dataTables_scrollFootInner{
-    display:none !important;
-    height:0 !important;
-    overflow:hidden !important;
-  }
-
-  #payroll_sheet .dataTables_scrollHead{
-    position:sticky;
-    top:0;
-    z-index:60;
-    background:#f8fafc;
-  }
-
-  #payroll_sheet .dataTables_scrollBody{
-    position:relative;
-    z-index:1 !important;
-  }
-
-  #payroll_sheet .dtfc-fixed-left,
-  #payroll_sheet .dtfc-fixed-right{
-    z-index:30 !important;
-    background:#fff !important;
-  }
-
-  #payroll_sheet table.dataTable thead th{
-    background:#f8fafc;
-    white-space:nowrap;
-    vertical-align:middle;
-  }
-
-  #payroll_sheet table.dataTable tbody td{
-    white-space:nowrap;
-    vertical-align:middle;
-  }
-
-  #payroll_sheet tbody tr.total-row td{
-    font-weight:700;
-    background:#fff;
-    border-top:2px solid rgba(15,23,42,.12);
-  }
-
-  .payroll-sheet-status{
-    display:none;
-    padding:10px 12px;
-    font-size:.875rem;
-    color:#64748b;
-  }
-
-  .payroll-sheet-status.is-visible{
-    display:block;
-  }
-
-  .num{
-    text-align:right;
-    font-variant-numeric:tabular-nums;
-  }
-
-  .ps-col-no{
-    min-width:60px;
-    width:60px;
-  }
-
-  .ps-col-hold{
-    min-width:70px;
-    width:70px;
-  }
-
-  .ps-col-id{
-    min-width:110px;
-    width:110px;
-  }
-
-  .ps-col-acct{
-    min-width:140px;
-    width:140px;
-  }
-
-  .ps-col-name{
-    min-width:220px;
-    width:220px;
-  }
-
-  .ps-col-salary{
-    min-width:125px;
-    width:125px;
-  }
-
-  .ps-col-total{
-    min-width:140px;
-    width:140px;
-  }
-
-  @media (max-width:1200px){
-    .ps-col-name{
-      min-width:190px;
-      width:190px;
-    }
-  }
-</style>
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/payroll/payroll_sheet.css') }}">
 @endpush
 
 @section('content')
@@ -124,10 +14,10 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Payroll Sheet</h5>
-        <small class="text-muted">Legacy-compatible payroll sheet from payrelease.</small>
+        <small class="text-muted">Payroll sheet for the selected period.</small>
       </div>
 
-      <div class="d-flex align-items-center gap-2">
+      <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end payroll-sheet-toolbar">
         <button class="btn btn-warning btn-sm px-3" id="btnReleasePayrollSheet" type="button">
           <i class="fas fa-paper-plane me-1"></i> Release
         </button>
@@ -152,7 +42,7 @@
           type="text"
           id="payrollSheetSearch"
           class="form-control form-control-sm table-search"
-          placeholder="Search..."
+          placeholder="Search employee..."
         >
       </div>
     </div>
@@ -160,7 +50,7 @@
     <div class="card-body p-3">
       <div class="page-filters mb-3">
         <div class="row g-3 align-items-end">
-          <div class="col-lg-3 col-md-6">
+          <div class="col-xl-2 col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Branch</label>
             <select id="psBranch" class="form-select">
               <option value="">All Branch</option>
@@ -170,7 +60,7 @@
             </select>
           </div>
 
-          <div class="col-lg-3 col-md-6">
+          <div class="col-xl-3 col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Department</label>
             <select id="psDept" class="form-select">
               <option value="">All Department</option>
@@ -180,7 +70,7 @@
             </select>
           </div>
 
-          <div class="col-lg-2 col-md-6">
+          <div class="col-xl-2 col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Month</label>
             <select id="psMonth" class="form-select">
               @php
@@ -197,7 +87,7 @@
             </select>
           </div>
 
-          <div class="col-lg-1 col-md-6">
+          <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6 ps-filter-col-year">
             <label class="form-label fw-semibold mb-1">Year</label>
             <select id="psYear" class="form-select">
               @for($year = $yNow; $year >= $yNow - 15; $year--)
@@ -206,7 +96,7 @@
             </select>
           </div>
 
-          <div class="col-lg-2 col-md-6">
+          <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
             <label class="form-label fw-semibold mb-1">Cutoff</label>
             <select id="psCutoff" class="form-select">
               @foreach(($periods ?? []) as $periodId => $periodTitle)
@@ -215,9 +105,9 @@
             </select>
           </div>
 
-          <div class="col-lg-1 col-md-6">
+          <div class="col-xl-1 col-lg-2 col-md-4 col-sm-6 ps-filter-col-hold">
             <label class="form-label fw-semibold mb-1">On Hold</label>
-            <div class="form-check d-flex align-items-center" style="height:40px;">
+            <div class="form-check payroll-sheet-filter-check">
               <input class="form-check-input" type="checkbox" id="psOnHold" value="1">
               <label class="form-check-label ms-2" for="psOnHold">Yes</label>
             </div>
@@ -227,14 +117,17 @@
 
       <div class="payroll-sheet-status is-visible" id="payrollSheetStatus">Loading payroll sheet...</div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="payrollSheetTable">
-            <thead class="table-light text-uppercase small"></thead>
-            <tbody></tbody>
-            <tfoot></tfoot>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 payrollSheetTable" id="payrollSheetTable">
+              <thead class="table-light text-uppercase small"></thead>
+              <tbody></tbody>
+              <tfoot></tfoot>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="payrollSheetTable"></div>
       </div>
     </div>
   </div>
@@ -242,9 +135,6 @@
 @endsection
 
 @push('scripts')
-<script src="https://cdn.datatables.net/fixedcolumns/4.3.0/js/dataTables.fixedColumns.min.js"></script>
-<script src="https://cdn.datatables.net/fixedheader/3.4.0/js/dataTables.fixedHeader.min.js"></script>
-
 <script>
 window.pageConfig = {
     routes: {

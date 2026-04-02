@@ -1,75 +1,27 @@
 let branchTable;
 
-function getBranchResponsivePageLength() {
-  const container = document.querySelector('#branch .card-body');
-  const table = document.querySelector('#branchTable');
-
-  if (!container || !table) return 10;
-
-  const containerHeight = container.clientHeight || 400;
-  const theadHeight = table.querySelector('thead')?.offsetHeight || 45;
-
-  let rowHeight = table.querySelector('tbody tr')?.offsetHeight || 46;
-
-  // reserve space for datatable controls
-  const topControls = document.querySelector('#branch .dt-top')?.offsetHeight || 42;
-  const bottomControls = document.querySelector('#branch .dt-bottom')?.offsetHeight || 56;
-  const extraSpace = 24;
-
-  const usableHeight = containerHeight - theadHeight - topControls - bottomControls - extraSpace;
-  const rows = Math.floor(usableHeight / rowHeight);
-
-  return Math.max(3, Math.min(10, rows));
-}
-
-
-function adjustBranchTableRows() {
-  if (!branchTable) return;
-
-  const rows = getBranchResponsivePageLength();
-  if (branchTable.page.len() !== rows) {
-    branchTable.page.len(rows).draw(false);
-  } else {
-    branchTable.columns.adjust().draw(false);
-  }
-}
-
 $(document).ready(function () {
-
-  // init datatable
   branchTable = $('#branchTable').DataTable({
     processing: true,
     paging: true,
     searching: true,
     ordering: false,
     lengthChange: true,
-    pageLength: 10,
     dom:
       "<'dt-scroll'tr>" +
-  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+      "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+    pageLength: 10,
     columnDefs: [
       { targets: 6, orderable: false, searchable: false, className: 'text-end' }
     ]
   });
 
-  // load branches on page load
   load_Branch();
 
-  // connect custom search input
   $('#branchSearch').on('keyup', function () {
     branchTable.search(this.value).draw();
   });
 
-  // resize rows on screen resize
-  let resizeTimer;
-  $(window).on('resize', function () {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(function () {
-      adjustBranchTableRows();
-    }, 120);
-  });
-
-  // Handle form submission
   $('#branchForm').submit(function (e) {
     e.preventDefault();
 
@@ -177,16 +129,10 @@ function load_Branch() {
     successCallback: function (response) {
       parseBranch(response.data.branches);
       parseManager(response);
-
-      setTimeout(function () {
-        adjustBranchTableRows();
-      }, 120);
     }
   });
 }
 
-
-// Parse and render branch table
 function parseBranch(branches) {
   branchTable.clear().draw();
 
@@ -223,10 +169,6 @@ function parseBranch(branches) {
 
     branchTable.rows.add(dataToAdd).draw();
   }
-
-  setTimeout(function () {
-    adjustBranchTableRows();
-  }, 80);
 }
 
 // Populate manager dropdown
@@ -295,5 +237,4 @@ function deleteBranch(id, code = '', name = '') {
 
 // ✅ IMPORTANT: make sure onclick can see it
 window.deleteBranch = deleteBranch;
-
 

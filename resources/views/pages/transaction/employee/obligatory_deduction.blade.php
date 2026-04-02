@@ -15,7 +15,7 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Obligatory Deduction</h5>
-        <small class="text-muted">Legacy PS behavior: BS + dynamic deduction columns. Additional entries are editable.</small>
+        <small class="text-muted">Obligatory deduction columns. Additional entries are editable.</small>
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end od-toolbar">

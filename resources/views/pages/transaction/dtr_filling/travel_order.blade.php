@@ -13,7 +13,7 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Travel Order</h5>
-        <small class="text-muted">Legacy-aligned travel order transaction module.</small>
+        <small class="text-muted"> Travel order transaction.</small>
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end to-toolbar">

@@ -1,0 +1,459 @@
+#payrollsalary .card-header .btn{
+  height:38px;
+  padding:0 14px;
+  white-space:nowrap;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+
+#paySalarySearch{
+  width:300px;
+  max-width:100%;
+}
+
+#payrollsalary .payroll-toolbar{
+  display:flex;
+  align-items:center;
+  gap:.5rem;
+  flex-wrap:wrap;
+}
+
+#payrollsalary .page-filters{
+  background:#f8fafc;
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  padding:14px;
+  margin-bottom:14px;
+}
+
+#payrollsalary .page-filters .form-select,
+#payrollsalary .page-filters .form-control{
+  height:38px;
+}
+
+#payrollsalary .page-filters .form-label{
+  margin:0;
+  font-size:.85rem;
+  font-weight:600;
+  color:#475569;
+}
+
+#payrollsalary .page-filters .select2-container{
+  width:100% !important;
+  max-width:100%;
+}
+
+#payrollsalary .page-filters .select2-selection--single{
+  height:38px !important;
+  min-height:38px !important;
+  border-radius:8px !important;
+  display:flex !important;
+  align-items:center !important;
+  border:1px solid #ced4da !important;
+}
+
+#payrollsalary .page-filters .select2-selection__rendered{
+  line-height:36px !important;
+  padding-left:12px !important;
+  padding-right:28px !important;
+}
+
+#payrollsalary .page-filters .select2-selection__arrow{
+  height:36px !important;
+}
+
+#payrollsalary .payroll-filter-col-year{
+  min-width:130px;
+}
+
+#payrollsalary .payroll-filter-col-hold{
+  min-width:120px;
+}
+
+#payrollsalary .payroll-filter-check{
+  display:flex;
+  align-items:center;
+  min-height:38px;
+  margin:0;
+}
+
+#payrollsalary .payroll-filter-check .form-check-input{
+  margin-top:0;
+}
+
+#payrollsalary .table-shell{
+  display:flex;
+  flex-direction:column;
+  flex:1 1 auto;
+  min-height:0;
+  min-width:0;
+  width:100%;
+  max-width:100%;
+  overflow:hidden;
+}
+
+#payrollsalary .table-responsive{
+  display:flex;
+  flex-direction:column;
+  flex:1 1 auto;
+  min-height:0;
+  min-width:0;
+  width:100%;
+  max-width:100%;
+  overflow:hidden;
+  border-radius:10px 10px 0 0;
+}
+
+#payrollsalary .table-scroll{
+  position:relative;
+  flex:1 1 auto;
+  min-height:0;
+  max-height:70vh;
+  overflow:auto;
+  border-radius:10px 10px 0 0;
+  background:#fff;
+  -webkit-overflow-scrolling:touch;
+  border:1px solid rgba(15,23,42,.08);
+  border-bottom:0;
+}
+
+#payrollsalary .dataTables_wrapper{
+  display:flex;
+  flex-direction:column;
+  flex:1 1 auto;
+  min-height:0;
+  width:max-content;
+  min-width:100%;
+  overflow:visible;
+}
+
+#payrollsalary .dt-scroll{
+  display:block;
+  width:max-content;
+  min-width:100%;
+  overflow:visible;
+}
+
+#payrollsalary .dt-bottom-host{
+  flex:0 0 auto;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1px solid rgba(15,23,42,.08);
+  border-top:1px solid rgba(15,23,42,.08);
+  border-radius:0 0 10px 10px;
+  overflow:hidden;
+}
+
+#payrollsalary .dt-bottom-host:empty{
+  display:none;
+}
+
+#payrollsalary .dt-bottom{
+  display:grid;
+  grid-template-columns:max-content 1fr max-content;
+  align-items:center;
+  column-gap:16px;
+  row-gap:8px;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
+  background:#fff;
+  padding:8px 10px;
+}
+
+#payrollsalary .dt-footer__length,
+#payrollsalary .dt-footer__info,
+#payrollsalary .dt-footer__paginate{
+  min-width:0;
+}
+
+#payrollsalary .dt-footer__length{
+  justify-self:start;
+}
+
+#payrollsalary .dt-footer__label{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  margin:0;
+  color:#374151;
+  font-size:13px;
+  font-weight:500;
+  white-space:nowrap;
+}
+
+#payrollsalary .dt-footer__select{
+  width:70px;
+  min-width:70px;
+  height:38px;
+  padding:0 30px 0 12px;
+  border:1px solid rgba(15,23,42,.14);
+  border-radius:8px;
+  background-color:#fff;
+  box-shadow:none !important;
+  font-size:14px;
+  font-weight:500;
+  line-height:38px;
+}
+
+#payrollsalary .dt-footer__select:focus{
+  border-color:rgba(43,87,154,.35);
+  box-shadow:0 0 0 .15rem rgba(43,87,154,.10) !important;
+}
+
+#payrollsalary .dt-footer__info{
+  text-align:center;
+  color:#374151;
+  font-size:14px;
+  font-weight:500;
+  white-space:nowrap;
+}
+
+#payrollsalary .dt-footer__paginate{
+  justify-self:end;
+  display:flex;
+  align-items:center;
+  gap:4px;
+  white-space:nowrap;
+}
+
+#payrollsalary .dt-page-btn{
+  border:1px solid transparent;
+  background:#fff;
+  color:#475569;
+  border-radius:8px;
+  min-width:34px;
+  height:38px;
+  padding:0 10px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  font-size:14px;
+  font-weight:500;
+  line-height:1;
+  cursor:pointer;
+  transition:background .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease;
+}
+
+#payrollsalary .dt-page-btn:hover:not(.is-disabled):not(.is-active){
+  background:#f8fafc;
+  border-color:rgba(15,23,42,.10);
+  color:#111827;
+}
+
+#payrollsalary .dt-page-btn.is-active{
+  background:#fff;
+  border-color:rgba(15,23,42,.14);
+  color:#111827;
+  box-shadow:0 1px 2px rgba(15,23,42,.06);
+}
+
+#payrollsalary .dt-page-btn.is-disabled{
+  opacity:.45;
+  cursor:not-allowed;
+}
+
+.payrollSalaryTable{
+  table-layout:auto;
+  border-collapse:separate;
+  border-spacing:0;
+  width:max-content !important;
+  min-width:100% !important;
+  margin:0 !important;
+}
+
+.payrollSalaryTable th,
+.payrollSalaryTable td{
+  white-space:nowrap;
+  vertical-align:middle;
+}
+
+.payrollSalaryTable thead th{
+  position:sticky;
+  top:0;
+  z-index:30;
+  background:#f8fafc;
+  background-clip:padding-box;
+  white-space:nowrap;
+  font-size:13px;
+  font-weight:700;
+  padding:.75rem .7rem;
+  line-height:1.2;
+  text-transform:uppercase;
+  box-shadow:inset 0 -1px 0 rgba(15,23,42,.08);
+}
+
+.payrollSalaryTable tbody td{
+  background:#fff;
+  white-space:nowrap;
+  font-size:13px;
+  padding:.65rem .7rem;
+  line-height:1.3;
+}
+
+.payrollSalaryTable tbody tr:nth-child(even) td{
+  background:#fcfcfd;
+}
+
+.payrollSalaryTable tbody tr:hover td{
+  background:#f8fafc;
+}
+
+.num{
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+}
+
+.payrollSalaryTable .col-no{
+  min-width:70px;
+  width:70px;
+}
+
+.payrollSalaryTable .col-name{
+  min-width:240px;
+}
+
+.payrollSalaryTable .col-salary,
+.payrollSalaryTable .col-total{
+  min-width:150px;
+}
+
+.payrollSalaryTable .col-amount{
+  min-width:130px;
+}
+
+.employee-pill{
+  display:inline-flex;
+  align-items:center;
+  justify-content:flex-start;
+  width:230px;
+  max-width:230px;
+  min-height:34px;
+  padding:0 12px;
+  border-radius:999px;
+  font-size:.84rem;
+  font-weight:700;
+  background:#eff6ff;
+  color:#1d4ed8;
+  border:1px solid #bfdbfe;
+  text-decoration:none;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  transition:all .15s ease;
+}
+
+.employee-pill:hover{
+  background:#dbeafe;
+  border-color:#93c5fd;
+  color:#1e40af;
+}
+
+.value-pill{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:96px;
+  padding:6px 10px;
+  border-radius:999px;
+  font-size:.78rem;
+  font-weight:700;
+  background:#eff6ff;
+  color:#1d4ed8;
+  border:1px solid #bfdbfe;
+  text-decoration:none;
+  cursor:pointer;
+  transition:all .15s ease;
+}
+
+.value-pill:hover{
+  background:#dbeafe;
+  border-color:#93c5fd;
+  color:#1e40af;
+}
+
+.value-zero{
+  color:#94a3b8;
+  font-weight:600;
+}
+
+.value-text{
+  color:#111827;
+  font-weight:600;
+}
+
+.salary-detail-table th,
+.salary-detail-table td{
+  white-space:nowrap;
+  vertical-align:middle;
+}
+
+#generateSingleEmployeeName{
+  line-height:1.15;
+  color:#0f172a;
+}
+
+@media (max-width: 1199.98px){
+  #payrollsalary .payroll-filter-col-year{
+    min-width:0;
+  }
+}
+
+@media (max-width: 991.98px){
+  #payrollsalary .card-header{
+    align-items:stretch !important;
+  }
+
+  #payrollsalary .payroll-toolbar{
+    width:100%;
+  }
+
+  #paySalarySearch{
+    width:100%;
+    flex:1 1 100%;
+  }
+
+  .payrollSalaryTable .col-name{
+    min-width:200px;
+  }
+
+  .employee-pill{
+    width:200px;
+    max-width:200px;
+  }
+}
+
+@media (max-width: 767.98px){
+  #payrollsalary .dt-bottom{
+    grid-template-columns:1fr;
+    gap:.65rem;
+  }
+
+  #payrollsalary .dt-footer__length,
+  #payrollsalary .dt-footer__info,
+  #payrollsalary .dt-footer__paginate{
+    justify-self:stretch;
+  }
+
+  #payrollsalary .dt-footer__info{
+    text-align:left;
+    white-space:normal;
+  }
+
+  #payrollsalary .dt-footer__paginate{
+    justify-self:start;
+    flex-wrap:wrap;
+  }
+
+  .payrollSalaryTable tbody td{
+    white-space:normal;
+  }
+
+  .payrollSalaryTable .col-name{
+    min-width:180px;
+  }
+}

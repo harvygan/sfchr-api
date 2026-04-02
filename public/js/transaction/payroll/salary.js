@@ -10,6 +10,8 @@ let salaryDT = null;
 let salaryLoadTimer = null;
 let salaryRequestCounter = 0;
 let salaryColumns = [];
+const TABLE_IDS = ['salaryTable'];
+const stickySyncFrames = {};
 
 $(document).ready(function () {
     salaryGenerateModal = new bootstrap.Modal(document.getElementById('salaryGenerateModal'));
@@ -17,7 +19,10 @@ $(document).ready(function () {
 
     initSelect2();
     initEvents();
+    bindResizeEvents();
     applyPermissionControls();
+    adjustVisibleTables();
+    queueAllTableSync();
     syncGenerateModalWithMainFilters();
     syncBaseDates();
 
@@ -28,12 +33,16 @@ $(document).ready(function () {
     }
 });
 
+function dtDom() {
+    return "<'dt-scroll'tr>";
+}
+
 function initSelect2() {
     if (!$.fn.select2) {
         return;
     }
 
-    const s2Base = { width: 'resolve', dropdownAutoWidth: false };
+    const s2Base = { width: '100%', dropdownAutoWidth: false };
 
     $('#payBranch').select2({ ...s2Base, placeholder: 'All Branch', allowClear: true });
     $('#payDept').select2({ ...s2Base, placeholder: 'All Department', allowClear: true });
@@ -99,11 +108,27 @@ function initEvents() {
         openSalaryDetail($(this).data('employeeId'), $(this).data('columnKey'));
     });
 
-    $(window).on('resize', function () {
-        if (salaryDT) {
-            salaryDT.columns.adjust().draw(false);
-        }
+    $('#salaryGenerateModal').on('shown.bs.modal', function () {
+        syncBaseDates();
     });
+}
+
+function bindResizeEvents() {
+    const onResize = debounce(function () {
+        adjustVisibleTables();
+        queueAllTableSync();
+    }, 120);
+
+    $(window).on('resize orientationchange', onResize);
+}
+
+function debounce(fn, wait) {
+    let timer = null;
+
+    return function (...args) {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn.apply(this, args), wait);
+    };
 }
 
 function applyPermissionControls() {
@@ -218,16 +243,16 @@ function openSalaryGenerateModal(employeeId = '', employeeName = '') {
 function renderSalaryHead(columns) {
     salaryColumns = columns || [];
 
-    let html = '<tr>';
-    html += '<th class="col-no">No.</th>';
+    let html = '<tr id="salaryHeadRow">';
+    html += '<th class="col-no text-center">No.</th>';
     html += '<th class="col-name">Name</th>';
 
     salaryColumns.forEach(function (column, index) {
-        const extraClass = index === 0 ? ' col-salary' : '';
-        html += `<th class="text-end${extraClass}">${escapeHtml(column.label || '')}</th>`;
+        const columnClass = index === 0 ? 'col-salary' : 'col-amount';
+        html += `<th class="${columnClass} text-end">${escapeHtml(column.label || '')}</th>`;
     });
 
-    html += '<th class="text-end col-total">Total</th>';
+    html += '<th class="col-total text-end">Total</th>';
     html += '</tr>';
 
     $('#salaryTable thead').html(html);
@@ -240,15 +265,12 @@ function rebuildSalaryTable(columns) {
 
     salaryDT = null;
 
-    $('#payrollsalary .DTFC_LeftWrapper').remove();
-    $('#payrollsalary .DTFC_RightWrapper').remove();
-
     renderSalaryHead(columns || []);
     $('#salaryTable tbody').empty();
 
     const defs = [
         { targets: 0, className: 'text-center', width: '70px' },
-        { targets: 1, width: '260px' }
+        { targets: 1, width: '240px' }
     ];
 
     (columns || []).forEach(function (_column, index) {
@@ -265,27 +287,33 @@ function rebuildSalaryTable(columns) {
         width: '150px'
     });
 
+    defs.push({
+        targets: '_all',
+        defaultContent: ''
+    });
+
     salaryDT = $('#salaryTable').DataTable({
         destroy: true,
         deferRender: true,
         paging: true,
         searching: true,
+        lengthChange: true,
         ordering: false,
         autoWidth: false,
         responsive: false,
-        scrollX: true,
-        scrollCollapse: true,
-        fixedHeader: false,
-        fixedColumns: {
-            leftColumns: 3,
-            rightColumns: 1
-        },
+        scrollX: false,
         pageLength: 10,
-        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        dom: dtDom(),
         language: {
             emptyTable: 'No employee salary rows found.'
         },
-        columnDefs: defs
+        columnDefs: defs,
+        drawCallback: function () {
+            queueTableSync('salaryTable');
+        },
+        initComplete: function () {
+            queueTableSync('salaryTable');
+        }
     });
 }
 
@@ -299,6 +327,8 @@ function renderSalaryRows(columns, list) {
 
     salaryDT.draw(false);
     salaryDT.columns.adjust().draw(false);
+    adjustVisibleTables();
+    queueTableSync('salaryTable');
 
     if ($('#paySalarySearch').val()) {
         salaryDT.search($('#paySalarySearch').val()).draw();
@@ -515,7 +545,8 @@ function doAjaxRequest(options) {
         url: options.url,
         data: options.data || {},
         headers: {
-            'X-CSRF-TOKEN': CSRF
+            'X-CSRF-TOKEN': CSRF,
+            'Accept': 'application/json'
         },
         success: function (response) {
             if (typeof options.successCallback === 'function') {
@@ -553,6 +584,203 @@ function formatMoney(value) {
     return Number(value || 0).toLocaleString(undefined, {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
+    });
+}
+
+function adjustVisibleTables() {
+    window.requestAnimationFrame(function () {
+        if ($.fn.dataTable) {
+            $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
+        }
+
+        syncVisibleStickyHeaders();
+        renderAllFooters();
+    });
+}
+
+function queueTableSync(tableIdOrSelector) {
+    const selector = tableIdOrSelector.startsWith('#') ? tableIdOrSelector : `#${tableIdOrSelector}`;
+    const key = selector;
+
+    if (stickySyncFrames[key]) {
+        cancelAnimationFrame(stickySyncFrames[key]);
+    }
+
+    stickySyncFrames[key] = requestAnimationFrame(function () {
+        stickySyncFrames[key] = requestAnimationFrame(function () {
+            syncStickyHeader(selector);
+            renderFooter(selector);
+        });
+    });
+}
+
+function queueAllTableSync() {
+    TABLE_IDS.forEach(function (id) {
+        queueTableSync(id);
+    });
+}
+
+function syncStickyHeader(selector) {
+    const $table = $(selector);
+
+    if (!$table.length || !$table.is(':visible')) {
+        return;
+    }
+
+    const table = $table.get(0);
+    const rows = Array.from(table.tHead?.rows || []);
+
+    if (!rows.length) {
+        return;
+    }
+
+    let topOffset = 0;
+    const totalRows = rows.length;
+
+    rows.forEach(function (row, index) {
+        const rowHeight = Math.ceil(row.getBoundingClientRect().height || row.offsetHeight || 0);
+        const baseZ = 40 + (totalRows - index);
+
+        Array.from(row.cells).forEach(function (cell) {
+            cell.style.top = `${topOffset}px`;
+            cell.style.zIndex = String(baseZ);
+        });
+
+        topOffset += rowHeight;
+    });
+}
+
+function syncVisibleStickyHeaders() {
+    $('table:visible').each(function () {
+        queueTableSync(this.id);
+    });
+}
+
+function getTableApiById(tableId) {
+    if (tableId === 'salaryTable') {
+        return salaryDT;
+    }
+
+    return null;
+}
+
+function footerHost(tableId) {
+    return document.querySelector(`.dt-bottom-host[data-table-host="${tableId}"]`);
+}
+
+function pageButtons(currentPage, totalPages) {
+    const pages = [];
+    const start = Math.max(0, currentPage - 1);
+    const end = Math.min(totalPages - 1, currentPage + 1);
+
+    for (let i = start; i <= end; i++) {
+        pages.push(i);
+    }
+
+    return pages;
+}
+
+function footerInfoText(info) {
+    if (!info || info.recordsDisplay === 0) {
+        return 'Showing 0 to 0 of 0 entries';
+    }
+
+    return `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay} entries`;
+}
+
+function renderFooter(selector) {
+    const $table = $(selector);
+    if (!$table.length) {
+        return;
+    }
+
+    const tableId = $table.attr('id');
+    const dt = getTableApiById(tableId);
+    const host = footerHost(tableId);
+
+    if (!dt || !host) {
+        return;
+    }
+
+    const info = dt.page.info();
+    const currentLength = dt.page.len();
+    const currentPage = info.page;
+    const totalPages = Math.max(info.pages, 1);
+
+    const numberButtons = pageButtons(currentPage, totalPages)
+        .map(function (pageIndex) {
+            const active = pageIndex === currentPage ? ' is-active' : '';
+            return `<button type="button" class="dt-page-btn${active}" data-page="${pageIndex}">${pageIndex + 1}</button>`;
+        })
+        .join('');
+
+    host.innerHTML = `
+        <div class="dt-bottom">
+            <div class="dt-footer__length">
+                <label class="dt-footer__label">
+                    <select class="dt-footer__select form-select form-select-sm" data-role="length">
+                        <option value="10" ${currentLength === 10 ? 'selected' : ''}>10</option>
+                        <option value="25" ${currentLength === 25 ? 'selected' : ''}>25</option>
+                        <option value="50" ${currentLength === 50 ? 'selected' : ''}>50</option>
+                        <option value="100" ${currentLength === 100 ? 'selected' : ''}>100</option>
+                    </select>
+                    <span>entries per page</span>
+                </label>
+            </div>
+
+            <div class="dt-footer__info">
+                ${footerInfoText(info)}
+            </div>
+
+            <div class="dt-footer__paginate">
+                <button type="button" class="dt-page-btn ${currentPage <= 0 ? 'is-disabled' : ''}" data-page="first" ${currentPage <= 0 ? 'disabled' : ''}>&laquo;</button>
+                <button type="button" class="dt-page-btn ${currentPage <= 0 ? 'is-disabled' : ''}" data-page="prev" ${currentPage <= 0 ? 'disabled' : ''}>&lsaquo;</button>
+                ${numberButtons}
+                <button type="button" class="dt-page-btn ${currentPage >= totalPages - 1 ? 'is-disabled' : ''}" data-page="next" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&rsaquo;</button>
+                <button type="button" class="dt-page-btn ${currentPage >= totalPages - 1 ? 'is-disabled' : ''}" data-page="last" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&raquo;</button>
+            </div>
+        </div>
+    `;
+
+    const lengthSelect = host.querySelector('[data-role="length"]');
+    if (lengthSelect) {
+        lengthSelect.addEventListener('change', function () {
+            dt.page.len(Number(this.value)).draw();
+        });
+    }
+
+    host.querySelectorAll('[data-page]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const target = this.getAttribute('data-page');
+
+            if (target === 'first') {
+                dt.page('first').draw('page');
+                return;
+            }
+
+            if (target === 'prev') {
+                dt.page('previous').draw('page');
+                return;
+            }
+
+            if (target === 'next') {
+                dt.page('next').draw('page');
+                return;
+            }
+
+            if (target === 'last') {
+                dt.page('last').draw('page');
+                return;
+            }
+
+            dt.page(Number(target)).draw('page');
+        });
+    });
+}
+
+function renderAllFooters() {
+    TABLE_IDS.forEach(function (id) {
+        renderFooter(`#${id}`);
     });
 }
 

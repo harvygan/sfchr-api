@@ -73,7 +73,7 @@
       <div>
         <h5 class="mb-0 fw-semibold">Contribution</h5>
         <small class="text-muted">
-          Legacy-compatible contribution report from payrelease.
+         Contribution report for the selected period.
         </small>
       </div>
 

@@ -15,7 +15,7 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">List of Approved Overtime</h5>
-        <small class="text-muted">Filter by filing date then print. Use search to find an employee.</small>
+        <small class="text-muted">Filter by filling date then print. Use search to find an employee.</small>
       </div>
 
       <div class="d-flex align-items-center gap-2">

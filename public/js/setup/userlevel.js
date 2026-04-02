@@ -16,9 +16,8 @@ $(document).ready(function () {
   autoWidth: false,
   responsive: false,
   dom:
-    "<'dt-top row mb-2'l>" +
-    "<'dt-scroll'rt>" +
-    "<'dt-bottom d-flex justify-content-between align-items-center mt-2'ip>",
+    "<'dt-scroll'tr>" +
+  "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
   pageLength: 10,
   columnDefs: [
     { targets: 0, orderable: false, searchable: false, className: 'text-center' },

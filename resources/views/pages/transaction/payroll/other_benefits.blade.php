@@ -3,59 +3,7 @@
 @section('title', 'Generate Other Benefits')
 
 @push('styles')
-<style>
-  #obSearch{ width:280px; }
-
-  .employee-pill{
-    display:inline-flex;
-    align-items:center;
-    justify-content:flex-start;
-    gap:.4rem;
-    width:230px;
-    max-width:230px;
-    border:none;
-    background:#eef2ff;
-    color:#3730a3;
-    padding:.55rem .8rem;
-    border-radius:999px;
-    font-weight:600;
-    transition:all .15s ease;
-    cursor:pointer;
-    text-align:left;
-    overflow:hidden;
-    text-overflow:ellipsis;
-    white-space:nowrap;
-  }
-
-  .employee-pill:hover{
-    background:#e0e7ff;
-    transform:translateY(-1px);
-  }
-
-  .value-pill{
-    display:inline-flex;
-    align-items:center;
-    justify-content:flex-end;
-    min-width:88px;
-    padding:.35rem .7rem;
-    border-radius:999px;
-    background:#f8fafc;
-    border:1px solid #e2e8f0;
-    font-weight:600;
-  }
-
-  .table-scroll{ overflow-x:auto; }
-  .table-scroll table{ min-width:900px; }
-  .ob-filter-card .form-label{ font-size:.83rem; }
-  .benefit-modal-title-name{ font-size:1.5rem; font-weight:700; color:#0f172a; }
-
-  @media (max-width: 991.98px){
-    .employee-pill{
-      width:200px;
-      max-width:200px;
-    }
-  }
-</style>
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/payroll/other_benefits.css') }}">
 @endpush
 
 @section('content')
@@ -64,10 +12,10 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Generate Other Benefits</h5>
-        <small class="text-muted">Legacy PS flow: generate batch or click an employee name to generate one employee only.</small>
+        <small class="text-muted">Generate batch or click an employee name to generate one employee only.</small>
       </div>
 
-      <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+      <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end ob-toolbar">
         @can('create payroll other benefits')
         <button class="btn btn-warning" type="button" id="btnOpenOtherBenefitsGenerate">
           <i class="bi bi-lightning-charge"></i> Generate
@@ -94,28 +42,28 @@
         </button>
         @endcan
 
-        <input type="text" id="obSearch" class="form-control form-control-sm table-search" placeholder="Search...">
+        <input type="text" id="obSearch" class="form-control form-control-sm table-search" placeholder="Search employee...">
       </div>
     </div>
 
     <div class="card-body p-3">
       <div class="page-filters ob-filter-card mb-3">
         <div class="row g-3 align-items-end">
-          <div class="col-md-3">
+          <div class="col-xl-2 col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Branch</label>
             <select id="obBranch" class="form-select">
               <option value="">All Branch</option>
             </select>
           </div>
 
-          <div class="col-md-3">
+          <div class="col-xl-3 col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Department</label>
             <select id="obDept" class="form-select">
               <option value="">All Department</option>
             </select>
           </div>
 
-          <div class="col-md-2">
+          <div class="col-xl-2 col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Post Period</label>
             <select id="obMonth" class="form-select">
               @php
@@ -132,7 +80,7 @@
             </select>
           </div>
 
-          <div class="col-md-1">
+          <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6 ob-filter-col-year">
             <label class="form-label fw-semibold mb-1">Year</label>
             <select id="obYear" class="form-select">
               @for($i = $yNow; $i >= $yNow - 15; $i--)
@@ -141,7 +89,7 @@
             </select>
           </div>
 
-          <div class="col-md-2">
+          <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
             <label class="form-label fw-semibold mb-1">Type</label>
             <select id="obType" class="form-select">
               <option value="bonus">Bonus</option>
@@ -150,9 +98,9 @@
             </select>
           </div>
 
-          <div class="col-md-1">
+          <div class="col-xl-1 col-lg-2 col-md-4 col-sm-6 ob-filter-col-hold">
             <label class="form-label fw-semibold mb-1">On Hold</label>
-            <div class="form-check d-flex align-items-center" style="height:38px;">
+            <div class="form-check ob-filter-check">
               <input class="form-check-input" type="checkbox" id="obOnHold" value="1">
               <label class="form-check-label ms-2" for="obOnHold">Yes</label>
             </div>
@@ -160,13 +108,16 @@
         </div>
       </div>
 
-      <div class="table-responsive">
-        <div class="table-scroll">
-          <table class="table table-hover align-middle mb-0 w-100" id="obTable">
-            <thead class="table-light text-uppercase small"></thead>
-            <tbody></tbody>
-          </table>
+      <div class="table-shell">
+        <div class="table-responsive">
+          <div class="table-scroll">
+            <table class="table table-hover align-middle mb-0 otherBenefitsTable" id="obTable">
+              <thead class="table-light text-uppercase small"></thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+        <div class="dt-bottom-host" data-table-host="obTable"></div>
       </div>
     </div>
   </div>

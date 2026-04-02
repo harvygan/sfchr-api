@@ -15,7 +15,7 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">List of Approved Overtime Claims</h5>
-        <small class="text-muted">Select a filing date range first, then search an employee if needed.</small>
+        <small class="text-muted">Select a filling date range first, then search an employee if needed.</small>
       </div>
 
       <div class="d-flex align-items-center gap-2">
