@@ -52,11 +52,11 @@
                 data-ribbon="employee-dashboard"
                 role="tab"
                 onclick="window.location='{{ route('employee_page.dashboard') }}'">
-                <i class="fi-rr-house-chimney"></i><span>Dashboard</span>
+            <span>Dashboard</span>
             </button>
 
             <button class="rb-tab {{ $activeRibbon === 'filling' ? 'is-active' : '' }}" type="button" data-ribbon="filling" role="tab">
-                <i class="fi-rr-folder-open"></i><span>Filling</span>
+              <span>Filling</span>
             </button>
 
             <button
@@ -65,7 +65,7 @@
                 data-ribbon="employee-mydtr"
                 role="tab"
                 onclick="window.location='{{ route('employee_page.employee_mydtr.index') }}'">
-                <i class="fi-rr-calendar-lines"></i><span>MyDTR</span>
+               <span>MyDTR</span>
             </button>
 
             <button
@@ -74,11 +74,11 @@
                 data-ribbon="employee-payslip"
                 role="tab"
                 onclick="window.location='{{ route('employee_page.employee_pay_slip.index') }}'">
-                <i class="fi-rr-wallet"></i><span>PaySlip</span>
+            <span>PaySlip</span>
             </button>
 
             <button class="rb-tab {{ $activeRibbon === 'approval' ? 'is-active' : '' }}" type="button" data-ribbon="approval" role="tab">
-                <i class="fi-rr-badge-check"></i><span>Approval</span>
+              <span>Approval</span>
             </button>
             @endhasrole
         </nav>
@@ -86,22 +86,18 @@
         <div class="rb-right">
             <div class="rb-user">
                 <button class="rb-userbtn" type="button" id="rbUserBtn" aria-haspopup="true" aria-expanded="false">
-          <span class="rb-avatar">
-            {{ strtoupper(substr(Auth::user()->fullname ?? 'A', 0, 1)) }}
-          </span>
                     <span class="rb-username">{{ Auth::user()->fullname }}</span>
-                    <i class="fi-rr-angle-small-down"></i>
+                    <span class="rb-user-caret" aria-hidden="true"></span>
                 </button>
 
                 <div class="rb-menu" id="rbUserMenu">
-                    <a href="#"><i class="fi-rr-user"></i> Profile</a>
                     <a href="javascript:void(0);"
+                       class="rb-menu-link"
                        id="rbChangePasswordBtn"
                        data-bs-toggle="modal"
                        data-bs-target="#changePasswordModal">
                         <i class="fi-rr-shield-check"></i> Change Password
                     </a>
-                    <div class="rb-sep"></div>
                     <form action="{{ route('api-get-logout') }}" method="POST" class="m-0">
                         @csrf
                         <button type="submit" class="rb-logout-btn">

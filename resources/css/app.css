@@ -845,7 +845,7 @@ body.collapsed .wrapper{
   --brandH: 20px;
   --brandPadX: 4px;
   --brandRadius: 0;
-  --brandFont: 10px;
+  --brandFont: 13px;
   --brandMark: 16px;
   --tabH: 32px;
   --tabPadX: 11px;
@@ -855,7 +855,7 @@ body.collapsed .wrapper{
   --userH: 23px;
   --avatar: 18px;
   --userFont: 10px;
-  --usernameMax: 108px;
+  --usernameMax: 220px;
   --groupPadX: 12px;
   --groupPadY: 5px;
   --groupGap: 0;
@@ -944,23 +944,23 @@ body.collapsed .wrapper{
   margin-left: auto;
   display: flex;
   align-items: center;
-  padding-left: 6px;
+  padding-left: 4px;
   position: relative;
   z-index: 30;
 }
 
 .rb-userbtn{
   height: var(--userH);
-  padding: 0 5px 0 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  max-width: none;
   border-radius: 6px;
   background: rgba(255,255,255,.10);
   border: 1px solid rgba(255,255,255,.16);
   font-size: var(--userFont);
-}
-
-.rb-avatar{
-  width: var(--avatar);
-  height: var(--avatar);
+  font-weight: 700;
 }
 
 .rb-user{
@@ -968,8 +968,71 @@ body.collapsed .wrapper{
   z-index: 40;
 }
 
+.rb-user-caret{
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid rgba(255,255,255,.92);
+  margin-top: 1px;
+}
+
 .rb-menu{
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 154px;
+  padding: 6px;
+  display: none;
+  background: rgba(255,255,255,.98);
+  border: 1px solid rgba(15,23,42,.10);
+  border-radius: 10px;
+  box-shadow: 0 10px 20px rgba(15,23,42,.16);
+  backdrop-filter: blur(8px);
   z-index: 20060;
+}
+
+.rb-menu.open{
+  display: grid;
+  gap: 4px;
+}
+
+.rb-menu-link,
+.rb-logout-btn{
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1.2;
+  text-align: left;
+  color: #1f2937;
+  background: transparent;
+  transition: background .16s ease, color .16s ease;
+}
+
+.rb-menu-link:hover,
+.rb-logout-btn:hover{
+  background: rgba(43,87,154,.08);
+  color: var(--accent);
+}
+
+.rb-menu-link i,
+.rb-logout-btn i{
+  width: 14px;
+  text-align: center;
+  color: inherit;
+  font-size: 11px;
+}
+
+.rb-menu .rb-logout-btn{
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  font-family: inherit;
 }
 
 .rb-ribbon{
@@ -1190,6 +1253,7 @@ body.collapsed .wrapper{
     --groupPadX: 10px;
     --heroTileW: 58px;
     --gap: 4px 7px;
+    --usernameMax: 180px;
   }
 
   .rb{
@@ -1251,6 +1315,7 @@ body.collapsed .wrapper{
     --heroTileW: 54px;
     --groupTitleFont: 11px;
     --tileFont: 12px;
+    --usernameMax: 140px;
   }
 
   .rb-brand-text{

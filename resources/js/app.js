@@ -53,7 +53,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     iconTargets.forEach((node) => {
       const iconClass = Array.from(node.classList).find((cls) => cls.startsWith("fi-rr-"));
-      const src = iconClass ? ribbonIconMap[iconClass] : null;
+      const src = node.dataset.rbIcon || (iconClass ? ribbonIconMap[iconClass] : null);
 
       if (!src) return;
 
