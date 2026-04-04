@@ -28,7 +28,7 @@
       <div class="rb-group-title">Other</div>
       <div class="rb-group-items">
         <a class="rb-tile rb-tile--hero" href="{{ url('/report/payroll') }}">
-          <i class="fi-rr-wallet" data-rb-icon="/images/report-icons/payroll.png"></i><span>Payroll</span>
+          <i class="fi-rr-wallet" data-rb-icon="/images/transaction-icons/payroll salary.png"></i><span>Payroll</span>
         </a>
         <a class="rb-tile" href="{{ url('/report/payslip') }}">
           <i class="fi-rr-file-invoice-dollar" data-rb-icon="/images/report-icons/payslip.png"></i><span>Payslip</span>
@@ -286,7 +286,7 @@
       <div class="rb-group-items">
         @can('view salarygrade')
         <a class="rb-tile {{ $coreSetupHasSalaryGrade ? 'rb-tile--hero' : '' }}" href="{{ url('/setup/salarygrade') }}">
-          <i class="fi-rr-chart-histogram" data-rb-icon="/images/setup-icon/salary.png"></i><span>Salary Grade</span>
+          <i class="fi-rr-chart-histogram" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Salary Grade</span>
         </a>
         @endCan
 

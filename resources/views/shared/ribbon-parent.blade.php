@@ -96,12 +96,12 @@
                        id="rbChangePasswordBtn"
                        data-bs-toggle="modal"
                        data-bs-target="#changePasswordModal">
-                        <i class="fi-rr-shield-check"></i> Change Password
+                        <i class="bi bi-key"></i> Change Password
                     </a>
                     <form action="{{ route('api-get-logout') }}" method="POST" class="m-0">
                         @csrf
                         <button type="submit" class="rb-logout-btn">
-                            <i class="fi-rr-arrow-right-to-bracket"></i> Logout
+                            <i class="bi bi-box-arrow-right"></i> Logout
                         </button>
                     </form>
                 </div>
