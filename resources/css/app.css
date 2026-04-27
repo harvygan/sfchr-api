@@ -942,6 +942,10 @@ body.collapsed .wrapper{
   white-space: nowrap;
 }
 
+.rb-tab-label--short{
+  display: none;
+}
+
 .rb-tab:hover{
   background: rgba(255,255,255,.08);
   border-color: rgba(255,255,255,.14);
@@ -1350,16 +1354,24 @@ body.collapsed .wrapper{
 
   .rb-tabs{
     gap: 1px;
-    padding-right: 4px;
+    padding-right: 2px;
   }
 
   .rb-tab{
     height: 24px;
-    padding: 0 8px;
-    font-size: 11px;
+    padding: 0 6px;
+    font-size: 10px;
     font-weight: 800;
     white-space: nowrap;
     flex: 0 0 auto;
+  }
+
+  .rb-tab-label--full{
+    display: none;
+  }
+
+  .rb-tab-label--short{
+    display: inline;
   }
 
   .rb-username{
@@ -1368,8 +1380,8 @@ body.collapsed .wrapper{
 
   .rb-userbtn{
     height: 24px;
-    min-width: 52px;
-    padding: 0 6px;
+    min-width: 42px;
+    padding: 0 5px;
     justify-content: center;
     flex-shrink: 0;
   }

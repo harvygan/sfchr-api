@@ -15,6 +15,7 @@ use App\Http\Controllers\Pages\Setup\AttendanceController;
 use App\Http\Controllers\Pages\Setup\DeductionController;
 use App\Http\Controllers\Pages\Setup\EmployeeController;
 use App\Http\Controllers\Pages\Setup\BenefitController;
+use App\Http\Controllers\Pages\Setup\CompanyIssuedItemController;
 use App\Http\Controllers\Pages\Setup\SalaryGradeController;
 use App\Http\Controllers\Pages\Setup\UsernameController;
 use App\Http\Controllers\Pages\Setup\UserLevelController;
@@ -52,6 +53,7 @@ use App\Http\Controllers\Pages\Transactions\Payroll\PayrollSalaryController;
 use App\Http\Controllers\Pages\Transactions\Payroll\PayrollSheetController;
 use App\Http\Controllers\Pages\Transactions\Payroll\OtherBenefitsController;
 
+use App\Http\Controllers\Pages\Transactions\CompanyIssuedItemTransactionController;
 use App\Http\Controllers\Pages\Transactions\LoanController;
 use App\Http\Controllers\Pages\Transactions\HolidayController;
 
@@ -107,6 +109,7 @@ use App\Http\Controllers\Employee_Pages\EmployeeMyDTRController;
 use App\Http\Controllers\Employee_Pages\EmployeeOvertimeClaimApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeePayslipController;
 use App\Http\Controllers\Employee_Pages\EmployeeDashboardController;
+use App\Http\Controllers\Employee_Pages\EmployeeIssuedItemsController;
 
 // test model
 use App\Http\Controllers\TestModelController;
@@ -131,6 +134,15 @@ Route::prefix('employee_page')
     ->group(function () {
 
     Route::get('dashboard', [EmployeeDashboardController::class, 'index'])->name('dashboard');
+
+    Route::prefix('issued-items')
+            ->name('employee_issued_items.')
+            ->controller(EmployeeIssuedItemsController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/list', 'list')->name('list');
+                Route::get('/items', 'items')->name('items');
+            });
 
     Route::prefix('employee-pay-slip')
             ->name('employee_pay_slip.')
@@ -478,6 +490,14 @@ Route::prefix('report')
                 Route::get('list', [ReportActivityLogsController::class, 'list'])
                     ->middleware('permission:report activity logs view')
                     ->name('list');
+            });
+
+        Route::prefix('company-issued-items')
+            ->name('company-issued-items.')
+            ->controller(CompanyIssuedItemTransactionController::class)
+            ->group(function () {
+                Route::get('/monitoring', 'monitoring')->name('monitoring');
+                Route::get('/monitoring/load', 'monitoringLoad')->name('monitoring.load');
             });
             
         Route::prefix('payroll')
@@ -1652,6 +1672,22 @@ Route::prefix('transaction')
             ->middleware('permission:transother holiday del');
     });
 
+    Route::prefix('company-issued-items')
+    ->name('company-issued-items.')
+    ->controller(CompanyIssuedItemTransactionController::class)
+    ->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/load', 'load')->name('load');
+        Route::get('/employees', 'employees')->name('employees');
+        Route::get('/items', 'items')->name('items');
+        Route::get('/get', 'get')->name('get');
+        Route::post('/store', 'store')->name('store');
+        Route::post('/update', 'update')->name('update');
+        Route::post('/return', 'markReturned')->name('return');
+        Route::post('/mark-lost', 'markLost')->name('mark-lost');
+        Route::post('/delete', 'destroy')->name('delete');
+    });
+
     // ======= MemberObligatoryDeduction =======
     Route::prefix('member_obligatory_deduction')
         ->name('member_obligatory_deduction.')
@@ -2245,6 +2281,25 @@ Route::prefix('setup')
     Route::post('delete-branch', [BranchController::class, 'deleteBranch'])
         ->name('branch.delete-branch')
         ->middleware('permission:delete branch');
+
+
+
+
+    // Company Issued Items
+    Route::get('company-issued-items', [CompanyIssuedItemController::class, 'index'])
+        ->name('company-items.index');
+
+    Route::get('load-company-issued-items', [CompanyIssuedItemController::class, 'load'])
+        ->name('company-items.load');
+
+    Route::post('create-company-issued-item', [CompanyIssuedItemController::class, 'store'])
+        ->name('company-items.store');
+
+    Route::put('update-company-issued-item', [CompanyIssuedItemController::class, 'update'])
+        ->name('company-items.update');
+
+    Route::post('delete-company-issued-item', [CompanyIssuedItemController::class, 'destroy'])
+        ->name('company-items.delete');
 
 
 

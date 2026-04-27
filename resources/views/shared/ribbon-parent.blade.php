@@ -16,12 +16,13 @@
         str_starts_with($path, 'employee_page/dashboard') => 'employee-dashboard',
         str_starts_with($path, 'employee_page/filling') => 'filling',
         str_starts_with($path, 'employee_page/approval') => 'approval',
+        str_starts_with($path, 'employee_page/issued-items') => 'employee-issued-items',
         str_starts_with($path, 'employee_page/employee-pay-slip') => 'employee-payslip',
         str_starts_with($path, 'employee_page/employee-mydtr') => 'employee-mydtr',
         default => null,
     };
 
-    $hasRibbonPage = !in_array($activeRibbon, [null, 'employee-dashboard', 'employee-mydtr', 'employee-payslip'], true);
+    $hasRibbonPage = !in_array($activeRibbon, [null, 'employee-dashboard', 'employee-mydtr', 'employee-payslip', 'employee-issued-items'], true);
 @endphp
 
 <header class="rb {{ $hasRibbonPage ? '' : 'rb--menu-closed' }}">
@@ -59,11 +60,13 @@
                 data-ribbon="employee-dashboard"
                 role="tab"
                 onclick="window.location='{{ route('employee_page.dashboard') }}'">
-            <span>Dashboard</span>
+            <span class="rb-tab-label rb-tab-label--full">Dashboard</span>
+            <span class="rb-tab-label rb-tab-label--short">Dash</span>
             </button>
 
             <button class="rb-tab {{ $activeRibbon === 'filling' ? 'is-active' : '' }}" type="button" data-ribbon="filling" role="tab">
-              <span>Filling</span>
+              <span class="rb-tab-label rb-tab-label--full">Filling</span>
+              <span class="rb-tab-label rb-tab-label--short">File</span>
             </button>
 
             <button
@@ -72,7 +75,8 @@
                 data-ribbon="employee-mydtr"
                 role="tab"
                 onclick="window.location='{{ route('employee_page.employee_mydtr.index') }}'">
-               <span>MyDTR</span>
+               <span class="rb-tab-label rb-tab-label--full">MyDTR</span>
+               <span class="rb-tab-label rb-tab-label--short">DTR</span>
             </button>
 
             <button
@@ -81,11 +85,23 @@
                 data-ribbon="employee-payslip"
                 role="tab"
                 onclick="window.location='{{ route('employee_page.employee_pay_slip.index') }}'">
-            <span>PaySlip</span>
+            <span class="rb-tab-label rb-tab-label--full">PaySlip</span>
+            <span class="rb-tab-label rb-tab-label--short">Slip</span>
+            </button>
+
+            <button
+                class="rb-tab {{ request()->routeIs('employee_page.employee_issued_items.*') ? 'is-active' : '' }}"
+                type="button"
+                data-ribbon="employee-issued-items"
+                role="tab"
+                onclick="window.location='{{ route('employee_page.employee_issued_items.index') }}'">
+            <span class="rb-tab-label rb-tab-label--full">Issued Items</span>
+            <span class="rb-tab-label rb-tab-label--short">Items</span>
             </button>
 
             <button class="rb-tab {{ $activeRibbon === 'approval' ? 'is-active' : '' }}" type="button" data-ribbon="approval" role="tab">
-              <span>Approval</span>
+              <span class="rb-tab-label rb-tab-label--full">Approval</span>
+              <span class="rb-tab-label rb-tab-label--short">Approve</span>
             </button>
             @endhasrole
         </nav>

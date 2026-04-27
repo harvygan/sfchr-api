@@ -9,12 +9,13 @@
         str_starts_with($path, 'employee_page/dashboard') => 'employee-dashboard',
         str_starts_with($path, 'employee_page/filling') => 'filling',
         str_starts_with($path, 'employee_page/approval') => 'approval',
+        str_starts_with($path, 'employee_page/issued-items') => 'employee-issued-items',
         str_starts_with($path, 'employee_page/employee-pay-slip') => 'employee-payslip',
         str_starts_with($path, 'employee_page/employee-mydtr') => 'employee-mydtr',
         default => null,
     };
 
-    $hasRibbonPage = !in_array($activeRibbon, [null, 'employee-dashboard', 'employee-mydtr', 'employee-payslip'], true);
+    $hasRibbonPage = !in_array($activeRibbon, [null, 'employee-dashboard', 'employee-mydtr', 'employee-payslip', 'employee-issued-items'], true);
 @endphp
 
 <div class="rb-ribbon {{ $hasRibbonPage ? '' : 'is-closed' }}">
@@ -38,6 +39,9 @@
           <i class="fi-rr-clipboard-list"></i><span>Activity Logs</span>
         </a>
         @endcan
+        <a class="rb-tile" href="{{ url('/report/company-issued-items/monitoring') }}">
+          <i class="fi-rr-box-open" data-rb-icon="/images/report-icons/report issued item.png"></i><span>Issued Items</span>
+        </a>
       </div>
     </div>
 
@@ -268,6 +272,9 @@
           <i class="fi-rr-calendar-day" data-rb-icon="/images/transaction-icons/holiday.png"></i><span>Holiday</span>
         </a>
         @endCan
+        <a class="rb-tile" href="{{ url('/transaction/company-issued-items') }}">
+          <i class="fi-rr-box-open" data-rb-icon="/images/transaction-icons/transaction issue items.png"></i><span>Issued Items</span>
+        </a>
         <a class="rb-tile" href="{{ url('/transaction/loan') }}">
           <i class="fi-rr-bank" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Loan</span>
         </a>
@@ -279,7 +286,6 @@
   {{-- SETUP --}}
   <section class="rb-page {{ $activeRibbon === 'setup' ? 'is-active' : '' }}" data-ribbon-page="setup">
 
-    @canany(['view attendance', 'view benefit', 'view deduction', 'view salarygrade'])
     @php($coreSetupHasSalaryGrade = auth()->user()?->can('view salarygrade') ?? false)
     <div class="rb-group {{ $coreSetupHasSalaryGrade ? 'rb-group--hero' : 'rb-group--balanced' }}">
       <div class="rb-group-title">Core Setup</div>
@@ -307,9 +313,12 @@
           <i class="fi-rr-badge-percent" data-rb-icon="/images/setup-icon/deduction.png"></i><span>Deduction</span>
         </a>
         @endCan
+
+        <a class="rb-tile" href="{{ url('setup/company-issued-items') }}">
+          <i class="fi-rr-box-open" data-rb-icon="/images/setup-icon/setup issued item.png"></i><span>Company Issued Items</span>
+        </a>
       </div>
     </div>
-    @endcanany
 
     @canany(['view branch', 'view department', 'view position'])
     <div class="rb-group rb-group--hero">
@@ -458,4 +467,3 @@
 @endhasrole
 
 </div>
-

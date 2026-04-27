@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Storage;
 use App\Models\EmployeeModel;
 use App\Models\Sex;
 use App\Models\EmployeeStatusModel;
@@ -42,7 +41,7 @@ class EmployeeInformationModel extends Model
             return null;
         }
 
-        return Storage::disk('public')->url($this->image);
+        return '/storage/' . ltrim((string) $this->image, '/');
     }
 
     public function employee()

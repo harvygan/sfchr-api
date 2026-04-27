@@ -1,0 +1,171 @@
+const EMP_ISSUED_CFG = window.employeeIssuedItemsConfig || {};
+const EMP_ISSUED_ROUTES = EMP_ISSUED_CFG.routes || {};
+
+let employeeIssuedItemsDT = null;
+let employeeIssuedTimer = null;
+
+function employeeIssuedAjax(options) {
+    if (typeof ajaxRequest === 'function') {
+        return ajaxRequest(options);
+    }
+
+    return $.ajax({
+        type: options.method || 'GET',
+        url: options.url,
+        data: options.data || {},
+        success: function (response) {
+            if (typeof options.successCallback === 'function') {
+                options.successCallback(response);
+            }
+        },
+        error: function (xhr) {
+            if (typeof options.errorCallback === 'function') {
+                options.errorCallback(xhr);
+            }
+        }
+    });
+}
+
+function employeeIssuedEscape(str) {
+    return String(str ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+}
+
+function employeeIssuedCondition(value) {
+    if (!value) return '-';
+    return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function employeeIssuedStatusBadge(status) {
+    if (status === 'returned') {
+        return '<span class="badge bg-success-subtle text-success border border-success-subtle">Returned</span>';
+    }
+
+    if (status === 'lost') {
+        return '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Lost</span>';
+    }
+
+    return '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Issued</span>';
+}
+
+function employeeIssuedFilters() {
+    return {
+        status: $('#employeeIssuedStatusFilter').val(),
+        company_item_id: $('#employeeIssuedItemFilter').val(),
+        date_from: $('#employeeIssuedDateFrom').val(),
+        date_to: $('#employeeIssuedDateTo').val()
+    };
+}
+
+function initEmployeeIssuedItemsTable() {
+    employeeIssuedItemsDT = $('#employeeIssuedItemsTable').DataTable({
+        deferRender: true,
+        paging: true,
+        searching: true,
+        ordering: false,
+        autoWidth: false,
+        responsive: false,
+        scrollX: true,
+        dom:
+            "<'dt-scroll'tr>" +
+            "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        pageLength: 25,
+        language: {
+            emptyTable: 'No issued item records found.'
+        }
+    });
+}
+
+function initEmployeeIssuedSelect2() {
+    if (!$.fn.select2) return;
+
+    const s2Base = {
+        width: 'resolve',
+        dropdownAutoWidth: false
+    };
+
+    $('#employeeIssuedStatusFilter').select2({
+        ...s2Base,
+        minimumResultsForSearch: Infinity,
+        placeholder: 'All Status',
+        allowClear: true
+    });
+
+    $('#employeeIssuedItemFilter').select2({
+        ...s2Base,
+        placeholder: 'All Item',
+        allowClear: true
+    });
+}
+
+function loadEmployeeIssuedItemsOptions() {
+    employeeIssuedAjax({
+        method: 'GET',
+        url: EMP_ISSUED_ROUTES.items,
+        successCallback: function (res) {
+            const list = res.data?.list || [];
+            const options = ['<option value="">All Item</option>']
+                .concat(list.map(row => `<option value="${row.id}">${employeeIssuedEscape(row.item_name)}</option>`))
+                .join('');
+
+            $('#employeeIssuedItemFilter').html(options).trigger('change.select2');
+        }
+    });
+}
+
+function scheduleEmployeeIssuedLoad() {
+    clearTimeout(employeeIssuedTimer);
+    employeeIssuedTimer = setTimeout(loadEmployeeIssuedItems, 150);
+}
+
+function loadEmployeeIssuedItems() {
+    employeeIssuedAjax({
+        method: 'GET',
+        url: EMP_ISSUED_ROUTES.list,
+        data: employeeIssuedFilters(),
+        successCallback: function (res) {
+            const list = res.data?.list || [];
+
+            const rows = list.map((row, index) => ([
+                index + 1,
+                `<div>${employeeIssuedEscape(row.item_name || '')}</div><div class="text-muted small">${employeeIssuedEscape(row.item_category || '')}</div>`,
+                `<div class="text-center">${employeeIssuedEscape(row.quantity || 0)}</div>`,
+                employeeIssuedEscape(row.date_issued || ''),
+                employeeIssuedEscape(row.issued_by_name || ''),
+                employeeIssuedEscape(employeeIssuedCondition(row.item_condition)),
+                employeeIssuedEscape(row.remarks || '-'),
+                `<div class="text-center">${employeeIssuedStatusBadge(row.status)}</div>`,
+                employeeIssuedEscape(row.date_returned || '-'),
+                employeeIssuedEscape(row.returned_by_name || '-')
+            ]));
+
+            employeeIssuedItemsDT.clear().rows.add(rows).draw(false);
+        },
+        errorCallback: function (xhr) {
+            employeeIssuedItemsDT.clear().draw(false);
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load issued items.', 'error');
+        }
+    });
+}
+
+function bindEmployeeIssuedEvents() {
+    $('#employeeIssuedItemsSearch').on('keyup', function () {
+        employeeIssuedItemsDT.search(this.value).draw();
+    });
+
+    $('#employeeIssuedStatusFilter, #employeeIssuedItemFilter, #employeeIssuedDateFrom, #employeeIssuedDateTo').on('change', function () {
+        scheduleEmployeeIssuedLoad();
+    });
+}
+
+$(document).ready(function () {
+    initEmployeeIssuedItemsTable();
+    initEmployeeIssuedSelect2();
+    bindEmployeeIssuedEvents();
+    loadEmployeeIssuedItemsOptions();
+    loadEmployeeIssuedItems();
+});
