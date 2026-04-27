@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 use App\Models\EmployeeModel;
 use App\Models\Sex;
 use App\Models\EmployeeStatusModel;
@@ -12,6 +13,8 @@ class EmployeeInformationModel extends Model
     protected $table = 'eminfo';
     protected $primaryKey = 'id';
     public $timestamps = false;
+
+    protected $appends = ['photo_url'];
 
     protected $fillable = [
         'id',
@@ -29,8 +32,18 @@ class EmployeeInformationModel extends Model
         'emailadd',
         'spousename',
         'contactpemer',
-        'contactnoemer'
+        'contactnoemer',
+        'image',
     ];
+
+    public function getPhotoUrlAttribute(): ?string
+    {
+        if (! $this->image) {
+            return null;
+        }
+
+        return Storage::disk('public')->url($this->image);
+    }
 
     public function employee()
     {

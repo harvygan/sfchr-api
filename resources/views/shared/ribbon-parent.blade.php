@@ -1,5 +1,12 @@
 @php
     $path = request()->path();
+    $authUser = Auth::user();
+    $userFullname = trim((string) ($authUser->fullname ?? 'User'));
+    $userInitials = collect(preg_split('/\s+/', $userFullname, -1, PREG_SPLIT_NO_EMPTY))
+        ->take(2)
+        ->map(fn ($part) => strtoupper(substr($part, 0, 1)))
+        ->implode('') ?: 'U';
+    $userPhotoUrl = $authUser?->employee?->eminfo?->photo_url;
 
     $activeRibbon = match (true) {
         $path === 'dashboard' => null,
@@ -86,7 +93,14 @@
         <div class="rb-right">
             <div class="rb-user">
                 <button class="rb-userbtn" type="button" id="rbUserBtn" aria-haspopup="true" aria-expanded="false">
-                    <span class="rb-username">{{ Auth::user()->fullname }}</span>
+                    <span class="rb-avatar" aria-hidden="true">
+                        @if($userPhotoUrl)
+                            <img src="{{ $userPhotoUrl }}" alt="{{ $userFullname }}">
+                        @else
+                            {{ $userInitials }}
+                        @endif
+                    </span>
+                    <span class="rb-username">{{ $userFullname }}</span>
                     <span class="rb-user-caret" aria-hidden="true"></span>
                 </button>
 

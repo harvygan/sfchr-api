@@ -70,7 +70,7 @@
           </button>
 
           <div class="auth-footnote">
-            © {{ date('Y') }} Gtechnology
+            &copy; {{ date('Y') }} Gtechnology
           </div>
         </form>
       </div>

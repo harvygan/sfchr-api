@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
+use App\Models\EmployeeSalaryModel;
 use App\Models\Emleaverec;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
@@ -103,6 +104,7 @@ class LeaveCreditController extends Controller
             ->get();
 
         $dtrIds = $employees->pluck('dtrid')->filter()->unique()->values();
+        $employeeIds = $employees->pluck('id')->filter()->unique()->values();
 
         $leaveMap = Emleaverec::query()
             ->where('yrleave', $year)
@@ -110,8 +112,19 @@ class LeaveCreditController extends Controller
             ->get()
             ->keyBy('emid');
 
-        $rows = $employees->map(function ($employee, $index) use ($leaveMap, $mode) {
+        $salaryMap = EmployeeSalaryModel::query()
+            ->from('emsalary as es')
+            ->leftJoin('salarygrade as sg', 'sg.id', '=', 'es.salid')
+            ->whereIn('es.emid', $employeeIds)
+            ->get([
+                'es.emid',
+                DB::raw('COALESCE(sg.dayamt, 0) as dayamt'),
+            ])
+            ->keyBy('emid');
+
+        $rows = $employees->map(function ($employee, $index) use ($leaveMap, $salaryMap, $mode) {
             $leave = $leaveMap->get($employee->dtrid);
+            $salary = $salaryMap->get($employee->id);
 
             $remVl = (float) ($leave->remvleave ?? 0);
             $remSl = (float) ($leave->remsleave ?? 0);
@@ -126,6 +139,8 @@ class LeaveCreditController extends Controller
                 : (($monthlyVl + $monthlySl) * $monthsCovered);
 
             $total = $remVl + $remSl + $annually;
+            $salaryDay = (float) ($salary->dayamt ?? 0);
+            $pesoEquivalent = $total * $salaryDay;
 
             return [
                 'no'            => $index + 1,
@@ -137,6 +152,8 @@ class LeaveCreditController extends Controller
                 'monthly_sl'    => $monthlySl,
                 'annually'      => $annually,
                 'total'         => $total,
+                'salary_day'    => $salaryDay,
+                'peso_equivalent' => $pesoEquivalent,
                 'effectivity'   => $this->monthName($monthEffect),
                 'montheffect'   => $monthEffect,
             ];

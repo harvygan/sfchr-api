@@ -66,6 +66,16 @@ function money(value) {
     });
 }
 
+function currency(value) {
+    const number = Number(String(value ?? 0).replace(/,/g, ''));
+    const finalValue = Number.isNaN(number) ? 0 : number;
+
+    return finalValue.toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+}
+
 function toNumber(value) {
     const number = Number(String(value ?? 0).replace(/,/g, ''));
     return Number.isNaN(number) ? 0 : number;
@@ -97,8 +107,8 @@ function initDataTable() {
         dom: dtDom(),
         columnDefs: [
             { targets: [0], className: 'text-center' },
-            { targets: [2, 3, 4, 5, 6, 7], className: 'text-end' },
-            { targets: [8], className: 'text-center' }
+            { targets: [2, 3, 4, 5, 6, 7, 8], className: 'text-end' },
+            { targets: [9], className: 'text-center' }
         ],
         language: {
             emptyTable: 'No leave credit records found.'
@@ -306,6 +316,8 @@ function renderLeave(rows) {
         const monthlySl = row.monthly_sl ?? 0;
         const annually = row.annually ?? 0;
         const total = row.total ?? 0;
+        const salaryDay = row.salary_day ?? 0;
+        const pesoEquivalent = row.peso_equivalent ?? 0;
         const effectivity = row.effectivity ?? '';
 
         leaveDT.row.add([
@@ -317,6 +329,7 @@ function renderLeave(rows) {
             makeInput(employeeId, 'monthly_sl', monthlySl),
             `<div class="text-end lc-annually lc-readonly">${money(annually)}</div>`,
             `<div class="text-end lc-total lc-readonly">${money(total)}</div>`,
+            `<div class="text-end lc-peso lc-readonly" data-salary-day="${salaryDay}">PHP ${currency(pesoEquivalent)}</div>`,
             makeEffectivity(employeeId, effectivity)
         ]);
     });
@@ -367,6 +380,7 @@ function updateComputedFields($row) {
     const monthlySl = toNumber($row.find('.lc-field[data-field="monthly_sl"]').val());
     const effectivity = $row.find('.lc-field[data-field="effectivity"]').val() || '';
     const mode = $('#filterMode').val();
+    const salaryDay = toNumber($row.find('.lc-peso').data('salary-day'));
 
     let annually = 0;
 
@@ -377,9 +391,11 @@ function updateComputedFields($row) {
     }
 
     const total = remVl + remSl + annually;
+    const pesoEquivalent = total * salaryDay;
 
     $row.find('.lc-annually').text(money(annually));
     $row.find('.lc-total').text(money(total));
+    $row.find('.lc-peso').text(`PHP ${currency(pesoEquivalent)}`);
 }
 
 function scheduleAutoSave() {

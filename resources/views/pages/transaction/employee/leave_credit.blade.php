@@ -102,6 +102,7 @@
 
                   <th class="col-small text-center">Annually</th>
                   <th class="col-small text-center">Total</th>
+                  <th class="col-peso text-center">Peso Equivalent</th>
                   <th class="col-effectivity text-center">Effectivity</th>
                 </tr>
               </thead>
