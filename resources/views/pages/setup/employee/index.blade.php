@@ -47,6 +47,58 @@
   @media (max-width:1200px){ #employeeModal .modal-dialog{ max-width:95vw; } }
   #employeeModal .modal-content{ height:90vh; }
   #employeeModal .modal-body{ overflow-y:auto; }
+
+  .employee-photo-card{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:12px;
+    padding:14px;
+    border:1px dashed rgba(43,87,154,.22);
+    border-radius:16px;
+    background:linear-gradient(180deg, #f8fbff, #ffffff);
+  }
+
+  .employee-photo-preview{
+    width:192px;
+    height:192px;
+    border-radius:16px;
+    border:1px solid rgba(15,23,42,.08);
+    background:linear-gradient(180deg, #eef4ff, #f9fbff);
+    overflow:hidden;
+    display:grid;
+    place-items:center;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.7);
+  }
+
+  .employee-photo-preview img{
+    width:100%;
+    height:100%;
+    object-fit:cover;
+    display:none;
+  }
+
+  .employee-photo-placeholder{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    color:#6b7a90;
+    text-align:center;
+    padding:18px;
+  }
+
+  .employee-photo-placeholder i{
+    font-size:2rem;
+    color:#2b579a;
+  }
+
+  .employee-photo-help{
+    font-size:12px;
+    color:#6b7a90;
+    text-align:center;
+  }
 </style>
 @endpush
 
@@ -133,7 +185,7 @@
 
 <div class="modal fade" id="employeeModal" tabindex="-1" aria-labelledby="employeeModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-    <form id="EmployeeForm" class="modal-content border-0 shadow-lg rounded-4">
+    <form id="EmployeeForm" class="modal-content border-0 shadow-lg rounded-4" enctype="multipart/form-data">
       @csrf
 
       <input type="hidden" name="id" id="employee_id">

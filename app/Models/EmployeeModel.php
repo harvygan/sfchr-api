@@ -49,6 +49,7 @@ use App\Models\LegacyPayReleaseModel;
 use App\Models\Payreleasenet;
 use App\Models\Paycontribreak;
 use App\Models\EmLoanModel;
+use App\Models\EmployeeIssuedItem;
 
 class EmployeeModel extends Model
 {
@@ -441,6 +442,11 @@ class EmployeeModel extends Model
     public function loans()
     {
         return $this->hasMany(EmLoanModel::class, 'employee', 'id');
+    }
+
+    public function issuedItems()
+    {
+        return $this->hasMany(EmployeeIssuedItem::class, 'employee_id', 'id');
     }
 
 }

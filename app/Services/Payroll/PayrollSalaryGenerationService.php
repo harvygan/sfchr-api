@@ -719,7 +719,7 @@ class PayrollSalaryGenerationService
             ->join('deducsched as ds', 'ds.deducid', '=', 'd.id')
             ->where('els.lmnth', $month)
             ->where('els.lyr', $year)
-            ->where('els.lperiod', $cutoff)
+            ->whereIn('els.lperiod', [$cutoff, 3])
             ->groupBy('el.deduction')
             ->pluck('el.deduction')
             ->map(fn ($id) => (int) $id)
@@ -739,11 +739,12 @@ class PayrollSalaryGenerationService
                 ->where('el.deduction', $deductionId)
                 ->where('els.lmnth', $month)
                 ->where('els.lyr', $year)
-                ->where('els.lperiod', $cutoff)
+                ->whereIn('els.lperiod', [$cutoff, 3, 1, 2])
                 ->orderBy('el.id')
                 ->get([
                     'el.id as lnid',
                     'el.deduction as payid',
+                    'els.lperiod',
                     'els.amortization',
                     DB::raw('COALESCE(d.ssscon,0) as ssscon'),
                 ]);
@@ -753,7 +754,30 @@ class PayrollSalaryGenerationService
             }
 
             $first = $loanItems->first();
-            $amount = round((float) $loanItems->sum(fn ($item) => (float) ($item->amortization ?? 0)), 2);
+            $amount = round((float) $loanItems
+                ->groupBy('lnid')
+                ->sum(function ($loanRows) use ($cutoff) {
+                    $loanRows = collect($loanRows);
+                    $hasExplicitRows = $loanRows->contains(
+                        fn ($item) => in_array((int) ($item->lperiod ?? 0), [1, 2], true)
+                    );
+
+                    if ($hasExplicitRows) {
+                        return (float) $loanRows
+                            ->filter(fn ($item) => (int) ($item->lperiod ?? 0) === $cutoff)
+                            ->sum(fn ($item) => (float) ($item->amortization ?? 0));
+                    }
+
+                    $legacyMonthlyAmount = (float) $loanRows
+                        ->filter(fn ($item) => (int) ($item->lperiod ?? 0) === 3)
+                        ->sum(fn ($item) => (float) ($item->amortization ?? 0));
+
+                    if ($cutoff === 1) {
+                        return round($legacyMonthlyAmount / 2, 2);
+                    }
+
+                    return round($legacyMonthlyAmount - round($legacyMonthlyAmount / 2, 2), 2);
+                }), 2);
 
             if ($amount == 0.0) {
                 continue;

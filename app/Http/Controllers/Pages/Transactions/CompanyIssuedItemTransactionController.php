@@ -1,0 +1,628 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Pages\Transactions;
+
+use App\Http\Controllers\Controller;
+use App\Models\CompanyItem;
+use App\Models\EmployeeIssuedItem;
+use App\Models\EmployeeModel;
+use App\Models\UserManagement\UserModel;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class CompanyIssuedItemTransactionController extends Controller
+{
+    private const MODULE_KEY = 'company_issued_item_transactions';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
+        $this->middleware('auth');
+    }
+
+    public function index()
+    {
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed company issued items transactions page.'
+        );
+
+        return view('pages.transaction.company_issued_items');
+    }
+
+    public function monitoring()
+    {
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed company issued items monitoring page.'
+        );
+
+        return view('pages.transaction.company_issued_items_monitoring');
+    }
+
+    public function load(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => ['nullable', Rule::in(['issued', 'returned', 'lost'])],
+            'employee_id' => ['nullable', 'integer'],
+            'company_item_id' => ['nullable', 'integer'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+        ]);
+
+        $rows = $this->buildIssuedItemsQuery($validated)->get()->map(function (EmployeeIssuedItem $row) {
+            return [
+                'id' => (int) $row->id,
+                'employee_id' => (int) $row->employee_id,
+                'employee_name' => $this->employeeDisplayName($row->employee),
+                'employee_code' => (string) ($row->employee?->ecode ?? ''),
+                'company_item_id' => (int) $row->company_item_id,
+                'item_name' => (string) ($row->item?->item_name ?? ''),
+                'item_category' => (string) ($row->item?->category ?? ''),
+                'item_default_value' => $row->item?->default_value !== null ? (float) $row->item->default_value : null,
+                'quantity' => (int) $row->quantity,
+                'date_issued' => optional($row->date_issued)->format('Y-m-d'),
+                'issued_by' => (int) $row->issued_by,
+                'issued_by_name' => $this->userDisplayName($row->issuer),
+                'item_condition' => (string) ($row->item_condition ?? ''),
+                'remarks' => (string) ($row->remarks ?? ''),
+                'status' => (string) $row->status,
+                'date_returned' => optional($row->date_returned)->format('Y-m-d'),
+                'returned_by' => $row->returned_by ? (int) $row->returned_by : null,
+                'returned_by_name' => $this->userDisplayName($row->returnProcessor),
+            ];
+        })->values();
+
+        $summary = [
+            'active_issued' => $rows->where('status', 'issued')->count(),
+            'returned' => $rows->where('status', 'returned')->count(),
+            'lost' => $rows->where('status', 'lost')->count(),
+            'total_records' => $rows->count(),
+        ];
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'list' => $rows,
+                'summary' => $summary,
+            ],
+        ]);
+    }
+
+    public function monitoringLoad(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => ['nullable', 'integer'],
+            'company_item_id' => ['nullable', 'integer'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+        ]);
+
+        $historyRows = $this->buildIssuedItemsQuery($validated)
+            ->get()
+            ->map(function (EmployeeIssuedItem $row) {
+                return [
+                    'id' => (int) $row->id,
+                    'employee_id' => (int) $row->employee_id,
+                    'employee_name' => $this->employeeDisplayName($row->employee),
+                    'employee_code' => (string) ($row->employee?->ecode ?? ''),
+                    'company_item_id' => (int) $row->company_item_id,
+                    'item_name' => (string) ($row->item?->item_name ?? ''),
+                    'item_category' => (string) ($row->item?->category ?? ''),
+                    'quantity' => (int) $row->quantity,
+                    'date_issued' => optional($row->date_issued)->format('Y-m-d'),
+                    'issued_by_name' => $this->userDisplayName($row->issuer),
+                    'item_condition' => (string) ($row->item_condition ?? ''),
+                    'remarks' => (string) ($row->remarks ?? ''),
+                    'status' => (string) $row->status,
+                    'date_returned' => optional($row->date_returned)->format('Y-m-d'),
+                    'returned_by_name' => $this->userDisplayName($row->returnProcessor),
+                ];
+            })
+            ->values();
+
+        $activeHoldings = $historyRows
+            ->where('status', 'issued')
+            ->values();
+
+        $employeeSummary = $historyRows
+            ->groupBy('employee_id')
+            ->map(function ($rows, $employeeId) {
+                $first = $rows->first();
+                $activeCount = $rows->where('status', 'issued')->sum('quantity');
+                $returnedCount = $rows->where('status', 'returned')->sum('quantity');
+                $lostCount = $rows->where('status', 'lost')->sum('quantity');
+
+                return [
+                    'employee_id' => (int) $employeeId,
+                    'employee_name' => (string) ($first['employee_name'] ?? 'Unknown'),
+                    'employee_code' => (string) ($first['employee_code'] ?? ''),
+                    'active_items' => (int) $activeCount,
+                    'returned_items' => (int) $returnedCount,
+                    'lost_items' => (int) $lostCount,
+                    'total_transactions' => (int) $rows->count(),
+                    'latest_issue_date' => (string) ($rows->pluck('date_issued')->filter()->sortDesc()->first() ?? ''),
+                ];
+            })
+            ->sortBy('employee_name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
+
+        $summary = [
+            'active_issued' => $activeHoldings->sum('quantity'),
+            'active_holders' => $activeHoldings->pluck('employee_id')->unique()->count(),
+            'returned_items' => $historyRows->where('status', 'returned')->sum('quantity'),
+            'lost_items' => $historyRows->where('status', 'lost')->sum('quantity'),
+            'history_records' => $historyRows->count(),
+        ];
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'summary' => $summary,
+                'active_list' => $activeHoldings,
+                'employee_summary' => $employeeSummary,
+                'history' => $historyRows,
+            ],
+        ]);
+    }
+
+    public function employees(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'q' => ['nullable', 'string'],
+        ]);
+
+        $q = trim((string) ($validated['q'] ?? ''));
+
+        $rows = EmployeeModel::query()
+            ->select('id', 'ecode', 'lname', 'fname', 'mname')
+            ->when($q !== '', function ($query) use ($q) {
+                $query->where(function ($sub) use ($q) {
+                    $sub->where('ecode', 'like', "%{$q}%")
+                        ->orWhere('lname', 'like', "%{$q}%")
+                        ->orWhere('fname', 'like', "%{$q}%")
+                        ->orWhere('mname', 'like', "%{$q}%");
+                });
+            })
+            ->orderBy('lname')
+            ->orderBy('fname')
+            ->limit(200)
+            ->get()
+            ->map(fn (EmployeeModel $employee) => [
+                'id' => (int) $employee->id,
+                'ecode' => (string) ($employee->ecode ?? ''),
+                'name' => $this->employeeDisplayName($employee),
+            ]);
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'list' => $rows,
+            ],
+        ]);
+    }
+
+    public function items(): JsonResponse
+    {
+        $rows = CompanyItem::query()
+            ->where('is_active', true)
+            ->orderBy('item_name')
+            ->get(['id', 'item_name', 'category', 'default_value'])
+            ->map(fn (CompanyItem $item) => [
+                'id' => (int) $item->id,
+                'item_name' => (string) $item->item_name,
+                'category' => (string) ($item->category ?? ''),
+                'default_value' => $item->default_value !== null ? (float) $item->default_value : null,
+            ]);
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'list' => $rows,
+            ],
+        ]);
+    }
+
+    public function get(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'id' => ['required', 'integer', 'exists:employee_issued_items,id'],
+        ]);
+
+        $record = EmployeeIssuedItem::query()
+            ->with([
+                'employee:id,ecode,lname,fname,mname',
+                'item:id,item_name,category,default_value',
+                'issuer:id,fullname,username,uname',
+                'returnProcessor:id,fullname,username,uname',
+            ])
+            ->findOrFail((int) $validated['id']);
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'record' => [
+                    'id' => (int) $record->id,
+                    'employee_id' => (int) $record->employee_id,
+                    'employee_name' => $this->employeeDisplayName($record->employee),
+                    'company_item_id' => (int) $record->company_item_id,
+                    'item_name' => (string) ($record->item?->item_name ?? ''),
+                    'quantity' => (int) $record->quantity,
+                    'date_issued' => optional($record->date_issued)->format('Y-m-d'),
+                    'issued_by' => (int) $record->issued_by,
+                    'issued_by_name' => $this->userDisplayName($record->issuer),
+                    'item_condition' => (string) ($record->item_condition ?? ''),
+                    'remarks' => (string) ($record->remarks ?? ''),
+                    'status' => (string) $record->status,
+                    'date_returned' => optional($record->date_returned)->format('Y-m-d'),
+                    'returned_by' => $record->returned_by ? (int) $record->returned_by : null,
+                    'returned_by_name' => $this->userDisplayName($record->returnProcessor),
+                ],
+            ],
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'company_item_id' => ['required', 'integer', 'exists:company_items,id'],
+            'quantity' => ['required', 'integer', 'min:1'],
+            'date_issued' => ['required', 'date'],
+            'item_condition' => ['nullable', Rule::in(['new', 'used', 'damaged'])],
+            'remarks' => ['nullable', 'string', 'max:1000'],
+            'status' => ['required', Rule::in(['issued', 'returned', 'lost'])],
+            'date_returned' => ['nullable', 'date'],
+        ]);
+
+        $this->ensureNoDuplicateActiveIssuance(
+            employeeId: (int) $validated['employee_id'],
+            itemId: (int) $validated['company_item_id']
+        );
+
+        $record = null;
+
+        DB::transaction(function () use (&$record, $validated) {
+            $record = EmployeeIssuedItem::create([
+                'employee_id' => (int) $validated['employee_id'],
+                'company_item_id' => (int) $validated['company_item_id'],
+                'quantity' => (int) $validated['quantity'],
+                'date_issued' => $validated['date_issued'],
+                'issued_by' => (int) auth()->id(),
+                'item_condition' => $validated['item_condition'] ?? null,
+                'remarks' => $validated['remarks'] ?? null,
+                'status' => $validated['status'],
+                'date_returned' => $validated['status'] === 'returned'
+                    ? ($validated['date_returned'] ?? now()->format('Y-m-d'))
+                    : null,
+                'returned_by' => $validated['status'] === 'returned' ? (int) auth()->id() : null,
+            ]);
+        });
+
+        $record->load(['employee:id,ecode,lname,fname,mname', 'item:id,item_name']);
+
+        $this->logActivity(
+            actionKey: 'create',
+            activity: sprintf('Created issued item transaction: %s.', $this->describeRecord($record))
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Issued item transaction saved successfully.',
+            'data' => [
+                'id' => $record->id,
+            ],
+        ], 201);
+    }
+
+    public function update(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'id' => ['required', 'integer', 'exists:employee_issued_items,id'],
+            'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'company_item_id' => ['required', 'integer', 'exists:company_items,id'],
+            'quantity' => ['required', 'integer', 'min:1'],
+            'date_issued' => ['required', 'date'],
+            'item_condition' => ['nullable', Rule::in(['new', 'used', 'damaged'])],
+            'remarks' => ['nullable', 'string', 'max:1000'],
+            'status' => ['required', Rule::in(['issued', 'returned', 'lost'])],
+            'date_returned' => ['nullable', 'date'],
+        ]);
+
+        $record = EmployeeIssuedItem::findOrFail((int) $validated['id']);
+        $this->ensureNoDuplicateActiveIssuance(
+            employeeId: (int) $validated['employee_id'],
+            itemId: (int) $validated['company_item_id'],
+            ignoreId: (int) $record->id,
+            targetStatus: (string) $validated['status']
+        );
+
+        $old = $record->getOriginal();
+
+        DB::transaction(function () use ($record, $validated) {
+            $isReturned = $validated['status'] === 'returned';
+
+            $record->update([
+                'employee_id' => (int) $validated['employee_id'],
+                'company_item_id' => (int) $validated['company_item_id'],
+                'quantity' => (int) $validated['quantity'],
+                'date_issued' => $validated['date_issued'],
+                'item_condition' => $validated['item_condition'] ?? null,
+                'remarks' => $validated['remarks'] ?? null,
+                'status' => $validated['status'],
+                'date_returned' => $isReturned
+                    ? ($validated['date_returned'] ?? ($record->date_returned?->format('Y-m-d') ?? now()->format('Y-m-d')))
+                    : null,
+                'returned_by' => $isReturned ? ((int) auth()->id()) : null,
+            ]);
+        });
+
+        $record->load(['employee:id,ecode,lname,fname,mname', 'item:id,item_name']);
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf(
+                'Updated issued item transaction: %s; changes: %s.',
+                $this->describeRecord($record),
+                $this->buildChangeSummary($old, $record)
+            )
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Issued item transaction updated successfully.',
+        ]);
+    }
+
+    public function markReturned(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'id' => ['required', 'integer', 'exists:employee_issued_items,id'],
+            'date_returned' => ['nullable', 'date'],
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $record = EmployeeIssuedItem::findOrFail((int) $validated['id']);
+
+        DB::transaction(function () use ($record, $validated) {
+            $remarks = trim(implode("\n", array_filter([
+                $record->remarks,
+                $validated['remarks'] ?? null,
+            ])));
+
+            $record->update([
+                'status' => 'returned',
+                'date_returned' => $validated['date_returned'] ?? now()->format('Y-m-d'),
+                'returned_by' => (int) auth()->id(),
+                'remarks' => $remarks !== '' ? $remarks : null,
+            ]);
+        });
+
+        $record->load(['employee:id,ecode,lname,fname,mname', 'item:id,item_name']);
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf('Marked issued item transaction as returned: %s.', $this->describeRecord($record))
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Item marked as returned successfully.',
+        ]);
+    }
+
+    public function markLost(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'id' => ['required', 'integer', 'exists:employee_issued_items,id'],
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $record = EmployeeIssuedItem::findOrFail((int) $validated['id']);
+
+        DB::transaction(function () use ($record, $validated) {
+            $remarks = trim(implode("\n", array_filter([
+                $record->remarks,
+                $validated['remarks'] ?? null,
+            ])));
+
+            $record->update([
+                'status' => 'lost',
+                'item_condition' => 'damaged',
+                'remarks' => $remarks !== '' ? $remarks : null,
+                'date_returned' => null,
+                'returned_by' => null,
+            ]);
+        });
+
+        $record->load(['employee:id,ecode,lname,fname,mname', 'item:id,item_name']);
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf('Marked issued item transaction as lost/damaged: %s.', $this->describeRecord($record))
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Item marked as lost/damaged successfully.',
+        ]);
+    }
+
+    public function destroy(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'id' => ['required', 'integer', 'exists:employee_issued_items,id'],
+        ]);
+
+        $record = EmployeeIssuedItem::with(['employee:id,ecode,lname,fname,mname', 'item:id,item_name'])
+            ->findOrFail((int) $validated['id']);
+        $summary = $this->describeRecord($record);
+        $record->delete();
+
+        $this->logActivity(
+            actionKey: 'delete',
+            activity: sprintf('Deleted issued item transaction: %s.', $summary)
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Issued item transaction deleted successfully.',
+        ]);
+    }
+
+    private function ensureNoDuplicateActiveIssuance(
+        int $employeeId,
+        int $itemId,
+        ?int $ignoreId = null,
+        string $targetStatus = 'issued'
+    ): void {
+        if ($targetStatus !== 'issued') {
+            return;
+        }
+
+        $query = EmployeeIssuedItem::query()
+            ->where('employee_id', $employeeId)
+            ->where('company_item_id', $itemId)
+            ->where('status', 'issued');
+
+        if ($ignoreId) {
+            $query->where('id', '!=', $ignoreId);
+        }
+
+        if ($query->exists()) {
+            throw ValidationException::withMessages([
+                'company_item_id' => ['This employee already has an active issued record for the selected item.'],
+            ]);
+        }
+    }
+
+    private function buildIssuedItemsQuery(array $filters)
+    {
+        $query = EmployeeIssuedItem::query()
+            ->with([
+                'employee:id,ecode,lname,fname,mname',
+                'item:id,item_name,category,default_value',
+                'issuer:id,fullname,username,uname',
+                'returnProcessor:id,fullname,username,uname',
+            ])
+            ->orderByDesc('date_issued')
+            ->orderByDesc('id');
+
+        if (!empty($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+
+        if (!empty($filters['employee_id'])) {
+            $query->where('employee_id', (int) $filters['employee_id']);
+        }
+
+        if (!empty($filters['company_item_id'])) {
+            $query->where('company_item_id', (int) $filters['company_item_id']);
+        }
+
+        if (!empty($filters['date_from'])) {
+            $query->whereDate('date_issued', '>=', $filters['date_from']);
+        }
+
+        if (!empty($filters['date_to'])) {
+            $query->whereDate('date_issued', '<=', $filters['date_to']);
+        }
+
+        return $query;
+    }
+
+    private function employeeDisplayName(?EmployeeModel $employee): string
+    {
+        if (!$employee) {
+            return 'Unknown';
+        }
+
+        $last = trim((string) ($employee->lname ?? ''));
+        $first = trim((string) ($employee->fname ?? ''));
+        $middle = trim((string) ($employee->mname ?? ''));
+
+        return trim($last . ', ' . trim($first . ' ' . $middle), ' ,');
+    }
+
+    private function userDisplayName(?UserModel $user): string
+    {
+        if (!$user) {
+            return 'Unknown';
+        }
+
+        $name = trim((string) ($user->fullname ?? ''));
+        if ($name !== '') {
+            return $name;
+        }
+
+        $name = trim((string) ($user->username ?? ''));
+        if ($name !== '') {
+            return $name;
+        }
+
+        return trim((string) ($user->uname ?? '')) ?: 'Unknown';
+    }
+
+    private function logActivity(string $actionKey, string $activity): void
+    {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: null
+            );
+        } catch (\Throwable) {
+            // Keep logging non-blocking.
+        }
+    }
+
+    private function describeRecord(EmployeeIssuedItem $record): string
+    {
+        return sprintf(
+            'id=%d, employee=%s, item=%s, quantity=%d, issued_date=%s, status=%s, condition=%s',
+            (int) $record->id,
+            $this->employeeDisplayName($record->employee),
+            (string) ($record->item?->item_name ?? 'Unknown'),
+            (int) $record->quantity,
+            optional($record->date_issued)->format('Y-m-d') ?: 'null',
+            (string) $record->status,
+            (string) ($record->item_condition ?? 'null')
+        );
+    }
+
+    private function buildChangeSummary(array $old, EmployeeIssuedItem $record): string
+    {
+        $changes = [];
+        $fields = ['employee_id', 'company_item_id', 'quantity', 'item_condition', 'remarks', 'status'];
+
+        foreach ($fields as $field) {
+            $oldValue = $old[$field] ?? null;
+            $newValue = $record->{$field};
+
+            if ((string) $oldValue !== (string) $newValue) {
+                $changes[] = sprintf('%s: %s -> %s', $field, (string) ($oldValue ?? 'null'), (string) ($newValue ?? 'null'));
+            }
+        }
+
+        $oldIssued = $old['date_issued'] ?? null;
+        $newIssued = optional($record->date_issued)->format('Y-m-d');
+        if ((string) $oldIssued !== (string) $newIssued) {
+            $changes[] = sprintf('date_issued: %s -> %s', (string) ($oldIssued ?? 'null'), (string) ($newIssued ?? 'null'));
+        }
+
+        $oldReturned = $old['date_returned'] ?? null;
+        $newReturned = optional($record->date_returned)->format('Y-m-d');
+        if ((string) $oldReturned !== (string) $newReturned) {
+            $changes[] = sprintf('date_returned: %s -> %s', (string) ($oldReturned ?? 'null'), (string) ($newReturned ?? 'null'));
+        }
+
+        return empty($changes) ? 'no field values changed' : implode('; ', $changes);
+    }
+}

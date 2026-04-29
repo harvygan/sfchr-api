@@ -13,6 +13,8 @@ class EmployeeInformationModel extends Model
     protected $primaryKey = 'id';
     public $timestamps = false;
 
+    protected $appends = ['photo_url'];
+
     protected $fillable = [
         'id',
         'zipcode',
@@ -29,8 +31,18 @@ class EmployeeInformationModel extends Model
         'emailadd',
         'spousename',
         'contactpemer',
-        'contactnoemer'
+        'contactnoemer',
+        'image',
     ];
+
+    public function getPhotoUrlAttribute(): ?string
+    {
+        if (! $this->image) {
+            return null;
+        }
+
+        return '/storage/' . ltrim((string) $this->image, '/');
+    }
 
     public function employee()
     {

@@ -248,11 +248,25 @@ html, body{
   width: var(--avatar);
   height: var(--avatar);
   border-radius: 999px;
-  background: rgba(255,255,255,.22);
+  background: linear-gradient(135deg, rgba(255,255,255,.32), rgba(255,255,255,.18));
+  border: 1px solid rgba(255,255,255,.24);
   display:grid;
   place-items:center;
   font-weight:900;
-  color: var(--accent);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: .04em;
+  color: #ffffff;
+  text-transform: uppercase;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16);
+  overflow: hidden;
+}
+
+.rb-avatar img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
 }
 .rb-username{
   max-width: var(--usernameMax);
@@ -928,6 +942,10 @@ body.collapsed .wrapper{
   white-space: nowrap;
 }
 
+.rb-tab-label--short{
+  display: none;
+}
+
 .rb-tab:hover{
   background: rgba(255,255,255,.08);
   border-color: rgba(255,255,255,.14);
@@ -1262,18 +1280,20 @@ body.collapsed .wrapper{
 
   .rb-top{
     padding: 4px 6px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
 
   .rb-brand{
     height: 24px;
     border-right: 0;
+    flex: 0 0 auto;
   }
 
   .rb-tabs{
-    order: 3;
-    flex: 1 0 100%;
-    padding-bottom: 2px;
+    order: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-bottom: 0;
   }
 
   .rb-tab{
@@ -1283,7 +1303,8 @@ body.collapsed .wrapper{
   }
 
   .rb-right{
-    margin-left: 0;
+    flex: 0 0 auto;
+    margin-left: auto;
   }
 
   .rb-ribbon{
@@ -1318,12 +1339,70 @@ body.collapsed .wrapper{
     --usernameMax: 140px;
   }
 
+  .rb-brand{
+    display: none;
+  }
+
   .rb-brand-text{
     display: none;
   }
 
+  .rb-top{
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .rb-tabs{
+    gap: 1px;
+    padding-right: 2px;
+  }
+
+  .rb-tab{
+    height: 24px;
+    padding: 0 6px;
+    font-size: 10px;
+    font-weight: 800;
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+
+  .rb-tab-label--full{
+    display: none;
+  }
+
+  .rb-tab-label--short{
+    display: inline;
+  }
+
   .rb-username{
     display: none;
+  }
+
+  .rb-userbtn{
+    height: 24px;
+    min-width: 42px;
+    padding: 0 5px;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .rb-avatar{
+    width: 18px;
+    height: 18px;
+    font-size: 9px;
+    color: #ffffff;
+    background: rgba(255,255,255,.22);
+  }
+
+  .rb-user{
+    position: sticky;
+    right: 0;
+  }
+
+  .rb-menu{
+    right: 0;
+    top: calc(100% + 6px);
+    min-width: 160px;
   }
 
   .rb-group-items{

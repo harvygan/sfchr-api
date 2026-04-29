@@ -107,28 +107,36 @@ $(document).ready(function () {
   $('#EmployeeForm').on('submit', function (e) {
     e.preventDefault();
 
-    ajaxRequest({
-      method: 'POST',
+    const formData = new FormData(this);
+
+    $.ajax({
+      type: 'POST',
       url: EMPLOYEE_ROUTES.store,
-      data: $(this).serialize(),
-      successCallback: function (res) {
-        if (res.status) {
-          $('#employeeModal').modal('hide');
-
-          Swal.fire({
-            icon: 'success',
-            title: res.message || 'Employee Saved!',
-            timer: 1500,
-            showConfirmButton: false
-          });
-
-          resetEmployeeFormUI();
-          load_Employee();
-        } else {
-          Swal.fire('Error', res.message || 'Failed to save employee.', 'error');
-        }
+      data: formData,
+      processData: false,
+      contentType: false,
+      headers: {
+        'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
       },
-      errorCallback: function (xhr) {
+      success: function (res) {
+        if (!res.status) {
+          Swal.fire('Error', res.message || 'Failed to save employee.', 'error');
+          return;
+        }
+
+        $('#employeeModal').modal('hide');
+
+        Swal.fire({
+          icon: 'success',
+          title: res.message || 'Employee Saved!',
+          timer: 1500,
+          showConfirmButton: false
+        });
+
+        resetEmployeeFormUI();
+        load_Employee();
+      },
+      error: function (xhr) {
         console.log('SAVE STATUS:', xhr.status);
         console.log('SAVE RESPONSE:', xhr.responseJSON || xhr.responseText);
 
@@ -146,6 +154,10 @@ $(document).ready(function () {
         );
       }
     });
+  });
+
+  $('#employee_photo').on('change', function () {
+    previewEmployeePhoto(this);
   });
 
   $('#employeeTable tbody').on('change', '.emp-active-toggle', function () {
@@ -726,6 +738,7 @@ function resetEmployeeFormUI() {
 
   $('#birthdate').val('');
   $('#age').val('');
+  setEmployeePhotoPreview('');
 
   $('#dependentTable').empty();
   $('#designationTable').empty();
@@ -738,6 +751,34 @@ function EmployeeModal() {
   $('#employeeModalTitle').text('New Employee');
   resetEmployeeFormUI();
   $('#employeeModal').modal('show');
+}
+
+function setEmployeePhotoPreview(src) {
+  const $img = $('#employeePhotoPreviewImage');
+  const $placeholder = $('#employeePhotoPlaceholder');
+
+  if (src) {
+    $img.attr('src', src).show();
+    $placeholder.hide();
+  } else {
+    $img.attr('src', '').hide();
+    $placeholder.show();
+  }
+}
+
+function previewEmployeePhoto(input) {
+  const file = input?.files?.[0];
+
+  if (!file) {
+    setEmployeePhotoPreview('');
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    setEmployeePhotoPreview(e.target?.result || '');
+  };
+  reader.readAsDataURL(file);
 }
 
 function openEmployeeAccountModal(id) {
@@ -949,6 +990,8 @@ function editEmployee(id) {
       $('#EmployeeForm input[name="spousename"]').val(info.spousename ?? '');
       $('#EmployeeForm input[name="contactpemer"]').val(info.contactpemer ?? '');
       $('#EmployeeForm input[name="contactnoemer"]').val(info.contactnoemer ?? '');
+      setEmployeePhotoPreview(info.photo_url ?? '');
+      $('#employee_photo').val('');
 
       renderDependentRows(emp.children || []);
       renderPreviousDesignationRows(emp.previous_designations || emp.previousDesignations || []);

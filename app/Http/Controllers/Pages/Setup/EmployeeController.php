@@ -22,6 +22,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -399,10 +401,17 @@ class EmployeeController extends Controller
 
             $employeeSummary = $this->describeEmployee($employee);
             $hadLinkedUser = UserModel::where('employee_id', $employee->id)->exists();
+            $photoPath = $employee->eminfo?->image;
 
             UserModel::where('employee_id', $employee->id)->delete();
 
             $employee->delete();
+
+            if ($photoPath) {
+                if (Storage::disk('public')->exists($photoPath)) {
+                    Storage::disk('public')->delete($photoPath);
+                }
+            }
 
             DB::commit();
 
@@ -480,6 +489,7 @@ class EmployeeController extends Controller
                 'spousename' => ['nullable', 'string', 'max:150'],
                 'contactpemer' => ['nullable', 'string', 'max:150'],
                 'contactnoemer' => ['nullable', 'string', 'max:100'],
+                'employee_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
                 'children_name' => ['nullable', 'array'],
                 'children_name.*' => ['nullable', 'string', 'max:150'],
                 'children_bdate' => ['nullable', 'array'],
@@ -533,6 +543,8 @@ class EmployeeController extends Controller
 
             $this->syncEmployeeToUser($employee);
 
+            $existingEmployeeInfo = EmployeeInformationModel::find($employeeId);
+
             $eminfoPayload = [
                 'id' => $employeeId,
                 'zipcode' => $validated['zipcode'] ?? null,
@@ -551,6 +563,14 @@ class EmployeeController extends Controller
                 'contactpemer' => $validated['contactpemer'] ?? null,
                 'contactnoemer' => $validated['contactnoemer'] ?? null,
             ];
+
+            if ($request->hasFile('employee_photo')) {
+                $eminfoPayload['image'] = $this->storeEmployeePhoto(
+                    file: $request->file('employee_photo'),
+                    employeeCode: $employee->ecode,
+                    existingPath: $existingEmployeeInfo?->image
+                );
+            }
 
             EmployeeInformationModel::updateOrCreate(
                 ['id' => $employeeId],
@@ -993,6 +1013,25 @@ class EmployeeController extends Controller
     private function countFilledItems(array $items): int
     {
         return count(array_filter($items, static fn ($item) => filled($item)));
+    }
+
+    private function storeEmployeePhoto(
+        \Illuminate\Http\UploadedFile $file,
+        string $employeeCode,
+        ?string $existingPath = null
+    ): string {
+        if ($existingPath && Storage::disk('public')->exists($existingPath)) {
+            Storage::disk('public')->delete($existingPath);
+        }
+
+        $filename = sprintf(
+            '%s-%s.%s',
+            Str::slug($employeeCode ?: 'employee-photo'),
+            now()->format('YmdHis'),
+            $file->getClientOriginalExtension()
+        );
+
+        return $file->storeAs('employee-photos', $filename, 'public');
     }
 
     private function normalizeNullableInt(mixed $value): ?int
