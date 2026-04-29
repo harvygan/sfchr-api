@@ -108,6 +108,7 @@
               <span class="rb-tab-label rb-tab-label--short">File</span>
             </button>
 
+            @can('view employee memos')
             <button
                 class="rb-tab {{ request()->routeIs('employee_page.memos.*') ? 'is-active' : '' }}"
                 type="button"
@@ -117,6 +118,7 @@
             <span class="rb-tab-label rb-tab-label--full">Memos</span>
             <span class="rb-tab-label rb-tab-label--short">Memo</span>
             </button>
+            @endcan
 
             <button
                 class="rb-tab {{ request()->routeIs('employee_page.employee_mydtr.*') ? 'is-active' : '' }}"
@@ -138,6 +140,7 @@
             <span class="rb-tab-label rb-tab-label--short">Slip</span>
             </button>
 
+            @can('view employee issued items')
             <button
                 class="rb-tab {{ request()->routeIs('employee_page.employee_issued_items.*') ? 'is-active' : '' }}"
                 type="button"
@@ -147,6 +150,7 @@
             <span class="rb-tab-label rb-tab-label--full">Issued Items</span>
             <span class="rb-tab-label rb-tab-label--short">Item</span>
             </button>
+            @endcan
 
             <button class="rb-tab {{ $activeRibbon === 'approval' ? 'is-active' : '' }}" type="button" data-ribbon="approval" role="tab">
               <span class="rb-tab-label rb-tab-label--full">Approval</span>
@@ -156,6 +160,7 @@
               @endif
             </button>
 
+            @can('view employee announcements')
             <button
                 class="rb-tab {{ request()->routeIs('employee_page.announcements.*') ? 'is-active' : '' }}"
                 type="button"
@@ -168,6 +173,7 @@
                 <span class="rb-tab-dot" aria-label="Unread announcements"></span>
             @endif
             </button>
+            @endcan
             @endhasrole
         </nav>
 

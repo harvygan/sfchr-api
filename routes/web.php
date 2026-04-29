@@ -144,11 +144,11 @@ Route::prefix('employee_page')
             ->name('memos.')
             ->controller(EmployeeMemoController::class)
             ->group(function () {
-                Route::get('/', 'index')->name('index');
-                Route::get('/list', 'list')->name('list');
-                Route::post('/respond', 'respond')->name('respond');
-                Route::post('/acknowledge', 'acknowledge')->name('acknowledge');
-                Route::get('/popup', 'popup')->name('popup');
+                Route::get('/', 'index')->middleware('permission:view employee memos')->name('index');
+                Route::get('/list', 'list')->middleware('permission:view employee memos')->name('list');
+                Route::post('/respond', 'respond')->middleware('permission:respond employee memos')->name('respond');
+                Route::post('/acknowledge', 'acknowledge')->middleware('permission:view employee memos')->name('acknowledge');
+                Route::get('/popup', 'popup')->middleware('permission:view employee memos')->name('popup');
             });
 
     Route::middleware('employee.account.access')->group(function () {
@@ -159,18 +159,18 @@ Route::prefix('employee_page')
         ->name('announcements.')
         ->controller(EmployeeAnnouncementController::class)
         ->group(function () {
-            Route::get('/', 'index')->name('index');
-            Route::get('/list', 'list')->name('list');
-            Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+            Route::get('/', 'index')->middleware('permission:view employee announcements')->name('index');
+            Route::get('/list', 'list')->middleware('permission:view employee announcements')->name('list');
+            Route::get('/{id}', 'show')->whereNumber('id')->middleware('permission:view employee announcements')->name('show');
         });
 
     Route::prefix('issued-items')
             ->name('employee_issued_items.')
             ->controller(EmployeeIssuedItemsController::class)
             ->group(function () {
-                Route::get('/', 'index')->name('index');
-                Route::get('/list', 'list')->name('list');
-                Route::get('/items', 'items')->name('items');
+                Route::get('/', 'index')->middleware('permission:view employee issued items')->name('index');
+                Route::get('/list', 'list')->middleware('permission:view employee issued items')->name('list');
+                Route::get('/items', 'items')->middleware('permission:view employee issued items')->name('items');
             });
 
     Route::prefix('employee-pay-slip')
@@ -527,8 +527,12 @@ Route::prefix('report')
             ->name('company-issued-items.')
             ->controller(CompanyIssuedItemTransactionController::class)
             ->group(function () {
-                Route::get('/monitoring', 'monitoring')->name('monitoring');
-                Route::get('/monitoring/load', 'monitoringLoad')->name('monitoring.load');
+                Route::get('/monitoring', 'monitoring')
+                    ->middleware('permission:report company issued items')
+                    ->name('monitoring');
+                Route::get('/monitoring/load', 'monitoringLoad')
+                    ->middleware('permission:report company issued items')
+                    ->name('monitoring.load');
             });
             
         Route::prefix('payroll')
@@ -1707,15 +1711,33 @@ Route::prefix('transaction')
     ->name('company-issued-items.')
     ->controller(CompanyIssuedItemTransactionController::class)
     ->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::get('/load', 'load')->name('load');
-        Route::get('/employees', 'employees')->name('employees');
-        Route::get('/items', 'items')->name('items');
-        Route::get('/get', 'get')->name('get');
-        Route::post('/store', 'store')->name('store');
-        Route::post('/update', 'update')->name('update');
-        Route::post('/accountability', 'updateAccountability')->name('accountability');
-        Route::post('/delete', 'destroy')->name('delete');
+        Route::get('/', 'index')
+            ->middleware('permission:transaction company issued items')
+            ->name('index');
+        Route::get('/load', 'load')
+            ->middleware('permission:transaction company issued items')
+            ->name('load');
+        Route::get('/employees', 'employees')
+            ->middleware('permission:transaction company issued items')
+            ->name('employees');
+        Route::get('/items', 'items')
+            ->middleware('permission:transaction company issued items')
+            ->name('items');
+        Route::get('/get', 'get')
+            ->middleware('permission:transaction company issued items')
+            ->name('get');
+        Route::post('/store', 'store')
+            ->middleware('permission:create company issued items transaction')
+            ->name('store');
+        Route::post('/update', 'update')
+            ->middleware('permission:update company issued items transaction')
+            ->name('update');
+        Route::post('/accountability', 'updateAccountability')
+            ->middleware('permission:update company issued items transaction')
+            ->name('accountability');
+        Route::post('/delete', 'destroy')
+            ->middleware('permission:delete company issued items transaction')
+            ->name('delete');
     });
 
     // ======= MemberObligatoryDeduction =======
@@ -2317,52 +2339,68 @@ Route::prefix('setup')
 
     // Company Issued Items
     Route::get('company-issued-items', [CompanyIssuedItemController::class, 'index'])
-        ->name('company-items.index');
+        ->name('company-items.index')
+        ->middleware('permission:view company issued items');
 
     Route::get('load-company-issued-items', [CompanyIssuedItemController::class, 'load'])
-        ->name('company-items.load');
+        ->name('company-items.load')
+        ->middleware('permission:view company issued items');
 
     Route::post('create-company-issued-item', [CompanyIssuedItemController::class, 'store'])
-        ->name('company-items.store');
+        ->name('company-items.store')
+        ->middleware('permission:create company issued items');
 
     Route::put('update-company-issued-item', [CompanyIssuedItemController::class, 'update'])
-        ->name('company-items.update');
+        ->name('company-items.update')
+        ->middleware('permission:update company issued items');
 
     Route::post('delete-company-issued-item', [CompanyIssuedItemController::class, 'destroy'])
-        ->name('company-items.delete');
+        ->name('company-items.delete')
+        ->middleware('permission:delete company issued items');
 
     Route::get('memos', [MemoController::class, 'index'])
-        ->name('memos.index');
+        ->name('memos.index')
+        ->middleware('permission:view memos');
 
     Route::get('load-memos', [MemoController::class, 'load'])
-        ->name('memos.load');
+        ->name('memos.load')
+        ->middleware('permission:view memos');
 
     Route::get('memo-employees', [MemoController::class, 'employees'])
-        ->name('memos.employees');
+        ->name('memos.employees')
+        ->middleware('permission:create memos');
 
     Route::post('create-memo', [MemoController::class, 'store'])
-        ->name('memos.store');
+        ->name('memos.store')
+        ->middleware('permission:create memos');
 
     Route::post('memo-decision', [MemoController::class, 'decide'])
-        ->name('memos.decide');
+        ->name('memos.decide')
+        ->middleware('permission:decide memos');
 
     Route::post('delete-memo', [MemoController::class, 'destroy'])
-        ->name('memos.delete');
+        ->name('memos.delete')
+        ->middleware('permission:delete memos');
 
     Route::get('announcements', [AnnouncementController::class, 'index'])
-        ->name('announcements.index');
+        ->name('announcements.index')
+        ->middleware('permission:view announcements');
 
     Route::get('load-announcements', [AnnouncementController::class, 'load'])
-        ->name('announcements.load');
+        ->name('announcements.load')
+        ->middleware('permission:view announcements');
 
     Route::post('create-announcement', [AnnouncementController::class, 'store'])
-        ->name('announcements.store');
+        ->name('announcements.store')
+        ->middleware('permission:create announcements');
 
     Route::post('update-announcement', [AnnouncementController::class, 'update'])
-        ->name('announcements.update');
+        ->name('announcements.update')
+        ->middleware('permission:update announcements');
 
     Route::post('delete-announcement', [AnnouncementController::class, 'destroy'])
-        ->name('announcements.delete');
+        ->name('announcements.delete')
+        ->middleware('permission:delete announcements');
 
 
 
