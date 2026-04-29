@@ -88,8 +88,11 @@
             <select id="employeeIssuedStatusFilter" class="form-select">
               <option value="">All Status</option>
               <option value="issued">Issued</option>
+              <option value="partial">Partial</option>
               <option value="returned">Returned</option>
               <option value="lost">Lost</option>
+              <option value="damaged">Damaged</option>
+              <option value="mixed">Mixed</option>
             </select>
           </div>
 
@@ -118,13 +121,17 @@
             <tr>
               <th style="width:70px;">No.</th>
               <th style="min-width:220px;">Item</th>
-              <th style="width:90px;" class="text-center">Qty</th>
+              <th style="width:90px;" class="text-center">Issued</th>
+              <th style="width:90px;" class="text-center">Returned</th>
+              <th style="width:90px;" class="text-center">Lost</th>
+              <th style="width:90px;" class="text-center">Damaged</th>
+              <th style="width:90px;" class="text-center">On Hand</th>
               <th style="width:120px;">Issued Date</th>
               <th style="min-width:150px;">Issued By</th>
               <th style="width:120px;">Condition</th>
               <th style="min-width:220px;">Remarks</th>
               <th style="width:120px;" class="text-center">Status</th>
-              <th style="width:120px;">Returned</th>
+              <th style="width:120px;">Updated</th>
               <th style="min-width:140px;">Processed By</th>
             </tr>
           </thead>

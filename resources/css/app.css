@@ -940,6 +940,18 @@ body.collapsed .wrapper{
   font-size: var(--tabFont);
   font-weight: 700;
   white-space: nowrap;
+  position: relative;
+}
+
+.rb-tab-dot{
+  position:absolute;
+  top:5px;
+  right:4px;
+  width:8px;
+  height:8px;
+  border-radius:999px;
+  background:#ef4444;
+  box-shadow:0 0 0 2px rgba(30,79,143,.95);
 }
 
 .rb-tab-label--short{
@@ -1145,6 +1157,7 @@ body.collapsed .wrapper{
   font-weight: 400;
   color: var(--subTileText);
   white-space: nowrap;
+  position: relative;
 }
 
 .rb-tile:hover{
@@ -1185,6 +1198,17 @@ body.collapsed .wrapper{
   width: 20px;
   height: 20px;
   filter: drop-shadow(0 1px 1px rgba(15,23,42,.12));
+}
+
+.rb-tile-dot{
+  position:absolute;
+  top:4px;
+  right:4px;
+  width:8px;
+  height:8px;
+  border-radius:999px;
+  background:#ef4444;
+  box-shadow:0 0 0 2px #ffffff;
 }
 
 .rb-tile--hero{
@@ -1364,6 +1388,13 @@ body.collapsed .wrapper{
     font-weight: 800;
     white-space: nowrap;
     flex: 0 0 auto;
+  }
+
+  .rb-tab-dot{
+    top:4px;
+    right:3px;
+    width:7px;
+    height:7px;
   }
 
   .rb-tab-label--full{

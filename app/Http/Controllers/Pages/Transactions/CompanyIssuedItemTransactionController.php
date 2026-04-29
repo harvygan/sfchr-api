@@ -49,7 +49,7 @@ class CompanyIssuedItemTransactionController extends Controller
     public function load(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'status' => ['nullable', Rule::in(['issued', 'returned', 'lost'])],
+            'status' => ['nullable', Rule::in(['issued', 'partial', 'returned', 'lost', 'damaged', 'mixed'])],
             'employee_id' => ['nullable', 'integer'],
             'company_item_id' => ['nullable', 'integer'],
             'date_from' => ['nullable', 'date'],
@@ -57,6 +57,8 @@ class CompanyIssuedItemTransactionController extends Controller
         ]);
 
         $rows = $this->buildIssuedItemsQuery($validated)->get()->map(function (EmployeeIssuedItem $row) {
+            $status = $this->resolveStatus($row);
+
             return [
                 'id' => (int) $row->id,
                 'employee_id' => (int) $row->employee_id,
@@ -67,22 +69,33 @@ class CompanyIssuedItemTransactionController extends Controller
                 'item_category' => (string) ($row->item?->category ?? ''),
                 'item_default_value' => $row->item?->default_value !== null ? (float) $row->item->default_value : null,
                 'quantity' => (int) $row->quantity,
+                'returned_quantity' => (int) $row->returned_quantity,
+                'lost_quantity' => (int) $row->lost_quantity,
+                'damaged_quantity' => (int) $row->damaged_quantity,
+                'active_quantity' => (int) $row->active_quantity,
                 'date_issued' => optional($row->date_issued)->format('Y-m-d'),
                 'issued_by' => (int) $row->issued_by,
                 'issued_by_name' => $this->userDisplayName($row->issuer),
                 'item_condition' => (string) ($row->item_condition ?? ''),
                 'remarks' => (string) ($row->remarks ?? ''),
-                'status' => (string) $row->status,
+                'status' => $status,
                 'date_returned' => optional($row->date_returned)->format('Y-m-d'),
                 'returned_by' => $row->returned_by ? (int) $row->returned_by : null,
                 'returned_by_name' => $this->userDisplayName($row->returnProcessor),
             ];
+        })->filter(function (array $row) use ($validated) {
+            if (!empty($validated['status']) && $row['status'] !== $validated['status']) {
+                return false;
+            }
+
+            return true;
         })->values();
 
         $summary = [
-            'active_issued' => $rows->where('status', 'issued')->count(),
-            'returned' => $rows->where('status', 'returned')->count(),
-            'lost' => $rows->where('status', 'lost')->count(),
+            'active_issued' => $rows->sum('active_quantity'),
+            'returned' => $rows->sum('returned_quantity'),
+            'lost' => $rows->sum('lost_quantity'),
+            'damaged' => $rows->sum('damaged_quantity'),
             'total_records' => $rows->count(),
         ];
 
@@ -107,6 +120,8 @@ class CompanyIssuedItemTransactionController extends Controller
         $historyRows = $this->buildIssuedItemsQuery($validated)
             ->get()
             ->map(function (EmployeeIssuedItem $row) {
+                $status = $this->resolveStatus($row);
+
                 return [
                     'id' => (int) $row->id,
                     'employee_id' => (int) $row->employee_id,
@@ -116,11 +131,15 @@ class CompanyIssuedItemTransactionController extends Controller
                     'item_name' => (string) ($row->item?->item_name ?? ''),
                     'item_category' => (string) ($row->item?->category ?? ''),
                     'quantity' => (int) $row->quantity,
+                    'returned_quantity' => (int) $row->returned_quantity,
+                    'lost_quantity' => (int) $row->lost_quantity,
+                    'damaged_quantity' => (int) $row->damaged_quantity,
+                    'active_quantity' => (int) $row->active_quantity,
                     'date_issued' => optional($row->date_issued)->format('Y-m-d'),
                     'issued_by_name' => $this->userDisplayName($row->issuer),
                     'item_condition' => (string) ($row->item_condition ?? ''),
                     'remarks' => (string) ($row->remarks ?? ''),
-                    'status' => (string) $row->status,
+                    'status' => $status,
                     'date_returned' => optional($row->date_returned)->format('Y-m-d'),
                     'returned_by_name' => $this->userDisplayName($row->returnProcessor),
                 ];
@@ -128,16 +147,17 @@ class CompanyIssuedItemTransactionController extends Controller
             ->values();
 
         $activeHoldings = $historyRows
-            ->where('status', 'issued')
+            ->where('active_quantity', '>', 0)
             ->values();
 
         $employeeSummary = $historyRows
             ->groupBy('employee_id')
             ->map(function ($rows, $employeeId) {
                 $first = $rows->first();
-                $activeCount = $rows->where('status', 'issued')->sum('quantity');
-                $returnedCount = $rows->where('status', 'returned')->sum('quantity');
-                $lostCount = $rows->where('status', 'lost')->sum('quantity');
+                $activeCount = $rows->sum('active_quantity');
+                $returnedCount = $rows->sum('returned_quantity');
+                $lostCount = $rows->sum('lost_quantity');
+                $damagedCount = $rows->sum('damaged_quantity');
 
                 return [
                     'employee_id' => (int) $employeeId,
@@ -146,6 +166,7 @@ class CompanyIssuedItemTransactionController extends Controller
                     'active_items' => (int) $activeCount,
                     'returned_items' => (int) $returnedCount,
                     'lost_items' => (int) $lostCount,
+                    'damaged_items' => (int) $damagedCount,
                     'total_transactions' => (int) $rows->count(),
                     'latest_issue_date' => (string) ($rows->pluck('date_issued')->filter()->sortDesc()->first() ?? ''),
                 ];
@@ -154,10 +175,11 @@ class CompanyIssuedItemTransactionController extends Controller
             ->values();
 
         $summary = [
-            'active_issued' => $activeHoldings->sum('quantity'),
+            'active_issued' => $activeHoldings->sum('active_quantity'),
             'active_holders' => $activeHoldings->pluck('employee_id')->unique()->count(),
-            'returned_items' => $historyRows->where('status', 'returned')->sum('quantity'),
-            'lost_items' => $historyRows->where('status', 'lost')->sum('quantity'),
+            'returned_items' => $historyRows->sum('returned_quantity'),
+            'lost_items' => $historyRows->sum('lost_quantity'),
+            'damaged_items' => $historyRows->sum('damaged_quantity'),
             'history_records' => $historyRows->count(),
         ];
 
@@ -254,12 +276,16 @@ class CompanyIssuedItemTransactionController extends Controller
                     'company_item_id' => (int) $record->company_item_id,
                     'item_name' => (string) ($record->item?->item_name ?? ''),
                     'quantity' => (int) $record->quantity,
+                    'returned_quantity' => (int) $record->returned_quantity,
+                    'lost_quantity' => (int) $record->lost_quantity,
+                    'damaged_quantity' => (int) $record->damaged_quantity,
+                    'active_quantity' => (int) $record->active_quantity,
                     'date_issued' => optional($record->date_issued)->format('Y-m-d'),
                     'issued_by' => (int) $record->issued_by,
                     'issued_by_name' => $this->userDisplayName($record->issuer),
                     'item_condition' => (string) ($record->item_condition ?? ''),
                     'remarks' => (string) ($record->remarks ?? ''),
-                    'status' => (string) $record->status,
+                    'status' => $this->resolveStatus($record),
                     'date_returned' => optional($record->date_returned)->format('Y-m-d'),
                     'returned_by' => $record->returned_by ? (int) $record->returned_by : null,
                     'returned_by_name' => $this->userDisplayName($record->returnProcessor),
@@ -277,8 +303,6 @@ class CompanyIssuedItemTransactionController extends Controller
             'date_issued' => ['required', 'date'],
             'item_condition' => ['nullable', Rule::in(['new', 'used', 'damaged'])],
             'remarks' => ['nullable', 'string', 'max:1000'],
-            'status' => ['required', Rule::in(['issued', 'returned', 'lost'])],
-            'date_returned' => ['nullable', 'date'],
         ]);
 
         $this->ensureNoDuplicateActiveIssuance(
@@ -293,15 +317,16 @@ class CompanyIssuedItemTransactionController extends Controller
                 'employee_id' => (int) $validated['employee_id'],
                 'company_item_id' => (int) $validated['company_item_id'],
                 'quantity' => (int) $validated['quantity'],
+                'returned_quantity' => 0,
+                'lost_quantity' => 0,
+                'damaged_quantity' => 0,
                 'date_issued' => $validated['date_issued'],
                 'issued_by' => (int) auth()->id(),
                 'item_condition' => $validated['item_condition'] ?? null,
                 'remarks' => $validated['remarks'] ?? null,
-                'status' => $validated['status'],
-                'date_returned' => $validated['status'] === 'returned'
-                    ? ($validated['date_returned'] ?? now()->format('Y-m-d'))
-                    : null,
-                'returned_by' => $validated['status'] === 'returned' ? (int) auth()->id() : null,
+                'status' => 'issued',
+                'date_returned' => null,
+                'returned_by' => null,
             ]);
         });
 
@@ -331,23 +356,24 @@ class CompanyIssuedItemTransactionController extends Controller
             'date_issued' => ['required', 'date'],
             'item_condition' => ['nullable', Rule::in(['new', 'used', 'damaged'])],
             'remarks' => ['nullable', 'string', 'max:1000'],
-            'status' => ['required', Rule::in(['issued', 'returned', 'lost'])],
-            'date_returned' => ['nullable', 'date'],
         ]);
 
         $record = EmployeeIssuedItem::findOrFail((int) $validated['id']);
+        if ((int) $validated['quantity'] < $record->processed_quantity) {
+            throw ValidationException::withMessages([
+                'quantity' => ['Quantity cannot be lower than the already returned, lost, and damaged quantities.'],
+            ]);
+        }
+
         $this->ensureNoDuplicateActiveIssuance(
             employeeId: (int) $validated['employee_id'],
             itemId: (int) $validated['company_item_id'],
-            ignoreId: (int) $record->id,
-            targetStatus: (string) $validated['status']
+            ignoreId: (int) $record->id
         );
 
         $old = $record->getOriginal();
 
         DB::transaction(function () use ($record, $validated) {
-            $isReturned = $validated['status'] === 'returned';
-
             $record->update([
                 'employee_id' => (int) $validated['employee_id'],
                 'company_item_id' => (int) $validated['company_item_id'],
@@ -355,11 +381,12 @@ class CompanyIssuedItemTransactionController extends Controller
                 'date_issued' => $validated['date_issued'],
                 'item_condition' => $validated['item_condition'] ?? null,
                 'remarks' => $validated['remarks'] ?? null,
-                'status' => $validated['status'],
-                'date_returned' => $isReturned
-                    ? ($validated['date_returned'] ?? ($record->date_returned?->format('Y-m-d') ?? now()->format('Y-m-d')))
-                    : null,
-                'returned_by' => $isReturned ? ((int) auth()->id()) : null,
+                'status' => $this->resolveStatusFromNumbers(
+                    quantity: (int) $validated['quantity'],
+                    returnedQuantity: (int) $record->returned_quantity,
+                    lostQuantity: (int) $record->lost_quantity,
+                    damagedQuantity: (int) $record->damaged_quantity,
+                ),
             ]);
         });
 
@@ -380,15 +407,27 @@ class CompanyIssuedItemTransactionController extends Controller
         ]);
     }
 
-    public function markReturned(Request $request): JsonResponse
+    public function updateAccountability(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'id' => ['required', 'integer', 'exists:employee_issued_items,id'],
-            'date_returned' => ['nullable', 'date'],
+            'returned_quantity' => ['required', 'integer', 'min:0'],
+            'lost_quantity' => ['required', 'integer', 'min:0'],
+            'damaged_quantity' => ['required', 'integer', 'min:0'],
+            'date_updated' => ['nullable', 'date'],
             'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
         $record = EmployeeIssuedItem::findOrFail((int) $validated['id']);
+        $returnedQuantity = (int) $validated['returned_quantity'];
+        $lostQuantity = (int) $validated['lost_quantity'];
+        $damagedQuantity = (int) $validated['damaged_quantity'];
+
+        if (($returnedQuantity + $lostQuantity + $damagedQuantity) > (int) $record->quantity) {
+            throw ValidationException::withMessages([
+                'returned_quantity' => ['The total of returned, lost, and damaged quantities cannot exceed the issued quantity.'],
+            ]);
+        }
 
         DB::transaction(function () use ($record, $validated) {
             $remarks = trim(implode("\n", array_filter([
@@ -396,10 +435,25 @@ class CompanyIssuedItemTransactionController extends Controller
                 $validated['remarks'] ?? null,
             ])));
 
+            $returnedQuantity = (int) $validated['returned_quantity'];
+            $lostQuantity = (int) $validated['lost_quantity'];
+            $damagedQuantity = (int) $validated['damaged_quantity'];
+            $processedQuantity = $returnedQuantity + $lostQuantity + $damagedQuantity;
+
             $record->update([
-                'status' => 'returned',
-                'date_returned' => $validated['date_returned'] ?? now()->format('Y-m-d'),
-                'returned_by' => (int) auth()->id(),
+                'returned_quantity' => $returnedQuantity,
+                'lost_quantity' => $lostQuantity,
+                'damaged_quantity' => $damagedQuantity,
+                'status' => $this->resolveStatusFromNumbers(
+                    quantity: (int) $record->quantity,
+                    returnedQuantity: $returnedQuantity,
+                    lostQuantity: $lostQuantity,
+                    damagedQuantity: $damagedQuantity,
+                ),
+                'date_returned' => $processedQuantity > 0
+                    ? ($validated['date_updated'] ?? now()->format('Y-m-d'))
+                    : null,
+                'returned_by' => $processedQuantity > 0 ? (int) auth()->id() : null,
                 'remarks' => $remarks !== '' ? $remarks : null,
             ]);
         });
@@ -408,49 +462,12 @@ class CompanyIssuedItemTransactionController extends Controller
 
         $this->logActivity(
             actionKey: 'update',
-            activity: sprintf('Marked issued item transaction as returned: %s.', $this->describeRecord($record))
+            activity: sprintf('Updated issued item accountability quantities: %s.', $this->describeRecord($record))
         );
 
         return response()->json([
             'status' => true,
-            'message' => 'Item marked as returned successfully.',
-        ]);
-    }
-
-    public function markLost(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'id' => ['required', 'integer', 'exists:employee_issued_items,id'],
-            'remarks' => ['nullable', 'string', 'max:1000'],
-        ]);
-
-        $record = EmployeeIssuedItem::findOrFail((int) $validated['id']);
-
-        DB::transaction(function () use ($record, $validated) {
-            $remarks = trim(implode("\n", array_filter([
-                $record->remarks,
-                $validated['remarks'] ?? null,
-            ])));
-
-            $record->update([
-                'status' => 'lost',
-                'item_condition' => 'damaged',
-                'remarks' => $remarks !== '' ? $remarks : null,
-                'date_returned' => null,
-                'returned_by' => null,
-            ]);
-        });
-
-        $record->load(['employee:id,ecode,lname,fname,mname', 'item:id,item_name']);
-
-        $this->logActivity(
-            actionKey: 'update',
-            activity: sprintf('Marked issued item transaction as lost/damaged: %s.', $this->describeRecord($record))
-        );
-
-        return response()->json([
-            'status' => true,
-            'message' => 'Item marked as lost/damaged successfully.',
+            'message' => 'Issued item accountability updated successfully.',
         ]);
     }
 
@@ -479,17 +496,12 @@ class CompanyIssuedItemTransactionController extends Controller
     private function ensureNoDuplicateActiveIssuance(
         int $employeeId,
         int $itemId,
-        ?int $ignoreId = null,
-        string $targetStatus = 'issued'
+        ?int $ignoreId = null
     ): void {
-        if ($targetStatus !== 'issued') {
-            return;
-        }
-
         $query = EmployeeIssuedItem::query()
             ->where('employee_id', $employeeId)
             ->where('company_item_id', $itemId)
-            ->where('status', 'issued');
+            ->whereRaw('(quantity - returned_quantity - lost_quantity - damaged_quantity) > 0');
 
         if ($ignoreId) {
             $query->where('id', '!=', $ignoreId);
@@ -515,7 +527,7 @@ class CompanyIssuedItemTransactionController extends Controller
             ->orderByDesc('id');
 
         if (!empty($filters['status'])) {
-            $query->where('status', $filters['status']);
+            // handled after quantity-derived status mapping
         }
 
         if (!empty($filters['employee_id'])) {
@@ -586,13 +598,17 @@ class CompanyIssuedItemTransactionController extends Controller
     private function describeRecord(EmployeeIssuedItem $record): string
     {
         return sprintf(
-            'id=%d, employee=%s, item=%s, quantity=%d, issued_date=%s, status=%s, condition=%s',
+            'id=%d, employee=%s, item=%s, quantity=%d, returned=%d, lost=%d, damaged=%d, active=%d, issued_date=%s, status=%s, condition=%s',
             (int) $record->id,
             $this->employeeDisplayName($record->employee),
             (string) ($record->item?->item_name ?? 'Unknown'),
             (int) $record->quantity,
+            (int) $record->returned_quantity,
+            (int) $record->lost_quantity,
+            (int) $record->damaged_quantity,
+            (int) $record->active_quantity,
             optional($record->date_issued)->format('Y-m-d') ?: 'null',
-            (string) $record->status,
+            $this->resolveStatus($record),
             (string) ($record->item_condition ?? 'null')
         );
     }
@@ -600,7 +616,7 @@ class CompanyIssuedItemTransactionController extends Controller
     private function buildChangeSummary(array $old, EmployeeIssuedItem $record): string
     {
         $changes = [];
-        $fields = ['employee_id', 'company_item_id', 'quantity', 'item_condition', 'remarks', 'status'];
+        $fields = ['employee_id', 'company_item_id', 'quantity', 'returned_quantity', 'lost_quantity', 'damaged_quantity', 'item_condition', 'remarks', 'status'];
 
         foreach ($fields as $field) {
             $oldValue = $old[$field] ?? null;
@@ -624,5 +640,45 @@ class CompanyIssuedItemTransactionController extends Controller
         }
 
         return empty($changes) ? 'no field values changed' : implode('; ', $changes);
+    }
+
+    private function resolveStatus(EmployeeIssuedItem $record): string
+    {
+        return $this->resolveStatusFromNumbers(
+            quantity: (int) $record->quantity,
+            returnedQuantity: (int) $record->returned_quantity,
+            lostQuantity: (int) $record->lost_quantity,
+            damagedQuantity: (int) $record->damaged_quantity,
+        );
+    }
+
+    private function resolveStatusFromNumbers(int $quantity, int $returnedQuantity, int $lostQuantity, int $damagedQuantity): string
+    {
+        $activeQuantity = max(0, $quantity - $returnedQuantity - $lostQuantity - $damagedQuantity);
+        $hasReturned = $returnedQuantity > 0;
+        $hasLost = $lostQuantity > 0;
+        $hasDamaged = $damagedQuantity > 0;
+
+        if ($activeQuantity > 0 && ! $hasReturned && ! $hasLost && ! $hasDamaged) {
+            return 'issued';
+        }
+
+        if ($activeQuantity > 0) {
+            return 'partial';
+        }
+
+        if ($hasReturned && ! $hasLost && ! $hasDamaged) {
+            return 'returned';
+        }
+
+        if ($hasLost && ! $hasReturned && ! $hasDamaged) {
+            return 'lost';
+        }
+
+        if ($hasDamaged && ! $hasReturned && ! $hasLost) {
+            return 'damaged';
+        }
+
+        return 'mixed';
     }
 }

@@ -41,12 +41,24 @@ function employeeIssuedCondition(value) {
 }
 
 function employeeIssuedStatusBadge(status) {
+    if (status === 'partial') {
+        return '<span class="badge bg-warning-subtle text-warning border border-warning-subtle">Partial</span>';
+    }
+
     if (status === 'returned') {
         return '<span class="badge bg-success-subtle text-success border border-success-subtle">Returned</span>';
     }
 
     if (status === 'lost') {
         return '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Lost</span>';
+    }
+
+    if (status === 'damaged') {
+        return '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Damaged</span>';
+    }
+
+    if (status === 'mixed') {
+        return '<span class="badge bg-dark-subtle text-dark border border-dark-subtle">Mixed</span>';
     }
 
     return '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Issued</span>';
@@ -134,6 +146,10 @@ function loadEmployeeIssuedItems() {
                 index + 1,
                 `<div>${employeeIssuedEscape(row.item_name || '')}</div><div class="text-muted small">${employeeIssuedEscape(row.item_category || '')}</div>`,
                 `<div class="text-center">${employeeIssuedEscape(row.quantity || 0)}</div>`,
+                `<div class="text-center">${employeeIssuedEscape(row.returned_quantity || 0)}</div>`,
+                `<div class="text-center">${employeeIssuedEscape(row.lost_quantity || 0)}</div>`,
+                `<div class="text-center">${employeeIssuedEscape(row.damaged_quantity || 0)}</div>`,
+                `<div class="text-center fw-semibold">${employeeIssuedEscape(row.active_quantity || 0)}</div>`,
                 employeeIssuedEscape(row.date_issued || ''),
                 employeeIssuedEscape(row.issued_by_name || ''),
                 employeeIssuedEscape(employeeIssuedCondition(row.item_condition)),

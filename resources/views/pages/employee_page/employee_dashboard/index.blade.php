@@ -219,9 +219,67 @@
         </div>
     </div>
 </div>
+
+@if($popupMemo)
+<div class="modal fade" id="employeeMemoPopupModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header border-0 pb-0">
+                <div>
+                    <span class="badge {{ $popupMemo->severity === 'violation' ? 'text-bg-danger' : ($popupMemo->severity === 'warning' ? 'text-bg-warning' : 'text-bg-info') }} mb-2">
+                        {{ ucfirst($popupMemo->severity) }} Memo
+                    </span>
+                    <h5 class="modal-title fw-semibold">{{ $popupMemo->title }}</h5>
+                    <small class="text-muted">This memo requires your attention before you continue using the system.</small>
+                </div>
+            </div>
+            <div class="modal-body pt-3">
+                <p class="mb-3">{{ $popupMemo->description }}</p>
+                <div class="alert alert-primary mb-0">
+                    Required action: Please acknowledge this memo, then review it on your memo page and submit your response if needed.
+                </div>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-primary" id="employeeMemoPopupAction">
+                    <i class="bi bi-arrow-right-circle me-1"></i> Open Memo Page
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
 @endsection
 @endhasrole
 
 @push('scripts')
 <script src="{{ asset('js/employee_page/employee_dashboard/employee_dashboard.js') }}"></script>
+@if($popupMemo)
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const modalElement = document.getElementById('employeeMemoPopupModal');
+    if (!modalElement) return;
+
+    const modal = new bootstrap.Modal(modalElement, {
+        backdrop: 'static',
+        keyboard: false
+    });
+
+    modal.show();
+
+    document.getElementById('employeeMemoPopupAction')?.addEventListener('click', function () {
+        ajaxRequest({
+            method: 'POST',
+            url: @json(route('employee_page.memos.acknowledge')),
+            data: { memo_id: @json($popupMemo->id) },
+            successCallback: function () {
+                window.location = @json(route('employee_page.memos.index'));
+            },
+            errorCallback: function (xhr) {
+                Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to acknowledge memo.', 'error');
+            }
+        });
+    });
+});
+</script>
+@endif
 @endpush

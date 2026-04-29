@@ -7,6 +7,43 @@
         ->map(fn ($part) => strtoupper(substr($part, 0, 1)))
         ->implode('') ?: 'U';
     $userPhotoUrl = $authUser?->employee?->eminfo?->photo_url;
+    $employeeAnnouncementHasUnseen = false;
+    $employeeApprovalHasPending = false;
+    $employeeApprovalCounts = [
+        'leave' => 0,
+        'travel_order' => 0,
+        'official_business' => 0,
+        'overtime_request' => 0,
+        'overtime_claim' => 0,
+        'total' => 0,
+    ];
+
+    if ($authUser?->hasRole('employee')) {
+        $employeeRecord = $authUser->employee instanceof \App\Models\EmployeeModel
+            ? $authUser->employee
+            : \App\Models\EmployeeModel::query()
+                ->where('id', $authUser->employee_id ?? 0)
+                ->orWhere('accname', $authUser->username ?? '')
+                ->first();
+
+        if ($employeeRecord) {
+            $employeeAnnouncementHasUnseen = \App\Models\Announcement::query()
+                ->where('is_active', true)
+                ->where(function ($query) use ($employeeRecord) {
+                    $query->whereDoesntHave('views', function ($viewQuery) use ($employeeRecord) {
+                        $viewQuery->where('employee_id', $employeeRecord->id);
+                    })->orWhereHas('views', function ($viewQuery) use ($employeeRecord) {
+                        $viewQuery->where('employee_id', $employeeRecord->id)
+                            ->whereColumn('seen_at', '<', 'announcements.updated_at');
+                    });
+                })
+                ->exists();
+        }
+
+        $employeeApprovalCounts = app(\App\Services\Employee\ApprovalNotificationService::class)
+            ->pendingApprovalCounts($authUser);
+        $employeeApprovalHasPending = ($employeeApprovalCounts['total'] ?? 0) > 0;
+    }
 
     $activeRibbon = match (true) {
         $path === 'dashboard' => null,
@@ -15,6 +52,8 @@
         str_starts_with($path, 'report') => 'reports',
         str_starts_with($path, 'employee_page/dashboard') => 'employee-dashboard',
         str_starts_with($path, 'employee_page/filling') => 'filling',
+        str_starts_with($path, 'employee_page/memos') => 'employee-memos',
+        str_starts_with($path, 'employee_page/announcements') => 'employee-announcements',
         str_starts_with($path, 'employee_page/approval') => 'approval',
         str_starts_with($path, 'employee_page/issued-items') => 'employee-issued-items',
         str_starts_with($path, 'employee_page/employee-pay-slip') => 'employee-payslip',
@@ -22,7 +61,7 @@
         default => null,
     };
 
-    $hasRibbonPage = !in_array($activeRibbon, [null, 'employee-dashboard', 'employee-mydtr', 'employee-payslip', 'employee-issued-items'], true);
+    $hasRibbonPage = !in_array($activeRibbon, [null, 'employee-dashboard', 'employee-mydtr', 'employee-payslip', 'employee-issued-items', 'employee-memos', 'employee-announcements'], true);
 @endphp
 
 <header class="rb {{ $hasRibbonPage ? '' : 'rb--menu-closed' }}">
@@ -61,12 +100,22 @@
                 role="tab"
                 onclick="window.location='{{ route('employee_page.dashboard') }}'">
             <span class="rb-tab-label rb-tab-label--full">Dashboard</span>
-            <span class="rb-tab-label rb-tab-label--short">Dash</span>
+            <span class="rb-tab-label rb-tab-label--short">Dashboard</span>
             </button>
 
             <button class="rb-tab {{ $activeRibbon === 'filling' ? 'is-active' : '' }}" type="button" data-ribbon="filling" role="tab">
               <span class="rb-tab-label rb-tab-label--full">Filling</span>
               <span class="rb-tab-label rb-tab-label--short">File</span>
+            </button>
+
+            <button
+                class="rb-tab {{ request()->routeIs('employee_page.memos.*') ? 'is-active' : '' }}"
+                type="button"
+                data-ribbon="employee-memos"
+                role="tab"
+                onclick="window.location='{{ route('employee_page.memos.index') }}'">
+            <span class="rb-tab-label rb-tab-label--full">Memos</span>
+            <span class="rb-tab-label rb-tab-label--short">Memo</span>
             </button>
 
             <button
@@ -96,12 +145,28 @@
                 role="tab"
                 onclick="window.location='{{ route('employee_page.employee_issued_items.index') }}'">
             <span class="rb-tab-label rb-tab-label--full">Issued Items</span>
-            <span class="rb-tab-label rb-tab-label--short">Items</span>
+            <span class="rb-tab-label rb-tab-label--short">Item</span>
             </button>
 
             <button class="rb-tab {{ $activeRibbon === 'approval' ? 'is-active' : '' }}" type="button" data-ribbon="approval" role="tab">
               <span class="rb-tab-label rb-tab-label--full">Approval</span>
-              <span class="rb-tab-label rb-tab-label--short">Approve</span>
+              <span class="rb-tab-label rb-tab-label--short">Approval</span>
+              @if($employeeApprovalHasPending)
+                  <span class="rb-tab-dot" aria-label="Pending approvals"></span>
+              @endif
+            </button>
+
+            <button
+                class="rb-tab {{ request()->routeIs('employee_page.announcements.*') ? 'is-active' : '' }}"
+                type="button"
+                data-ribbon="employee-announcements"
+                role="tab"
+                onclick="window.location='{{ route('employee_page.announcements.index') }}'">
+            <span class="rb-tab-label rb-tab-label--full">Announcements</span>
+            <span class="rb-tab-label rb-tab-label--short">News</span>
+            @if($employeeAnnouncementHasUnseen)
+                <span class="rb-tab-dot" aria-label="Unread announcements"></span>
+            @endif
             </button>
             @endhasrole
         </nav>

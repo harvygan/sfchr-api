@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Services\System\ActivityLogger;
+use App\Services\Memo\MemoRestrictionService;
 use App\Models\UserManagement\UserModel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,8 @@ class LoginController extends Controller
     private const MODULE_KEY = 'authentication';
 
     public function __construct(
-        private readonly ActivityLogger $activityLogger
+        private readonly ActivityLogger $activityLogger,
+        private readonly MemoRestrictionService $memoRestrictionService
     ) {
     }
 
@@ -71,7 +73,7 @@ class LoginController extends Controller
             'status' => 200,
             'success' => true,
             'message' => 'Login successful',
-            'redirect' => route('dashboard'),
+            'redirect' => $this->resolveRedirectRoute($user, $employee),
         ]);
     }
 
@@ -170,5 +172,22 @@ class LoginController extends Controller
         }
 
         return (string) $value;
+    }
+
+    private function resolveRedirectRoute(UserModel $user, ?EmployeeModel $employee): string
+    {
+        if ($user->hasRole('employee')) {
+            if ($this->memoRestrictionService->employeeIsSuspended($employee)) {
+                return route('employee_page.account-restricted');
+            }
+
+            if ($this->memoRestrictionService->employeeHasPendingMemoResponse($employee)) {
+                return route('employee_page.memos.index');
+            }
+
+            return route('employee_page.dashboard');
+        }
+
+        return route('dashboard');
     }
 }

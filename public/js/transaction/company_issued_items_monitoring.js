@@ -43,12 +43,24 @@ function monitoringCondition(value) {
 }
 
 function monitoringStatusBadge(status) {
+    if (status === 'partial') {
+        return '<span class="badge bg-warning-subtle text-warning border border-warning-subtle">Partial</span>';
+    }
+
     if (status === 'returned') {
         return '<span class="badge bg-success-subtle text-success border border-success-subtle">Returned</span>';
     }
 
     if (status === 'lost') {
         return '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Lost</span>';
+    }
+
+    if (status === 'damaged') {
+        return '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Damaged</span>';
+    }
+
+    if (status === 'mixed') {
+        return '<span class="badge bg-dark-subtle text-dark border border-dark-subtle">Mixed</span>';
     }
 
     return '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Issued</span>';
@@ -173,6 +185,7 @@ function loadMonitoringPage() {
                 monitoringEscape(row.employee_name || ''),
                 `<div>${monitoringEscape(row.item_name || '')}</div><div class="text-muted small">${monitoringEscape(row.item_category || '')}</div>`,
                 `<div class="text-center">${monitoringEscape(row.quantity || 0)}</div>`,
+                `<div class="text-center fw-semibold">${monitoringEscape(row.active_quantity || 0)}</div>`,
                 monitoringEscape(row.date_issued || ''),
                 monitoringEscape(row.issued_by_name || ''),
                 monitoringEscape(monitoringCondition(row.item_condition)),
@@ -185,6 +198,7 @@ function loadMonitoringPage() {
                 `<div class="text-center">${monitoringEscape(row.active_items || 0)}</div>`,
                 `<div class="text-center">${monitoringEscape(row.returned_items || 0)}</div>`,
                 `<div class="text-center">${monitoringEscape(row.lost_items || 0)}</div>`,
+                `<div class="text-center">${monitoringEscape(row.damaged_items || 0)}</div>`,
                 `<div class="text-center">${monitoringEscape(row.total_transactions || 0)}</div>`,
                 monitoringEscape(row.latest_issue_date || '-')
             ]));
@@ -194,6 +208,10 @@ function loadMonitoringPage() {
                 monitoringEscape(row.employee_name || ''),
                 `<div>${monitoringEscape(row.item_name || '')}</div><div class="text-muted small">${monitoringEscape(row.item_category || '')}</div>`,
                 `<div class="text-center">${monitoringEscape(row.quantity || 0)}</div>`,
+                `<div class="text-center">${monitoringEscape(row.returned_quantity || 0)}</div>`,
+                `<div class="text-center">${monitoringEscape(row.lost_quantity || 0)}</div>`,
+                `<div class="text-center">${monitoringEscape(row.damaged_quantity || 0)}</div>`,
+                `<div class="text-center fw-semibold">${monitoringEscape(row.active_quantity || 0)}</div>`,
                 monitoringEscape(row.date_issued || ''),
                 monitoringEscape(row.issued_by_name || ''),
                 monitoringEscape(monitoringCondition(row.item_condition)),

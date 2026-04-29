@@ -1,0 +1,322 @@
+<?php
+
+namespace App\Http\Controllers\Pages\Setup;
+
+use App\Http\Controllers\Controller;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
+use App\Models\EmployeeModel;
+use App\Models\Memo;
+use App\Models\MemoDecision;
+use App\Models\MemoResponse;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class MemoController extends Controller
+{
+    private const MODULE_KEY = 'memo_management';
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger
+    ) {
+        $this->middleware('auth');
+    }
+
+    public function index()
+    {
+        return view('pages.setup.memos.index');
+    }
+
+    public function load(): JsonResponse
+    {
+        $memos = Memo::query()
+            ->with(['employee', 'assignedBy', 'response', 'decision.decidedBy'])
+            ->latest('assigned_at')
+            ->latest('id')
+            ->get()
+            ->map(fn (Memo $memo) => $this->transformMemo($memo));
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'memos' => $memos,
+            ],
+        ]);
+    }
+
+    public function employees(): JsonResponse
+    {
+        $validated = request()->validate([
+            'branch_id' => ['nullable', 'integer'],
+            'department_id' => ['nullable', 'integer'],
+        ]);
+
+        $employees = EmployeeModel::query()
+            ->with(['department:id,name', 'branchDetail:id,name'])
+            ->select(['id', 'fname', 'mname', 'lname', 'ecode', 'branch', 'dept'])
+            ->when(!empty($validated['branch_id']), fn ($query) => $query->where('branch', (int) $validated['branch_id']))
+            ->when(!empty($validated['department_id']), fn ($query) => $query->where('dept', (int) $validated['department_id']))
+            ->orderBy('lname')
+            ->orderBy('fname')
+            ->get()
+            ->map(function (EmployeeModel $employee) {
+                return [
+                    'id' => $employee->id,
+                    'text' => trim($employee->full_name . ($employee->ecode ? ' (' . $employee->ecode . ')' : '')),
+                    'ecode' => (string) ($employee->ecode ?? ''),
+                    'name' => $employee->full_name,
+                    'branch_id' => $employee->branch,
+                    'branch_name' => $employee->branchDetail?->name,
+                    'department_id' => $employee->dept,
+                    'department_name' => $employee->department?->name,
+                ];
+            });
+
+        $branches = ComBranch::query()
+            ->select(['id', 'name'])
+            ->orderBy('name')
+            ->get()
+            ->map(fn (ComBranch $branch) => [
+                'id' => (int) $branch->id,
+                'name' => (string) $branch->name,
+            ]);
+
+        $departments = DepartmentModel::query()
+            ->select(['id', 'name'])
+            ->orderBy('name')
+            ->get()
+            ->map(fn (DepartmentModel $department) => [
+                'id' => (int) $department->id,
+                'name' => (string) $department->name,
+            ]);
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'employees' => $employees,
+                'branches' => $branches,
+                'departments' => $departments,
+            ],
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        try {
+            $validated = $request->validate([
+                'title' => ['required', 'string', 'max:180'],
+                'description' => ['required', 'string', 'max:5000'],
+                'employee_ids' => ['required', 'array', 'min:1'],
+                'employee_ids.*' => ['integer', 'exists:employee,id'],
+                'severity' => ['required', 'in:info,warning,violation'],
+                'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf,doc,docx,webp', 'max:5120'],
+            ]);
+
+            $attachmentPath = $request->hasFile('attachment')
+                ? $request->file('attachment')->store('memos/attachments', 'public')
+                : null;
+
+            $batchKey = (string) Str::uuid();
+            $assignedAt = now();
+            $created = collect();
+
+            DB::transaction(function () use ($validated, $attachmentPath, $batchKey, $assignedAt, $created) {
+                foreach ($validated['employee_ids'] as $employeeId) {
+                    $created->push(Memo::create([
+                        'batch_key' => $batchKey,
+                        'employee_id' => (int) $employeeId,
+                        'assigned_by' => auth()->id(),
+                        'title' => $validated['title'],
+                        'description' => $validated['description'],
+                        'severity' => $validated['severity'],
+                        'attachment_path' => $attachmentPath,
+                        'assigned_at' => $assignedAt,
+                    ]));
+                }
+            });
+
+            $this->logActivity(
+                'create',
+                sprintf(
+                    'Created memo batch %s for %d employee(s): title=%s, severity=%s.',
+                    $batchKey,
+                    $created->count(),
+                    $validated['title'],
+                    $validated['severity']
+                )
+            );
+
+            return response()->json([
+                'status' => true,
+                'message' => 'Memo assigned successfully.',
+            ], 201);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Validation failed.',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Failed to assign memo.',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    public function decide(Request $request): JsonResponse
+    {
+        try {
+            $validated = $request->validate([
+                'memo_id' => ['required', 'integer', 'exists:memos,id'],
+                'decision_type' => ['required', 'in:approved,under_review,suspended,rejected'],
+                'remarks' => ['nullable', 'string', 'max:5000', 'required_if:decision_type,suspended,rejected'],
+                'decided_at' => ['nullable', 'date'],
+            ]);
+
+            $memo = Memo::query()
+                ->with(['response', 'employee'])
+                ->findOrFail((int) $validated['memo_id']);
+
+            $decision = MemoDecision::updateOrCreate(
+                ['memo_id' => $memo->id],
+                [
+                    'employee_id' => $memo->employee_id,
+                    'memo_response_id' => $memo->response?->id,
+                    'decided_by' => auth()->id(),
+                    'decision_type' => $validated['decision_type'],
+                    'remarks' => $validated['remarks'] ?? null,
+                    'decided_at' => $validated['decided_at'] ?? now(),
+                ]
+            );
+
+            $this->logActivity(
+                'decision',
+                sprintf(
+                    'Memo decision updated: memo_id=%d, employee_id=%d, decision=%s.',
+                    $memo->id,
+                    $memo->employee_id,
+                    $decision->decision_type
+                )
+            );
+
+            return response()->json([
+                'status' => true,
+                'message' => 'Memo decision saved successfully.',
+            ]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Validation failed.',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Failed to save decision.',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    public function destroy(Request $request): JsonResponse
+    {
+        try {
+            $validated = $request->validate([
+                'memo_id' => ['required', 'integer', 'exists:memos,id'],
+            ]);
+
+            $memo = Memo::query()
+                ->with(['response', 'decision'])
+                ->findOrFail((int) $validated['memo_id']);
+
+            $attachmentPath = $memo->attachment_path;
+            $summary = sprintf('memo_id=%d, title=%s, employee_id=%d', $memo->id, $memo->title, $memo->employee_id);
+            $memo->delete();
+
+            if ($attachmentPath && ! Memo::query()->where('attachment_path', $attachmentPath)->exists()) {
+                Storage::disk('public')->delete($attachmentPath);
+            }
+
+            $this->logActivity('delete', 'Deleted memo: ' . $summary . '.');
+
+            return response()->json([
+                'status' => true,
+                'message' => 'Memo deleted successfully.',
+            ]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Validation failed.',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Failed to delete memo.',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    private function transformMemo(Memo $memo): array
+    {
+        $response = $memo->response;
+        $decision = $memo->decision;
+        $timezone = config('app.timezone', 'Asia/Manila');
+
+        return [
+            'id' => $memo->id,
+            'batch_key' => $memo->batch_key,
+            'title' => $memo->title,
+            'description' => $memo->description,
+            'severity' => $memo->severity,
+            'attachment_url' => $memo->attachment_url,
+            'assigned_at' => optional($memo->assigned_at)?->timezone($timezone)?->format('Y-m-d H:i:s'),
+            'assigned_at_label' => optional($memo->assigned_at)?->timezone($timezone)?->format('M d, Y h:i A'),
+            'acknowledged_at' => optional($memo->acknowledged_at)?->timezone($timezone)?->format('Y-m-d H:i:s'),
+            'employee' => [
+                'id' => $memo->employee?->id,
+                'name' => $memo->employee?->full_name,
+                'ecode' => $memo->employee?->ecode,
+            ],
+            'assigned_by_name' => $memo->assignedBy?->fullname ?? $memo->assignedBy?->username,
+            'response' => $response ? [
+                'id' => $response->id,
+                'response_text' => $response->response_text,
+                'status' => $response->status,
+                'responded_at' => optional($response->responded_at)?->timezone($timezone)?->format('Y-m-d H:i:s'),
+                'responded_at_label' => optional($response->responded_at)?->timezone($timezone)?->format('M d, Y h:i A'),
+            ] : null,
+            'decision' => $decision ? [
+                'id' => $decision->id,
+                'decision_type' => $decision->decision_type,
+                'remarks' => $decision->remarks,
+                'decided_at' => optional($decision->decided_at)?->timezone($timezone)?->format('Y-m-d'),
+                'decided_at_label' => optional($decision->decided_at)?->timezone($timezone)?->format('M d, Y h:i A'),
+                'decided_by_name' => $decision->decidedBy?->fullname ?? $decision->decidedBy?->username,
+            ] : null,
+            'response_status' => $memo->response_status,
+            'effective_status' => $memo->effective_status,
+        ];
+    }
+
+    private function logActivity(string $actionKey, string $activity): void
+    {
+        try {
+            $this->activityLogger->write(
+                moduleKey: self::MODULE_KEY,
+                actionKey: $actionKey,
+                activity: $activity,
+                employeeId: null
+            );
+        } catch (\Throwable) {
+        }
+    }
+}

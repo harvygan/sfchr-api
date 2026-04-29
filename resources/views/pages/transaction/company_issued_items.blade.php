@@ -78,7 +78,7 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Issued Items Transactions</h5>
-        <small class="text-muted">Track issued, returned, and lost company items per employee.</small>
+        <small class="text-muted">Track issued items per employee, including partial returned, lost, and damaged quantities.</small>
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
@@ -103,8 +103,11 @@
             <select id="issuedStatusFilter" class="form-select">
               <option value="">All Status</option>
               <option value="issued">Issued</option>
+              <option value="partial">Partial</option>
               <option value="returned">Returned</option>
               <option value="lost">Lost</option>
+              <option value="damaged">Damaged</option>
+              <option value="mixed">Mixed</option>
             </select>
           </div>
 
@@ -141,14 +144,18 @@
               <th style="width:70px;">No.</th>
               <th style="min-width:220px;">Employee</th>
               <th style="min-width:200px;">Item</th>
-              <th style="width:90px;" class="text-center">Qty</th>
+              <th style="width:90px;" class="text-center">Issued</th>
+              <th style="width:90px;" class="text-center">Returned</th>
+              <th style="width:90px;" class="text-center">Lost</th>
+              <th style="width:90px;" class="text-center">Damaged</th>
+              <th style="width:90px;" class="text-center">On Hand</th>
               <th style="width:120px;">Issued Date</th>
               <th style="width:160px;">Issued By</th>
               <th style="width:120px;">Condition</th>
               <th style="min-width:220px;">Remarks</th>
               <th style="width:120px;" class="text-center">Status</th>
-              <th style="width:120px;">Returned</th>
-              <th style="width:170px;" class="text-center">Action</th>
+              <th style="width:120px;">Updated</th>
+              <th style="width:190px;" class="text-center">Action</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -207,20 +214,6 @@
             </select>
           </div>
 
-          <div class="col-md-3">
-            <label class="form-label">Status</label>
-            <select class="form-select" id="issued_status" name="status" required>
-              <option value="issued">Issued</option>
-              <option value="returned">Returned</option>
-              <option value="lost">Lost</option>
-            </select>
-          </div>
-
-          <div class="col-md-3" id="issuedReturnedDateWrap" style="display:none;">
-            <label class="form-label">Date Returned</label>
-            <input type="date" class="form-control" id="issued_date_returned" name="date_returned">
-          </div>
-
           <div class="col-12">
             <label class="form-label">Remarks</label>
             <textarea class="form-control" id="issued_remarks" name="remarks" rows="4" placeholder="Optional notes, accountability remarks, or return/loss details"></textarea>
@@ -232,6 +225,87 @@
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
         <button type="submit" class="btn btn-primary px-4" id="issuedItemSaveBtn">
           <i class="bi bi-save me-1"></i> Save Transaction
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal fade" id="issuedAccountabilityModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <form id="issuedAccountabilityForm" class="modal-content border-0 shadow-lg rounded-3">
+      @csrf
+      <input type="hidden" name="id" id="accountability_id">
+
+      <div class="modal-header border-0 pb-0">
+        <div>
+          <h5 class="modal-title fw-semibold">
+            <i class="bi bi-clipboard-data me-2 text-primary"></i>
+            Update Item Accountability
+          </h5>
+          <small class="text-muted">Record partial returned, lost, and damaged quantities for this issued item.</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body pt-4">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">Employee</label>
+            <input type="text" class="form-control" id="accountability_employee" readonly>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Item</label>
+            <input type="text" class="form-control" id="accountability_item" readonly>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label">Issued Quantity</label>
+            <input type="number" class="form-control" id="accountability_quantity" readonly>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label">Returned Qty</label>
+            <input type="number" min="0" class="form-control" id="accountability_returned_quantity" name="returned_quantity" value="0" required>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label">Lost Qty</label>
+            <input type="number" min="0" class="form-control" id="accountability_lost_quantity" name="lost_quantity" value="0" required>
+          </div>
+
+          <div class="col-md-3">
+            <label class="form-label">Damaged Qty</label>
+            <input type="number" min="0" class="form-control" id="accountability_damaged_quantity" name="damaged_quantity" value="0" required>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label">Remaining On Hand</label>
+            <input type="number" class="form-control" id="accountability_active_quantity" readonly>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label">Update Date</label>
+            <input type="date" class="form-control" id="accountability_date_updated" name="date_updated">
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label">Current Status</label>
+            <input type="text" class="form-control" id="accountability_status" readonly>
+          </div>
+
+          <div class="col-12">
+            <label class="form-label">Remarks</label>
+            <textarea class="form-control" id="accountability_remarks" name="remarks" rows="4" placeholder="Optional notes about returned, lost, or damaged quantities"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary px-4">
+          <i class="bi bi-save me-1"></i> Save Accountability
         </button>
       </div>
     </form>
@@ -249,8 +323,7 @@ window.pageConfig = {
     get: @json(route('transaction.company-issued-items.get')),
     store: @json(route('transaction.company-issued-items.store')),
     update: @json(route('transaction.company-issued-items.update')),
-    returnItem: @json(route('transaction.company-issued-items.return')),
-    markLost: @json(route('transaction.company-issued-items.mark-lost')),
+    accountability: @json(route('transaction.company-issued-items.accountability')),
     delete: @json(route('transaction.company-issued-items.delete'))
   },
   csrfToken: @json(csrf_token())

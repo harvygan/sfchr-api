@@ -55,7 +55,7 @@ class EmployeeIssuedItemsController extends Controller
         }
 
         $validated = $request->validate([
-            'status' => ['nullable', 'in:issued,returned,lost'],
+            'status' => ['nullable', 'in:issued,partial,returned,lost,damaged,mixed'],
             'company_item_id' => ['nullable', 'integer'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date'],
@@ -88,20 +88,32 @@ class EmployeeIssuedItemsController extends Controller
         }
 
         $rows = $query->get()->map(function (EmployeeIssuedItem $row) {
+            $status = $this->resolveStatus($row);
+
             return [
                 'id' => (int) $row->id,
                 'item_name' => (string) ($row->item?->item_name ?? ''),
                 'item_category' => (string) ($row->item?->category ?? ''),
                 'item_default_value' => $row->item?->default_value !== null ? (float) $row->item->default_value : null,
                 'quantity' => (int) $row->quantity,
+                'returned_quantity' => (int) $row->returned_quantity,
+                'lost_quantity' => (int) $row->lost_quantity,
+                'damaged_quantity' => (int) $row->damaged_quantity,
+                'active_quantity' => (int) $row->active_quantity,
                 'date_issued' => optional($row->date_issued)->format('Y-m-d'),
                 'issued_by_name' => $this->formatUserDisplayName($row->issuer),
                 'item_condition' => (string) ($row->item_condition ?? ''),
                 'remarks' => (string) ($row->remarks ?? ''),
-                'status' => (string) $row->status,
+                'status' => $status,
                 'date_returned' => optional($row->date_returned)->format('Y-m-d'),
                 'returned_by_name' => $this->formatUserDisplayName($row->returnProcessor),
             ];
+        })->filter(function (array $row) use ($validated) {
+            if (!empty($validated['status']) && $row['status'] !== $validated['status']) {
+                return false;
+            }
+
+            return true;
         })->values();
 
         return response()->json([
@@ -227,5 +239,36 @@ class EmployeeIssuedItemsController extends Controller
         }
 
         return (string) $value;
+    }
+
+    private function resolveStatus(EmployeeIssuedItem $record): string
+    {
+        $quantity = (int) $record->quantity;
+        $returnedQuantity = (int) $record->returned_quantity;
+        $lostQuantity = (int) $record->lost_quantity;
+        $damagedQuantity = (int) $record->damaged_quantity;
+        $activeQuantity = max(0, $quantity - $returnedQuantity - $lostQuantity - $damagedQuantity);
+
+        if ($activeQuantity > 0 && $returnedQuantity === 0 && $lostQuantity === 0 && $damagedQuantity === 0) {
+            return 'issued';
+        }
+
+        if ($activeQuantity > 0) {
+            return 'partial';
+        }
+
+        if ($returnedQuantity > 0 && $lostQuantity === 0 && $damagedQuantity === 0) {
+            return 'returned';
+        }
+
+        if ($lostQuantity > 0 && $returnedQuantity === 0 && $damagedQuantity === 0) {
+            return 'lost';
+        }
+
+        if ($damagedQuantity > 0 && $returnedQuantity === 0 && $lostQuantity === 0) {
+            return 'damaged';
+        }
+
+        return 'mixed';
     }
 }

@@ -50,6 +50,10 @@ use App\Models\Payreleasenet;
 use App\Models\Paycontribreak;
 use App\Models\EmLoanModel;
 use App\Models\EmployeeIssuedItem;
+use App\Models\Memo;
+use App\Models\MemoResponse;
+use App\Models\MemoDecision;
+use App\Models\AnnouncementView;
 
 class EmployeeModel extends Model
 {
@@ -214,6 +218,26 @@ class EmployeeModel extends Model
     public function salary()
     {
         return $this->hasOne(EmployeeSalaryModel::class, 'emid', 'id');
+    }
+
+    public function memos()
+    {
+        return $this->hasMany(Memo::class, 'employee_id', 'id');
+    }
+
+    public function memoResponses()
+    {
+        return $this->hasMany(MemoResponse::class, 'employee_id', 'id');
+    }
+
+    public function memoDecisions()
+    {
+        return $this->hasMany(MemoDecision::class, 'employee_id', 'id');
+    }
+
+    public function announcementViews()
+    {
+        return $this->hasMany(AnnouncementView::class, 'employee_id', 'id');
     }
 
     public function schedules()

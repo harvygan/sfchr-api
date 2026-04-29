@@ -8,6 +8,7 @@
         str_starts_with($path, 'report') => 'reports',
         str_starts_with($path, 'employee_page/dashboard') => 'employee-dashboard',
         str_starts_with($path, 'employee_page/filling') => 'filling',
+        str_starts_with($path, 'employee_page/memos') => 'employee-memos',
         str_starts_with($path, 'employee_page/approval') => 'approval',
         str_starts_with($path, 'employee_page/issued-items') => 'employee-issued-items',
         str_starts_with($path, 'employee_page/employee-pay-slip') => 'employee-payslip',
@@ -15,7 +16,7 @@
         default => null,
     };
 
-    $hasRibbonPage = !in_array($activeRibbon, [null, 'employee-dashboard', 'employee-mydtr', 'employee-payslip', 'employee-issued-items'], true);
+    $hasRibbonPage = !in_array($activeRibbon, [null, 'employee-dashboard', 'employee-mydtr', 'employee-payslip', 'employee-issued-items', 'employee-memos'], true);
 @endphp
 
 <div class="rb-ribbon {{ $hasRibbonPage ? '' : 'is-closed' }}">
@@ -317,6 +318,12 @@
         <a class="rb-tile" href="{{ url('setup/company-issued-items') }}">
           <i class="fi-rr-box-open" data-rb-icon="/images/setup-icon/setup issued item.png"></i><span>Company Issued Items</span>
         </a>
+        <a class="rb-tile" href="{{ url('setup/memos') }}">
+          <i class="fi-rr-clipboard-list" data-rb-icon="/images/setup-icon/memo.png"></i><span>Memos</span>
+        </a>
+        <a class="rb-tile" href="{{ url('setup/announcements') }}">
+          <i class="fi-rr-comment-alt" data-rb-icon="/images/setup-icon/announcement.png"></i><span>Announcements</span>
+        </a>
       </div>
     </div>
 
@@ -426,18 +433,27 @@
         @can('employee approval leave')
         <a class="rb-tile rb-tile--hero" href="{{ route('employee_page.approval.leave.index') }}">
             <i class="fi-rr-calendar-day" data-rb-icon="/images/transaction-icons/leave.png"></i><span>Leave</span>
+            @if(($employeeApprovalCounts['leave'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending leave approvals"></span>
+            @endif
         </a>
         @endcan
 
         @can('employee approval travel order')
         <a class="rb-tile" href="{{ route('employee_page.approval.travel_order.index') }}">
             <i class="fi-rr-globe" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Order</span>
+            @if(($employeeApprovalCounts['travel_order'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending travel order approvals"></span>
+            @endif
         </a>
         @endcan
 
         @can('employee approval official business')
         <a class="rb-tile" href="{{ route('employee_page.approval.official_business.index') }}">
             <i class="fi-rr-briefcase" data-rb-icon="/images/transaction-icons/official business time.png"></i><span>Official Business</span>
+            @if(($employeeApprovalCounts['official_business'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending official business approvals"></span>
+            @endif
         </a>
         @endcan
 
@@ -451,12 +467,18 @@
         @can('employee approval overtime request')
         <a class="rb-tile" href="{{ route('employee_page.approval.overtime_request.index') }}">
             <i class="fi-rr-time-past" data-rb-icon="/images/transaction-icons/overtime.png"></i><span>Overtime Request</span>
+            @if(($employeeApprovalCounts['overtime_request'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending overtime request approvals"></span>
+            @endif
         </a>
         @endcan
 
         @can('employee approval overtime claim')
         <a class="rb-tile" href="{{ route('employee_page.approval.overtime_claim.index') }}">
             <i class="fi-rr-money-bills" data-rb-icon="/images/transaction-icons/overtime claim.png"></i><span>Overtime Claim</span>
+            @if(($employeeApprovalCounts['overtime_claim'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending overtime claim approvals"></span>
+            @endif
         </a>
         @endcan
 

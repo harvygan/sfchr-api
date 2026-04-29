@@ -4,7 +4,10 @@ namespace App\Models\UserManagement;
 
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Spatie\Permission\Traits\HasRoles;
+use App\Models\Announcement;
 use App\Models\EmployeeModel;
+use App\Models\Memo;
+use App\Models\MemoDecision;
 use App\Models\System\LogHistory;
 
 class UserModel extends Authenticatable
@@ -44,5 +47,20 @@ class UserModel extends Authenticatable
     public function activityLogs()
     {
         return $this->hasMany(LogHistory::class, 'actor_user_id', 'id');
+    }
+
+    public function assignedMemos()
+    {
+        return $this->hasMany(Memo::class, 'assigned_by', 'id');
+    }
+
+    public function memoDecisions()
+    {
+        return $this->hasMany(MemoDecision::class, 'decided_by', 'id');
+    }
+
+    public function announcements()
+    {
+        return $this->hasMany(Announcement::class, 'posted_by', 'id');
     }
 }

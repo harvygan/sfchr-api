@@ -58,7 +58,7 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Company Issued Items Report</h5>
-        <small class="text-muted">Review active holdings, employee item accountability, and full issued item history.</small>
+        <small class="text-muted">Review active holdings, returned, lost, damaged, and full item accountability history.</small>
       </div>
 
       <input
@@ -125,11 +125,12 @@
                   <th style="width:70px;">No.</th>
                   <th style="min-width:220px;">Employee</th>
                   <th style="min-width:220px;">Item</th>
-                  <th style="width:90px;" class="text-center">Qty</th>
+                  <th style="width:90px;" class="text-center">Issued</th>
+                  <th style="width:90px;" class="text-center">On Hand</th>
                   <th style="width:120px;">Issued Date</th>
                   <th style="min-width:150px;">Issued By</th>
                   <th style="width:120px;">Condition</th>
-                  <th style="min-width:220px;">Remarks</th>
+                  <th style="min-width:220px;">Accountability Remarks</th>
                 </tr>
               </thead>
               <tbody></tbody>
@@ -147,6 +148,7 @@
                   <th style="width:120px;" class="text-center">Active Qty</th>
                   <th style="width:120px;" class="text-center">Returned Qty</th>
                   <th style="width:120px;" class="text-center">Lost Qty</th>
+                  <th style="width:120px;" class="text-center">Damaged Qty</th>
                   <th style="width:130px;" class="text-center">Transactions</th>
                   <th style="width:140px;">Latest Issue</th>
                 </tr>
@@ -164,13 +166,17 @@
                   <th style="width:70px;">No.</th>
                   <th style="min-width:220px;">Employee</th>
                   <th style="min-width:200px;">Item</th>
-                  <th style="width:90px;" class="text-center">Qty</th>
+                  <th style="width:90px;" class="text-center">Issued</th>
+                  <th style="width:90px;" class="text-center">Returned</th>
+                  <th style="width:90px;" class="text-center">Lost</th>
+                  <th style="width:90px;" class="text-center">Damaged</th>
+                  <th style="width:90px;" class="text-center">On Hand</th>
                   <th style="width:120px;">Issued Date</th>
                   <th style="min-width:140px;">Issued By</th>
                   <th style="width:120px;">Condition</th>
-                  <th style="min-width:220px;">Remarks</th>
+                  <th style="min-width:220px;">Accountability Remarks</th>
                   <th style="width:120px;" class="text-center">Status</th>
-                  <th style="width:120px;">Returned</th>
+                  <th style="width:120px;">Updated</th>
                   <th style="min-width:140px;">Processed By</th>
                 </tr>
               </thead>

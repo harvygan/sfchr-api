@@ -16,6 +16,8 @@ use App\Http\Controllers\Pages\Setup\DeductionController;
 use App\Http\Controllers\Pages\Setup\EmployeeController;
 use App\Http\Controllers\Pages\Setup\BenefitController;
 use App\Http\Controllers\Pages\Setup\CompanyIssuedItemController;
+use App\Http\Controllers\Pages\Setup\MemoController;
+use App\Http\Controllers\Pages\Setup\AnnouncementController;
 use App\Http\Controllers\Pages\Setup\SalaryGradeController;
 use App\Http\Controllers\Pages\Setup\UsernameController;
 use App\Http\Controllers\Pages\Setup\UserLevelController;
@@ -110,6 +112,9 @@ use App\Http\Controllers\Employee_Pages\EmployeeOvertimeClaimApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeePayslipController;
 use App\Http\Controllers\Employee_Pages\EmployeeDashboardController;
 use App\Http\Controllers\Employee_Pages\EmployeeIssuedItemsController;
+use App\Http\Controllers\Employee_Pages\EmployeeAnnouncementController;
+use App\Http\Controllers\Employee_Pages\EmployeeMemoController;
+use App\Http\Controllers\Employee_Pages\EmployeeAccountRestrictionController;
 
 // test model
 use App\Http\Controllers\TestModelController;
@@ -133,7 +138,31 @@ Route::prefix('employee_page')
     ->middleware('role:employee')
     ->group(function () {
 
+    Route::get('account-restricted', [EmployeeAccountRestrictionController::class, 'index'])->name('account-restricted');
+
+    Route::prefix('memos')
+            ->name('memos.')
+            ->controller(EmployeeMemoController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/list', 'list')->name('list');
+                Route::post('/respond', 'respond')->name('respond');
+                Route::post('/acknowledge', 'acknowledge')->name('acknowledge');
+                Route::get('/popup', 'popup')->name('popup');
+            });
+
+    Route::middleware('employee.account.access')->group(function () {
+
     Route::get('dashboard', [EmployeeDashboardController::class, 'index'])->name('dashboard');
+
+    Route::prefix('announcements')
+        ->name('announcements.')
+        ->controller(EmployeeAnnouncementController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/list', 'list')->name('list');
+            Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+        });
 
     Route::prefix('issued-items')
             ->name('employee_issued_items.')
@@ -151,7 +180,7 @@ Route::prefix('employee_page')
             ->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::get('/periods', 'periods')->name('periods');
-                Route::get('/show', 'show')->name('show');
+                        Route::get('/show', 'show')->name('show');
             });
 
         Route::prefix('filling')
@@ -472,6 +501,8 @@ Route::prefix('employee_page')
                 Route::get('/download', [EmployeeMyDTRController::class, 'download'])->name('download');
 
             });
+
+    });
     });
 
 Route::prefix('report')
@@ -1683,8 +1714,7 @@ Route::prefix('transaction')
         Route::get('/get', 'get')->name('get');
         Route::post('/store', 'store')->name('store');
         Route::post('/update', 'update')->name('update');
-        Route::post('/return', 'markReturned')->name('return');
-        Route::post('/mark-lost', 'markLost')->name('mark-lost');
+        Route::post('/accountability', 'updateAccountability')->name('accountability');
         Route::post('/delete', 'destroy')->name('delete');
     });
 
@@ -2300,6 +2330,39 @@ Route::prefix('setup')
 
     Route::post('delete-company-issued-item', [CompanyIssuedItemController::class, 'destroy'])
         ->name('company-items.delete');
+
+    Route::get('memos', [MemoController::class, 'index'])
+        ->name('memos.index');
+
+    Route::get('load-memos', [MemoController::class, 'load'])
+        ->name('memos.load');
+
+    Route::get('memo-employees', [MemoController::class, 'employees'])
+        ->name('memos.employees');
+
+    Route::post('create-memo', [MemoController::class, 'store'])
+        ->name('memos.store');
+
+    Route::post('memo-decision', [MemoController::class, 'decide'])
+        ->name('memos.decide');
+
+    Route::post('delete-memo', [MemoController::class, 'destroy'])
+        ->name('memos.delete');
+
+    Route::get('announcements', [AnnouncementController::class, 'index'])
+        ->name('announcements.index');
+
+    Route::get('load-announcements', [AnnouncementController::class, 'load'])
+        ->name('announcements.load');
+
+    Route::post('create-announcement', [AnnouncementController::class, 'store'])
+        ->name('announcements.store');
+
+    Route::post('update-announcement', [AnnouncementController::class, 'update'])
+        ->name('announcements.update');
+
+    Route::post('delete-announcement', [AnnouncementController::class, 'destroy'])
+        ->name('announcements.delete');
 
 
 

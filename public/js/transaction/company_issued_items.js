@@ -100,21 +100,27 @@ function initSelect2() {
         placeholder: 'Select condition',
         allowClear: true
     });
-
-    $('#issued_status').select2({
-        ...s2Base,
-        dropdownParent: $('#issuedItemModal'),
-        minimumResultsForSearch: Infinity
-    });
 }
 
 function statusBadge(status) {
+    if (status === 'partial') {
+        return '<span class="badge bg-warning-subtle text-warning border border-warning-subtle">Partial</span>';
+    }
+
     if (status === 'returned') {
         return '<span class="badge bg-success-subtle text-success border border-success-subtle">Returned</span>';
     }
 
     if (status === 'lost') {
         return '<span class="badge bg-danger-subtle text-danger border border-danger-subtle">Lost</span>';
+    }
+
+    if (status === 'damaged') {
+        return '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Damaged</span>';
+    }
+
+    if (status === 'mixed') {
+        return '<span class="badge bg-dark-subtle text-dark border border-dark-subtle">Mixed</span>';
     }
 
     return '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Issued</span>';
@@ -205,6 +211,10 @@ function loadIssuedItems() {
                 escapeHtml(row.employee_name || ''),
                 `<div>${escapeHtml(row.item_name || '')}</div><div class="text-muted small">${escapeHtml(row.item_category || '')}</div>`,
                 `<div class="text-center">${escapeHtml(row.quantity || 0)}</div>`,
+                `<div class="text-center">${escapeHtml(row.returned_quantity || 0)}</div>`,
+                `<div class="text-center">${escapeHtml(row.lost_quantity || 0)}</div>`,
+                `<div class="text-center">${escapeHtml(row.damaged_quantity || 0)}</div>`,
+                `<div class="text-center fw-semibold">${escapeHtml(row.active_quantity || 0)}</div>`,
                 escapeHtml(row.date_issued || ''),
                 escapeHtml(row.issued_by_name || ''),
                 escapeHtml(conditionText(row.item_condition)),
@@ -232,16 +242,10 @@ function buildActionButtons(row) {
         </button>
     `);
 
-    if (row.status === 'issued') {
+    if ((Number(row.active_quantity) || 0) > 0 || (Number(row.returned_quantity) || 0) > 0 || (Number(row.lost_quantity) || 0) > 0 || (Number(row.damaged_quantity) || 0) > 0) {
         buttons.push(`
-            <button type="button" class="btn btn-sm btn-outline-primary btn-return-issued-item" data-id="${row.id}" title="Return">
-                <i class="fas fa-undo"></i>
-            </button>
-        `);
-
-        buttons.push(`
-            <button type="button" class="btn btn-sm btn-outline-warning btn-lost-issued-item" data-id="${row.id}" title="Mark Lost">
-                <i class="fas fa-triangle-exclamation"></i>
+            <button type="button" class="btn btn-sm btn-outline-primary btn-accountability-issued-item" data-id="${row.id}" title="Update Accountability">
+                <i class="fas fa-clipboard-check"></i>
             </button>
         `);
     }
@@ -261,27 +265,11 @@ function resetIssuedItemModal() {
     $('#issuedItemModalTitle').text('Issue Company Item');
     $('#issuedItemSaveBtn').html('<i class="bi bi-save me-1"></i> Save Transaction');
     $('#issued_date_issued').val(new Date().toISOString().slice(0, 10));
-    $('#issued_date_returned').val('');
 
     if ($.fn.select2) {
         $('#issued_employee_id').val('').trigger('change.select2');
         $('#issued_company_item_id').val('').trigger('change.select2');
         $('#issued_item_condition').val('').trigger('change.select2');
-        $('#issued_status').val('issued').trigger('change.select2');
-    }
-
-    toggleReturnedDate();
-}
-
-function toggleReturnedDate() {
-    const status = $('#issued_status').val();
-    const showReturnedDate = status === 'returned';
-    $('#issuedReturnedDateWrap').toggle(showReturnedDate);
-
-    if (!showReturnedDate) {
-        $('#issued_date_returned').val('');
-    } else if (!$('#issued_date_returned').val()) {
-        $('#issued_date_returned').val(new Date().toISOString().slice(0, 10));
     }
 }
 
@@ -311,10 +299,7 @@ function editIssuedItem(id) {
             $('#issued_quantity').val(row.quantity || 1);
             $('#issued_date_issued').val(row.date_issued || '');
             $('#issued_item_condition').val(String(row.item_condition || '')).trigger('change.select2');
-            $('#issued_status').val(String(row.status || 'issued')).trigger('change.select2');
-            $('#issued_date_returned').val(row.date_returned || '');
             $('#issued_remarks').val(row.remarks || '');
-            toggleReturnedDate();
             $('#issuedItemModal').modal('show');
         },
         errorCallback: function (xhr) {
@@ -332,9 +317,7 @@ function saveIssuedItem() {
         quantity: $('#issued_quantity').val(),
         date_issued: $('#issued_date_issued').val(),
         item_condition: $('#issued_item_condition').val(),
-        remarks: $('#issued_remarks').val(),
-        status: $('#issued_status').val(),
-        date_returned: $('#issued_date_returned').val()
+        remarks: $('#issued_remarks').val()
     };
 
     const isUpdate = payload.id && payload.id !== '';
@@ -365,59 +348,102 @@ function saveIssuedItem() {
     });
 }
 
-function returnIssuedItem(id) {
-    Swal.fire({
-        title: 'Mark item as returned?',
-        text: 'This will update the transaction status to returned.',
-        icon: 'question',
-        showCancelButton: true,
-        confirmButtonText: 'Yes, return item'
-    }).then((result) => {
-        if (!result.isConfirmed) return;
+function accountabilityStatusLabel(quantity, returnedQty, lostQty, damagedQty) {
+    const activeQty = Math.max(0, quantity - returnedQty - lostQty - damagedQty);
 
-        ajaxRequestCompat({
-            method: 'POST',
-            url: ROUTES.returnItem,
-            data: {
-                _token: CSRF,
-                id: id
-            },
-            successCallback: function (res) {
-                Swal.fire('Success', res.message || 'Item returned.', 'success');
-                loadIssuedItems();
-            },
-            errorCallback: function (xhr) {
-                Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to return item.', 'error');
+    if (activeQty > 0 && returnedQty === 0 && lostQty === 0 && damagedQty === 0) {
+        return 'Issued';
+    }
+
+    if (activeQty > 0) {
+        return 'Partial';
+    }
+
+    if (returnedQty > 0 && lostQty === 0 && damagedQty === 0) {
+        return 'Returned';
+    }
+
+    if (lostQty > 0 && returnedQty === 0 && damagedQty === 0) {
+        return 'Lost';
+    }
+
+    if (damagedQty > 0 && returnedQty === 0 && lostQty === 0) {
+        return 'Damaged';
+    }
+
+    return 'Mixed';
+}
+
+function recalcAccountabilityBalance() {
+    const issuedQty = Number($('#accountability_quantity').val() || 0);
+    const returnedQty = Number($('#accountability_returned_quantity').val() || 0);
+    const lostQty = Number($('#accountability_lost_quantity').val() || 0);
+    const damagedQty = Number($('#accountability_damaged_quantity').val() || 0);
+    const activeQty = Math.max(0, issuedQty - returnedQty - lostQty - damagedQty);
+
+    $('#accountability_active_quantity').val(activeQty);
+    $('#accountability_status').val(accountabilityStatusLabel(issuedQty, returnedQty, lostQty, damagedQty));
+}
+
+function openAccountabilityModal(id) {
+    ajaxRequestCompat({
+        method: 'GET',
+        url: ROUTES.get,
+        data: { id: id },
+        successCallback: function (res) {
+            const row = res.data?.record;
+            if (!row) {
+                Swal.fire('Error', 'Record not found.', 'error');
+                return;
             }
-        });
+
+            $('#accountability_id').val(row.id);
+            $('#accountability_employee').val(row.employee_name || '');
+            $('#accountability_item').val(row.item_name || '');
+            $('#accountability_quantity').val(row.quantity || 0);
+            $('#accountability_returned_quantity').val(row.returned_quantity || 0);
+            $('#accountability_lost_quantity').val(row.lost_quantity || 0);
+            $('#accountability_damaged_quantity').val(row.damaged_quantity || 0);
+            $('#accountability_date_updated').val(new Date().toISOString().slice(0, 10));
+            $('#accountability_remarks').val('');
+            recalcAccountabilityBalance();
+            $('#issuedAccountabilityModal').modal('show');
+        },
+        errorCallback: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load item accountability details.', 'error');
+        }
     });
 }
 
-function markIssuedItemLost(id) {
-    Swal.fire({
-        title: 'Mark item as lost/damaged?',
-        text: 'This will update the status and close the active issuance.',
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonText: 'Yes, mark lost'
-    }).then((result) => {
-        if (!result.isConfirmed) return;
+function saveAccountability() {
+    const payload = {
+        _token: CSRF,
+        id: $('#accountability_id').val(),
+        returned_quantity: $('#accountability_returned_quantity').val(),
+        lost_quantity: $('#accountability_lost_quantity').val(),
+        damaged_quantity: $('#accountability_damaged_quantity').val(),
+        date_updated: $('#accountability_date_updated').val(),
+        remarks: $('#accountability_remarks').val()
+    };
 
-        ajaxRequestCompat({
-            method: 'POST',
-            url: ROUTES.markLost,
-            data: {
-                _token: CSRF,
-                id: id
-            },
-            successCallback: function (res) {
-                Swal.fire('Success', res.message || 'Item marked as lost.', 'success');
-                loadIssuedItems();
-            },
-            errorCallback: function (xhr) {
-                Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to update item status.', 'error');
+    ajaxRequestCompat({
+        method: 'POST',
+        url: ROUTES.accountability,
+        data: payload,
+        successCallback: function (res) {
+            $('#issuedAccountabilityModal').modal('hide');
+            Swal.fire('Success', res.message || 'Accountability updated successfully.', 'success');
+            loadIssuedItems();
+        },
+        errorCallback: function (xhr) {
+            if (xhr?.status === 422) {
+                const errors = Object.values(xhr.responseJSON?.errors || {}).flat().join('<br>');
+                Swal.fire('Validation Error', errors || xhr.responseJSON?.message || 'Validation failed.', 'error');
+                return;
             }
-        });
+
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to update item accountability.', 'error');
+        }
     });
 }
 
@@ -467,24 +493,25 @@ function bindEvents() {
         saveIssuedItem();
     });
 
-    $('#issued_status').on('change', function () {
-        toggleReturnedDate();
+    $('#issuedAccountabilityForm').on('submit', function (e) {
+        e.preventDefault();
+        saveAccountability();
     });
 
     $('#issuedItemsTable tbody').on('click', '.btn-edit-issued-item', function () {
         editIssuedItem($(this).data('id'));
     });
 
-    $('#issuedItemsTable tbody').on('click', '.btn-return-issued-item', function () {
-        returnIssuedItem($(this).data('id'));
-    });
-
-    $('#issuedItemsTable tbody').on('click', '.btn-lost-issued-item', function () {
-        markIssuedItemLost($(this).data('id'));
+    $('#issuedItemsTable tbody').on('click', '.btn-accountability-issued-item', function () {
+        openAccountabilityModal($(this).data('id'));
     });
 
     $('#issuedItemsTable tbody').on('click', '.btn-delete-issued-item', function () {
         deleteIssuedItem($(this).data('id'));
+    });
+
+    $('#accountability_returned_quantity, #accountability_lost_quantity, #accountability_damaged_quantity').on('input', function () {
+        recalcAccountabilityBalance();
     });
 }
 
