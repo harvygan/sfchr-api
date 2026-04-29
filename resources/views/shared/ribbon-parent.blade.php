@@ -57,11 +57,12 @@
         str_starts_with($path, 'employee_page/approval') => 'approval',
         str_starts_with($path, 'employee_page/issued-items') => 'employee-issued-items',
         str_starts_with($path, 'employee_page/employee-pay-slip') => 'employee-payslip',
+        str_starts_with($path, 'employee_page/payables') => 'employee-payables',
         str_starts_with($path, 'employee_page/employee-mydtr') => 'employee-mydtr',
         default => null,
     };
 
-    $hasRibbonPage = !in_array($activeRibbon, [null, 'employee-dashboard', 'employee-mydtr', 'employee-payslip', 'employee-issued-items', 'employee-memos', 'employee-announcements'], true);
+    $hasRibbonPage = !in_array($activeRibbon, [null, 'employee-dashboard', 'employee-mydtr', 'employee-payslip', 'employee-payables', 'employee-issued-items', 'employee-memos', 'employee-announcements'], true);
 @endphp
 
 <header class="rb {{ $hasRibbonPage ? '' : 'rb--menu-closed' }}">
@@ -108,7 +109,6 @@
               <span class="rb-tab-label rb-tab-label--short">File</span>
             </button>
 
-            @can('view employee memos')
             <button
                 class="rb-tab {{ request()->routeIs('employee_page.memos.*') ? 'is-active' : '' }}"
                 type="button"
@@ -118,7 +118,6 @@
             <span class="rb-tab-label rb-tab-label--full">Memos</span>
             <span class="rb-tab-label rb-tab-label--short">Memo</span>
             </button>
-            @endcan
 
             <button
                 class="rb-tab {{ request()->routeIs('employee_page.employee_mydtr.*') ? 'is-active' : '' }}"
@@ -140,7 +139,18 @@
             <span class="rb-tab-label rb-tab-label--short">Slip</span>
             </button>
 
-            @can('view employee issued items')
+            @can('view employee payables')
+            <button
+                class="rb-tab {{ request()->routeIs('employee_page.payables.*') ? 'is-active' : '' }}"
+                type="button"
+                data-ribbon="employee-payables"
+                role="tab"
+                onclick="window.location='{{ route('employee_page.payables.index') }}'">
+            <span class="rb-tab-label rb-tab-label--full">Payables</span>
+            <span class="rb-tab-label rb-tab-label--short">Pay</span>
+            </button>
+            @endcan
+
             <button
                 class="rb-tab {{ request()->routeIs('employee_page.employee_issued_items.*') ? 'is-active' : '' }}"
                 type="button"
@@ -150,7 +160,6 @@
             <span class="rb-tab-label rb-tab-label--full">Issued Items</span>
             <span class="rb-tab-label rb-tab-label--short">Item</span>
             </button>
-            @endcan
 
             <button class="rb-tab {{ $activeRibbon === 'approval' ? 'is-active' : '' }}" type="button" data-ribbon="approval" role="tab">
               <span class="rb-tab-label rb-tab-label--full">Approval</span>
@@ -160,7 +169,6 @@
               @endif
             </button>
 
-            @can('view employee announcements')
             <button
                 class="rb-tab {{ request()->routeIs('employee_page.announcements.*') ? 'is-active' : '' }}"
                 type="button"
@@ -173,7 +181,6 @@
                 <span class="rb-tab-dot" aria-label="Unread announcements"></span>
             @endif
             </button>
-            @endcan
             @endhasrole
         </nav>
 

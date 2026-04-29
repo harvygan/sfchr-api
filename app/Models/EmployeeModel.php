@@ -54,6 +54,9 @@ use App\Models\Memo;
 use App\Models\MemoResponse;
 use App\Models\MemoDecision;
 use App\Models\AnnouncementView;
+use App\Models\CashAdvance;
+use App\Models\EmployeeAccountCharge;
+use App\Models\EmployeeAccountChargeDeduction;
 
 class EmployeeModel extends Model
 {
@@ -466,6 +469,31 @@ class EmployeeModel extends Model
     public function loans()
     {
         return $this->hasMany(EmLoanModel::class, 'employee', 'id');
+    }
+
+    public function cashAdvances()
+    {
+        return $this->hasMany(CashAdvance::class, 'employee_id', 'id');
+    }
+
+    public function employeeAccountCharges()
+    {
+        return $this->hasMany(EmployeeAccountCharge::class, 'employee_id', 'id');
+    }
+
+    public function activePayables()
+    {
+        return $this->hasMany(EmployeeAccountCharge::class, 'employee_id', 'id')
+            ->whereIn('status', [
+                EmployeeAccountCharge::STATUS_APPROVED,
+                EmployeeAccountCharge::STATUS_ACTIVE,
+                EmployeeAccountCharge::STATUS_ONGOING,
+            ]);
+    }
+
+    public function accountChargeDeductions()
+    {
+        return $this->hasMany(EmployeeAccountChargeDeduction::class, 'employee_id', 'id');
     }
 
     public function issuedItems()

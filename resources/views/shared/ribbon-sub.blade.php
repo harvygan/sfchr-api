@@ -12,11 +12,12 @@
         str_starts_with($path, 'employee_page/approval') => 'approval',
         str_starts_with($path, 'employee_page/issued-items') => 'employee-issued-items',
         str_starts_with($path, 'employee_page/employee-pay-slip') => 'employee-payslip',
+        str_starts_with($path, 'employee_page/payables') => 'employee-payables',
         str_starts_with($path, 'employee_page/employee-mydtr') => 'employee-mydtr',
         default => null,
     };
 
-    $hasRibbonPage = !in_array($activeRibbon, [null, 'employee-dashboard', 'employee-mydtr', 'employee-payslip', 'employee-issued-items', 'employee-memos'], true);
+    $hasRibbonPage = !in_array($activeRibbon, [null, 'employee-dashboard', 'employee-mydtr', 'employee-payslip', 'employee-payables', 'employee-issued-items', 'employee-memos'], true);
 @endphp
 
 <div class="rb-ribbon {{ $hasRibbonPage ? '' : 'is-closed' }}">
@@ -40,11 +41,9 @@
           <i class="fi-rr-clipboard-list"></i><span>Activity Logs</span>
         </a>
         @endcan
-        @can('report company issued items')
         <a class="rb-tile" href="{{ url('/report/company-issued-items/monitoring') }}">
           <i class="fi-rr-box-open" data-rb-icon="/images/report-icons/report issued item.png"></i><span>Issued Items</span>
         </a>
-        @endcan
       </div>
     </div>
 
@@ -275,14 +274,22 @@
           <i class="fi-rr-calendar-day" data-rb-icon="/images/transaction-icons/holiday.png"></i><span>Holiday</span>
         </a>
         @endCan
-        @can('transaction company issued items')
         <a class="rb-tile" href="{{ url('/transaction/company-issued-items') }}">
           <i class="fi-rr-box-open" data-rb-icon="/images/transaction-icons/transaction issue items.png"></i><span>Issued Items</span>
         </a>
-        @endcan
         <a class="rb-tile" href="{{ url('/transaction/loan') }}">
           <i class="fi-rr-bank" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Loan</span>
         </a>
+        @can('transaction cash advance')
+        <a class="rb-tile" href="{{ url('/transaction/cash-advance') }}">
+          <i class="fi-rr-money-bill-wave"></i><span>Cash Advance</span>
+        </a>
+        @endcan
+        @can('transaction employee account charges view')
+        <a class="rb-tile" href="{{ url('/transaction/employee-account-charges') }}">
+          <i class="fi-rr-receipt"></i><span>Account Charges</span>
+        </a>
+        @endcan
       </div>
     </div>
 
@@ -319,21 +326,15 @@
         </a>
         @endCan
 
-        @can('view company issued items')
         <a class="rb-tile" href="{{ url('setup/company-issued-items') }}">
           <i class="fi-rr-box-open" data-rb-icon="/images/setup-icon/setup issued item.png"></i><span>Company Issued Items</span>
         </a>
-        @endcan
-        @can('view memos')
         <a class="rb-tile" href="{{ url('setup/memos') }}">
           <i class="fi-rr-clipboard-list" data-rb-icon="/images/setup-icon/memo.png"></i><span>Memos</span>
         </a>
-        @endcan
-        @can('view announcements')
         <a class="rb-tile" href="{{ url('setup/announcements') }}">
           <i class="fi-rr-comment-alt" data-rb-icon="/images/setup-icon/announcement.png"></i><span>Announcements</span>
         </a>
-        @endcan
       </div>
     </div>
 
@@ -427,6 +428,12 @@
         <a class="rb-tile" href="{{ url('/employee_page/filling/overtime_claim') }}">
           <i class="fi-rr-money-bills" data-rb-icon="/images/transaction-icons/overtime claim.png"></i><span>Overtime Claim</span>
         </a>
+
+        @can('view employee cash advance')
+        <a class="rb-tile" href="{{ url('/employee_page/filling/cash_advance') }}">
+          <i class="fi-rr-money-bill-wave"></i><span>Cash Advance</span>
+        </a>
+        @endcan
 
       </div>
     </div>
