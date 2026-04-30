@@ -30,8 +30,8 @@ $(document).ready(function () {
     dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     pageLength: 10,
     columnDefs: [
-      { targets: [4, 5, 6, 8, 9], className: 'text-center' },
-      { targets: 9, className: 'text-end' }
+      { targets: [4, 5, 6, 8], className: 'text-center' },
+      { targets: 8, className: 'text-end' }
     ]
   });
 
@@ -53,7 +53,12 @@ $(document).ready(function () {
     memoEmployeePickerModalInstance?.hide();
   });
   $('#memoCreateForm').on('submit', submitMemoCreate);
-  $('#memoDecisionForm').on('submit', submitMemoDecision);
+  $('#memoDecisionForm').on('submit', function (e) {
+    submitMemoDecision(e, { closeAfterSave: false, successTitle: 'Message Sent' });
+  });
+  $('#memoApplyDecisionButton').on('click', function () {
+    submitMemoDecision(null, { closeAfterSave: true, successTitle: 'Decision Applied' });
+  });
   $(document).on('click', '#memoAttachmentTrigger', function () {
     $('#memoAttachmentsInput').trigger('click');
   });
@@ -113,6 +118,8 @@ function initMemoSelect2() {
 
   $('#memoDecisionForm select[name="decision_type"]').select2({
     ...base,
+    placeholder: 'Select Decision',
+    allowClear: true,
     minimumResultsForSearch: Infinity,
     dropdownParent: $('#memoDecisionModal')
   });
@@ -285,13 +292,14 @@ function updateMemoSelectedCount() {
   $('#memoEmployeeSelectedCount').text(`${count} selected`);
 }
 
-function loadMemos() {
+function loadMemos(callback) {
   ajaxRequest({
     method: 'GET',
     url: window.memoRoutes.load,
     successCallback: function (response) {
       memoRecords = response.data?.memos || [];
       renderMemoTable(memoRecords);
+      if (typeof callback === 'function') callback();
     },
     errorCallback: function (xhr) {
       Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load memos.', 'error');
@@ -303,11 +311,6 @@ function renderMemoTable(records) {
   memoTable.clear().draw();
 
   const rows = records.map((memo, index) => {
-    const attachments = Array.isArray(memo.attachments) ? memo.attachments : [];
-    const attachment = attachments.length
-      ? `<div class="memo-attachment-grid justify-content-center">${attachments.slice(0, 3).map(renderMemoAttachmentPreview).join('')}${attachments.length > 3 ? `<span class="memo-attachment-chip">+${attachments.length - 3}</span>` : ''}</div>`
-      : '<span class="text-muted">-</span>';
-
     const actions = `
       <button type="button" class="btn btn-sm btn-outline-primary me-1" onclick="openMemoDecisionModal(${memo.id})">
         <i class="fas fa-eye"></i>
@@ -324,9 +327,8 @@ function renderMemoTable(records) {
       `<div class="memo-description-preview">${escapeHtml(memo.description || '-')}</div>`,
       memoSeverityBadge(memo.severity),
       memoStatusBadge(memo.response_status),
-      memoStatusBadge(memo.effective_status),
+      memoDecisionBadge(memo),
       `<div>${escapeHtml(memo.assigned_at_label || '-')}</div><small class="text-muted">${escapeHtml(memo.assigned_by_name || '')}</small>`,
-      attachment,
       actions
     ];
   });
@@ -395,29 +397,48 @@ function submitMemoCreate(e) {
 function openMemoDecisionModal(id) {
   const memo = memoRecords.find((item) => Number(item.id) === Number(id));
   if (!memo) return;
+  const attachments = Array.isArray(memo.attachments) ? memo.attachments : [];
 
   $('#memoDecisionMemoId').val(memo.id);
   $('#memoDecisionEmployee').text(memo.employee?.name || '-');
   $('#memoDecisionTitle').text(memo.title || '-');
-  $('#memoDecisionDescription').text(memo.description || '-');
-  $('#memoDecisionResponse').text(memo.response?.response_text || 'No response submitted yet.');
-  $('#memoDecisionForm select[name="decision_type"]').val(memo.decision?.decision_type || (memo.response ? 'approved' : 'under_review'));
+  $('#memoDecisionConversation').html(renderMemoDecisionConversation(memo));
+  $('#memoDecisionAttachments').html(renderMemoDecisionAttachments(attachments));
+  $('#memoDecisionForm select[name="decision_type"]').val(memo.decision?.decision_type || '').trigger('change');
   $('#memoDecisionForm input[name="decided_at"]').val(memo.decision?.decided_at || new Date().toISOString().slice(0, 10));
-  $('#memoDecisionForm textarea[name="remarks"]').val(memo.decision?.remarks || '');
+  $('#memoDecisionForm textarea[name="remarks"]').val('');
   memoDecisionModalInstance?.show();
 }
 
-function submitMemoDecision(e) {
-  e.preventDefault();
+function submitMemoDecision(e, options = {}) {
+  e?.preventDefault();
+
+  const closeAfterSave = options.closeAfterSave !== false;
+  const successTitle = options.successTitle || 'Decision Saved';
+  const memoId = $('#memoDecisionMemoId').val();
 
   ajaxRequest({
     method: 'POST',
     url: window.memoRoutes.decide,
     data: $('#memoDecisionForm').serialize(),
     successCallback: function (response) {
-      memoDecisionModalInstance?.hide();
-      Swal.fire({ icon: 'success', title: 'Decision Saved', text: response.message, timer: 1800, showConfirmButton: false });
-      loadMemos();
+      if (closeAfterSave) {
+        memoDecisionModalInstance?.hide();
+      } else {
+        // Clear message input for conversation
+        $('#memoDecisionForm textarea[name="remarks"]').val('');
+        // Refresh the conversation history
+        loadMemos(() => {
+          const updatedMemo = memoRecords.find(m => Number(m.id) === Number(memoId));
+          if (updatedMemo) {
+            $('#memoDecisionConversation').html(renderMemoDecisionConversation(updatedMemo));
+            // Scroll to bottom
+            const convoBox = document.getElementById('memoDecisionConversation');
+            if (convoBox) convoBox.scrollTop = convoBox.scrollHeight;
+          }
+        });
+      }
+      Swal.fire({ icon: 'success', title: successTitle, text: response.message, timer: 1800, showConfirmButton: false });
     },
     errorCallback: function (xhr) {
       Swal.fire('Error', buildValidationMessage(xhr) || 'Unable to save memo decision.', 'error');
@@ -468,10 +489,22 @@ function memoStatusBadge(value) {
     approved: 'bg-success-subtle text-success border border-success-subtle',
     under_review: 'bg-warning-subtle text-warning border border-warning-subtle',
     suspended: 'bg-danger-subtle text-danger border border-danger-subtle',
-    rejected: 'bg-dark-subtle text-dark border border-dark-subtle'
+    rejected: 'bg-danger-subtle text-danger border border-danger-subtle'
   };
   const label = String(value || '').replace(/_/g, ' ');
   return `<span class="badge memo-status-badge ${map[value] || 'bg-secondary-subtle text-secondary border border-secondary-subtle'}">${capitalize(label)}</span>`;
+}
+
+function memoDecisionBadge(memo) {
+  if (!memo?.decision_status || memo.decision_status === 'pending') {
+    if (memo?.response_status !== 'responded') {
+      return '<span class="badge memo-status-badge bg-secondary-subtle text-secondary border border-secondary-subtle">No Response Yet</span>';
+    }
+
+    return memoStatusBadge('pending');
+  }
+
+  return memoStatusBadge(memo.decision_status);
 }
 
 function resetMemoAttachmentUploadPreview() {
@@ -543,7 +576,7 @@ function renderMemoAttachmentUploadPreview(files) {
     if (isImage) {
       const objectUrl = URL.createObjectURL(file);
       memoAttachmentPreviewUrls.push(objectUrl);
-      item.append(`<a href="${objectUrl}" target="_blank" title="${escapeHtml(file.name || '')} (${formatFileSize(file.size)})"><img src="${objectUrl}" alt="${escapeHtml(file.name || '')}"></a>`);
+      item.append(`<a href="${objectUrl}" target="_blank" class="memo-attachment-preview-link" title="${escapeHtml(file.name || '')} (${formatFileSize(file.size)})"><img src="${objectUrl}" alt="${escapeHtml(file.name || '')}"></a>`);
       item.append(removeButton);
       list.append(item);
       return;
@@ -553,7 +586,7 @@ function renderMemoAttachmentUploadPreview(files) {
       const objectUrl = URL.createObjectURL(file);
       memoAttachmentPreviewUrls.push(objectUrl);
       item.append(`
-        <a href="${objectUrl}" target="_blank" title="${escapeHtml(file.name || '')} (${formatFileSize(file.size)})">
+        <a href="${objectUrl}" target="_blank" class="memo-attachment-preview-link" title="${escapeHtml(file.name || '')} (${formatFileSize(file.size)})">
           <video preload="metadata" muted>
             <source src="${objectUrl}">
           </video>
@@ -614,6 +647,80 @@ function renderMemoAttachmentPreview(file) {
   return `<a href="${file?.url || '#'}" target="_blank" class="memo-attachment-chip" title="${name}">
     <i class="bi bi-paperclip"></i><span>${extension}</span>
   </a>`;
+}
+
+function renderMemoDecisionAttachments(attachments) {
+  if (!attachments.length) {
+    return '<span class="text-muted">No attachments uploaded.</span>';
+  }
+
+  return `<div class="memo-attachment-grid">${attachments.map(renderMemoAttachmentPreview).join('')}</div>`;
+}
+
+function renderMemoDecisionConversation(memo) {
+  const messages = [];
+  const adminName = escapeHtml(memo?.assigned_by_name || memo?.decision?.decided_by_name || 'Admin');
+  const employeeName = escapeHtml(memo?.employee?.name || 'Employee');
+
+  let anchorHtml = '';
+  if (memo?.description) {
+    anchorHtml = `
+      <div class="memo-description-anchor p-3 mb-3 border-bottom bg-light-subtle rounded-3">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <span class="small fw-bold text-primary text-uppercase" style="letter-spacing: 0.5px; font-size: 0.7rem;">Original Memo</span>
+          <span class="small text-muted" style="font-size: 0.65rem;">${escapeHtml(memo.assigned_at_label || '')}</span>
+        </div>
+        <div class="text-dark" style="line-height: 1.5; font-size: 0.95rem;">${escapeHtml(memo.description)}</div>
+        <div class="mt-2 small text-muted">— Issued by ${adminName}</div>
+      </div>
+    `;
+  }
+
+  if (memo?.response?.response_text) {
+    messages.push({
+      role: 'employee',
+      name: employeeName,
+      text: escapeHtml(memo.response.response_text),
+      time: escapeHtml(memo.response.responded_at_label || '')
+    });
+  }
+
+  if (memo?.decision?.remarks) {
+    const status = memo.decision.decision_type || '';
+    const map = {
+      pending: 'bg-secondary-subtle text-secondary border border-secondary-subtle',
+      responded: 'bg-primary-subtle text-primary border border-primary-subtle',
+      approved: 'bg-success-subtle text-success border border-success-subtle',
+      under_review: 'bg-warning-subtle text-warning border border-warning-subtle',
+      suspended: 'bg-danger-subtle text-danger border border-danger-subtle',
+      rejected: 'bg-danger-subtle text-danger border border-danger-subtle'
+    };
+    const badgeClass = map[status] || 'bg-secondary-subtle text-secondary border border-secondary-subtle';
+    const badgeHtml = `<div class="mb-1"><span class="badge ${badgeClass}" style="font-size: 0.65rem; padding: 0.25em 0.6em;">${capitalize(status.replace(/_/g, ' '))}</span></div>`;
+
+    messages.push({
+      role: 'admin',
+      name: escapeHtml(memo.decision.decided_by_name || memo.assigned_by_name || 'Admin'),
+      text: `${badgeHtml}${escapeHtml(memo.decision.remarks)}`,
+      time: escapeHtml(memo.decision.decided_at_label || '')
+    });
+  }
+
+  if (!messages.length) {
+    return '<span class="text-muted">No messages yet.</span>';
+  }
+
+  return `<div class="memo-conversation-history-inner p-1">
+    ${anchorHtml}
+    <div class="d-flex flex-column gap-3">
+      ${messages.map((message) => `
+        <div class="memo-chat-item ${message.role}">
+          <div class="memo-chat-meta">${message.name}${message.time ? ` • ${message.time}` : ''}</div>
+          <div class="memo-chat-bubble">${message.text}</div>
+        </div>
+      `).join('')}
+    </div>
+  </div>`;
 }
 
 function buildValidationMessage(xhr) {

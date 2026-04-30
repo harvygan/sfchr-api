@@ -114,11 +114,18 @@ class Memo extends Model
 
     public function getResponseStatusAttribute(): string
     {
-        return $this->response ? 'responded' : 'pending';
+        return $this->hasSubmittedResponse() ? 'responded' : 'pending';
     }
 
     public function getEffectiveStatusAttribute(): string
     {
         return $this->decision?->decision_type ?? $this->response_status;
+    }
+
+    public function hasSubmittedResponse(): bool
+    {
+        $responseText = trim((string) ($this->response?->response_text ?? ''));
+
+        return $responseText !== '';
     }
 }

@@ -112,8 +112,9 @@ class EmployeeMemoController extends Controller
             }
 
             $isRejected = $memo->decision?->decision_type === 'rejected';
+            $hasSubmittedResponse = $memo->hasSubmittedResponse();
 
-            if ($memo->response && ! $isRejected) {
+            if ($hasSubmittedResponse && ! $isRejected) {
                 return response()->json([
                     'status' => false,
                     'message' => 'This memo already has a submitted response.',
@@ -126,8 +127,12 @@ class EmployeeMemoController extends Controller
                     'status' => 'responded',
                     'responded_at' => now(),
                 ]);
-
-                $memo->decision?->delete();
+            } elseif ($memo->response) {
+                $memo->response->update([
+                    'response_text' => $validated['response_text'],
+                    'status' => 'responded',
+                    'responded_at' => now(),
+                ]);
             } else {
                 MemoResponse::create([
                     'memo_id' => $memo->id,
@@ -136,6 +141,10 @@ class EmployeeMemoController extends Controller
                     'status' => 'responded',
                     'responded_at' => now(),
                 ]);
+            }
+
+            if ($isRejected) {
+                $memo->decision?->delete();
             }
 
             return response()->json([
@@ -242,15 +251,17 @@ class EmployeeMemoController extends Controller
             'title' => $memo->title,
             'description' => $memo->description,
             'severity' => $memo->severity,
+            'employee_name' => $memo->employee?->full_name,
             'attachment_url' => $memo->attachment_url,
             'attachments' => $memo->attachment_items,
             'assigned_at' => optional($displayDate)?->timezone($timezone)?->format('Y-m-d H:i:s'),
             'assigned_at_date' => optional($displayDate)?->timezone($timezone)?->format('Y-m-d'),
             'assigned_at_label' => optional($displayDate)?->timezone($timezone)?->format('M d, Y h:i A'),
             'acknowledged_at' => optional($memo->acknowledged_at)?->timezone($timezone)?->format('Y-m-d H:i:s'),
+            'assigned_by_name' => $memo->assignedBy?->fullname ?? $memo->assignedBy?->username ?? 'Admin',
             'response_status' => $memo->response_status,
-            'requires_response' => ! $memo->response || $memo->effective_status === 'rejected',
-            'response' => $memo->response ? [
+            'requires_response' => ! $memo->hasSubmittedResponse() || $memo->effective_status === 'rejected',
+            'response' => $memo->hasSubmittedResponse() ? [
                 'response_text' => $memo->response->response_text,
                 'responded_at_label' => optional($memo->response->responded_at)?->timezone($timezone)?->format('M d, Y h:i A'),
             ] : null,

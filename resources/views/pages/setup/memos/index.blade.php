@@ -45,6 +45,22 @@
     flex:1 1 320px;
   }
   .memo-attachment-preview-item{position:relative;display:inline-flex}
+  .memo-attachment-preview-link{
+    display:block;
+    width:180px;
+    max-width:100%;
+    border-radius:14px;
+    overflow:hidden;
+    border:1px solid rgba(15,23,42,.1);
+    background:#0f172a;
+  }
+  .memo-attachment-preview-link img,
+  .memo-attachment-preview-link video{
+    display:block;
+    width:100%;
+    height:140px;
+    object-fit:cover;
+  }
   .memo-attachment-remove{
     position:absolute;
     top:6px;
@@ -96,7 +112,85 @@
     padding:16px;
     background:linear-gradient(180deg,#f8fafc 0%,#f1f5f9 100%);
   }
+  .memo-conversation-history{
+    max-height: 250px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .memo-conversation-history::-webkit-scrollbar {
+    width: 5px;
+  }
+  .memo-conversation-history::-webkit-scrollbar-thumb {
+    background: rgba(0,0,0,0.1);
+    border-radius: 10px;
+  }
+  .memo-chat-item{
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    max-width:86%;
+  }
+  .memo-chat-item.admin{
+    align-self:flex-end;
+  }
+  .memo-chat-item.employee{
+    align-self:flex-start;
+  }
+  .memo-chat-meta{
+    font-size:.78rem;
+    color:#64748b;
+    font-weight:600;
+  }
+  .memo-chat-item.admin .memo-chat-meta{
+    text-align:right;
+  }
+  .memo-chat-bubble{
+    border-radius:18px;
+    padding:12px 14px;
+    line-height:1.45;
+    white-space:pre-wrap;
+    word-break:break-word;
+    box-shadow:0 8px 20px rgba(15,23,42,.05);
+  }
+  .memo-chat-item.admin .memo-chat-bubble{
+    background:#dbeafe;
+    border:1px solid rgba(59,130,246,.16);
+    color:#0f172a;
+    border-top-right-radius:8px;
+  }
+  .memo-chat-item.employee .memo-chat-bubble{
+    background:#f8fafc;
+    border:1px solid rgba(15,23,42,.08);
+    color:#1e293b;
+    border-top-left-radius:8px;
+  }
+  .memo-chat-composer{
+    display:flex;
+    gap:12px;
+    align-items:center;
+    margin-top:14px;
+  }
+  .memo-chat-composer textarea{
+    height: 38px;
+    min-height: 38px;
+    resize: none;
+    padding-top: 8px;
+  }
+  .memo-chat-send{
+    white-space:nowrap;
+  }
   .memo-file-input{display:none}
+  .memo-decision-controls .select2-container--default .select2-selection--single,
+  .memo-decision-controls .form-control-sm {
+    height: 31px !important;
+    line-height: 31px !important;
+  }
+  .memo-decision-controls .select2-container--default .select2-selection--single .select2-selection__rendered {
+    line-height: 29px !important;
+  }
+  .memo-decision-controls .select2-container--default .select2-selection--single .select2-selection__arrow {
+    height: 29px !important;
+  }
 </style>
 @endpush
 
@@ -130,7 +224,6 @@
               <th width="120" class="text-center">Response</th>
               <th width="140" class="text-center">Decision</th>
               <th width="170">Assigned</th>
-              <th width="110" class="text-center">Attachment</th>
               <th width="180" class="text-end">Action</th>
             </tr>
           </thead>
@@ -152,7 +245,7 @@
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
-      <div class="modal-body pt-4">
+      <div class="modal-body pt-3">
         <div class="row g-3">
           <div class="col-md-8">
             <label class="form-label">Title</label>
@@ -213,7 +306,7 @@
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
-      <div class="modal-body pt-4">
+      <div class="modal-body pt-3">
         <div class="row g-3 mb-3">
           <div class="col-md-4">
             <label class="form-label">Branch</label>
@@ -267,7 +360,7 @@
 </div>
 
 <div class="modal fade" id="memoDecisionModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
     <form id="memoDecisionForm" class="modal-content border-0 shadow-lg">
       @csrf
       <input type="hidden" name="memo_id" id="memoDecisionMemoId">
@@ -278,43 +371,50 @@
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
-      <div class="modal-body pt-4">
-        <div class="mb-3">
-          <div class="small text-muted mb-1">Employee</div>
-          <div class="fw-semibold" id="memoDecisionEmployee"></div>
-        </div>
-        <div class="mb-3">
-          <div class="small text-muted mb-1">Memo</div>
-          <div class="fw-semibold" id="memoDecisionTitle"></div>
-          <div class="text-muted mt-1" id="memoDecisionDescription"></div>
-        </div>
-        <div class="mb-3">
-          <div class="small text-muted mb-1">Employee Response</div>
-          <div class="border rounded-3 p-3 bg-light-subtle" id="memoDecisionResponse">No response submitted yet.</div>
-        </div>
-        <div class="row g-3">
-          <div class="col-md-6">
-            <label class="form-label">Decision</label>
-            <select class="form-select" name="decision_type" required>
-              <option value="approved">Approved</option>
-              <option value="under_review">Under Review</option>
-              <option value="suspended">Suspend Employee</option>
-              <option value="rejected">Reject Response</option>
-            </select>
+      <div class="modal-body pt-3">
+        <div class="row g-3 mb-3">
+          <div class="col-md-7">
+            <div class="mb-3">
+              <div class="small text-muted mb-1">Employee</div>
+              <div class="fw-semibold" id="memoDecisionEmployee"></div>
+            </div>
+            <div class="mb-0">
+              <div class="small text-muted mb-1">Memo</div>
+              <div class="fw-semibold" id="memoDecisionTitle"></div>
+            </div>
           </div>
-          <div class="col-md-6">
-            <label class="form-label">Date Decided</label>
-            <input type="date" class="form-control" name="decided_at">
-          </div>
-          <div class="col-12">
-            <label class="form-label">Remarks</label>
-            <textarea class="form-control" name="remarks" rows="5" placeholder="Explain the final decision or restriction reason."></textarea>
+          <div class="col-md-5">
+            <div class="small text-muted mb-1">Attachments</div>
+            <div class="border rounded-3 p-3 bg-light-subtle h-100" id="memoDecisionAttachments" style="min-height: 100px; max-height: 120px; overflow-y: auto;">No attachments uploaded.</div>
           </div>
         </div>
-      </div>
-      <div class="modal-footer border-0 pt-0">
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-        <button type="submit" class="btn btn-primary px-4"><i class="bi bi-save me-1"></i> Save Decision</button>
+
+        <div class="mb-3">
+          <div class="small text-muted mb-1">Conversation</div>
+          <div class="border rounded-3 p-3 bg-light-subtle">
+            <div id="memoDecisionConversation" class="memo-conversation-history mb-3">No messages yet.</div>
+            
+            <div class="memo-decision-controls row g-2 mb-3 pt-3 border-top">
+              <div class="col-md-6">
+                <select class="form-select form-select-sm" name="decision_type" required>
+                  <option value="">Select Decision</option>
+                  <option value="approved">Approved</option>
+                  <option value="under_review">Under Review</option>
+                  <option value="suspended">Suspend Employee</option>
+                  <option value="rejected">Reject Response</option>
+                </select>
+              </div>
+              <div class="col-md-6">
+                <input type="date" class="form-control form-control-sm" name="decided_at" readonly>
+              </div>
+            </div>
+
+            <div class="memo-chat-composer">
+              <textarea class="form-control" name="remarks" rows="1" placeholder="Type your reply, rejection reason, or final decision message." required></textarea>
+              <button type="submit" class="btn btn-primary px-4 memo-chat-send"><i class="fas fa-check-circle me-1"></i> Submit</button>
+            </div>
+          </div>
+        </div>
       </div>
     </form>
   </div>

@@ -301,7 +301,7 @@ class MemoController extends Controller
                 'ecode' => $memo->employee?->ecode,
             ],
             'assigned_by_name' => $memo->assignedBy?->fullname ?? $memo->assignedBy?->username,
-            'response' => $response ? [
+            'response' => $memo->hasSubmittedResponse() ? [
                 'id' => $response->id,
                 'response_text' => $response->response_text,
                 'status' => $response->status,
@@ -317,6 +317,7 @@ class MemoController extends Controller
                 'decided_by_name' => $decision->decidedBy?->fullname ?? $decision->decidedBy?->username,
             ] : null,
             'response_status' => $memo->response_status,
+            'decision_status' => $decision?->decision_type ?? 'pending',
             'effective_status' => $memo->effective_status,
         ];
     }

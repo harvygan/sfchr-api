@@ -45,6 +45,79 @@
     white-space:normal;
   }
 
+  .employee-memo-attachment-list{
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+
+  .employee-memo-attachment-chip{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    padding:8px 12px;
+    border:1px solid rgba(15,23,42,.12);
+    border-radius:10px;
+    background:#fff;
+    color:#334155;
+    text-decoration:none;
+    font-size:.9rem;
+  }
+
+  .employee-memo-attachment-chip:hover{
+    color:#0f172a;
+    border-color:rgba(37,99,235,.35);
+    background:#eff6ff;
+  }
+
+  .memo-conversation-history{
+    max-height: 250px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .memo-conversation-history::-webkit-scrollbar {
+    width: 5px;
+  }
+  .memo-conversation-history::-webkit-scrollbar-thumb {
+    background: rgba(0,0,0,0.1);
+    border-radius: 10px;
+  }
+
+  .employee-memo-chat-item{
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    max-width:86%;
+  }
+  .employee-memo-chat-item.admin{ align-self:flex-start; }
+  .employee-memo-chat-item.employee{ align-self:flex-end; }
+  .employee-memo-chat-meta{
+    font-size:.78rem;
+    color:#64748b;
+    font-weight:600;
+  }
+  .employee-memo-chat-item.employee .employee-memo-chat-meta{ text-align:right; }
+  .employee-memo-chat-bubble{
+    border-radius:18px;
+    padding:12px 14px;
+    line-height:1.45;
+    white-space:pre-wrap;
+    word-break:break-word;
+    box-shadow:0 8px 20px rgba(15,23,42,.05);
+  }
+  .employee-memo-chat-item.admin .employee-memo-chat-bubble{
+    background:#f8fafc;
+    border:1px solid rgba(15,23,42,.08);
+    color:#1e293b;
+    border-top-left-radius:8px;
+  }
+  .employee-memo-chat-item.employee .employee-memo-chat-bubble{
+    background:#dbeafe;
+    border:1px solid rgba(59,130,246,.16);
+    color:#0f172a;
+    border-top-right-radius:8px;
+  }
+
   @media (max-width: 991.98px){
     .employee-memo-filter-row{
       grid-template-columns:repeat(2, minmax(0, 1fr));
@@ -59,6 +132,22 @@
     .employee-memo-filter-row{
       grid-template-columns:1fr;
     }
+  }
+  .memo-chat-composer{
+    display:flex;
+    gap:12px;
+    align-items:center;
+    margin-top:14px;
+  }
+  .memo-chat-composer textarea{
+    height: 38px;
+    min-height: 38px;
+    resize: none;
+    padding-top: 8px;
+  }
+  .memo-chat-send{
+    white-space:nowrap;
+    min-width:120px;
   }
 </style>
 @endpush
@@ -144,7 +233,7 @@
 </div>
 
 <div class="modal fade" id="employeeMemoResponseModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
     <form id="employeeMemoResponseForm" class="modal-content border-0 shadow-lg">
       @csrf
       <input type="hidden" name="memo_id" id="employeeMemoResponseId">
@@ -155,23 +244,31 @@
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
-      <div class="modal-body pt-4">
-        <div class="mb-3">
-          <div class="small text-muted mb-1">Memo Title</div>
-          <div class="fw-semibold" id="employeeMemoResponseTitle"></div>
+      <div class="modal-body pt-3">
+        <div class="row g-3 mb-3">
+          <div class="col-md-7">
+            <div class="mb-0">
+              <div class="small text-muted mb-1">Memo Title</div>
+              <div class="fw-semibold" id="employeeMemoResponseTitle"></div>
+            </div>
+          </div>
+          <div class="col-md-5">
+            <div class="small text-muted mb-1">Attachments</div>
+            <div class="border rounded-3 p-3 bg-light-subtle h-100" id="employeeMemoResponseAttachments" style="min-height: 100px; max-height: 120px; overflow-y: auto;">No attachments uploaded.</div>
+          </div>
         </div>
+
         <div class="mb-3">
-          <div class="small text-muted mb-1">Memo Description</div>
-          <div class="border rounded-3 bg-light-subtle p-3" id="employeeMemoResponseDescription"></div>
-        </div>
-        <div>
-          <label class="form-label">Your Response</label>
-          <textarea class="form-control" name="response_text" rows="6" placeholder="Type your explanation or response here..." required></textarea>
+          <div class="small text-muted mb-1">Conversation</div>
+          <div class="border rounded-3 bg-light-subtle p-3">
+            <div id="employeeMemoConversation" class="memo-conversation-history">No messages yet.</div>
+            <div class="memo-chat-composer border-top pt-3">
+              <textarea class="form-control" name="response_text" rows="1" placeholder="Type your explanation or response here..." required></textarea>
+              <button type="submit" class="btn btn-primary px-4 memo-chat-send"><i class="fas fa-paper-plane me-1"></i> Submit</button>
+            </div>
+          </div>
         </div>
       </div>
-      <div class="modal-footer border-0 pt-0">
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-        <button type="submit" class="btn btn-primary px-4"><i class="bi bi-send me-1"></i> Submit Response</button>
       </div>
     </form>
   </div>
