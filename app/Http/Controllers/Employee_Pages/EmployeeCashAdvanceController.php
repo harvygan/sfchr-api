@@ -12,6 +12,8 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class EmployeeCashAdvanceController extends Controller
 {
@@ -23,7 +25,11 @@ class EmployeeCashAdvanceController extends Controller
 
     public function index(): View
     {
-        return view('pages.employee_page.filling.cash_advance.index');
+        $employee = $this->currentEmployee();
+
+        return view('pages.employee_page.filling.cash_advance.index', [
+            'canFileCashAdvance' => $this->isRegularEmployee($employee),
+        ]);
     }
 
     public function list(Request $request): JsonResponse
@@ -52,6 +58,15 @@ class EmployeeCashAdvanceController extends Controller
 
     public function create(): JsonResponse
     {
+        $employee = $this->currentEmployee();
+
+        if (!$this->isRegularEmployee($employee)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Only regular employees can file a cash advance request.',
+            ], 422);
+        }
+
         return response()->json([
             'status' => true,
             'message' => 'Cash advance request form is available.',
@@ -61,6 +76,12 @@ class EmployeeCashAdvanceController extends Controller
     public function store(Request $request): JsonResponse
     {
         $employee = $this->currentEmployee();
+
+        if (!$this->isRegularEmployee($employee)) {
+            throw ValidationException::withMessages([
+                'employee_status' => 'Only regular employees can file a cash advance request.',
+            ]);
+        }
 
         $validated = $request->validate([
             'requested_amount' => ['required', 'numeric', 'min:1'],
@@ -243,5 +264,14 @@ class EmployeeCashAdvanceController extends Controller
         }
 
         abort(403, 'Authenticated user is not linked to an employee record.');
+    }
+
+    private function isRegularEmployee(EmployeeModel $employee): bool
+    {
+        $salary = DB::table('emsalary')
+            ->where('emid', (int) $employee->id)
+            ->first(['emstat']);
+
+        return $salary !== null && (int) ($salary->emstat ?? 1) === 0;
     }
 }

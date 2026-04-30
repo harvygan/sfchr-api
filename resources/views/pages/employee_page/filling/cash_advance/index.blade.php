@@ -14,10 +14,22 @@
                 <h5 class="mb-0 fw-semibold">Cash Advance / Bale</h5>
                 <small class="text-muted">Submit cash advance requests and monitor deduction status.</small>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#cashAdvanceModal">
+            <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                id="btnOpenCashAdvanceModal"
+                data-bs-toggle="modal"
+                data-bs-target="#cashAdvanceModal"
+                @disabled(!$canFileCashAdvance)
+            >
                 <i class="bi bi-plus-lg"></i> New Request
             </button>
         </div>
+        @unless($canFileCashAdvance)
+            <div class="alert alert-warning rounded-0 mb-0">
+                Only regular employees can file a cash advance request. Please coordinate with HR/Admin if your employee status needs updating.
+            </div>
+        @endunless
         <div class="card-body">
             <div class="row g-3 align-items-end mb-3">
                 <div class="col-md-3">
@@ -117,7 +129,8 @@ window.pageConfig = {
         store: @json(route('employee_page.filling.cash_advance.store')),
         show: @json(route('employee_page.filling.cash_advance.show', ['id' => '__ID__']))
     },
-    csrfToken: @json(csrf_token())
+    csrfToken: @json(csrf_token()),
+    canFileCashAdvance: @json($canFileCashAdvance)
 };
 </script>
 <script src="{{ asset('js/employee_page/filling/cash_advance/cash_advance.js') }}"></script>

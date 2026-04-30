@@ -89,7 +89,7 @@
                         <label class="form-label fw-semibold">Start Month</label>
                         <select class="form-select" id="startMonth" name="start_month" required>
                             @foreach(range(1, 12) as $month)
-                                <option value="{{ $month }}">{{ str_pad((string) $month, 2, '0', STR_PAD_LEFT) }}</option>
+                                <option value="{{ $month }}">{{ DateTime::createFromFormat('!m', (string) $month)->format('F') }}</option>
                             @endforeach
                         </select>
                     </div>

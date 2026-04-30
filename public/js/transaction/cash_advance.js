@@ -93,10 +93,17 @@ function loadDeductions() {
 function amortizationPreview() {
     const approved = Number($('#approvedAmount').val() || 0);
     const perPayroll = Number($('#deductionPerPayroll').val() || 0);
-    const payments = Number($('#numberOfPayments').val() || 0);
+    const retention = Number($('#retentionAmount').val() || 0);
+    const payrollAmount = Math.max(0, approved - retention);
+    const payments = approved > 0 && perPayroll > 0 ? Math.max(1, Math.ceil(payrollAmount / perPayroll)) : 0;
+
+    if (payments > 0) {
+        $('#numberOfPayments').val(payments);
+    }
+
     const total = perPayroll * payments;
-    const finalPayment = approved > 0 && perPayroll > 0 ? Math.max(0, approved - (perPayroll * Math.max(0, payments - 1))) : 0;
-    $('#amortizationPreview').text(`Configured total: ${money(total)}. Final payment will be capped at remaining balance, estimated final payment: ${money(finalPayment)}.`);
+    const finalPayment = payrollAmount > 0 && perPayroll > 0 ? Math.max(0, payrollAmount - (perPayroll * Math.max(0, payments - 1))) : 0;
+    $('#amortizationPreview').text(`Payroll-amortized amount: ${money(payrollAmount)}. Retention: ${money(retention)}. Configured payroll total: ${money(total)}. Final payment will be capped at remaining balance, estimated final payment: ${money(finalPayment)}.`);
 }
 
 function openApprove(id) {
@@ -172,7 +179,7 @@ $(function () {
     loadRows();
 
     $('#adminCashAdvanceStatus, #adminCashAdvanceDateFrom, #adminCashAdvanceDateTo').on('change', loadRows);
-    $('#approvedAmount, #deductionPerPayroll, #numberOfPayments').on('input', amortizationPreview);
+    $('#approvedAmount, #deductionPerPayroll, #retentionAmount').on('input', amortizationPreview);
 
     $(document).on('click', '.btn-approve-ca', function () { openApprove($(this).data('id')); });
     $(document).on('click', '.btn-reject-ca', function () { openReject($(this).data('id')); });

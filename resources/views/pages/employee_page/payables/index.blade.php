@@ -9,10 +9,11 @@
 @section('content')
 <div class="page-section" id="employeePayablesPage">
     <div class="row g-3 mb-3" id="payablesSummary">
-        <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><small class="text-muted">Cash Advance</small><h5 id="sumCashAdvance">0.00</h5></div></div></div>
-        <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><small class="text-muted">Total Payable</small><h5 id="sumTotalPayable">0.00</h5></div></div></div>
-        <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><small class="text-muted">Total Paid</small><h5 id="sumPaid">0.00</h5></div></div></div>
-        <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body"><small class="text-muted">Remaining Balance</small><h5 id="sumBalance">0.00</h5></div></div></div>
+        <div class="col-md"><div class="card border-0 shadow-sm"><div class="card-body"><small class="text-muted">Loan</small><h5 id="sumLoan">0.00</h5></div></div></div>
+        <div class="col-md"><div class="card border-0 shadow-sm"><div class="card-body"><small class="text-muted">Cash Advance</small><h5 id="sumCashAdvance">0.00</h5></div></div></div>
+        <div class="col-md"><div class="card border-0 shadow-sm"><div class="card-body"><small class="text-muted">Total Payable</small><h5 id="sumTotalPayable">0.00</h5></div></div></div>
+        <div class="col-md"><div class="card border-0 shadow-sm"><div class="card-body"><small class="text-muted">Total Paid</small><h5 id="sumPaid">0.00</h5></div></div></div>
+        <div class="col-md"><div class="card border-0 shadow-sm"><div class="card-body"><small class="text-muted">Remaining Balance</small><h5 id="sumBalance">0.00</h5></div></div></div>
     </div>
 
     <div class="card border-0 shadow-sm">
@@ -65,7 +66,8 @@
 window.pageConfig = {
     routes: {
         list: @json(route('employee_page.payables.list')),
-        show: @json(route('employee_page.payables.show', ['id' => '__ID__']))
+        show: @json(route('employee_page.payables.show', ['id' => '__ID__'])),
+        showLoan: @json(route('employee_page.payables.show_loan', ['id' => '__ID__']))
     }
 };
 </script>

@@ -15,6 +15,16 @@ function badge(status) {
     return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(String(status || '').replaceAll('_', ' '))}</span>`;
 }
 
+function sourceLabel(sourceType) {
+    const labels = {
+        cash_advance: 'Cash Advance/Bale',
+        loan: 'Loan',
+        other: 'Other Charge'
+    };
+
+    return labels[sourceType] || String(sourceType || '').replaceAll('_', ' ');
+}
+
 function initTable() {
     payablesTable = $('#payablesTable').DataTable({
         paging: true,
@@ -47,6 +57,7 @@ function detailTable(title, rows, columns) {
 function loadPayables() {
     $.get(ROUTES.list, function (response) {
         const summary = response.summary || {};
+        $('#sumLoan').text(money(summary.total_loan_amount));
         $('#sumCashAdvance').text(money(summary.total_cash_advance_amount));
         $('#sumTotalPayable').text(money(summary.total_payable_amount));
         $('#sumPaid').text(money(summary.total_paid));
@@ -55,7 +66,7 @@ function loadPayables() {
         payablesTable.clear();
         (response.data || []).forEach(function (row) {
             payablesTable.row.add([
-                escapeHtml(row.source_type),
+                escapeHtml(sourceLabel(row.source_type)),
                 escapeHtml(row.deduction_name),
                 money(row.approved_amount),
                 money(row.paid_amount),
@@ -64,15 +75,17 @@ function loadPayables() {
                 money(row.retention_amount),
                 escapeHtml(row.next_deduction_period),
                 badge(row.status),
-                `<div class="text-end"><button type="button" class="btn btn-sm btn-outline-primary btn-view-payable" data-id="${row.id}">View</button></div>`
+                `<div class="text-end"><button type="button" class="btn btn-sm btn-outline-primary btn-view-payable" data-id="${row.id}" data-type="${escapeHtml(row.record_type || 'account_charge')}">View</button></div>`
             ]);
         });
         payablesTable.draw();
     });
 }
 
-function showPayable(id) {
-    $.get(ROUTES.show.replace('__ID__', id), function (response) {
+function showPayable(id, type) {
+    const route = type === 'loan' ? ROUTES.showLoan : ROUTES.show;
+
+    $.get(route.replace('__ID__', id), function (response) {
         const row = response.data || {};
         $('#payableDetailsBody').html(`
             <div class="row g-3">
@@ -109,6 +122,6 @@ $(function () {
     initTable();
     loadPayables();
     $(document).on('click', '.btn-view-payable', function () {
-        showPayable($(this).data('id'));
+        showPayable($(this).data('id'), $(this).data('type'));
     });
 });

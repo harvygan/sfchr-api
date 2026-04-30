@@ -1,6 +1,7 @@
 const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const CSRF = CFG.csrfToken || '';
+const CAN_FILE_CASH_ADVANCE = Boolean(CFG.canFileCashAdvance);
 let cashAdvanceTable = null;
 
 function money(value) {
@@ -169,8 +170,17 @@ $(function () {
 
     $('#cashAdvanceStatus').on('change', loadRows);
 
+    if (!CAN_FILE_CASH_ADVANCE) {
+        $('#btnOpenCashAdvanceModal').prop('disabled', true);
+    }
+
     $('#cashAdvanceForm').on('submit', function (event) {
         event.preventDefault();
+
+        if (!CAN_FILE_CASH_ADVANCE) {
+            Swal.fire('Not Allowed', 'Only regular employees can file a cash advance request.', 'warning');
+            return;
+        }
 
         if (!$('#authorizeDeduction').is(':checked')) {
             Swal.fire('Authorization Required', 'Please authorize salary deduction before submitting.', 'warning');

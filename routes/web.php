@@ -385,6 +385,7 @@ Route::prefix('employee_page')
             ->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::get('/list', 'list')->name('list');
+                Route::get('/loan/{id}', 'showLoan')->whereNumber('id')->name('show_loan');
                 Route::get('/{id}', 'show')->whereNumber('id')->name('show');
             });
 
