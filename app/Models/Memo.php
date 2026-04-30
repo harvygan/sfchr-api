@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\Storage;
 
 class Memo extends Model
 {
+    private const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'];
+    private const VIDEO_EXTENSIONS = ['mp4', 'mov', 'avi', 'webm', 'mkv', 'm4v', 'mpeg', 'mpg'];
+
     protected $fillable = [
         'batch_key',
         'employee_id',
@@ -18,17 +21,20 @@ class Memo extends Model
         'description',
         'severity',
         'attachment_path',
+        'attachment_paths',
         'assigned_at',
         'acknowledged_at',
     ];
 
     protected $casts = [
+        'attachment_paths' => 'array',
         'assigned_at' => 'datetime',
         'acknowledged_at' => 'datetime',
     ];
 
     protected $appends = [
         'attachment_url',
+        'attachment_items',
         'response_status',
         'effective_status',
     ];
@@ -55,21 +61,55 @@ class Memo extends Model
 
     public function getAttachmentUrlAttribute(): ?string
     {
-        $path = trim((string) ($this->attachment_path ?? ''));
+        return collect($this->attachment_items)
+            ->pluck('url')
+            ->filter()
+            ->first();
+    }
 
-        if ($path === '') {
-            return null;
+    public function getAttachmentItemsAttribute(): array
+    {
+        $paths = $this->attachment_paths;
+
+        if (! is_array($paths) || ! count($paths)) {
+            $legacyPath = trim((string) ($this->attachment_path ?? ''));
+            $paths = $legacyPath !== '' ? [$legacyPath] : [];
         }
 
-        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://') || str_starts_with($path, '/')) {
-            return $path;
-        }
+        return collect($paths)
+            ->map(function ($path) {
+                $path = trim((string) $path);
 
-        if (Storage::disk('public')->exists($path)) {
-            return '/storage/' . ltrim($path, '/');
-        }
+                if ($path === '') {
+                    return null;
+                }
 
-        return null;
+                $extension = strtolower((string) pathinfo($path, PATHINFO_EXTENSION));
+                $isImage = in_array($extension, self::IMAGE_EXTENSIONS, true);
+                $url = null;
+
+                if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://') || str_starts_with($path, '/')) {
+                    $url = $path;
+                } elseif (Storage::disk('public')->exists($path)) {
+                    $url = '/storage/' . ltrim($path, '/');
+                }
+
+                if (! $url) {
+                    return null;
+                }
+
+                return [
+                    'path' => $path,
+                    'url' => $url,
+                    'name' => basename($path),
+                    'extension' => $extension,
+                    'is_image' => $isImage,
+                    'is_video' => in_array($extension, self::VIDEO_EXTENSIONS, true),
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
     }
 
     public function getResponseStatusAttribute(): string

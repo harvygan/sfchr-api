@@ -108,24 +108,29 @@ class MemoController extends Controller
     public function store(Request $request): JsonResponse
     {
         try {
+            $uploadErrors = $this->attachmentUploadErrors($request);
+
+            if ($uploadErrors !== []) {
+                throw ValidationException::withMessages($uploadErrors);
+            }
+
             $validated = $request->validate([
                 'title' => ['required', 'string', 'max:180'],
                 'description' => ['required', 'string', 'max:5000'],
                 'employee_ids' => ['required', 'array', 'min:1'],
                 'employee_ids.*' => ['integer', 'exists:employee,id'],
                 'severity' => ['required', 'in:info,warning,violation'],
-                'attachment' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf,doc,docx,webp', 'max:5120'],
+                'attachments' => ['nullable', 'array'],
+                'attachments.*' => ['file', 'max:102400'],
             ]);
 
-            $attachmentPath = $request->hasFile('attachment')
-                ? $request->file('attachment')->store('memos/attachments', 'public')
-                : null;
+            $attachmentPaths = $this->storeAttachments($request);
 
             $batchKey = (string) Str::uuid();
             $assignedAt = now();
             $created = collect();
 
-            DB::transaction(function () use ($validated, $attachmentPath, $batchKey, $assignedAt, $created) {
+            DB::transaction(function () use ($validated, $attachmentPaths, $batchKey, $assignedAt, $created) {
                 foreach ($validated['employee_ids'] as $employeeId) {
                     $created->push(Memo::create([
                         'batch_key' => $batchKey,
@@ -134,7 +139,8 @@ class MemoController extends Controller
                         'title' => $validated['title'],
                         'description' => $validated['description'],
                         'severity' => $validated['severity'],
-                        'attachment_path' => $attachmentPath,
+                        'attachment_path' => $attachmentPaths[0] ?? null,
+                        'attachment_paths' => $attachmentPaths,
                         'assigned_at' => $assignedAt,
                     ]));
                 }
@@ -236,12 +242,19 @@ class MemoController extends Controller
                 ->with(['response', 'decision'])
                 ->findOrFail((int) $validated['memo_id']);
 
-            $attachmentPath = $memo->attachment_path;
+            $attachmentPaths = collect($memo->attachment_items)->pluck('path')->filter()->values()->all();
             $summary = sprintf('memo_id=%d, title=%s, employee_id=%d', $memo->id, $memo->title, $memo->employee_id);
             $memo->delete();
 
-            if ($attachmentPath && ! Memo::query()->where('attachment_path', $attachmentPath)->exists()) {
-                Storage::disk('public')->delete($attachmentPath);
+            foreach ($attachmentPaths as $attachmentPath) {
+                $stillUsed = Memo::query()
+                    ->where('attachment_path', $attachmentPath)
+                    ->orWhereJsonContains('attachment_paths', $attachmentPath)
+                    ->exists();
+
+                if (! $stillUsed) {
+                    Storage::disk('public')->delete($attachmentPath);
+                }
             }
 
             $this->logActivity('delete', 'Deleted memo: ' . $summary . '.');
@@ -278,6 +291,7 @@ class MemoController extends Controller
             'description' => $memo->description,
             'severity' => $memo->severity,
             'attachment_url' => $memo->attachment_url,
+            'attachments' => $memo->attachment_items,
             'assigned_at' => optional($memo->assigned_at)?->timezone($timezone)?->format('Y-m-d H:i:s'),
             'assigned_at_label' => optional($memo->assigned_at)?->timezone($timezone)?->format('M d, Y h:i A'),
             'acknowledged_at' => optional($memo->acknowledged_at)?->timezone($timezone)?->format('Y-m-d H:i:s'),
@@ -305,6 +319,58 @@ class MemoController extends Controller
             'response_status' => $memo->response_status,
             'effective_status' => $memo->effective_status,
         ];
+    }
+
+    private function storeAttachments(Request $request): array
+    {
+        return collect($request->file('attachments', []))
+            ->map(fn ($file) => $file->store('memos/attachments', 'public'))
+            ->values()
+            ->all();
+    }
+
+    private function attachmentUploadErrors(Request $request): array
+    {
+        $errors = [];
+        $uploadedFiles = $request->file('attachments', []);
+        $rawFiles = $request->allFiles()['attachments'] ?? [];
+
+        foreach ($rawFiles as $index => $file) {
+            if (! $file || $file->isValid()) {
+                continue;
+            }
+
+            $name = $file->getClientOriginalName() ?: 'Attachment #' . ((int) $index + 1);
+            $errors["attachments.$index"] = [$this->uploadErrorMessage($name, $file->getError())];
+        }
+
+        // Covers edge cases where Symfony filtered invalid files out of request->file().
+        if ($errors === [] && is_array($uploadedFiles)) {
+            foreach ($uploadedFiles as $index => $file) {
+                if (! $file || $file->isValid()) {
+                    continue;
+                }
+
+                $name = $file->getClientOriginalName() ?: 'Attachment #' . ((int) $index + 1);
+                $errors["attachments.$index"] = [$this->uploadErrorMessage($name, $file->getError())];
+            }
+        }
+
+        return $errors;
+    }
+
+    private function uploadErrorMessage(string $name, int $errorCode): string
+    {
+        return match ($errorCode) {
+            \UPLOAD_ERR_INI_SIZE => "{$name} exceeds the server upload_max_filesize limit.",
+            \UPLOAD_ERR_FORM_SIZE => "{$name} exceeds the form upload size limit.",
+            \UPLOAD_ERR_PARTIAL => "{$name} was only partially uploaded. Please try again.",
+            \UPLOAD_ERR_NO_FILE => "{$name} was not received by the server.",
+            \UPLOAD_ERR_NO_TMP_DIR => "Server upload temp directory is missing.",
+            \UPLOAD_ERR_CANT_WRITE => "{$name} could not be written to disk.",
+            \UPLOAD_ERR_EXTENSION => "{$name} was blocked by a PHP extension.",
+            default => "{$name} failed to upload due to an unknown server error.",
+        };
     }
 
     private function logActivity(string $actionKey, string $activity): void

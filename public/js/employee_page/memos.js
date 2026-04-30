@@ -128,8 +128,9 @@ function renderEmployeeMemos() {
 
   const rows = employeeMemoRecords.map((memo, index) => {
     const canRespond = memo.requires_response && memo.effective_status !== 'suspended';
-    const attachmentLink = memo.attachment_url
-      ? `<a href="${memo.attachment_url}" target="_blank" class="btn btn-sm btn-outline-secondary">View</a>`
+    const attachments = Array.isArray(memo.attachments) ? memo.attachments : [];
+    const attachmentLink = attachments.length
+      ? attachments.map(renderEmployeeMemoAttachmentLink).join(' ')
       : '<span class="text-muted">-</span>';
 
     const responseHtml = memo.response
@@ -240,6 +241,13 @@ function capitalize(value) {
 
 function escapeHtml(value) {
   return $('<div>').text(value ?? '').html();
+}
+
+function renderEmployeeMemoAttachmentLink(file) {
+  const label = escapeHtml(file?.is_image ? 'Image' : (file?.is_video ? 'Video' : ((file?.extension || 'file').toUpperCase())));
+  const name = escapeHtml(file?.name || 'Attachment');
+
+  return `<a href="${file?.url || '#'}" target="_blank" class="btn btn-sm btn-outline-secondary mb-1" title="${name}">${label}</a>`;
 }
 
 window.openEmployeeMemoResponseModal = openEmployeeMemoResponseModal;

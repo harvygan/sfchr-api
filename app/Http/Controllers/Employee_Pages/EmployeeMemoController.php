@@ -243,6 +243,7 @@ class EmployeeMemoController extends Controller
             'description' => $memo->description,
             'severity' => $memo->severity,
             'attachment_url' => $memo->attachment_url,
+            'attachments' => $memo->attachment_items,
             'assigned_at' => optional($displayDate)?->timezone($timezone)?->format('Y-m-d H:i:s'),
             'assigned_at_date' => optional($displayDate)?->timezone($timezone)?->format('Y-m-d'),
             'assigned_at_label' => optional($displayDate)?->timezone($timezone)?->format('M d, Y h:i A'),

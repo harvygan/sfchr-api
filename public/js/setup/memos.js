@@ -8,6 +8,9 @@ let memoCreateModalInstance = null;
 let memoEmployeePickerModalInstance = null;
 let memoDecisionModalInstance = null;
 let returnToMemoCreateModal = false;
+let memoAttachmentPreviewUrls = [];
+let selectedMemoFiles = [];
+const MEMO_ATTACHMENT_MAX_BYTES = 100 * 1024 * 1024;
 
 $(document).ready(function () {
   const memoCreateModalEl = document.getElementById('memoCreateModal');
@@ -51,6 +54,12 @@ $(document).ready(function () {
   });
   $('#memoCreateForm').on('submit', submitMemoCreate);
   $('#memoDecisionForm').on('submit', submitMemoDecision);
+  $(document).on('click', '#memoAttachmentTrigger', function () {
+    $('#memoAttachmentsInput').trigger('click');
+  });
+  $('#memoAttachmentsInput').on('change', function () {
+    renderMemoAttachmentUploadPreview(this.files);
+  });
 
   $('#memoEmployeeBranchFilter, #memoEmployeeDepartmentFilter').on('change', renderMemoEmployeePickerTable);
   $('#memoEmployeeSearch').on('keyup', renderMemoEmployeePickerTable);
@@ -294,8 +303,9 @@ function renderMemoTable(records) {
   memoTable.clear().draw();
 
   const rows = records.map((memo, index) => {
-    const attachment = memo.attachment_url
-      ? `<a href="${memo.attachment_url}" target="_blank" class="btn btn-sm btn-outline-secondary">View</a>`
+    const attachments = Array.isArray(memo.attachments) ? memo.attachments : [];
+    const attachment = attachments.length
+      ? `<div class="memo-attachment-grid justify-content-center">${attachments.slice(0, 3).map(renderMemoAttachmentPreview).join('')}${attachments.length > 3 ? `<span class="memo-attachment-chip">+${attachments.length - 3}</span>` : ''}</div>`
       : '<span class="text-muted">-</span>';
 
     const actions = `
@@ -327,10 +337,12 @@ function renderMemoTable(records) {
 function openMemoCreateModal() {
   $('#memoCreateForm')[0].reset();
   selectedMemoEmployees = new Map();
+  selectedMemoFiles = [];
   $('#memoEmployeeBranchFilter').val('');
   $('#memoEmployeeDepartmentFilter').val('');
   $('#memoEmployeeSearch').val('');
   $('#memoSelectAllEmployees').prop('checked', false);
+  resetMemoAttachmentUploadPreview();
   renderMemoEmployeePickerTable();
   syncSelectedMemoEmployees();
   memoCreateModalInstance?.show();
@@ -344,8 +356,24 @@ function submitMemoCreate(e) {
     return;
   }
 
+  const oversizedFile = selectedMemoFiles.find((file) => file.size > MEMO_ATTACHMENT_MAX_BYTES);
+
+  if (oversizedFile) {
+    Swal.fire(
+      'File Too Large',
+      `${oversizedFile.name} is ${formatFileSize(oversizedFile.size)}. Maximum allowed size is 100 MB per file.`,
+      'warning'
+    );
+    return;
+  }
+
   const form = document.getElementById('memoCreateForm');
   const formData = new FormData(form);
+  formData.delete('attachments[]');
+
+  selectedMemoFiles.forEach((file) => {
+    formData.append('attachments[]', file);
+  });
 
   ajaxRequest({
     method: 'POST',
@@ -446,9 +474,169 @@ function memoStatusBadge(value) {
   return `<span class="badge memo-status-badge ${map[value] || 'bg-secondary-subtle text-secondary border border-secondary-subtle'}">${capitalize(label)}</span>`;
 }
 
+function resetMemoAttachmentUploadPreview() {
+  selectedMemoFiles = [];
+  revokeMemoAttachmentPreviewUrls();
+  $('#memoAttachmentPreview').html(`
+    <div class="memo-attachment-toolbar">
+      <button type="button" class="memo-attachment-trigger" id="memoAttachmentTrigger">
+        <i class="bi bi-paperclip"></i>
+        <span>Choose Files</span>
+      </button>
+      <div class="memo-attachment-list">
+        <span class="memo-attachment-empty">No files selected. Maximum 100 MB per file.</span>
+      </div>
+    </div>
+  `);
+  $('#memoAttachmentsInput').val('');
+}
+
+function renderMemoAttachmentUploadPreview(files) {
+  const preview = $('#memoAttachmentPreview');
+  const incomingFiles = Array.from(files || []);
+
+  if (incomingFiles.length) {
+    const existingKeys = new Set(
+      selectedMemoFiles.map((file) => `${file.name}__${file.size}__${file.lastModified}`)
+    );
+
+    incomingFiles.forEach((file) => {
+      const key = `${file.name}__${file.size}__${file.lastModified}`;
+
+      if (!existingKeys.has(key)) {
+        selectedMemoFiles.push(file);
+        existingKeys.add(key);
+      }
+    });
+  }
+
+  revokeMemoAttachmentPreviewUrls();
+  preview.html(`
+    <div class="memo-attachment-toolbar">
+      <button type="button" class="memo-attachment-trigger" id="memoAttachmentTrigger">
+        <i class="bi bi-paperclip"></i>
+        <span>${selectedMemoFiles.length ? 'Add More Files' : 'Choose Files'}</span>
+      </button>
+      <div class="memo-attachment-list"></div>
+    </div>
+  `);
+
+  const list = preview.find('.memo-attachment-list');
+
+  if (!selectedMemoFiles.length) {
+    list.html('<span class="memo-attachment-empty">No files selected. Maximum 100 MB per file.</span>');
+    $('#memoAttachmentsInput').val('');
+    return;
+  }
+
+  selectedMemoFiles.forEach((file, index) => {
+    const extension = String(file.name || '').split('.').pop().toLowerCase();
+    const isImage = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'].includes(extension);
+    const isVideo = ['mp4', 'mov', 'avi', 'webm', 'mkv', 'm4v', 'mpeg', 'mpg'].includes(extension);
+    const item = $(`<div class="memo-attachment-preview-item"></div>`);
+    const removeButton = $(`
+      <button type="button" class="memo-attachment-remove" title="Remove file" aria-label="Remove file" data-index="${index}">
+        <span aria-hidden="true">&times;</span>
+      </button>
+    `);
+
+    if (isImage) {
+      const objectUrl = URL.createObjectURL(file);
+      memoAttachmentPreviewUrls.push(objectUrl);
+      item.append(`<a href="${objectUrl}" target="_blank" title="${escapeHtml(file.name || '')} (${formatFileSize(file.size)})"><img src="${objectUrl}" alt="${escapeHtml(file.name || '')}"></a>`);
+      item.append(removeButton);
+      list.append(item);
+      return;
+    }
+
+    if (isVideo) {
+      const objectUrl = URL.createObjectURL(file);
+      memoAttachmentPreviewUrls.push(objectUrl);
+      item.append(`
+        <a href="${objectUrl}" target="_blank" title="${escapeHtml(file.name || '')} (${formatFileSize(file.size)})">
+          <video preload="metadata" muted>
+            <source src="${objectUrl}">
+          </video>
+        </a>
+      `);
+      item.append(removeButton);
+      list.append(item);
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    memoAttachmentPreviewUrls.push(objectUrl);
+    item.append(`
+      <a href="${objectUrl}" target="_blank" class="memo-attachment-chip" title="${escapeHtml(file.name || '')} (${formatFileSize(file.size)})">
+        <i class="bi bi-paperclip"></i><span>${escapeHtml((extension || 'file').toUpperCase())}</span>
+      </a>
+    `);
+    item.append(removeButton);
+    list.append(item);
+  });
+
+  $('.memo-attachment-remove').off('click').on('click', function () {
+    const index = Number($(this).data('index'));
+
+    if (Number.isNaN(index)) {
+      return;
+    }
+
+    selectedMemoFiles.splice(index, 1);
+    renderMemoAttachmentUploadPreview([]);
+  });
+  $('#memoAttachmentsInput').val('');
+}
+
+function revokeMemoAttachmentPreviewUrls() {
+  memoAttachmentPreviewUrls.forEach((url) => URL.revokeObjectURL(url));
+  memoAttachmentPreviewUrls = [];
+}
+
+function renderMemoAttachmentPreview(file) {
+  if (file?.is_image) {
+    return `<a href="${file.url}" target="_blank" title="${escapeHtml(file.name || '')}"><img src="${file.url}" alt="${escapeHtml(file.name || '')}"></a>`;
+  }
+
+  if (file?.is_video) {
+    const name = escapeHtml(file?.name || 'Video');
+
+    return `<a href="${file?.url || '#'}" target="_blank" title="${name}">
+      <video preload="metadata" muted>
+        <source src="${file?.url || '#'}">
+      </video>
+    </a>`;
+  }
+
+  const extension = escapeHtml((file?.extension || 'file').toUpperCase());
+  const name = escapeHtml(file?.name || 'Attachment');
+
+  return `<a href="${file?.url || '#'}" target="_blank" class="memo-attachment-chip" title="${name}">
+    <i class="bi bi-paperclip"></i><span>${extension}</span>
+  </a>`;
+}
+
 function buildValidationMessage(xhr) {
   if (xhr?.status === 422 && xhr.responseJSON?.errors) {
-    return Object.values(xhr.responseJSON.errors).flat().join('\n');
+    const lines = [];
+
+    Object.entries(xhr.responseJSON.errors).forEach(([field, messages]) => {
+      messages.forEach((message) => {
+        const match = field.match(/^attachments\.(\d+)$/);
+
+        if (match && /failed to upload/i.test(message)) {
+          const fileIndex = Number(match[1]);
+          const file = selectedMemoFiles[fileIndex];
+          const fileLabel = file?.name || `Attachment #${fileIndex + 1}`;
+          lines.push(`${fileLabel} failed to upload. It may be larger than 100 MB.`);
+          return;
+        }
+
+        lines.push(message);
+      });
+    });
+
+    return lines.join('\n');
   }
   return xhr?.responseJSON?.message || '';
 }
@@ -463,6 +651,20 @@ function escapeQuote(value) {
 
 function capitalize(value) {
   return String(value || '').replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function formatFileSize(bytes) {
+  const size = Number(bytes || 0);
+
+  if (size >= 1024 * 1024) {
+    return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  if (size >= 1024) {
+    return `${Math.round(size / 1024)} KB`;
+  }
+
+  return `${size} B`;
 }
 
 window.openMemoDecisionModal = openMemoDecisionModal;

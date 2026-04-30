@@ -6,6 +6,67 @@
 <style>
   .memo-status-badge,.memo-severity-badge{font-size:.75rem}
   .memo-table td,.memo-table th{vertical-align:middle}
+  .memo-attachment-grid{display:flex;gap:6px;flex-wrap:wrap}
+  .memo-attachment-grid img{width:46px;height:46px;object-fit:cover;border-radius:10px;border:1px solid rgba(15,23,42,.1)}
+  .memo-attachment-grid video{width:46px;height:46px;object-fit:cover;border-radius:10px;border:1px solid rgba(15,23,42,.1);background:#0f172a}
+  .memo-attachment-chip{display:inline-flex;align-items:center;gap:6px;padding:8px 10px;border-radius:10px;border:1px solid rgba(15,23,42,.1);background:#f8fafc;font-size:.85rem;color:#334155;text-decoration:none}
+  .memo-attachment-trigger{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    padding:10px 14px;
+    border-radius:12px;
+    border:1px dashed rgba(37,99,235,.35);
+    background:rgba(37,99,235,.06);
+    color:#2563eb;
+    font-weight:600;
+    cursor:pointer;
+    white-space:nowrap;
+  }
+  .memo-attachment-trigger:hover{background:rgba(37,99,235,.1)}
+  .memo-attachment-toolbar{
+    display:flex;
+    align-items:flex-start;
+    gap:12px;
+    flex-wrap:wrap;
+    margin-bottom:12px;
+  }
+  .memo-attachment-empty{
+    color:#64748b;
+    font-size:.95rem;
+    align-self:center;
+  }
+  .memo-attachment-list{
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+    align-items:flex-start;
+    min-height:52px;
+    flex:1 1 320px;
+  }
+  .memo-attachment-preview-item{position:relative;display:inline-flex}
+  .memo-attachment-remove{
+    position:absolute;
+    top:6px;
+    right:6px;
+    width:16px;
+    height:16px;
+    border:none;
+    border-radius:999px;
+    background:#dc3545;
+    color:#fff;
+    font-size:.7rem;
+    font-weight:700;
+    line-height:1;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    box-shadow:0 4px 12px rgba(220,53,69,.25);
+    z-index:3;
+    padding:0;
+    cursor:pointer;
+  }
+  .memo-attachment-remove:hover{background:#bb2d3b}
   .memo-description-preview{
     display:-webkit-box;
     -webkit-line-clamp:2;
@@ -28,6 +89,14 @@
   .memo-employee-table tbody td:nth-child(3){
     white-space:normal;
   }
+  .memo-upload-preview{
+    min-height:88px;
+    border:1px dashed rgba(15,23,42,.16);
+    border-radius:16px;
+    padding:16px;
+    background:linear-gradient(180deg,#f8fafc 0%,#f1f5f9 100%);
+  }
+  .memo-file-input{display:none}
 </style>
 @endpush
 
@@ -74,7 +143,7 @@
 
 <div class="modal fade" id="memoCreateModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-    <form id="memoCreateForm" class="modal-content border-0 shadow-lg">
+    <form id="memoCreateForm" class="modal-content border-0 shadow-lg" enctype="multipart/form-data">
       @csrf
       <div class="modal-header border-0 pb-0">
         <div>
@@ -85,11 +154,11 @@
       </div>
       <div class="modal-body pt-4">
         <div class="row g-3">
-          <div class="col-md-6">
+          <div class="col-md-8">
             <label class="form-label">Title</label>
             <input type="text" class="form-control" name="title" required>
           </div>
-          <div class="col-md-3">
+          <div class="col-md-4">
             <label class="form-label">Severity</label>
             <select class="form-select" name="severity" required>
               <option value="info">Info</option>
@@ -97,9 +166,16 @@
               <option value="violation">Violation</option>
             </select>
           </div>
-          <div class="col-md-3">
-            <label class="form-label">Attachment</label>
-            <input type="file" class="form-control" name="attachment" accept=".jpg,.jpeg,.png,.pdf,.doc,.docx,.webp">
+          <div class="col-12">
+            <label class="form-label">Attachment Preview</label>
+            <div id="memoAttachmentPreview" class="memo-upload-preview">
+              <button type="button" class="memo-attachment-trigger" id="memoAttachmentTrigger">
+                <i class="bi bi-paperclip"></i>
+                <span>Choose Files</span>
+              </button>
+              <span class="memo-attachment-empty">No files selected. Maximum 100 MB per file.</span>
+            </div>
+            <input type="file" name="attachments[]" id="memoAttachmentsInput" class="memo-file-input" multiple>
           </div>
           <div class="col-12">
             <label class="form-label">Recipients</label>
