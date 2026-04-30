@@ -1,3 +1,17 @@
+#employee_mydtr_page .employee-mydtr-shell{
+  border-radius:18px;
+  box-shadow:0 16px 40px rgba(15,23,42,.08);
+  overflow:hidden;
+}
+
+#employee_mydtr_page .employee-mydtr-header{
+  padding:20px 22px 0;
+}
+
+#employee_mydtr_page .employee-mydtr-header h4{
+  color:#0f172a;
+}
+
 #employee_mydtr_page .card-header .btn{
   height:38px;
   padding:0 14px;
@@ -10,8 +24,8 @@
 #employee_mydtr_page .dtr-filters{
   background:#f8fafc;
   border:1px solid rgba(15,23,42,.08);
-  border-radius:12px;
-  padding:14px;
+  border-radius:14px;
+  padding:16px;
 }
 
 #employee_mydtr_page .dtr-filters .form-select,
@@ -213,6 +227,10 @@
 }
 
 @media (max-width: 767.98px){
+  #employee_mydtr_page .employee-mydtr-header{
+    padding:18px 18px 0;
+  }
+
   #employee_mydtr_page .dtr-line-wrap{
     flex-direction:column;
     align-items:flex-start;

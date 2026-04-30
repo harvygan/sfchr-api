@@ -53,7 +53,18 @@ function loadRows() {
                 escapeHtml(row.start_period),
                 escapeHtml(row.end_period),
                 badge(row.status),
-                `<div class="text-end"><button type="button" class="btn btn-sm btn-outline-primary btn-view-charge" data-id="${row.id}">View</button></div>`
+                `
+                    <div class="d-flex justify-content-end gap-1">
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-primary btn-view-charge"
+                            data-id="${row.id}"
+                            title="View"
+                        >
+                            <i class="fas fa-eye"></i>
+                        </button>
+                    </div>
+                `
             ]);
         });
         accountChargesTable.draw();

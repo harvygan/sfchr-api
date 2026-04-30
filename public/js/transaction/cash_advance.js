@@ -18,6 +18,51 @@ function badge(status) {
     return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(String(status || '').replaceAll('_', ' '))}</span>`;
 }
 
+function initSelect2() {
+    if (!$.fn.select2) {
+        return;
+    }
+
+    const base = {
+        width: 'resolve',
+        dropdownAutoWidth: false
+    };
+
+    if (!$('#adminCashAdvanceStatus').hasClass('select2-hidden-accessible')) {
+        $('#adminCashAdvanceStatus').select2({
+            ...base,
+            placeholder: 'All',
+            allowClear: true,
+            minimumResultsForSearch: Infinity
+        });
+    }
+
+    if (!$('#startMonth').hasClass('select2-hidden-accessible')) {
+        $('#startMonth').select2({
+            ...base,
+            minimumResultsForSearch: Infinity,
+            dropdownParent: $('#approveCashAdvanceModal')
+        });
+    }
+
+    if (!$('#startPayPeriod').hasClass('select2-hidden-accessible')) {
+        $('#startPayPeriod').select2({
+            ...base,
+            minimumResultsForSearch: Infinity,
+            dropdownParent: $('#approveCashAdvanceModal')
+        });
+    }
+
+    if (!$('#cashAdvanceDeductionId').hasClass('select2-hidden-accessible')) {
+        $('#cashAdvanceDeductionId').select2({
+            width: '100%',
+            placeholder: 'Select deduction type',
+            allowClear: true,
+            dropdownParent: $('#approveCashAdvanceModal')
+        });
+    }
+}
+
 function validationError(xhr, fallback) {
     if (xhr?.status === 422) {
         const errors = xhr.responseJSON?.errors || {};
@@ -45,19 +90,46 @@ function initTable() {
 }
 
 function actionButtons(row) {
-    const buttons = [`<button type="button" class="btn btn-sm btn-outline-primary btn-view-admin-ca" data-id="${row.id}">View</button>`];
+    const buttons = [`
+        <button
+            type="button"
+            class="btn btn-sm btn-outline-primary btn-view-admin-ca"
+            data-id="${row.id}"
+            title="View"
+        >
+            <i class="fas fa-eye"></i>
+        </button>
+    `];
     if (row.status === 'pending' && row.authorized_for_deduction && PERMISSIONS.approve) {
-        buttons.push(`<button type="button" class="btn btn-sm btn-outline-success btn-approve-ca" data-id="${row.id}">Approve</button>`);
+        buttons.push(`
+            <button
+                type="button"
+                class="btn btn-sm btn-outline-success btn-approve-ca"
+                data-id="${row.id}"
+                title="Approve"
+            >
+                <i class="fas fa-check"></i>
+            </button>
+        `);
     }
     if (row.status === 'pending' && PERMISSIONS.reject) {
-        buttons.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-reject-ca" data-id="${row.id}">Reject</button>`);
+        buttons.push(`
+            <button
+                type="button"
+                class="btn btn-sm btn-outline-danger btn-reject-ca"
+                data-id="${row.id}"
+                title="Reject"
+            >
+                <i class="fas fa-trash"></i>
+            </button>
+        `);
     }
     return `<div class="text-end d-flex justify-content-end gap-1">${buttons.join('')}</div>`;
 }
 
 function filters() {
     return {
-        status: $('#adminCashAdvanceStatus').val(),
+        status: $('#adminCashAdvanceStatus').val() || 'all',
         date_from: $('#adminCashAdvanceDateFrom').val(),
         date_to: $('#adminCashAdvanceDateTo').val()
     };
@@ -87,6 +159,9 @@ function loadDeductions() {
     $.get(ROUTES.deductions, function (response) {
         const options = (response.data || []).map(row => `<option value="${row.id}">${escapeHtml(row.name)}</option>`).join('');
         $('#cashAdvanceDeductionId').html(options).val(response.default_id || '');
+        if ($.fn.select2 && $('#cashAdvanceDeductionId').hasClass('select2-hidden-accessible')) {
+            $('#cashAdvanceDeductionId').trigger('change.select2');
+        }
     });
 }
 
@@ -175,6 +250,7 @@ function showDetails(id) {
 
 $(function () {
     initTable();
+    initSelect2();
     loadDeductions();
     loadRows();
 

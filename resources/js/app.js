@@ -112,12 +112,13 @@ document.addEventListener("DOMContentLoaded", () => {
     if (path.startsWith("/report")) return "reports";
     if (path.startsWith("/employee_page/dashboard")) return "employee-dashboard";
     if (path.startsWith("/employee_page/filling")) return "filling";
-    if (path.startsWith("/employee_page/memos")) return "employee-memos";
-    if (path.startsWith("/employee_page/announcements")) return "employee-announcements";
+    if (path.startsWith("/employee_page/memos")) return "employee-others";
+    if (path.startsWith("/employee_page/announcements")) return "employee-others";
     if (path.startsWith("/employee_page/approval")) return "approval";
-    if (path.startsWith("/employee_page/employee-mydtr")) return "employee-mydtr";
-    if (path.startsWith("/employee_page/employee-pay-slip")) return "employee-payslip";
-    if (path.startsWith("/employee_page/issued-items")) return "employee-issued-items";
+    if (path.startsWith("/employee_page/employee-mydtr")) return "employee-others";
+    if (path.startsWith("/employee_page/employee-pay-slip")) return "employee-others";
+    if (path.startsWith("/employee_page/issued-items")) return "employee-others";
+    if (path.startsWith("/employee_page/payables")) return "employee-others";
 
     return localStorage.getItem("rb.active") || null;
   };

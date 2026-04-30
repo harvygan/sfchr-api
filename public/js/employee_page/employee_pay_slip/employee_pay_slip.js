@@ -17,6 +17,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const grossPay = document.getElementById('gross-pay');
     const totalDeductions = document.getElementById('total-deductions');
     const netPay = document.getElementById('net-pay');
+    const basicSalarySide = document.getElementById('basic-salary-side');
+    const grossPaySide = document.getElementById('gross-pay-side');
+    const totalDeductionsSide = document.getElementById('total-deductions-side');
+    const netPaySide = document.getElementById('net-pay-side');
 
     const earningsBody = document.getElementById('earnings-body');
     const deductionsBody = document.getElementById('deductions-body');
@@ -55,6 +59,10 @@ document.addEventListener('DOMContentLoaded', () => {
         grossPay.textContent = '0.00';
         totalDeductions.textContent = '0.00';
         netPay.textContent = '0.00';
+        if (basicSalarySide) basicSalarySide.textContent = '0.00';
+        if (grossPaySide) grossPaySide.textContent = '0.00';
+        if (totalDeductionsSide) totalDeductionsSide.textContent = '0.00';
+        if (netPaySide) netPaySide.textContent = '0.00';
     }
 
     async function loadPeriods() {
@@ -150,6 +158,10 @@ document.addEventListener('DOMContentLoaded', () => {
             grossPay.textContent = formatAmount(data.summary.gross_pay);
             totalDeductions.textContent = formatAmount(data.summary.total_deductions);
             netPay.textContent = formatAmount(data.summary.net_pay);
+            if (basicSalarySide) basicSalarySide.textContent = formatAmount(data.summary.basic_salary);
+            if (grossPaySide) grossPaySide.textContent = formatAmount(data.summary.gross_pay);
+            if (totalDeductionsSide) totalDeductionsSide.textContent = formatAmount(data.summary.total_deductions);
+            if (netPaySide) netPaySide.textContent = formatAmount(data.summary.net_pay);
 
             earningsBody.innerHTML = '';
             deductionsBody.innerHTML = '';

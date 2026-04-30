@@ -58,7 +58,6 @@ use App\Http\Controllers\Pages\Transactions\Payroll\OtherBenefitsController;
 use App\Http\Controllers\Pages\Transactions\CompanyIssuedItemTransactionController;
 use App\Http\Controllers\Pages\Transactions\LoanController;
 use App\Http\Controllers\Pages\Transactions\CashAdvanceController;
-use App\Http\Controllers\Pages\Transactions\EmployeeAccountChargeController;
 use App\Http\Controllers\Pages\Transactions\HolidayController;
 
 
@@ -98,6 +97,7 @@ use App\Http\Controllers\Pages\Report\loan\ReportBranchController;
 use App\Http\Controllers\Pages\Report\loan\IndividualController;
 use App\Http\Controllers\Pages\Report\loan\MonthlyPeriodController;
 use App\Http\Controllers\Pages\Report\loan\ReportSummaryController;
+use App\Http\Controllers\Pages\Transactions\EmployeeAccountChargeController;
 
 //EMPLOYEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE
 use App\Http\Controllers\Employee_Pages\EmployeeLeaveController;
@@ -118,6 +118,7 @@ use App\Http\Controllers\Employee_Pages\EmployeeAnnouncementController;
 use App\Http\Controllers\Employee_Pages\EmployeeMemoController;
 use App\Http\Controllers\Employee_Pages\EmployeeAccountRestrictionController;
 use App\Http\Controllers\Employee_Pages\EmployeeCashAdvanceController;
+use App\Http\Controllers\Employee_Pages\EmployeeProfileController;
 use App\Http\Controllers\Employee_Pages\EmployeePayablesController;
 
 // test model
@@ -154,6 +155,13 @@ Route::prefix('employee_page')
                 Route::post('/acknowledge', 'acknowledge')->name('acknowledge');
                 Route::get('/popup', 'popup')->name('popup');
             });
+
+    Route::prefix('profile')
+        ->name('profile.')
+        ->controller(EmployeeProfileController::class)
+        ->group(function () {
+            Route::post('/photo', 'updatePhoto')->name('photo.update');
+        });
 
     Route::middleware('employee.account.access')->group(function () {
 
@@ -557,6 +565,39 @@ Route::prefix('report')
             ->group(function () {
                 Route::get('/monitoring', 'monitoring')->name('monitoring');
                 Route::get('/monitoring/load', 'monitoringLoad')->name('monitoring.load');
+            });
+
+        Route::prefix('account-charges')
+            ->name('account_charges.')
+            ->controller(EmployeeAccountChargeController::class)
+            ->group(function () {
+                Route::get('/', 'index')
+                    ->name('index')
+                    ->middleware('permission:transaction employee account charges view');
+
+                Route::get('/list', 'list')
+                    ->name('list')
+                    ->middleware('permission:transaction employee account charges view');
+
+                Route::get('/{id}', 'show')
+                    ->whereNumber('id')
+                    ->name('show')
+                    ->middleware('permission:transaction employee account charges view');
+
+                Route::get('/{id}/history', 'history')
+                    ->whereNumber('id')
+                    ->name('history')
+                    ->middleware('permission:transaction employee account charges view');
+
+                Route::get('/{id}/schedules', 'schedules')
+                    ->whereNumber('id')
+                    ->name('schedules')
+                    ->middleware('permission:transaction employee account charges view');
+
+                Route::get('/{id}/deductions', 'deductions')
+                    ->whereNumber('id')
+                    ->name('deductions')
+                    ->middleware('permission:transaction employee account charges view');
             });
             
         Route::prefix('payroll')

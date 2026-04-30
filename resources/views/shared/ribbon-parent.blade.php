@@ -9,6 +9,7 @@
     $userPhotoUrl = $authUser?->employee?->eminfo?->photo_url;
     $employeeAnnouncementHasUnseen = false;
     $employeeApprovalHasPending = false;
+    $employeeProfile = null;
     $employeeApprovalCounts = [
         'leave' => 0,
         'travel_order' => 0,
@@ -19,14 +20,22 @@
     ];
 
     if ($authUser?->hasRole('employee')) {
-        $employeeRecord = $authUser->employee instanceof \App\Models\EmployeeModel
-            ? $authUser->employee
-            : \App\Models\EmployeeModel::query()
-                ->where('id', $authUser->employee_id ?? 0)
-                ->orWhere('accname', $authUser->username ?? '')
-                ->first();
+        $employeeRecord = \App\Models\EmployeeModel::query()
+            ->with([
+                'eminfo.sexDetail',
+                'eminfo.civilStatus',
+                'department',
+                'position',
+                'branchDetail',
+                'supervisor',
+            ])
+            ->where('id', $authUser->employee_id ?? 0)
+            ->orWhere('accname', $authUser->username ?? '')
+            ->first();
 
         if ($employeeRecord) {
+            $employeeProfile = $employeeRecord;
+            $userPhotoUrl = $employeeRecord->eminfo?->photo_url;
             $employeeAnnouncementHasUnseen = \App\Models\Announcement::query()
                 ->where('is_active', true)
                 ->where(function ($query) use ($employeeRecord) {
@@ -48,21 +57,32 @@
     $activeRibbon = match (true) {
         $path === 'dashboard' => null,
         str_starts_with($path, 'setup') => 'setup',
+        str_starts_with($path, 'transaction/employee-account-charges') => 'reports',
         str_starts_with($path, 'transaction') => 'transactions',
         str_starts_with($path, 'report') => 'reports',
         str_starts_with($path, 'employee_page/dashboard') => 'employee-dashboard',
         str_starts_with($path, 'employee_page/filling') => 'filling',
-        str_starts_with($path, 'employee_page/memos') => 'employee-memos',
-        str_starts_with($path, 'employee_page/announcements') => 'employee-announcements',
+        str_starts_with($path, 'employee_page/memos') => 'employee-others',
+        str_starts_with($path, 'employee_page/announcements') => 'employee-others',
         str_starts_with($path, 'employee_page/approval') => 'approval',
-        str_starts_with($path, 'employee_page/issued-items') => 'employee-issued-items',
-        str_starts_with($path, 'employee_page/employee-pay-slip') => 'employee-payslip',
-        str_starts_with($path, 'employee_page/payables') => 'employee-payables',
-        str_starts_with($path, 'employee_page/employee-mydtr') => 'employee-mydtr',
+        str_starts_with($path, 'employee_page/issued-items') => 'employee-others',
+        str_starts_with($path, 'employee_page/employee-pay-slip') => 'employee-others',
+        str_starts_with($path, 'employee_page/payables') => 'employee-others',
+        str_starts_with($path, 'employee_page/employee-mydtr') => 'employee-others',
         default => null,
     };
 
-    $hasRibbonPage = !in_array($activeRibbon, [null, 'employee-dashboard', 'employee-mydtr', 'employee-payslip', 'employee-payables', 'employee-issued-items', 'employee-memos', 'employee-announcements'], true);
+    $hasRibbonPage = !in_array($activeRibbon, [null, 'employee-dashboard'], true);
+    $employeeProfileInfo = $employeeProfile?->eminfo;
+    $employeePhotoUrl = $employeeProfileInfo?->photo_url;
+    $employeeDisplayName = trim((string) ($employeeProfile?->full_name ?? $userFullname)) ?: $userFullname;
+    $employeeAddress = collect([
+        $employeeProfileInfo?->street,
+        $employeeProfileInfo?->barangay,
+        $employeeProfileInfo?->municipality,
+        $employeeProfileInfo?->province,
+        $employeeProfileInfo?->zipcode,
+    ])->filter(fn ($value) => filled($value))->implode(', ');
 @endphp
 
 <header class="rb {{ $hasRibbonPage ? '' : 'rb--menu-closed' }}">
@@ -109,58 +129,6 @@
               <span class="rb-tab-label rb-tab-label--short">File</span>
             </button>
 
-            <button
-                class="rb-tab {{ request()->routeIs('employee_page.memos.*') ? 'is-active' : '' }}"
-                type="button"
-                data-ribbon="employee-memos"
-                role="tab"
-                onclick="window.location='{{ route('employee_page.memos.index') }}'">
-            <span class="rb-tab-label rb-tab-label--full">Memos</span>
-            <span class="rb-tab-label rb-tab-label--short">Memo</span>
-            </button>
-
-            <button
-                class="rb-tab {{ request()->routeIs('employee_page.employee_mydtr.*') ? 'is-active' : '' }}"
-                type="button"
-                data-ribbon="employee-mydtr"
-                role="tab"
-                onclick="window.location='{{ route('employee_page.employee_mydtr.index') }}'">
-               <span class="rb-tab-label rb-tab-label--full">MyDTR</span>
-               <span class="rb-tab-label rb-tab-label--short">DTR</span>
-            </button>
-
-            <button
-                class="rb-tab {{ request()->routeIs('employee_page.employee_pay_slip.*') ? 'is-active' : '' }}"
-                type="button"
-                data-ribbon="employee-payslip"
-                role="tab"
-                onclick="window.location='{{ route('employee_page.employee_pay_slip.index') }}'">
-            <span class="rb-tab-label rb-tab-label--full">PaySlip</span>
-            <span class="rb-tab-label rb-tab-label--short">Slip</span>
-            </button>
-
-            @can('view employee payables')
-            <button
-                class="rb-tab {{ request()->routeIs('employee_page.payables.*') ? 'is-active' : '' }}"
-                type="button"
-                data-ribbon="employee-payables"
-                role="tab"
-                onclick="window.location='{{ route('employee_page.payables.index') }}'">
-            <span class="rb-tab-label rb-tab-label--full">Payables</span>
-            <span class="rb-tab-label rb-tab-label--short">Pay</span>
-            </button>
-            @endcan
-
-            <button
-                class="rb-tab {{ request()->routeIs('employee_page.employee_issued_items.*') ? 'is-active' : '' }}"
-                type="button"
-                data-ribbon="employee-issued-items"
-                role="tab"
-                onclick="window.location='{{ route('employee_page.employee_issued_items.index') }}'">
-            <span class="rb-tab-label rb-tab-label--full">Issued Items</span>
-            <span class="rb-tab-label rb-tab-label--short">Item</span>
-            </button>
-
             <button class="rb-tab {{ $activeRibbon === 'approval' ? 'is-active' : '' }}" type="button" data-ribbon="approval" role="tab">
               <span class="rb-tab-label rb-tab-label--full">Approval</span>
               <span class="rb-tab-label rb-tab-label--short">Approval</span>
@@ -169,17 +137,12 @@
               @endif
             </button>
 
-            <button
-                class="rb-tab {{ request()->routeIs('employee_page.announcements.*') ? 'is-active' : '' }}"
-                type="button"
-                data-ribbon="employee-announcements"
-                role="tab"
-                onclick="window.location='{{ route('employee_page.announcements.index') }}'">
-            <span class="rb-tab-label rb-tab-label--full">Announcements</span>
-            <span class="rb-tab-label rb-tab-label--short">News</span>
-            @if($employeeAnnouncementHasUnseen)
-                <span class="rb-tab-dot" aria-label="Unread announcements"></span>
-            @endif
+            <button class="rb-tab {{ $activeRibbon === 'employee-others' ? 'is-active' : '' }}" type="button" data-ribbon="employee-others" role="tab">
+              <span class="rb-tab-label rb-tab-label--full">Others</span>
+              <span class="rb-tab-label rb-tab-label--short">Other</span>
+              @if($employeeAnnouncementHasUnseen)
+                  <span class="rb-tab-dot" aria-label="Unread announcements"></span>
+              @endif
             </button>
             @endhasrole
         </nav>
@@ -187,7 +150,7 @@
         <div class="rb-right">
             <div class="rb-user">
                 <button class="rb-userbtn" type="button" id="rbUserBtn" aria-haspopup="true" aria-expanded="false">
-                    <span class="rb-avatar" aria-hidden="true">
+                    <span class="rb-avatar" aria-hidden="true" id="rbAvatarContainer">
                         @if($userPhotoUrl)
                             <img src="{{ $userPhotoUrl }}" alt="{{ $userFullname }}">
                         @else
@@ -199,6 +162,15 @@
                 </button>
 
                 <div class="rb-menu" id="rbUserMenu">
+                    @if($employeeProfile)
+                    <a href="javascript:void(0);"
+                       class="rb-menu-link"
+                       id="rbProfileBtn"
+                       data-bs-toggle="modal"
+                       data-bs-target="#employeeProfileModal">
+                        <i class="bi bi-person-circle"></i> Profile
+                    </a>
+                    @endif
                     <a href="javascript:void(0);"
                        class="rb-menu-link"
                        id="rbChangePasswordBtn"
@@ -230,6 +202,15 @@
             csrfToken: @json(csrf_token()),
             route: @json(route('change-password.update'))
         };
+        window.employeeProfileConfig = {
+            photoUpdateRoute: @json(route('employee_page.profile.photo.update')),
+            initials: @json($userInitials)
+        };
     </script>
     <script src="{{ asset('js/shared/change-password.js') }}"></script>
+    <script src="{{ asset('js/shared/employee-profile.js') }}"></script>
 @endpush
+
+@if($employeeProfile)
+    @include('pages.employee_page.profile.index')
+@endif

@@ -191,7 +191,7 @@ function updateEmployeeAnnouncementRecord(updatedAnnouncement) {
 }
 
 function syncEmployeeAnnouncementTabDot(hasUnseen) {
-    const tab = document.querySelector('.rb-tab[data-ribbon="employee-announcements"]');
+    const tab = document.querySelector('.rb-tab[data-ribbon="employee-others"]');
     if (!tab) return;
 
     let dot = tab.querySelector('.rb-tab-dot');

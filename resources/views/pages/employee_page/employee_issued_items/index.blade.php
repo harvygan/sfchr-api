@@ -41,8 +41,42 @@
   }
 
   #employeeIssuedItemsTable tbody td:nth-child(2),
-  #employeeIssuedItemsTable tbody td:nth-child(6){
+  #employeeIssuedItemsTable tbody td:nth-child(7),
+  #employeeIssuedItemsTable tbody td:nth-child(11){
     white-space:normal;
+  }
+
+  .employee-issued-qty{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:34px;
+    padding:4px 10px;
+    border-radius:999px;
+    font-size:.82rem;
+    font-weight:700;
+    background:#eff6ff;
+    color:#1d4ed8;
+  }
+
+  .employee-issued-qty.is-returned{
+    background:#ecfdf5;
+    color:#15803d;
+  }
+
+  .employee-issued-qty.is-lost{
+    background:#fef2f2;
+    color:#dc2626;
+  }
+
+  .employee-issued-qty.is-damaged{
+    background:#f5f3ff;
+    color:#7c3aed;
+  }
+
+  .employee-issued-qty.is-active{
+    background:#fff7ed;
+    color:#c2410c;
   }
 
   @media (max-width: 991.98px){

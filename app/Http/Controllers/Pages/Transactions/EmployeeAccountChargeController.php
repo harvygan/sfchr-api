@@ -19,7 +19,7 @@ class EmployeeAccountChargeController extends Controller
 
     public function index(): View
     {
-        return view('pages.transaction.employee_account_charges');
+        return view('pages.report.account_charges');
     }
 
     public function list(Request $request): JsonResponse

@@ -64,6 +64,25 @@ function employeeIssuedStatusBadge(status) {
     return '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">Issued</span>';
 }
 
+function employeeIssuedQtyPill(value, variant) {
+    return `<span class="employee-issued-qty${variant ? ` is-${variant}` : ''}">${employeeIssuedEscape(value || 0)}</span>`;
+}
+
+function employeeIssuedUpdateSummary(list) {
+    const totals = list.reduce((carry, row) => {
+        carry.issued += Number(row.quantity || 0);
+        carry.returned += Number(row.returned_quantity || 0);
+        carry.lost += Number(row.lost_quantity || 0);
+        carry.active += Number(row.active_quantity || 0);
+        return carry;
+    }, { issued: 0, returned: 0, lost: 0, active: 0 });
+
+    $('#employeeIssuedSummaryIssued').text(totals.issued);
+    $('#employeeIssuedSummaryReturned').text(totals.returned);
+    $('#employeeIssuedSummaryLost').text(totals.lost);
+    $('#employeeIssuedSummaryActive').text(totals.active);
+}
+
 function employeeIssuedFilters() {
     return {
         status: $('#employeeIssuedStatusFilter').val(),
@@ -79,6 +98,7 @@ function initEmployeeIssuedItemsTable() {
         paging: true,
         searching: true,
         ordering: false,
+        lengthChange: true,
         autoWidth: false,
         responsive: false,
         scrollX: true,
@@ -88,7 +108,10 @@ function initEmployeeIssuedItemsTable() {
         pageLength: 25,
         language: {
             emptyTable: 'No issued item records found.'
-        }
+        },
+        columnDefs: [
+            { targets: [2, 3, 4, 5, 6, 11], className: 'text-center' }
+        ]
     });
 }
 
@@ -141,20 +164,21 @@ function loadEmployeeIssuedItems() {
         data: employeeIssuedFilters(),
         successCallback: function (res) {
             const list = res.data?.list || [];
+            employeeIssuedUpdateSummary(list);
 
             const rows = list.map((row, index) => ([
                 index + 1,
-                `<div>${employeeIssuedEscape(row.item_name || '')}</div><div class="text-muted small">${employeeIssuedEscape(row.item_category || '')}</div>`,
-                `<div class="text-center">${employeeIssuedEscape(row.quantity || 0)}</div>`,
-                `<div class="text-center">${employeeIssuedEscape(row.returned_quantity || 0)}</div>`,
-                `<div class="text-center">${employeeIssuedEscape(row.lost_quantity || 0)}</div>`,
-                `<div class="text-center">${employeeIssuedEscape(row.damaged_quantity || 0)}</div>`,
-                `<div class="text-center fw-semibold">${employeeIssuedEscape(row.active_quantity || 0)}</div>`,
+                `<div class="fw-semibold">${employeeIssuedEscape(row.item_name || '')}</div><div class="text-muted small">${employeeIssuedEscape(row.item_category || '')}</div>`,
+                employeeIssuedQtyPill(row.quantity),
+                employeeIssuedQtyPill(row.returned_quantity, 'returned'),
+                employeeIssuedQtyPill(row.lost_quantity, 'lost'),
+                employeeIssuedQtyPill(row.damaged_quantity, 'damaged'),
+                employeeIssuedQtyPill(row.active_quantity, 'active'),
                 employeeIssuedEscape(row.date_issued || ''),
                 employeeIssuedEscape(row.issued_by_name || ''),
                 employeeIssuedEscape(employeeIssuedCondition(row.item_condition)),
                 employeeIssuedEscape(row.remarks || '-'),
-                `<div class="text-center">${employeeIssuedStatusBadge(row.status)}</div>`,
+                employeeIssuedStatusBadge(row.status),
                 employeeIssuedEscape(row.date_returned || '-'),
                 employeeIssuedEscape(row.returned_by_name || '-')
             ]));
@@ -162,6 +186,7 @@ function loadEmployeeIssuedItems() {
             employeeIssuedItemsDT.clear().rows.add(rows).draw(false);
         },
         errorCallback: function (xhr) {
+            employeeIssuedUpdateSummary([]);
             employeeIssuedItemsDT.clear().draw(false);
             Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load issued items.', 'error');
         }

@@ -1236,7 +1236,7 @@ body.collapsed .wrapper{
   box-shadow: inset 0 0 0 1px rgba(43,87,154,.12);
 }
 
-.rb-tile--hero span{
+.rb-tile--hero > span:not(.rb-tile-dot){
   max-width: calc(var(--heroTileW) - 4px);
   font-size: 11px;
   font-weight: 400;
@@ -1244,6 +1244,18 @@ body.collapsed .wrapper{
   white-space: normal;
   word-break: normal;
   overflow-wrap: normal;
+}
+
+.rb-tile--hero-wide{
+  width: calc(var(--heroTileW) + 26px);
+  min-width: calc(var(--heroTileW) + 26px);
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.rb-tile--hero-wide > span:not(.rb-tile-dot){
+  max-width: calc(var(--heroTileW) + 18px);
+  line-height: 1.18;
 }
 
 .rb-group--hero .rb-tile--hero img{

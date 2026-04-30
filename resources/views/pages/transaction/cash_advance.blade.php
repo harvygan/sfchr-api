@@ -3,7 +3,52 @@
 @section('title', 'Cash Advance Management')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<style>
+    #adminCashAdvanceSearch{
+        width:280px;
+        min-width:280px;
+    }
+
+    .admin-cash-advance-filters{
+        background:#f8fafc;
+        border:1px solid rgba(15,23,42,.08);
+        border-radius:12px;
+        padding:14px;
+        margin-bottom:14px;
+    }
+
+    .admin-cash-advance-filters .form-select,
+    .admin-cash-advance-filters .form-control{
+        height:38px;
+    }
+
+    .admin-cash-advance-filters .select2-container .select2-selection--single{
+        height:38px !important;
+        border:1px solid #dee2e6 !important;
+        border-radius:8px !important;
+        display:flex !important;
+        align-items:center !important;
+        background:#fff !important;
+    }
+
+    .admin-cash-advance-filters .select2-container--default .select2-selection--single .select2-selection__rendered{
+        line-height:36px !important;
+        padding-left:12px !important;
+        padding-right:32px !important;
+    }
+
+    .admin-cash-advance-filters .select2-container--default .select2-selection--single .select2-selection__arrow{
+        height:36px !important;
+        right:8px !important;
+    }
+
+    @media (max-width: 575.98px){
+        #adminCashAdvanceSearch{
+            width:100%;
+            min-width:0;
+        }
+    }
+</style>
 @endpush
 
 @section('content')
@@ -14,14 +59,15 @@
                 <h5 class="mb-0 fw-semibold">Cash Advance Management</h5>
                 <small class="text-muted">Review employee requests and configure amortization before approval.</small>
             </div>
-            <input type="text" class="form-control form-control-sm" id="adminCashAdvanceSearch" placeholder="Search..." style="max-width:280px;">
+            <input type="text" class="form-control form-control-sm table-search" id="adminCashAdvanceSearch" placeholder="Search cash advances...">
         </div>
         <div class="card-body">
-            <div class="row g-3 align-items-end mb-3">
+            <div class="admin-cash-advance-filters">
+            <div class="row g-3 align-items-end">
                 <div class="col-md-3">
                     <label class="form-label fw-semibold mb-1">Status</label>
                     <select class="form-select" id="adminCashAdvanceStatus">
-                        <option value="all">All</option>
+                        <option value="">All</option>
                         <option value="pending">Pending</option>
                         <option value="approved">Approved</option>
                         <option value="ongoing">Ongoing</option>
@@ -37,6 +83,7 @@
                     <label class="form-label fw-semibold mb-1">To</label>
                     <input type="date" class="form-control" id="adminCashAdvanceDateTo">
                 </div>
+            </div>
             </div>
 
             <div class="table-responsive">
