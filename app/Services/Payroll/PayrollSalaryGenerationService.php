@@ -86,6 +86,12 @@ class PayrollSalaryGenerationService
         DB::transaction(function () use ($employees, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo) {
             $employeeIds = $employees->pluck('id')->filter()->map(fn ($id) => (int) $id)->values();
 
+            $this->accountChargeDeductionService()
+                ->reverseForPayrollScope($employeeIds, $month, $year, $cutoff);
+
+            $this->retentionDeductionService()
+                ->reverseForPayrollScope($employeeIds, $month, $year, $cutoff);
+
             DB::table('payrelease')
                 ->whereIn('emid', $employeeIds)
                 ->where('lmnth', $month)
@@ -148,6 +154,12 @@ class PayrollSalaryGenerationService
                 ->where('onhold', $onHold)
                 ->delete();
 
+            $this->accountChargeDeductionService()
+                ->reverseForPayrollScope($employeeIds, $month, $year, $cutoff);
+
+            $this->retentionDeductionService()
+                ->reverseForPayrollScope($employeeIds, $month, $year, $cutoff);
+
             if (Schema::hasTable('paycontribreak')) {
                 DB::table('paycontribreak')
                     ->whereIn('emid', $employeeIds)
@@ -190,7 +202,7 @@ class PayrollSalaryGenerationService
             ->where('lyr', $year)
             ->where('payprd', $cutoff)
             ->where('onhold', $onHold)
-            ->whereIn('paytype', [1, 2, 4, 7])
+            ->whereIn('paytype', [1, 2, 4, 5, 6, 7])
             ->orderBy('paytype')
             ->orderBy('payid')
             ->get(['emid', 'payid', 'paytype', 'eeamt']);
@@ -455,6 +467,38 @@ class PayrollSalaryGenerationService
             }
         }
 
+        foreach ($this->accountChargeDeductionService()->dueRowsForEmployee($employeeId, $month, $year, $cutoff) as $row) {
+            $payId = (int) ($row->payid ?? 0);
+            $amount = round((float) ($row->amount ?? 0), 2);
+            $this->addReleaseRow(
+                rows: $releaseRows,
+                payType: EmployeeAccountChargeDeductionService::PAYTYPE_ACCOUNT_CHARGE,
+                payId: $payId,
+                eeAmount: $amount,
+                erAmount: 0,
+                lnid: 0,
+                employeeAccountChargeId: (int) ($row->employee_account_charge_id ?? 0),
+                employeeAccountChargeScheduleId: (int) ($row->employee_account_charge_schedule_id ?? 0),
+                chargeSourceType: (string) ($row->charge_source_type ?? '')
+            );
+            if ($amount > 0 && (int) ($row->ssscon ?? 0) === 1) {
+                $this->addBreakdownRow($breakdownRows, EmployeeAccountChargeDeductionService::PAYTYPE_ACCOUNT_CHARGE, $payId, $amount);
+            }
+        }
+
+        $retentionRow = $this->retentionDeductionService()->dueRowForEmployee($employeeId, $month, $year, $cutoff);
+        if ($retentionRow) {
+            $this->addReleaseRow(
+                rows: $releaseRows,
+                payType: EmployeeRetentionDeductionService::PAYTYPE_RETENTION,
+                payId: (int) $retentionRow->payid,
+                eeAmount: round((float) $retentionRow->amount, 2),
+                erAmount: 0,
+                lnid: 0,
+                retentionSourceType: (string) $retentionRow->retention_source_type
+            );
+        }
+
         foreach ($this->lateRows($employeeId, (int) $employee->dtrid, $month, $year, $cutoff, $dateFrom, $dateTo) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
@@ -484,7 +528,19 @@ class PayrollSalaryGenerationService
         }
 
         foreach ($releaseRows as $row) {
-            DB::table('payrelease')->insert([
+            if (($row['retention_source_type'] ?? '') !== '') {
+                $retentionTransaction = $this->retentionDeductionService()->postPayrollDeduction(
+                    employeeId: $employeeId,
+                    month: $month,
+                    year: $year,
+                    period: $cutoff,
+                    amount: round((float) $row['eeamt'], 2)
+                );
+
+                $row['employee_retention_transaction_id'] = (int) $retentionTransaction->id;
+            }
+
+            $payload = [
                 'emid' => $employeeId,
                 'payid' => (int) $row['payid'],
                 'lmnth' => $month,
@@ -497,7 +553,42 @@ class PayrollSalaryGenerationService
                 'lnid' => (int) ($row['lnid'] ?? 0),
                 'empro' => (int) ($employee->emstat ?? 0),
                 'onhold' => $onHold,
-            ]);
+            ];
+
+            if (Schema::hasColumn('payrelease', 'employee_account_charge_id')) {
+                $payload['employee_account_charge_id'] = (int) ($row['employee_account_charge_id'] ?? 0) ?: null;
+            }
+
+            if (Schema::hasColumn('payrelease', 'employee_account_charge_schedule_id')) {
+                $payload['employee_account_charge_schedule_id'] = (int) ($row['employee_account_charge_schedule_id'] ?? 0) ?: null;
+            }
+
+            if (Schema::hasColumn('payrelease', 'charge_source_type')) {
+                $payload['charge_source_type'] = ($row['charge_source_type'] ?? '') !== '' ? (string) $row['charge_source_type'] : null;
+            }
+
+            if (Schema::hasColumn('payrelease', 'employee_retention_transaction_id')) {
+                $payload['employee_retention_transaction_id'] = (int) ($row['employee_retention_transaction_id'] ?? 0) ?: null;
+            }
+
+            if (Schema::hasColumn('payrelease', 'retention_source_type')) {
+                $payload['retention_source_type'] = ($row['retention_source_type'] ?? '') !== '' ? (string) $row['retention_source_type'] : null;
+            }
+
+            DB::table('payrelease')->insert($payload);
+
+            if (!empty($row['employee_account_charge_id']) && !empty($row['employee_account_charge_schedule_id'])) {
+                $this->accountChargeDeductionService()->postDeduction(
+                    employeeId: $employeeId,
+                    month: $month,
+                    year: $year,
+                    period: $cutoff,
+                    deductionId: (int) $row['payid'],
+                    amount: round((float) $row['eeamt'], 2),
+                    chargeId: (int) $row['employee_account_charge_id'],
+                    scheduleId: (int) $row['employee_account_charge_schedule_id']
+                );
+            }
         }
 
         if (Schema::hasTable('paycontribreak')) {
@@ -719,7 +810,7 @@ class PayrollSalaryGenerationService
             ->join('deducsched as ds', 'ds.deducid', '=', 'd.id')
             ->where('els.lmnth', $month)
             ->where('els.lyr', $year)
-            ->where('els.lperiod', $cutoff)
+            ->whereIn('els.lperiod', [$cutoff, 3])
             ->groupBy('el.deduction')
             ->pluck('el.deduction')
             ->map(fn ($id) => (int) $id)
@@ -739,11 +830,12 @@ class PayrollSalaryGenerationService
                 ->where('el.deduction', $deductionId)
                 ->where('els.lmnth', $month)
                 ->where('els.lyr', $year)
-                ->where('els.lperiod', $cutoff)
+                ->whereIn('els.lperiod', [$cutoff, 3, 1, 2])
                 ->orderBy('el.id')
                 ->get([
                     'el.id as lnid',
                     'el.deduction as payid',
+                    'els.lperiod',
                     'els.amortization',
                     DB::raw('COALESCE(d.ssscon,0) as ssscon'),
                 ]);
@@ -753,7 +845,30 @@ class PayrollSalaryGenerationService
             }
 
             $first = $loanItems->first();
-            $amount = round((float) $loanItems->sum(fn ($item) => (float) ($item->amortization ?? 0)), 2);
+            $amount = round((float) $loanItems
+                ->groupBy('lnid')
+                ->sum(function ($loanRows) use ($cutoff) {
+                    $loanRows = collect($loanRows);
+                    $hasExplicitRows = $loanRows->contains(
+                        fn ($item) => in_array((int) ($item->lperiod ?? 0), [1, 2], true)
+                    );
+
+                    if ($hasExplicitRows) {
+                        return (float) $loanRows
+                            ->filter(fn ($item) => (int) ($item->lperiod ?? 0) === $cutoff)
+                            ->sum(fn ($item) => (float) ($item->amortization ?? 0));
+                    }
+
+                    $legacyMonthlyAmount = (float) $loanRows
+                        ->filter(fn ($item) => (int) ($item->lperiod ?? 0) === 3)
+                        ->sum(fn ($item) => (float) ($item->amortization ?? 0));
+
+                    if ($cutoff === 1) {
+                        return round($legacyMonthlyAmount / 2, 2);
+                    }
+
+                    return round($legacyMonthlyAmount - round($legacyMonthlyAmount / 2, 2), 2);
+                }), 2);
 
             if ($amount == 0.0) {
                 continue;
@@ -850,7 +965,7 @@ class PayrollSalaryGenerationService
             $payType = (int) $row->paytype;
             $payId = (int) $row->payid;
 
-            if (!in_array($payType, [1, 2, 4, 7], true)) {
+            if (!in_array($payType, [1, 2, 4, 5, 6, 7], true)) {
                 continue;
             }
 
@@ -896,6 +1011,18 @@ class PayrollSalaryGenerationService
                 continue;
             }
 
+            if (in_array($payType, [5, 6], true)) {
+                $columns[] = [
+                    'key' => $key,
+                    'label' => $this->deductionName($payId) ?: ('Deduction #' . $payId),
+                    'paytype' => $payType,
+                    'payid' => $payId,
+                    'sign' => -1,
+                    'clickable' => false,
+                ];
+                continue;
+            }
+
             if ($payType === 7) {
                 $columns[] = [
                     'key' => $key,
@@ -909,7 +1036,7 @@ class PayrollSalaryGenerationService
         }
 
         usort($columns, function (array $a, array $b) {
-            $order = [1 => 1, 2 => 2, 4 => 3, 7 => 4];
+            $order = [1 => 1, 2 => 2, 4 => 3, 5 => 4, 6 => 5, 7 => 6];
             $left = $order[$a['paytype']] ?? 99;
             $right = $order[$b['paytype']] ?? 99;
             if ($left === $right) {
@@ -921,7 +1048,18 @@ class PayrollSalaryGenerationService
         return $columns;
     }
 
-    private function addReleaseRow(array &$rows, int $payType, int $payId, float $eeAmount, float $erAmount = 0.0, int $lnid = 0): void
+    private function addReleaseRow(
+        array &$rows,
+        int $payType,
+        int $payId,
+        float $eeAmount,
+        float $erAmount = 0.0,
+        int $lnid = 0,
+        int $employeeAccountChargeId = 0,
+        int $employeeAccountChargeScheduleId = 0,
+        string $chargeSourceType = '',
+        string $retentionSourceType = ''
+    ): void
     {
         $eeAmount = round($eeAmount, 2);
         $erAmount = round($erAmount, 2);
@@ -930,7 +1068,7 @@ class PayrollSalaryGenerationService
             return;
         }
 
-        $key = $payType . ':' . $payId . ':' . $lnid;
+        $key = $payType . ':' . $payId . ':' . $lnid . ':' . $employeeAccountChargeId . ':' . $employeeAccountChargeScheduleId;
         if (!isset($rows[$key])) {
             $rows[$key] = [
                 'paytype' => $payType,
@@ -938,6 +1076,11 @@ class PayrollSalaryGenerationService
                 'eeamt' => 0.0,
                 'eramt' => 0.0,
                 'lnid' => $lnid,
+                'employee_account_charge_id' => $employeeAccountChargeId,
+                'employee_account_charge_schedule_id' => $employeeAccountChargeScheduleId,
+                'charge_source_type' => $chargeSourceType,
+                'employee_retention_transaction_id' => 0,
+                'retention_source_type' => $retentionSourceType,
             ];
         }
 
@@ -1281,5 +1424,15 @@ class PayrollSalaryGenerationService
         }
 
         return null;
+    }
+
+    private function accountChargeDeductionService(): EmployeeAccountChargeDeductionService
+    {
+        return app(EmployeeAccountChargeDeductionService::class);
+    }
+
+    private function retentionDeductionService(): EmployeeRetentionDeductionService
+    {
+        return app(EmployeeRetentionDeductionService::class);
     }
 }

@@ -218,119 +218,151 @@
 
       <div class="card-body">
 
-        <div class="row g-3 align-items-start mb-2">
-          <div class="col-md-2">
-            <label class="form-label fw-semibold mb-0">Address</label>
-          </div>
-          <div class="col-md-10">
-            <div class="row g-2">
-              <div class="col-md-4">
-                <input type="text" class="form-control" name="street" placeholder="Street">
+        <div class="row g-4 align-items-start mb-4">
+          <div class="col-lg-4">
+            <label class="form-label fw-semibold">2x2 Picture</label>
+            <div class="employee-photo-card">
+              <div class="employee-photo-preview" id="employeePhotoPreview">
+                <img id="employeePhotoPreviewImage" alt="Employee photo preview">
+                <div class="employee-photo-placeholder" id="employeePhotoPlaceholder">
+                  <i class="fa-solid fa-camera"></i>
+                  <div>
+                    <div class="fw-semibold">Upload 2x2 Photo</div>
+                    <div class="small">Square headshot preview</div>
+                  </div>
+                </div>
               </div>
-              <div class="col-md-8">
-                <input type="text" class="form-control" name="barangay" placeholder="Barangay">
-              </div>
-              <div class="col-md-4">
-                <input type="text" class="form-control" name="municipality" placeholder="City/Town">
-              </div>
-              <div class="col-md-4">
-                <input type="text" class="form-control" name="province" placeholder="Province">
-              </div>
-            </div>
-          </div>
-        </div>
 
-        <div class="row g-3 align-items-center mb-2">
-          <div class="col-md-2">
-            <label class="form-label fw-semibold mb-0">Zipcode</label>
-          </div>
-          <div class="col-md-4">
-            <input type="text" class="form-control" name="zipcode" placeholder="Zipcode">
-          </div>
+              <input type="file"
+                     class="form-control"
+                     id="employee_photo"
+                     name="employee_photo"
+                     accept="image/png,image/jpeg,image/jpg,image/webp">
 
-          <div class="col-md-2 text-md-end">
-            <label class="form-label fw-semibold mb-0">Citizenship</label>
-          </div>
-          <div class="col-md-4">
-            <input type="text" class="form-control" name="citizenship" placeholder="Citizenship">
-          </div>
-        </div>
-
-        <div class="row g-3 align-items-center mb-2">
-          <div class="col-md-2">
-            <label class="form-label fw-semibold mb-0">Birth Date</label>
-          </div>
-          <div class="col-md-4">
-            <input type="date" class="form-control" name="birthdate" id="birthdate">
-          </div>
-
-          <div class="col-md-2 text-md-end">
-            <label class="form-label fw-semibold mb-0">Age</label>
-          </div>
-          <div class="col-md-4">
-            <input type="text" class="form-control" name="age" id="age" placeholder="Age" readonly>
-          </div>
-        </div>
-
-        <div class="row g-3 align-items-center mb-2">
-          <div class="col-md-2">
-            <label class="form-label fw-semibold mb-0">Sex</label>
-          </div>
-          <div class="col-md-4">
-            <select class="form-select" name="sex" id="sex">
-              <option value="">Select Sex</option>
-            </select>
-          </div>
-
-          <div class="col-md-2 text-md-end">
-            <label class="form-label fw-semibold mb-0">Civil Status</label>
-          </div>
-
-          <div class="col-md-4">
-            <select class="form-select" name="cstatus" id="emstatus">
-              <option value="">Select Civil Status</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="row g-3 align-items-center mb-2">
-          <div class="col-md-2">
-            <label class="form-label fw-semibold mb-0">Contact</label>
-          </div>
-          <div class="col-md-4">
-            <input type="text" class="form-control" name="contactno" placeholder="Contact">
-          </div>
-
-          <div class="col-md-2 text-md-end">
-            <label class="form-label fw-semibold mb-0">Email Address</label>
-          </div>
-          <div class="col-md-4">
-            <input type="email" class="form-control" name="emailadd" placeholder="Email Address">
-          </div>
-        </div>
-
-        <div class="row g-3 align-items-center mb-2">
-          <div class="col-md-2">
-            <label class="form-label fw-semibold mb-0">Spouse Name</label>
-          </div>
-          <div class="col-md-10">
-            <input type="text" class="form-control" name="spousename" placeholder="Spouse">
-          </div>
-        </div>
-
-        <div class="row g-3 align-items-start">
-          <div class="col-md-2">
-            <label class="form-label fw-semibold mb-0">Contact in case of Emergency</label>
-          </div>
-          <div class="col-md-10">
-            <div class="row g-2">
-              <div class="col-md-8">
-                <input type="text" class="form-control" name="contactpemer" placeholder="Contact Person">
-              </div>
-              <div class="col-md-4">
-                <input type="text" class="form-control" name="contactnoemer" placeholder="Contact">
+              <div class="employee-photo-help">
+                Accepted formats: JPG, PNG, WEBP. Recommended square photo.
               </div>
             </div>
+          </div>
+
+          <div class="col-lg-8">
+
+            <div class="row g-3 align-items-start mb-2">
+              <div class="col-md-2">
+                <label class="form-label fw-semibold mb-0">Address</label>
+              </div>
+              <div class="col-md-10">
+                <div class="row g-2">
+                  <div class="col-md-4">
+                    <input type="text" class="form-control" name="street" placeholder="Street">
+                  </div>
+                  <div class="col-md-8">
+                    <input type="text" class="form-control" name="barangay" placeholder="Barangay">
+                  </div>
+                  <div class="col-md-4">
+                    <input type="text" class="form-control" name="municipality" placeholder="City/Town">
+                  </div>
+                  <div class="col-md-4">
+                    <input type="text" class="form-control" name="province" placeholder="Province">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="row g-3 align-items-center mb-2">
+              <div class="col-md-2">
+                <label class="form-label fw-semibold mb-0">Zipcode</label>
+              </div>
+              <div class="col-md-4">
+                <input type="text" class="form-control" name="zipcode" placeholder="Zipcode">
+              </div>
+
+              <div class="col-md-2 text-md-end">
+                <label class="form-label fw-semibold mb-0">Citizenship</label>
+              </div>
+              <div class="col-md-4">
+                <input type="text" class="form-control" name="citizenship" placeholder="Citizenship">
+              </div>
+            </div>
+
+            <div class="row g-3 align-items-center mb-2">
+              <div class="col-md-2">
+                <label class="form-label fw-semibold mb-0">Birth Date</label>
+              </div>
+              <div class="col-md-4">
+                <input type="date" class="form-control" name="birthdate" id="birthdate">
+              </div>
+
+              <div class="col-md-2 text-md-end">
+                <label class="form-label fw-semibold mb-0">Age</label>
+              </div>
+              <div class="col-md-4">
+                <input type="text" class="form-control" name="age" id="age" placeholder="Age" readonly>
+              </div>
+            </div>
+
+            <div class="row g-3 align-items-center mb-2">
+              <div class="col-md-2">
+                <label class="form-label fw-semibold mb-0">Sex</label>
+              </div>
+              <div class="col-md-4">
+                <select class="form-select" name="sex" id="sex">
+                  <option value="">Select Sex</option>
+                </select>
+              </div>
+
+              <div class="col-md-2 text-md-end">
+                <label class="form-label fw-semibold mb-0">Civil Status</label>
+              </div>
+
+              <div class="col-md-4">
+                <select class="form-select" name="cstatus" id="emstatus">
+                  <option value="">Select Civil Status</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="row g-3 align-items-center mb-2">
+              <div class="col-md-2">
+                <label class="form-label fw-semibold mb-0">Contact</label>
+              </div>
+              <div class="col-md-4">
+                <input type="text" class="form-control" name="contactno" placeholder="Contact">
+              </div>
+
+              <div class="col-md-2 text-md-end">
+                <label class="form-label fw-semibold mb-0">Email Address</label>
+              </div>
+              <div class="col-md-4">
+                <input type="email" class="form-control" name="emailadd" placeholder="Email Address">
+              </div>
+            </div>
+
+            <div class="row g-3 align-items-center mb-2">
+              <div class="col-md-2">
+                <label class="form-label fw-semibold mb-0">Spouse Name</label>
+              </div>
+              <div class="col-md-10">
+                <input type="text" class="form-control" name="spousename" placeholder="Spouse">
+              </div>
+            </div>
+
+            <div class="row g-3 align-items-start">
+              <div class="col-md-2">
+                <label class="form-label fw-semibold mb-0">Contact in case of Emergency</label>
+              </div>
+              <div class="col-md-10">
+                <div class="row g-2">
+                  <div class="col-md-8">
+                    <input type="text" class="form-control" name="contactpemer" placeholder="Contact Person">
+                  </div>
+                  <div class="col-md-4">
+                    <input type="text" class="form-control" name="contactnoemer" placeholder="Contact">
+                  </div>
+                </div>
+              </div>
+            </div>
+
           </div>
         </div>
 
@@ -433,6 +465,104 @@
       </div>
     </div>
 
+  </div>
+</div>
+
+<div class="tab-pane fade" id="employee_files" role="tabpanel">
+  <div class="container-fluid py-3">
+    <div class="employee-files-shell">
+      <div class="employee-files-panel">
+        <div class="employee-files-title">
+          <div>
+            <div class="employee-files-kicker">201 File Overview</div>
+            <h5 class="mb-1 fw-bold text-dark">Employee Records Summary</h5>
+            <p class="text-muted mb-0">A quick HR-standard snapshot of the employee profile that feeds the printable 201 form.</p>
+          </div>
+        </div>
+
+        <div class="employee-files-summary">
+          <div class="employee-files-summary-card">
+            <h6>Employee Information</h6>
+            <div class="employee-files-meta">
+              <div><strong>Name:</strong> <span data-201-full-name>Not yet saved</span></div>
+              <div><strong>Address:</strong> <span data-201-address>N/A</span></div>
+              <div><strong>Contact:</strong> <span data-201-contact>N/A</span></div>
+              <div><strong>Birthdate:</strong> <span data-201-birthdate>N/A</span></div>
+            </div>
+          </div>
+
+          <div class="employee-files-summary-card">
+            <h6>Employment Details</h6>
+            <div class="employee-files-meta">
+              <div><strong>Position:</strong> <span data-201-position>N/A</span></div>
+              <div><strong>Department:</strong> <span data-201-department>N/A</span></div>
+              <div><strong>Date Hired:</strong> <span data-201-entrydate>N/A</span></div>
+              <div><strong>Status:</strong> <span data-201-status>Active</span></div>
+            </div>
+          </div>
+
+          <div class="employee-files-summary-card">
+            <h6>Government Information</h6>
+            <div class="employee-files-meta">
+              <div><strong>SSS:</strong> <span data-201-sssno>N/A</span></div>
+              <div><strong>PhilHealth:</strong> <span data-201-philno>N/A</span></div>
+              <div><strong>Pag-IBIG:</strong> <span data-201-pagibigmid>N/A</span></div>
+              <div><strong>TIN:</strong> <span data-201-tin>N/A</span></div>
+            </div>
+          </div>
+
+          <div class="employee-files-summary-card">
+            <h6>Emergency Contact</h6>
+            <div class="employee-files-meta">
+              <div><strong>Contact Person:</strong> <span data-201-emergency-person>N/A</span></div>
+              <div><strong>Contact Number:</strong> <span data-201-emergency-number>N/A</span></div>
+              <div><strong>Photo:</strong> <span data-201-photo-status>Not uploaded</span></div>
+              <div><strong>Documents:</strong> <span data-201-document-count>0 attached</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="employee-files-panel">
+        <div class="employee-files-title">
+          <div>
+            <div class="employee-files-kicker">201 Attachments</div>
+            <h5 class="mb-1 fw-bold text-dark">Documents &amp; Print</h5>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <input type="file"
+                 class="d-none"
+                 id="employee_201_documents"
+                 name="employee_201_documents[]"
+                 multiple
+                 accept=".pdf,.doc,.docx,image/png,image/jpeg,image/jpg,image/webp">
+          <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap">
+            <div class="form-text mb-0">Accepted: PDF, DOC, DOCX, JPG, PNG, WEBP. Up to 20MB each.</div>
+          </div>
+        </div>
+
+        <div class="mb-4 employee-doc-list-shell">
+          <div class="employee-doc-list" id="employee201DocumentList">
+            <div class="employee-doc-empty">No supporting documents uploaded yet.</div>
+          </div>
+        </div>
+
+        <div class="employee-file-actions">
+          <button type="button" class="btn btn-primary" id="upload201FilesBtn" onclick="triggerEmployee201Upload()">
+            <i class="fas fa-upload me-1"></i> Upload Files
+          </button>
+          <button type="button" class="btn btn-success" id="save201AttachmentsBtn" onclick="saveEmployee201Attachments()" disabled>
+            <i class="fas fa-save me-1"></i> Save Attachments
+          </button>
+        </div>
+
+        <div class="form-text mt-2" id="employee201ActionHint">
+          Save the employee record first to enable attachments.
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 

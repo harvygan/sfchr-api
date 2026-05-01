@@ -15,6 +15,9 @@ use App\Http\Controllers\Pages\Setup\AttendanceController;
 use App\Http\Controllers\Pages\Setup\DeductionController;
 use App\Http\Controllers\Pages\Setup\EmployeeController;
 use App\Http\Controllers\Pages\Setup\BenefitController;
+use App\Http\Controllers\Pages\Setup\CompanyIssuedItemController;
+use App\Http\Controllers\Pages\Setup\MemoController;
+use App\Http\Controllers\Pages\Setup\AnnouncementController;
 use App\Http\Controllers\Pages\Setup\SalaryGradeController;
 use App\Http\Controllers\Pages\Setup\UsernameController;
 use App\Http\Controllers\Pages\Setup\UserLevelController;
@@ -52,13 +55,17 @@ use App\Http\Controllers\Pages\Transactions\Payroll\PayrollSalaryController;
 use App\Http\Controllers\Pages\Transactions\Payroll\PayrollSheetController;
 use App\Http\Controllers\Pages\Transactions\Payroll\OtherBenefitsController;
 
+use App\Http\Controllers\Pages\Transactions\CompanyIssuedItemTransactionController;
 use App\Http\Controllers\Pages\Transactions\LoanController;
+use App\Http\Controllers\Pages\Transactions\CashAdvanceController;
+use App\Http\Controllers\Pages\Transactions\RetentionWithdrawalController;
 use App\Http\Controllers\Pages\Transactions\HolidayController;
 
 
 // report
 use App\Http\Controllers\Pages\Report\PayrollController;
 use App\Http\Controllers\Pages\Report\PayslipController;
+use App\Http\Controllers\Pages\Report\RetentionReportController;
 
 use App\Http\Controllers\Pages\Report\contribution\ContributionReportController;
 use App\Http\Controllers\Pages\Report\contribution\SummaryController;
@@ -92,6 +99,7 @@ use App\Http\Controllers\Pages\Report\loan\ReportBranchController;
 use App\Http\Controllers\Pages\Report\loan\IndividualController;
 use App\Http\Controllers\Pages\Report\loan\MonthlyPeriodController;
 use App\Http\Controllers\Pages\Report\loan\ReportSummaryController;
+use App\Http\Controllers\Pages\Transactions\EmployeeAccountChargeController;
 
 //EMPLOYEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE
 use App\Http\Controllers\Employee_Pages\EmployeeLeaveController;
@@ -107,6 +115,14 @@ use App\Http\Controllers\Employee_Pages\EmployeeMyDTRController;
 use App\Http\Controllers\Employee_Pages\EmployeeOvertimeClaimApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeePayslipController;
 use App\Http\Controllers\Employee_Pages\EmployeeDashboardController;
+use App\Http\Controllers\Employee_Pages\EmployeeIssuedItemsController;
+use App\Http\Controllers\Employee_Pages\EmployeeAnnouncementController;
+use App\Http\Controllers\Employee_Pages\EmployeeMemoController;
+use App\Http\Controllers\Employee_Pages\EmployeeAccountRestrictionController;
+use App\Http\Controllers\Employee_Pages\EmployeeCashAdvanceController;
+use App\Http\Controllers\Employee_Pages\EmployeeProfileController;
+use App\Http\Controllers\Employee_Pages\EmployeePayablesController;
+use App\Http\Controllers\Employee_Pages\EmployeeRetentionController;
 
 // test model
 use App\Http\Controllers\TestModelController;
@@ -130,7 +146,47 @@ Route::prefix('employee_page')
     ->middleware('role:employee')
     ->group(function () {
 
+    Route::get('account-restricted', [EmployeeAccountRestrictionController::class, 'index'])->name('account-restricted');
+
+    Route::prefix('memos')
+            ->name('memos.')
+            ->controller(EmployeeMemoController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/list', 'list')->name('list');
+                Route::post('/respond', 'respond')->name('respond');
+                Route::post('/acknowledge', 'acknowledge')->name('acknowledge');
+                Route::get('/popup', 'popup')->name('popup');
+            });
+
+    Route::prefix('profile')
+        ->name('profile.')
+        ->controller(EmployeeProfileController::class)
+        ->group(function () {
+            Route::post('/photo', 'updatePhoto')->name('photo.update');
+        });
+
+    Route::middleware('employee.account.access')->group(function () {
+
     Route::get('dashboard', [EmployeeDashboardController::class, 'index'])->name('dashboard');
+
+    Route::prefix('announcements')
+        ->name('announcements.')
+        ->controller(EmployeeAnnouncementController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/list', 'list')->name('list');
+            Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+        });
+
+    Route::prefix('issued-items')
+            ->name('employee_issued_items.')
+            ->controller(EmployeeIssuedItemsController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/list', 'list')->name('list');
+                Route::get('/items', 'items')->name('items');
+            });
 
     Route::prefix('employee-pay-slip')
             ->name('employee_pay_slip.')
@@ -139,7 +195,7 @@ Route::prefix('employee_page')
             ->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::get('/periods', 'periods')->name('periods');
-                Route::get('/show', 'show')->name('show');
+                        Route::get('/show', 'show')->name('show');
             });
 
         Route::prefix('filling')
@@ -318,7 +374,43 @@ Route::prefix('employee_page')
                             ->name('destroy');
                     });
 
+                Route::prefix('cash_advance')
+                    ->name('cash_advance.')
+                    ->middleware('permission:view employee cash advance')
+                    ->controller(EmployeeCashAdvanceController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->name('index');
+                        Route::get('/create', 'create')->name('create');
+                        Route::get('/list', 'list')->name('list');
+                        Route::post('/store', 'store')->name('store');
+                        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+                        Route::get('/{id}/history', 'history')->whereNumber('id')->name('history');
+                    });
+
         });
+
+        Route::prefix('payables')
+            ->name('payables.')
+            ->middleware('permission:view employee payables')
+            ->controller(EmployeePayablesController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/list', 'list')->name('list');
+                Route::get('/loan/{id}', 'showLoan')->whereNumber('id')->name('show_loan');
+                Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+            });
+
+        Route::prefix('retention')
+            ->name('retention.')
+            ->middleware('permission:view employee retention')
+            ->controller(EmployeeRetentionController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/summary', 'summary')->name('summary');
+                Route::get('/transactions', 'transactions')->name('transactions');
+                Route::get('/withdrawals', 'withdrawals')->name('withdrawals');
+                Route::post('/withdrawals', 'storeWithdrawal')->name('withdrawals.store');
+            });
 
         Route::prefix('approval')
             ->name('approval.')
@@ -460,6 +552,8 @@ Route::prefix('employee_page')
                 Route::get('/download', [EmployeeMyDTRController::class, 'download'])->name('download');
 
             });
+
+    });
     });
 
 Route::prefix('report')
@@ -478,6 +572,70 @@ Route::prefix('report')
                 Route::get('list', [ReportActivityLogsController::class, 'list'])
                     ->middleware('permission:report activity logs view')
                     ->name('list');
+            });
+
+        Route::prefix('company-issued-items')
+            ->name('company-issued-items.')
+            ->controller(CompanyIssuedItemTransactionController::class)
+            ->group(function () {
+                Route::get('/monitoring', 'monitoring')->name('monitoring');
+                Route::get('/monitoring/load', 'monitoringLoad')->name('monitoring.load');
+            });
+
+        Route::prefix('account-charges')
+            ->name('account_charges.')
+            ->controller(EmployeeAccountChargeController::class)
+            ->group(function () {
+                Route::get('/', 'index')
+                    ->name('index')
+                    ->middleware('permission:transaction employee account charges view');
+
+                Route::get('/list', 'list')
+                    ->name('list')
+                    ->middleware('permission:transaction employee account charges view');
+
+                Route::get('/loan/{id}', 'showLoan')
+                    ->whereNumber('id')
+                    ->name('show_loan')
+                    ->middleware('permission:transaction employee account charges view');
+
+                Route::get('/{id}', 'show')
+                    ->whereNumber('id')
+                    ->name('show')
+                    ->middleware('permission:transaction employee account charges view');
+
+                Route::get('/{id}/history', 'history')
+                    ->whereNumber('id')
+                    ->name('history')
+                    ->middleware('permission:transaction employee account charges view');
+
+                Route::get('/{id}/schedules', 'schedules')
+                    ->whereNumber('id')
+                    ->name('schedules')
+                    ->middleware('permission:transaction employee account charges view');
+
+                Route::get('/{id}/deductions', 'deductions')
+                    ->whereNumber('id')
+                    ->name('deductions')
+                    ->middleware('permission:transaction employee account charges view');
+            });
+
+        Route::prefix('retention')
+            ->name('retention.')
+            ->controller(RetentionReportController::class)
+            ->group(function () {
+                Route::get('/', 'index')
+                    ->name('index')
+                    ->middleware('permission:report retention view');
+
+                Route::get('/list', 'list')
+                    ->name('list')
+                    ->middleware('permission:report retention view');
+
+                Route::get('/{employeeId}/transactions', 'transactions')
+                    ->whereNumber('employeeId')
+                    ->name('transactions')
+                    ->middleware('permission:report retention view');
             });
             
         Route::prefix('payroll')
@@ -1621,6 +1779,131 @@ Route::prefix('transaction')
             });
     });
 
+    Route::prefix('cash-advance')
+        ->name('cash_advance.')
+        ->controller(CashAdvanceController::class)
+        ->group(function () {
+            Route::get('/', 'index')
+                ->name('index')
+                ->middleware('permission:transaction cash advance');
+
+            Route::get('/list', 'list')
+                ->name('list')
+                ->middleware('permission:transaction cash advance');
+
+            Route::get('/employees', 'employees')
+                ->name('employees')
+                ->middleware('permission:transaction cash advance');
+
+            Route::get('/deductions', 'deductions')
+                ->name('deductions')
+                ->middleware('permission:transaction cash advance');
+
+            Route::get('/{id}', 'show')
+                ->whereNumber('id')
+                ->name('show')
+                ->middleware('permission:transaction cash advance');
+
+            Route::post('/{id}/approve', 'approve')
+                ->whereNumber('id')
+                ->name('approve')
+                ->middleware('permission:transaction cash advance approve');
+
+            Route::post('/{id}/reject', 'reject')
+                ->whereNumber('id')
+                ->name('reject')
+                ->middleware('permission:transaction cash advance reject');
+
+            Route::get('/{id}/schedule', 'schedule')
+                ->whereNumber('id')
+                ->name('schedule')
+                ->middleware('permission:transaction cash advance');
+
+            Route::get('/{id}/history', 'history')
+                ->whereNumber('id')
+                ->name('history')
+                ->middleware('permission:transaction cash advance');
+        });
+
+    Route::prefix('employee-account-charges')
+        ->name('employee_account_charges.')
+        ->controller(EmployeeAccountChargeController::class)
+        ->group(function () {
+            Route::get('/', 'index')
+                ->name('index')
+                ->middleware('permission:transaction employee account charges view');
+
+            Route::get('/list', 'list')
+                ->name('list')
+                ->middleware('permission:transaction employee account charges view');
+
+            Route::get('/loan/{id}', 'showLoan')
+                ->whereNumber('id')
+                ->name('show_loan')
+                ->middleware('permission:transaction employee account charges view');
+
+            Route::get('/{id}', 'show')
+                ->whereNumber('id')
+                ->name('show')
+                ->middleware('permission:transaction employee account charges view');
+
+            Route::get('/{id}/history', 'history')
+                ->whereNumber('id')
+                ->name('history')
+                ->middleware('permission:transaction employee account charges view');
+
+            Route::get('/{id}/schedules', 'schedules')
+                ->whereNumber('id')
+                ->name('schedules')
+                ->middleware('permission:transaction employee account charges view');
+
+            Route::get('/{id}/deductions', 'deductions')
+                ->whereNumber('id')
+                ->name('deductions')
+                ->middleware('permission:transaction employee account charges view');
+        });
+
+    Route::prefix('retention-withdrawals')
+        ->name('retention_withdrawals.')
+        ->controller(RetentionWithdrawalController::class)
+        ->group(function () {
+            Route::get('/', 'index')
+                ->name('index')
+                ->middleware('permission:transaction retention withdrawals');
+
+            Route::get('/list', 'list')
+                ->name('list')
+                ->middleware('permission:transaction retention withdrawals');
+
+            Route::get('/employees', 'employees')
+                ->name('employees')
+                ->middleware('permission:transaction retention withdrawals');
+
+            Route::post('/settings', 'saveSetting')
+                ->name('settings.store')
+                ->middleware('permission:transaction retention withdrawals');
+
+            Route::get('/{id}', 'show')
+                ->whereNumber('id')
+                ->name('show')
+                ->middleware('permission:transaction retention withdrawals');
+
+            Route::post('/{id}/approve', 'approve')
+                ->whereNumber('id')
+                ->name('approve')
+                ->middleware('permission:transaction retention withdrawals approve');
+
+            Route::post('/{id}/reject', 'reject')
+                ->whereNumber('id')
+                ->name('reject')
+                ->middleware('permission:transaction retention withdrawals reject');
+
+            Route::post('/{id}/release', 'release')
+                ->whereNumber('id')
+                ->name('release')
+                ->middleware('permission:transaction retention withdrawals release');
+        });
+
 
 
     Route::prefix('holiday')
@@ -1650,6 +1933,21 @@ Route::prefix('transaction')
         Route::delete('/delete', 'destroy')
             ->name('delete')
             ->middleware('permission:transother holiday del');
+    });
+
+    Route::prefix('company-issued-items')
+    ->name('company-issued-items.')
+    ->controller(CompanyIssuedItemTransactionController::class)
+    ->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/load', 'load')->name('load');
+        Route::get('/employees', 'employees')->name('employees');
+        Route::get('/items', 'items')->name('items');
+        Route::get('/get', 'get')->name('get');
+        Route::post('/store', 'store')->name('store');
+        Route::post('/update', 'update')->name('update');
+        Route::post('/accountability', 'updateAccountability')->name('accountability');
+        Route::post('/delete', 'destroy')->name('delete');
     });
 
     // ======= MemberObligatoryDeduction =======
@@ -2249,6 +2547,58 @@ Route::prefix('setup')
 
 
 
+    // Company Issued Items
+    Route::get('company-issued-items', [CompanyIssuedItemController::class, 'index'])
+        ->name('company-items.index');
+
+    Route::get('load-company-issued-items', [CompanyIssuedItemController::class, 'load'])
+        ->name('company-items.load');
+
+    Route::post('create-company-issued-item', [CompanyIssuedItemController::class, 'store'])
+        ->name('company-items.store');
+
+    Route::put('update-company-issued-item', [CompanyIssuedItemController::class, 'update'])
+        ->name('company-items.update');
+
+    Route::post('delete-company-issued-item', [CompanyIssuedItemController::class, 'destroy'])
+        ->name('company-items.delete');
+
+    Route::get('memos', [MemoController::class, 'index'])
+        ->name('memos.index');
+
+    Route::get('load-memos', [MemoController::class, 'load'])
+        ->name('memos.load');
+
+    Route::get('memo-employees', [MemoController::class, 'employees'])
+        ->name('memos.employees');
+
+    Route::post('create-memo', [MemoController::class, 'store'])
+        ->name('memos.store');
+
+    Route::post('memo-decision', [MemoController::class, 'decide'])
+        ->name('memos.decide');
+
+    Route::post('delete-memo', [MemoController::class, 'destroy'])
+        ->name('memos.delete');
+
+    Route::get('announcements', [AnnouncementController::class, 'index'])
+        ->name('announcements.index');
+
+    Route::get('load-announcements', [AnnouncementController::class, 'load'])
+        ->name('announcements.load');
+
+    Route::post('create-announcement', [AnnouncementController::class, 'store'])
+        ->name('announcements.store');
+
+    Route::post('update-announcement', [AnnouncementController::class, 'update'])
+        ->name('announcements.update');
+
+    Route::post('delete-announcement', [AnnouncementController::class, 'destroy'])
+        ->name('announcements.delete');
+
+
+
+
     // Employee
     Route::get('employee', [EmployeeController::class, 'index'])
         ->name('employee.index')
@@ -2276,7 +2626,7 @@ Route::prefix('setup')
 
     Route::post('store', [EmployeeController::class, 'store'])
         ->name('employee.store')
-        ->middleware('permission:create employee');
+        ->middleware('permission:create employee|update employee');
 
     Route::post('toggle-active/{id}', [EmployeeController::class, 'toggleActive'])
         ->name('employee.toggle-active')
@@ -2303,6 +2653,26 @@ Route::prefix('setup')
 
     Route::post('employee/save-account', [EmployeeController::class, 'saveAccount'])
     ->name('employee.save-account');
+
+    Route::post('employee/{id}/201-file/attachments', [EmployeeController::class, 'save201Attachments'])
+        ->name('employee.201.attachments.save')
+        ->middleware('permission:update employee');
+
+    Route::get('employee/{id}/201-file/attachments', [EmployeeController::class, 'list201Attachments'])
+        ->name('employee.201.attachments.list')
+        ->middleware('permission:view employee');
+
+    Route::get('employee/{id}/201-file/attachments/{documentId}/open', [EmployeeController::class, 'open201Attachment'])
+        ->name('employee.201.attachments.open')
+        ->middleware('permission:view employee');
+
+    Route::get('employee/{id}/201-file/preview', [EmployeeController::class, 'preview201File'])
+        ->name('employee.201.preview')
+        ->middleware('permission:view employee');
+
+    Route::get('employee/{id}/201-file/pdf', [EmployeeController::class, 'download201FilePdf'])
+        ->name('employee.201.pdf')
+        ->middleware('permission:view employee');
 });
 
 

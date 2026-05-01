@@ -248,11 +248,25 @@ html, body{
   width: var(--avatar);
   height: var(--avatar);
   border-radius: 999px;
-  background: rgba(255,255,255,.22);
+  background: linear-gradient(135deg, rgba(255,255,255,.32), rgba(255,255,255,.18));
+  border: 1px solid rgba(255,255,255,.24);
   display:grid;
   place-items:center;
   font-weight:900;
-  color: var(--accent);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: .04em;
+  color: #ffffff;
+  text-transform: uppercase;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16);
+  overflow: hidden;
+}
+
+.rb-avatar img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
 }
 .rb-username{
   max-width: var(--usernameMax);
@@ -864,7 +878,7 @@ body.collapsed .wrapper{
   --tileH: 22px;
   --tilePadX: 3px;
   --tilePadY: 2px;
-  --tileFont: 14px;
+  --tileFont: 12px;
   --tileIcon: 10px;
   --tileRadius: 6px;
   --heroTileW: 62px;
@@ -926,6 +940,22 @@ body.collapsed .wrapper{
   font-size: var(--tabFont);
   font-weight: 700;
   white-space: nowrap;
+  position: relative;
+}
+
+.rb-tab-dot{
+  position:absolute;
+  top:5px;
+  right:4px;
+  width:8px;
+  height:8px;
+  border-radius:999px;
+  background:#ef4444;
+  box-shadow:0 0 0 2px rgba(30,79,143,.95);
+}
+
+.rb-tab-label--short{
+  display: none;
 }
 
 .rb-tab:hover{
@@ -1124,9 +1154,10 @@ body.collapsed .wrapper{
   background: transparent;
   box-shadow: none;
   font-size: var(--tileFont);
-  font-weight: 600;
+  font-weight: 400;
   color: var(--subTileText);
   white-space: nowrap;
+  position: relative;
 }
 
 .rb-tile:hover{
@@ -1169,6 +1200,17 @@ body.collapsed .wrapper{
   filter: drop-shadow(0 1px 1px rgba(15,23,42,.12));
 }
 
+.rb-tile-dot{
+  position:absolute;
+  top:4px;
+  right:4px;
+  width:8px;
+  height:8px;
+  border-radius:999px;
+  background:#ef4444;
+  box-shadow:0 0 0 2px #ffffff;
+}
+
 .rb-tile--hero{
   grid-row: 1 / span 3;
   align-self: stretch;
@@ -1194,14 +1236,26 @@ body.collapsed .wrapper{
   box-shadow: inset 0 0 0 1px rgba(43,87,154,.12);
 }
 
-.rb-tile--hero span{
+.rb-tile--hero > span:not(.rb-tile-dot){
   max-width: calc(var(--heroTileW) - 4px);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 400;
   line-height: 1.12;
   white-space: normal;
   word-break: normal;
   overflow-wrap: normal;
+}
+
+.rb-tile--hero-wide{
+  width: calc(var(--heroTileW) + 26px);
+  min-width: calc(var(--heroTileW) + 26px);
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.rb-tile--hero-wide > span:not(.rb-tile-dot){
+  max-width: calc(var(--heroTileW) + 18px);
+  line-height: 1.18;
 }
 
 .rb-group--hero .rb-tile--hero img{
@@ -1262,18 +1316,20 @@ body.collapsed .wrapper{
 
   .rb-top{
     padding: 4px 6px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
 
   .rb-brand{
     height: 24px;
     border-right: 0;
+    flex: 0 0 auto;
   }
 
   .rb-tabs{
-    order: 3;
-    flex: 1 0 100%;
-    padding-bottom: 2px;
+    order: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-bottom: 0;
   }
 
   .rb-tab{
@@ -1283,7 +1339,8 @@ body.collapsed .wrapper{
   }
 
   .rb-right{
-    margin-left: 0;
+    flex: 0 0 auto;
+    margin-left: auto;
   }
 
   .rb-ribbon{
@@ -1318,12 +1375,77 @@ body.collapsed .wrapper{
     --usernameMax: 140px;
   }
 
+  .rb-brand{
+    display: none;
+  }
+
   .rb-brand-text{
     display: none;
   }
 
+  .rb-top{
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .rb-tabs{
+    gap: 1px;
+    padding-right: 2px;
+  }
+
+  .rb-tab{
+    height: 24px;
+    padding: 0 6px;
+    font-size: 10px;
+    font-weight: 800;
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+
+  .rb-tab-dot{
+    top:4px;
+    right:3px;
+    width:7px;
+    height:7px;
+  }
+
+  .rb-tab-label--full{
+    display: none;
+  }
+
+  .rb-tab-label--short{
+    display: inline;
+  }
+
   .rb-username{
     display: none;
+  }
+
+  .rb-userbtn{
+    height: 24px;
+    min-width: 42px;
+    padding: 0 5px;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .rb-avatar{
+    width: 18px;
+    height: 18px;
+    font-size: 9px;
+    color: #ffffff;
+    background: rgba(255,255,255,.22);
+  }
+
+  .rb-user{
+    position: sticky;
+    right: 0;
+  }
+
+  .rb-menu{
+    right: 0;
+    top: calc(100% + 6px);
+    min-width: 160px;
   }
 
   .rb-group-items{

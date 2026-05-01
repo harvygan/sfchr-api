@@ -9,6 +9,11 @@
     const printButton = document.getElementById('print-dtr-btn');
     const downloadButton = document.getElementById('download-dtr-btn');
     const viewButton = document.getElementById('view-dtr-btn');
+    const summaryLateInline = document.getElementById('summary-late-inline');
+    const summaryOvertimeInline = document.getElementById('summary-overtime-inline');
+    const employeeNameForm = document.getElementById('employee-name-form');
+    const employeeMetaForm = document.getElementById('employee-meta-form');
+    const periodLabelForm = document.getElementById('period-label-form');
 
     let latestPayload = null;
 
@@ -103,12 +108,15 @@
             payload.employee.branch
         ].filter(Boolean).join(' | ');
 
-        document.getElementById('employee-name-form').textContent = employeeName;
-        document.getElementById('employee-meta-form').textContent = employeeMeta;
-        document.getElementById('period-label-form').textContent = periodLabel;
+        if (employeeNameForm) employeeNameForm.textContent = employeeName;
+        if (employeeMetaForm) employeeMetaForm.textContent = employeeMeta;
+        if (periodLabelForm) periodLabelForm.textContent = periodLabel;
 
-        document.getElementById('summary-late').textContent = formatMinutes(payload.summary.total_late_minutes);
-        document.getElementById('summary-overtime').textContent = formatMinutes(payload.summary.total_overtime_minutes);
+        const lateText = formatMinutes(payload.summary.total_late_minutes);
+        const overtimeText = formatMinutes(payload.summary.total_overtime_minutes);
+
+        if (summaryLateInline) summaryLateInline.textContent = lateText;
+        if (summaryOvertimeInline) summaryOvertimeInline.textContent = overtimeText;
 
         if (!payload.rows.length) {
             renderEmptyState();
@@ -217,6 +225,7 @@
                         width: 100%;
                         border-collapse: collapse;
                         margin-top: 6px;
+                        table-layout: fixed;
                     }
 
                     th, td {
@@ -233,6 +242,11 @@
                         font-weight: 600;
                         background: #fff;
                     }
+
+                    col.col-day { width: 8%; }
+                    col.col-time { width: 11%; }
+                    col.col-late { width: 11%; }
+                    col.col-undertime { width: 14%; }
 
                     .summary-row {
                         display: flex;
@@ -311,13 +325,23 @@
                     </div>
 
                     <table>
+                        <colgroup>
+                            <col class="col-day">
+                            <col class="col-time">
+                            <col class="col-time">
+                            <col class="col-time">
+                            <col class="col-time">
+                            <col class="col-late">
+                            <col class="col-late">
+                            <col class="col-undertime">
+                        </colgroup>
                         <thead>
                             <tr>
-                                <th rowspan="2" style="width:8%;">Day</th>
-                                <th colspan="2" style="width:22%;">AM</th>
-                                <th colspan="2" style="width:22%;">PM</th>
-                                <th colspan="2" style="width:22%;">LATE/UNDERTIME</th>
-                                <th rowspan="2" style="width:14%;">UNDERTIME HRS./MIN</th>
+                                <th rowspan="2">Day</th>
+                                <th colspan="2">AM</th>
+                                <th colspan="2">PM</th>
+                                <th colspan="2">LATE/UNDERTIME</th>
+                                <th rowspan="2">UNDERTIME HRS./MIN</th>
                             </tr>
                             <tr>
                                 <th>IN</th>

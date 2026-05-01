@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ChildrenModel;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
+use App\Models\Employee201Document;
 use App\Models\EmployeeInformationModel;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRemarkModel;
@@ -18,12 +19,16 @@ use App\Models\Sex;
 use App\Models\TaxTableNameModel;
 use App\Models\UserManagement\UserModel;
 use App\Services\System\ActivityLogger;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 
 class EmployeeController extends Controller
 {
@@ -351,6 +356,7 @@ class EmployeeController extends Controller
             'eminfo',
             'children',
             'previousDesignations',
+            'employee201Documents',
         ])
             ->find($id);
 
@@ -367,6 +373,7 @@ class EmployeeController extends Controller
             'code' => 200,
             'data' => [
                 'employee' => $employee,
+                'documents' => $employee->employee201Documents,
             ],
         ]);
     }
@@ -385,6 +392,8 @@ class EmployeeController extends Controller
                 'taxExemption:id,taxtitle',
                 'remark:id,title',
                 'supervisor:id,ecode,lname,fname,mname',
+                'eminfo',
+                'employee201Documents',
             ])->find($id);
 
             if (! $employee) {
@@ -399,10 +408,25 @@ class EmployeeController extends Controller
 
             $employeeSummary = $this->describeEmployee($employee);
             $hadLinkedUser = UserModel::where('employee_id', $employee->id)->exists();
+            $photoPath = $employee->eminfo?->image;
+            $documentPaths = $employee->employee201Documents->pluck('file_path')->filter()->values()->all();
 
             UserModel::where('employee_id', $employee->id)->delete();
+            Employee201Document::where('employee_id', $employee->id)->delete();
 
             $employee->delete();
+
+            if ($photoPath) {
+                if (Storage::disk('public')->exists($photoPath)) {
+                    Storage::disk('public')->delete($photoPath);
+                }
+            }
+
+            foreach ($documentPaths as $documentPath) {
+                if (Storage::disk('public')->exists($documentPath)) {
+                    Storage::disk('public')->delete($documentPath);
+                }
+            }
 
             DB::commit();
 
@@ -480,6 +504,11 @@ class EmployeeController extends Controller
                 'spousename' => ['nullable', 'string', 'max:150'],
                 'contactpemer' => ['nullable', 'string', 'max:150'],
                 'contactnoemer' => ['nullable', 'string', 'max:100'],
+                'employee_photo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+                'employee_201_documents' => ['nullable', 'array'],
+                'employee_201_documents.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx', 'max:20480'],
+                'existing_201_document_ids' => ['nullable', 'array'],
+                'existing_201_document_ids.*' => ['integer'],
                 'children_name' => ['nullable', 'array'],
                 'children_name.*' => ['nullable', 'string', 'max:150'],
                 'children_bdate' => ['nullable', 'array'],
@@ -533,6 +562,8 @@ class EmployeeController extends Controller
 
             $this->syncEmployeeToUser($employee);
 
+            $existingEmployeeInfo = EmployeeInformationModel::find($employeeId);
+
             $eminfoPayload = [
                 'id' => $employeeId,
                 'zipcode' => $validated['zipcode'] ?? null,
@@ -551,6 +582,14 @@ class EmployeeController extends Controller
                 'contactpemer' => $validated['contactpemer'] ?? null,
                 'contactnoemer' => $validated['contactnoemer'] ?? null,
             ];
+
+            if ($request->hasFile('employee_photo')) {
+                $eminfoPayload['image'] = $this->storeEmployeePhoto(
+                    file: $request->file('employee_photo'),
+                    employeeCode: $employee->ecode,
+                    existingPath: $existingEmployeeInfo?->image
+                );
+            }
 
             EmployeeInformationModel::updateOrCreate(
                 ['id' => $employeeId],
@@ -593,6 +632,46 @@ class EmployeeController extends Controller
                 ]);
             }
 
+            $existingDocuments = Employee201Document::where('employee_id', $employeeId)->get();
+
+            if ($request->exists('existing_201_document_ids')) {
+                $keepDocumentIds = collect($request->input('existing_201_document_ids', []))
+                    ->filter(fn ($value) => filled($value))
+                    ->map(fn ($value) => (int) $value)
+                    ->values();
+
+                foreach ($existingDocuments as $document) {
+                    if ($keepDocumentIds->contains((int) $document->id)) {
+                        continue;
+                    }
+
+                    if ($document->file_path && Storage::disk('public')->exists($document->file_path)) {
+                        Storage::disk('public')->delete($document->file_path);
+                    }
+
+                    $document->delete();
+                }
+            }
+
+            if ($request->hasFile('employee_201_documents')) {
+                foreach ($request->file('employee_201_documents') as $uploadedFile) {
+                    $storedPath = $uploadedFile->store(
+                        'employee-201-files/' . Str::slug((string) $employee->ecode ?: 'employee-' . $employeeId),
+                        'public'
+                    );
+
+                    Employee201Document::create([
+                        'employee_id' => $employeeId,
+                        'original_name' => $uploadedFile->getClientOriginalName(),
+                        'file_path' => $storedPath,
+                        'mime_type' => $uploadedFile->getMimeType(),
+                        'file_size' => $uploadedFile->getSize(),
+                        'uploaded_by' => auth()->id(),
+                        'uploaded_at' => now(),
+                    ]);
+                }
+            }
+
             DB::commit();
 
             $employee->load([
@@ -603,26 +682,32 @@ class EmployeeController extends Controller
                 'remark:id,title',
                 'supervisor:id,ecode,lname,fname,mname',
                 'eminfo',
+                'children',
+                'previousDesignations',
+                'employee201Documents',
             ]);
 
             $childrenCount = $this->countFilledItems($childrenNames);
             $previousDesignationCount = $this->countFilledItems($prevNames);
+            $documentCount = Employee201Document::where('employee_id', $employeeId)->count();
 
             $this->logActivity(
                 actionKey: $id ? 'update' : 'create',
                 activity: $id
                     ? sprintf(
-                        'Updated employee profile: %s; changes: %s; children_saved=%d; previous_designations_saved=%d.',
+                        'Updated employee profile: %s; changes: %s; children_saved=%d; previous_designations_saved=%d; documents_saved=%d.',
                         $this->describeEmployee($employee),
                         $this->buildEmployeeChangeSummary($oldEmployee ?? [], $employee),
                         $childrenCount,
-                        $previousDesignationCount
+                        $previousDesignationCount,
+                        $documentCount
                     )
                     : sprintf(
-                        'Created employee profile: %s; children_saved=%d; previous_designations_saved=%d.',
+                        'Created employee profile: %s; children_saved=%d; previous_designations_saved=%d; documents_saved=%d.',
                         $this->describeEmployee($employee),
                         $childrenCount,
-                        $previousDesignationCount
+                        $previousDesignationCount,
+                        $documentCount
                     ),
                 employeeId: (int) $employeeId
             );
@@ -720,6 +805,185 @@ class EmployeeController extends Controller
                 'position' => $positions,
             ],
         ]);
+    }
+
+    public function preview201File(int $id)
+    {
+        abort_unless(auth()->user()?->can('view employee'), 403);
+
+        $employee = $this->loadEmployee201Profile($id);
+
+        return view('pages.setup.employee.print_201', [
+            'employee' => $employee,
+            'companyName' => config('app.company_name') ?: config('app.name', 'Payroll System'),
+            'companyLogo' => asset('images/favicon.png'),
+            'photoSource' => $employee->eminfo?->photo_url,
+            'isPdf' => false,
+        ]);
+    }
+
+    public function download201FilePdf(int $id)
+    {
+        abort_unless(auth()->user()?->can('view employee'), 403);
+
+        $employee = $this->loadEmployee201Profile($id);
+
+        $pdf = Pdf::loadView('pages.setup.employee.print_201', [
+            'employee' => $employee,
+            'companyName' => config('app.company_name') ?: config('app.name', 'Payroll System'),
+            'companyLogo' => public_path('images/favicon.png'),
+            'photoSource' => $this->resolveEmployeePhotoPath($employee->eminfo?->image),
+            'isPdf' => true,
+        ])->setPaper('a4', 'portrait');
+
+        $filename = '201-file-' . ($employee->ecode ?: $employee->id) . '.pdf';
+
+        return $pdf->download($filename);
+    }
+
+    public function save201Attachments(Request $request, int $id): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('update employee'), 403);
+
+        $employee = EmployeeModel::find($id);
+
+        if (! $employee) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Employee not found.',
+            ], 404);
+        }
+
+        try {
+            $validated = $request->validate([
+                'employee_201_documents' => ['nullable', 'array'],
+                'employee_201_documents.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx', 'max:20480'],
+            ]);
+
+            if (! $request->hasFile('employee_201_documents')) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Please choose at least one attachment to save.',
+                ], 422);
+            }
+
+            foreach ($request->file('employee_201_documents', []) as $uploadedFile) {
+                $storedPath = $uploadedFile->store(
+                    'employee-201-files/' . Str::slug((string) $employee->ecode ?: 'employee-' . $employee->id),
+                    'public'
+                );
+
+                Employee201Document::create([
+                    'employee_id' => $employee->id,
+                    'original_name' => $uploadedFile->getClientOriginalName(),
+                    'file_path' => $storedPath,
+                    'mime_type' => $uploadedFile->getMimeType(),
+                    'file_size' => $uploadedFile->getSize(),
+                    'uploaded_by' => auth()->id(),
+                    'uploaded_at' => now(),
+                ]);
+            }
+
+            $employee->load('employee201Documents');
+
+            return response()->json([
+                'status' => true,
+                'message' => 'Attachments saved successfully.',
+                'data' => [
+                    'documents' => $employee->employee201Documents,
+                ],
+            ]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Validation failed.',
+                'errors' => $e->errors(),
+            ], 422);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status' => false,
+                'message' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    public function list201Attachments(int $id): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('view employee'), 403);
+
+        $employee = EmployeeModel::find($id);
+
+        if (! $employee) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Employee not found.',
+            ], 404);
+        }
+
+        $employee->load('employee201Documents');
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'documents' => $employee->employee201Documents,
+            ],
+        ]);
+    }
+
+    public function open201Attachment(int $id, int $documentId)
+    {
+        abort_unless(auth()->user()?->can('view employee'), 403);
+
+        $document = Employee201Document::where('employee_id', $id)
+            ->where('id', $documentId)
+            ->first();
+
+        if (! $document) {
+            abort(404, 'Attachment not found.');
+        }
+
+        if (! $document->file_path || ! Storage::disk('public')->exists($document->file_path)) {
+            abort(404, 'Attachment file is missing.');
+        }
+
+        return Storage::disk('public')->response(
+            $document->file_path,
+            $document->original_name,
+            [
+                'Content-Type' => $document->mime_type ?: 'application/octet-stream',
+                'Content-Disposition' => ResponseHeaderBag::DISPOSITION_INLINE . '; filename="' . addslashes((string) $document->original_name) . '"',
+            ]
+        );
+    }
+
+    private function loadEmployee201Profile(int $id): EmployeeModel
+    {
+        return EmployeeModel::with([
+            'department:id,name',
+            'branchDetail:id,name',
+            'position:id,title',
+            'supervisor:id,lname,fname,mname',
+            'taxExemption:id,taxtitle',
+            'eminfo.sexDetail:id,name',
+            'eminfo.civilStatus:id,name',
+            'children',
+            'employee201Documents',
+        ])->findOrFail($id);
+    }
+
+    private function resolveEmployeePhotoPath(?string $relativePath): ?string
+    {
+        if (! $relativePath) {
+            return null;
+        }
+
+        try {
+            $absolutePath = Storage::disk('public')->path($relativePath);
+
+            return is_file($absolutePath) ? $absolutePath : null;
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
@@ -993,6 +1257,25 @@ class EmployeeController extends Controller
     private function countFilledItems(array $items): int
     {
         return count(array_filter($items, static fn ($item) => filled($item)));
+    }
+
+    private function storeEmployeePhoto(
+        \Illuminate\Http\UploadedFile $file,
+        string $employeeCode,
+        ?string $existingPath = null
+    ): string {
+        if ($existingPath && Storage::disk('public')->exists($existingPath)) {
+            Storage::disk('public')->delete($existingPath);
+        }
+
+        $filename = sprintf(
+            '%s-%s.%s',
+            Str::slug($employeeCode ?: 'employee-photo'),
+            now()->format('YmdHis'),
+            $file->getClientOriginalExtension()
+        );
+
+        return $file->storeAs('employee-photos', $filename, 'public');
     }
 
     private function normalizeNullableInt(mixed $value): ?int

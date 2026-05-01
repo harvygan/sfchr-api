@@ -25,6 +25,11 @@ class LegacyPayReleaseModel extends Model
         'eramt',
         'payrel',
         'lnid',
+        'employee_account_charge_id',
+        'employee_account_charge_schedule_id',
+        'charge_source_type',
+        'employee_retention_transaction_id',
+        'retention_source_type',
         'empro',
         'onhold',
     ];
@@ -40,6 +45,9 @@ class LegacyPayReleaseModel extends Model
         'eramt' => 'float',
         'payrel' => 'integer',
         'lnid' => 'integer',
+        'employee_account_charge_id' => 'integer',
+        'employee_account_charge_schedule_id' => 'integer',
+        'employee_retention_transaction_id' => 'integer',
         'empro' => 'integer',
         'onhold' => 'integer',
     ];
@@ -52,6 +60,21 @@ class LegacyPayReleaseModel extends Model
     public function loan()
     {
         return $this->belongsTo(EmLoanModel::class, 'lnid', 'id');
+    }
+
+    public function accountCharge()
+    {
+        return $this->belongsTo(EmployeeAccountCharge::class, 'employee_account_charge_id', 'id');
+    }
+
+    public function accountChargeSchedule()
+    {
+        return $this->belongsTo(EmployeeAccountChargeSchedule::class, 'employee_account_charge_schedule_id', 'id');
+    }
+
+    public function retentionTransaction()
+    {
+        return $this->belongsTo(EmployeeRetentionTransaction::class, 'employee_retention_transaction_id', 'id');
     }
 
     public function period()

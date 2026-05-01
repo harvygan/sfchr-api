@@ -1,0 +1,277 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Employee_Pages;
+
+use App\Http\Controllers\Controller;
+use App\Models\CashAdvance;
+use App\Models\EmployeeModel;
+use App\Services\EmployeeAccountChargeService;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class EmployeeCashAdvanceController extends Controller
+{
+    public function __construct(
+        private readonly EmployeeAccountChargeService $accountChargeService
+    ) {
+        $this->middleware('permission:view employee cash advance');
+    }
+
+    public function index(): View
+    {
+        $employee = $this->currentEmployee();
+
+        return view('pages.employee_page.filling.cash_advance.index', [
+            'canFileCashAdvance' => $this->isRegularEmployee($employee),
+        ]);
+    }
+
+    public function list(Request $request): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+
+        $validated = $request->validate([
+            'status' => ['nullable', 'string', 'max:30'],
+        ]);
+
+        $rows = CashAdvance::query()
+            ->with(['employeeAccountCharge.schedules', 'employeeAccountCharge.deductions'])
+            ->where('employee_id', $employee->id)
+            ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
+                $query->where('status', $validated['status']);
+            })
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (CashAdvance $cashAdvance) => $this->cashAdvancePayload($cashAdvance));
+
+        return response()->json([
+            'status' => true,
+            'data' => $rows,
+        ]);
+    }
+
+    public function create(): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+
+        if (!$this->isRegularEmployee($employee)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Only regular employees can file a cash advance request.',
+            ], 422);
+        }
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Cash advance request form is available.',
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+
+        if (!$this->isRegularEmployee($employee)) {
+            throw ValidationException::withMessages([
+                'employee_status' => 'Only regular employees can file a cash advance request.',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'requested_amount' => ['required', 'numeric', 'min:1'],
+            'purpose' => ['required', 'string', 'max:4000'],
+            'preferred_terms' => ['nullable', 'string', 'max:255'],
+            'authorized_for_deduction' => ['accepted'],
+        ]);
+
+        $cashAdvance = CashAdvance::create([
+            'employee_id' => (int) $employee->id,
+            'requested_amount' => round((float) $validated['requested_amount'], 2),
+            'purpose' => trim($validated['purpose']),
+            'preferred_terms' => $validated['preferred_terms'] ?? null,
+            'requested_at' => now(),
+            'authorized_for_deduction' => true,
+            'authorized_at' => now(),
+            'authorized_by_user_id' => Auth::id(),
+            'status' => CashAdvance::STATUS_PENDING,
+        ]);
+
+        $this->accountChargeService->writeHistory(
+            charge: null,
+            cashAdvance: $cashAdvance,
+            action: 'cash_advance_submitted',
+            description: sprintf(
+                'Submitted cash advance request: cash_advance_id=%d, employee_id=%d, requested_amount=%s.',
+                (int) $cashAdvance->id,
+                (int) $employee->id,
+                number_format((float) $cashAdvance->requested_amount, 2, '.', '')
+            ),
+            oldValues: null,
+            newValues: $cashAdvance->toArray(),
+            actorUserId: Auth::id()
+        );
+
+        $this->accountChargeService->writeHistory(
+            charge: null,
+            cashAdvance: $cashAdvance,
+            action: 'deduction_authorized',
+            description: sprintf(
+                'Authorized salary deduction for cash advance request: cash_advance_id=%d, employee_id=%d.',
+                (int) $cashAdvance->id,
+                (int) $employee->id
+            ),
+            oldValues: null,
+            newValues: [
+                'authorized_for_deduction' => true,
+                'authorized_at' => $cashAdvance->authorized_at,
+                'authorized_by_user_id' => $cashAdvance->authorized_by_user_id,
+            ],
+            actorUserId: Auth::id()
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Cash advance request submitted successfully.',
+            'data' => $this->cashAdvancePayload($cashAdvance->fresh(['employeeAccountCharge'])),
+        ]);
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+
+        $cashAdvance = CashAdvance::query()
+            ->with([
+                'employeeAccountCharge.deduction',
+                'employeeAccountCharge.schedules',
+                'employeeAccountCharge.deductions',
+                'employeeAccountCharge.histories.actorUser',
+            ])
+            ->where('employee_id', $employee->id)
+            ->whereKey($id)
+            ->first();
+
+        if (!$cashAdvance) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Cash advance request not found.',
+            ], 404);
+        }
+
+        return response()->json([
+            'status' => true,
+            'data' => $this->cashAdvancePayload($cashAdvance, true),
+        ]);
+    }
+
+    public function history(int $id): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+
+        $cashAdvance = CashAdvance::query()
+            ->where('employee_id', $employee->id)
+            ->whereKey($id)
+            ->firstOrFail();
+
+        $rows = $cashAdvance->employeeAccountCharge?->histories()
+            ->with('actorUser:id,fullname,username,uname')
+            ->orderByDesc('created_at')
+            ->get()
+            ?->map(fn ($history) => [
+                'action' => $history->action,
+                'description' => $history->description,
+                'actor' => $history->actorUser?->fullname ?? $history->actorUser?->username ?? '',
+                'created_at' => optional($history->created_at)->format('Y-m-d H:i:s'),
+            ]) ?? collect();
+
+        return response()->json([
+            'status' => true,
+            'data' => $rows,
+        ]);
+    }
+
+    private function cashAdvancePayload(CashAdvance $cashAdvance, bool $withDetails = false): array
+    {
+        $charge = $cashAdvance->employeeAccountCharge;
+
+        $payload = [
+            'id' => (int) $cashAdvance->id,
+            'requested_amount' => (float) $cashAdvance->requested_amount,
+            'approved_amount' => (float) ($cashAdvance->approved_amount ?? 0),
+            'purpose' => $cashAdvance->purpose,
+            'preferred_terms' => $cashAdvance->preferred_terms,
+            'requested_at' => optional($cashAdvance->requested_at)->format('Y-m-d H:i:s'),
+            'authorized_for_deduction' => (bool) $cashAdvance->authorized_for_deduction,
+            'authorized_at' => optional($cashAdvance->authorized_at)->format('Y-m-d H:i:s'),
+            'status' => $cashAdvance->status,
+            'rejected_reason' => $cashAdvance->rejected_reason,
+            'remaining_balance' => (float) ($charge?->remaining_balance ?? 0),
+            'paid_amount' => (float) ($charge?->paid_amount ?? 0),
+            'deduction_per_payroll' => (float) ($charge?->deduction_per_payroll ?? 0),
+        ];
+
+        if (!$withDetails) {
+            return $payload;
+        }
+
+        $payload['schedule'] = $charge?->schedules
+            ? $charge->schedules->map(fn ($schedule) => [
+                'id' => (int) $schedule->id,
+                'period' => sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period),
+                'scheduled_amount' => (float) $schedule->scheduled_amount,
+                'deducted_amount' => (float) $schedule->deducted_amount,
+                'remaining_after' => (float) $schedule->remaining_after,
+                'status' => $schedule->status,
+                'due_date' => optional($schedule->due_date)->format('Y-m-d'),
+            ])->values()
+            : [];
+
+        $payload['deductions'] = $charge?->deductions
+            ? $charge->deductions->map(fn ($deduction) => [
+                'period' => sprintf('%04d-%02d / %d', (int) $deduction->payroll_year, (int) $deduction->payroll_month, (int) $deduction->payroll_period),
+                'amount' => (float) $deduction->amount,
+                'status' => $deduction->status,
+                'posted_at' => optional($deduction->posted_at)->format('Y-m-d H:i:s'),
+            ])->values()
+            : [];
+
+        return $payload;
+    }
+
+    private function currentEmployee(): EmployeeModel
+    {
+        $user = Auth::user();
+        abort_unless($user, 401);
+
+        if (!empty($user->employee_id)) {
+            $employee = EmployeeModel::query()->find($user->employee_id);
+            if ($employee) {
+                return $employee;
+            }
+        }
+
+        foreach (array_filter([$user->username ?? null, $user->uname ?? null, $user->fullname ?? null]) as $accountName) {
+            $employee = EmployeeModel::query()->where('accname', $accountName)->first();
+            if ($employee) {
+                return $employee;
+            }
+        }
+
+        abort(403, 'Authenticated user is not linked to an employee record.');
+    }
+
+    private function isRegularEmployee(EmployeeModel $employee): bool
+    {
+        $salary = DB::table('emsalary')
+            ->where('emid', (int) $employee->id)
+            ->first(['emstat']);
+
+        return $salary !== null && (int) ($salary->emstat ?? 1) === 0;
+    }
+}

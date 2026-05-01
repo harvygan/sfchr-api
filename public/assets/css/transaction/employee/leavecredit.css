@@ -340,6 +340,10 @@
   min-width:140px;
 }
 
+.leaveCreditTable .col-peso{
+  min-width:170px;
+}
+
 .leaveCreditTable .col-input{
   min-width:170px;
 }

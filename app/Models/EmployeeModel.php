@@ -49,6 +49,18 @@ use App\Models\LegacyPayReleaseModel;
 use App\Models\Payreleasenet;
 use App\Models\Paycontribreak;
 use App\Models\EmLoanModel;
+use App\Models\EmployeeIssuedItem;
+use App\Models\Memo;
+use App\Models\MemoResponse;
+use App\Models\MemoDecision;
+use App\Models\AnnouncementView;
+use App\Models\CashAdvance;
+use App\Models\EmployeeAccountCharge;
+use App\Models\EmployeeAccountChargeDeduction;
+use App\Models\Employee201Document;
+use App\Models\EmployeeRetentionSetting;
+use App\Models\EmployeeRetentionTransaction;
+use App\Models\EmployeeRetentionWithdrawalRequest;
 
 class EmployeeModel extends Model
 {
@@ -145,6 +157,11 @@ class EmployeeModel extends Model
         return $this->hasOne(EmployeeInformationModel::class, 'id', 'id');
     }
 
+    public function employee201Documents()
+    {
+        return $this->hasMany(Employee201Document::class, 'employee_id', 'id')->latest('uploaded_at');
+    }
+
     public function emstatus()
     {
         return $this->belongsTo(EmployeeStatusModel::class, 'id', 'id');
@@ -213,6 +230,26 @@ class EmployeeModel extends Model
     public function salary()
     {
         return $this->hasOne(EmployeeSalaryModel::class, 'emid', 'id');
+    }
+
+    public function memos()
+    {
+        return $this->hasMany(Memo::class, 'employee_id', 'id');
+    }
+
+    public function memoResponses()
+    {
+        return $this->hasMany(MemoResponse::class, 'employee_id', 'id');
+    }
+
+    public function memoDecisions()
+    {
+        return $this->hasMany(MemoDecision::class, 'employee_id', 'id');
+    }
+
+    public function announcementViews()
+    {
+        return $this->hasMany(AnnouncementView::class, 'employee_id', 'id');
     }
 
     public function schedules()
@@ -441,6 +478,58 @@ class EmployeeModel extends Model
     public function loans()
     {
         return $this->hasMany(EmLoanModel::class, 'employee', 'id');
+    }
+
+    public function cashAdvances()
+    {
+        return $this->hasMany(CashAdvance::class, 'employee_id', 'id');
+    }
+
+    public function employeeAccountCharges()
+    {
+        return $this->hasMany(EmployeeAccountCharge::class, 'employee_id', 'id');
+    }
+
+    public function activePayables()
+    {
+        return $this->hasMany(EmployeeAccountCharge::class, 'employee_id', 'id')
+            ->whereIn('status', [
+                EmployeeAccountCharge::STATUS_APPROVED,
+                EmployeeAccountCharge::STATUS_ACTIVE,
+                EmployeeAccountCharge::STATUS_ONGOING,
+            ]);
+    }
+
+    public function accountChargeDeductions()
+    {
+        return $this->hasMany(EmployeeAccountChargeDeduction::class, 'employee_id', 'id');
+    }
+
+    public function retentionSettings()
+    {
+        return $this->hasMany(EmployeeRetentionSetting::class, 'employee_id', 'id');
+    }
+
+    public function retentionSetting()
+    {
+        return $this->hasOne(EmployeeRetentionSetting::class, 'employee_id', 'id')
+            ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
+            ->latestOfMany();
+    }
+
+    public function retentionTransactions()
+    {
+        return $this->hasMany(EmployeeRetentionTransaction::class, 'employee_id', 'id');
+    }
+
+    public function retentionWithdrawalRequests()
+    {
+        return $this->hasMany(EmployeeRetentionWithdrawalRequest::class, 'employee_id', 'id');
+    }
+
+    public function issuedItems()
+    {
+        return $this->hasMany(EmployeeIssuedItem::class, 'employee_id', 'id');
     }
 
 }

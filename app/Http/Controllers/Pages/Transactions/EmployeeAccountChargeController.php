@@ -1,0 +1,434 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Pages\Transactions;
+
+use App\Http\Controllers\Controller;
+use App\Models\EmLoanModel;
+use App\Models\EmployeeAccountCharge;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+class EmployeeAccountChargeController extends Controller
+{
+    public function __construct()
+    {
+        $this->middleware('permission:transaction employee account charges view');
+    }
+
+    public function index(): View
+    {
+        return view('pages.report.account_charges');
+    }
+
+    public function list(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => ['nullable', 'string', 'max:30'],
+            'source_type' => ['nullable', 'string', 'max:50'],
+            'employee' => ['nullable', 'string', 'max:100'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+        ]);
+
+        $keyword = trim((string) ($validated['employee'] ?? ''));
+        $dateFrom = $validated['date_from'] ?? now()->subMonth()->toDateString();
+        $dateTo = $validated['date_to'] ?? now()->toDateString();
+
+        $charges = EmployeeAccountCharge::query()
+            ->with(['employee', 'deduction'])
+            ->whereDate('created_at', '>=', $dateFrom)
+            ->whereDate('created_at', '<=', $dateTo)
+            ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
+                $query->where('status', $validated['status']);
+            })
+            ->when(!empty($validated['source_type']) && !in_array($validated['source_type'], ['all', EmployeeAccountCharge::SOURCE_LOAN], true), function ($query) use ($validated) {
+                $query->where('source_type', $validated['source_type']);
+            })
+            ->when(($validated['source_type'] ?? 'all') === EmployeeAccountCharge::SOURCE_LOAN, function ($query) {
+                $query->whereRaw('1 = 0');
+            })
+            ->when($keyword !== '', function ($query) use ($keyword) {
+                $query->whereHas('employee', function ($employeeQuery) use ($keyword) {
+                    $employeeQuery->where('ecode', 'like', "%{$keyword}%")
+                        ->orWhere('fname', 'like', "%{$keyword}%")
+                        ->orWhere('mname', 'like', "%{$keyword}%")
+                        ->orWhere('lname', 'like', "%{$keyword}%");
+                });
+            })
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (EmployeeAccountCharge $charge) => $this->payload($charge));
+
+        $loans = in_array($validated['source_type'] ?? 'all', ['all', EmployeeAccountCharge::SOURCE_LOAN], true)
+            ? $this->loanRows($validated, $keyword, $dateFrom, $dateTo)
+            : collect();
+
+        $rows = $charges->merge($loans)->values();
+
+        return response()->json([
+            'status' => true,
+            'data' => $rows,
+        ]);
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        $charge = EmployeeAccountCharge::query()
+            ->with(['employee', 'deduction', 'schedules', 'deductions', 'histories.actorUser'])
+            ->find($id);
+
+        if (!$charge) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Employee account charge not found.',
+            ], 404);
+        }
+
+        return response()->json([
+            'status' => true,
+            'data' => $this->payload($charge, true),
+        ]);
+    }
+
+    public function showLoan(int $id): JsonResponse
+    {
+        $loan = EmLoanModel::query()
+            ->with(['employeeDetail:id,ecode,fname,mname,lname', 'deductionDetail:id,name'])
+            ->find($id);
+
+        if (!$loan) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Loan account charge not found.',
+            ], 404);
+        }
+
+        return response()->json([
+            'status' => true,
+            'data' => $this->loanPayload($loan, true),
+        ]);
+    }
+
+    public function history(int $id): JsonResponse
+    {
+        $charge = EmployeeAccountCharge::query()
+            ->with('histories.actorUser')
+            ->findOrFail($id);
+
+        return response()->json([
+            'status' => true,
+            'data' => $charge->histories->map(fn ($history) => [
+                'action' => $history->action,
+                'description' => $history->description,
+                'actor' => $history->actorUser?->fullname ?? $history->actorUser?->username ?? '',
+                'created_at' => optional($history->created_at)->format('Y-m-d H:i:s'),
+            ])->values(),
+        ]);
+    }
+
+    public function schedules(int $id): JsonResponse
+    {
+        $charge = EmployeeAccountCharge::query()->with('schedules')->findOrFail($id);
+
+        return response()->json([
+            'status' => true,
+            'data' => $charge->schedules->map(fn ($schedule) => [
+                'period' => sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period),
+                'scheduled_amount' => (float) $schedule->scheduled_amount,
+                'deducted_amount' => (float) $schedule->deducted_amount,
+                'remaining_after' => (float) $schedule->remaining_after,
+                'status' => $schedule->status,
+                'due_date' => optional($schedule->due_date)->format('Y-m-d'),
+            ])->values(),
+        ]);
+    }
+
+    public function deductions(int $id): JsonResponse
+    {
+        $charge = EmployeeAccountCharge::query()->with('deductions')->findOrFail($id);
+
+        return response()->json([
+            'status' => true,
+            'data' => $charge->deductions->map(fn ($deduction) => [
+                'period' => sprintf('%04d-%02d / %d', (int) $deduction->payroll_year, (int) $deduction->payroll_month, (int) $deduction->payroll_period),
+                'amount' => (float) $deduction->amount,
+                'status' => $deduction->status,
+                'posted_at' => optional($deduction->posted_at)->format('Y-m-d H:i:s'),
+                'reversed_at' => optional($deduction->reversed_at)->format('Y-m-d H:i:s'),
+            ])->values(),
+        ]);
+    }
+
+    private function payload(EmployeeAccountCharge $charge, bool $withDetails = false): array
+    {
+        $employee = $charge->employee;
+
+        $payload = [
+            'id' => (int) $charge->id,
+            'record_type' => 'account_charge',
+            'employee_id' => (int) $charge->employee_id,
+            'employee_code' => $employee?->ecode ?? '',
+            'employee_name' => $employee?->full_name ?? '',
+            'source_type' => $charge->source_type,
+            'source_id' => (int) ($charge->source_id ?? 0),
+            'deduction_name' => $charge->deduction?->name ?? '',
+            'approved_amount' => (float) $charge->approved_amount,
+            'paid_amount' => (float) $charge->paid_amount,
+            'remaining_balance' => (float) $charge->remaining_balance,
+            'deduction_per_payroll' => (float) $charge->deduction_per_payroll,
+            'status' => $charge->status,
+            'start_period' => $charge->start_year ? sprintf('%04d-%02d / %d', (int) $charge->start_year, (int) $charge->start_month, (int) $charge->start_pay_period) : '',
+            'end_period' => $charge->end_year ? sprintf('%04d-%02d / %d', (int) $charge->end_year, (int) $charge->end_month, (int) $charge->end_pay_period) : '',
+        ];
+
+        if (!$withDetails) {
+            return $payload;
+        }
+
+        $payload['schedules'] = $charge->schedules->map(fn ($schedule) => [
+            'period' => sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period),
+            'scheduled_amount' => (float) $schedule->scheduled_amount,
+            'deducted_amount' => (float) $schedule->deducted_amount,
+            'remaining_after' => (float) $schedule->remaining_after,
+            'status' => $schedule->status,
+            'due_date' => optional($schedule->due_date)->format('Y-m-d'),
+        ])->values();
+
+        $payload['deductions'] = $charge->deductions->map(fn ($deduction) => [
+            'period' => sprintf('%04d-%02d / %d', (int) $deduction->payroll_year, (int) $deduction->payroll_month, (int) $deduction->payroll_period),
+            'amount' => (float) $deduction->amount,
+            'status' => $deduction->status,
+            'posted_at' => optional($deduction->posted_at)->format('Y-m-d H:i:s'),
+            'reversed_at' => optional($deduction->reversed_at)->format('Y-m-d H:i:s'),
+        ])->values();
+
+        $payload['histories'] = $charge->histories->map(fn ($history) => [
+            'action' => $history->action,
+            'description' => $history->description,
+            'actor' => $history->actorUser?->fullname ?? $history->actorUser?->username ?? '',
+            'created_at' => optional($history->created_at)->format('Y-m-d H:i:s'),
+        ])->values();
+
+        return $payload;
+    }
+
+    private function loanRows(array $filters, string $keyword, string $dateFrom, string $dateTo): Collection
+    {
+        $rows = DB::table('emloan as l')
+            ->join('employee as e', 'e.id', '=', 'l.employee')
+            ->join('deduction as d', 'd.id', '=', 'l.deduction')
+            ->leftJoin('payrelease as pr', function ($join) {
+                $join->on('pr.emid', '=', 'l.employee')
+                    ->on('pr.lnid', '=', 'l.id')
+                    ->on('pr.payid', '=', 'l.deduction')
+                    ->where('pr.paytype', '=', 5);
+            })
+            ->whereDate('l.ldate', '>=', $dateFrom)
+            ->whereDate('l.ldate', '<=', $dateTo)
+            ->when($keyword !== '', function ($query) use ($keyword) {
+                $query->where(function ($employeeQuery) use ($keyword) {
+                    $employeeQuery->where('e.ecode', 'like', "%{$keyword}%")
+                        ->orWhere('e.fname', 'like', "%{$keyword}%")
+                        ->orWhere('e.mname', 'like', "%{$keyword}%")
+                        ->orWhere('e.lname', 'like', "%{$keyword}%");
+                });
+            })
+            ->groupBy(
+                'l.id',
+                'l.employee',
+                'l.deduction',
+                'l.loanamt',
+                'l.amortization',
+                'l.nomnth',
+                'l.smnth',
+                'l.emnth',
+                'l.lperiod',
+                'l.loanstatus',
+                'e.ecode',
+                'e.fname',
+                'e.mname',
+                'e.lname',
+                'd.name'
+            )
+            ->orderByDesc('l.id')
+            ->get([
+                'l.id',
+                'l.employee as employee_id',
+                'l.deduction as deduction_id',
+                'l.loanamt',
+                'l.amortization',
+                'l.nomnth',
+                'l.smnth',
+                'l.emnth',
+                'l.lperiod',
+                'l.loanstatus',
+                'e.ecode as employee_code',
+                'e.fname',
+                'e.mname',
+                'e.lname',
+                'd.name as deduction_name',
+                DB::raw('COALESCE(SUM(pr.eeamt), 0) as paid_amount'),
+            ])
+            ->map(fn ($loan) => $this->loanRowPayload($loan));
+
+        if (!empty($filters['status']) && $filters['status'] !== 'all') {
+            $rows = $rows->where('status', $filters['status'])->values();
+        }
+
+        return $rows;
+    }
+
+    private function loanRowPayload(object $loan): array
+    {
+        $approvedAmount = round((float) ($loan->loanamt ?? 0), 2);
+        $paidAmount = round((float) ($loan->paid_amount ?? 0), 2);
+        $remainingBalance = round(max(0, $approvedAmount - $paidAmount), 2);
+        $status = $remainingBalance <= 0
+            ? EmployeeAccountCharge::STATUS_FULLY_PAID
+            : ((int) ($loan->loanstatus ?? 0) === 1 ? EmployeeAccountCharge::STATUS_ONGOING : EmployeeAccountCharge::STATUS_ACTIVE);
+
+        return [
+            'id' => (int) $loan->id,
+            'record_type' => 'loan',
+            'employee_id' => (int) $loan->employee_id,
+            'employee_code' => $loan->employee_code ?? '',
+            'employee_name' => $this->employeeName($loan->fname, $loan->mname, $loan->lname),
+            'source_type' => EmployeeAccountCharge::SOURCE_LOAN,
+            'source_id' => (int) $loan->id,
+            'deduction_name' => $loan->deduction_name ?? 'Loan',
+            'approved_amount' => $approvedAmount,
+            'paid_amount' => $paidAmount,
+            'remaining_balance' => $remainingBalance,
+            'deduction_per_payroll' => (float) ($loan->amortization ?? 0),
+            'status' => $status,
+            'start_period' => $loan->smnth ?? '',
+            'end_period' => $loan->emnth ?? '',
+        ];
+    }
+
+    private function loanPayload(EmLoanModel $loan, bool $withDetails = false): array
+    {
+        $paidByPeriod = $this->loanPaidByPeriod($loan);
+        $paidAmount = round((float) $paidByPeriod->sum('amount'), 2);
+        $approvedAmount = round((float) ($loan->loanamt ?? 0), 2);
+        $remainingBalance = round(max(0, $approvedAmount - $paidAmount), 2);
+
+        $payload = [
+            'id' => (int) $loan->id,
+            'record_type' => 'loan',
+            'employee_id' => (int) $loan->employee,
+            'employee_code' => $loan->employeeDetail?->ecode ?? '',
+            'employee_name' => $loan->employeeDetail?->full_name ?? '',
+            'source_type' => EmployeeAccountCharge::SOURCE_LOAN,
+            'source_id' => (int) $loan->id,
+            'deduction_name' => $loan->deductionDetail?->name ?? 'Loan',
+            'approved_amount' => $approvedAmount,
+            'paid_amount' => $paidAmount,
+            'remaining_balance' => $remainingBalance,
+            'deduction_per_payroll' => (float) ($loan->amortization ?? 0),
+            'status' => $remainingBalance <= 0 ? EmployeeAccountCharge::STATUS_FULLY_PAID : ((int) ($loan->loanstatus ?? 0) === 1 ? EmployeeAccountCharge::STATUS_ONGOING : EmployeeAccountCharge::STATUS_ACTIVE),
+            'start_period' => $loan->smnth ?? '',
+            'end_period' => $loan->emnth ?? '',
+        ];
+
+        if (!$withDetails) {
+            return $payload;
+        }
+
+        $payload['schedules'] = $this->loanSchedules($loan, $paidByPeriod);
+        $payload['deductions'] = $this->loanDeductions($loan);
+        $payload['histories'] = [];
+
+        return $payload;
+    }
+
+    private function loanPaidByPeriod(EmLoanModel $loan): Collection
+    {
+        return DB::table('payrelease')
+            ->where('emid', (int) $loan->employee)
+            ->where('lnid', (int) $loan->id)
+            ->where('payid', (int) $loan->deduction)
+            ->where('paytype', 5)
+            ->groupBy('lyr', 'lmnth', 'payprd')
+            ->get([
+                'lyr',
+                'lmnth',
+                'payprd',
+                DB::raw('COALESCE(SUM(eeamt), 0) as amount'),
+            ])
+            ->keyBy(fn ($row) => $this->periodKey((int) $row->lyr, (int) $row->lmnth, (int) $row->payprd));
+    }
+
+    private function loanSchedules(EmLoanModel $loan, Collection $paidByPeriod): array
+    {
+        $runningPaid = 0.0;
+
+        return DB::table('emloansched')
+            ->where('emloan', (int) $loan->id)
+            ->orderBy('lyr')
+            ->orderBy('lmnth')
+            ->orderBy('lperiod')
+            ->get()
+            ->map(function ($schedule) use ($loan, $paidByPeriod, &$runningPaid) {
+                $year = (int) $schedule->lyr;
+                $month = (int) $schedule->lmnth;
+                $period = (int) $schedule->lperiod;
+                $deducted = (float) ($paidByPeriod[$this->periodKey($year, $month, $period)]->amount ?? 0);
+                $runningPaid += $deducted;
+
+                return [
+                    'period' => sprintf('%04d-%02d / %d', $year, $month, $period),
+                    'scheduled_amount' => (float) ($schedule->amortization ?? 0),
+                    'deducted_amount' => round($deducted, 2),
+                    'remaining_after' => round(max(0, (float) ($loan->loanamt ?? 0) - $runningPaid), 2),
+                    'status' => $deducted <= 0 ? 'pending' : ($deducted >= (float) ($schedule->amortization ?? 0) ? 'deducted' : 'partial'),
+                    'due_date' => '',
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    private function loanDeductions(EmLoanModel $loan): array
+    {
+        return DB::table('payrelease')
+            ->where('emid', (int) $loan->employee)
+            ->where('lnid', (int) $loan->id)
+            ->where('payid', (int) $loan->deduction)
+            ->where('paytype', 5)
+            ->groupBy('lyr', 'lmnth', 'payprd')
+            ->orderBy('lyr')
+            ->orderBy('lmnth')
+            ->orderBy('payprd')
+            ->get([
+                'lyr',
+                'lmnth',
+                'payprd',
+                DB::raw('COALESCE(SUM(eeamt), 0) as amount'),
+            ])
+            ->map(fn ($deduction) => [
+                'period' => sprintf('%04d-%02d / %d', (int) $deduction->lyr, (int) $deduction->lmnth, (int) $deduction->payprd),
+                'amount' => (float) $deduction->amount,
+                'status' => 'posted',
+                'posted_at' => '',
+                'reversed_at' => '',
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function periodKey(int $year, int $month, int $period): string
+    {
+        return sprintf('%04d-%02d-%d', $year, $month, $period);
+    }
+
+    private function employeeName(?string $firstName, ?string $middleName, ?string $lastName): string
+    {
+        return trim(collect([$firstName, $middleName, $lastName])->filter()->implode(' '));
+    }
+}

@@ -61,7 +61,9 @@
 <body>
 
   {{-- Ribbon --}}
-  @include('shared.ribbon-parent')
+  @unless(request()->routeIs('employee_page.account-restricted'))
+    @include('shared.ribbon-parent')
+  @endunless
 
   {{-- Main Content --}}
   <div class="wrapper">

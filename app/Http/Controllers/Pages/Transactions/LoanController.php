@@ -120,7 +120,12 @@ class LoanController extends Controller
             $query->where('el.deduction', (int) $validated['deduction_id']);
         }
 
-        $list = $query->get()->map(function ($row) {
+        $rows = $query->get();
+        $scheduleSummaries = $this->buildLoanScheduleSummaries($rows->pluck('lid')->all());
+
+        $list = $rows->map(function ($row) use ($scheduleSummaries) {
+            $summary = $scheduleSummaries[(int) $row->lid] ?? null;
+
             return [
                 'lid' => (int) $row->lid,
                 'employee_id' => (int) $row->employee_id,
@@ -129,8 +134,8 @@ class LoanController extends Controller
                 'account_no' => $row->account_no,
                 'amount' => (float) $row->amount,
                 'no_months' => (int) $row->no_months,
-                'start_month' => $this->normalizeMonthValue($row->raw_start_month),
-                'end_month' => $this->normalizeMonthValue($row->raw_end_month),
+                'start_month' => $summary['start_month'] ?? $this->normalizeMonthValue($row->raw_start_month),
+                'end_month' => $summary['end_month'] ?? $this->normalizeMonthValue($row->raw_end_month),
                 'rem_months' => (int) $row->rem_months,
                 'deduction_id' => (int) $row->deduction_id,
                 'status' => (int) $row->status,
@@ -431,23 +436,21 @@ class LoanController extends Controller
             ->where('el.id', (int) $validated['loan_id'])
             ->first();
 
-        $schedule = EmLoanScheduleModel::query()
+        $rawSchedule = EmLoanScheduleModel::query()
             ->from('emloansched as s')
-            ->selectRaw("
-                CONCAT(LPAD(s.lmnth, 2, '0'), '/', s.lyr) as month,
-                s.lmnth,
-                s.lyr,
-                SUM(CASE WHEN s.lperiod = 1 THEN s.amortization ELSE 0 END) as deduction_15,
-                SUM(CASE WHEN s.lperiod = 2 THEN s.amortization ELSE 0 END) as deduction_30
-            ")
+            ->select([
+                's.lmnth',
+                's.lyr',
+                's.lperiod',
+                's.amortization',
+            ])
             ->where('s.emloan', (int) $validated['loan_id'])
-            ->groupBy('s.lyr', 's.lmnth')
             ->orderBy('s.lyr')
             ->orderBy('s.lmnth')
             ->get();
 
-        $total15 = $schedule->sum('deduction_15');
-        $total30 = $schedule->sum('deduction_30');
+        $scheduleSummary = $this->summarizeLoanScheduleRows($rawSchedule);
+        $schedule = $scheduleSummary['schedule'];
 
         return response()->json([
             'status' => true,
@@ -457,21 +460,17 @@ class LoanController extends Controller
                     'name' => trim($loan->name),
                     'account_no' => $loan->account_no,
                     'amount' => (float) $loan->amount,
-                    'no_months' => (int) $loan->no_months,
-                    'monthly_amortization' => $loan->monthly_amortization !== null ? (float) $loan->monthly_amortization : null,
-                    'start_month' => $this->normalizeMonthValue($loan->raw_start_month),
-                    'end_month' => $this->normalizeMonthValue($loan->raw_end_month),
+                    'no_months' => $scheduleSummary['no_months'] ?? (int) $loan->no_months,
+                    'monthly_amortization' => $loan->monthly_amortization !== null
+                        ? (float) $loan->monthly_amortization
+                        : ($scheduleSummary['monthly_amortization'] ?? null),
+                    'start_month' => $scheduleSummary['start_month'] ?? $this->normalizeMonthValue($loan->raw_start_month),
+                    'end_month' => $scheduleSummary['end_month'] ?? $this->normalizeMonthValue($loan->raw_end_month),
                     'lperiod' => $loan->lperiod !== null ? (int) $loan->lperiod : 3,
-                    'total_15' => (float) $total15,
-                    'total_30' => (float) $total30,
+                    'total_15' => $scheduleSummary['total_15'] ?? 0.0,
+                    'total_30' => $scheduleSummary['total_30'] ?? 0.0,
                 ] : null,
-                'schedule' => $schedule->map(function ($row) {
-                    return [
-                        'month' => $row->month,
-                        'deduction_15' => (float) $row->deduction_15,
-                        'deduction_30' => (float) $row->deduction_30,
-                    ];
-                })->values(),
+                'schedule' => $schedule,
             ],
         ]);
     }
@@ -492,9 +491,7 @@ class LoanController extends Controller
         $months = (int) $validated['months'];
         $amortization = round((float) $validated['amortization'], 2);
         $start = Carbon::createFromFormat('Y-m', $validated['start_month'])->startOfMonth();
-        $end = !empty($validated['end_month'])
-            ? Carbon::createFromFormat('Y-m', $validated['end_month'])->startOfMonth()
-            : $start->copy()->addMonths($months - 1)->startOfMonth();
+        $end = $start->copy()->addMonths($months - 1)->startOfMonth();
 
         DB::transaction(function () use ($loan, $period, $months, $amortization, $start, $end) {
             EmLoanScheduleModel::query()
@@ -787,5 +784,107 @@ class LoanController extends Controller
         } catch (\Throwable $e) {
             return null;
         }
+    }
+
+    private function buildLoanScheduleSummaries(array $loanIds): array
+    {
+        $loanIds = collect($loanIds)
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($loanIds->isEmpty()) {
+            return [];
+        }
+
+        $rows = EmLoanScheduleModel::query()
+            ->whereIn('emloan', $loanIds->all())
+            ->orderBy('lyr')
+            ->orderBy('lmnth')
+            ->get([
+                'emloan',
+                'lmnth',
+                'lyr',
+                'lperiod',
+                'amortization',
+            ]);
+
+        $summaries = [];
+
+        foreach ($rows->groupBy('emloan') as $loanId => $loanRows) {
+            $summaries[(int) $loanId] = $this->summarizeLoanScheduleRows($loanRows);
+        }
+
+        return $summaries;
+    }
+
+    private function summarizeLoanScheduleRows($rows): array
+    {
+        $rows = collect($rows);
+
+        if ($rows->isEmpty()) {
+            return [
+                'schedule' => [],
+                'total_15' => 0.0,
+                'total_30' => 0.0,
+                'start_month' => null,
+                'end_month' => null,
+                'no_months' => null,
+                'monthly_amortization' => null,
+            ];
+        }
+
+        $schedule = $rows
+            ->groupBy(function ($row) {
+                return sprintf('%04d-%02d', (int) $row->lyr, (int) $row->lmnth);
+            })
+            ->sortKeys()
+            ->map(function ($monthRows, $monthKey) {
+                $monthRows = collect($monthRows);
+                $hasExplicitRows = $monthRows->contains(fn ($row) => in_array((int) $row->lperiod, [1, 2], true));
+
+                if ($hasExplicitRows) {
+                    $deduction15 = round((float) $monthRows
+                        ->filter(fn ($row) => (int) $row->lperiod === 1)
+                        ->sum(fn ($row) => (float) $row->amortization), 2);
+                    $deduction30 = round((float) $monthRows
+                        ->filter(fn ($row) => (int) $row->lperiod === 2)
+                        ->sum(fn ($row) => (float) $row->amortization), 2);
+                } else {
+                    $legacyMonthlyAmount = round((float) $monthRows
+                        ->filter(fn ($row) => (int) $row->lperiod === 3)
+                        ->sum(fn ($row) => (float) $row->amortization), 2);
+                    $deduction15 = round($legacyMonthlyAmount / 2, 2);
+                    $deduction30 = round($legacyMonthlyAmount - $deduction15, 2);
+                }
+
+                [$year, $month] = array_map('intval', explode('-', $monthKey));
+
+                return [
+                    'month' => sprintf('%02d/%04d', $month, $year),
+                    'deduction_15' => $deduction15,
+                    'deduction_30' => $deduction30,
+                ];
+            })
+            ->values();
+
+        return [
+            'schedule' => $schedule->all(),
+            'total_15' => round((float) $schedule->sum('deduction_15'), 2),
+            'total_30' => round((float) $schedule->sum('deduction_30'), 2),
+            'start_month' => $rows
+                ->sortBy(fn ($row) => sprintf('%04d-%02d', (int) $row->lyr, (int) $row->lmnth))
+                ->map(fn ($row) => sprintf('%04d-%02d', (int) $row->lyr, (int) $row->lmnth))
+                ->first(),
+            'end_month' => $rows
+                ->sortBy(fn ($row) => sprintf('%04d-%02d', (int) $row->lyr, (int) $row->lmnth))
+                ->map(fn ($row) => sprintf('%04d-%02d', (int) $row->lyr, (int) $row->lmnth))
+                ->last(),
+            'no_months' => $schedule->count(),
+            'monthly_amortization' => $schedule->isNotEmpty()
+                ? round((float) (($schedule->first()['deduction_15'] ?? 0) + ($schedule->first()['deduction_30'] ?? 0)), 2)
+                : null,
+        ];
     }
 }

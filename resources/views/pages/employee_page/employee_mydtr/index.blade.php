@@ -10,10 +10,11 @@
 @section('content')
 <div class="page-section" id="employee_mydtr_page" role="tabpanel">
     @can('employee_page.mydtr.view')
-    <div class="card border-0 shadow-sm">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="card border-0 shadow-sm employee-mydtr-shell">
+        <div class="card-header bg-white border-0 pb-0 employee-mydtr-header">
             <div>
-                <h5 class="mb-0 fw-semibold">My Daily Time Record</h5>
+                <h4 class="mb-1 fw-bold">My Daily Time Record</h4>
+                <p class="text-muted mb-0">Preview your DTR by cutoff or full month, then print or download it as PDF.</p>
             </div>
         </div>
 
@@ -102,11 +103,11 @@
                             <div class="dtr-summary-inline mb-3">
                                 <div class="dtr-summary-chip">
                                     <span class="dtr-summary-chip-label">Late / UT</span>
-                                    <strong id="summary-late">0 min</strong>
+                                    <strong id="summary-late-inline">0 min</strong>
                                 </div>
                                 <div class="dtr-summary-chip">
                                     <span class="dtr-summary-chip-label">Overtime</span>
-                                    <strong id="summary-overtime">0 min</strong>
+                                    <strong id="summary-overtime-inline">0 min</strong>
                                 </div>
                             </div>
 
@@ -154,11 +155,6 @@
                             </div>
                         </div>
                     </div>
-                </div>
-
-                <div class="d-none">
-                    <span id="summary-late"></span>
-                    <span id="summary-overtime"></span>
                 </div>
             </div>
         </div>
