@@ -147,6 +147,10 @@ class EmployeeMemoController extends Controller
                 $memo->decision?->delete();
             }
 
+            if (! $memo->acknowledged_at) {
+                $memo->update(['acknowledged_at' => now()]);
+            }
+
             return response()->json([
                 'status' => true,
                 'message' => $isRejected

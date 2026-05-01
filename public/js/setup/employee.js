@@ -1,6 +1,8 @@
 let EMPLOYEE_CACHE = [];
 let superiorDT = null;
 let SUPERIOR_MODAL_ROWS = [];
+let EMPLOYEE_201_EXISTING_DOCUMENTS = [];
+let EMPLOYEE_201_PENDING_DOCUMENTS = [];
 
 const EMPLOYEE_CFG = window.employeeConfig || {};
 const EMPLOYEE_ROUTES = EMPLOYEE_CFG.routes || {};
@@ -512,6 +514,13 @@ function parseEmployee(res) {
         ` : ''}
 
         ${EMPLOYEE_PERMS.update ? `
+          <button type="button" title="Preview 201 File" class="btn btn-sm btn-outline-secondary action-btn"
+                  onclick="openEmployee201Preview('${row.id}')">
+            <i class="fas fa-print"></i>
+          </button>
+        ` : ''}
+
+        ${EMPLOYEE_PERMS.update ? `
           <button type="button" title="Edit Employee" class="btn btn-sm btn-outline-success action-btn"
                   onclick="editEmployee('${row.id}')">
             <i class="fas fa-edit"></i>
@@ -739,9 +748,15 @@ function resetEmployeeFormUI() {
   $('#birthdate').val('');
   $('#age').val('');
   setEmployeePhotoPreview('');
+  $('#employee_201_documents').val('');
 
   $('#dependentTable').empty();
   $('#designationTable').empty();
+  EMPLOYEE_201_EXISTING_DOCUMENTS = [];
+  EMPLOYEE_201_PENDING_DOCUMENTS = [];
+  renderEmployee201Documents();
+  syncEmployee201Summary();
+  updateEmployee201Actions();
 
   const firstTab = document.querySelector('#employeeTab button[data-bs-target="#emp_info"]');
   if (firstTab) new bootstrap.Tab(firstTab).show();
@@ -764,6 +779,8 @@ function setEmployeePhotoPreview(src) {
     $img.attr('src', '').hide();
     $placeholder.show();
   }
+
+  syncEmployee201Summary();
 }
 
 function previewEmployeePhoto(input) {
@@ -863,6 +880,313 @@ function renderPreviousDesignationRows(rows = []) {
       </tr>
     `);
   });
+}
+
+function renderEmployee201Documents(existingDocuments = EMPLOYEE_201_EXISTING_DOCUMENTS) {
+  const $list = $('#employee201DocumentList');
+  const files = EMPLOYEE_201_PENDING_DOCUMENTS;
+
+  EMPLOYEE_201_EXISTING_DOCUMENTS = Array.isArray(existingDocuments) ? existingDocuments : [];
+  $list.empty();
+
+  const getDocIcon = (ext = '') => {
+    const e = String(ext).toLowerCase();
+    if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(e)) return 'bi bi-file-earmark-image text-success';
+    if (e === 'pdf') return 'bi bi-file-earmark-pdf text-danger';
+    if (['doc', 'docx'].includes(e)) return 'bi bi-file-earmark-word text-primary';
+    if (['xls', 'xlsx'].includes(e)) return 'bi bi-file-earmark-excel text-success';
+    return 'bi bi-file-earmark-text text-secondary';
+  };
+
+  const items = [];
+
+  EMPLOYEE_201_EXISTING_DOCUMENTS.forEach((doc, index) => {
+    const ext = String(doc.original_name ?? '').split('.').pop();
+    const openUrl = EMPLOYEE_ROUTE_TEMPLATES.open201Attachment
+      .replace(':id', $('#employee_id').val() || '')
+      .replace(':documentId', doc.id);
+    items.push(`
+      <div class="employee-doc-item" data-doc-kind="existing" data-doc-id="${doc.id}">
+        <div class="employee-doc-icon">
+          <i class="${getDocIcon(ext)}"></i>
+        </div>
+        <div class="flex-grow-1 min-w-0">
+          <input type="hidden" name="existing_201_document_ids[]" value="${doc.id}">
+          <div class="fw-semibold text-truncate" title="${escapeHtml(doc.original_name ?? 'Document')}">${escapeHtml(doc.original_name ?? 'Document')}</div>
+          <small class="text-muted d-block">${escapeHtml(doc.formatted_size ?? 'Saved file')}</small>
+        </div>
+        <div class="employee-doc-actions">
+          <a class="btn btn-sm btn-light border action-btn" href="${escapeHtml(openUrl)}" target="_blank" rel="noopener" title="View">
+            <i class="fas fa-eye text-primary"></i>
+          </a>
+          <button type="button" class="btn btn-sm btn-light border action-btn" onclick="removeEmployee201ExistingDocument(${index})" title="Remove">
+            <i class="fas fa-trash text-danger"></i>
+          </button>
+        </div>
+      </div>
+    `);
+  });
+
+  files.forEach((file, index) => {
+    const ext = String(file.name).split('.').pop();
+    const previewUrl = file.type.startsWith('image/') || file.type === 'application/pdf' ? URL.createObjectURL(file) : null;
+
+    items.push(`
+      <div class="employee-doc-item border-primary-subtle bg-primary-subtle bg-opacity-10" data-doc-kind="new" data-doc-index="${index}">
+        <div class="employee-doc-icon">
+          <i class="${getDocIcon(ext)}"></i>
+        </div>
+        <div class="flex-grow-1 min-w-0">
+          <div class="fw-semibold text-truncate" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</div>
+          <div class="d-flex align-items-center gap-2">
+             <small class="text-muted">${escapeHtml(formatFileSize(file.size))}</small>
+             <span class="badge bg-primary text-white" style="font-size: 10px;">PENDING</span>
+          </div>
+        </div>
+        <div class="employee-doc-actions">
+          ${previewUrl ? `<a class="btn btn-sm btn-light border action-btn" href="${previewUrl}" target="_blank" rel="noopener" title="Preview"><i class="fas fa-eye text-primary"></i></a>` : ''}
+          <button type="button" class="btn btn-sm btn-light border action-btn" onclick="removeEmployee201PendingDocument(${index})" title="Remove">
+            <i class="fas fa-trash text-danger"></i>
+          </button>
+        </div>
+      </div>
+    `);
+  });
+
+  if (!items.length) {
+    $list.html('<div class="employee-doc-empty"><i class="bi bi-cloud-upload d-block mb-2 fs-4 opacity-50"></i>No supporting documents uploaded yet.</div>');
+  } else {
+    $list.html(items.join(''));
+  }
+
+  updateEmployee201SelectedFilesText();
+  syncEmployee201Summary();
+  updateEmployee201Actions();
+}
+
+function removeEmployee201ExistingDocument(index) {
+  EMPLOYEE_201_EXISTING_DOCUMENTS.splice(index, 1);
+  renderEmployee201Documents();
+}
+
+function removeEmployee201PendingDocument(indexToRemove) {
+  EMPLOYEE_201_PENDING_DOCUMENTS = EMPLOYEE_201_PENDING_DOCUMENTS.filter((_, index) => index !== indexToRemove);
+  syncEmployee201PendingInput();
+  renderEmployee201Documents();
+}
+
+function mergeEmployee201PendingDocuments(fileList) {
+  const incomingFiles = Array.from(fileList || []);
+  if (!incomingFiles.length) return;
+
+  incomingFiles.forEach((file) => {
+    const alreadyExists = EMPLOYEE_201_PENDING_DOCUMENTS.some((existing) =>
+      existing.name === file.name &&
+      existing.size === file.size &&
+      existing.lastModified === file.lastModified
+    );
+
+    if (!alreadyExists) {
+      EMPLOYEE_201_PENDING_DOCUMENTS.push(file);
+    }
+  });
+
+  syncEmployee201PendingInput();
+}
+
+function syncEmployee201PendingInput() {
+  const input = $('#employee_201_documents')[0];
+  if (!input) return;
+
+  const dt = new DataTransfer();
+  EMPLOYEE_201_PENDING_DOCUMENTS.forEach((file) => dt.items.add(file));
+  input.files = dt.files;
+}
+
+function updateEmployee201Actions(employeeId = $('#employee_id').val()) {
+  const hasEmployeeId = Boolean(String(employeeId || '').trim());
+  const hasPendingDocuments = EMPLOYEE_201_PENDING_DOCUMENTS.length > 0;
+
+  $('#save201AttachmentsBtn').prop('disabled', !hasEmployeeId || !hasPendingDocuments);
+  $('#employee201ActionHint').text(
+    !hasEmployeeId
+      ? 'Save the employee record first to enable attachments.'
+      : hasPendingDocuments
+        ? 'Click Save Attachments to store the selected files for this employee.'
+        : 'Saved attachments will appear here whenever you reopen this employee.'
+  );
+}
+
+function updateEmployee201SelectedFilesText() {
+  return;
+}
+
+function triggerEmployee201Upload() {
+  $('#employee_201_documents').trigger('click');
+}
+
+function saveEmployee201Attachments() {
+  const employeeId = $('#employee_id').val();
+
+  if (!employeeId) {
+    Swal.fire('Save Required', 'Save the employee record first before uploading attachments.', 'info');
+    return;
+  }
+
+  if (!EMPLOYEE_201_PENDING_DOCUMENTS.length) {
+    Swal.fire('No Files Selected', 'Choose at least one attachment before saving.', 'info');
+    return;
+  }
+
+  const url = EMPLOYEE_ROUTE_TEMPLATES.save201Attachments.replace(':id', employeeId);
+  const formData = new FormData();
+
+  EMPLOYEE_201_PENDING_DOCUMENTS.forEach((file) => {
+    formData.append('employee_201_documents[]', file);
+  });
+
+  const $button = $('#save201AttachmentsBtn');
+  const originalHtml = $button.html();
+  $button.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Saving...');
+
+  $.ajax({
+    type: 'POST',
+    url: url,
+    data: formData,
+    processData: false,
+    contentType: false,
+    headers: {
+      'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+    },
+    success: function (res) {
+      if (!res.status) {
+        Swal.fire('Error', res.message || 'Failed to save attachments.', 'error');
+        return;
+      }
+
+      EMPLOYEE_201_PENDING_DOCUMENTS = [];
+      syncEmployee201PendingInput();
+      loadEmployee201Documents(employeeId);
+
+      Swal.fire({
+        icon: 'success',
+        title: res.message || 'Attachments saved.',
+        timer: 1500,
+        showConfirmButton: false
+      });
+    },
+    error: function (xhr) {
+      if (xhr.status === 422 && xhr.responseJSON?.errors) {
+        const errs = xhr.responseJSON.errors;
+        const firstKey = Object.keys(errs)[0];
+        Swal.fire('Validation Error', errs[firstKey][0], 'warning');
+        return;
+      }
+
+      Swal.fire('Error', xhr.responseJSON?.message || 'Failed to save attachments.', 'error');
+    },
+    complete: function () {
+      $button.html(originalHtml);
+      updateEmployee201Actions(employeeId);
+    }
+  });
+}
+
+function loadEmployee201Documents(employeeId = $('#employee_id').val()) {
+  if (!employeeId) {
+    EMPLOYEE_201_EXISTING_DOCUMENTS = [];
+    renderEmployee201Documents([]);
+    return;
+  }
+
+  const url = EMPLOYEE_ROUTE_TEMPLATES.list201Attachments.replace(':id', employeeId);
+
+  ajaxRequest({
+    method: 'GET',
+    url: url,
+    data: null,
+    successCallback: function (res) {
+      EMPLOYEE_201_EXISTING_DOCUMENTS = res.data?.documents || [];
+      renderEmployee201Documents(EMPLOYEE_201_EXISTING_DOCUMENTS);
+    },
+    errorCallback: function () {
+      EMPLOYEE_201_EXISTING_DOCUMENTS = [];
+      renderEmployee201Documents([]);
+    }
+  });
+}
+
+function openEmployee201Preview(id = $('#employee_id').val()) {
+  if (!id) {
+    Swal.fire('Save Required', 'Save the employee record first before opening the 201 preview.', 'info');
+    return;
+  }
+
+  const url = EMPLOYEE_ROUTE_TEMPLATES.preview201.replace(':id', id);
+  window.open(url, '_blank', 'noopener');
+}
+
+function downloadEmployee201Pdf(id = $('#employee_id').val()) {
+  if (!id) {
+    Swal.fire('Save Required', 'Save the employee record first before printing the 201 file.', 'info');
+    return;
+  }
+
+  const url = EMPLOYEE_ROUTE_TEMPLATES.pdf201.replace(':id', id);
+  window.open(url, '_blank', 'noopener');
+}
+
+function syncEmployee201Summary() {
+  const valueOrFallback = (value, fallback = 'N/A') => {
+    const clean = String(value || '').trim();
+    return clean || fallback;
+  };
+
+  const getSelectText = (name) => {
+    const $select = $(`#EmployeeForm [name="${name}"]`);
+    return $select.find('option:selected').text() || '';
+  };
+
+  const fullName = [
+    $('#EmployeeForm input[name="fname"]').val(),
+    $('#EmployeeForm input[name="mname"]').val(),
+    $('#EmployeeForm input[name="lname"]').val()
+  ].filter(Boolean).join(' ');
+
+  const address = [
+    $('#EmployeeForm input[name="street"]').val(),
+    $('#EmployeeForm input[name="barangay"]').val(),
+    $('#EmployeeForm input[name="municipality"]').val(),
+    $('#EmployeeForm input[name="province"]').val(),
+    $('#EmployeeForm input[name="zipcode"]').val()
+  ].filter(Boolean).join(', ');
+
+  const documentCount = EMPLOYEE_201_EXISTING_DOCUMENTS.length + EMPLOYEE_201_PENDING_DOCUMENTS.length;
+
+  $('[data-201-full-name]').text(valueOrFallback(fullName, 'Not yet saved'));
+  $('[data-201-address]').text(valueOrFallback(address));
+  $('[data-201-contact]').text(valueOrFallback($('#EmployeeForm input[name="contactno"]').val()));
+  $('[data-201-birthdate]').text(valueOrFallback($('#EmployeeForm input[name="birthdate"]').val()));
+  $('[data-201-position]').text(valueOrFallback(getSelectText('empos').replace('Select Designation', '')));
+  $('[data-201-department]').text(valueOrFallback(getSelectText('department').replace('Select Department', '')));
+  $('[data-201-entrydate]').text(valueOrFallback($('#EmployeeForm input[name="entrydate"]').val()));
+  $('[data-201-status]').text($('#EmployeeForm input[name="active"]').is(':checked') ? 'Active' : 'Inactive');
+  $('[data-201-sssno]').text(valueOrFallback($('#EmployeeForm input[name="sssno"]').val()));
+  $('[data-201-philno]').text(valueOrFallback($('#EmployeeForm input[name="philno"]').val()));
+  $('[data-201-pagibigmid]').text(valueOrFallback($('#EmployeeForm input[name="pagibigmid"]').val()));
+  $('[data-201-tin]').text(valueOrFallback($('#EmployeeForm input[name="tin"]').val()));
+  $('[data-201-emergency-person]').text(valueOrFallback($('#EmployeeForm input[name="contactpemer"]').val()));
+  $('[data-201-emergency-number]').text(valueOrFallback($('#EmployeeForm input[name="contactnoemer"]').val()));
+  $('[data-201-photo-status]').text($('#employeePhotoPreviewImage').attr('src') ? 'Uploaded' : 'Not uploaded');
+  $('[data-201-document-count]').text(`${documentCount} attached`);
+}
+
+function formatFileSize(bytes) {
+  if (!bytes) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  const power = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const value = bytes / (1024 ** power);
+  return `${value.toFixed(power === 0 ? 0 : 1)} ${units[power]}`;
 }
 
 function addDependent() {
@@ -992,11 +1316,18 @@ function editEmployee(id) {
       $('#EmployeeForm input[name="contactnoemer"]').val(info.contactnoemer ?? '');
       setEmployeePhotoPreview(info.photo_url ?? '');
       $('#employee_photo').val('');
+      EMPLOYEE_201_EXISTING_DOCUMENTS = res.data?.documents || emp.employee_201_documents || emp.employee201Documents || [];
+      EMPLOYEE_201_PENDING_DOCUMENTS = [];
+      $('#employee_201_documents').val('');
 
       renderDependentRows(emp.children || []);
       renderPreviousDesignationRows(emp.previous_designations || emp.previousDesignations || []);
+      renderEmployee201Documents();
+      updateEmployee201Actions(emp.id ?? '');
+      syncEmployee201Summary();
 
       $('#employeeModal').modal('show');
+      loadEmployee201Documents(emp.id ?? '');
     },
     errorCallback: function (xhr) {
       console.log('EDIT STATUS:', xhr.status);
@@ -1061,6 +1392,20 @@ function computeAge(dateString) {
 $(document).on('change', '#birthdate', function () {
   const age = computeAge($(this).val());
   $('#age').val(age);
+  syncEmployee201Summary();
+});
+
+$(document).on('input change', '#EmployeeForm input, #EmployeeForm select, #employee_201_documents', function () {
+  if (this.id === 'employee_201_documents') {
+    mergeEmployee201PendingDocuments(this.files);
+    renderEmployee201Documents();
+  } else {
+    syncEmployee201Summary();
+  }
+
+  if ($(this).is('#employee_id')) {
+    updateEmployee201Actions($(this).val());
+  }
 });
 
 function populateBranchDropdown(branches) {
@@ -1138,3 +1483,7 @@ window.addDependent = addDependent;
 window.addDesignation = addDesignation;
 window.editEmployee = editEmployee;
 window.deleteEmployee = deleteEmployee;
+window.triggerEmployee201Upload = triggerEmployee201Upload;
+window.saveEmployee201Attachments = saveEmployee201Attachments;
+window.removeEmployee201ExistingDocument = removeEmployee201ExistingDocument;
+window.removeEmployee201PendingDocument = removeEmployee201PendingDocument;

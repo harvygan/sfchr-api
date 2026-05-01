@@ -81,8 +81,8 @@
           </div>
           <div class="col-12">
             <label class="form-label">Attachments</label>
-            <input type="file" class="form-control" name="attachments[]" accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt" multiple>
-            <small class="text-muted">You can upload one or multiple images or files. Uploading new attachments while editing replaces the old set.</small>
+            <input type="file" class="form-control" name="attachments[]" multiple>
+            <small class="text-muted">You can upload one or multiple images, videos, or files. Uploading new attachments while editing replaces the old set.</small>
           </div>
           <div class="col-12 d-none" id="announcementExistingImagesWrap">
             <label class="form-label">Current Attachments</label>

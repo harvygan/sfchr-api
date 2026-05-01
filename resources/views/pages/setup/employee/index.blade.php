@@ -99,6 +99,197 @@
     color:#6b7a90;
     text-align:center;
   }
+
+  .employee-files-shell{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 24px;
+    align-items: start;
+  }
+
+  .employee-files-shell > *{
+    min-width:0;
+  }
+
+  .employee-files-panel{
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 20px;
+    background: #fff;
+    padding: 24px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.02);
+    min-width:0;
+    overflow:hidden;
+  }
+
+  .employee-files-title{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    margin-bottom:14px;
+  }
+
+  .employee-files-kicker{
+    font-size:12px;
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    color:#6b7a90;
+    font-weight:700;
+  }
+
+  .employee-files-summary{
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:12px;
+  }
+
+  .employee-files-summary-card{
+    border:1px solid rgba(43,87,154,.12);
+    border-radius:14px;
+    padding:14px;
+    background:#fff;
+  }
+
+  .employee-files-summary-card h6{
+    font-size:13px;
+    margin-bottom:10px;
+    color:#214f97;
+    font-weight:700;
+  }
+
+  .employee-files-meta{
+    display:grid;
+    gap:8px;
+  }
+
+  .employee-files-meta div{
+    font-size:13px;
+    color:#3e4c63;
+  }
+
+  .employee-files-meta strong{
+    color:#172033;
+  }
+
+  .employee-doc-list-shell{
+    max-height:360px;
+    min-height:180px;
+    border-radius:16px;
+    overflow:hidden;
+  }
+
+  .employee-doc-list{
+    display:grid;
+    gap:10px;
+    height:100%;
+    max-height:360px;
+    overflow-y:auto;
+    overflow-x:hidden;
+    padding-right:6px;
+    align-content:start;
+  }
+
+  .employee-doc-list::-webkit-scrollbar{
+    width:8px;
+  }
+
+  .employee-doc-list::-webkit-scrollbar-thumb{
+    background:rgba(100,116,139,.35);
+    border-radius:999px;
+  }
+
+  .employee-doc-list::-webkit-scrollbar-track{
+    background:rgba(226,232,240,.55);
+    border-radius:999px;
+  }
+
+  .employee-doc-item{
+    display:grid;
+    grid-template-columns:40px minmax(0, 1fr) auto;
+    align-items:center;
+    gap:12px;
+    padding: 12px 16px;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 14px;
+    background: #fff;
+    transition: all 0.2s ease;
+    min-width:0;
+  }
+
+  .employee-doc-item:hover {
+    border-color: var(--bs-primary);
+    background: #f8fbff;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.04);
+  }
+
+  .employee-doc-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: #f1f5f9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    color: #475569;
+    flex-shrink: 0;
+  }
+
+  .employee-doc-item small{
+    color:#64748b;
+    font-size: 12px;
+  }
+
+  .employee-doc-item .min-w-0{
+    min-width:0;
+    overflow:hidden;
+  }
+
+  .employee-doc-item .text-truncate{
+    display:block;
+    max-width:100%;
+  }
+
+  .employee-doc-actions{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    flex-shrink:0;
+  }
+
+  .employee-doc-empty{
+    padding:18px;
+    border:1px dashed rgba(43,87,154,.2);
+    border-radius:14px;
+    text-align:center;
+    color:#6b7a90;
+    background:#fff;
+  }
+
+  .employee-file-actions{
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+
+  @media (max-width: 991px){
+    .employee-files-shell{
+      grid-template-columns:1fr;
+    }
+
+    .employee-files-summary{
+      grid-template-columns:1fr;
+    }
+
+    .employee-doc-list-shell{
+      max-height:280px;
+    }
+
+    .employee-doc-list{
+      max-height:280px;
+    }
+  }
 </style>
 @endpush
 
@@ -223,6 +414,11 @@
               <i class="fas fa-user-tie me-1 text-warning"></i> Designation
             </button>
           </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#employee_files" type="button">
+              <i class="fas fa-folder-open me-1 text-secondary"></i> Files
+            </button>
+          </li>
         </ul>
 
         <div class="tab-content bg-white rounded-3 p-3 shadow-sm">
@@ -312,7 +508,12 @@
       toggleActive: @json(route('setup.employee.toggle-active', ['id' => ':id'])),
       accountData: @json(route('setup.employee.account-data', ['id' => ':id'])),
       edit: @json(route('setup.employee.edit', ['id' => ':id'])),
-      delete: @json(route('setup.employee.delete', ['id' => ':id']))
+      delete: @json(route('setup.employee.delete', ['id' => ':id'])),
+      save201Attachments: @json(route('setup.employee.201.attachments.save', ['id' => ':id'])),
+      list201Attachments: @json(route('setup.employee.201.attachments.list', ['id' => ':id'])),
+      open201Attachment: @json(route('setup.employee.201.attachments.open', ['id' => ':id', 'documentId' => ':documentId'])),
+      preview201: @json(route('setup.employee.201.preview', ['id' => ':id'])),
+      pdf201: @json(route('setup.employee.201.pdf', ['id' => ':id']))
     },
 
     permissions: {

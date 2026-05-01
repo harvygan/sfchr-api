@@ -57,6 +57,7 @@ use App\Models\AnnouncementView;
 use App\Models\CashAdvance;
 use App\Models\EmployeeAccountCharge;
 use App\Models\EmployeeAccountChargeDeduction;
+use App\Models\Employee201Document;
 
 class EmployeeModel extends Model
 {
@@ -151,6 +152,11 @@ class EmployeeModel extends Model
     public function eminfo()
     {
         return $this->hasOne(EmployeeInformationModel::class, 'id', 'id');
+    }
+
+    public function employee201Documents()
+    {
+        return $this->hasMany(Employee201Document::class, 'employee_id', 'id')->latest('uploaded_at');
     }
 
     public function emstatus()

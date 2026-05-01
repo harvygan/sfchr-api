@@ -56,6 +56,7 @@ class MemoRestrictionService
             ->with(['response', 'decision', 'assignedBy'])
             ->where('employee_id', $employeeId)
             ->whereNull('acknowledged_at')
+            ->whereDoesntHave('response')
             ->latest('assigned_at')
             ->latest('id')
             ->first();
@@ -69,5 +70,15 @@ class MemoRestrictionService
     public function employeeHasPendingMemoResponse(?EmployeeModel $employee): bool
     {
         return (bool) $this->latestActionRequiredMemo($employee?->id);
+    }
+
+    public function employeeNeedsAttention(?EmployeeModel $employee): bool
+    {
+        if (! $employee) {
+            return false;
+        }
+
+        return $this->employeeHasPendingMemoResponse($employee) || 
+               (bool) $this->latestUnacknowledgedMemo($employee->id);
     }
 }

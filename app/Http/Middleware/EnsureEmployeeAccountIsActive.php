@@ -31,7 +31,7 @@ class EnsureEmployeeAccountIsActive
                 ->first();
 
         if (! $this->memoRestrictionService->employeeIsSuspended($employee)) {
-            if ($this->memoRestrictionService->employeeHasPendingMemoResponse($employee)) {
+            if ($this->memoRestrictionService->employeeNeedsAttention($employee)) {
                 return redirect()->route('employee_page.memos.index');
             }
 

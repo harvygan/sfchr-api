@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Storage;
 class Announcement extends Model
 {
     private const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'];
+    private const VIDEO_EXTENSIONS = ['mp4', 'mov', 'avi', 'webm', 'mkv', 'm4v', 'mpeg', 'mpg'];
 
     protected $fillable = [
         'title',
@@ -82,6 +83,7 @@ class Announcement extends Model
                     'name' => basename($path),
                     'extension' => $extension,
                     'is_image' => $isImage,
+                    'is_video' => in_array($extension, self::VIDEO_EXTENSIONS, true),
                 ];
             })
             ->filter()

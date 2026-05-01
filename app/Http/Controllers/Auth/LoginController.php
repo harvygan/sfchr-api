@@ -181,7 +181,7 @@ class LoginController extends Controller
                 return route('employee_page.account-restricted');
             }
 
-            if ($this->memoRestrictionService->employeeHasPendingMemoResponse($employee)) {
+            if ($this->memoRestrictionService->employeeNeedsAttention($employee)) {
                 return route('employee_page.memos.index');
             }
 

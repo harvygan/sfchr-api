@@ -2542,7 +2542,7 @@ Route::prefix('setup')
 
     Route::post('store', [EmployeeController::class, 'store'])
         ->name('employee.store')
-        ->middleware('permission:create employee');
+        ->middleware('permission:create employee|update employee');
 
     Route::post('toggle-active/{id}', [EmployeeController::class, 'toggleActive'])
         ->name('employee.toggle-active')
@@ -2569,6 +2569,26 @@ Route::prefix('setup')
 
     Route::post('employee/save-account', [EmployeeController::class, 'saveAccount'])
     ->name('employee.save-account');
+
+    Route::post('employee/{id}/201-file/attachments', [EmployeeController::class, 'save201Attachments'])
+        ->name('employee.201.attachments.save')
+        ->middleware('permission:update employee');
+
+    Route::get('employee/{id}/201-file/attachments', [EmployeeController::class, 'list201Attachments'])
+        ->name('employee.201.attachments.list')
+        ->middleware('permission:view employee');
+
+    Route::get('employee/{id}/201-file/attachments/{documentId}/open', [EmployeeController::class, 'open201Attachment'])
+        ->name('employee.201.attachments.open')
+        ->middleware('permission:view employee');
+
+    Route::get('employee/{id}/201-file/preview', [EmployeeController::class, 'preview201File'])
+        ->name('employee.201.preview')
+        ->middleware('permission:view employee');
+
+    Route::get('employee/{id}/201-file/pdf', [EmployeeController::class, 'download201FilePdf'])
+        ->name('employee.201.pdf')
+        ->middleware('permission:view employee');
 });
 
 

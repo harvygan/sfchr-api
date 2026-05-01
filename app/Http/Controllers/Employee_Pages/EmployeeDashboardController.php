@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
+use App\Models\Announcement;
 use App\Models\EmployeeModel;
 use App\Models\EvalTime;
 use App\Services\Memo\MemoRestrictionService;
@@ -174,6 +175,14 @@ class EmployeeDashboardController extends Controller
         $salary = $employee->salary;
         $salaryGrade = $salary?->salaryGrade;
         $salaryAmount = (float) ($salaryGrade?->sgamount ?? 0);
+
+        $latestAnnouncement = Announcement::query()
+            ->with('postedBy')
+            ->where('is_active', true)
+            ->latest('posted_at')
+            ->latest('id')
+            ->first();
+
         $popupMemo = $this->memoRestrictionService->latestUnacknowledgedMemo($employee->id);
 
         return view('pages.employee_page.employee_dashboard.index', [
@@ -200,6 +209,7 @@ class EmployeeDashboardController extends Controller
             'availableYears' => $availableYears,
             'selectedYear' => $selectedYear,
             'popupMemo' => $popupMemo,
+            'latestAnnouncement' => $latestAnnouncement,
         ]);
     }
 
