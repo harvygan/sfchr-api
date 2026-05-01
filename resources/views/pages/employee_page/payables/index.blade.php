@@ -116,8 +116,8 @@
         min-width:220px;
     }
 
-    #payablesTable tbody td:nth-child(9),
-    #payablesTable tbody td:nth-child(10){
+    #payablesTable tbody td:nth-child(8),
+    #payablesTable tbody td:nth-child(9){
         text-align:center;
     }
 
@@ -277,7 +277,6 @@
                             <th style="width:130px;" class="text-end">Paid</th>
                             <th style="width:130px;" class="text-end">Balance</th>
                             <th style="width:130px;" class="text-end">Per Payroll</th>
-                            <th style="width:130px;" class="text-end">Retention</th>
                             <th style="width:160px;">Next Deduction</th>
                             <th style="width:140px;" class="text-center">Status</th>
                             <th style="width:130px;" class="text-center">Action</th>

@@ -18,6 +18,14 @@
         </div>
         <div class="card-body">
             <div class="row g-3 align-items-end mb-3">
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold mb-1">Date From</label>
+                    <input type="date" class="form-control" id="accountChargeDateFrom" value="{{ now()->subMonth()->format('Y-m-d') }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold mb-1">Date To</label>
+                    <input type="date" class="form-control" id="accountChargeDateTo" value="{{ now()->format('Y-m-d') }}">
+                </div>
                 <div class="col-md-3">
                     <label class="form-label fw-semibold mb-1">Source Type</label>
                     <select class="form-select" id="accountChargeSource">
@@ -82,7 +90,8 @@
 window.pageConfig = {
     routes: {
         list: @json(route('transaction.employee_account_charges.list')),
-        show: @json(route('transaction.employee_account_charges.show', ['id' => '__ID__']))
+        show: @json(route('transaction.employee_account_charges.show', ['id' => '__ID__'])),
+        showLoan: @json(route('transaction.employee_account_charges.show_loan', ['id' => '__ID__']))
     }
 };
 </script>

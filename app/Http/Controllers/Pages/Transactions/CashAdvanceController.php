@@ -106,7 +106,6 @@ class CashAdvanceController extends Controller
             'start_month' => ['required', 'integer', 'between:1,12'],
             'start_year' => ['required', 'integer', 'between:2000,2100'],
             'start_pay_period' => ['required', 'integer', 'in:1,2'],
-            'retention_amount' => ['nullable', 'numeric', 'min:0'],
             'deduction_id' => ['nullable', 'integer', 'exists:deduction,id'],
             'remarks' => ['nullable', 'string', 'max:4000'],
         ]);
@@ -251,7 +250,6 @@ class CashAdvanceController extends Controller
         $payload['deduction_name'] = $charge?->deduction?->name ?? '';
         $payload['deduction_per_payroll'] = (float) ($charge?->deduction_per_payroll ?? 0);
         $payload['number_of_payments'] = (int) ($charge?->number_of_payments ?? 0);
-        $payload['retention_amount'] = (float) ($charge?->retention_amount ?? 0);
         $payload['remarks'] = $cashAdvance->remarks;
         $payload['schedules'] = $charge?->schedules?->map(fn ($schedule) => [
             'period' => sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period),

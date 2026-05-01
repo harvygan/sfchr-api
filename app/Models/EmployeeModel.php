@@ -58,6 +58,9 @@ use App\Models\CashAdvance;
 use App\Models\EmployeeAccountCharge;
 use App\Models\EmployeeAccountChargeDeduction;
 use App\Models\Employee201Document;
+use App\Models\EmployeeRetentionSetting;
+use App\Models\EmployeeRetentionTransaction;
+use App\Models\EmployeeRetentionWithdrawalRequest;
 
 class EmployeeModel extends Model
 {
@@ -500,6 +503,28 @@ class EmployeeModel extends Model
     public function accountChargeDeductions()
     {
         return $this->hasMany(EmployeeAccountChargeDeduction::class, 'employee_id', 'id');
+    }
+
+    public function retentionSettings()
+    {
+        return $this->hasMany(EmployeeRetentionSetting::class, 'employee_id', 'id');
+    }
+
+    public function retentionSetting()
+    {
+        return $this->hasOne(EmployeeRetentionSetting::class, 'employee_id', 'id')
+            ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
+            ->latestOfMany();
+    }
+
+    public function retentionTransactions()
+    {
+        return $this->hasMany(EmployeeRetentionTransaction::class, 'employee_id', 'id');
+    }
+
+    public function retentionWithdrawalRequests()
+    {
+        return $this->hasMany(EmployeeRetentionWithdrawalRequest::class, 'employee_id', 'id');
     }
 
     public function issuedItems()

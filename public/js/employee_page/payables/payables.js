@@ -39,8 +39,8 @@ function initTable() {
         dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         language: { emptyTable: 'No payables found.' },
         columnDefs: [
-            { targets: [2, 3, 4, 5, 6], className: 'text-end' },
-            { targets: [8, 9], className: 'text-center' }
+            { targets: [2, 3, 4, 5], className: 'text-end' },
+            { targets: [7, 8], className: 'text-center' }
         ]
     });
 
@@ -146,7 +146,6 @@ function renderPayables() {
             money(row.paid_amount),
             money(row.remaining_balance),
             money(row.deduction_per_payroll),
-            money(row.retention_amount),
             escapeHtml(row.next_deduction_period || '-'),
             badge(row.status),
             `<button type="button" class="btn btn-sm btn-outline-primary btn-view-payable" data-id="${row.id}" data-type="${escapeHtml(row.record_type || 'account_charge')}">View</button>`

@@ -155,10 +155,6 @@
                         <label class="form-label fw-semibold">Deduction Type</label>
                         <select class="form-select" id="cashAdvanceDeductionId" name="deduction_id"></select>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold">Retention Amount</label>
-                        <input type="number" min="0" step="0.01" class="form-control" id="retentionAmount" name="retention_amount" value="0">
-                    </div>
                     <div class="col-12">
                         <label class="form-label fw-semibold">Remarks</label>
                         <textarea class="form-control" id="approvalRemarks" name="remarks" rows="3"></textarea>

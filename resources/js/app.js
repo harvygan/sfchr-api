@@ -119,6 +119,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (path.startsWith("/employee_page/employee-pay-slip")) return "employee-others";
     if (path.startsWith("/employee_page/issued-items")) return "employee-others";
     if (path.startsWith("/employee_page/payables")) return "employee-others";
+    if (path.startsWith("/employee_page/retention")) return "employee-others";
 
     return localStorage.getItem("rb.active") || null;
   };

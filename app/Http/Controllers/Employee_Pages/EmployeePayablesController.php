@@ -50,7 +50,6 @@ class EmployeePayablesController extends Controller
                 'total_payable_amount' => round((float) $charges->sum('approved_amount') + (float) $loans->sum('approved_amount'), 2),
                 'total_paid' => round((float) $charges->sum('paid_amount') + (float) $loans->sum('paid_amount'), 2),
                 'remaining_balance' => round((float) $charges->sum('remaining_balance') + (float) $loans->sum('remaining_balance'), 2),
-                'retention_amount' => round((float) $charges->sum('retention_amount'), 2),
             ],
             'data' => $rows,
         ]);
@@ -117,7 +116,6 @@ class EmployeePayablesController extends Controller
             'paid_amount' => (float) $charge->paid_amount,
             'remaining_balance' => (float) $charge->remaining_balance,
             'deduction_per_payroll' => (float) $charge->deduction_per_payroll,
-            'retention_amount' => (float) $charge->retention_amount,
             'status' => $charge->status,
             'next_deduction_period' => $nextSchedule
                 ? sprintf('%04d-%02d / %d', (int) $nextSchedule->payroll_year, (int) $nextSchedule->payroll_month, (int) $nextSchedule->payroll_period)
@@ -183,7 +181,6 @@ class EmployeePayablesController extends Controller
             'paid_amount' => $paidAmount,
             'remaining_balance' => $remainingBalance,
             'deduction_per_payroll' => (float) ($loan->amortization ?? 0),
-            'retention_amount' => 0,
             'status' => $remainingBalance <= 0 ? 'fully_paid' : ((int) ($loan->loanstatus ?? 0) === 1 ? 'ongoing' : 'active'),
             'next_deduction_period' => $nextSchedule['period'] ?? '',
         ];

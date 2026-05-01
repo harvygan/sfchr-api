@@ -25,6 +25,11 @@
             <i class="fi-rr-receipt" data-rb-icon="/images/transaction-icons/account charges.png"></i><span>Account Charges</span>
           </a>
           @endcan
+          @can('report retention view')
+          <a class="rb-tile" href="{{ route('report.retention.index') }}">
+            <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention</span>
+          </a>
+          @endcan
         </div>
       </div>
 
@@ -265,6 +270,11 @@
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Cash Advance</span>
           </a>
           @endcan
+          @can('transaction retention withdrawals')
+          <a class="rb-tile" href="{{ route('transaction.retention_withdrawals.index') }}">
+            <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention</span>
+          </a>
+          @endcan
         </div>
       </div>
 
@@ -466,6 +476,11 @@
           @can('view employee payables')
           <a class="rb-tile" href="{{ route('employee_page.payables.index') }}">
             <i class="fi-rr-receipt" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Payables</span>
+          </a>
+          @endcan
+          @can('view employee retention')
+          <a class="rb-tile" href="{{ route('employee_page.retention.index') }}">
+            <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention</span>
           </a>
           @endcan
           <a class="rb-tile" href="{{ route('employee_page.employee_issued_items.index') }}">

@@ -34,21 +34,14 @@ class EmployeeAccountChargeService
 
         $approvedAmount = round((float) $data['approved_amount'], 2);
         $deductionPerPayroll = round((float) $data['deduction_per_payroll'], 2);
-        $retentionAmount = round((float) ($data['retention_amount'] ?? 0), 2);
-        $payrollAmortizedAmount = round($approvedAmount - $retentionAmount, 2);
+        $payrollAmortizedAmount = $approvedAmount;
         $numberOfPayments = $deductionPerPayroll > 0
             ? (int) ceil($payrollAmortizedAmount / $deductionPerPayroll)
             : (int) $data['number_of_payments'];
 
         if ($approvedAmount <= 0 || $deductionPerPayroll <= 0 || $numberOfPayments <= 0 || $payrollAmortizedAmount <= 0) {
             throw ValidationException::withMessages([
-                'amortization' => 'Approved amount, retention amount, deduction amount, and number of payments must create a payroll-deductible balance greater than zero.',
-            ]);
-        }
-
-        if ($retentionAmount < 0 || $retentionAmount >= $approvedAmount) {
-            throw ValidationException::withMessages([
-                'retention_amount' => 'Retention amount must be less than the approved amount.',
+                'amortization' => 'Approved amount, deduction amount, and number of payments must create a payroll-deductible balance greater than zero.',
             ]);
         }
 
@@ -68,7 +61,6 @@ class EmployeeAccountChargeService
             $startMonth,
             $startYear,
             $startPayPeriod,
-            $retentionAmount,
             $remarks,
             $actorUserId
         ) {
@@ -87,11 +79,11 @@ class EmployeeAccountChargeService
                 'deduction_id' => $deductionId,
                 'original_amount' => (float) $cashAdvance->requested_amount,
                 'approved_amount' => $approvedAmount,
-                'paid_amount' => $retentionAmount,
+                'paid_amount' => 0,
                 'remaining_balance' => $payrollAmortizedAmount,
                 'deduction_per_payroll' => $deductionPerPayroll,
                 'number_of_payments' => $numberOfPayments,
-                'retention_amount' => $retentionAmount,
+                'retention_amount' => 0,
                 'start_month' => $startMonth,
                 'start_year' => $startYear,
                 'start_pay_period' => $startPayPeriod,
@@ -135,11 +127,10 @@ class EmployeeAccountChargeService
                 cashAdvance: $cashAdvance,
                 action: 'request_approved',
                 description: sprintf(
-                    'Approved cash advance request: cash_advance_id=%d, employee_id=%d, approved_amount=%s, retention_amount=%s, payroll_amortized_amount=%s, deduction_per_payroll=%s, payments=%d.',
+                    'Approved cash advance request: cash_advance_id=%d, employee_id=%d, approved_amount=%s, payroll_amortized_amount=%s, deduction_per_payroll=%s, payments=%d.',
                     (int) $cashAdvance->id,
                     (int) $cashAdvance->employee_id,
                     number_format($approvedAmount, 2, '.', ''),
-                    number_format($retentionAmount, 2, '.', ''),
                     number_format($payrollAmortizedAmount, 2, '.', ''),
                     number_format($deductionPerPayroll, 2, '.', ''),
                     $numberOfPayments
@@ -239,9 +230,8 @@ class EmployeeAccountChargeService
             ->where('status', 'posted')
             ->sum('amount'), 2);
 
-        $retentionAmount = round((float) ($charge->retention_amount ?? 0), 2);
-        $payrollAmortizedAmount = round(max(0, (float) $charge->approved_amount - $retentionAmount), 2);
-        $paidAmount = round($retentionAmount + $postedTotal, 2);
+        $payrollAmortizedAmount = round(max(0, (float) $charge->approved_amount), 2);
+        $paidAmount = $postedTotal;
         $remaining = round(max(0, $payrollAmortizedAmount - $postedTotal), 2);
         $old = $charge->getOriginal();
         $status = $remaining <= 0

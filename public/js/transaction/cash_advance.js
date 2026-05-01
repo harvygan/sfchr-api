@@ -168,8 +168,7 @@ function loadDeductions() {
 function amortizationPreview() {
     const approved = Number($('#approvedAmount').val() || 0);
     const perPayroll = Number($('#deductionPerPayroll').val() || 0);
-    const retention = Number($('#retentionAmount').val() || 0);
-    const payrollAmount = Math.max(0, approved - retention);
+    const payrollAmount = Math.max(0, approved);
     const payments = approved > 0 && perPayroll > 0 ? Math.max(1, Math.ceil(payrollAmount / perPayroll)) : 0;
 
     if (payments > 0) {
@@ -178,7 +177,7 @@ function amortizationPreview() {
 
     const total = perPayroll * payments;
     const finalPayment = payrollAmount > 0 && perPayroll > 0 ? Math.max(0, payrollAmount - (perPayroll * Math.max(0, payments - 1))) : 0;
-    $('#amortizationPreview').text(`Payroll-amortized amount: ${money(payrollAmount)}. Retention: ${money(retention)}. Configured payroll total: ${money(total)}. Final payment will be capped at remaining balance, estimated final payment: ${money(finalPayment)}.`);
+    $('#amortizationPreview').text(`Payroll-amortized amount: ${money(payrollAmount)}. Configured payroll total: ${money(total)}. Final payment will be capped at remaining balance, estimated final payment: ${money(finalPayment)}.`);
 }
 
 function openApprove(id) {
@@ -188,7 +187,6 @@ function openApprove(id) {
         $('#approvedAmount').val(selectedRequest.requested_amount || '');
         $('#deductionPerPayroll').val('');
         $('#numberOfPayments').val('');
-        $('#retentionAmount').val('0');
         $('#approvalRemarks').val('');
         $('#approveCashAdvanceInfo').html(`
             <strong>${escapeHtml(selectedRequest.employee_name)}</strong><br>
@@ -255,7 +253,7 @@ $(function () {
     loadRows();
 
     $('#adminCashAdvanceStatus, #adminCashAdvanceDateFrom, #adminCashAdvanceDateTo').on('change', loadRows);
-    $('#approvedAmount, #deductionPerPayroll, #retentionAmount').on('input', amortizationPreview);
+    $('#approvedAmount, #deductionPerPayroll').on('input', amortizationPreview);
 
     $(document).on('click', '.btn-approve-ca', function () { openApprove($(this).data('id')); });
     $(document).on('click', '.btn-reject-ca', function () { openReject($(this).data('id')); });

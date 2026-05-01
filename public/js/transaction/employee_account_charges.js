@@ -15,6 +15,15 @@ function badge(status) {
     return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(String(status || '').replaceAll('_', ' '))}</span>`;
 }
 
+function sourceLabel(sourceType) {
+    const labels = {
+        cash_advance: 'Cash Advance/Bale',
+        loan: 'Loan',
+    };
+
+    return labels[sourceType] || String(sourceType || '').replaceAll('_', ' ');
+}
+
 function initTable() {
     accountChargesTable = $('#accountChargesTable').DataTable({
         paging: true,
@@ -23,7 +32,7 @@ function initTable() {
         autoWidth: false,
         scrollX: true,
         dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        language: { emptyTable: 'No employee account charges found.' }
+        language: { emptyTable: 'No employee account charges or loans found.' }
     });
 
     $('#accountChargesSearch').on('keyup', function () {
@@ -34,7 +43,9 @@ function initTable() {
 function filters() {
     return {
         status: $('#accountChargeStatus').val(),
-        source_type: $('#accountChargeSource').val()
+        source_type: $('#accountChargeSource').val(),
+        date_from: $('#accountChargeDateFrom').val(),
+        date_to: $('#accountChargeDateTo').val()
     };
 }
 
@@ -44,7 +55,7 @@ function loadRows() {
         (response.data || []).forEach(function (row) {
             accountChargesTable.row.add([
                 `${escapeHtml(row.employee_code)} ${escapeHtml(row.employee_name)}`,
-                escapeHtml(row.source_type),
+                escapeHtml(sourceLabel(row.source_type)),
                 escapeHtml(row.deduction_name),
                 money(row.approved_amount),
                 money(row.paid_amount),
@@ -59,6 +70,7 @@ function loadRows() {
                             type="button"
                             class="btn btn-sm btn-outline-primary btn-view-charge"
                             data-id="${row.id}"
+                            data-type="${row.record_type || 'account_charge'}"
                             title="View"
                         >
                             <i class="fas fa-eye"></i>
@@ -84,12 +96,17 @@ function detailTable(title, rows, columns) {
         </div>`;
 }
 
-function showCharge(id) {
-    $.get(ROUTES.show.replace('__ID__', id), function (response) {
+function showCharge(id, type) {
+    const route = type === 'loan' && ROUTES.showLoan
+        ? ROUTES.showLoan
+        : ROUTES.show;
+
+    $.get(route.replace('__ID__', id), function (response) {
         const row = response.data || {};
         $('#accountChargeDetailsBody').html(`
             <div class="row g-3">
                 <div class="col-md-3"><small class="text-muted">Employee</small><div class="fw-semibold">${escapeHtml(row.employee_name)}</div></div>
+                <div class="col-md-3"><small class="text-muted">Type</small><div class="fw-semibold">${escapeHtml(sourceLabel(row.source_type))}</div></div>
                 <div class="col-md-3"><small class="text-muted">Approved</small><div class="fw-semibold">${money(row.approved_amount)}</div></div>
                 <div class="col-md-3"><small class="text-muted">Paid</small><div class="fw-semibold">${money(row.paid_amount)}</div></div>
                 <div class="col-md-3"><small class="text-muted">Balance</small><div class="fw-semibold">${money(row.remaining_balance)}</div></div>
@@ -122,8 +139,8 @@ function showCharge(id) {
 $(function () {
     initTable();
     loadRows();
-    $('#accountChargeStatus, #accountChargeSource').on('change', loadRows);
+    $('#accountChargeStatus, #accountChargeSource, #accountChargeDateFrom, #accountChargeDateTo').on('change', loadRows);
     $(document).on('click', '.btn-view-charge', function () {
-        showCharge($(this).data('id'));
+        showCharge($(this).data('id'), $(this).data('type'));
     });
 });

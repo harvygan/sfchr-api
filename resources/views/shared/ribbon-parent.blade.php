@@ -68,6 +68,7 @@
         str_starts_with($path, 'employee_page/issued-items') => 'employee-others',
         str_starts_with($path, 'employee_page/employee-pay-slip') => 'employee-others',
         str_starts_with($path, 'employee_page/payables') => 'employee-others',
+        str_starts_with($path, 'employee_page/retention') => 'employee-others',
         str_starts_with($path, 'employee_page/employee-mydtr') => 'employee-others',
         default => null,
     };
