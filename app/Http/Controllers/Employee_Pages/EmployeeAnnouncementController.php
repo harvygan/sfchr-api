@@ -44,6 +44,7 @@ class EmployeeAnnouncementController extends Controller
                 'views' => fn ($query) => $query->where('employee_id', $employee->id),
             ])
             ->where('is_active', true)
+            ->visibleToEmployee($employee->id)
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($builder) use ($search) {
                     $builder->where('title', 'like', '%' . $search . '%')
@@ -82,6 +83,7 @@ class EmployeeAnnouncementController extends Controller
                 'views' => fn ($query) => $query->where('employee_id', $employee->id),
             ])
             ->where('is_active', true)
+            ->visibleToEmployee($employee->id)
             ->findOrFail($id);
 
         AnnouncementView::query()->updateOrCreate(

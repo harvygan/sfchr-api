@@ -179,6 +179,7 @@ class EmployeeDashboardController extends Controller
         $latestAnnouncement = Announcement::query()
             ->with('postedBy')
             ->where('is_active', true)
+            ->visibleToEmployee($employee->id)
             ->latest('posted_at')
             ->latest('id')
             ->first();

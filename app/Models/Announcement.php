@@ -3,20 +3,24 @@
 namespace App\Models;
 
 use App\Models\UserManagement\UserModel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class Announcement extends Model
 {
     private const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'];
     private const VIDEO_EXTENSIONS = ['mp4', 'mov', 'avi', 'webm', 'mkv', 'm4v', 'mpeg', 'mpg'];
+    private static ?bool $hasTargetEmployeeIdsColumn = null;
 
     protected $fillable = [
         'title',
         'description',
         'images',
+        'target_employee_ids',
         'posted_by',
         'posted_at',
         'is_active',
@@ -24,6 +28,7 @@ class Announcement extends Model
 
     protected $casts = [
         'images' => 'array',
+        'target_employee_ids' => 'array',
         'posted_at' => 'datetime',
         'is_active' => 'boolean',
     ];
@@ -41,6 +46,22 @@ class Announcement extends Model
     public function views(): HasMany
     {
         return $this->hasMany(AnnouncementView::class, 'announcement_id', 'id');
+    }
+
+    public function scopeVisibleToEmployee(Builder $query, ?int $employeeId): Builder
+    {
+        if (! $this->supportsTargetEmployeeIds()) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $builder) use ($employeeId) {
+            $builder->whereNull('target_employee_ids')
+                ->orWhereJsonLength('target_employee_ids', 0);
+
+            if ($employeeId) {
+                $builder->orWhereJsonContains('target_employee_ids', $employeeId);
+            }
+        });
     }
 
     public function getImageUrlsAttribute(): array
@@ -89,5 +110,36 @@ class Announcement extends Model
             ->filter()
             ->values()
             ->all();
+    }
+
+    public function getAudienceSummaryAttribute(): array
+    {
+        if (! $this->supportsTargetEmployeeIds()) {
+            return [
+                'is_all' => true,
+                'count' => 0,
+                'employee_ids' => [],
+            ];
+        }
+
+        $ids = collect($this->target_employee_ids ?? [])
+            ->filter(fn ($id) => is_numeric($id))
+            ->map(fn ($id) => (int) $id)
+            ->values();
+
+        return [
+            'is_all' => $ids->isEmpty(),
+            'count' => $ids->count(),
+            'employee_ids' => $ids->all(),
+        ];
+    }
+
+    private function supportsTargetEmployeeIds(): bool
+    {
+        if (self::$hasTargetEmployeeIdsColumn !== null) {
+            return self::$hasTargetEmployeeIdsColumn;
+        }
+
+        return self::$hasTargetEmployeeIdsColumn = Schema::hasColumn($this->getTable(), 'target_employee_ids');
     }
 }
