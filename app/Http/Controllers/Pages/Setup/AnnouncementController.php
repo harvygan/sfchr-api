@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Pages\Setup;
 
 use App\Http\Controllers\Controller;
 use App\Models\Announcement;
+use App\Models\ComBranch;
+use App\Models\DepartmentModel;
+use App\Models\EmployeeModel;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,6 +26,55 @@ class AnnouncementController extends Controller
     public function index()
     {
         return view('pages.setup.announcements.index');
+    }
+
+    public function employees(): JsonResponse
+    {
+        $employees = EmployeeModel::query()
+            ->with(['department:id,name', 'branchDetail:id,name'])
+            ->select(['id', 'fname', 'mname', 'lname', 'ecode', 'branch', 'dept'])
+            ->orderBy('lname')
+            ->orderBy('fname')
+            ->get()
+            ->map(function (EmployeeModel $employee) {
+                return [
+                    'id' => $employee->id,
+                    'text' => trim($employee->full_name . ($employee->ecode ? ' (' . $employee->ecode . ')' : '')),
+                    'ecode' => (string) ($employee->ecode ?? ''),
+                    'name' => $employee->full_name,
+                    'branch_id' => $employee->branch,
+                    'branch_name' => $employee->branchDetail?->name,
+                    'department_id' => $employee->dept,
+                    'department_name' => $employee->department?->name,
+                ];
+            });
+
+        $branches = ComBranch::query()
+            ->select(['id', 'name'])
+            ->orderBy('name')
+            ->get()
+            ->map(fn (ComBranch $branch) => [
+                'id' => (int) $branch->id,
+                'name' => (string) $branch->name,
+            ]);
+
+        $departments = DepartmentModel::query()
+            ->select(['id', 'name'])
+            ->orderBy('name')
+            ->get()
+            ->map(fn (DepartmentModel $department) => [
+                'id' => (int) $department->id,
+                'name' => (string) $department->name,
+            ]);
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'employees' => $employees,
+                'branches' => $branches,
+                'departments' => $departments,
+            ],
+        ]);
     }
 
     public function load(): JsonResponse
@@ -46,6 +98,9 @@ class AnnouncementController extends Controller
                     'posted_at_label' => optional($announcement->posted_at)->format('M d, Y h:i A'),
                     'posted_by_name' => $announcement->postedBy?->fullname ?? $announcement->postedBy?->username,
                     'is_active' => (bool) $announcement->is_active,
+                    'target_employee_ids' => $announcement->audience_summary['employee_ids'],
+                    'audience_count' => $announcement->audience_summary['count'],
+                    'is_for_all_employees' => $announcement->audience_summary['is_all'],
                 ]),
             ],
         ]);
@@ -65,6 +120,8 @@ class AnnouncementController extends Controller
                 'description' => ['required', 'string', 'max:10000'],
                 'posted_at' => ['nullable', 'date'],
                 'is_active' => ['required', 'boolean'],
+                'employee_ids' => ['nullable', 'array'],
+                'employee_ids.*' => ['integer', 'exists:employee,id'],
                 'attachments' => ['nullable', 'array'],
                 'attachments.*' => ['file', 'max:102400'],
             ]);
@@ -75,6 +132,7 @@ class AnnouncementController extends Controller
                 'title' => $validated['title'],
                 'description' => $validated['description'],
                 'images' => $attachmentPaths,
+                'target_employee_ids' => $this->normalizeTargetEmployeeIds($validated['employee_ids'] ?? []),
                 'posted_by' => auth()->id(),
                 'posted_at' => $validated['posted_at'] ?? now(),
                 'is_active' => (bool) $validated['is_active'],
@@ -116,6 +174,8 @@ class AnnouncementController extends Controller
                 'description' => ['required', 'string', 'max:10000'],
                 'posted_at' => ['nullable', 'date'],
                 'is_active' => ['required', 'boolean'],
+                'employee_ids' => ['nullable', 'array'],
+                'employee_ids.*' => ['integer', 'exists:employee,id'],
                 'attachments' => ['nullable', 'array'],
                 'attachments.*' => ['file', 'max:102400'],
             ]);
@@ -128,6 +188,7 @@ class AnnouncementController extends Controller
                 'title' => $validated['title'],
                 'description' => $validated['description'],
                 'images' => $newPaths,
+                'target_employee_ids' => $this->normalizeTargetEmployeeIds($validated['employee_ids'] ?? []),
                 'posted_at' => $validated['posted_at'] ?? $announcement->posted_at ?? now(),
                 'is_active' => (bool) $validated['is_active'],
             ]);
@@ -245,6 +306,18 @@ class AnnouncementController extends Controller
             \UPLOAD_ERR_EXTENSION => "{$name} was blocked by a PHP extension.",
             default => "{$name} failed to upload due to an unknown server error.",
         };
+    }
+
+    private function normalizeTargetEmployeeIds(array $employeeIds): ?array
+    {
+        $ids = collect($employeeIds)
+            ->filter(fn ($id) => is_numeric($id))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        return $ids === [] ? null : $ids;
     }
 
     private function logActivity(string $actionKey, string $activity): void

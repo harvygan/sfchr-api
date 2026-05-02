@@ -2587,6 +2587,9 @@ Route::prefix('setup')
     Route::get('load-announcements', [AnnouncementController::class, 'load'])
         ->name('announcements.load');
 
+    Route::get('announcement-employees', [AnnouncementController::class, 'employees'])
+        ->name('announcements.employees');
+
     Route::post('create-announcement', [AnnouncementController::class, 'store'])
         ->name('announcements.store');
 
