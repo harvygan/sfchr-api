@@ -2587,6 +2587,10 @@ Route::prefix('setup')
     Route::post('delete-memo', [MemoController::class, 'destroy'])
         ->name('memos.delete');
 
+    Route::get('memos/{memo}/attachments/{attachment}', [MemoController::class, 'attachment'])
+        ->whereNumber(['memo', 'attachment'])
+        ->name('memos.attachment');
+
     Route::get('announcements', [AnnouncementController::class, 'index'])
         ->name('announcements.index');
 
@@ -2604,6 +2608,10 @@ Route::prefix('setup')
 
     Route::post('delete-announcement', [AnnouncementController::class, 'destroy'])
         ->name('announcements.delete');
+
+    Route::get('announcements/{announcement}/attachments/{attachment}', [AnnouncementController::class, 'attachment'])
+        ->whereNumber(['announcement', 'attachment'])
+        ->name('announcements.attachment');
 
 
 

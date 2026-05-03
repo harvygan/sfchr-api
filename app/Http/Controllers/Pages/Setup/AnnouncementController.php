@@ -88,22 +88,28 @@ class AnnouncementController extends Controller
         return response()->json([
             'status' => true,
             'data' => [
-                'announcements' => $announcements->map(fn (Announcement $announcement) => [
-                    'id' => $announcement->id,
-                    'title' => $announcement->title,
-                    'description' => $announcement->description,
-                    'image_urls' => $announcement->image_urls,
-                    'attachments' => $announcement->attachment_items,
-                    'posted_at' => optional($announcement->posted_at)->format('Y-m-d H:i:s'),
-                    'posted_at_label' => optional($announcement->posted_at)->format('M d, Y h:i A'),
-                    'posted_by_name' => $announcement->postedBy?->fullname ?? $announcement->postedBy?->username,
-                    'is_active' => (bool) $announcement->is_active,
-                    'target_employee_ids' => $announcement->audience_summary['employee_ids'],
-                    'audience_count' => $announcement->audience_summary['count'],
-                    'is_for_all_employees' => $announcement->audience_summary['is_all'],
-                ]),
+                'announcements' => $announcements->map(fn (Announcement $announcement) => $this->transformAnnouncement($announcement)),
             ],
         ]);
+    }
+
+    public function attachment(int $announcement, int $attachment)
+    {
+        $announcement = Announcement::query()->findOrFail($announcement);
+
+        $item = $this->setupAttachmentItems($announcement)[$attachment] ?? null;
+        abort_if(! $item || empty($item['path']), 404);
+
+        $path = $this->normalizePublicStoragePath($item['path']);
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return redirect()->away($item['url']);
+        }
+
+        abort_if(str_starts_with($path, '/'), 404);
+        abort_unless(Storage::disk('public')->exists($path), 404);
+
+        return Storage::disk('public')->response($path, $item['name'] ?? basename($path));
     }
 
     public function store(Request $request): JsonResponse
@@ -265,6 +271,51 @@ class AnnouncementController extends Controller
             ->all();
     }
 
+    private function transformAnnouncement(Announcement $announcement): array
+    {
+        $attachments = $this->setupAttachmentItems($announcement);
+
+        return [
+            'id' => $announcement->id,
+            'title' => $announcement->title,
+            'description' => $announcement->description,
+            'image_urls' => collect($attachments)
+                ->where('is_image', true)
+                ->pluck('url')
+                ->filter()
+                ->values()
+                ->all(),
+            'attachments' => $attachments,
+            'posted_at' => optional($announcement->posted_at)->format('Y-m-d H:i:s'),
+            'posted_at_label' => optional($announcement->posted_at)->format('M d, Y h:i A'),
+            'posted_by_name' => $announcement->postedBy?->fullname ?? $announcement->postedBy?->username,
+            'is_active' => (bool) $announcement->is_active,
+            'target_employee_ids' => $announcement->audience_summary['employee_ids'],
+            'audience_count' => $announcement->audience_summary['count'],
+            'is_for_all_employees' => $announcement->audience_summary['is_all'],
+        ];
+    }
+
+    private function setupAttachmentItems(Announcement $announcement): array
+    {
+        return collect($announcement->attachment_items)
+            ->values()
+            ->map(function (array $item, int $index) use ($announcement) {
+                if (! empty($item['path'])
+                    && ! str_starts_with($item['path'], 'http://')
+                    && ! str_starts_with($item['path'], 'https://')
+                    && ! str_starts_with($this->normalizePublicStoragePath($item['path']), '/')) {
+                    $item['url'] = route('setup.announcements.attachment', [
+                        'announcement' => $announcement->id,
+                        'attachment' => $index,
+                    ]);
+                }
+
+                return $item;
+            })
+            ->all();
+    }
+
     private function attachmentUploadErrors(Request $request): array
     {
         $errors = [];
@@ -331,5 +382,20 @@ class AnnouncementController extends Controller
             );
         } catch (\Throwable) {
         }
+    }
+
+    private function normalizePublicStoragePath(string $path): string
+    {
+        $path = trim($path);
+
+        if (str_starts_with($path, '/storage/')) {
+            return substr($path, strlen('/storage/'));
+        }
+
+        if (str_starts_with($path, 'storage/')) {
+            return substr($path, strlen('storage/'));
+        }
+
+        return ltrim($path, '/');
     }
 }
