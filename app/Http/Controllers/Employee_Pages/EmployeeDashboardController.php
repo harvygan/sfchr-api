@@ -10,6 +10,7 @@ use App\Services\Memo\MemoRestrictionService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class EmployeeDashboardController extends Controller
@@ -183,6 +184,9 @@ class EmployeeDashboardController extends Controller
             ->latest('posted_at')
             ->latest('id')
             ->first();
+        $latestAnnouncementAttachments = $latestAnnouncement
+            ? $this->employeeAnnouncementAttachmentItems($latestAnnouncement)
+            : [];
 
         $popupMemo = $this->memoRestrictionService->latestUnacknowledgedMemo($employee->id);
 
@@ -211,7 +215,52 @@ class EmployeeDashboardController extends Controller
             'selectedYear' => $selectedYear,
             'popupMemo' => $popupMemo,
             'latestAnnouncement' => $latestAnnouncement,
+            'latestAnnouncementAttachments' => $latestAnnouncementAttachments,
         ]);
+    }
+
+    private function employeeAnnouncementAttachmentItems(Announcement $announcement): array
+    {
+        return collect($announcement->attachment_items)
+            ->values()
+            ->map(function (array $item, int $index) use ($announcement) {
+                if (! empty($item['path'])
+                    && ! str_starts_with($item['path'], 'http://')
+                    && ! str_starts_with($item['path'], 'https://')
+                    && ! str_starts_with($this->normalizePublicStoragePath($item['path']), '/')) {
+                    $item['url'] = route('employee_page.announcements.attachment', [
+                        'announcement' => $announcement->id,
+                        'attachment' => $index,
+                    ]);
+                }
+
+                return $item;
+            })
+            ->filter(function (array $item) {
+                if (! empty($item['url'])) {
+                    return true;
+                }
+
+                $path = $this->normalizePublicStoragePath((string) ($item['path'] ?? ''));
+
+                return $path !== '' && Storage::disk('public')->exists($path);
+            })
+            ->all();
+    }
+
+    private function normalizePublicStoragePath(string $path): string
+    {
+        $path = trim($path);
+
+        if (str_starts_with($path, '/storage/')) {
+            return substr($path, strlen('/storage/'));
+        }
+
+        if (str_starts_with($path, 'storage/')) {
+            return substr($path, strlen('storage/'));
+        }
+
+        return ltrim($path, '/');
     }
 
     private function resolveEmployee(): ?EmployeeModel

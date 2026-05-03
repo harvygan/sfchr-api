@@ -170,7 +170,7 @@
 
                                     <!-- Media (Images & Videos) -->
                                     @php
-                                        $attachments = collect($latestAnnouncement->attachment_items);
+                                        $attachments = collect($latestAnnouncementAttachments ?? []);
                                         $images = $attachments->where('is_image', true);
                                         $videos = $attachments->filter(fn($item) => in_array($item['extension'], ['mp4', 'webm', 'ogg', 'mkv', 'mov']));
                                         $docs = $attachments->filter(fn($item) => !$images->contains($item) && !$videos->contains($item));
