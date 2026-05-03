@@ -157,6 +157,9 @@ Route::prefix('employee_page')
                 Route::post('/respond', 'respond')->name('respond');
                 Route::post('/acknowledge', 'acknowledge')->name('acknowledge');
                 Route::get('/popup', 'popup')->name('popup');
+                Route::get('/{memo}/attachments/{attachment}', 'attachment')
+                    ->whereNumber(['memo', 'attachment'])
+                    ->name('attachment');
             });
 
     Route::prefix('profile')

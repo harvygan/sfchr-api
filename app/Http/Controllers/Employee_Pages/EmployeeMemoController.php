@@ -10,6 +10,7 @@ use App\Services\Memo\MemoRestrictionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class EmployeeMemoController extends Controller
@@ -227,6 +228,31 @@ class EmployeeMemoController extends Controller
         ]);
     }
 
+    public function attachment(int $memo, int $attachment)
+    {
+        $employee = $this->resolveEmployee();
+        abort_if(! $employee, 404);
+
+        $memo = Memo::query()
+            ->where('employee_id', $employee->id)
+            ->findOrFail($memo);
+
+        $item = $this->employeeAttachmentItems($memo)[$attachment] ?? null;
+        abort_if(! $item || empty($item['path']), 404);
+
+        $path = $this->normalizePublicStoragePath($item['path']);
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return redirect()->away($item['url']);
+        }
+
+        abort_if(str_starts_with($path, '/'), 404);
+
+        abort_unless(Storage::disk('public')->exists($path), 404);
+
+        return Storage::disk('public')->response($path, $item['name'] ?? basename($path));
+    }
+
     private function resolveEmployee(): ?EmployeeModel
     {
         $user = Auth::user();
@@ -256,8 +282,8 @@ class EmployeeMemoController extends Controller
             'description' => $memo->description,
             'severity' => $memo->severity,
             'employee_name' => $memo->employee?->full_name,
-            'attachment_url' => $memo->attachment_url,
-            'attachments' => $memo->attachment_items,
+            'attachment_url' => collect($this->employeeAttachmentItems($memo))->pluck('url')->filter()->first(),
+            'attachments' => $this->employeeAttachmentItems($memo),
             'assigned_at' => optional($displayDate)?->timezone($timezone)?->format('Y-m-d H:i:s'),
             'assigned_at_date' => optional($displayDate)?->timezone($timezone)?->format('Y-m-d'),
             'assigned_at_label' => optional($displayDate)?->timezone($timezone)?->format('M d, Y h:i A'),
@@ -277,6 +303,41 @@ class EmployeeMemoController extends Controller
             ] : null,
             'effective_status' => $memo->effective_status,
         ];
+    }
+
+    private function employeeAttachmentItems(Memo $memo): array
+    {
+        return collect($memo->attachment_items)
+            ->values()
+            ->map(function (array $item, int $index) use ($memo) {
+                if (! empty($item['path'])
+                    && ! str_starts_with($item['path'], 'http://')
+                    && ! str_starts_with($item['path'], 'https://')
+                    && ! str_starts_with($this->normalizePublicStoragePath($item['path']), '/')) {
+                    $item['url'] = route('employee_page.memos.attachment', [
+                        'memo' => $memo->id,
+                        'attachment' => $index,
+                    ]);
+                }
+
+                return $item;
+            })
+            ->all();
+    }
+
+    private function normalizePublicStoragePath(string $path): string
+    {
+        $path = trim($path);
+
+        if (str_starts_with($path, '/storage/')) {
+            return substr($path, strlen('/storage/'));
+        }
+
+        if (str_starts_with($path, 'storage/')) {
+            return substr($path, strlen('storage/'));
+        }
+
+        return ltrim($path, '/');
     }
 
     private function formatSuspension(EmployeeModel $employee): ?array
