@@ -139,7 +139,7 @@ class MemoController extends Controller
                         'title' => $validated['title'],
                         'description' => $validated['description'],
                         'severity' => $validated['severity'],
-                        'attachment_path' => $attachmentPaths[0] ?? null,
+                        'attachment_path' => $attachmentPaths[0]['path'] ?? null,
                         'attachment_paths' => $attachmentPaths,
                         'assigned_at' => $assignedAt,
                     ]));
@@ -278,11 +278,31 @@ class MemoController extends Controller
         }
     }
 
+    public function attachment(int $memo, int $attachment)
+    {
+        $memo = Memo::query()->findOrFail($memo);
+
+        $item = $this->setupAttachmentItems($memo)[$attachment] ?? null;
+        abort_if(! $item || empty($item['path']), 404);
+
+        $path = $this->normalizePublicStoragePath($item['path']);
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return redirect()->away($item['url']);
+        }
+
+        abort_if(str_starts_with($path, '/'), 404);
+        abort_unless(Storage::disk('public')->exists($path), 404);
+
+        return Storage::disk('public')->response($path, $item['name'] ?? basename($path));
+    }
+
     private function transformMemo(Memo $memo): array
     {
         $response = $memo->response;
         $decision = $memo->decision;
         $timezone = config('app.timezone', 'Asia/Manila');
+        $attachments = $this->setupAttachmentItems($memo);
 
         return [
             'id' => $memo->id,
@@ -290,8 +310,8 @@ class MemoController extends Controller
             'title' => $memo->title,
             'description' => $memo->description,
             'severity' => $memo->severity,
-            'attachment_url' => $memo->attachment_url,
-            'attachments' => $memo->attachment_items,
+            'attachment_url' => collect($attachments)->pluck('url')->filter()->first(),
+            'attachments' => $attachments,
             'assigned_at' => optional($memo->assigned_at)?->timezone($timezone)?->format('Y-m-d H:i:s'),
             'assigned_at_label' => optional($memo->assigned_at)?->timezone($timezone)?->format('M d, Y h:i A'),
             'acknowledged_at' => optional($memo->acknowledged_at)?->timezone($timezone)?->format('Y-m-d H:i:s'),
@@ -322,10 +342,37 @@ class MemoController extends Controller
         ];
     }
 
+    private function setupAttachmentItems(Memo $memo): array
+    {
+        return collect($memo->attachment_items)
+            ->values()
+            ->map(function (array $item, int $index) use ($memo) {
+                if (! empty($item['path'])
+                    && ! str_starts_with($item['path'], 'http://')
+                    && ! str_starts_with($item['path'], 'https://')
+                    && ! str_starts_with($this->normalizePublicStoragePath($item['path']), '/')) {
+                    $item['url'] = route('setup.memos.attachment', [
+                        'memo' => $memo->id,
+                        'attachment' => $index,
+                    ]);
+                }
+
+                return $item;
+            })
+            ->all();
+    }
+
     private function storeAttachments(Request $request): array
     {
         return collect($request->file('attachments', []))
-            ->map(fn ($file) => $file->store('memos/attachments', 'public'))
+            ->map(function ($file) {
+                $storedPath = $file->store('memos/attachments', 'public');
+
+                return [
+                    'path' => $storedPath,
+                    'name' => $file->getClientOriginalName() ?: basename($storedPath),
+                ];
+            })
             ->values()
             ->all();
     }
@@ -385,5 +432,20 @@ class MemoController extends Controller
             );
         } catch (\Throwable) {
         }
+    }
+
+    private function normalizePublicStoragePath(string $path): string
+    {
+        $path = trim($path);
+
+        if (str_starts_with($path, '/storage/')) {
+            return substr($path, strlen('/storage/'));
+        }
+
+        if (str_starts_with($path, 'storage/')) {
+            return substr($path, strlen('storage/'));
+        }
+
+        return ltrim($path, '/');
     }
 }

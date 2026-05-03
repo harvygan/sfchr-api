@@ -601,7 +601,7 @@ function renderMemoAttachmentUploadPreview(files) {
     memoAttachmentPreviewUrls.push(objectUrl);
     item.append(`
       <a href="${objectUrl}" target="_blank" class="memo-attachment-chip" title="${escapeHtml(file.name || '')} (${formatFileSize(file.size)})">
-        <i class="bi bi-paperclip"></i><span>${escapeHtml((extension || 'file').toUpperCase())}</span>
+        <i class="bi bi-paperclip"></i><span>${escapeHtml(file.name || 'Attachment')}</span>
       </a>
     `);
     item.append(removeButton);
@@ -641,11 +641,10 @@ function renderMemoAttachmentPreview(file) {
     </a>`;
   }
 
-  const extension = escapeHtml((file?.extension || 'file').toUpperCase());
   const name = escapeHtml(file?.name || 'Attachment');
 
   return `<a href="${file?.url || '#'}" target="_blank" class="memo-attachment-chip" title="${name}">
-    <i class="bi bi-paperclip"></i><span>${extension}</span>
+    <i class="bi bi-paperclip"></i><span>${name}</span>
   </a>`;
 }
 

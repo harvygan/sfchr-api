@@ -77,8 +77,16 @@ class Memo extends Model
         }
 
         return collect($paths)
-            ->map(function ($path) {
-                $path = trim((string) $path);
+            ->map(function ($attachment) {
+                $path = '';
+                $name = null;
+
+                if (is_array($attachment)) {
+                    $path = trim((string) ($attachment['path'] ?? ''));
+                    $name = trim((string) ($attachment['name'] ?? ''));
+                } else {
+                    $path = trim((string) $attachment);
+                }
 
                 if ($path === '') {
                     return null;
@@ -101,7 +109,7 @@ class Memo extends Model
                 return [
                     'path' => $path,
                     'url' => $url,
-                    'name' => basename($path),
+                    'name' => $name !== '' ? $name : basename($path),
                     'extension' => $extension,
                     'is_image' => $isImage,
                     'is_video' => in_array($extension, self::VIDEO_EXTENSIONS, true),
