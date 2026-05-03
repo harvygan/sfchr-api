@@ -180,6 +180,9 @@ Route::prefix('employee_page')
             Route::get('/', 'index')->name('index');
             Route::get('/list', 'list')->name('list');
             Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+            Route::get('/{announcement}/attachments/{attachment}', 'attachment')
+                ->whereNumber(['announcement', 'attachment'])
+                ->name('attachment');
         });
 
     Route::prefix('issued-items')
