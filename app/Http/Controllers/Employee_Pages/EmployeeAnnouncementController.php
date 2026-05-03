@@ -9,6 +9,7 @@ use App\Models\EmployeeModel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class EmployeeAnnouncementController extends Controller
@@ -108,6 +109,31 @@ class EmployeeAnnouncementController extends Controller
         ]);
     }
 
+    public function attachment(int $announcement, int $attachment)
+    {
+        $employee = $this->resolveEmployee();
+        abort_if(! $employee, 404, 'Employee record not found for the logged-in user.');
+
+        $announcement = Announcement::query()
+            ->where('is_active', true)
+            ->visibleToEmployee($employee->id)
+            ->findOrFail($announcement);
+
+        $item = $this->employeeAttachmentItems($announcement)[$attachment] ?? null;
+        abort_if(! $item || empty($item['path']), 404);
+
+        $path = $this->normalizePublicStoragePath($item['path']);
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return redirect()->away($item['url']);
+        }
+
+        abort_if(str_starts_with($path, '/'), 404);
+        abort_unless(Storage::disk('public')->exists($path), 404);
+
+        return Storage::disk('public')->response($path, $item['name'] ?? basename($path));
+    }
+
     private function resolveEmployee(): ?EmployeeModel
     {
         $user = Auth::user();
@@ -133,6 +159,7 @@ class EmployeeAnnouncementController extends Controller
         $seenAt = $view?->seen_at;
         $updatedAt = $announcement->updated_at ?? $announcement->posted_at;
         $isSeen = $seenAt && $updatedAt ? $seenAt->greaterThanOrEqualTo($updatedAt) : (bool) $seenAt;
+        $attachments = $this->employeeAttachmentItems($announcement);
 
         return [
             'id' => $announcement->id,
@@ -142,10 +169,45 @@ class EmployeeAnnouncementController extends Controller
             'posted_at_date' => optional($announcement->posted_at)?->timezone($timezone)?->format('Y-m-d'),
             'posted_at_label' => optional($announcement->posted_at)?->timezone($timezone)?->format('M d, Y h:i A'),
             'posted_by_name' => $announcement->postedBy?->fullname ?? $announcement->postedBy?->username,
-            'attachments' => $announcement->attachment_items,
-            'attachment_count' => count($announcement->attachment_items),
+            'attachments' => $attachments,
+            'attachment_count' => count($attachments),
             'is_seen' => $isSeen,
             'seen_at_label' => optional($seenAt)?->timezone($timezone)?->format('M d, Y h:i A'),
         ];
+    }
+
+    private function employeeAttachmentItems(Announcement $announcement): array
+    {
+        return collect($announcement->attachment_items)
+            ->values()
+            ->map(function (array $item, int $index) use ($announcement) {
+                if (! empty($item['path'])
+                    && ! str_starts_with($item['path'], 'http://')
+                    && ! str_starts_with($item['path'], 'https://')
+                    && ! str_starts_with($this->normalizePublicStoragePath($item['path']), '/')) {
+                    $item['url'] = route('employee_page.announcements.attachment', [
+                        'announcement' => $announcement->id,
+                        'attachment' => $index,
+                    ]);
+                }
+
+                return $item;
+            })
+            ->all();
+    }
+
+    private function normalizePublicStoragePath(string $path): string
+    {
+        $path = trim($path);
+
+        if (str_starts_with($path, '/storage/')) {
+            return substr($path, strlen('/storage/'));
+        }
+
+        if (str_starts_with($path, 'storage/')) {
+            return substr($path, strlen('storage/'));
+        }
+
+        return ltrim($path, '/');
     }
 }
