@@ -456,6 +456,11 @@ function openProcessModal(id) {
             $('#process_am_out').val((row.am_out || '').slice(0, 5));
             $('#process_pm_in').val((row.pm_in || '').slice(0, 5));
             $('#process_pm_out').val((row.pm_out || '').slice(0, 5));
+            $('#process_ot_start_at').val(row.ot_start_at || '');
+            $('#process_ot_end_at').val(row.ot_end_at || '');
+            $('#process_approved_payable_start_at').val(row.approved_payable_start_at || row.ot_start_at || '');
+            $('#process_approved_payable_end_at').val(row.approved_payable_end_at || row.ot_end_at || '');
+            $('#process_manual_adjustment_reason').val(row.manual_adjustment_reason || '');
 
             loadBenefits();
             processModalInstance.show();
@@ -511,7 +516,10 @@ function submitProcessForm() {
             am_in: $('#process_am_in').val(),
             am_out: $('#process_am_out').val(),
             pm_in: $('#process_pm_in').val(),
-            pm_out: $('#process_pm_out').val()
+            pm_out: $('#process_pm_out').val(),
+            approved_payable_start_at: $('#process_approved_payable_start_at').val(),
+            approved_payable_end_at: $('#process_approved_payable_end_at').val(),
+            manual_adjustment_reason: $('#process_manual_adjustment_reason').val()
         },
         successCallback: function (res) {
             if (res.status || res.success) {

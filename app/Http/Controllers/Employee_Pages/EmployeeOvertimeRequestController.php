@@ -100,6 +100,8 @@ class EmployeeOvertimeRequestController extends Controller
                     'am_out'                => $this->normalizeTime($row->amout),
                     'pm_in'                 => $this->normalizeTime($row->pmin),
                     'pm_out'                => $this->normalizeTime($row->pmout),
+                    'ot_start_at'            => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
+                    'ot_end_at'              => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
                     'target_accomplishment' => $row->targetacc,
                     'filed_by_id'           => $row->reqby,
                     'filed_by'              => $row->requestedBy?->full_name ?? '',
@@ -161,6 +163,8 @@ class EmployeeOvertimeRequestController extends Controller
                 'am_out'                => $this->normalizeTime($row->amout),
                 'pm_in'                 => $this->normalizeTime($row->pmin),
                 'pm_out'                => $this->normalizeTime($row->pmout),
+                'ot_start_at'            => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
+                'ot_end_at'              => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
                 'target_accomplishment' => $row->targetacc,
                 'filed_by_id'           => $row->reqby,
                 'filed_by'              => $row->requestedBy?->full_name ?? '',
@@ -191,6 +195,8 @@ class EmployeeOvertimeRequestController extends Controller
             'am_out'                => ['nullable', 'date_format:H:i'],
             'pm_in'                 => ['nullable', 'date_format:H:i'],
             'pm_out'                => ['nullable', 'date_format:H:i'],
+            'ot_start_at'           => ['nullable', 'date', 'required_with:ot_end_at'],
+            'ot_end_at'             => ['nullable', 'date', 'required_with:ot_start_at', 'after:ot_start_at'],
             'target_accomplishment' => ['nullable', 'string', 'max:2000'],
             'filed_by_id'           => ['nullable', 'integer', 'exists:employee,id'],
             'immediate_superior_id' => ['nullable', 'integer', 'exists:employee,id'],
@@ -200,6 +206,12 @@ class EmployeeOvertimeRequestController extends Controller
 
         $employee = $this->currentEmployee();
         $hrHead = $this->defaultHrHead();
+
+        if (empty($validated['id']) && (blank($validated['ot_start_at'] ?? null) || blank($validated['ot_end_at'] ?? null))) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'ot_start_at' => 'OT start and end date/time are required for new overtime requests.',
+            ]);
+        }
 
         $payload = [
             'emid'        => $employee->id,
@@ -221,6 +233,8 @@ class EmployeeOvertimeRequestController extends Controller
             'amout'       => $validated['am_out'] ?? null,
             'pmin'        => $validated['pm_in'] ?? null,
             'pmout'       => $validated['pm_out'] ?? null,
+            'ot_start_at' => $validated['ot_start_at'] ?? null,
+            'ot_end_at'   => $validated['ot_end_at'] ?? null,
             'reqrem'      => '0',
             'accomplish'  => null,
             'reqfiling'   => $validated['filing_date'],

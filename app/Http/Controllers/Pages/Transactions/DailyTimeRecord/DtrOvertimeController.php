@@ -9,7 +9,10 @@ use App\Models\BenefitModel;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
+use App\Models\Ovtimereq;
+use App\Services\Payroll\OvertimeComputationService;
 use App\Services\System\ActivityLogger;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +23,10 @@ class DtrOvertimeController extends Controller
 {
     private const MODULE_KEY = 'dtr_overtime';
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly OvertimeComputationService $overtimeComputationService
+    )
     {
         $this->middleware('permission:transact overtime record view')->only([
             'index',
@@ -120,6 +126,29 @@ class DtrOvertimeController extends Controller
             }
         }
 
+        if (! $dtrIds->isEmpty() && Schema::hasColumn('ovtimereq', 'approved_payable_start_at')) {
+            Ovtimereq::query()
+                ->whereIn('emdtrid', $dtrIds)
+                ->where('hrrec', '1')
+                ->where(function ($query) {
+                    $query->whereNull('delclaim')->orWhere('delclaim', '0');
+                })
+                ->whereNotNull('approved_payable_start_at')
+                ->whereNotNull('approved_payable_end_at')
+                ->whereDate('approved_payable_start_at', '<=', $endDate)
+                ->whereDate('approved_payable_end_at', '>=', $startDate)
+                ->get()
+                ->groupBy('emdtrid')
+                ->each(function ($requests, $dtrid) use (&$otMap) {
+                    $approvedMinutes = $requests->sum(function (Ovtimereq $request) {
+                        return Carbon::parse($request->approved_payable_start_at)
+                            ->diffInMinutes(Carbon::parse($request->approved_payable_end_at));
+                    });
+
+                    $otMap[$dtrid] = max((int) ($otMap[$dtrid] ?? 0), (int) $approvedMinutes);
+                });
+        }
+
         $list = $employees->values()->map(function (EmployeeModel $employee) use ($otMap) {
             $dtrid = (string) $employee->dtrid;
             $totalMinutes = (int) ($otMap[$dtrid] ?? 0);
@@ -198,7 +227,7 @@ class DtrOvertimeController extends Controller
 
         [$startDate, $endDate] = $this->resolvePeriod($yearInt, $monthInt, $cutoff);
         $hourlyRate = $this->resolveHourlyRate((int) $employee->id);
-        $rows = $this->buildOtRows($dtrid, $startDate, $endDate, $hourlyRate);
+        $rows = $this->buildOtRows($employee, $startDate, $endDate, $hourlyRate);
 
         return response()->json([
             'data' => [
@@ -225,7 +254,7 @@ class DtrOvertimeController extends Controller
             'post_year'    => ['required', 'integer', 'between:2000,2100'],
             'post_cutoff'  => ['required', 'string', 'in:15,30,1530,1,2,3'],
             'benefit_id'   => ['nullable'],
-            'rows'         => ['required', 'string'],
+            'rows'         => ['nullable', 'string'],
         ]);
 
         $employee = EmployeeModel::query()->where('dtrid', (string) $validated['dtrid'])->first();
@@ -234,25 +263,6 @@ class DtrOvertimeController extends Controller
                 'status' => false,
                 'message' => 'Employee not found.',
             ], 404);
-        }
-
-        $decodedRows = json_decode((string) $validated['rows'], true);
-        if (!is_array($decodedRows) || count($decodedRows) === 0) {
-            return response()->json([
-                'status' => false,
-                'message' => 'No OT rows to post.',
-            ], 422);
-        }
-
-        $total = round(collect($decodedRows)->sum(function ($row) {
-            return (float) ($row['total'] ?? 0);
-        }), 2);
-
-        if ($total <= 0 && !collect($decodedRows)->contains(fn ($row) => (float) ($row['hours'] ?? 0) > 0)) {
-            return response()->json([
-                'status' => false,
-                'message' => 'No OT rows to post.',
-            ], 422);
         }
 
         [$sourceStartDate, $sourceEndDate, $sourceLegacyPeriod] = $this->resolvePeriod(
@@ -265,6 +275,39 @@ class DtrOvertimeController extends Controller
             (int) $validated['post_month'],
             (string) $validated['post_cutoff']
         );
+
+        $serverRows = $this->buildOtRows(
+            $employee,
+            $sourceStartDate,
+            $sourceEndDate,
+            $this->resolveHourlyRate((int) $employee->id)
+        );
+        $submittedRows = json_decode((string) ($validated['rows'] ?? ''), true);
+        $decodedRows = collect($serverRows['rows'])
+            ->values()
+            ->map(function (array $row, int $index) use ($submittedRows) {
+                $submittedHours = is_array($submittedRows) ? ($submittedRows[$index]['hours'] ?? null) : null;
+                if ($submittedHours !== null && is_numeric($submittedHours)) {
+                    $hours = min(24, max(0, (float) $submittedHours));
+                    $row['hours'] = round($hours, 3);
+                    $row['total'] = round($hours * (float) $row['rate_per_hour'] * ((float) $row['rate_percent'] / 100), 2);
+                    $row['total_text'] = number_format((float) $row['total'], 2);
+                }
+
+                return $row;
+            })
+            ->all();
+        $total = round(collect($decodedRows)->sum(fn (array $row) => (float) ($row['total'] ?? 0)), 2);
+        $ruleSummary = collect($decodedRows)
+            ->map(fn (array $row) => ($row['date'] ?? 'unknown') . '=' . number_format((float) ($row['rate_percent'] ?? 0), 2) . '%')
+            ->implode(', ');
+
+        if ($total <= 0 && ! collect($decodedRows)->contains(fn ($row) => (float) ($row['hours'] ?? 0) > 0)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'No OT rows to post.',
+            ], 422);
+        }
 
         if (!Schema::hasTable('emotadd')) {
             return response()->json([
@@ -336,7 +379,8 @@ class DtrOvertimeController extends Controller
                 . ', benefit=' . $this->formatBenefitReference($previousBenefitId) . ' -> ' . $benefitReference
                 . ', total=' . number_format((float) ($existingPostedOvertime->payeeamt ?? 0), 2, '.', '')
                 . ' -> ' . number_format($total, 2, '.', '')
-                . ', rows=' . $rowsCount . '.',
+                . ', rows=' . $rowsCount
+                . ', computed_rates=' . $ruleSummary . '.',
                 employeeId: (int) $employee->id
             );
         } else {
@@ -347,7 +391,8 @@ class DtrOvertimeController extends Controller
                 . ', post_period=' . $postPeriod
                 . ', benefit=' . $benefitReference
                 . ', total=' . number_format($total, 2, '.', '')
-                . ', rows=' . $rowsCount . '.',
+                . ', rows=' . $rowsCount
+                . ', computed_rates=' . $ruleSummary . '.',
                 employeeId: (int) $employee->id
             );
         }
@@ -358,7 +403,7 @@ class DtrOvertimeController extends Controller
         ]);
     }
 
-    private function buildOtRows(string $dtrid, string $startDate, string $endDate, float $hourlyRate): array
+    private function buildOtRows(EmployeeModel $employee, string $startDate, string $endDate, float $hourlyRate): array
     {
         $rows = [];
         $grandTotal = 0.0;
@@ -376,7 +421,7 @@ class DtrOvertimeController extends Controller
         }
 
         $otRows = DB::table('evaltime')
-            ->where($employeeColumn, $dtrid)
+            ->where($employeeColumn, (string) $employee->dtrid)
             ->whereBetween($dateColumn, [$startDate, $endDate])
             ->orderBy($dateColumn)
             ->get([
@@ -384,28 +429,38 @@ class DtrOvertimeController extends Controller
                 DB::raw("COALESCE({$otColumn},0) as ot_minutes"),
             ]);
 
-        $index = 1;
+        $manualRows = $this->approvedPayableRows($employee, $startDate, $endDate, $hourlyRate);
+        $manualDates = $manualRows->pluck('date')->flip();
+        $computedRows = collect();
+
         foreach ($otRows as $row) {
             $minutes = (int) ($row->ot_minutes ?? 0);
-            if ($minutes <= 0) {
+            $date = (string) $row->ddate;
+            if ($minutes <= 0 || $manualDates->has($date)) {
                 continue;
             }
 
-            $hours = round($minutes / 60, 2);
-            $ratePercent = 130.00;
-            $lineTotal = round($hours * $hourlyRate * ($ratePercent / 100), 2);
-            $grandTotal += $lineTotal;
+            $computedRows->push($this->overtimeComputationService->computeDailyAmount($employee, $date, $minutes, $hourlyRate));
+        }
 
+        $computedRows = $computedRows->merge($manualRows)->sortBy('date')->values();
+        $index = 1;
+        foreach ($computedRows as $computed) {
+            $grandTotal += (float) $computed['total'];
             $rows[] = [
                 'no' => $index++,
-                'date' => (string) $row->ddate,
-                'hours' => $hours,
-                'rate_percent' => $ratePercent,
-                'rate_percent_text' => number_format($ratePercent, 2),
-                'rate_per_hour' => round($hourlyRate, 2),
-                'rate_per_hour_text' => number_format($hourlyRate, 2),
-                'total' => $lineTotal,
-                'total_text' => number_format($lineTotal, 2),
+                'date' => $computed['date'],
+                'hours' => round((float) $computed['hours'], 3),
+                'rate_percent' => $computed['rate_percent'],
+                'rate_percent_text' => number_format((float) $computed['rate_percent'], 2),
+                'rate_per_hour' => $computed['rate_per_hour'],
+                'rate_per_hour_text' => number_format((float) $computed['rate_per_hour'], 2),
+                'holiday_name' => $computed['holiday_name'] ?? null,
+                'holiday_percentage' => $computed['holiday_percentage'] ?? 0,
+                'rest_day_percentage' => $computed['rest_day_percentage'] ?? 0,
+                'is_manual_adjustment' => (bool) ($computed['is_manual_adjustment'] ?? false),
+                'total' => $computed['total'],
+                'total_text' => number_format((float) $computed['total'], 2),
             ];
         }
 
@@ -413,6 +468,40 @@ class DtrOvertimeController extends Controller
             'rows' => $rows,
             'grand_total' => round($grandTotal, 2),
         ];
+    }
+
+    private function approvedPayableRows(EmployeeModel $employee, string $startDate, string $endDate, float $hourlyRate): \Illuminate\Support\Collection
+    {
+        if (! Schema::hasColumn('ovtimereq', 'approved_payable_start_at')) {
+            return collect();
+        }
+
+        return Ovtimereq::query()
+            ->where('emdtrid', $employee->dtrid)
+            ->where('hrrec', '1')
+            ->where(function ($query) {
+                $query->whereNull('delclaim')->orWhere('delclaim', '0');
+            })
+            ->whereNotNull('approved_payable_start_at')
+            ->whereNotNull('approved_payable_end_at')
+            ->whereDate('approved_payable_start_at', '<=', $endDate)
+            ->whereDate('approved_payable_end_at', '>=', $startDate)
+            ->get()
+            ->flatMap(function (Ovtimereq $request) use ($employee, $hourlyRate) {
+                return $this->overtimeComputationService
+                    ->computeDateTimeSpan(
+                        $employee,
+                        Carbon::parse($request->approved_payable_start_at),
+                        Carbon::parse($request->approved_payable_end_at),
+                        $hourlyRate
+                    )
+                    ->map(function (array $row) {
+                        $row['is_manual_adjustment'] = true;
+
+                        return $row;
+                    });
+            })
+            ->values();
     }
 
     private function resolveHourlyRate(int $employeeId): float

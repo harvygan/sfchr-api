@@ -11,8 +11,8 @@ $(document).ready(function () {
      "<'dt-scroll'tr>" +
   "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     columnDefs: [
-      { targets: 6, orderable: false, searchable: false, className: 'text-end' },
-      { targets: [3, 4, 5], orderable: false, searchable: false, className: 'text-center' }
+      { targets: 7, orderable: false, searchable: false, className: 'text-end' },
+      { targets: [4, 5, 6], orderable: false, searchable: false, className: 'text-center' }
     ]
   });
 
@@ -184,6 +184,7 @@ function parseBenefit(res) {
       `${row.id}`,
       `${row.code ?? ''}`,
       `${row.name ?? ''}`,
+      String(row.computation_type || 'fixed') === 'per_day_present' ? 'Per Day Present' : 'Fixed Amount',
 
       `<input class="form-check-input benefit-checkbox" type="checkbox"
           data-id="${row.id}" data-field="contri"
@@ -219,12 +220,14 @@ function openBenefitModal(Benefit = null) {
     $('#BenefitForm input[name="name"]').val(Benefit.name);
     $('#BenefitForm select[name="typebeni"]').val(Benefit.typebeni);
     $('#BenefitForm input[name="ratebeni"]').val(Benefit.ratebeni);
+    $('#BenefitForm select[name="computation_type"]').val(Benefit.computation_type || 'fixed');
 
     toggleBenefitRate();
   } else {
     $('#BenefitModalTitle').text('Add Benefit');
     $('#BenefitModalSubmit').html('<i class="fas fa-save me-1"></i> Save Benefit');
     $('#BenefitForm input[name="id"]').val('');
+    $('#BenefitForm select[name="computation_type"]').val('fixed');
     toggleBenefitRate();
   }
 

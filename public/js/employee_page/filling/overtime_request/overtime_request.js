@@ -306,6 +306,8 @@ $(function () {
                 $('#am_out').val(String(row.am_out ?? '').slice(0, 5));
                 $('#pm_in').val(String(row.pm_in ?? '').slice(0, 5));
                 $('#pm_out').val(String(row.pm_out ?? '').slice(0, 5));
+                $('#ot_start_at').val(row.ot_start_at ?? '');
+                $('#ot_end_at').val(row.ot_end_at ?? '');
                 $('#target_accomplishment').val(row.target_accomplishment ?? '');
 
                 $('#filed_by_id').val(row.filed_by_id ?? DEFAULTS.employeeId);
@@ -382,6 +384,8 @@ $(function () {
         $('#am_out').val(DEFAULTS.amOut || '12:00');
         $('#pm_in').val(DEFAULTS.pmIn || '13:00');
         $('#pm_out').val(DEFAULTS.pmOut || '17:00');
+        $('#ot_start_at').val(`${DEFAULTS.today || ''}T17:00`);
+        $('#ot_end_at').val(`${DEFAULTS.today || ''}T18:00`);
         $('#target_accomplishment').val('');
 
         $('#filed_by_id').val(DEFAULTS.employeeId || '');

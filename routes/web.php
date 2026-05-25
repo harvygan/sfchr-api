@@ -17,6 +17,8 @@ use App\Http\Controllers\Pages\Setup\EmployeeController;
 use App\Http\Controllers\Pages\Setup\BenefitController;
 use App\Http\Controllers\Pages\Setup\CompanyIssuedItemController;
 use App\Http\Controllers\Pages\Setup\MemoController;
+use App\Http\Controllers\Pages\Setup\MemoOffenseCategoryController;
+use App\Http\Controllers\Pages\Setup\MemoSeverityLevelController;
 use App\Http\Controllers\Pages\Setup\AnnouncementController;
 use App\Http\Controllers\Pages\Setup\SalaryGradeController;
 use App\Http\Controllers\Pages\Setup\UsernameController;
@@ -160,6 +162,9 @@ Route::prefix('employee_page')
                 Route::get('/{memo}/attachments/{attachment}', 'attachment')
                     ->whereNumber(['memo', 'attachment'])
                     ->name('attachment');
+                Route::get('/{memo}/response-attachments/{attachment}', 'responseAttachment')
+                    ->whereNumber(['memo', 'attachment'])
+                    ->name('response-attachment');
             });
 
     Route::prefix('profile')
@@ -2590,6 +2595,34 @@ Route::prefix('setup')
     Route::get('memos/{memo}/attachments/{attachment}', [MemoController::class, 'attachment'])
         ->whereNumber(['memo', 'attachment'])
         ->name('memos.attachment');
+
+    Route::get('memos/{memo}/response-attachments/{attachment}', [MemoController::class, 'responseAttachment'])
+        ->whereNumber(['memo', 'attachment'])
+        ->name('memos.response-attachment');
+
+    Route::get('memo-categories', [MemoOffenseCategoryController::class, 'load'])
+        ->name('memo-categories.load');
+
+    Route::post('memo-categories', [MemoOffenseCategoryController::class, 'store'])
+        ->name('memo-categories.store');
+
+    Route::put('memo-categories', [MemoOffenseCategoryController::class, 'update'])
+        ->name('memo-categories.update');
+
+    Route::delete('memo-categories', [MemoOffenseCategoryController::class, 'destroy'])
+        ->name('memo-categories.delete');
+
+    Route::get('memo-severity-levels', [MemoSeverityLevelController::class, 'load'])
+        ->name('memo-severity-levels.load');
+
+    Route::post('memo-severity-levels', [MemoSeverityLevelController::class, 'store'])
+        ->name('memo-severity-levels.store');
+
+    Route::put('memo-severity-levels', [MemoSeverityLevelController::class, 'update'])
+        ->name('memo-severity-levels.update');
+
+    Route::delete('memo-severity-levels', [MemoSeverityLevelController::class, 'destroy'])
+        ->name('memo-severity-levels.delete');
 
     Route::get('announcements', [AnnouncementController::class, 'index'])
         ->name('announcements.index');

@@ -198,6 +198,14 @@
                                     <span class="otca-info-label">Inclusive Hours</span>
                                     <div class="otca-info-value" id="view_inclusive_hours"></div>
                                 </div>
+                                <div class="otca-info-item">
+                                    <span class="otca-info-label">Filed OT Time</span>
+                                    <div class="otca-info-value" id="view_filed_ot_time"></div>
+                                </div>
+                                <div class="otca-info-item">
+                                    <span class="otca-info-label">Approved Payable Time</span>
+                                    <div class="otca-info-value" id="view_payable_ot_time"></div>
+                                </div>
                             </div>
 
                             <div class="mt-3">
@@ -208,6 +216,10 @@
                             <div class="mt-3">
                                 <label class="form-label">Existing Disapproval Reason</label>
                                 <div id="view_existing_reason" class="otca-content-box"></div>
+                            </div>
+                            <div class="mt-3">
+                                <label class="form-label">Payable Time Adjustment Reason</label>
+                                <div id="view_adjustment_reason" class="otca-content-box"></div>
                             </div>
                         </div>
                     </div>

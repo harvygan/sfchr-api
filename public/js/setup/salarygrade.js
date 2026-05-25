@@ -66,9 +66,11 @@ function toMoney(num) {
 
 function computeSalaryBreakdown() {
   const monthly = parseFloat(unformatNumber($('#sgamount').val())) || 0;
+  const baseDaysInput = parseFloat(unformatNumber($('#base_days').val()));
+  const baseDays = baseDaysInput > 0 && baseDaysInput <= 31 ? baseDaysInput : 22;
 
   const semiMonthly = monthly / 2;
-  const perDay = monthly / 22;
+  const perDay = monthly / baseDays;
   const perHour = perDay / 8;
   const perMinute = perHour / 60;
 
@@ -79,11 +81,11 @@ function computeSalaryBreakdown() {
 }
 
 function bindSalaryAutoCompute() {
-  $(document).on('input', '#sgamount', function () {
+  $(document).on('input', '#sgamount, #base_days', function () {
     computeSalaryBreakdown();
   });
 
-  $(document).on('blur', '#sgamount', function () {
+  $(document).on('blur', '#sgamount, #base_days', function () {
     computeSalaryBreakdown();
   });
 }
@@ -105,8 +107,8 @@ $(document).ready(function () {
       "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     pageLength: 10,
     columnDefs: [
-      { targets: [7], orderable: false, searchable: false, className: 'text-end' },
-      { targets: [2, 3, 4, 5, 6], className: 'text-end' }
+      { targets: [8], orderable: false, searchable: false, className: 'text-end' },
+      { targets: [2, 3, 4, 5, 6, 7], className: 'text-end' }
     ]
   });
 
@@ -181,6 +183,7 @@ function renderSG(rows) {
       r.id,
       r.code ?? '',
       fmt(r.sgamount),
+      fmt(r.base_days ?? 22),
       fmt(r.sghalf),
       fmt(r.dayamt),
       fmt(r.hramt),
@@ -217,6 +220,7 @@ function openSGModal(row = null) {
     $('#sg_code').val(row.code);
 
     $('#sgamount').val(formatNumber(Number(row.sgamount ?? 0).toFixed(2)));
+    $('#base_days').val(Number(row.base_days ?? 22).toFixed(2));
     $('#sghalf').val(formatNumber(Number(row.sghalf ?? 0).toFixed(2)));
     $('#dayamt').val(formatNumber(Number(row.dayamt ?? 0).toFixed(2)));
     $('#hramt').val(formatNumber(Number(row.hramt ?? 0).toFixed(2)));
@@ -224,6 +228,7 @@ function openSGModal(row = null) {
   } else {
     $('#sgModalTitle').text('Add New');
     $('#sgamount').val('');
+    $('#base_days').val('22');
     $('#sghalf').val('');
     $('#dayamt').val('');
     $('#hramt').val('');
@@ -241,6 +246,7 @@ function saveSG(openNew) {
     id: $('#sg_id').val(),
     code: $('#sg_code').val(),
     sgamount: unformatNumber($('#sgamount').val()) || 0,
+    base_days: unformatNumber($('#base_days').val()) || 22,
     sghalf: unformatNumber($('#sghalf').val()) || 0,
     dayamt: unformatNumber($('#dayamt').val()) || 0,
     hramt: unformatNumber($('#hramt').val()) || 0,

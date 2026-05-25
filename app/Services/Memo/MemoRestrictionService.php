@@ -15,7 +15,7 @@ class MemoRestrictionService
         }
 
         return Memo::query()
-            ->with(['response', 'decision', 'assignedBy'])
+            ->with(['response', 'decision', 'assignedBy', 'offenseCategory', 'severityLevel'])
             ->where('employee_id', $employeeId)
             ->where(function ($query) {
                 $query->whereDoesntHave('response')
@@ -53,7 +53,7 @@ class MemoRestrictionService
         }
 
         return Memo::query()
-            ->with(['response', 'decision', 'assignedBy'])
+            ->with(['response', 'decision', 'assignedBy', 'offenseCategory', 'severityLevel'])
             ->where('employee_id', $employeeId)
             ->whereNull('acknowledged_at')
             ->whereDoesntHave('response')

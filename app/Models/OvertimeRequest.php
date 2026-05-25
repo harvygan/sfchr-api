@@ -27,6 +27,13 @@ class OvertimeRequest extends Model
         'amout',
         'pmin',
         'pmout',
+        'ot_start_at',
+        'ot_end_at',
+        'approved_payable_start_at',
+        'approved_payable_end_at',
+        'manual_adjustment_reason',
+        'manually_adjusted_by',
+        'manually_adjusted_at',
         'reqrem',
         'appnoted',
         'apphead',
@@ -59,6 +66,12 @@ class OvertimeRequest extends Model
         'datefiling'  => 'date',
         'dincfdate'   => 'date',
         'dinctdate'   => 'date',
+        'ot_start_at' => 'datetime',
+        'ot_end_at' => 'datetime',
+        'approved_payable_start_at' => 'datetime',
+        'approved_payable_end_at' => 'datetime',
+        'manually_adjusted_by' => 'integer',
+        'manually_adjusted_at' => 'datetime',
     ];
 
     public function employee()

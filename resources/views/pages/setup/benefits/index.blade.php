@@ -39,6 +39,7 @@
               <th width="70">#</th>
               <th width="180">Code</th>
               <th>Benefit</th>
+              <th width="180">Computation Type</th>
               <th width="180" class="text-center">Contribution Included</th>
               <th width="120" class="text-center">Taxable</th>
               <th width="120" class="text-center">SSS Con.</th>
@@ -96,6 +97,15 @@
           <div class="col-md-6" id="BenefitRateWrapper" style="display:none;">
             <label class="form-label">Benefit Rate</label>
             <input type="text" class="form-control" name="ratebeni" placeholder="Enter rate (required for OT)">
+          </div>
+
+          <div class="col-12">
+            <label class="form-label">Computation Type</label>
+            <select class="form-select" name="computation_type" required>
+              <option value="fixed">Fixed Amount</option>
+              <option value="per_day_present">Per Day Present</option>
+            </select>
+            <div class="form-text">Per Day Present means the amount is multiplied by the employee's actual days present in the selected payroll period.</div>
           </div>
 
         </div>

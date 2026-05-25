@@ -107,10 +107,27 @@
                             <div class="ot-card-body">
                                 <div class="ot-inline-note">
                                     <span class="ot-pill">24-hour format</span>
-                                    <span class="ot-note">Set the overtime hours clearly</span>
+                                    <span class="ot-note">File intended overtime directly; no separate OT out/in log is required.</span>
                                 </div>
 
                                 <div class="ot-time-box">
+                                    <div class="row g-3">
+                                        <div class="col-md-6">
+                                            <label class="form-label">OT Start Date/Time</label>
+                                            <input type="datetime-local" class="form-control" name="ot_start_at" id="ot_start_at" required>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label">OT End Date/Time</label>
+                                            <input type="datetime-local" class="form-control" name="ot_end_at" id="ot_end_at" required>
+                                        </div>
+                                        <div class="col-12">
+                                            <div class="small text-muted">For overnight work, choose the next calendar date for the ending time.</div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="ot-time-box">
+                                    <div class="small text-muted mb-2">Legacy AM/PM reference times (optional)</div>
                                     <div class="row g-3">
                                         <div class="col-md-6">
                                             <label class="form-label">AM In</label>

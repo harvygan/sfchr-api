@@ -205,6 +205,8 @@
 
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <input type="text" id="memoSearch" class="form-control form-control-sm table-search" placeholder="Search memos..." style="width:260px;">
+        <button type="button" class="btn btn-outline-primary btn-sm px-3" id="btnManageMemoCategories">Offense Categories</button>
+        <button type="button" class="btn btn-outline-primary btn-sm px-3" id="btnManageMemoSeverities">Severity Levels</button>
         <button type="button" class="btn btn-primary btn-sm px-3" id="btnCreateMemo">
           <i class="bi bi-plus-circle me-1"></i> New Memo
         </button>
@@ -212,6 +214,32 @@
     </div>
 
     <div class="card-body p-3">
+      <div class="row g-2 mb-3">
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold mb-1">Type of Offense</label>
+          <select id="memoCategoryFilter" class="form-select form-select-sm">
+            <option value="">All Types of Offense</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold mb-1">Severity</label>
+          <select id="memoSeverityFilter" class="form-select form-select-sm">
+            <option value="">All Severity</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold mb-1">Status</label>
+          <select id="memoStatusFilter" class="form-select form-select-sm">
+            <option value="">All Status</option>
+            <option value="pending">Pending</option>
+            <option value="responded">Responded</option>
+            <option value="approved">Approved</option>
+            <option value="under_review">Under Review</option>
+            <option value="suspended">Suspended</option>
+            <option value="rejected">Rejected</option>
+          </select>
+        </div>
+      </div>
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 memo-table w-100" id="memoTable">
           <thead class="table-light text-uppercase small">
@@ -219,6 +247,7 @@
               <th width="70">#</th>
               <th width="220">Employee</th>
               <th width="220">Title</th>
+              <th width="180">Type of Offense</th>
               <th>Description</th>
               <th width="120" class="text-center">Severity</th>
               <th width="120" class="text-center">Response</th>
@@ -252,11 +281,15 @@
             <input type="text" class="form-control" name="title" required>
           </div>
           <div class="col-md-4">
+            <label class="form-label">Type of Offense</label>
+            <select class="form-select" name="offense_category_id" required>
+              <option value="">Select Type of Offense</option>
+            </select>
+          </div>
+          <div class="col-md-4">
             <label class="form-label">Severity</label>
-            <select class="form-select" name="severity" required>
-              <option value="info">Info</option>
-              <option value="warning">Warning</option>
-              <option value="violation">Violation</option>
+            <select class="form-select" name="severity_level_id" required>
+              <option value="">Select Severity</option>
             </select>
           </div>
           <div class="col-12">
@@ -388,6 +421,10 @@
             <div class="border rounded-3 p-3 bg-light-subtle h-100" id="memoDecisionAttachments" style="min-height: 100px; max-height: 120px; overflow-y: auto;">No attachments uploaded.</div>
           </div>
         </div>
+        <div class="mb-3">
+          <div class="small text-muted mb-1">Employee Response Attachments</div>
+          <div class="border rounded-3 p-3 bg-light-subtle" id="memoDecisionResponseAttachments">No response attachments uploaded.</div>
+        </div>
 
         <div class="mb-3">
           <div class="small text-muted mb-1">Conversation</div>
@@ -419,6 +456,77 @@
     </form>
   </div>
 </div>
+
+<div class="modal fade" id="memoCategoriesModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <form id="memoCategoryForm" class="modal-content border-0 shadow-lg">
+      @csrf
+      <input type="hidden" name="id">
+      <div class="modal-header">
+        <h5 class="modal-title fw-semibold">Manage Offense Categories</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-2 mb-3">
+          <div class="col-md-4"><input class="form-control" name="name" placeholder="Name" required></div>
+          <div class="col-md-3"><input class="form-control" name="code" placeholder="Code"></div>
+          <div class="col-md-5"><input class="form-control" name="description" placeholder="Description"></div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm mb-3">Save Category</button>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle">
+            <thead><tr><th>Name</th><th>Code</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+            <tbody id="memoCategoryBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal fade" id="memoSeveritiesModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <form id="memoSeverityForm" class="modal-content border-0 shadow-lg">
+      @csrf
+      <input type="hidden" name="id">
+      <div class="modal-header">
+        <h5 class="modal-title fw-semibold">Manage Severity Levels</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-2 mb-3">
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Name</label>
+            <input class="form-control" name="name" placeholder="Serious" required>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Code</label>
+            <input class="form-control" name="code" placeholder="serious">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Color</label>
+            <select class="form-select" name="color">
+              <option value="secondary">Gray</option><option value="info">Blue</option><option value="warning">Yellow</option>
+              <option value="danger">Red</option><option value="success">Green</option><option value="primary">Primary</option><option value="dark">Dark</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold mb-1">Sort Order</label>
+            <input type="number" class="form-control" name="sort_order" value="0" placeholder="Sort Order">
+          </div>
+        </div>
+        <div class="small text-muted mb-3">Code is an optional internal label, such as serious. Sort Order controls the dropdown order; lower numbers appear first.</div>
+        <button type="submit" class="btn btn-primary btn-sm mb-3">Save Severity</button>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle">
+            <thead><tr><th>Name</th><th>Color</th><th>Status</th><th class="text-end">Action</th></tr></thead>
+            <tbody id="memoSeverityBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
 @endsection
 
 @section('scripts')
@@ -429,6 +537,14 @@ window.memoRoutes = {
   store: @json(route('setup.memos.store')),
   decide: @json(route('setup.memos.decide')),
   delete: @json(route('setup.memos.delete')),
+  categoriesLoad: @json(route('setup.memo-categories.load')),
+  categoriesStore: @json(route('setup.memo-categories.store')),
+  categoriesUpdate: @json(route('setup.memo-categories.update')),
+  categoriesDelete: @json(route('setup.memo-categories.delete')),
+  severitiesLoad: @json(route('setup.memo-severity-levels.load')),
+  severitiesStore: @json(route('setup.memo-severity-levels.store')),
+  severitiesUpdate: @json(route('setup.memo-severity-levels.update')),
+  severitiesDelete: @json(route('setup.memo-severity-levels.delete')),
 };
 </script>
 <script src="{{ asset('js/setup/memos.js') }}"></script>

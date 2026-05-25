@@ -16,7 +16,7 @@ $(document).ready(function () {
       emptyTable: 'No memos found.'
     },
     columnDefs: [
-      { targets: [1, 3, 5, 8], className: 'text-center' }
+      { targets: [1, 4, 6, 9], className: 'text-center' }
     ]
   });
 
@@ -24,11 +24,15 @@ $(document).ready(function () {
     employeeMemoTable.search(this.value).draw();
   });
 
-  $('#employeeMemoSeverityFilter, #employeeMemoStatusFilter, #employeeMemoDateFrom, #employeeMemoDateTo').on('change', function () {
+  $('#employeeMemoCategoryFilter, #employeeMemoSeverityFilter, #employeeMemoStatusFilter, #employeeMemoDateFrom, #employeeMemoDateTo').on('change', function () {
     loadEmployeeMemos();
   });
 
   $('#employeeMemoResponseForm').on('submit', submitEmployeeMemoResponse);
+  $('#employeeMemoResponseFiles').on('change', function () {
+    const files = Array.from(this.files || []).map((file) => file.name);
+    $('#employeeMemoSelectedFiles').text(files.length ? files.join(', ') : 'No files selected.');
+  });
   $('#employeeMemoResponseModal').on('hidden.bs.modal', function () {
     pendingMemoModalOpened = false;
   });
@@ -47,7 +51,7 @@ function initEmployeeMemoSelect2() {
     dropdownAutoWidth: false
   };
 
-  $('#employeeMemoSeverityFilter').select2({
+  $('#employeeMemoCategoryFilter, #employeeMemoSeverityFilter').select2({
     ...base,
     placeholder: 'All Severity',
     allowClear: true
@@ -62,7 +66,8 @@ function initEmployeeMemoSelect2() {
 
 function loadEmployeeMemos(callback) {
   const params = {
-    severity: $('#employeeMemoSeverityFilter').val() || '',
+    offense_category_id: $('#employeeMemoCategoryFilter').val() || '',
+    severity_level_id: $('#employeeMemoSeverityFilter').val() || '',
     status: $('#employeeMemoStatusFilter').val() || '',
     date_from: $('#employeeMemoDateFrom').val() || '',
     date_to: $('#employeeMemoDateTo').val() || ''
@@ -74,6 +79,7 @@ function loadEmployeeMemos(callback) {
     data: params,
     successCallback: function (response) {
       employeeMemoRecords = response.data?.memos || [];
+      populateEmployeeMemoFilterOptions(response.data || {});
       actionRequiredMemoId = response.data?.action_required_memo_id
         ? Number(response.data.action_required_memo_id)
         : null;
@@ -87,6 +93,19 @@ function loadEmployeeMemos(callback) {
       Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load your memos.', 'error');
     }
   });
+}
+
+function populateEmployeeMemoFilterOptions(data) {
+  const category = $('#employeeMemoCategoryFilter');
+  const severity = $('#employeeMemoSeverityFilter');
+  const currentCategory = String(category.val() || '');
+  const currentSeverity = String(severity.val() || '');
+  category.find('option:not(:first)').remove();
+  severity.find('option:not(:first)').remove();
+  (data.categories || []).forEach((item) => category.append(new Option(item.name, item.id)));
+  (data.severity_levels || []).forEach((item) => severity.append(new Option(item.name, item.id)));
+  category.val(currentCategory).trigger('change.select2');
+  severity.val(currentSeverity).trigger('change.select2');
 }
 
 function renderSuspensionBanner(suspension) {
@@ -135,7 +154,7 @@ function renderEmployeeMemos() {
       : '<span class="text-muted">-</span>';
 
     const responseHtml = memo.response
-      ? `<div>${escapeHtml(memo.response.response_text || '')}</div><small class="d-block text-muted mt-1">Submitted ${escapeHtml(memo.response.responded_at_label || '')}</small>`
+      ? `<div>${escapeHtml(memo.response.response_text || '')}</div><small class="d-block text-muted mt-1">Submitted ${escapeHtml(memo.response.responded_at_label || '')}</small>${renderEmployeeMemoAttachments(memo.response.attachments || [])}`
       : '<span class="text-muted">No response submitted yet.</span>';
 
     const decisionHtml = memo.decision
@@ -157,7 +176,8 @@ function renderEmployeeMemos() {
 
     return [
       index + 1,
-      severityBadge(memo.severity),
+      severityBadge(memo),
+      escapeHtml(memo.offense_category_name || 'Uncategorized'),
       `<div class="fw-semibold">${escapeHtml(memo.title || '-')}</div><small class="d-block text-muted mt-1">${escapeHtml(memo.description || '-')}</small>`,
       statusBadge(memo.effective_status),
       `<div>${escapeHtml(memo.assigned_at_label || '-')}</div><small class="d-block text-muted mt-1">${memo.acknowledged_at ? 'Acknowledged' : 'Not acknowledged'}</small>`,
@@ -182,6 +202,8 @@ function openEmployeeMemoResponseModal(id) {
   $('#employeeMemoResponseTitle').text(memo.title || '-');
   $('#employeeMemoConversation').html(renderEmployeeMemoConversation(memo));
   $('#employeeMemoResponseAttachments').html(renderEmployeeMemoAttachments(attachments));
+  $('#employeeMemoSubmittedAttachments').html(renderEmployeeMemoAttachments(memo.response?.attachments || []));
+  $('#employeeMemoSelectedFiles').text('No files selected.');
   $('textarea[name="response_text"]').val('');
   $('#employeeMemoResponseModal').modal('show');
 }
@@ -189,10 +211,14 @@ function openEmployeeMemoResponseModal(id) {
 function submitEmployeeMemoResponse(e) {
   e.preventDefault();
 
+  const formData = new FormData(document.getElementById('employeeMemoResponseForm'));
+
   ajaxRequest({
     method: 'POST',
     url: window.employeeMemoRoutes.respond,
-    data: $('#employeeMemoResponseForm').serialize(),
+    data: formData,
+    processData: false,
+    contentType: false,
     successCallback: function (response) {
       // Clear input
       $('textarea[name="response_text"]').val('');
@@ -206,6 +232,7 @@ function submitEmployeeMemoResponse(e) {
         const updatedMemo = employeeMemoRecords.find(m => Number(m.id) === Number(memoId));
         if (updatedMemo) {
           $('#employeeMemoConversation').html(renderEmployeeMemoConversation(updatedMemo));
+          $('#employeeMemoSubmittedAttachments').html(renderEmployeeMemoAttachments(updatedMemo.response?.attachments || []));
           // Scroll to bottom
           const chatBox = document.getElementById('employeeMemoConversation');
           if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
@@ -237,14 +264,19 @@ function autoOpenPendingMemo() {
   }, 250);
 }
 
-function severityBadge(value) {
+function severityBadge(memo) {
+  const value = memo?.severity || '';
+  const color = memo?.severity_color || (value === 'violation' ? 'danger' : value);
   const map = {
     info: 'bg-info-subtle text-info border border-info-subtle',
     warning: 'bg-warning-subtle text-warning border border-warning-subtle',
     violation: 'bg-danger-subtle text-danger border border-danger-subtle'
   };
 
-  return `<span class="badge ${map[value] || 'bg-secondary-subtle text-secondary border border-secondary-subtle'}">${capitalize(value)}</span>`;
+  const badgeClass = memo?.severity_color
+    ? `bg-${color}-subtle text-${color} border border-${color}-subtle`
+    : (map[value] || 'bg-secondary-subtle text-secondary border border-secondary-subtle');
+  return `<span class="badge ${badgeClass}">${escapeHtml(memo?.severity_name || capitalize(value))}</span>`;
 }
 
 function statusBadge(value) {

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\Ovtimereq;
 use App\Services\System\ActivityLogger;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -200,6 +201,11 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                 'am_out'                => $this->normalizeTime($row->amout),
                 'pm_in'                 => $this->normalizeTime($row->pmin),
                 'pm_out'                => $this->normalizeTime($row->pmout),
+                'ot_start_at'            => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
+                'ot_end_at'              => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
+                'approved_payable_start_at' => optional($row->approved_payable_start_at ?? $row->ot_start_at)?->format('Y-m-d\TH:i'),
+                'approved_payable_end_at' => optional($row->approved_payable_end_at ?? $row->ot_end_at)?->format('Y-m-d\TH:i'),
+                'manual_adjustment_reason' => $row->manual_adjustment_reason,
                 'target_accomplishment' => $row->targetacc,
                 'filed_by'              => $row->requestedBy?->full_name ?? '',
                 'immediate_superior'    => $row->notedBy?->full_name ?? '',
@@ -214,11 +220,16 @@ class EmployeeOvertimeRequestApprovalController extends Controller
         ]);
     }
 
-    public function approve(int $id): JsonResponse
+    public function approve(Request $request, int $id): JsonResponse
     {
         abort_unless(auth()->user()?->can('employee approval overtime request'), 403);
 
         $approver = $this->currentEmployee();
+        $validated = $request->validate([
+            'approved_payable_start_at' => ['nullable', 'date'],
+            'approved_payable_end_at' => ['nullable', 'date', 'after:approved_payable_start_at'],
+            'manual_adjustment_reason' => ['nullable', 'string', 'max:1000'],
+        ]);
 
         $row = Ovtimereq::query()
             ->with([
@@ -252,6 +263,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
 
         $previousStatus = $this->resolveStatus($row);
         $approvalStage = $this->approvalStageLabel($row, $approver);
+        $this->applyPayableAdjustment($row, $approver, $validated);
 
         if ((string) $row->notedby === (string) $approver->id && $this->enumZero($row->appnoted)) {
             $row->appnoted = '1';
@@ -385,6 +397,43 @@ class EmployeeOvertimeRequestApprovalController extends Controller
         return false;
     }
 
+    private function applyPayableAdjustment(Ovtimereq $row, EmployeeModel $approver, array $validated): void
+    {
+        $start = $validated['approved_payable_start_at'] ?? null;
+        $end = $validated['approved_payable_end_at'] ?? null;
+
+        if (! $start && ! $end) {
+            return;
+        }
+
+        if (! $start || ! $end) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'approved_payable_start_at' => 'Both approved payable start and end times are required.',
+            ]);
+        }
+
+        $filedStart = optional($row->ot_start_at)?->format('Y-m-d H:i:s');
+        $filedEnd = optional($row->ot_end_at)?->format('Y-m-d H:i:s');
+        $approvedStart = Carbon::parse($start);
+        $approvedEnd = Carbon::parse($end);
+        $differs = $approvedStart->format('Y-m-d H:i:s') !== $filedStart
+            || $approvedEnd->format('Y-m-d H:i:s') !== $filedEnd;
+
+        if ($differs && blank($validated['manual_adjustment_reason'] ?? null)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'manual_adjustment_reason' => 'Adjustment reason is required when payable OT time differs from filed OT time.',
+            ]);
+        }
+
+        $row->approved_payable_start_at = $approvedStart;
+        $row->approved_payable_end_at = $approvedEnd;
+        if ($differs) {
+            $row->manual_adjustment_reason = trim((string) $validated['manual_adjustment_reason']);
+            $row->manually_adjusted_by = $approver->id;
+            $row->manually_adjusted_at = now();
+        }
+    }
+
     private function actionLabel(Ovtimereq $row, EmployeeModel $approver): string
     {
         return $this->canApprove($row, $approver) ? 'Approve' : 'View';
@@ -491,6 +540,11 @@ class EmployeeOvertimeRequestApprovalController extends Controller
             . ', am_out=' . ($this->normalizeTime($row->amout) ?? 'N/A')
             . ', pm_in=' . ($this->normalizeTime($row->pmin) ?? 'N/A')
             . ', pm_out=' . ($this->normalizeTime($row->pmout) ?? 'N/A')
+            . ', filed_ot_start=' . ($row->ot_start_at?->format('Y-m-d H:i') ?? 'N/A')
+            . ', filed_ot_end=' . ($row->ot_end_at?->format('Y-m-d H:i') ?? 'N/A')
+            . ', approved_payable_start=' . ($row->approved_payable_start_at?->format('Y-m-d H:i') ?? 'N/A')
+            . ', approved_payable_end=' . ($row->approved_payable_end_at?->format('Y-m-d H:i') ?? 'N/A')
+            . ', adjustment_reason=' . $this->formatReason($row->manual_adjustment_reason)
             . ', purpose=' . trim((string) ($row->purpose ?? ''))
             . ', target_accomplishment=' . trim((string) ($row->targetacc ?? ''))
             . ', filed_by=' . ($row->requestedBy?->full_name ?? 'Unknown');

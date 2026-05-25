@@ -72,8 +72,8 @@ function initDataTable() {
         },
         columnDefs: [
             { targets: [0], className: 'text-center' },
-            { targets: [5], className: 'text-center', orderable: false, searchable: false },
-            { targets: [6, 7, 8, 9], visible: false, searchable: false }
+            { targets: [10], className: 'text-center', orderable: false, searchable: false },
+            { targets: [11, 12, 13, 14, 15, 16, 17], visible: false, searchable: false }
         ]
     });
 }
@@ -109,6 +109,16 @@ function initSelect2() {
             dropdownParent: $('#holidayModal')
         });
     }
+
+    $('#h_holiday_type, #h_pay_mode, #h_is_paid').each(function () {
+        if (!$(this).hasClass('select2-hidden-accessible')) {
+            $(this).select2({
+                ...s2Base,
+                minimumResultsForSearch: Infinity,
+                dropdownParent: $('#holidayModal')
+            });
+        }
+    });
 }
 
 function holidayAutoLoad() {
@@ -169,11 +179,19 @@ function loadHoliday() {
                     escapeHtml(r.description ?? ''),
                     escapeHtml(r.branch ?? ''),
                     escapeHtml(r.date ?? ''),
+                    escapeHtml(String(r.holiday_type || '').replaceAll('_', ' ') || '-'),
+                    escapeHtml(String(r.pay_mode || '').replaceAll('_', ' ') || '-'),
+                    escapeHtml(r.pay_percentage ?? '-'),
+                    escapeHtml(r.ot_percentage ?? '-'),
+                    escapeHtml(r.rest_day_percentage ?? '-'),
                     buildActions(r.id ?? ''),
                     r.id ?? '',
                     r.branchis ?? 0,
                     r.type ?? '',
-                    r.raw_date ?? ''
+                    r.raw_date ?? '',
+                    r.holiday_type ?? '',
+                    r.pay_mode ?? '',
+                    r.is_paid ? '1' : '0'
                 ];
             });
 
@@ -194,9 +212,15 @@ function resetHolidayModal() {
     if ($.fn.select2) {
         $('#h_type').val('').trigger('change.select2');
         $('#h_branch').val('0').trigger('change.select2');
+        $('#h_holiday_type').val('').trigger('change.select2');
+        $('#h_pay_mode').val('').trigger('change.select2');
+        $('#h_is_paid').val('1').trigger('change.select2');
     } else {
         $('#h_type').val('');
         $('#h_branch').val('0');
+        $('#h_holiday_type').val('');
+        $('#h_pay_mode').val('');
+        $('#h_is_paid').val('1');
     }
 }
 
@@ -256,6 +280,12 @@ function saveHoliday() {
         type: $('#h_type').val(),
         branch: $('#h_branch').val(),
         holiday_date: $('#h_date').val()
+        , holiday_type: $('#h_holiday_type').val()
+        , pay_mode: $('#h_pay_mode').val()
+        , pay_percentage: $('#h_pay_percentage').val()
+        , ot_percentage: $('#h_ot_percentage').val()
+        , rest_day_percentage: $('#h_rest_day_percentage').val()
+        , is_paid: $('#h_is_paid').val()
     };
 
     ajaxRequestCompat({
@@ -290,9 +320,12 @@ function editHoliday(id) {
     }
 
     const description = rowData[2];
-    const branchId = rowData[7];
-    const type = rowData[8];
-    const rawDate = rowData[9];
+    const branchId = rowData[12];
+    const type = rowData[13];
+    const rawDate = rowData[14];
+    const holidayType = rowData[15];
+    const payMode = rowData[16];
+    const isPaid = rowData[17];
 
     resetHolidayModal();
 
@@ -300,13 +333,22 @@ function editHoliday(id) {
         $('#h_id').val(id);
         $('#h_desc').val($('<div>').html(description).text());
         $('#h_date').val(rawDate);
+        $('#h_pay_percentage').val(rowData[7] === '-' ? '' : rowData[7]);
+        $('#h_ot_percentage').val(rowData[8] === '-' ? '' : rowData[8]);
+        $('#h_rest_day_percentage').val(rowData[9] === '-' ? '' : rowData[9]);
 
         if ($.fn.select2) {
             $('#h_type').val(String(type)).trigger('change.select2');
             $('#h_branch').val(String(branchId)).trigger('change.select2');
+            $('#h_holiday_type').val(String(holidayType)).trigger('change.select2');
+            $('#h_pay_mode').val(String(payMode)).trigger('change.select2');
+            $('#h_is_paid').val(String(isPaid)).trigger('change.select2');
         } else {
             $('#h_type').val(String(type));
             $('#h_branch').val(String(branchId));
+            $('#h_holiday_type').val(String(holidayType));
+            $('#h_pay_mode').val(String(payMode));
+            $('#h_is_paid').val(String(isPaid));
         }
 
         $('#holidayModalTitle').text('Edit Holiday');
@@ -336,6 +378,12 @@ function updateHoliday() {
         type: $('#h_type').val(),
         branch: $('#h_branch').val(),
         holiday_date: $('#h_date').val()
+        , holiday_type: $('#h_holiday_type').val()
+        , pay_mode: $('#h_pay_mode').val()
+        , pay_percentage: $('#h_pay_percentage').val()
+        , ot_percentage: $('#h_ot_percentage').val()
+        , rest_day_percentage: $('#h_rest_day_percentage').val()
+        , is_paid: $('#h_is_paid').val()
     };
 
     ajaxRequestCompat({

@@ -414,7 +414,7 @@ class PayrollSalaryGenerationService
             }
         }
 
-        foreach ($this->scheduledBenefits($employeeId, $cutoff) as $row) {
+        foreach ($this->scheduledBenefits($employeeId, (int) $employee->dtrid, $cutoff, $dateFrom, $dateTo) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $payType = ((int) ($row->tax ?? 0) === 1) ? 2 : 3;
@@ -621,6 +621,11 @@ class PayrollSalaryGenerationService
             return round($halfSalary, 2);
         }
 
+        return round($this->daysPresent((int) $employee->dtrid, $dateFrom, $dateTo) * $dayRate, 2);
+    }
+
+    private function daysPresent(int $dtrId, string $dateFrom, string $dateTo): float
+    {
         $daysWorked = 0.0;
         if (Schema::hasTable('evaltime')) {
             $employeeColumn = $this->firstExistingColumn('evaltime', ['emdtrid', 'emid']);
@@ -628,7 +633,7 @@ class PayrollSalaryGenerationService
 
             if ($employeeColumn && $dateColumn) {
                 $rows = DB::table('evaltime')
-                    ->where($employeeColumn, (int) $employee->dtrid)
+                    ->where($employeeColumn, $dtrId)
                     ->whereBetween($dateColumn, [$dateFrom, $dateTo])
                     ->orderBy($dateColumn)
                     ->get(['nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm']);
@@ -649,7 +654,7 @@ class PayrollSalaryGenerationService
             }
         }
 
-        return round($daysWorked * $dayRate, 2);
+        return $daysWorked;
     }
 
     private function overtimeRows(int $dtrId, int $month, int $year, int $cutoff): Collection
@@ -679,7 +684,7 @@ class PayrollSalaryGenerationService
             ->get();
     }
 
-    private function scheduledBenefits(int $employeeId, int $cutoff): Collection
+    private function scheduledBenefits(int $employeeId, int $dtrId, int $cutoff, string $dateFrom, string $dateTo): Collection
     {
         if (!Schema::hasTable('benesched') || !Schema::hasTable('benefit') || !Schema::hasTable('embenefit')) {
             return collect();
@@ -694,14 +699,34 @@ class PayrollSalaryGenerationService
             return collect();
         }
 
-        return DB::table('benesched as bs')
+        $computationType = Schema::hasColumn('benefit', 'computation_type')
+            ? "COALESCE(b.computation_type, 'fixed')"
+            : "'fixed'";
+
+        $rows = DB::table('benesched as bs')
             ->join('benefit as b', 'b.id', '=', "bs.{$scheduleBenefitId}")
             ->join('embenefit as eb', function ($join) use ($employeeId, $employeeBenefitId) {
                 $join->on("eb.{$employeeBenefitId}", '=', 'b.id')->where('eb.emid', '=', $employeeId);
             })
             ->where('bs.schedtype', $cutoff)
-            ->selectRaw("b.id as payid, ROUND(COALESCE(eb.{$embenefitAmtCol},0) * (COALESCE(bs.{$scheduleShare},0) / 100), 2) as amount, COALESCE(b.tax,0) as tax, COALESCE(b.ssscon,0) as ssscon")
-            ->get()
+            ->selectRaw("b.id as payid, COALESCE(eb.{$embenefitAmtCol},0) as base_amount, COALESCE(bs.{$scheduleShare},0) as benefit_share, {$computationType} as computation_type, COALESCE(b.tax,0) as tax, COALESCE(b.ssscon,0) as ssscon")
+            ->get();
+
+        $daysPresent = null;
+
+        return $rows
+            ->map(function ($row) use (&$daysPresent, $dtrId, $dateFrom, $dateTo) {
+                $baseAmount = (float) ($row->base_amount ?? 0);
+
+                if ((string) ($row->computation_type ?? 'fixed') === 'per_day_present') {
+                    $daysPresent ??= $this->daysPresent($dtrId, $dateFrom, $dateTo);
+                    $baseAmount *= $daysPresent;
+                }
+
+                $row->amount = round($baseAmount * (((float) ($row->benefit_share ?? 0)) / 100), 2);
+
+                return $row;
+            })
             ->filter(fn ($row) => (float) $row->amount > 0)
             ->values();
     }

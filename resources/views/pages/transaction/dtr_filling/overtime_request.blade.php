@@ -169,6 +169,32 @@
                         </div>
 
                         <div class="col-md-6">
+                            <label class="form-label">Filed OT Start</label>
+                            <input type="datetime-local" class="form-control" id="process_ot_start_at" readonly>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Filed OT End</label>
+                            <input type="datetime-local" class="form-control" id="process_ot_end_at" readonly>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Approved Payable Start</label>
+                            <input type="datetime-local" class="form-control" id="process_approved_payable_start_at" name="approved_payable_start_at">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label">Approved Payable End</label>
+                            <input type="datetime-local" class="form-control" id="process_approved_payable_end_at" name="approved_payable_end_at">
+                        </div>
+
+                        <div class="col-12">
+                            <label class="form-label">Adjustment Reason</label>
+                            <textarea class="form-control" id="process_manual_adjustment_reason" name="manual_adjustment_reason" rows="2"></textarea>
+                            <div class="small text-muted mt-1">Use this only when the approved payable OT time is different from machine logs. Approved ranges support overnight OT.</div>
+                        </div>
+
+                        <div class="col-md-6">
                             <label class="form-label">Type of Benefit</label>
                             <select class="form-select" id="benefit_id" name="benefit_id" required>
                                 <option value="">Select benefit...</option>
