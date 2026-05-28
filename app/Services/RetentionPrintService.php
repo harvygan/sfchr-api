@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Models\EmployeeRetentionRequest;
+use App\Models\RetentionPrintSetting;
+use Illuminate\Support\Facades\Auth;
+
+class RetentionPrintService
+{
+    public function settings(): RetentionPrintSetting
+    {
+        $settings = RetentionPrintSetting::query()->orderBy('id')->first();
+
+        if ($settings) {
+            return $settings;
+        }
+
+        return RetentionPrintSetting::create($this->defaultSettings());
+    }
+
+    public function saveSettings(array $data, ?int $actorUserId = null): RetentionPrintSetting
+    {
+        $actorUserId ??= Auth::id();
+        $payload = $this->validatedSettingsPayload($data, $actorUserId);
+        $settings = $this->settings();
+
+        $settings->fill($payload);
+        $settings->updated_by = $actorUserId;
+
+        if (!$settings->exists) {
+            $settings->created_by = $actorUserId;
+        }
+
+        $settings->save();
+
+        return $settings->fresh();
+    }
+
+    public function snapshotDefaults(): array
+    {
+        $settings = $this->settings();
+
+        return [
+            'company_name_snapshot' => $settings->company_name ?: config('app.company_name'),
+            'company_address_snapshot' => $settings->company_address ?: config('app.company_address'),
+            'company_contact_snapshot' => $settings->company_contact,
+            'company_email_snapshot' => $settings->company_email,
+            'noted_by_snapshot' => $settings->default_noted_by,
+            'operations_manager_snapshot' => $settings->default_noted_by,
+        ];
+    }
+
+    public function buildPrintablePayload(EmployeeRetentionRequest $request): array
+    {
+        $settings = $this->settings();
+        $request->loadMissing(['employee.department', 'employee.position']);
+
+        return [
+            'request' => $request,
+            'settings' => $settings,
+            'logo_path' => public_path('images/company-logo/dgi logo.png'),
+            'logo_exists' => file_exists(public_path('images/company-logo/dgi logo.png')),
+            'reference_no' => $request->reference_no,
+            'print_date' => now()->format('F d, Y'),
+            'approval_statement' => $request->employee_approval_statement
+                ?: 'I confirm that I reviewed this Authorization to Deduct request and voluntarily authorize the company to deduct the specified retention amount from my salary according to the approved schedule.',
+            'company' => [
+                'name' => $settings->company_name ?: $request->company_name_snapshot,
+                'address' => $settings->company_address ?: $request->company_address_snapshot,
+                'contact' => $settings->company_contact ?: $request->company_contact_snapshot,
+                'email' => $settings->company_email ?: $request->company_email_snapshot,
+            ],
+            'employee' => [
+                'name' => $request->employee_name_snapshot ?: $request->employee?->full_name,
+                'code' => $request->employee_code_snapshot ?: $request->employee?->ecode,
+                'department' => $request->department_snapshot ?: $request->employee?->department?->name,
+                'position' => $request->position_snapshot ?: ($request->employee?->position?->title ?? $request->employee?->designation),
+                'date_hired' => optional($request->date_hired_snapshot)->format('F d, Y'),
+            ],
+            'retention' => [
+                'particulars' => 'Retention / Employee Savings',
+                'total_amount' => $request->total_amount,
+                'schedule_of_payment' => $this->formatScheduleText($request),
+                'mode_of_payment' => $this->modeLabel((string) $request->mode_of_payment),
+                'deduction_amount' => (float) $request->deduction_amount,
+                'purpose' => $request->purpose,
+                'start_date' => $this->startDateText($request),
+                'pay_period' => $this->payPeriodLabel($request->start_pay_period),
+            ],
+            'signatories' => [
+                'employee_label' => $settings->employee_signature_label,
+                'noted_by_label' => $settings->noted_by_signature_label,
+                'noted_by' => $request->noted_by_snapshot ?: $settings->default_noted_by,
+            ],
+        ];
+    }
+
+    public function formatScheduleText(EmployeeRetentionRequest $request): string
+    {
+        if (filled($request->payment_schedule)) {
+            return (string) $request->payment_schedule;
+        }
+
+        if ($request->start_year && $request->start_month && $request->start_pay_period) {
+            return sprintf(
+                'Every payroll period starting %04d-%02d period %d',
+                (int) $request->start_year,
+                (int) $request->start_month,
+                (int) $request->start_pay_period
+            );
+        }
+
+        return 'Every payroll period';
+    }
+
+    public function defaultSettings(): array
+    {
+        return [
+            'company_name' => (string) (config('app.company_name') ?? config('app.name', '')),
+            'company_address' => config('app.company_address'),
+            'company_contact' => null,
+            'company_email' => null,
+            'default_noted_by' => null,
+            'employee_signature_label' => 'Employee Signature over Printed Name',
+            'noted_by_signature_label' => 'Signature over Printed Name',
+            'show_logo' => true,
+            'auto_print' => false,
+            'show_signature_lines' => true,
+            'footer_notes' => null,
+            'created_by' => Auth::id(),
+            'updated_by' => Auth::id(),
+        ];
+    }
+
+    private function validatedSettingsPayload(array $data, ?int $actorUserId): array
+    {
+        return [
+            'company_name' => trim((string) ($data['company_name'] ?? '')),
+            'company_address' => filled($data['company_address'] ?? null) ? trim((string) $data['company_address']) : null,
+            'company_contact' => filled($data['company_contact'] ?? null) ? trim((string) $data['company_contact']) : null,
+            'company_email' => filled($data['company_email'] ?? null) ? trim((string) $data['company_email']) : null,
+            'default_noted_by' => filled($data['default_noted_by'] ?? null) ? trim((string) $data['default_noted_by']) : null,
+            'employee_signature_label' => trim((string) ($data['employee_signature_label'] ?? 'Employee Signature over Printed Name')),
+            'noted_by_signature_label' => trim((string) ($data['noted_by_signature_label'] ?? 'Signature over Printed Name')),
+            'show_logo' => (bool) ($data['show_logo'] ?? false),
+            'auto_print' => (bool) ($data['auto_print'] ?? false),
+            'show_signature_lines' => (bool) ($data['show_signature_lines'] ?? false),
+            'footer_notes' => filled($data['footer_notes'] ?? null) ? trim((string) $data['footer_notes']) : null,
+            'updated_by' => $actorUserId,
+        ];
+    }
+
+    private function modeLabel(string $mode): string
+    {
+        return match ($mode) {
+            EmployeeRetentionRequest::MODE_PAYROLL_DEDUCTION => 'Payroll Deduction',
+            default => str_replace('_', ' ', $mode),
+        };
+    }
+
+    private function startDateText(EmployeeRetentionRequest $request): string
+    {
+        if (!$request->start_month || !$request->start_year) {
+            return '-';
+        }
+
+        return sprintf('%s %d', date('F', mktime(0, 0, 0, (int) $request->start_month, 1)), (int) $request->start_year);
+    }
+
+    private function payPeriodLabel($period): string
+    {
+        return (string) $period === '1' ? '15th Payroll' : '30th Payroll';
+    }
+}

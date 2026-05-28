@@ -270,8 +270,8 @@
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Cash Advance</span>
           </a>
           @endcan
-          @can('transaction retention withdrawals')
-          <a class="rb-tile" href="{{ route('transaction.retention_withdrawals.index') }}">
+          @can('transaction retention requests view')
+          <a class="rb-tile" href="{{ route('transaction.retention_requests.index') }}">
             <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention</span>
           </a>
           @endcan
@@ -454,6 +454,17 @@
             @if(($employeeApprovalCounts['overtime_claim'] ?? 0) > 0)
               <span class="rb-tile-dot" aria-label="Pending overtime claim approvals"></span>
             @endif
+          </a>
+          @endcan
+        </div>
+      </div>
+
+      <div class="rb-group rb-group--balanced">
+        <div class="rb-group-title">Retention</div>
+        <div class="rb-group-items">
+          @can('employee retention approvals view')
+          <a class="rb-tile" href="{{ route('employee_page.retention_approvals.index') }}">
+            <i class="fi-rr-file-signature" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention Approval</span>
           </a>
           @endcan
         </div>

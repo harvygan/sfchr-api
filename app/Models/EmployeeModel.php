@@ -59,6 +59,7 @@ use App\Models\EmployeeAccountCharge;
 use App\Models\EmployeeAccountChargeDeduction;
 use App\Models\Employee201Document;
 use App\Models\EmployeeRetentionSetting;
+use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 
@@ -515,6 +516,17 @@ class EmployeeModel extends Model
         return $this->hasOne(EmployeeRetentionSetting::class, 'employee_id', 'id')
             ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
             ->latestOfMany();
+    }
+
+    public function retentionRequests()
+    {
+        return $this->hasMany(EmployeeRetentionRequest::class, 'employee_id', 'id');
+    }
+
+    public function pendingRetentionRequests()
+    {
+        return $this->hasMany(EmployeeRetentionRequest::class, 'employee_id', 'id')
+            ->where('status', EmployeeRetentionRequest::STATUS_PENDING);
     }
 
     public function retentionTransactions()

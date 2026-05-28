@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Pages\Transactions;
 
 use App\Http\Controllers\Controller;
-use App\Models\EmployeeModel;
-use App\Models\EmployeeRetentionSetting;
 use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Services\EmployeeRetentionService;
@@ -20,7 +18,7 @@ class RetentionWithdrawalController extends Controller
     public function __construct(
         private readonly EmployeeRetentionService $retentionService
     ) {
-        $this->middleware('permission:transaction retention withdrawals')->only(['index', 'list', 'show', 'employees', 'saveSetting']);
+        $this->middleware('permission:transaction retention withdrawals')->only(['index', 'list', 'show']);
         $this->middleware('permission:transaction retention withdrawals approve')->only(['approve']);
         $this->middleware('permission:transaction retention withdrawals reject')->only(['reject']);
         $this->middleware('permission:transaction retention withdrawals release')->only(['release']);
@@ -125,58 +123,6 @@ class RetentionWithdrawalController extends Controller
             'status' => true,
             'message' => 'Retention withdrawal request marked as released successfully.',
         ]);
-    }
-
-    public function saveSetting(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'employee_id' => ['required', 'integer', 'exists:employee,id'],
-            'deduction_amount' => ['required', 'numeric', 'min:0'],
-            'status' => ['required', 'in:active,inactive'],
-        ]);
-
-        $employee = EmployeeModel::query()->findOrFail((int) $validated['employee_id']);
-        $setting = $this->retentionService->saveSetting(
-            employee: $employee,
-            deductionAmount: (float) $validated['deduction_amount'],
-            status: $validated['status'],
-            actorUserId: Auth::id()
-        );
-
-        return response()->json([
-            'status' => true,
-            'message' => 'Retention setting saved successfully.',
-            'data' => [
-                'id' => (int) $setting->id,
-            ],
-        ]);
-    }
-
-    public function employees(Request $request): JsonResponse
-    {
-        $keyword = trim((string) $request->query('q', ''));
-
-        $rows = EmployeeModel::query()
-            ->with('retentionSetting')
-            ->select('id', 'ecode', 'fname', 'mname', 'lname')
-            ->when($keyword !== '', function ($query) use ($keyword) {
-                $query->where('ecode', 'like', "%{$keyword}%")
-                    ->orWhere('fname', 'like', "%{$keyword}%")
-                    ->orWhere('mname', 'like', "%{$keyword}%")
-                    ->orWhere('lname', 'like', "%{$keyword}%");
-            })
-            ->orderBy('lname')
-            ->orderBy('fname')
-            ->limit(100)
-            ->get()
-            ->map(fn (EmployeeModel $employee) => [
-                'id' => (int) $employee->id,
-                'text' => trim(($employee->ecode ? $employee->ecode . ' - ' : '') . $employee->full_name),
-                'deduction_amount' => (float) ($employee->retentionSetting?->deduction_amount ?? 0),
-                'status' => $employee->retentionSetting?->status ?? EmployeeRetentionSetting::STATUS_INACTIVE,
-            ]);
-
-        return response()->json(['results' => $rows]);
     }
 
     private function payload(EmployeeRetentionWithdrawalRequest $request, bool $withDetails = false): array

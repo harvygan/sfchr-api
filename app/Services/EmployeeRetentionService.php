@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionSetting;
 use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
@@ -28,41 +27,6 @@ class EmployeeRetentionService
             ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
             ->orderByDesc('id')
             ->first();
-    }
-
-    public function saveSetting(EmployeeModel $employee, float $deductionAmount, string $status, ?int $actorUserId = null): EmployeeRetentionSetting
-    {
-        $actorUserId ??= Auth::id();
-        $deductionAmount = round($deductionAmount, 2);
-
-        if ($deductionAmount < 0) {
-            throw ValidationException::withMessages([
-                'deduction_amount' => 'Retention deduction amount cannot be negative.',
-            ]);
-        }
-
-        return DB::transaction(function () use ($employee, $deductionAmount, $status, $actorUserId) {
-            EmployeeRetentionSetting::query()
-                ->where('employee_id', (int) $employee->id)
-                ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
-                ->update([
-                    'status' => EmployeeRetentionSetting::STATUS_INACTIVE,
-                    'ended_at' => now(),
-                    'updated_by' => $actorUserId,
-                    'updated_at' => now(),
-                ]);
-
-            return EmployeeRetentionSetting::create([
-                'employee_id' => (int) $employee->id,
-                'deduction_amount' => $deductionAmount,
-                'deduction_type' => EmployeeRetentionSetting::TYPE_FIXED_AMOUNT,
-                'status' => $status,
-                'started_at' => $status === EmployeeRetentionSetting::STATUS_ACTIVE ? now() : null,
-                'ended_at' => $status === EmployeeRetentionSetting::STATUS_INACTIVE ? now() : null,
-                'created_by' => $actorUserId,
-                'updated_by' => $actorUserId,
-            ]);
-        });
     }
 
     public function createWithdrawalRequest(int $employeeId, float $amount, ?string $reason, ?int $actorUserId = null): EmployeeRetentionWithdrawalRequest

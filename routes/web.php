@@ -60,6 +60,7 @@ use App\Http\Controllers\Pages\Transactions\Payroll\OtherBenefitsController;
 use App\Http\Controllers\Pages\Transactions\CompanyIssuedItemTransactionController;
 use App\Http\Controllers\Pages\Transactions\LoanController;
 use App\Http\Controllers\Pages\Transactions\CashAdvanceController;
+use App\Http\Controllers\Pages\Transactions\RetentionRequestController;
 use App\Http\Controllers\Pages\Transactions\RetentionWithdrawalController;
 use App\Http\Controllers\Pages\Transactions\HolidayController;
 
@@ -125,6 +126,7 @@ use App\Http\Controllers\Employee_Pages\EmployeeCashAdvanceController;
 use App\Http\Controllers\Employee_Pages\EmployeeProfileController;
 use App\Http\Controllers\Employee_Pages\EmployeePayablesController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionController;
+use App\Http\Controllers\Employee_Pages\EmployeeRetentionApprovalController;
 
 // test model
 use App\Http\Controllers\TestModelController;
@@ -423,6 +425,34 @@ Route::prefix('employee_page')
                 Route::post('/withdrawals', 'storeWithdrawal')->name('withdrawals.store');
             });
 
+        Route::prefix('retention-approvals')
+            ->name('retention_approvals.')
+            ->controller(EmployeeRetentionApprovalController::class)
+            ->group(function () {
+                Route::get('/', 'index')
+                    ->name('index')
+                    ->middleware('permission:employee retention approvals view');
+
+                Route::get('/list', 'list')
+                    ->name('list')
+                    ->middleware('permission:employee retention approvals view');
+
+                Route::get('/{id}', 'show')
+                    ->whereNumber('id')
+                    ->name('show')
+                    ->middleware('permission:employee retention approvals view');
+
+                Route::post('/{id}/approve', 'approve')
+                    ->whereNumber('id')
+                    ->name('approve')
+                    ->middleware('permission:employee retention approvals approve');
+
+                Route::post('/{id}/reject', 'reject')
+                    ->whereNumber('id')
+                    ->name('reject')
+                    ->middleware('permission:employee retention approvals reject');
+            });
+
         Route::prefix('approval')
             ->name('approval.')
             ->group(function () {
@@ -642,6 +672,24 @@ Route::prefix('report')
                 Route::get('/list', 'list')
                     ->name('list')
                     ->middleware('permission:report retention view');
+
+                Route::get('/print-settings', 'printSettings')
+                    ->name('print_settings')
+                    ->middleware('permission:report retention print settings manage');
+
+                Route::post('/print-settings', 'savePrintSettings')
+                    ->name('print_settings.save')
+                    ->middleware('permission:report retention print settings manage');
+
+                Route::get('/requests/{id}', 'show')
+                    ->whereNumber('id')
+                    ->name('show')
+                    ->middleware('permission:report retention view');
+
+                Route::get('/requests/{id}/print', 'print')
+                    ->whereNumber('id')
+                    ->name('print')
+                    ->middleware('permission:report retention print');
 
                 Route::get('/{employeeId}/transactions', 'transactions')
                     ->whereNumber('employeeId')
@@ -1886,14 +1934,6 @@ Route::prefix('transaction')
                 ->name('list')
                 ->middleware('permission:transaction retention withdrawals');
 
-            Route::get('/employees', 'employees')
-                ->name('employees')
-                ->middleware('permission:transaction retention withdrawals');
-
-            Route::post('/settings', 'saveSetting')
-                ->name('settings.store')
-                ->middleware('permission:transaction retention withdrawals');
-
             Route::get('/{id}', 'show')
                 ->whereNumber('id')
                 ->name('show')
@@ -1913,6 +1953,37 @@ Route::prefix('transaction')
                 ->whereNumber('id')
                 ->name('release')
                 ->middleware('permission:transaction retention withdrawals release');
+        });
+
+    Route::prefix('retention-requests')
+        ->name('retention_requests.')
+        ->controller(RetentionRequestController::class)
+        ->group(function () {
+            Route::get('/', 'index')
+                ->name('index')
+                ->middleware('permission:transaction retention requests view');
+
+            Route::get('/list', 'list')
+                ->name('list')
+                ->middleware('permission:transaction retention requests view');
+
+            Route::get('/employees', 'employees')
+                ->name('employees')
+                ->middleware('permission:transaction retention requests create');
+
+            Route::post('/', 'store')
+                ->name('store')
+                ->middleware('permission:transaction retention requests create');
+
+            Route::get('/{id}', 'show')
+                ->whereNumber('id')
+                ->name('show')
+                ->middleware('permission:transaction retention requests view');
+
+            Route::post('/{id}/cancel', 'cancel')
+                ->whereNumber('id')
+                ->name('cancel')
+                ->middleware('permission:transaction retention requests cancel');
         });
 
 

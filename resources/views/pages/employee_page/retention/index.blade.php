@@ -14,9 +14,14 @@
                 <h5 class="mb-0 fw-semibold">Retention / Employee Savings</h5>
                 <small class="text-muted">View your savings balance, payroll deductions, and withdrawal requests.</small>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#retentionWithdrawalModal">
-                <i class="bi bi-cash-coin"></i> Request Withdrawal
-            </button>
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="{{ route('employee_page.retention_approvals.index') }}" class="btn btn-outline-primary btn-sm">
+                    Review Authorizations
+                </a>
+                <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#retentionWithdrawalModal">
+                    <i class="bi bi-cash-coin"></i> Request Withdrawal
+                </button>
+            </div>
         </div>
         <div class="card-body">
             <div class="row g-3 mb-4">

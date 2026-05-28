@@ -29,6 +29,12 @@ class EmployeeRetentionDeductionService
             return null;
         }
 
+        $setting->loadMissing('retentionRequest');
+
+        if (!$this->isDueForPayrollPeriod($setting, $month, $year, $period)) {
+            return null;
+        }
+
         $deductionId = $this->retentionDeductionId();
         if (!$deductionId) {
             return null;
@@ -145,5 +151,20 @@ class EmployeeRetentionDeductionService
     private function payrollReference(int $employeeId, int $month, int $year, int $period): string
     {
         return sprintf('retention:%d:%04d:%02d:%d', $employeeId, $year, $month, $period);
+    }
+
+    private function isDueForPayrollPeriod(EmployeeRetentionSetting $setting, int $month, int $year, int $period): bool
+    {
+        $request = $setting->retentionRequest;
+
+        if (!$request || !$request->start_month || !$request->start_year) {
+            return true;
+        }
+
+        $startPeriod = $request->start_pay_period ?: 1;
+        $currentKey = ($year * 10000) + ($month * 100) + $period;
+        $startKey = ((int) $request->start_year * 10000) + ((int) $request->start_month * 100) + (int) $startPeriod;
+
+        return $currentKey >= $startKey;
     }
 }

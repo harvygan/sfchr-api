@@ -14,9 +14,9 @@
                 <h5 class="mb-0 fw-semibold">Retention / Employee Savings</h5>
                 <small class="text-muted">Manage retention settings and employee withdrawal requests.</small>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#retentionSettingModal">
-                <i class="bi bi-gear"></i> Retention Setting
-            </button>
+            <a href="{{ route('transaction.retention_requests.index') }}" class="btn btn-primary btn-sm">
+                <i class="bi bi-file-earmark-text"></i> Retention Requests
+            </a>
         </div>
         <div class="card-body">
             <div class="row g-3 mb-4">
@@ -103,38 +103,6 @@
     </div>
 </div>
 
-<div class="modal fade" id="retentionSettingModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form class="modal-content" id="retentionSettingForm">
-            @csrf
-            <div class="modal-header">
-                <h5 class="modal-title fw-semibold">Employee Retention Setting</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Employee</label>
-                    <select class="form-select" id="retentionEmployeeSelect" name="employee_id" required></select>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Deduction Amount Per Payroll</label>
-                    <input type="number" class="form-control" name="deduction_amount" id="retentionDeductionAmount" min="0" step="0.01" required>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Status</label>
-                    <select class="form-select" name="status" id="retentionSettingStatus" required>
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
-                    </select>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="submit" class="btn btn-primary">Save Setting</button>
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-            </div>
-        </form>
-    </div>
-</div>
 @endsection
 
 @push('scripts')
@@ -145,9 +113,7 @@ window.pageConfig = {
         show: @json(route('transaction.retention_withdrawals.show', ['id' => '__ID__'])),
         approve: @json(route('transaction.retention_withdrawals.approve', ['id' => '__ID__'])),
         reject: @json(route('transaction.retention_withdrawals.reject', ['id' => '__ID__'])),
-        release: @json(route('transaction.retention_withdrawals.release', ['id' => '__ID__'])),
-        employees: @json(route('transaction.retention_withdrawals.employees')),
-        saveSetting: @json(route('transaction.retention_withdrawals.settings.store'))
+        release: @json(route('transaction.retention_withdrawals.release', ['id' => '__ID__']))
     },
     csrfToken: @json(csrf_token())
 };

@@ -1,0 +1,258 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Models\EmployeeRetentionRequest;
+use App\Models\EmployeeRetentionRequestHistory;
+use App\Models\EmployeeRetentionSetting;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class RetentionPayrollSyncService
+{
+    public function createActiveSettingFromApprovedRequest(
+        EmployeeRetentionRequest $request,
+        ?int $actorUserId = null,
+        ?string $ipAddress = null,
+        ?string $userAgent = null
+    ): EmployeeRetentionSetting {
+        $actorUserId ??= Auth::id();
+
+        return DB::transaction(function () use ($request, $actorUserId, $ipAddress, $userAgent) {
+            $lockedRequest = EmployeeRetentionRequest::query()
+                ->whereKey($request->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedRequest->status !== EmployeeRetentionRequest::STATUS_APPROVED) {
+                throw ValidationException::withMessages([
+                    'status' => 'Only approved retention requests can be synced to payroll.',
+                ]);
+            }
+
+            if ($lockedRequest->approved_setting_id) {
+                $existingSetting = EmployeeRetentionSetting::query()
+                    ->whereKey($lockedRequest->approved_setting_id)
+                    ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
+                    ->first();
+
+                if ($existingSetting) {
+                    return $existingSetting;
+                }
+
+                throw ValidationException::withMessages([
+                    'payroll_setting' => 'This retention request is already linked to a non-active payroll setting.',
+                ]);
+            }
+
+            $this->deactivateOtherActiveSettings(
+                employeeId: (int) $lockedRequest->employee_id,
+                actorUserId: $actorUserId,
+                excludeRequestId: (int) $lockedRequest->id,
+                reason: 'Replaced by approved retention request ' . $lockedRequest->reference_no . '.'
+            );
+
+            $setting = EmployeeRetentionSetting::create([
+                'employee_id' => (int) $lockedRequest->employee_id,
+                'retention_request_id' => (int) $lockedRequest->id,
+                'deduction_amount' => round((float) $lockedRequest->deduction_amount, 2),
+                'deduction_type' => $lockedRequest->deduction_type,
+                'status' => EmployeeRetentionSetting::STATUS_ACTIVE,
+                'started_at' => now(),
+                'ended_at' => null,
+                'created_by' => $actorUserId,
+                'updated_by' => $actorUserId,
+            ]);
+
+            $old = $lockedRequest->getOriginal();
+            $lockedRequest->update([
+                'approved_setting_id' => (int) $setting->id,
+            ]);
+
+            $this->writeHistory(
+                request: $lockedRequest->fresh(),
+                action: 'synced_to_payroll',
+                description: sprintf(
+                    'Created active payroll retention setting: request_id=%d, setting_id=%d, deduction_amount=%s.',
+                    (int) $lockedRequest->id,
+                    (int) $setting->id,
+                    number_format((float) $setting->deduction_amount, 2, '.', '')
+                ),
+                oldValues: $old,
+                newValues: $lockedRequest->fresh()->toArray(),
+                actorUserId: $actorUserId,
+                ipAddress: $ipAddress,
+                userAgent: $userAgent
+            );
+
+            return $setting->fresh(['retentionRequest']);
+        });
+    }
+
+    public function cancelPayrollSettingForRequest(
+        EmployeeRetentionRequest $request,
+        ?int $actorUserId = null,
+        ?string $reason = null,
+        ?string $ipAddress = null,
+        ?string $userAgent = null
+    ): void {
+        $actorUserId ??= Auth::id();
+
+        DB::transaction(function () use ($request, $actorUserId, $reason, $ipAddress, $userAgent) {
+            $lockedRequest = EmployeeRetentionRequest::query()
+                ->whereKey($request->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (!$lockedRequest->approved_setting_id) {
+                return;
+            }
+
+            $setting = EmployeeRetentionSetting::query()
+                ->whereKey($lockedRequest->approved_setting_id)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$setting || $setting->status !== EmployeeRetentionSetting::STATUS_ACTIVE) {
+                return;
+            }
+
+            $old = $setting->getOriginal();
+            $setting->update([
+                'status' => EmployeeRetentionSetting::STATUS_CANCELLED,
+                'ended_at' => now(),
+                'updated_by' => $actorUserId,
+            ]);
+
+            $this->writeHistory(
+                request: $lockedRequest->fresh(),
+                action: 'payroll_setting_cancelled',
+                description: sprintf(
+                    'Cancelled active payroll retention setting: setting_id=%d, reason=%s.',
+                    (int) $setting->id,
+                    $reason ?: 'No reason provided'
+                ),
+                oldValues: $old,
+                newValues: $setting->fresh()->toArray(),
+                actorUserId: $actorUserId,
+                ipAddress: $ipAddress,
+                userAgent: $userAgent
+            );
+        });
+    }
+
+    public function completePayrollSettingForRequest(
+        EmployeeRetentionRequest $request,
+        ?int $actorUserId = null,
+        ?string $ipAddress = null,
+        ?string $userAgent = null
+    ): void {
+        $actorUserId ??= Auth::id();
+
+        DB::transaction(function () use ($request, $actorUserId, $ipAddress, $userAgent) {
+            $lockedRequest = EmployeeRetentionRequest::query()
+                ->whereKey($request->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (!$lockedRequest->approved_setting_id) {
+                return;
+            }
+
+            $setting = EmployeeRetentionSetting::query()
+                ->whereKey($lockedRequest->approved_setting_id)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$setting || $setting->status !== EmployeeRetentionSetting::STATUS_ACTIVE) {
+                return;
+            }
+
+            $old = $setting->getOriginal();
+            $setting->update([
+                'status' => EmployeeRetentionSetting::STATUS_COMPLETED,
+                'ended_at' => now(),
+                'updated_by' => $actorUserId,
+            ]);
+
+            $this->writeHistory(
+                request: $lockedRequest->fresh(),
+                action: 'payroll_setting_completed',
+                description: sprintf('Completed payroll retention setting: setting_id=%d.', (int) $setting->id),
+                oldValues: $old,
+                newValues: $setting->fresh()->toArray(),
+                actorUserId: $actorUserId,
+                ipAddress: $ipAddress,
+                userAgent: $userAgent
+            );
+        });
+    }
+
+    private function deactivateOtherActiveSettings(int $employeeId, int $actorUserId, int $excludeRequestId, string $reason): void
+    {
+        $activeSettings = EmployeeRetentionSetting::query()
+            ->where('employee_id', $employeeId)
+            ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($activeSettings as $setting) {
+            if ((int) ($setting->retention_request_id ?? 0) === $excludeRequestId) {
+                continue;
+            }
+
+            $old = $setting->getOriginal();
+            $setting->update([
+                'status' => EmployeeRetentionSetting::STATUS_INACTIVE,
+                'ended_at' => now(),
+                'updated_by' => $actorUserId,
+            ]);
+
+            if (!$setting->retentionRequest) {
+                continue;
+            }
+
+            $this->writeHistory(
+                request: $setting->retentionRequest,
+                action: 'payroll_setting_cancelled',
+                description: sprintf(
+                    'Deactivated previous active retention setting: setting_id=%d, reason=%s.',
+                    (int) $setting->id,
+                    $reason
+                ),
+                oldValues: $old,
+                newValues: $setting->fresh()->toArray(),
+                actorUserId: $actorUserId,
+                ipAddress: null,
+                userAgent: null
+            );
+        }
+    }
+
+    private function writeHistory(
+        EmployeeRetentionRequest $request,
+        string $action,
+        string $description,
+        ?array $oldValues,
+        ?array $newValues,
+        ?int $actorUserId,
+        ?string $ipAddress,
+        ?string $userAgent
+    ): EmployeeRetentionRequestHistory {
+        return EmployeeRetentionRequestHistory::create([
+            'employee_retention_request_id' => (int) $request->id,
+            'employee_id' => (int) $request->employee_id,
+            'action' => $action,
+            'description' => $description,
+            'old_values' => $oldValues,
+            'new_values' => $newValues,
+            'actor_user_id' => $actorUserId,
+            'ip_address' => $ipAddress,
+            'user_agent' => $userAgent,
+            'created_at' => now(),
+        ]);
+    }
+}

@@ -6,6 +6,9 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Spatie\Permission\Traits\HasRoles;
 use App\Models\Announcement;
 use App\Models\EmployeeModel;
+use App\Models\EmployeeRetentionRequest;
+use App\Models\EmployeeRetentionRequestHistory;
+use App\Models\EmployeeRetentionSetting;
 use App\Models\Memo;
 use App\Models\MemoDecision;
 use App\Models\System\LogHistory;
@@ -62,5 +65,30 @@ class UserModel extends Authenticatable
     public function announcements()
     {
         return $this->hasMany(Announcement::class, 'posted_by', 'id');
+    }
+
+    public function requestedRetentionRequests()
+    {
+        return $this->hasMany(EmployeeRetentionRequest::class, 'requested_by_user_id', 'id');
+    }
+
+    public function approvedRetentionRequests()
+    {
+        return $this->hasMany(EmployeeRetentionRequest::class, 'employee_approval_user_id', 'id');
+    }
+
+    public function cancelledRetentionRequests()
+    {
+        return $this->hasMany(EmployeeRetentionRequest::class, 'cancelled_by_user_id', 'id');
+    }
+
+    public function retentionRequestHistories()
+    {
+        return $this->hasMany(EmployeeRetentionRequestHistory::class, 'actor_user_id', 'id');
+    }
+
+    public function createdRetentionSettings()
+    {
+        return $this->hasMany(EmployeeRetentionSetting::class, 'created_by', 'id');
     }
 }

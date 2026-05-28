@@ -173,31 +173,8 @@ function postAction(route, successTitle) {
     });
 }
 
-function initEmployeeSelect() {
-    if (!$.fn.select2) {
-        return;
-    }
-
-    $('#retentionEmployeeSelect').select2({
-        dropdownParent: $('#retentionSettingModal'),
-        placeholder: 'Search employee...',
-        ajax: {
-            url: ROUTES.employees,
-            dataType: 'json',
-            delay: 250,
-            data: params => ({ q: params.term || '' }),
-            processResults: data => data
-        }
-    }).on('select2:select', function (event) {
-        const row = event.params.data || {};
-        $('#retentionDeductionAmount').val(row.deduction_amount || 0);
-        $('#retentionSettingStatus').val(row.status || 'inactive');
-    });
-}
-
 $(function () {
     initTable();
-    initEmployeeSelect();
     loadRows();
 
     $('#retentionStatus, #retentionDateFrom, #retentionDateTo').on('change', loadRows);
@@ -252,21 +229,4 @@ $(function () {
         });
     });
 
-    $('#retentionSettingForm').on('submit', function (event) {
-        event.preventDefault();
-        request({
-            method: 'POST',
-            url: ROUTES.saveSetting,
-            data: $(this).serialize(),
-            successCallback: function (response) {
-                $('#retentionSettingModal').modal('hide');
-                $('#retentionSettingForm')[0].reset();
-                $('#retentionEmployeeSelect').val(null).trigger('change');
-                Swal.fire('Saved', response.message || 'Retention setting saved.', 'success');
-            },
-            errorCallback: function (xhr) {
-                validationError(xhr, 'Unable to save retention setting.');
-            }
-        });
-    });
 });
