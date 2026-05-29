@@ -19,6 +19,12 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
+        @can('employee official business print settings manage')
+        <button type="button" class="btn btn-outline-primary btn-sm px-3" id="btnFieldWorkPrintSettings">
+          <i class="bi bi-printer"></i> Print Settings
+        </button>
+        @endcan
+
         <input type="text"
                id="obSearch"
                class="form-control form-control-sm table-search"
@@ -83,6 +89,7 @@
                   <th colspan="2" class="text-center">AM</th>
                   <th colspan="2" class="text-center">PM</th>
                   <th class="col-superior" rowspan="2">Superior</th>
+                  <th class="col-action text-end" rowspan="2">Action</th>
                 </tr>
                 <tr>
                   <th class="col-am text-center">IN</th>
@@ -102,6 +109,8 @@
   </div>
 
 </div>
+
+@include('pages.partials.official_business.field_work_print_settings_modal')
 @endsection
 
 @push('scripts')
@@ -109,13 +118,19 @@
   window.dtrFilingOfficialBusinessConfig = {
     csrfToken: @json(csrf_token()),
     routes: {
-      list: @json(route('report.DTRFilling.OfficialBusiness.list'))
+      list: @json(route('report.DTRFilling.OfficialBusiness.list')),
+      fieldWorkPrint: @json(route('report.DTRFilling.OfficialBusiness.field_work_print', ['id' => '__ID__'])),
+      printSettings: @json(route('report.DTRFilling.OfficialBusiness.field_work_print_settings')),
+      savePrintSettings: @json(route('report.DTRFilling.OfficialBusiness.field_work_print_settings.save'))
     },
     permissions: {
       view: @json(auth()->user()?->can('report official business') ?? false),
-      print: @json(auth()->user()?->can('download official business') ?? false)
+      print: @json(auth()->user()?->can('download official business') ?? false),
+      fieldWorkPrint: @json(auth()->user()?->can('employee official business print') ?? false),
+      managePrintSettings: @json(auth()->user()?->can('employee official business print settings manage') ?? false)
     }
   };
 </script>
 <script src="{{ asset('js/report/DTRFilling/OfficialBusiness.js') }}"></script>
+<script src="{{ asset('js/official_business/official_business_print.js') }}"></script>
 @endpush

@@ -247,6 +247,10 @@ Route::prefix('employee_page')
                             ->name('dtr-save')
                             ->middleware('permission:set leave dtr');
 
+                        Route::get('/{leave}/print', 'print')
+                            ->name('print')
+                            ->middleware('permission:employee leave print');
+
                         Route::get('/{leave}', 'show')
                             ->name('show')
                             ->middleware('permission:edit employee leave');
@@ -317,6 +321,11 @@ Route::prefix('employee_page')
                             ->whereNumber('id')
                             ->name('show')
                             ->middleware('permission:view employee official business');
+
+                        Route::get('{id}/print', 'print')
+                            ->whereNumber('id')
+                            ->name('print')
+                            ->middleware('permission:employee official business print');
 
                         Route::post('store', 'store')
                             ->name('store')
@@ -888,6 +897,18 @@ Route::prefix('DTRPost')
             ->group(function () {
                 Route::get('/', [DtrFillingLeaveController::class, 'index'])->name('index');
                 Route::get('/list', [DtrFillingLeaveController::class, 'list'])->name('list');
+
+                Route::get('/print-settings', [DtrFillingLeaveController::class, 'printSettings'])
+                    ->middleware('permission:employee leave print settings manage')
+                    ->name('print_settings');
+
+                Route::post('/print-settings', [DtrFillingLeaveController::class, 'savePrintSettings'])
+                    ->middleware('permission:employee leave print settings manage')
+                    ->name('print_settings.save');
+
+                Route::get('/{leave}/print', [DtrFillingLeaveController::class, 'print'])
+                    ->middleware('permission:admin leave print')
+                    ->name('print');
         });
 
         // ========= OFFICIAL BUSINESS =========
@@ -899,6 +920,19 @@ Route::prefix('DTRPost')
                 Route::get('/', [DtrFillingOfficialBusiness::class, 'index'])->name('index');
 
                 Route::get('/list', [DtrFillingOfficialBusiness::class, 'list'])->name('list');
+
+                Route::get('/{id}/field-work-print', [DtrFillingOfficialBusiness::class, 'print'])
+                    ->whereNumber('id')
+                    ->middleware('permission:employee official business print')
+                    ->name('field_work_print');
+
+                Route::get('/field-work-print-settings', [DtrFillingOfficialBusiness::class, 'printSettings'])
+                    ->middleware('permission:employee official business print settings manage')
+                    ->name('field_work_print_settings');
+
+                Route::post('/field-work-print-settings', [DtrFillingOfficialBusiness::class, 'savePrintSettings'])
+                    ->middleware('permission:employee official business print settings manage')
+                    ->name('field_work_print_settings.save');
         });
 
         // ========= OVERTIME CLAIM =========
@@ -1541,6 +1575,18 @@ Route::prefix('transaction')
                             ->middleware('permission:transaction leave')
                             ->name('disapproved');
 
+                        Route::get('/print-settings', 'printSettings')
+                            ->middleware('permission:employee leave print settings manage')
+                            ->name('print_settings');
+
+                        Route::post('/print-settings', 'savePrintSettings')
+                            ->middleware('permission:employee leave print settings manage')
+                            ->name('print_settings.save');
+
+                        Route::get('/{leave}/print', 'print')
+                            ->middleware('permission:admin leave print')
+                            ->name('print');
+
                         Route::get('/{leave}', 'show')
                             ->middleware('permission:transaction leave')
                             ->name('show');
@@ -1571,6 +1617,19 @@ Route::prefix('transaction')
                             ->whereNumber('id')
                             ->middleware('permission:transaction official business')
                             ->name('show');
+
+                        Route::get('/{id}/field-work-print', 'print')
+                            ->whereNumber('id')
+                            ->middleware('permission:employee official business print')
+                            ->name('field_work_print');
+
+                        Route::get('/field-work-print-settings', 'printSettings')
+                            ->middleware('permission:employee official business print settings manage')
+                            ->name('field_work_print_settings');
+
+                        Route::post('/field-work-print-settings', 'savePrintSettings')
+                            ->middleware('permission:employee official business print settings manage')
+                            ->name('field_work_print_settings.save');
 
                         Route::post('/store', 'store')
                             ->middleware('permission:store transaction official business')

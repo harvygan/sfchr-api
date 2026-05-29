@@ -8,16 +8,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Leaveconsume;
 use App\Models\LeaveFile;
 use App\Models\Leavehrapp;
+use App\Services\LeavePrintService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class LeaveController extends Controller
 {
     public function __construct(
-        private readonly ActivityLogger $activityLogger
+        private readonly ActivityLogger $activityLogger,
+        private readonly LeavePrintService $printService
     ) {
         $this->middleware('permission:transaction leave')->only([
             'index',
@@ -33,6 +36,15 @@ class LeaveController extends Controller
 
         $this->middleware('permission:disapprove transaction leave')->only([
             'disapprove',
+        ]);
+
+        $this->middleware('permission:admin leave print')->only([
+            'print',
+        ]);
+
+        $this->middleware('permission:employee leave print settings manage')->only([
+            'printSettings',
+            'savePrintSettings',
         ]);
     }
 
@@ -126,6 +138,59 @@ class LeaveController extends Controller
                 'approved_others_text' => $leave->appdayname ?? '',
                 'hr_remark'            => $leave->apprecname ?? '',
             ],
+        ]);
+    }
+
+    public function print(LeaveFile $leave): View
+    {
+        abort_unless(auth()->user()?->can('admin leave print'), 403);
+
+        $this->logActivity(
+            actionKey: 'print',
+            activity: 'Printed leave request form from leave transaction page: id=' . $leave->id . '.',
+            employeeId: (int) ($leave->emid ?? 0) ?: null
+        );
+
+        return view(
+            'pages.employee_page.filling.leave.leave_request_print',
+            $this->printService->buildPrintablePayload($leave)
+        );
+    }
+
+    public function printSettings(): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('employee leave print settings manage'), 403);
+
+        return response()->json([
+            'status' => true,
+            'settings' => $this->printService->settings(),
+        ]);
+    }
+
+    public function savePrintSettings(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('employee leave print settings manage'), 403);
+
+        $validated = $request->validate([
+            'company_name' => ['nullable', 'string', 'max:255'],
+            'company_address' => ['nullable', 'string', 'max:500'],
+            'company_contact' => ['nullable', 'string', 'max:255'],
+            'company_email' => ['nullable', 'email', 'max:255'],
+            'show_logo' => ['nullable', 'boolean'],
+            'auto_print' => ['nullable', 'boolean'],
+            'approved_by_name' => ['nullable', 'string', 'max:255'],
+            'approved_by_position' => ['nullable', 'string', 'max:255'],
+            'president_name' => ['nullable', 'string', 'max:255'],
+            'president_position' => ['nullable', 'string', 'max:255'],
+            'footer_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $settings = $this->printService->saveSettings($validated, auth()->id());
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Leave print settings saved successfully.',
+            'settings' => $settings,
         ]);
     }
 

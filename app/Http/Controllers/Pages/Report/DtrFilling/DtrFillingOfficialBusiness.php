@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\OBTime;
+use App\Services\OfficialBusinessPrintService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -18,8 +19,10 @@ class DtrFillingOfficialBusiness extends Controller
 {
     private const MODULE_KEY = 'official_business_report';
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
-    {
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly OfficialBusinessPrintService $printService
+    ) {
         $this->middleware('auth');
     }
 
@@ -82,6 +85,7 @@ class DtrFillingOfficialBusiness extends Controller
                 : ($row->noteid ? ('EMPID: ' . $row->noteid) : '');
 
             return [
+                'id' => (int) $row->id,
                 'employee_name' => $employeeName,
                 'date_filed'    => $this->formatDate($row->filingdate),
                 'purpose'       => $row->lpurpos ?? '',
@@ -97,6 +101,68 @@ class DtrFillingOfficialBusiness extends Controller
         return response()->json([
             'status' => true,
             'data'   => $data,
+        ]);
+    }
+
+    public function print(int $id): View
+    {
+        abort_unless(auth()->user()?->can('employee official business print'), 403);
+
+        $row = OBTime::query()
+            ->officialBusiness()
+            ->with([
+                'employee.department',
+                'employee.position',
+                'employee.branchDetail',
+                'notedEmployee',
+            ])
+            ->findOrFail($id);
+
+        $this->writeActivityLog(
+            actionKey: 'print',
+            activity: 'Printed field work form from official business report: id=' . $row->id . '.',
+            employeeId: $row->employee?->id
+        );
+
+        return view(
+            'pages.employee_page.filling.official_business.field_work_print',
+            $this->printService->buildPrintablePayload($row)
+        );
+    }
+
+    public function printSettings(): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('employee official business print settings manage'), 403);
+
+        return response()->json([
+            'status' => true,
+            'settings' => $this->printService->settings(),
+        ]);
+    }
+
+    public function savePrintSettings(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('employee official business print settings manage'), 403);
+
+        $validated = $request->validate([
+            'company_name' => ['nullable', 'string', 'max:255'],
+            'company_address' => ['nullable', 'string', 'max:500'],
+            'company_contact' => ['nullable', 'string', 'max:255'],
+            'company_email' => ['nullable', 'email', 'max:255'],
+            'default_approved_by' => ['nullable', 'string', 'max:255'],
+            'operations_manager_name' => ['nullable', 'string', 'max:255'],
+            'operations_manager_signature_label' => ['required', 'string', 'max:255'],
+            'show_logo' => ['nullable', 'boolean'],
+            'auto_print' => ['nullable', 'boolean'],
+            'footer_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $settings = $this->printService->saveSettings($validated, auth()->id());
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Field work print settings saved successfully.',
+            'settings' => $settings,
         ]);
     }
 

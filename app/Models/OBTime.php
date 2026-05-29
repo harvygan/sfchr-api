@@ -52,6 +52,7 @@ class OBTime extends Model
         'approvid',
         'approapp',
         'placevisit',
+        'destination_from',
         'leavefile',
         'leavefileapp'
     ];

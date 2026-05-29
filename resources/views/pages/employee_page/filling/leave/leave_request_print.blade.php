@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Leave Request Form</title>
+    <link rel="stylesheet" href="{{ asset('css/print/leave-request-form.css') }}">
+</head>
+<body>
+    <div class="lrf-toolbar">
+        <button type="button" class="lrf-button secondary" onclick="window.close()">Close</button>
+        <button type="button" class="lrf-button" onclick="window.print()">Print</button>
+    </div>
+
+    <main class="lrf-page">
+        <section class="lrf-form">
+            <header class="lrf-header">
+                @if($settings->show_logo && $logo_exists)
+                    <img class="lrf-logo" src="{{ asset('images/company-logo/dgi logo.png') }}" alt="Company Logo">
+                @endif
+                <div class="lrf-company">
+                    <div class="lrf-company-name">{{ $company['name'] }}</div>
+                    <div>{{ $company['address'] }}</div>
+                    <div>
+                        @if($company['contact']) Contact: {{ $company['contact'] }} @endif
+                        @if($company['email']) <span class="lrf-email">Email: {{ $company['email'] }}</span> @endif
+                    </div>
+                </div>
+            </header>
+
+            <h1 class="lrf-title">LEAVE REQUEST FORM</h1>
+
+            <div class="lrf-details">
+                <div class="lrf-details-left">
+                    <div class="lrf-field"><span>EMPLOYEE NAME:</span><strong>{{ $employee['name'] }}</strong></div>
+                    <div class="lrf-field"><span>COMPANY NAME:</span><strong>{{ $employee['company'] }}</strong></div>
+                    <div class="lrf-field"><span>POSITION:</span><strong>{{ $employee['position'] }}</strong></div>
+                </div>
+
+                <div class="lrf-details-right">
+                    <div class="lrf-field"><span>DATE FILED:</span><strong>{{ $dates['filed'] }}</strong></div>
+                    <div class="lrf-field"><span>LEAVE START DATE:</span><strong>{{ $dates['start'] }}</strong></div>
+                    <div class="lrf-field"><span>LEAVE END DATE:</span><strong>{{ $dates['end'] }}</strong></div>
+                </div>
+            </div>
+
+            <div class="lrf-type-area">
+                <div class="lrf-type-left">
+                    <label><span class="lrf-check">{{ $leave_type['sick'] ? '/' : '' }}</span> SICK</label>
+                    <label><span class="lrf-check">{{ $leave_type['vacation'] ? '/' : '' }}</span> VACATION</label>
+                    <label class="lrf-others-line">
+                        <span class="lrf-check">{{ $leave_type['others'] ? '/' : '' }}</span>
+                        <span>OTHERS:</span>
+                        <em>Please Specify</em>
+                        <strong>{{ $leave_type['other_text'] }}</strong>
+                    </label>
+                </div>
+
+                <div class="lrf-type-right">
+                    <label>PAID LEAVE <span class="lrf-check">{{ $leave_type['paid'] ? '/' : '' }}</span></label>
+                    <label>UNPAID LEAVE <span class="lrf-check">{{ $leave_type['unpaid'] ? '/' : '' }}</span></label>
+                </div>
+            </div>
+
+            <div class="lrf-midline">
+                <div class="lrf-employee-signature">
+                    <span>EMPLOYEE SIGNATURE:</span>
+                    <strong>{{ $signatories['employee'] }}</strong>
+                </div>
+
+                <div class="lrf-remaining-paid">
+                    <span>REMAINING PAID LEAVE</span>
+                    <div class="lrf-rem-box">
+                        <strong>{{ number_format($remaining['sick'], 2) }}</strong>
+                        <small>SICK</small>
+                    </div>
+                    <div class="lrf-rem-box">
+                        <strong>{{ number_format($remaining['vacation'], 2) }}</strong>
+                        <small>VACATION</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lrf-approved-title">APPROVED BY:</div>
+
+            <div class="lrf-signature-row">
+                <div class="lrf-signature-block">
+                    <strong>{{ $signatories['operations_manager'] }}</strong>
+                    <div class="lrf-signature-line"></div>
+                    <span>OPERATIONS MANAGER</span>
+                    <span>Signature Over Printed Name</span>
+                    <span>Date &amp; Time</span>
+                </div>
+
+                <div class="lrf-signature-block">
+                    <strong>{{ $signatories['president'] }}</strong>
+                    <div class="lrf-signature-line"></div>
+                    <span>{{ strtoupper($signatories['president_position']) }}</span>
+                    <span>Signature Over Printed Name</span>
+                    <span>Date &amp; Time</span>
+                </div>
+            </div>
+
+            @if($footer_notes)
+                <footer class="lrf-footer">{{ $footer_notes }}</footer>
+            @endif
+        </section>
+    </main>
+
+    @if($settings->auto_print)
+        <script>
+            window.addEventListener('load', function () {
+                window.print();
+            });
+        </script>
+    @endif
+</body>
+</html>

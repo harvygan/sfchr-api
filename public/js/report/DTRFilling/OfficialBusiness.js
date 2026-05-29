@@ -222,6 +222,7 @@
             $td.eq(7).addClass('col-pm');
             $td.eq(8).addClass('col-pm');
             $td.eq(9).addClass('col-superior');
+            $td.eq(10).addClass('col-action text-end');
         });
 
         if (obTable) {
@@ -251,7 +252,8 @@
                 emptyTable: 'No data available in table'
             },
             columnDefs: [
-                { targets: [5, 6, 7, 8], className: 'text-center' }
+                { targets: [5, 6, 7, 8], className: 'text-center' },
+                { targets: [10], orderable: false, searchable: false, className: 'text-end' }
             ],
             drawCallback: function () {
                 applyDynamicColumnClasses();
@@ -302,6 +304,14 @@
             }
 
             window.print();
+        });
+
+        $('#obTable tbody').on('click', '.btn-print-field-work', function () {
+            if (!OB_PERMISSIONS.fieldWorkPrint) {
+                return;
+            }
+
+            window.open(routeWithId(OB_ROUTES.fieldWorkPrint, $(this).data('id')), '_blank', 'noopener');
         });
 
         $(window).on('resize orientationchange', debounce(function () {
@@ -361,6 +371,17 @@
         obTable.clear();
 
         rows.forEach(function (row, index) {
+            const printAction = OB_PERMISSIONS.fieldWorkPrint
+                ? `
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary btn-print-field-work"
+                            data-id="${escapeHtml(row.id ?? '')}"
+                            title="Print Field Work Form">
+                        <i class="bi bi-printer"></i>
+                    </button>
+                `
+                : '<span class="text-muted small">No action</span>';
+
             obTable.row.add([
                 `<div class="cell-value">${index + 1}</div>`,
                 `<div class="employee-name">${row.employee_name ?? ''}</div>`,
@@ -371,7 +392,8 @@
                 `<div class="cell-value">${row.am_out ?? ''}</div>`,
                 `<div class="cell-value">${row.pm_in ?? ''}</div>`,
                 `<div class="cell-value">${row.pm_out ?? ''}</div>`,
-                `<div class="superior-text">${row.superior ?? ''}</div>`
+                `<div class="superior-text">${row.superior ?? ''}</div>`,
+                `<div class="d-flex justify-content-end">${printAction}</div>`
             ]);
         });
 
@@ -383,6 +405,19 @@
         }
 
         queueStickyHeaderSync();
+    }
+
+    function routeWithId(template, id) {
+        return String(template || '').replace('__ID__', id);
+    }
+
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
     }
 
     window.loadDtrFilingOfficialBusiness = loadOB;

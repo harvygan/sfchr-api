@@ -228,9 +228,14 @@
                     <textarea class="form-control" rows="3" name="purpose" id="purpose" placeholder="Enter purpose" required></textarea>
                   </div>
 
-                  <div class="col-12">
-                    <label class="form-label">Destination</label>
-                    <textarea class="form-control" rows="3" name="destination" id="destination" placeholder="Enter destination" required></textarea>
+                  <div class="col-md-6">
+                    <label class="form-label">Destination From</label>
+                    <input type="text" class="form-control" name="destination_from" id="destination_from" placeholder="Starting point" required>
+                  </div>
+
+                  <div class="col-md-6">
+                    <label class="form-label">Destination To</label>
+                    <input type="text" class="form-control" name="destination" id="destination" placeholder="Destination" required>
                   </div>
 
                   <div class="col-12">
@@ -335,6 +340,7 @@
     </div>
   </div>
 </div>
+
 @endsection
 
 @push('scripts')
@@ -345,6 +351,7 @@ window.pageConfig = {
         store: @json(route('employee_page.filling.official_business.store')),
         show: @json(route('employee_page.filling.official_business.show', ['id' => '__ID__'])),
         delete: @json(route('employee_page.filling.official_business.delete', ['id' => '__ID__'])),
+        print: @json(route('employee_page.filling.official_business.print', ['id' => '__ID__'])),
         employees: @json(route('report.employee.list'))
     },
     csrfToken: @json(csrf_token()),
@@ -353,7 +360,8 @@ window.pageConfig = {
         create: @json(auth()->user()?->can('employee filling official business')),
         edit: @json(auth()->user()?->can('employee filling official business')),
         delete: @json(auth()->user()?->can('employee filling official business')),
-        download: false
+        download: false,
+        print: @json(auth()->user()?->can('employee official business print'))
     },
     defaults: {
         today: @json(now()->format('Y-m-d')),

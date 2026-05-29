@@ -218,6 +218,17 @@ $(function () {
             `;
         }
 
+        if (PERMISSIONS.print) {
+            buttons += `
+                <button type="button"
+                        class="btn btn-sm btn-outline-primary ob-action-btn btn-print-ob"
+                        data-id="${row.id}"
+                        title="Print Field Work Form">
+                    <i class="bi bi-printer"></i>
+                </button>
+            `;
+        }
+
         if (!buttons) {
             buttons = '<span class="text-muted small">No action</span>';
         }
@@ -330,6 +341,7 @@ $(function () {
         $('#noted_by').val(DEFAULTS.supervisorName || '');
         $('#employee_name').val(DEFAULTS.employeeName || '');
         $('#purpose').val('');
+        $('#destination_from').val('');
         $('#destination').val('');
         pickerTarget = null;
 
@@ -363,6 +375,7 @@ $(function () {
                 $('#ob_id').val(row.id ?? '');
                 $('#filing_date').val(row.filing_date ?? '');
                 $('#purpose').val(row.purpose ?? '');
+                $('#destination_from').val(row.destination_from ?? '');
                 $('#destination').val(row.destination ?? '');
                 $('#travel_from').val(row.travel_from ?? '');
                 $('#travel_to').val(row.travel_to ?? '');
@@ -524,6 +537,14 @@ $(function () {
             }
 
             deleteOB($(this).data('id'));
+        });
+
+        $obTableBody.on('click', '.btn-print-ob', function () {
+            if (!PERMISSIONS.print) {
+                return;
+            }
+
+            window.open(apiUrl(ROUTES.print, $(this).data('id')), '_blank', 'noopener');
         });
 
         $obForm.on('submit', function (e) {

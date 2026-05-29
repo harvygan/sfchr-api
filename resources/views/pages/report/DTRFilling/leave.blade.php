@@ -19,6 +19,12 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
+        @can('employee leave print settings manage')
+        <button type="button" class="btn btn-outline-primary btn-sm px-3" id="btnLeavePrintSettings">
+          <i class="bi bi-printer"></i> Print Settings
+        </button>
+        @endcan
+
         <input type="text"
                id="leaveSearch"
                class="form-control form-control-sm table-search"
@@ -82,6 +88,7 @@
                   <th class="col-date-from">Date From</th>
                   <th class="col-date-to">Date To</th>
                   <th class="col-days">No of Day(s)</th>
+                  <th class="col-action text-end">Action</th>
                 </tr>
               </thead>
               <tbody></tbody>
@@ -95,6 +102,8 @@
   </div>
 
 </div>
+
+@include('pages.partials.leave.leave_print_settings_modal')
 @endsection
 
 @push('scripts')
@@ -102,14 +111,20 @@
   window.dtrFilingLeaveConfig = {
     csrfToken: @json(csrf_token()),
     routes: {
-      list: @json(route('report.DTRFilling.leave.list'))
+      list: @json(route('report.DTRFilling.leave.list')),
+      print: @json(route('report.DTRFilling.leave.print', ['leave' => '__ID__'])),
+      printSettings: @json(route('report.DTRFilling.leave.print_settings')),
+      savePrintSettings: @json(route('report.DTRFilling.leave.print_settings.save'))
     },
     permissions: {
       view: @json(auth()->user()?->can('report leave') ?? false),
-      print: @json(auth()->user()?->can('download leave report') ?? false)
+      print: @json(auth()->user()?->can('download leave report') ?? false),
+      leavePrint: @json(auth()->user()?->can('admin leave print') ?? false),
+      managePrintSettings: @json(auth()->user()?->can('employee leave print settings manage') ?? false)
     }
   };
 </script>
 
 <script src="{{ asset('js/report/DTRFilling/leave.js') }}"></script>
+<script src="{{ asset('js/leave/leave_print.js') }}"></script>
 @endpush

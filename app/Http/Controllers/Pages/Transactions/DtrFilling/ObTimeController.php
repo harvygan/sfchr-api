@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Pages\Transactions\DtrFilling;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
+use App\Services\OfficialBusinessPrintService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -14,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 class ObTimeController extends Controller
 {
@@ -21,13 +23,23 @@ class ObTimeController extends Controller
     private const MODULE_KEY = 'dtr_filling_official_business';
 
     public function __construct(
-        private readonly ActivityLogger $activityLogger
+        private readonly ActivityLogger $activityLogger,
+        private readonly OfficialBusinessPrintService $printService
     )
     {
         $this->middleware('permission:transaction official business')->only([
             'index',
             'load',
             'show',
+        ]);
+
+        $this->middleware('permission:employee official business print')->only([
+            'print',
+        ]);
+
+        $this->middleware('permission:employee official business print settings manage')->only([
+            'printSettings',
+            'savePrintSettings',
         ]);
 
         $this->middleware('permission:store transaction official business')->only([
@@ -87,6 +99,7 @@ class ObTimeController extends Controller
                 'branch'        => $row->employee?->branchDetail?->name ?? '',
                 'filing_date'   => optional($row->filingdate)->format('Y-m-d'),
                 'purpose'       => $row->lpurpos ?? '',
+                'destination_from' => $row->destination_from ?? '',
                 'destination'   => $row->placevisit ?? '',
                 'travel_from'   => optional($row->dfdate)->format('Y-m-d'),
                 'travel_to'     => optional($row->dtdate)->format('Y-m-d'),
@@ -139,6 +152,7 @@ class ObTimeController extends Controller
                 'branch'        => $row->employee?->branchDetail?->name ?? '',
                 'filing_date'   => optional($row->filingdate)->format('Y-m-d'),
                 'purpose'       => $row->lpurpos ?? '',
+                'destination_from' => $row->destination_from ?? '',
                 'destination'   => $row->placevisit ?? '',
                 'travel_from'   => optional($row->dfdate)->format('Y-m-d'),
                 'travel_to'     => optional($row->dtdate)->format('Y-m-d'),
@@ -153,6 +167,68 @@ class ObTimeController extends Controller
         ]);
     }
 
+    public function print(int $id): View
+    {
+        abort_unless(auth()->user()?->can('employee official business print'), 403);
+
+        $row = OBTime::query()
+            ->officialBusiness()
+            ->with([
+                'employee.department',
+                'employee.position',
+                'employee.branchDetail',
+                'notedEmployee',
+            ])
+            ->findOrFail($id);
+
+        $this->logActivity(
+            actionKey: 'print',
+            activity: 'Printed field work form from official business transaction page: id=' . $row->id . '.',
+            employeeId: $row->employee?->id
+        );
+
+        return view(
+            'pages.employee_page.filling.official_business.field_work_print',
+            $this->printService->buildPrintablePayload($row)
+        );
+    }
+
+    public function printSettings(): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('employee official business print settings manage'), 403);
+
+        return response()->json([
+            'status' => true,
+            'settings' => $this->printService->settings(),
+        ]);
+    }
+
+    public function savePrintSettings(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('employee official business print settings manage'), 403);
+
+        $validated = $request->validate([
+            'company_name' => ['nullable', 'string', 'max:255'],
+            'company_address' => ['nullable', 'string', 'max:500'],
+            'company_contact' => ['nullable', 'string', 'max:255'],
+            'company_email' => ['nullable', 'email', 'max:255'],
+            'default_approved_by' => ['nullable', 'string', 'max:255'],
+            'operations_manager_name' => ['nullable', 'string', 'max:255'],
+            'operations_manager_signature_label' => ['required', 'string', 'max:255'],
+            'show_logo' => ['nullable', 'boolean'],
+            'auto_print' => ['nullable', 'boolean'],
+            'footer_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $settings = $this->printService->saveSettings($validated, auth()->id());
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Field work print settings saved successfully.',
+            'settings' => $settings,
+        ]);
+    }
+
     public function store(Request $request): JsonResponse
     {
         abort_unless(auth()->user()?->can('transaction official business'), 403);
@@ -162,6 +238,7 @@ class ObTimeController extends Controller
             'employee_id'  => ['required', 'integer', 'exists:employee,id'],
             'filing_date'  => ['required', 'date'],
             'purpose'      => ['required', 'string', 'max:1000'],
+            'destination_from' => ['required', 'string', 'max:1000'],
             'destination'  => ['required', 'string', 'max:1000'],
             'travel_from'  => ['required', 'date'],
             'travel_to'    => ['required', 'date', 'after_or_equal:travel_from'],
@@ -195,6 +272,7 @@ class ObTimeController extends Controller
                     'employee' => $ob->employee,
                     'filing_date' => optional($ob->filingdate)->format('Y-m-d'),
                     'purpose' => $ob->lpurpos ?? '',
+                    'destination_from' => $ob->destination_from ?? '',
                     'destination' => $ob->placevisit ?? '',
                     'travel_from' => optional($ob->dfdate)->format('Y-m-d'),
                     'travel_to' => optional($ob->dtdate)->format('Y-m-d'),
@@ -226,6 +304,7 @@ class ObTimeController extends Controller
             $ob->dfdate = $validated['travel_from'];
             $ob->dtdate = $validated['travel_to'];
             $ob->lpurpos = trim($validated['purpose']);
+            $ob->destination_from = trim($validated['destination_from']);
             $ob->placevisit = trim($validated['destination']);
             $ob->tinam = $validated['am_in'] . ':00';
             $ob->toutam = $validated['am_out'] . ':00';
@@ -257,10 +336,11 @@ class ObTimeController extends Controller
 
             $activity = $actionKey === 'create'
                 ? sprintf(
-                    'Created official business filing: id=%d, employee=%s, filing_date=%s, destination=%s, purpose=%s, travel_from=%s, travel_to=%s, am_in=%s, am_out=%s, pm_in=%s, pm_out=%s, days=%s, noted_by=%s.',
+                    'Created official business filing: id=%d, employee=%s, filing_date=%s, destination_from=%s, destination_to=%s, purpose=%s, travel_from=%s, travel_to=%s, am_in=%s, am_out=%s, pm_in=%s, pm_out=%s, days=%s, noted_by=%s.',
                     (int) $ob->id,
                     $this->formatEmployeeReference($employee),
                     $this->formatAuditValue($validated['filing_date']),
+                    $this->formatAuditValue(trim($validated['destination_from'])),
                     $this->formatAuditValue(trim($validated['destination'])),
                     $this->formatAuditValue(trim($validated['purpose'])),
                     $this->formatAuditValue($validated['travel_from']),
@@ -282,6 +362,7 @@ class ObTimeController extends Controller
                             'employee' => $employee,
                             'filing_date' => $validated['filing_date'],
                             'purpose' => trim($validated['purpose']),
+                            'destination_from' => trim($validated['destination_from']),
                             'destination' => trim($validated['destination']),
                             'travel_from' => $validated['travel_from'],
                             'travel_to' => $validated['travel_to'],
@@ -400,6 +481,7 @@ class ObTimeController extends Controller
         foreach ([
                      'filing_date',
                      'purpose',
+                     'destination_from',
                      'destination',
                      'travel_from',
                      'travel_to',

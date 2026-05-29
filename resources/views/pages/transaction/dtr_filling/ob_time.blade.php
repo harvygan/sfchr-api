@@ -17,6 +17,12 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end ob-toolbar">
+                @can('employee official business print settings manage')
+                <button class="btn btn-outline-primary" type="button" id="btnFieldWorkPrintSettings">
+                    <i class="bi bi-printer"></i> Print Settings
+                </button>
+                @endcan
+
                 <button class="btn btn-primary" type="button" id="btnOpenObModal">
                     <i class="bi bi-plus-lg"></i> Add New
                 </button>
@@ -212,9 +218,14 @@
                                         <textarea class="form-control" name="purpose" id="ob_purpose" rows="3" required></textarea>
                                     </div>
 
-                                    <div class="col-12">
-                                        <label class="form-label" for="ob_destination">Destination</label>
-                                        <textarea class="form-control" name="destination" id="ob_destination" rows="3" required></textarea>
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="ob_destination_from">Destination From</label>
+                                        <input type="text" class="form-control" name="destination_from" id="ob_destination_from" required>
+                                    </div>
+
+                                    <div class="col-md-6">
+                                        <label class="form-label" for="ob_destination">Destination To</label>
+                                        <input type="text" class="form-control" name="destination" id="ob_destination" required>
                                     </div>
 
                                     <div class="col-md-6">
@@ -303,6 +314,8 @@
         </div>
     </div>
 </div>
+
+@include('pages.partials.official_business.field_work_print_settings_modal')
 @endsection
 
 @push('scripts')
@@ -314,6 +327,9 @@ window.pageConfig = {
         show: @json(route('transaction.dtr_filling.ob_time.show', ['id' => '__ID__'])),
         store: @json(route('transaction.dtr_filling.ob_time.store')),
         delete: @json(route('transaction.dtr_filling.ob_time.delete')),
+        fieldWorkPrint: @json(route('transaction.dtr_filling.ob_time.field_work_print', ['id' => '__ID__'])),
+        printSettings: @json(route('transaction.dtr_filling.ob_time.field_work_print_settings')),
+        savePrintSettings: @json(route('transaction.dtr_filling.ob_time.field_work_print_settings.save')),
         employees: @json(route('report.employee.list'))
     },
     csrfToken: @json(csrf_token()),
@@ -322,9 +338,12 @@ window.pageConfig = {
         download: false,
         create: @json(auth()->user()?->can('store transaction official business') ?? false),
         edit: @json(auth()->user()?->can('store transaction official business') ?? false),
-        delete: @json(auth()->user()?->can('deleteBatch transaction official business') ?? false)
+        delete: @json(auth()->user()?->can('deleteBatch transaction official business') ?? false),
+        print: @json(auth()->user()?->can('employee official business print') ?? false),
+        managePrintSettings: @json(auth()->user()?->can('employee official business print settings manage') ?? false)
     }
 };
 </script>
 <script src="{{ asset('js/transaction/dtr_filling/ob_time.js') }}"></script>
+<script src="{{ asset('js/official_business/official_business_print.js') }}"></script>
 @endpush

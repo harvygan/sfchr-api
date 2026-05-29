@@ -200,6 +200,14 @@ function bindEvents() {
         deleteOb($(this).data('id'));
     });
 
+    $('#obTable tbody').on('click', '.btn-print-field-work', function () {
+        if (!PERMISSIONS.print) {
+            return;
+        }
+
+        window.open(routeWithId(ROUTES.fieldWorkPrint, $(this).data('id')), '_blank', 'noopener');
+    });
+
     $('#employeeModal').on('shown.bs.modal', function () {
         adjustVisibleTables();
 
@@ -464,6 +472,14 @@ function loadObTime() {
                     `;
                 }
 
+                if (PERMISSIONS.print) {
+                    actionHtml += `
+                        <button type="button" class="btn btn-sm btn-outline-primary ob-action-btn btn-print-field-work" data-id="${escapeAttr(row.id)}" title="Print Field Work Form">
+                            <i class="bi bi-printer"></i>
+                        </button>
+                    `;
+                }
+
                 actionHtml += '</div>';
 
                 return [
@@ -507,6 +523,7 @@ function editOb(id) {
             $('#employee_name').val(row.employee_name || '');
             $('#ob_filing_date').val(row.filing_date || '');
             $('#ob_purpose').val(row.purpose || '');
+            $('#ob_destination_from').val(row.destination_from || '');
             $('#ob_destination').val(row.destination || '');
             $('#ob_date_from').val(row.travel_from || '');
             $('#ob_date_to').val(row.travel_to || '');
@@ -736,6 +753,8 @@ function resetObForm() {
     $('#noted_by_id').val('');
     $('#noted_by_name').val('');
     $('#ob_filing_date').val($('#obFrom').val() || getTodayDate());
+    $('#ob_destination_from').val('');
+    $('#ob_destination').val('');
     $('#ob_date_from').val($('#obFrom').val() || getTodayDate());
     $('#ob_date_to').val($('#obTo').val() || getTodayDate());
     $('#ob_am_in').val('08:00');
