@@ -523,6 +523,11 @@ class EmployeeModel extends Model
         return $this->hasMany(EmployeeRetentionRequest::class, 'employee_id', 'id');
     }
 
+    public function assignedRetentionRequests()
+    {
+        return $this->hasMany(EmployeeRetentionRequest::class, 'operations_manager_employee_id', 'id');
+    }
+
     public function pendingRetentionRequests()
     {
         return $this->hasMany(EmployeeRetentionRequest::class, 'employee_id', 'id')

@@ -58,6 +58,8 @@ class RetentionRequestController extends Controller
                 'employee:id,ecode,fname,mname,lname',
                 'requestedBy:id,fullname,username',
                 'employeeApprovalUser:id,fullname,username',
+                'operationsManager:id,fname,mname,lname',
+                'operationsManagerActionUser:id,fullname,username',
             ])
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
@@ -106,6 +108,8 @@ class RetentionRequestController extends Controller
                 'employee.position',
                 'requestedBy',
                 'employeeApprovalUser',
+                'operationsManager',
+                'operationsManagerActionUser',
                 'cancelledBy',
                 'approvedSetting',
                 'histories.actorUser',
@@ -232,8 +236,9 @@ class RetentionRequestController extends Controller
             'purpose' => $request->purpose,
             'status' => $request->status,
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
-            'approval_date' => optional($request->employee_approved_at)->format('Y-m-d H:i:s'),
+            'approval_date' => optional($request->employee_approved_at ?? $request->operations_manager_approved_at)->format('Y-m-d H:i:s'),
             'created_by' => $this->userName($request->requestedBy),
+            'request_origin' => $request->request_origin,
         ];
 
         if (!$withDetails) {
@@ -251,9 +256,9 @@ class RetentionRequestController extends Controller
         ];
 
         $payload['approval'] = [
-            'approved_at' => optional($request->employee_approved_at)->format('Y-m-d H:i:s'),
-            'approved_by' => $this->userName($request->employeeApprovalUser),
-            'approval_ip' => $request->employee_approval_ip,
+            'approved_at' => optional($request->employee_approved_at ?? $request->operations_manager_approved_at)->format('Y-m-d H:i:s'),
+            'approved_by' => $this->userName($request->employeeApprovalUser ?: $request->operationsManagerActionUser),
+            'approval_ip' => $request->employee_approval_ip ?: $request->operations_manager_action_ip,
             'approval_statement' => $request->employee_approval_statement,
             'rejected_at' => optional($request->employee_rejected_at)->format('Y-m-d H:i:s'),
             'rejection_reason' => $request->employee_rejection_reason,
@@ -261,6 +266,12 @@ class RetentionRequestController extends Controller
             'cancelled_by' => $this->userName($request->cancelledBy),
             'cancelled_reason' => $request->cancelled_reason,
             'completed_at' => optional($request->completed_at)->format('Y-m-d H:i:s'),
+            'operations_manager' => $request->operations_manager_snapshot ?: $request->operationsManager?->full_name,
+            'operations_manager_approved_at' => optional($request->operations_manager_approved_at)->format('Y-m-d H:i:s'),
+            'operations_manager_rejected_at' => optional($request->operations_manager_rejected_at)->format('Y-m-d H:i:s'),
+            'operations_manager_rejection_reason' => $request->operations_manager_rejection_reason,
+            'operations_manager_action_by' => $this->userName($request->operationsManagerActionUser),
+            'operations_manager_action_ip' => $request->operations_manager_action_ip,
         ];
 
         $payload['setting'] = $request->approvedSetting ? [

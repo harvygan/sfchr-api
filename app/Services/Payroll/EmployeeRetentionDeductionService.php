@@ -165,6 +165,18 @@ class EmployeeRetentionDeductionService
         $currentKey = ($year * 10000) + ($month * 100) + $period;
         $startKey = ((int) $request->start_year * 10000) + ((int) $request->start_month * 100) + (int) $startPeriod;
 
-        return $currentKey >= $startKey;
+        if ($currentKey < $startKey) {
+            return false;
+        }
+
+        if (!$request->deduction_end_date) {
+            return true;
+        }
+
+        $endDate = $request->deduction_end_date;
+        $endPeriod = (int) $endDate->day <= 15 ? 1 : 2;
+        $endKey = ((int) $endDate->year * 10000) + ((int) $endDate->month * 100) + $endPeriod;
+
+        return $currentKey <= $endKey;
     }
 }

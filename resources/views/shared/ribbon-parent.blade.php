@@ -16,6 +16,8 @@
         'official_business' => 0,
         'overtime_request' => 0,
         'overtime_claim' => 0,
+        'atd_authorization' => 0,
+        'employee_retention_requests' => 0,
         'total' => 0,
     ];
 

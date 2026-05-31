@@ -402,6 +402,11 @@
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Cash Advance</span>
           </a>
           @endcan
+          @can('employee retention filing')
+          <a class="rb-tile" href="{{ route('employee_page.filling.retention.index') }}">
+            <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention Filing</span>
+          </a>
+          @endcan
         </div>
       </div>
     </section>
@@ -464,7 +469,18 @@
         <div class="rb-group-items">
           @can('employee retention approvals view')
           <a class="rb-tile" href="{{ route('employee_page.retention_approvals.index') }}">
-            <i class="fi-rr-file-signature" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention Approval</span>
+            <i class="fi-rr-file-signature" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>ATD Authorization</span>
+            @if(($employeeApprovalCounts['atd_authorization'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending ATD authorizations"></span>
+            @endif
+          </a>
+          @endcan
+          @can('operations manager retention approvals view')
+          <a class="rb-tile" href="{{ route('employee_page.approval.retention_requests.index') }}">
+            <i class="fi-rr-user-check" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Employee Retention Requests</span>
+            @if(($employeeApprovalCounts['employee_retention_requests'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending employee retention requests"></span>
+            @endif
           </a>
           @endcan
         </div>

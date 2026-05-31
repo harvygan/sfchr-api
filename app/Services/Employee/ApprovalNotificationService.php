@@ -6,6 +6,7 @@ use App\Models\EmployeeModel;
 use App\Models\LeaveFile;
 use App\Models\OBTime;
 use App\Models\Ovtimereq;
+use App\Models\EmployeeRetentionRequest;
 use App\Models\UserManagement\UserModel;
 
 class ApprovalNotificationService
@@ -28,6 +29,8 @@ class ApprovalNotificationService
             'official_business' => $this->pendingOfficialBusinessApprovalsCount($user, $employee),
             'overtime_request' => $this->pendingOvertimeRequestApprovalsCount($user, $employee),
             'overtime_claim' => $this->pendingOvertimeClaimApprovalsCount($user, $employee),
+            'atd_authorization' => $this->pendingAtdAuthorizationCount($user, $employee),
+            'employee_retention_requests' => $this->pendingEmployeeRetentionRequestsCount($user, $employee),
         ];
 
         $counts['total'] = array_sum($counts);
@@ -131,6 +134,32 @@ class ApprovalNotificationService
             ->count();
     }
 
+    private function pendingAtdAuthorizationCount(UserModel $user, EmployeeModel $employee): int
+    {
+        if (! $user->can('employee retention approvals view')) {
+            return 0;
+        }
+
+        return EmployeeRetentionRequest::query()
+            ->where('employee_id', $employee->id)
+            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
+            ->where('status', EmployeeRetentionRequest::STATUS_PENDING)
+            ->count();
+    }
+
+    private function pendingEmployeeRetentionRequestsCount(UserModel $user, EmployeeModel $employee): int
+    {
+        if (! $user->can('operations manager retention approvals view')) {
+            return 0;
+        }
+
+        return EmployeeRetentionRequest::query()
+            ->where('operations_manager_employee_id', $employee->id)
+            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED)
+            ->where('status', EmployeeRetentionRequest::STATUS_PENDING)
+            ->count();
+    }
+
     private function emptyCounts(): array
     {
         return [
@@ -139,6 +168,8 @@ class ApprovalNotificationService
             'official_business' => 0,
             'overtime_request' => 0,
             'overtime_claim' => 0,
+            'atd_authorization' => 0,
+            'employee_retention_requests' => 0,
             'total' => 0,
         ];
     }

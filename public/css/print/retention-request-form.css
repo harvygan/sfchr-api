@@ -1,0 +1,34 @@
+@page { size: A4 portrait; margin: 10mm; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #111; font-family: Arial, sans-serif; font-size: 11px; }
+.rrf-toolbar { display: flex; justify-content: center; gap: 8px; padding: 12px; }
+.rrf-toolbar button { border: 1px solid #555; background: #fff; padding: 7px 16px; cursor: pointer; }
+.rrf-sheet { width: 210mm; margin: auto; padding: 10mm 8mm; background: #fff; }
+.rrf-form { width: 194mm; height: 138mm; border: 1px solid #222; padding: 6mm 2mm 4mm; }
+.rrf-header { display: flex; align-items: center; justify-content: flex-start; gap: 9px; padding-left: 5mm; }
+.rrf-logo { width: 68px; height: auto; }
+.rrf-company-name { font-size: 24px; font-weight: 800; line-height: 1; }
+h1 { margin: 16px 0 24px; text-align: center; font-size: 15px; }
+.rrf-details, .rrf-middle, .rrf-signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 38px; }
+.rrf-details { margin: 0; }
+.rrf-column div, .rrf-duration div { display: flex; align-items: flex-end; margin-bottom: 7px; }
+.rrf-column span, .rrf-duration span { white-space: nowrap; margin-right: 6px; }
+.rrf-column strong, .rrf-duration strong { display: block; width: 100%; min-height: 13px; border-bottom: 1px solid #333; font-weight: 400; padding: 0 3px 1px; white-space: nowrap; }
+.rrf-middle { margin: 30px 32px 18px; align-items: center; }
+.rrf-types div { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.rrf-checkbox { display: inline-block; width: 21px; height: 21px; border: 1px solid #222; position: relative; }
+.rrf-checkbox.checked::after { content: "X"; position: absolute; inset: 0; text-align: center; font-size: 15px; line-height: 19px; }
+.rrf-duration h2 { margin: 0 0 7px 88px; font-size: 12px; font-weight: 400; }
+.rrf-employee-signature { display: flex; margin: 22px 0 22px; align-items: flex-end; }
+.rrf-employee-signature span { margin-right: 6px; }
+.rrf-employee-signature strong { width: 156px; min-height: 12px; border-bottom: 1px solid #333; text-align: center; }
+.rrf-signatures { margin: 0; gap: 52px; padding-bottom: 1px; }
+.rrf-signatures h2 { margin: 0 0 18px; font-size: 12px; }
+.rrf-signature-block { text-align: center; line-height: 1.22; }
+.rrf-signature-block strong { display: block; min-height: 14px; }
+.rrf-line { border-bottom: 1px solid #222; margin-bottom: 3px; }
+.rrf-noted { font-size: 11px; }
+@media print {
+    .rrf-toolbar { display: none; }
+    .rrf-sheet { width: auto; min-height: auto; margin: 0; padding: 0; }
+}

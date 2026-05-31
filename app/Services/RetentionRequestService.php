@@ -282,6 +282,30 @@ class RetentionRequestService
             throw ValidationException::withMessages(['mode_of_payment' => 'Only payroll deduction mode is currently supported.']);
         }
 
+        $requestOrigin = (string) ($data['request_origin'] ?? EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED);
+        if (!in_array($requestOrigin, [
+            EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED,
+            EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED,
+        ], true)) {
+            throw ValidationException::withMessages(['request_origin' => 'Invalid retention request origin.']);
+        }
+
+        $retentionType = filled($data['retention_type'] ?? null) ? trim((string) $data['retention_type']) : null;
+        if ($retentionType !== null && !in_array($retentionType, [
+            EmployeeRetentionRequest::RETENTION_TYPE_MANDATORY,
+            EmployeeRetentionRequest::RETENTION_TYPE_DISCRETIONARY,
+        ], true)) {
+            throw ValidationException::withMessages(['retention_type' => 'Invalid retention type.']);
+        }
+
+        if (
+            filled($data['deduction_start_date'] ?? null)
+            && filled($data['deduction_end_date'] ?? null)
+            && Carbon::parse($data['deduction_end_date'])->lt(Carbon::parse($data['deduction_start_date']))
+        ) {
+            throw ValidationException::withMessages(['deduction_end_date' => 'Deduction end date must be on or after the start date.']);
+        }
+
         if ($startMonth !== null && ($startMonth < 1 || $startMonth > 12)) {
             throw ValidationException::withMessages(['start_month' => 'Start month must be between 1 and 12.']);
         }
@@ -304,6 +328,17 @@ class RetentionRequestService
             'start_year' => $startYear,
             'start_pay_period' => $startPayPeriod,
             'purpose' => $purpose,
+            'request_origin' => $requestOrigin,
+            'retention_type' => $retentionType,
+            'deduction_start_date' => filled($data['deduction_start_date'] ?? null)
+                ? Carbon::parse($data['deduction_start_date'])->toDateString()
+                : null,
+            'deduction_end_date' => filled($data['deduction_end_date'] ?? null)
+                ? Carbon::parse($data['deduction_end_date'])->toDateString()
+                : null,
+            'operations_manager_employee_id' => filled($data['operations_manager_employee_id'] ?? null)
+                ? (int) $data['operations_manager_employee_id']
+                : null,
             'noted_by_snapshot' => filled($data['noted_by_snapshot'] ?? null) ? trim((string) $data['noted_by_snapshot']) : null,
             'operations_manager_snapshot' => filled($data['operations_manager_snapshot'] ?? null) ? trim((string) $data['operations_manager_snapshot']) : null,
         ];

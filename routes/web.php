@@ -127,6 +127,8 @@ use App\Http\Controllers\Employee_Pages\EmployeeProfileController;
 use App\Http\Controllers\Employee_Pages\EmployeePayablesController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionApprovalController;
+use App\Http\Controllers\Employee_Pages\EmployeeRetentionFilingController;
+use App\Http\Controllers\Employee_Pages\OperationsManagerRetentionApprovalController;
 
 // test model
 use App\Http\Controllers\TestModelController;
@@ -409,6 +411,18 @@ Route::prefix('employee_page')
                         Route::get('/{id}/history', 'history')->whereNumber('id')->name('history');
                     });
 
+                Route::prefix('retention')
+                    ->name('retention.')
+                    ->controller(EmployeeRetentionFilingController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->name('index');
+                        Route::get('/list', 'list')->name('list');
+                        Route::get('/employees', 'employees')->name('employees');
+                        Route::post('/store', 'store')->name('store');
+                        Route::get('/{id}/print', 'print')->whereNumber('id')->name('print');
+                        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+                    });
+
         });
 
         Route::prefix('payables')
@@ -465,6 +479,17 @@ Route::prefix('employee_page')
         Route::prefix('approval')
             ->name('approval.')
             ->group(function () {
+
+                Route::prefix('retention_requests')
+                    ->name('retention_requests.')
+                    ->controller(OperationsManagerRetentionApprovalController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->name('index');
+                        Route::get('/list', 'list')->name('list');
+                        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+                        Route::post('/{id}/approve', 'approve')->whereNumber('id')->name('approve');
+                        Route::post('/{id}/reject', 'reject')->whereNumber('id')->name('reject');
+                    });
 
                 Route::prefix('leave')
                     ->name('leave.')

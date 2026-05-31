@@ -17,6 +17,10 @@ class EmployeeRetentionRequest extends Model
 
     public const TYPE_FIXED_AMOUNT = 'fixed_amount';
     public const MODE_PAYROLL_DEDUCTION = 'payroll_deduction';
+    public const ORIGIN_ADMIN_CREATED = 'admin_created';
+    public const ORIGIN_EMPLOYEE_FILED = 'employee_filed';
+    public const RETENTION_TYPE_MANDATORY = 'mandatory';
+    public const RETENTION_TYPE_DISCRETIONARY = 'discretionary';
 
     protected $table = 'employee_retention_requests';
 
@@ -25,7 +29,9 @@ class EmployeeRetentionRequest extends Model
         'employee_id',
         'approved_setting_id',
         'requested_by_user_id',
+        'request_origin',
         'deduction_amount',
+        'retention_type',
         'total_amount',
         'deduction_type',
         'mode_of_payment',
@@ -33,6 +39,15 @@ class EmployeeRetentionRequest extends Model
         'start_month',
         'start_year',
         'start_pay_period',
+        'deduction_start_date',
+        'deduction_end_date',
+        'operations_manager_employee_id',
+        'operations_manager_approved_at',
+        'operations_manager_rejected_at',
+        'operations_manager_rejection_reason',
+        'operations_manager_action_user_id',
+        'operations_manager_action_ip',
+        'operations_manager_action_user_agent',
         'purpose',
         'status',
         'employee_approved_at',
@@ -64,11 +79,17 @@ class EmployeeRetentionRequest extends Model
         'employee_id' => 'integer',
         'approved_setting_id' => 'integer',
         'requested_by_user_id' => 'integer',
+        'operations_manager_employee_id' => 'integer',
+        'operations_manager_action_user_id' => 'integer',
         'deduction_amount' => 'float',
         'total_amount' => 'float',
         'start_month' => 'integer',
         'start_year' => 'integer',
         'start_pay_period' => 'integer',
+        'deduction_start_date' => 'date',
+        'deduction_end_date' => 'date',
+        'operations_manager_approved_at' => 'datetime',
+        'operations_manager_rejected_at' => 'datetime',
         'employee_approved_at' => 'datetime',
         'employee_rejected_at' => 'datetime',
         'employee_approval_user_id' => 'integer',
@@ -91,6 +112,16 @@ class EmployeeRetentionRequest extends Model
     public function requestedBy()
     {
         return $this->belongsTo(UserModel::class, 'requested_by_user_id', 'id');
+    }
+
+    public function operationsManager()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'operations_manager_employee_id', 'id');
+    }
+
+    public function operationsManagerActionUser()
+    {
+        return $this->belongsTo(UserModel::class, 'operations_manager_action_user_id', 'id');
     }
 
     public function employeeApprovalUser()

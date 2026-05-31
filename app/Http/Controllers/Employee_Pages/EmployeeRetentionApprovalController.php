@@ -53,6 +53,7 @@ class EmployeeRetentionApprovalController extends Controller
         $query = EmployeeRetentionRequest::query()
             ->with('requestedBy:id,fullname,username')
             ->where('employee_id', (int) $employee->id)
+            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
             })
@@ -73,6 +74,7 @@ class EmployeeRetentionApprovalController extends Controller
         $request = EmployeeRetentionRequest::query()
             ->with(['requestedBy', 'employeeApprovalUser', 'cancelledBy', 'approvedSetting', 'histories.actorUser'])
             ->where('employee_id', (int) $employee->id)
+            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
             ->whereKey($id)
             ->firstOrFail();
 
@@ -93,6 +95,7 @@ class EmployeeRetentionApprovalController extends Controller
 
         $retentionRequest = EmployeeRetentionRequest::query()
             ->where('employee_id', (int) $employee->id)
+            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
             ->whereKey($id)
             ->firstOrFail();
 
@@ -126,6 +129,7 @@ class EmployeeRetentionApprovalController extends Controller
 
         $retentionRequest = EmployeeRetentionRequest::query()
             ->where('employee_id', (int) $employee->id)
+            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
             ->whereKey($id)
             ->firstOrFail();
 
