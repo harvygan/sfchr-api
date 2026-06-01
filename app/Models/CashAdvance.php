@@ -15,6 +15,9 @@ class CashAdvance extends Model
     public const STATUS_ONGOING = 'ongoing';
     public const STATUS_FULLY_PAID = 'fully_paid';
     public const STATUS_CANCELLED = 'cancelled';
+    public const MANAGER_STATUS_PENDING = 'pending';
+    public const MANAGER_STATUS_APPROVED = 'approved';
+    public const MANAGER_STATUS_REJECTED = 'rejected';
 
     protected $table = 'cash_advances';
 
@@ -28,6 +31,17 @@ class CashAdvance extends Model
         'authorized_for_deduction',
         'authorized_at',
         'authorized_by_user_id',
+        'requires_manager_approval',
+        'operations_manager_employee_id',
+        'operations_manager_status',
+        'operations_manager_approved_at',
+        'operations_manager_rejected_at',
+        'operations_manager_rejection_reason',
+        'operations_manager_action_user_id',
+        'operations_manager_action_ip',
+        'operations_manager_action_user_agent',
+        'employee_signature_path',
+        'existing_balance_amount',
         'status',
         'approved_by_user_id',
         'approved_at',
@@ -45,6 +59,12 @@ class CashAdvance extends Model
         'authorized_for_deduction' => 'boolean',
         'authorized_at' => 'datetime',
         'authorized_by_user_id' => 'integer',
+        'requires_manager_approval' => 'boolean',
+        'operations_manager_employee_id' => 'integer',
+        'operations_manager_approved_at' => 'datetime',
+        'operations_manager_rejected_at' => 'datetime',
+        'operations_manager_action_user_id' => 'integer',
+        'existing_balance_amount' => 'float',
         'approved_by_user_id' => 'integer',
         'approved_at' => 'datetime',
         'rejected_by_user_id' => 'integer',
@@ -64,6 +84,16 @@ class CashAdvance extends Model
     public function approvedBy()
     {
         return $this->belongsTo(UserModel::class, 'approved_by_user_id', 'id');
+    }
+
+    public function operationsManager()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'operations_manager_employee_id', 'id');
+    }
+
+    public function operationsManagerActionUser()
+    {
+        return $this->belongsTo(UserModel::class, 'operations_manager_action_user_id', 'id');
     }
 
     public function rejectedBy()

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Services\EmployeeRetentionService;
+use App\Services\RetentionWithdrawalPrintService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,12 +17,15 @@ use Illuminate\Support\Facades\Auth;
 class RetentionWithdrawalController extends Controller
 {
     public function __construct(
-        private readonly EmployeeRetentionService $retentionService
+        private readonly EmployeeRetentionService $retentionService,
+        private readonly RetentionWithdrawalPrintService $printService
     ) {
         $this->middleware('permission:transaction retention withdrawals')->only(['index', 'list', 'show']);
         $this->middleware('permission:transaction retention withdrawals approve')->only(['approve']);
         $this->middleware('permission:transaction retention withdrawals reject')->only(['reject']);
         $this->middleware('permission:transaction retention withdrawals release')->only(['release']);
+        $this->middleware('permission:retention withdrawal print')->only(['print']);
+        $this->middleware('permission:retention withdrawal print settings manage')->only(['printSettings', 'savePrintSettings']);
     }
 
     public function index(): View
@@ -42,6 +46,11 @@ class RetentionWithdrawalController extends Controller
 
         $query = EmployeeRetentionWithdrawalRequest::query()
             ->with('employee:id,ecode,fname,mname,lname')
+            ->where(function ($query) {
+                $query->whereNull('operations_manager_employee_id')
+                    ->orWhere('operations_manager_status', EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_APPROVED)
+                    ->orWhere('status', '!=', EmployeeRetentionWithdrawalRequest::STATUS_PENDING);
+            })
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
             })
@@ -78,7 +87,7 @@ class RetentionWithdrawalController extends Controller
     public function show(int $id): JsonResponse
     {
         $request = EmployeeRetentionWithdrawalRequest::query()
-            ->with(['employee.branchDetail', 'employee.department', 'transactions', 'approver', 'releaser'])
+            ->with(['employee.branchDetail', 'employee.department', 'transactions', 'approver', 'releaser', 'operationsManager'])
             ->findOrFail($id);
 
         return response()->json([
@@ -125,6 +134,37 @@ class RetentionWithdrawalController extends Controller
         ]);
     }
 
+    public function print(int $id): View
+    {
+        return view('pages.print.retention_withdrawal_print', $this->printService->buildPrintablePayload(
+            EmployeeRetentionWithdrawalRequest::query()->findOrFail($id)
+        ));
+    }
+
+    public function printSettings(): JsonResponse
+    {
+        return response()->json(['status' => true, 'settings' => $this->printService->settings()]);
+    }
+
+    public function savePrintSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'company_name' => ['nullable', 'string', 'max:255'],
+            'company_address' => ['nullable', 'string', 'max:500'],
+            'company_contact' => ['nullable', 'string', 'max:255'],
+            'company_email' => ['nullable', 'email', 'max:255'],
+            'show_logo' => ['nullable', 'boolean'],
+            'auto_print' => ['nullable', 'boolean'],
+            'footer_notes' => ['nullable', 'string', 'max:4000'],
+        ]);
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Retention withdrawal print settings saved.',
+            'settings' => $this->printService->saveSettings($validated, Auth::id()),
+        ]);
+    }
+
     private function payload(EmployeeRetentionWithdrawalRequest $request, bool $withDetails = false): array
     {
         $employee = $request->employee;
@@ -140,6 +180,8 @@ class RetentionWithdrawalController extends Controller
             'status' => $request->status,
             'request_reason' => $request->request_reason,
             'rejection_reason' => $request->rejection_reason,
+            'withdrawal_type' => $request->withdrawal_type,
+            'operations_manager_status' => $request->operations_manager_status,
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
             'approved_at' => optional($request->approved_at)->format('Y-m-d H:i:s'),
             'released_at' => optional($request->released_at)->format('Y-m-d H:i:s'),
@@ -152,6 +194,7 @@ class RetentionWithdrawalController extends Controller
         $payload['department'] = $employee?->department?->name ?? '';
         $payload['branch'] = $employee?->branchDetail?->name ?? '';
         $payload['approved_by'] = $request->approver?->fullname ?? $request->approver?->username ?? '';
+        $payload['operations_manager'] = $request->operationsManager?->full_name ?? '';
         $payload['released_by'] = $request->releaser?->fullname ?? $request->releaser?->username ?? '';
         $payload['transactions'] = EmployeeRetentionTransaction::query()
             ->where('employee_id', (int) $request->employee_id)

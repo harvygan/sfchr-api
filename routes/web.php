@@ -69,6 +69,9 @@ use App\Http\Controllers\Pages\Transactions\HolidayController;
 use App\Http\Controllers\Pages\Report\PayrollController;
 use App\Http\Controllers\Pages\Report\PayslipController;
 use App\Http\Controllers\Pages\Report\RetentionReportController;
+use App\Http\Controllers\Pages\Report\CashAdvanceReportController;
+use App\Http\Controllers\Employee_Pages\EmployeeRetentionWithdrawalFilingController;
+use App\Http\Controllers\Employee_Pages\OperationsManagerRetentionWithdrawalApprovalController;
 
 use App\Http\Controllers\Pages\Report\contribution\ContributionReportController;
 use App\Http\Controllers\Pages\Report\contribution\SummaryController;
@@ -129,6 +132,7 @@ use App\Http\Controllers\Employee_Pages\EmployeeRetentionController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionFilingController;
 use App\Http\Controllers\Employee_Pages\OperationsManagerRetentionApprovalController;
+use App\Http\Controllers\Employee_Pages\OperationsManagerCashAdvanceApprovalController;
 
 // test model
 use App\Http\Controllers\TestModelController;
@@ -404,9 +408,14 @@ Route::prefix('employee_page')
                     ->controller(EmployeeCashAdvanceController::class)
                     ->group(function () {
                         Route::get('/', 'index')->name('index');
-                        Route::get('/create', 'create')->name('create');
+                        Route::get('/create', 'create')->middleware('permission:employee cash advance filing')->name('create');
                         Route::get('/list', 'list')->name('list');
-                        Route::post('/store', 'store')->name('store');
+                        Route::get('/employees', 'employees')->middleware('permission:employee cash advance filing')->name('employees');
+                        Route::post('/store', 'store')->middleware('permission:employee cash advance filing')->name('store');
+                        Route::get('/{id}/print', 'print')
+                            ->whereNumber('id')
+                            ->middleware('permission:employee cash advance print')
+                            ->name('print');
                         Route::get('/{id}', 'show')->whereNumber('id')->name('show');
                         Route::get('/{id}/history', 'history')->whereNumber('id')->name('history');
                     });
@@ -445,7 +454,18 @@ Route::prefix('employee_page')
                 Route::get('/summary', 'summary')->name('summary');
                 Route::get('/transactions', 'transactions')->name('transactions');
                 Route::get('/withdrawals', 'withdrawals')->name('withdrawals');
-                Route::post('/withdrawals', 'storeWithdrawal')->name('withdrawals.store');
+            });
+
+        Route::prefix('filling/retention_withdrawal')
+            ->name('filling.retention_withdrawal.')
+            ->controller(EmployeeRetentionWithdrawalFilingController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/list', 'list')->name('list');
+                Route::get('/employees', 'employees')->name('employees');
+                Route::get('/active-setting', 'activeSetting')->name('active_setting');
+                Route::post('/', 'store')->name('store');
+                Route::get('/{id}/print', 'print')->whereNumber('id')->name('print');
             });
 
         Route::prefix('retention-approvals')
@@ -483,6 +503,28 @@ Route::prefix('employee_page')
                 Route::prefix('retention_requests')
                     ->name('retention_requests.')
                     ->controller(OperationsManagerRetentionApprovalController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->name('index');
+                        Route::get('/list', 'list')->name('list');
+                        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+                        Route::post('/{id}/approve', 'approve')->whereNumber('id')->name('approve');
+                        Route::post('/{id}/reject', 'reject')->whereNumber('id')->name('reject');
+                    });
+
+                Route::prefix('cash_advance_requests')
+                    ->name('cash_advance_requests.')
+                    ->controller(OperationsManagerCashAdvanceApprovalController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->name('index');
+                        Route::get('/list', 'list')->name('list');
+                        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+                        Route::post('/{id}/approve', 'approve')->whereNumber('id')->name('approve');
+                        Route::post('/{id}/reject', 'reject')->whereNumber('id')->name('reject');
+                    });
+
+                Route::prefix('retention_withdrawals')
+                    ->name('retention_withdrawals.')
+                    ->controller(OperationsManagerRetentionWithdrawalApprovalController::class)
                     ->group(function () {
                         Route::get('/', 'index')->name('index');
                         Route::get('/list', 'list')->name('list');
@@ -647,6 +689,17 @@ Route::prefix('report')
                 Route::get('list', [ReportActivityLogsController::class, 'list'])
                     ->middleware('permission:report activity logs view')
                     ->name('list');
+            });
+
+        Route::prefix('cash-advance')
+            ->name('cash_advance.')
+            ->controller(CashAdvanceReportController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/list', 'list')->name('list');
+                Route::get('/print-settings', 'printSettings')->name('print_settings');
+                Route::post('/print-settings', 'savePrintSettings')->name('print_settings.save');
+                Route::get('/{id}/print', 'print')->whereNumber('id')->name('print');
             });
 
         Route::prefix('company-issued-items')
@@ -1942,6 +1995,19 @@ Route::prefix('transaction')
                 ->name('deductions')
                 ->middleware('permission:transaction cash advance');
 
+            Route::get('/print-settings', 'printSettings')
+                ->name('print_settings')
+                ->middleware('permission:cash advance print settings manage');
+
+            Route::post('/print-settings', 'savePrintSettings')
+                ->name('print_settings.save')
+                ->middleware('permission:cash advance print settings manage');
+
+            Route::get('/{id}/print', 'print')
+                ->whereNumber('id')
+                ->name('print')
+                ->middleware('permission:cash advance print');
+
             Route::get('/{id}', 'show')
                 ->whereNumber('id')
                 ->name('show')
@@ -2037,6 +2103,19 @@ Route::prefix('transaction')
                 ->whereNumber('id')
                 ->name('release')
                 ->middleware('permission:transaction retention withdrawals release');
+
+            Route::get('/{id}/print', 'print')
+                ->whereNumber('id')
+                ->name('print')
+                ->middleware('permission:retention withdrawal print');
+
+            Route::get('/print-settings/current', 'printSettings')
+                ->name('print_settings')
+                ->middleware('permission:retention withdrawal print settings manage');
+
+            Route::post('/print-settings', 'savePrintSettings')
+                ->name('print_settings.save')
+                ->middleware('permission:retention withdrawal print settings manage');
         });
 
     Route::prefix('retention-requests')

@@ -26,6 +26,15 @@ class EmployeeAccountChargeService
             ]);
         }
 
+        if (
+            $cashAdvance->requires_manager_approval
+            && $cashAdvance->operations_manager_status !== CashAdvance::MANAGER_STATUS_APPROVED
+        ) {
+            throw ValidationException::withMessages([
+                'operations_manager_status' => 'This vale request must be approved by the assigned Operations Manager before HR/Payroll processing.',
+            ]);
+        }
+
         if ($cashAdvance->status !== CashAdvance::STATUS_PENDING) {
             throw ValidationException::withMessages([
                 'status' => 'Only pending cash advance requests can be approved.',
@@ -64,12 +73,42 @@ class EmployeeAccountChargeService
             $remarks,
             $actorUserId
         ) {
+            $cashAdvance = CashAdvance::query()
+                ->whereKey($cashAdvance->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (
+                !$cashAdvance->authorized_for_deduction
+                || $cashAdvance->status !== CashAdvance::STATUS_PENDING
+                || (
+                    $cashAdvance->requires_manager_approval
+                    && $cashAdvance->operations_manager_status !== CashAdvance::MANAGER_STATUS_APPROVED
+                )
+            ) {
+                throw ValidationException::withMessages([
+                    'status' => 'This vale request is no longer eligible for HR/Payroll approval.',
+                ]);
+            }
+
+            $existingBalance = EmployeeAccountCharge::query()
+                ->where('employee_id', (int) $cashAdvance->employee_id)
+                ->where('source_type', EmployeeAccountCharge::SOURCE_CASH_ADVANCE)
+                ->where('source_id', '!=', (int) $cashAdvance->id)
+                ->whereIn('status', [
+                    EmployeeAccountCharge::STATUS_APPROVED,
+                    EmployeeAccountCharge::STATUS_ACTIVE,
+                    EmployeeAccountCharge::STATUS_ONGOING,
+                ])
+                ->sum('remaining_balance');
+
             $cashAdvance->update([
                 'approved_amount' => $approvedAmount,
                 'status' => CashAdvance::STATUS_APPROVED,
                 'approved_by_user_id' => $actorUserId,
                 'approved_at' => now(),
                 'remarks' => $remarks,
+                'existing_balance_amount' => round((float) $existingBalance, 2),
             ]);
 
             $charge = EmployeeAccountCharge::create([
@@ -167,6 +206,15 @@ class EmployeeAccountChargeService
     {
         $actorUserId ??= Auth::id();
 
+        if (
+            $cashAdvance->requires_manager_approval
+            && $cashAdvance->operations_manager_status !== CashAdvance::MANAGER_STATUS_APPROVED
+        ) {
+            throw ValidationException::withMessages([
+                'operations_manager_status' => 'This vale request must be approved by the assigned Operations Manager before HR/Payroll processing.',
+            ]);
+        }
+
         if ($cashAdvance->status !== CashAdvance::STATUS_PENDING) {
             throw ValidationException::withMessages([
                 'status' => 'Only pending cash advance requests can be rejected.',
@@ -174,6 +222,23 @@ class EmployeeAccountChargeService
         }
 
         DB::transaction(function () use ($cashAdvance, $reason, $actorUserId) {
+            $cashAdvance = CashAdvance::query()
+                ->whereKey($cashAdvance->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (
+                $cashAdvance->status !== CashAdvance::STATUS_PENDING
+                || (
+                    $cashAdvance->requires_manager_approval
+                    && $cashAdvance->operations_manager_status !== CashAdvance::MANAGER_STATUS_APPROVED
+                )
+            ) {
+                throw ValidationException::withMessages([
+                    'status' => 'This vale request is no longer eligible for HR/Payroll rejection.',
+                ]);
+            }
+
             $old = $cashAdvance->getOriginal();
 
             $cashAdvance->update([

@@ -486,6 +486,11 @@ class EmployeeModel extends Model
         return $this->hasMany(CashAdvance::class, 'employee_id', 'id');
     }
 
+    public function assignedCashAdvances()
+    {
+        return $this->hasMany(CashAdvance::class, 'operations_manager_employee_id', 'id');
+    }
+
     public function employeeAccountCharges()
     {
         return $this->hasMany(EmployeeAccountCharge::class, 'employee_id', 'id');
@@ -542,6 +547,11 @@ class EmployeeModel extends Model
     public function retentionWithdrawalRequests()
     {
         return $this->hasMany(EmployeeRetentionWithdrawalRequest::class, 'employee_id', 'id');
+    }
+
+    public function assignedRetentionWithdrawalRequests()
+    {
+        return $this->hasMany(EmployeeRetentionWithdrawalRequest::class, 'operations_manager_employee_id', 'id');
     }
 
     public function issuedItems()

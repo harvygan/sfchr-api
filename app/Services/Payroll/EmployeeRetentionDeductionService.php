@@ -155,6 +155,18 @@ class EmployeeRetentionDeductionService
 
     private function isDueForPayrollPeriod(EmployeeRetentionSetting $setting, int $month, int $year, int $period): bool
     {
+        if ($setting->ended_at) {
+            $effectiveEndPeriod = (int) $setting->ended_at->day <= 15 ? 1 : 2;
+            $effectiveEndKey = ((int) $setting->ended_at->year * 10000)
+                + ((int) $setting->ended_at->month * 100)
+                + $effectiveEndPeriod;
+            $currentKey = ($year * 10000) + ($month * 100) + $period;
+
+            if ($currentKey > $effectiveEndKey) {
+                return false;
+            }
+        }
+
         $request = $setting->retentionRequest;
 
         if (!$request || !$request->start_month || !$request->start_year) {

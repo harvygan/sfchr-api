@@ -18,6 +18,8 @@
         'overtime_claim' => 0,
         'atd_authorization' => 0,
         'employee_retention_requests' => 0,
+        'cash_advance_requests' => 0,
+        'retention_withdrawal_requests' => 0,
         'total' => 0,
     ];
 

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Retention Withdrawals')
+@section('title', 'Retention Withdrawal Requests')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
@@ -11,12 +11,17 @@
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
-                <h5 class="mb-0 fw-semibold">Retention / Employee Savings</h5>
-                <small class="text-muted">Manage retention settings and employee withdrawal requests.</small>
+                <h5 class="mb-0 fw-semibold">Retention Withdrawal Requests</h5>
+                <small class="text-muted">Verify, process, release, and print employee retention withdrawal requests.</small>
             </div>
-            <a href="{{ route('transaction.retention_requests.index') }}" class="btn btn-primary btn-sm">
-                <i class="bi bi-file-earmark-text"></i> Retention Requests
-            </a>
+            <div class="d-flex gap-2">
+                @can('retention withdrawal print settings manage')
+                <button class="btn btn-outline-primary btn-sm" id="btnRetentionWithdrawalPrintSettings"><i class="bi bi-printer"></i> Print Settings</button>
+                @endcan
+                <a href="{{ route('transaction.retention_requests.index') }}" class="btn btn-primary btn-sm">
+                    <i class="bi bi-file-earmark-text"></i> Retention Requests
+                </a>
+            </div>
         </div>
         <div class="card-body">
             <div class="row g-3 mb-4">
@@ -103,6 +108,10 @@
     </div>
 </div>
 
+@can('retention withdrawal print settings manage')
+    @include('pages.partials.retention_withdrawal.print_settings_modal')
+@endcan
+
 @endsection
 
 @push('scripts')
@@ -113,10 +122,18 @@ window.pageConfig = {
         show: @json(route('transaction.retention_withdrawals.show', ['id' => '__ID__'])),
         approve: @json(route('transaction.retention_withdrawals.approve', ['id' => '__ID__'])),
         reject: @json(route('transaction.retention_withdrawals.reject', ['id' => '__ID__'])),
-        release: @json(route('transaction.retention_withdrawals.release', ['id' => '__ID__']))
+        release: @json(route('transaction.retention_withdrawals.release', ['id' => '__ID__'])),
+        print: @json(route('transaction.retention_withdrawals.print', ['id' => '__ID__'])),
+        printSettings: @json(route('transaction.retention_withdrawals.print_settings')),
+        savePrintSettings: @json(route('transaction.retention_withdrawals.print_settings.save'))
+    },
+    permissions: {
+        print: @json(auth()->user()?->can('retention withdrawal print') ?? false),
+        managePrintSettings: @json(auth()->user()?->can('retention withdrawal print settings manage') ?? false)
     },
     csrfToken: @json(csrf_token())
 };
 </script>
 <script src="{{ asset('js/transaction/retention_withdrawals.js') }}"></script>
+<script src="{{ asset('js/transaction/retention_withdrawal_print.js') }}"></script>
 @endpush

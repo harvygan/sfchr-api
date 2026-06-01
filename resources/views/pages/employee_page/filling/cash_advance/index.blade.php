@@ -73,7 +73,7 @@
 </div>
 
 <div class="modal fade" id="cashAdvanceModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
         <form class="modal-content" id="cashAdvanceForm">
             @csrf
             <div class="modal-header">
@@ -92,6 +92,15 @@
                 <div class="mb-3">
                     <label class="form-label fw-semibold">Preferred Terms</label>
                     <input type="text" class="form-control" name="preferred_terms" id="preferredTerms" placeholder="Example: deduct every payroll for 3 months">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Operations Manager Approver</label>
+                    <select class="form-select" name="operations_manager_employee_id" id="cashAdvanceOperationsManager" required></select>
+                    <small class="text-muted">Select the Operations Manager who will review this Vale request before HR/Payroll processing.</small>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Employee Signature Image <span class="text-muted">(optional)</span></label>
+                    <input type="file" class="form-control" name="employee_signature" accept=".jpg,.jpeg,.png">
                 </div>
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" value="1" id="authorizeDeduction" name="authorized_for_deduction" required>
@@ -128,9 +137,12 @@ window.pageConfig = {
         list: @json(route('employee_page.filling.cash_advance.list')),
         store: @json(route('employee_page.filling.cash_advance.store')),
         show: @json(route('employee_page.filling.cash_advance.show', ['id' => '__ID__']))
+        ,employees: @json(route('employee_page.filling.cash_advance.employees'))
+        ,print: @json(route('employee_page.filling.cash_advance.print', ['id' => '__ID__']))
     },
     csrfToken: @json(csrf_token()),
-    canFileCashAdvance: @json($canFileCashAdvance)
+    canFileCashAdvance: @json($canFileCashAdvance),
+    canPrint: @json(auth()->user()?->can('employee cash advance print') ?? false)
 };
 </script>
 <script src="{{ asset('js/employee_page/filling/cash_advance/cash_advance.js') }}"></script>

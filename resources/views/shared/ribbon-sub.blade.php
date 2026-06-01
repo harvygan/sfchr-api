@@ -30,6 +30,11 @@
             <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention</span>
           </a>
           @endcan
+          @can('report cash advance view')
+          <a class="rb-tile" href="{{ route('report.cash_advance.index') }}">
+            <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Vale Requests</span>
+          </a>
+          @endcan
         </div>
       </div>
 
@@ -272,7 +277,12 @@
           @endcan
           @can('transaction retention requests view')
           <a class="rb-tile" href="{{ route('transaction.retention_requests.index') }}">
-            <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention</span>
+            <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention Requests</span>
+          </a>
+          @endcan
+          @can('transaction retention withdrawals')
+          <a class="rb-tile" href="{{ route('transaction.retention_withdrawals.index') }}">
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Retention Withdrawal Requests</span>
           </a>
           @endcan
         </div>
@@ -407,6 +417,11 @@
             <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention Filing</span>
           </a>
           @endcan
+          @can('employee retention withdrawal filing')
+          <a class="rb-tile" href="{{ route('employee_page.filling.retention_withdrawal.index') }}">
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Retention Withdrawal</span>
+          </a>
+          @endcan
         </div>
       </div>
     </section>
@@ -483,8 +498,30 @@
             @endif
           </a>
           @endcan
+          @can('operations manager retention withdrawal approvals view')
+          <a class="rb-tile" href="{{ route('employee_page.approval.retention_withdrawals.index') }}">
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Retention Withdrawals</span>
+            @if(($employeeApprovalCounts['retention_withdrawal_requests'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending retention withdrawal requests"></span>
+            @endif
+          </a>
+          @endcan
         </div>
       </div>
+
+      @can('operations manager cash advance approvals view')
+      <div class="rb-group rb-group--balanced">
+        <div class="rb-group-title">Vale</div>
+        <div class="rb-group-items">
+          <a class="rb-tile" href="{{ route('employee_page.approval.cash_advance_requests.index') }}">
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Employee Vale Requests</span>
+            @if(($employeeApprovalCounts['cash_advance_requests'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending Vale requests"></span>
+            @endif
+          </a>
+        </div>
+      </div>
+      @endcan
     </section>
 
     <section class="rb-page {{ $activeRibbon === 'employee-others' ? 'is-active' : '' }}" data-ribbon-page="employee-others">

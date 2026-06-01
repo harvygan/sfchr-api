@@ -7,6 +7,8 @@ use App\Models\LeaveFile;
 use App\Models\OBTime;
 use App\Models\Ovtimereq;
 use App\Models\EmployeeRetentionRequest;
+use App\Models\CashAdvance;
+use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Models\UserManagement\UserModel;
 
 class ApprovalNotificationService
@@ -31,6 +33,8 @@ class ApprovalNotificationService
             'overtime_claim' => $this->pendingOvertimeClaimApprovalsCount($user, $employee),
             'atd_authorization' => $this->pendingAtdAuthorizationCount($user, $employee),
             'employee_retention_requests' => $this->pendingEmployeeRetentionRequestsCount($user, $employee),
+            'cash_advance_requests' => $this->pendingCashAdvanceRequestsCount($user, $employee),
+            'retention_withdrawal_requests' => $this->pendingRetentionWithdrawalRequestsCount($user, $employee),
         ];
 
         $counts['total'] = array_sum($counts);
@@ -170,8 +174,37 @@ class ApprovalNotificationService
             'overtime_claim' => 0,
             'atd_authorization' => 0,
             'employee_retention_requests' => 0,
+            'cash_advance_requests' => 0,
+            'retention_withdrawal_requests' => 0,
             'total' => 0,
         ];
+    }
+
+    private function pendingCashAdvanceRequestsCount(UserModel $user, EmployeeModel $employee): int
+    {
+        if (! $user->can('operations manager cash advance approvals view')) {
+            return 0;
+        }
+
+        return CashAdvance::query()
+            ->where('requires_manager_approval', true)
+            ->where('operations_manager_employee_id', $employee->id)
+            ->where('operations_manager_status', CashAdvance::MANAGER_STATUS_PENDING)
+            ->where('status', CashAdvance::STATUS_PENDING)
+            ->count();
+    }
+
+    private function pendingRetentionWithdrawalRequestsCount(UserModel $user, EmployeeModel $employee): int
+    {
+        if (! $user->can('operations manager retention withdrawal approvals view')) {
+            return 0;
+        }
+
+        return EmployeeRetentionWithdrawalRequest::query()
+            ->where('operations_manager_employee_id', $employee->id)
+            ->where('operations_manager_status', EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_PENDING)
+            ->where('status', EmployeeRetentionWithdrawalRequest::STATUS_PENDING)
+            ->count();
     }
 
     private function travelOrderCanApprove(OBTime $row, EmployeeModel $employee): bool

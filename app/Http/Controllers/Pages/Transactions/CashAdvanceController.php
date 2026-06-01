@@ -9,6 +9,7 @@ use App\Models\CashAdvance;
 use App\Models\DeductionModel;
 use App\Models\EmployeeModel;
 use App\Services\EmployeeAccountChargeService;
+use App\Services\CashAdvancePrintService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,11 +18,14 @@ use Illuminate\Support\Facades\Auth;
 class CashAdvanceController extends Controller
 {
     public function __construct(
-        private readonly EmployeeAccountChargeService $accountChargeService
+        private readonly EmployeeAccountChargeService $accountChargeService,
+        private readonly CashAdvancePrintService $printService
     ) {
         $this->middleware('permission:transaction cash advance')->only(['index', 'list', 'show', 'schedule', 'history', 'employees', 'deductions']);
         $this->middleware('permission:transaction cash advance approve')->only(['approve']);
         $this->middleware('permission:transaction cash advance reject')->only(['reject']);
+        $this->middleware('permission:cash advance print')->only(['print']);
+        $this->middleware('permission:cash advance print settings manage')->only(['printSettings', 'savePrintSettings']);
     }
 
     public function index(): View
@@ -41,7 +45,7 @@ class CashAdvanceController extends Controller
         $keyword = trim((string) ($validated['employee'] ?? ''));
 
         $rows = CashAdvance::query()
-            ->with(['employee', 'employeeAccountCharge'])
+            ->with(['employee', 'operationsManager', 'employeeAccountCharge'])
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
             })
@@ -79,6 +83,8 @@ class CashAdvanceController extends Controller
                 'employeeAccountCharge.schedules',
                 'employeeAccountCharge.deductions',
                 'employeeAccountCharge.histories.actorUser',
+                'operationsManager',
+                'operationsManagerActionUser',
             ])
             ->find($id);
 
@@ -135,6 +141,37 @@ class CashAdvanceController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Cash advance request rejected successfully.',
+        ]);
+    }
+
+    public function print(int $id): View
+    {
+        $cashAdvance = CashAdvance::query()->findOrFail($id);
+
+        return view('pages.print.cash_advance_request_print', $this->printService->buildPrintablePayload($cashAdvance));
+    }
+
+    public function printSettings(): JsonResponse
+    {
+        return response()->json(['status' => true, 'settings' => $this->printService->settings()]);
+    }
+
+    public function savePrintSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'company_name' => ['nullable', 'string', 'max:255'],
+            'company_address' => ['nullable', 'string', 'max:500'],
+            'company_contact' => ['nullable', 'string', 'max:255'],
+            'company_email' => ['nullable', 'email', 'max:255'],
+            'show_logo' => ['nullable', 'boolean'],
+            'auto_print' => ['nullable', 'boolean'],
+            'footer_notes' => ['nullable', 'string', 'max:4000'],
+        ]);
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Vale print settings saved successfully.',
+            'settings' => $this->printService->saveSettings($validated, Auth::id()),
         ]);
     }
 
@@ -238,6 +275,12 @@ class CashAdvanceController extends Controller
             'remaining_balance' => (float) ($charge?->remaining_balance ?? 0),
             'paid_amount' => (float) ($charge?->paid_amount ?? 0),
             'rejected_reason' => $cashAdvance->rejected_reason,
+            'existing_balance_amount' => (float) ($cashAdvance->existing_balance_amount ?? $this->activePriorValeBalance($cashAdvance)),
+            'operations_manager_status' => $cashAdvance->operations_manager_status,
+            'operations_manager_name' => $cashAdvance->operationsManager?->full_name ?? '',
+            'operations_manager_approved_at' => optional($cashAdvance->operations_manager_approved_at)->format('Y-m-d H:i:s'),
+            'operations_manager_rejected_at' => optional($cashAdvance->operations_manager_rejected_at)->format('Y-m-d H:i:s'),
+            'operations_manager_rejection_reason' => $cashAdvance->operations_manager_rejection_reason,
         ];
 
         if (!$withDetails) {
@@ -273,5 +316,15 @@ class CashAdvanceController extends Controller
         ])->values() ?? [];
 
         return $payload;
+    }
+
+    private function activePriorValeBalance(CashAdvance $cashAdvance): float
+    {
+        return round((float) \App\Models\EmployeeAccountCharge::query()
+            ->where('employee_id', (int) $cashAdvance->employee_id)
+            ->where('source_type', \App\Models\EmployeeAccountCharge::SOURCE_CASH_ADVANCE)
+            ->where('source_id', '!=', (int) $cashAdvance->id)
+            ->whereIn('status', ['approved', 'active', 'ongoing'])
+            ->sum('remaining_balance'), 2);
     }
 }

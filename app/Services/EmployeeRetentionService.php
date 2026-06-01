@@ -29,7 +29,17 @@ class EmployeeRetentionService
             ->first();
     }
 
-    public function createWithdrawalRequest(int $employeeId, float $amount, ?string $reason, ?int $actorUserId = null): EmployeeRetentionWithdrawalRequest
+    public function createWithdrawalRequest(
+        int $employeeId,
+        float $amount,
+        ?string $reason,
+        ?int $actorUserId = null,
+        ?string $withdrawalType = null,
+        ?int $operationsManagerEmployeeId = null,
+        ?string $effectiveRetentionEndDate = null,
+        ?string $snapshotDeductionStartDate = null,
+        ?string $snapshotDeductionEndDate = null
+    ): EmployeeRetentionWithdrawalRequest
     {
         $actorUserId ??= Auth::id();
         $amount = round($amount, 2);
@@ -40,7 +50,7 @@ class EmployeeRetentionService
             ]);
         }
 
-        return DB::transaction(function () use ($employeeId, $amount, $reason) {
+        return DB::transaction(function () use ($employeeId, $amount, $reason, $withdrawalType, $operationsManagerEmployeeId, $effectiveRetentionEndDate, $snapshotDeductionStartDate, $snapshotDeductionEndDate) {
             $pendingExists = EmployeeRetentionWithdrawalRequest::query()
                 ->where('employee_id', $employeeId)
                 ->where('status', EmployeeRetentionWithdrawalRequest::STATUS_PENDING)
@@ -64,6 +74,14 @@ class EmployeeRetentionService
                 'employee_id' => $employeeId,
                 'requested_amount' => $amount,
                 'current_balance_at_request' => $balance,
+                'withdrawal_type' => $withdrawalType,
+                'effective_retention_end_date' => $effectiveRetentionEndDate,
+                'operations_manager_employee_id' => $operationsManagerEmployeeId,
+                'operations_manager_status' => $operationsManagerEmployeeId
+                    ? EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_PENDING
+                    : null,
+                'snapshot_deduction_start_date' => $snapshotDeductionStartDate,
+                'snapshot_deduction_end_date' => $snapshotDeductionEndDate,
                 'status' => EmployeeRetentionWithdrawalRequest::STATUS_PENDING,
                 'request_reason' => filled($reason) ? trim((string) $reason) : null,
             ]);
@@ -83,6 +101,15 @@ class EmployeeRetentionService
             if ($locked->status !== EmployeeRetentionWithdrawalRequest::STATUS_PENDING) {
                 throw ValidationException::withMessages([
                     'request' => 'Only pending retention withdrawal requests can be approved.',
+                ]);
+            }
+
+            if (
+                $locked->operations_manager_employee_id
+                && $locked->operations_manager_status !== EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_APPROVED
+            ) {
+                throw ValidationException::withMessages([
+                    'request' => 'Operations Manager approval is required before HR/Payroll approval.',
                 ]);
             }
 
@@ -170,6 +197,17 @@ class EmployeeRetentionService
                 'released_at' => now(),
             ]);
 
+            if (
+                $locked->withdrawal_type === EmployeeRetentionWithdrawalRequest::TYPE_END_RETENTION
+                && $locked->effective_retention_end_date
+            ) {
+                $this->scheduleRetentionEnd(
+                    employeeId: (int) $locked->employee_id,
+                    effectiveEndDate: $locked->effective_retention_end_date->toDateString(),
+                    actorUserId: $actorUserId
+                );
+            }
+
             return $locked->fresh();
         });
     }
@@ -213,5 +251,24 @@ class EmployeeRetentionService
             ->where('employee_id', $employeeId)
             ->lockForUpdate()
             ->sum('amount'), 2);
+    }
+
+    private function scheduleRetentionEnd(int $employeeId, string $effectiveEndDate, ?int $actorUserId): void
+    {
+        $settings = EmployeeRetentionSetting::query()
+            ->where('employee_id', $employeeId)
+            ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($settings as $setting) {
+            $setting->update([
+                // Keep the setting queryable for historical payroll regeneration.
+                // Payroll skips only periods after this effective end date.
+                'status' => EmployeeRetentionSetting::STATUS_ACTIVE,
+                'ended_at' => $effectiveEndDate . ' 23:59:59',
+                'updated_by' => $actorUserId,
+            ]);
+        }
     }
 }

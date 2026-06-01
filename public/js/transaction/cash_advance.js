@@ -100,7 +100,10 @@ function actionButtons(row) {
             <i class="fas fa-eye"></i>
         </button>
     `];
-    if (row.status === 'pending' && row.authorized_for_deduction && PERMISSIONS.approve) {
+    if (PERMISSIONS.print) {
+        buttons.push(`<a target="_blank" class="btn btn-sm btn-outline-secondary" href="${ROUTES.print.replace('__ID__', row.id)}" title="Print"><i class="fas fa-print"></i></a>`);
+    }
+    if (row.status === 'pending' && row.authorized_for_deduction && (!row.operations_manager_status || row.operations_manager_status === 'approved') && PERMISSIONS.approve) {
         buttons.push(`
             <button
                 type="button"
@@ -112,7 +115,7 @@ function actionButtons(row) {
             </button>
         `);
     }
-    if (row.status === 'pending' && PERMISSIONS.reject) {
+    if (row.status === 'pending' && (!row.operations_manager_status || row.operations_manager_status === 'approved') && PERMISSIONS.reject) {
         buttons.push(`
             <button
                 type="button"
@@ -192,6 +195,7 @@ function openApprove(id) {
             <strong>${escapeHtml(selectedRequest.employee_name)}</strong><br>
             Requested: ${money(selectedRequest.requested_amount)}<br>
             Authorization: ${selectedRequest.authorized_for_deduction ? 'Confirmed' : 'Not authorized'}
+            <br>Existing unpaid Vale balance: ${money(selectedRequest.existing_balance_amount)}
         `);
         amortizationPreview();
         $('#approveCashAdvanceModal').modal('show');
@@ -227,6 +231,8 @@ function showDetails(id) {
                 <div class="col-md-4"><small class="text-muted">Status</small><div>${badge(row.status)}</div></div>
                 <div class="col-md-12"><small class="text-muted">Purpose</small><div>${escapeHtml(row.purpose)}</div></div>
                 <div class="col-md-12"><small class="text-muted">Preferred Terms</small><div>${escapeHtml(row.preferred_terms || '')}</div></div>
+                <div class="col-md-4"><small class="text-muted">Operations Manager</small><div>${escapeHtml(row.operations_manager_name || '')}</div></div>
+                <div class="col-md-4"><small class="text-muted">Manager Status</small><div>${badge(row.operations_manager_status || 'legacy')}</div></div>
             </div>
             ${detailTable('Schedule', row.schedules, [
                 { key: 'period', label: 'Period' },

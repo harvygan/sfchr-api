@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Employee_Pages;
+
+use App\Http\Controllers\Controller;
+use App\Models\CashAdvance;
+use App\Models\EmployeeModel;
+use App\Services\OperationsManagerCashAdvanceApprovalService;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+class OperationsManagerCashAdvanceApprovalController extends Controller
+{
+    public function __construct(
+        private readonly OperationsManagerCashAdvanceApprovalService $approvalService
+    ) {
+        $this->middleware('permission:operations manager cash advance approvals view')->only(['index', 'list', 'show']);
+        $this->middleware('permission:operations manager cash advance approvals approve')->only(['approve']);
+        $this->middleware('permission:operations manager cash advance approvals reject')->only(['reject']);
+    }
+
+    public function index(): View
+    {
+        return view('pages.employee_page.approval.cash_advance_requests.index');
+    }
+
+    public function list(Request $request): JsonResponse
+    {
+        $manager = $this->currentEmployee();
+        $validated = $request->validate(['status' => ['nullable', 'string', 'max:30']]);
+
+        $rows = CashAdvance::query()
+            ->with('employee')
+            ->where('requires_manager_approval', true)
+            ->where('operations_manager_employee_id', (int) $manager->id)
+            ->when(filled($validated['status'] ?? null) && $validated['status'] !== 'all', fn ($query) => $query->where('operations_manager_status', $validated['status']))
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (CashAdvance $cashAdvance) => $this->payload($cashAdvance));
+
+        return response()->json(['status' => true, 'data' => $rows]);
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        return response()->json(['status' => true, 'data' => $this->payload($this->assignedRequest($id), true)]);
+    }
+
+    public function approve(Request $request, int $id): JsonResponse
+    {
+        $approved = $this->approvalService->approve(
+            cashAdvance: $this->assignedRequest($id),
+            operationsManager: $this->currentEmployee(),
+            actorUserId: Auth::id(),
+            ipAddress: $request->ip(),
+            userAgent: (string) $request->userAgent()
+        );
+
+        return response()->json(['status' => true, 'message' => 'Vale request approved and forwarded to HR/Payroll.', 'data' => $this->payload($approved)]);
+    }
+
+    public function reject(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate(['rejection_reason' => ['required', 'string', 'max:2000']]);
+        $rejected = $this->approvalService->reject(
+            cashAdvance: $this->assignedRequest($id),
+            operationsManager: $this->currentEmployee(),
+            reason: $validated['rejection_reason'],
+            actorUserId: Auth::id(),
+            ipAddress: $request->ip(),
+            userAgent: (string) $request->userAgent()
+        );
+
+        return response()->json(['status' => true, 'message' => 'Vale request rejected.', 'data' => $this->payload($rejected)]);
+    }
+
+    private function assignedRequest(int $id): CashAdvance
+    {
+        return CashAdvance::query()
+            ->with('employee')
+            ->where('requires_manager_approval', true)
+            ->where('operations_manager_employee_id', (int) $this->currentEmployee()->id)
+            ->whereKey($id)
+            ->firstOrFail();
+    }
+
+    private function payload(CashAdvance $cashAdvance, bool $withDetails = false): array
+    {
+        $payload = [
+            'id' => (int) $cashAdvance->id,
+            'employee_name' => $cashAdvance->employee?->full_name ?? '',
+            'requested_amount' => (float) $cashAdvance->requested_amount,
+            'purpose' => $cashAdvance->purpose,
+            'preferred_terms' => $cashAdvance->preferred_terms,
+            'requested_at' => optional($cashAdvance->requested_at)->format('Y-m-d H:i:s'),
+            'operations_manager_status' => $cashAdvance->operations_manager_status,
+            'can_approve' => $cashAdvance->status === CashAdvance::STATUS_PENDING && $cashAdvance->operations_manager_status === CashAdvance::MANAGER_STATUS_PENDING,
+            'can_reject' => $cashAdvance->status === CashAdvance::STATUS_PENDING && $cashAdvance->operations_manager_status === CashAdvance::MANAGER_STATUS_PENDING,
+        ];
+
+        if ($withDetails) {
+            $payload['authorized_at'] = optional($cashAdvance->authorized_at)->format('Y-m-d H:i:s');
+            $payload['rejection_reason'] = $cashAdvance->operations_manager_rejection_reason;
+        }
+
+        return $payload;
+    }
+
+    private function currentEmployee(): EmployeeModel
+    {
+        $user = Auth::user();
+        abort_unless($user, 401);
+
+        if (!empty($user->employee_id) && ($employee = EmployeeModel::query()->find($user->employee_id))) {
+            return $employee;
+        }
+
+        foreach (array_filter([$user->username ?? null, $user->uname ?? null]) as $accountName) {
+            if ($employee = EmployeeModel::query()->where('accname', $accountName)->first()) {
+                return $employee;
+            }
+        }
+
+        abort(403, 'Authenticated user is not linked to an employee record.');
+    }
+}

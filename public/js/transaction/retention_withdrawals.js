@@ -65,6 +65,9 @@ function filters() {
 
 function actionButtons(row) {
     const buttons = [`<button type="button" class="btn btn-sm btn-outline-primary btn-view-retention" data-id="${row.id}">View</button>`];
+    if (CFG.permissions?.print) {
+        buttons.push(`<a class="btn btn-sm btn-outline-secondary" target="_blank" href="${ROUTES.print.replace('__ID__', row.id)}">Print</a>`);
+    }
 
     if (row.status === 'pending') {
         buttons.push(`<button type="button" class="btn btn-sm btn-outline-success btn-approve-retention" data-id="${row.id}">Approve</button>`);
@@ -144,6 +147,9 @@ function showDetails(id) {
                     <div class="col-md-3"><small class="text-muted">Current Balance</small><div class="fw-semibold">${money(row.current_balance)}</div></div>
                     <div class="col-md-3"><small class="text-muted">Requested</small><div class="fw-semibold">${money(row.requested_amount)}</div></div>
                     <div class="col-md-3"><small class="text-muted">Status</small><div>${badge(row.status)}</div></div>
+                    <div class="col-md-3"><small class="text-muted">Withdrawal Type</small><div>${escapeHtml(String(row.withdrawal_type || 'legacy').replaceAll('_', ' '))}</div></div>
+                    <div class="col-md-3"><small class="text-muted">Operations Manager</small><div>${escapeHtml(row.operations_manager || '')}</div></div>
+                    <div class="col-md-3"><small class="text-muted">Manager Status</small><div>${badge(row.operations_manager_status)}</div></div>
                     <div class="col-md-3"><small class="text-muted">Approved By</small><div>${escapeHtml(row.approved_by || '')}</div></div>
                     <div class="col-md-3"><small class="text-muted">Released By</small><div>${escapeHtml(row.released_by || '')}</div></div>
                     <div class="col-md-12"><small class="text-muted">Request Reason</small><div>${escapeHtml(row.request_reason || '')}</div></div>
