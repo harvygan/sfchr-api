@@ -205,7 +205,7 @@ function bindEvents() {
             return;
         }
 
-        window.open(routeWithId(ROUTES.fieldWorkPrint, $(this).data('id')), '_blank', 'noopener');
+        window.openPrintPreview(routeWithId(ROUTES.fieldWorkPrint, $(this).data('id')), 'Field Work Form Preview');
     });
 
     $('#employeeModal').on('shown.bs.modal', function () {

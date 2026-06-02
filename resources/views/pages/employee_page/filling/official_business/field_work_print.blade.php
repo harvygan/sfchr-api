@@ -7,10 +7,12 @@
     <link rel="stylesheet" href="{{ asset('css/print/field-work-form.css') }}">
 </head>
 <body>
-    <div class="fwf-toolbar">
-        <button type="button" class="fwf-button secondary" onclick="window.close()">Close</button>
-        <button type="button" class="fwf-button" onclick="window.print()">Print Field Work Form</button>
-    </div>
+    @unless(request()->boolean('preview'))
+        <div class="fwf-toolbar">
+            <button type="button" class="fwf-button secondary" onclick="window.close()">Close</button>
+            <button type="button" class="fwf-button" onclick="window.print()">Print Field Work Form</button>
+        </div>
+    @endunless
 
     <main class="fwf-page">
         <section class="fwf-form">
@@ -108,7 +110,7 @@
         </section>
     </main>
 
-    @if($settings->auto_print)
+    @if($settings->auto_print && !request()->boolean('preview'))
         <script>
             window.addEventListener('load', function () {
                 window.print();

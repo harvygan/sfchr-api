@@ -201,7 +201,7 @@ class EmployeeOvertimeRequestController extends Controller
             'filed_by_id'           => ['nullable', 'integer', 'exists:employee,id'],
             'immediate_superior_id' => ['nullable', 'integer', 'exists:employee,id'],
             'hrad_id'               => ['nullable', 'integer', 'exists:employee,id'],
-            'approved_by_id'        => ['nullable', 'integer', 'exists:employee,id'],
+            'approved_by_id'        => ['required', 'integer', 'exists:employee,id'],
         ]);
 
         $employee = $this->currentEmployee();
@@ -546,15 +546,7 @@ class EmployeeOvertimeRequestController extends Controller
             return 'Approved';
         }
 
-        if ((int) ($row->apphead ?? 0) === 1) {
-            return 'For approval of approving authority';
-        }
-
-        if ((int) ($row->appnoted ?? 0) === 1) {
-            return 'For approval of HRAD';
-        }
-
-        return 'For approval of immediate superior';
+        return 'For approval of selected approver';
     }
 
     private function canEdit(Ovtimereq $row): bool

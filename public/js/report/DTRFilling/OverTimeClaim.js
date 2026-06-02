@@ -306,6 +306,21 @@
                     render: function (data) {
                         return `<div class="accomplishment-text">${data ?? '-'}</div>`;
                     }
+                },
+                {
+                    data: 'approver',
+                    defaultContent: '-',
+                    render: function (data) {
+                        return `<div class="approver-text">${data || '-'}</div>`;
+                    }
+                },
+                {
+                    data: 'id',
+                    searchable: false,
+                    render: function (id) {
+                        if (!OT_CLAIM_PERMISSIONS.formPrint || !OT_CLAIM_ROUTES.print) return '';
+                        return `<div class="text-end"><a target="_blank" class="btn btn-sm btn-outline-primary" href="${String(OT_CLAIM_ROUTES.print).replace('__ID__', id)}"><i class="bi bi-printer"></i></a></div>`;
+                    }
                 }
             ],
 

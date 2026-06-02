@@ -1,0 +1,132 @@
+@page { size: A4 portrait; margin: 8mm; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #111; font-family: Arial, sans-serif; font-size: 11px; }
+.ot-page { width: 194mm; min-height: 281mm; display: grid; grid-template-rows: 1fr 1fr; page-break-after: always; }
+.ot-page:last-of-type { page-break-after: auto; }
+.ot-slip { border: 1px solid #111; padding: 7mm 3mm 3mm; min-height: 138mm; overflow: hidden; }
+.ot-head { display: flex; align-items: flex-start; gap: 3mm; min-height: 23mm; padding-left: 2mm; }
+.ot-head img { width: 22mm; height: 17mm; object-fit: contain; }
+.ot-head h1 { margin: 0; font-size: 21px; line-height: 1; }
+.ot-head p { margin: 1px 0; font-size: 10px; line-height: 1.1; }
+.ot-slip h2 { margin: 5mm 0 1mm; text-align: center; font-size: 16px; line-height: 1.05; }
+.ot-slip h2 small { display: block; font-size: 14px; font-weight: normal; margin-top: 1mm; }
+.ot-a-info, .ot-b-info { display: grid; gap: 3mm 4mm; margin: 7mm 1mm 0; }
+.ot-a-info { grid-template-columns: 1fr .65fr; }
+.ot-a-info .wide { grid-column: 1 / -1; }
+.ot-b-info { margin-top: 4mm; }
+.ot-a-info div, .ot-b-info div { display: flex; align-items: end; gap: 2mm; font-size: 14px; }
+.ot-a-info span, .ot-b-info span { border-bottom: 1px solid #111; flex: 1; min-height: 5mm; }
+.ot-purpose { border-top: 2px solid #111; border-bottom: 2px solid #111; min-height: 43mm; padding: 2mm 1mm; font-size: 14px; }
+.ot-purpose p { margin: 2mm 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ot-timeout { display: flex; gap: 3mm; min-height: 15mm; padding: 2mm 1mm; border-bottom: 2px solid #111; font-size: 14px; }
+.ot-timeout span { border-bottom: 1px solid #111; min-width: 45mm; }
+.ot-grid { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 11px; }
+.ot-grid th, .ot-grid td { border: 1px solid #111; height: 5.2mm; padding: 1mm; overflow-wrap: anywhere; }
+.ot-grid th:first-child { width: 21%; }.ot-grid th:nth-child(2) { width: 42%; }.ot-grid th:nth-child(3) { width: 20%; }.ot-grid th:last-child { width: 17%; }
+.ot-grid .total td { text-align: right; font-weight: bold; }
+.ot-signature { margin: 2mm 1mm 0; width: 49%; min-height: 25mm; display: flex; flex-direction: column; text-align: center; }
+.ot-signature b { text-align: left; font-size: 13px; }
+.ot-signature strong { margin-top: auto; text-transform: uppercase; }
+.ot-signature span { display: block; border-top: 1px solid #111; }
+.ot-signature p, .ot-signature em { margin: 1px 0; font-size: 11px; }
+.ot-footer-note { display: block; margin: 1mm; color: #333; }
+@media screen { body { background: #eee; padding: 5mm; }.ot-page { margin: auto; background: white; } }
+
+/* Overtime requests print as two compact side-by-side forms on each portrait page. */
+.ot-request-print .ot-page {
+    width: 194mm;
+    min-height: 281mm;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: none;
+    align-content: start;
+}
+.ot-request-print .ot-slip {
+    min-height: 126mm;
+    padding: 3mm 2mm 2mm;
+}
+.ot-request-print .ot-head {
+    min-height: 17mm;
+    gap: 1.5mm;
+    padding-left: 0;
+}
+.ot-request-print .ot-head img {
+    width: 18mm;
+    height: 14mm;
+}
+.ot-request-print .ot-head h1 {
+    font-size: 18px;
+}
+.ot-request-print .ot-head p {
+    margin: 0;
+    font-size: 8px;
+    line-height: 1.05;
+}
+.ot-request-print .ot-a-info,
+.ot-request-print .ot-b-info {
+    gap: 2mm 3mm;
+    margin: 7mm 0 0;
+}
+.ot-request-print .ot-a-info {
+    grid-template-columns: 1.35fr .8fr;
+}
+.ot-request-print .ot-a-info div,
+.ot-request-print .ot-b-info div {
+    gap: .8mm;
+    font-size: 10px;
+}
+.ot-request-print .ot-a-info span,
+.ot-request-print .ot-b-info span {
+    min-height: 3mm;
+}
+.ot-request-print .ot-slip h2 {
+    margin: 5mm 0 3mm;
+    font-size: 14px;
+}
+.ot-request-print .ot-slip h2 small {
+    font-size: 12px;
+}
+.ot-request-print .ot-purpose {
+    min-height: 33mm;
+    padding: 1.5mm .5mm 1mm;
+    font-size: 11px;
+    line-height: 1.2;
+}
+.ot-request-print .ot-purpose p {
+    margin: 1.5mm 0 0;
+    line-height: 1.25;
+    max-height: 26mm;
+    overflow: hidden;
+}
+.ot-request-print .ot-timeout {
+    align-items: baseline;
+    min-height: 14mm;
+    padding: 1.5mm .5mm 1mm;
+    font-size: 11px;
+}
+.ot-request-print .ot-timeout span {
+    min-width: 0;
+    border-bottom: 0;
+}
+.ot-request-print .ot-signature {
+    width: 72%;
+    min-height: 20mm;
+    margin: 1mm .5mm 0;
+}
+.ot-request-print .ot-signature b {
+    font-size: 11px;
+}
+.ot-request-print .ot-signature strong {
+    font-size: 9px;
+}
+.ot-request-print .ot-signature p,
+.ot-request-print .ot-signature em {
+    font-size: 9px;
+}
+.ot-request-print .ot-grid {
+    font-size: 9px;
+}
+.ot-request-print .ot-grid th,
+.ot-request-print .ot-grid td {
+    height: 3.3mm;
+    padding: .5mm;
+}

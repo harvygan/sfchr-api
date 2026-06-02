@@ -810,7 +810,7 @@ $(function () {
                 return;
             }
 
-            window.open(apiUrl(ROUTES.print, $(this).data('id')), '_blank', 'noopener');
+            window.openPrintPreview(apiUrl(ROUTES.print, $(this).data('id')), 'Leave Request Form Preview');
         });
 
         $leaveForm.on('submit', function (e) {

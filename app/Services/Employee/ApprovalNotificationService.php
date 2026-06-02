@@ -9,6 +9,7 @@ use App\Models\Ovtimereq;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\CashAdvance;
 use App\Models\EmployeeRetentionWithdrawalRequest;
+use App\Models\TravelPass;
 use App\Models\UserManagement\UserModel;
 
 class ApprovalNotificationService
@@ -28,6 +29,7 @@ class ApprovalNotificationService
         $counts = [
             'leave' => $this->pendingLeaveApprovalsCount($user, $employee),
             'travel_order' => $this->pendingTravelOrderApprovalsCount($user, $employee),
+            'travel_pass' => $this->pendingTravelPassApprovalsCount($user, $employee),
             'official_business' => $this->pendingOfficialBusinessApprovalsCount($user, $employee),
             'overtime_request' => $this->pendingOvertimeRequestApprovalsCount($user, $employee),
             'overtime_claim' => $this->pendingOvertimeClaimApprovalsCount($user, $employee),
@@ -169,6 +171,7 @@ class ApprovalNotificationService
         return [
             'leave' => 0,
             'travel_order' => 0,
+            'travel_pass' => 0,
             'official_business' => 0,
             'overtime_request' => 0,
             'overtime_claim' => 0,
@@ -191,6 +194,18 @@ class ApprovalNotificationService
             ->where('operations_manager_employee_id', $employee->id)
             ->where('operations_manager_status', CashAdvance::MANAGER_STATUS_PENDING)
             ->where('status', CashAdvance::STATUS_PENDING)
+            ->count();
+    }
+
+    private function pendingTravelPassApprovalsCount(UserModel $user, EmployeeModel $employee): int
+    {
+        if (! $user->can('employee travel pass approvals view')) {
+            return 0;
+        }
+
+        return TravelPass::query()
+            ->where('operations_manager_employee_id', $employee->id)
+            ->where('status', 'pending')
             ->count();
     }
 

@@ -307,7 +307,7 @@
                 return;
             }
 
-            window.open(routeWithId(PAGE_ROUTES.print, $(this).data('id')), '_blank', 'noopener');
+            window.openPrintPreview(routeWithId(PAGE_ROUTES.print, $(this).data('id')), 'Leave Request Form Preview');
         });
 
         $(window).on('resize orientationchange', debounce(function () {

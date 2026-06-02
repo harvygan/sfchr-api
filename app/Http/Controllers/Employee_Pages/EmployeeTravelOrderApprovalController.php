@@ -41,7 +41,7 @@ class EmployeeTravelOrderApprovalController extends Controller
             employeeId: (int) $approver->id
         );
 
-        return view('pages.employee_page.approval.travel_order.index');
+        return view('pages.employee_page.approval.travel_order_old.index');
     }
 
     public function list(Request $request): JsonResponse

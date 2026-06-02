@@ -407,7 +407,9 @@ function loadOtPending() {
                     escapeHtml(row.filing_date ?? ''),
                     escapeHtml(row.inclusive_date ?? ''),
                     escapeHtml(row.inclusive_hrs ?? ''),
-                    escapeHtml(row.accomplishment ?? '')
+                    escapeHtml(row.accomplishment ?? ''),
+                    escapeHtml(row.approver ?? ''),
+                    printAction(row.id)
                 ];
             });
 
@@ -443,7 +445,9 @@ function loadOtApproved() {
                     escapeHtml(row.name ?? row.emp_name ?? ''),
                     escapeHtml(row.filing_date ?? ''),
                     escapeHtml(row.inclusive_date ?? ''),
-                    escapeHtml(row.accomplishment ?? '')
+                    escapeHtml(row.accomplishment ?? ''),
+                    escapeHtml(row.approver ?? ''),
+                    printAction(row.id)
                 ];
             });
 
@@ -480,7 +484,8 @@ function loadOtDisapproved() {
                     escapeHtml(row.filing_date ?? ''),
                     escapeHtml(row.inclusive_date ?? ''),
                     escapeHtml(row.purpose ?? ''),
-                    escapeHtml(row.target ?? '')
+                    escapeHtml(row.target ?? ''),
+                    printAction(row.id)
                 ];
             });
 
@@ -529,4 +534,9 @@ function escapeHtml(str) {
         .replaceAll('>', '&gt;')
         .replaceAll('"', '&quot;')
         .replaceAll("'", '&#039;');
+}
+
+function printAction(id) {
+    if (!PERMISSIONS.print || !ROUTES.print) return '';
+    return `<div class="text-end"><a target="_blank" class="btn btn-sm btn-outline-primary" href="${String(ROUTES.print).replace('__ID__', id)}"><i class="bi bi-printer"></i></a></div>`;
 }

@@ -62,6 +62,7 @@ use App\Models\EmployeeRetentionSetting;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
+use App\Models\TravelPass;
 
 class EmployeeModel extends Model
 {
@@ -116,6 +117,16 @@ class EmployeeModel extends Model
     public function getFullNameAttribute(): string
     {
         return trim(collect([$this->fname, $this->mname, $this->lname])->filter()->implode(' '));
+    }
+
+    public function travelPasses()
+    {
+        return $this->hasMany(TravelPass::class, 'employee_id', 'id');
+    }
+
+    public function assignedTravelPasses()
+    {
+        return $this->hasMany(TravelPass::class, 'operations_manager_employee_id', 'id');
     }
 
     public function department()

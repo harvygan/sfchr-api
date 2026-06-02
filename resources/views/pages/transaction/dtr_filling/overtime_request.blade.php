@@ -17,6 +17,9 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end otreq-toolbar">
+                @can('overtime print settings manage')
+                <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#overtimePrintSettings"><i class="bi bi-printer me-1"></i> Print Settings</button>
+                @endcan
                 <input
                     type="text"
                     id="otReqSearch"
@@ -92,6 +95,7 @@
                                             <th class="col-inclusive-hrs">Inclusive Hrs</th>
                                             <th class="col-purpose">Purpose</th>
                                             <th class="col-target">Target</th>
+                                            <th class="col-approver">Approver</th>
                                             <th class="col-action text-end">Action</th>
                                         </tr>
                                     </thead>
@@ -117,6 +121,8 @@
                                             <th class="col-inclusive-hrs">Inclusive Hrs</th>
                                             <th class="col-purpose">Purpose</th>
                                             <th class="col-target">Target</th>
+                                            <th class="col-approver">Approver</th>
+                                            <th class="col-action text-end">Action</th>
                                         </tr>
                                     </thead>
                                     <tbody></tbody>
@@ -245,6 +251,7 @@
         </form>
     </div>
 </div>
+@can('overtime print settings manage') @include('pages.partials.overtime_print_settings_modal') @endcan
 @endsection
 
 @push('scripts')
@@ -257,14 +264,21 @@ window.pageConfig = {
         modal: @json(route('transaction.dtr_filling.overtime_request.modal', ['id' => '__ID__'])),
         benefits: @json(route('transaction.dtr_filling.overtime_request.benefits')),
         process: @json(route('transaction.dtr_filling.overtime_request.process', ['id' => '__ID__']))
+        ,print: @json(route('transaction.dtr_filling.overtime_request.print', ['id' => '__ID__']))
     },
     csrfToken: @json(csrf_token()),
     permissions: {
         view: @json(auth()->user()?->can('view overtime request transaction') ?? false),
         download: false,
-        process: @json(auth()->user()?->can('process overtime request transaction') ?? false)
+        process: @json(auth()->user()?->can('process overtime request transaction') ?? false),
+        print: @json(auth()->user()?->can('transaction overtime request print') ?? false)
     }
+};
+window.overtimePrintSettingsConfig = {
+    load: @json(route('transaction.dtr_filling.overtime_request.settings')),
+    save: @json(route('transaction.dtr_filling.overtime_request.settings.save'))
 };
 </script>
 <script src="{{ asset('js/transaction/dtr_filling/overtime_request.js') }}"></script>
+<script src="{{ asset('js/overtime/overtime_print_settings.js') }}"></script>
 @endpush

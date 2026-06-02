@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Pages\Transactions\DtrFilling;
 
 use App\Http\Controllers\Controller;
 use App\Models\Ovtimereq;
+use App\Models\ComBranch;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,7 +38,7 @@ class OvertimeClaimController extends Controller
             activity: 'Viewed overtime claim transaction page for monitoring filed overtime claims.'
         );
 
-        return view('pages.transaction.dtr_filling.overtime_claim');
+        return view('pages.transaction.dtr_filling.overtime_claim', ['branches' => ComBranch::orderBy('name')->get()]);
     }
 
     public function load(Request $request): JsonResponse
@@ -48,7 +49,7 @@ class OvertimeClaimController extends Controller
         ]);
 
         $list = Ovtimereq::query()
-            ->with(['employee', 'employeeByDtr'])
+            ->with(['employee', 'employeeByDtr', 'approvedBy'])
             ->where('appnoted', '1')
             ->where('apphead', '1')
             ->where('appreq', '1')
@@ -74,6 +75,7 @@ class OvertimeClaimController extends Controller
                     'inclusive_date' => $this->formatInclusiveDate($row->dincfdate, $row->dinctdate),
                     'inclusive_hrs'  => $row->inchr ?? '0.000',
                     'accomplishment' => $row->accomplish ?? '',
+                    'approver'       => $row->approvedBy?->full_name ?? '',
                 ];
             })
             ->values();
@@ -92,7 +94,7 @@ class OvertimeClaimController extends Controller
         ]);
 
         $list = Ovtimereq::query()
-            ->with(['employee', 'employeeByDtr'])
+            ->with(['employee', 'employeeByDtr', 'approvedBy'])
             ->where('appnoted', '1')
             ->where('apphead', '1')
             ->where('appreq', '1')
@@ -117,6 +119,7 @@ class OvertimeClaimController extends Controller
                     'filing_date'    => $row->reqfiling ?: $row->datefiling,
                     'inclusive_date' => $this->formatInclusiveDate($row->dincfdate, $row->dinctdate),
                     'accomplishment' => $row->accomplish ?? '',
+                    'approver'       => $row->approvedBy?->full_name ?? '',
                 ];
             })
             ->values();

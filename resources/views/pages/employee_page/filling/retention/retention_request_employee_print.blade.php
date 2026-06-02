@@ -6,10 +6,12 @@
     <link rel="stylesheet" href="{{ asset('css/print/retention-request-form.css') }}?v={{ filemtime(public_path('css/print/retention-request-form.css')) }}">
 </head>
 <body>
-    <div class="rrf-toolbar">
-        <button type="button" onclick="window.close()">Close</button>
-        <button type="button" onclick="window.print()">Print</button>
-    </div>
+    @unless(request()->boolean('preview'))
+        <div class="rrf-toolbar">
+            <button type="button" onclick="window.close()">Close</button>
+            <button type="button" onclick="window.print()">Print</button>
+        </div>
+    @endunless
     <main class="rrf-sheet">
         <section class="rrf-form">
             <header class="rrf-header">

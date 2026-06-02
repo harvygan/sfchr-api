@@ -62,6 +62,8 @@ use App\Http\Controllers\Pages\Transactions\LoanController;
 use App\Http\Controllers\Pages\Transactions\CashAdvanceController;
 use App\Http\Controllers\Pages\Transactions\RetentionRequestController;
 use App\Http\Controllers\Pages\Transactions\RetentionWithdrawalController;
+use App\Http\Controllers\Pages\Transactions\TravelPassController;
+use App\Http\Controllers\Pages\Transactions\OvertimePrintController;
 use App\Http\Controllers\Pages\Transactions\HolidayController;
 
 
@@ -110,6 +112,8 @@ use App\Http\Controllers\Pages\Transactions\EmployeeAccountChargeController;
 //EMPLOYEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE
 use App\Http\Controllers\Employee_Pages\EmployeeLeaveController;
 use App\Http\Controllers\Employee_Pages\EmployeeTravelOrderController;
+use App\Http\Controllers\Employee_Pages\EmployeeTravelPassController;
+use App\Http\Controllers\Employee_Pages\EmployeeTravelPassApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeeOfficialBusinessController;
 use App\Http\Controllers\Employee_Pages\EmployeeOvertimeRequestController;
 use App\Http\Controllers\Employee_Pages\EmployeeOvertimeClaimController;
@@ -270,6 +274,17 @@ Route::prefix('employee_page')
                             ->middleware('permission:delete employee leave');
                     });
 
+                Route::prefix('travel_pass')
+                    ->name('travel_pass.')
+                    ->middleware('permission:employee travel pass filing')
+                    ->controller(EmployeeTravelPassController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->name('index');
+                        Route::get('/list', 'list')->name('list');
+                        Route::post('/store', 'store')->name('store');
+                        Route::get('/{id}/print', 'print')->whereNumber('id')->middleware('permission:employee travel pass print')->name('print');
+                    });
+
                 Route::prefix('travel_order')
                     ->name('travel_order.')
                     ->middleware('permission:employee filling travel order')
@@ -372,6 +387,11 @@ Route::prefix('employee_page')
                             ->whereNumber('id')
                             ->name('delete')
                             ->middleware('permission:employee filling overtime request');
+
+                        Route::get('{id}/print', [OvertimePrintController::class, 'ownRequestPrint'])
+                            ->whereNumber('id')
+                            ->name('print')
+                            ->middleware('permission:employee overtime request print');
                     });
 
                 Route::prefix('overtime_claim')
@@ -400,6 +420,11 @@ Route::prefix('employee_page')
                             ->whereNumber('id')
                             ->middleware('permission:delete employee overtime claim')
                             ->name('destroy');
+
+                        Route::get('/{id}/print', [OvertimePrintController::class, 'ownClaimPrint'])
+                            ->whereNumber('id')
+                            ->middleware('permission:employee overtime claim print')
+                            ->name('print');
                     });
 
                 Route::prefix('cash_advance')
@@ -499,6 +524,13 @@ Route::prefix('employee_page')
         Route::prefix('approval')
             ->name('approval.')
             ->group(function () {
+                Route::prefix('travel_pass')->name('travel_pass.')->controller(EmployeeTravelPassApprovalController::class)->group(function () {
+                    Route::get('/', 'index')->middleware('permission:employee travel pass approvals view')->name('index');
+                    Route::get('/list', 'list')->middleware('permission:employee travel pass approvals view')->name('list');
+                    Route::get('/{id}', 'show')->whereNumber('id')->middleware('permission:employee travel pass approvals view')->name('show');
+                    Route::post('/{id}/approve', 'approve')->whereNumber('id')->middleware('permission:employee travel pass approvals approve')->name('approve');
+                    Route::post('/{id}/reject', 'reject')->whereNumber('id')->middleware('permission:employee travel pass approvals reject')->name('reject');
+                });
 
                 Route::prefix('retention_requests')
                     ->name('retention_requests.')
@@ -1020,6 +1052,9 @@ Route::prefix('DTRPost')
             ->group(function () {
                 Route::get('/', [DtrFillingOvertimeClaimController::class, 'index'])->name('index');
                 Route::get('/list', [DtrFillingOvertimeClaimController::class, 'list'])->name('list');
+                Route::get('/{id}/print', [OvertimePrintController::class, 'claimPrint'])->whereNumber('id')->middleware('permission:report overtime claim print')->name('print');
+                Route::get('/print-settings/load', [OvertimePrintController::class, 'settings'])->middleware('permission:overtime print settings manage')->name('settings');
+                Route::post('/print-settings/save', [OvertimePrintController::class, 'saveSettings'])->middleware('permission:overtime print settings manage')->name('settings.save');
         });
 
         // ========= OVERTIME REQUEST =========
@@ -1029,6 +1064,9 @@ Route::prefix('DTRPost')
             ->group(function () {
                 Route::get('/', [DtrFillingOvertimeRequestController::class, 'index'])->name('index');
                 Route::get('/list', [DtrFillingOvertimeRequestController::class, 'list'])->name('list');
+                Route::get('/{id}/print', [OvertimePrintController::class, 'requestPrint'])->whereNumber('id')->middleware('permission:report overtime request print')->name('print');
+                Route::get('/print-settings/load', [OvertimePrintController::class, 'settings'])->middleware('permission:overtime print settings manage')->name('settings');
+                Route::post('/print-settings/save', [OvertimePrintController::class, 'saveSettings'])->middleware('permission:overtime print settings manage')->name('settings.save');
         });
 
         // ========= TRAVEL ORDER =========
@@ -1038,6 +1076,14 @@ Route::prefix('DTRPost')
             ->group(function () {
                 Route::get('/', [DtrFillingTravelOrderController::class, 'index'])->name('index');
                 Route::get('/list', [DtrFillingTravelOrderController::class, 'list'])->name('list');
+        });
+
+        Route::prefix('TravelPass')->name('TravelPass.')->controller(TravelPassController::class)->middleware('permission:report travel pass view')->group(function () {
+            Route::get('/', 'report')->name('index');
+            Route::get('/list', 'list')->name('list');
+            Route::get('/{id}/print', 'print')->whereNumber('id')->middleware('permission:report travel pass print')->name('print');
+            Route::get('/print-settings/load', 'printSettings')->middleware('permission:travel pass print settings manage')->name('settings');
+            Route::post('/print-settings/save', 'savePrintSettings')->middleware('permission:travel pass print settings manage')->name('settings.save');
         });
     });
 
@@ -1738,6 +1784,19 @@ Route::prefix('transaction')
                         Route::get('/disapproved', 'disapproved')
                             ->middleware('permission:disapprove transaction overtime claim')
                             ->name('disapproved');
+
+                        Route::get('/{id}/print', [OvertimePrintController::class, 'claimPrint'])
+                            ->whereNumber('id')
+                            ->middleware('permission:transaction overtime claim print')
+                            ->name('print');
+
+                        Route::get('/print-settings/load', [OvertimePrintController::class, 'settings'])
+                            ->middleware('permission:overtime print settings manage')
+                            ->name('settings');
+
+                        Route::post('/print-settings/save', [OvertimePrintController::class, 'saveSettings'])
+                            ->middleware('permission:overtime print settings manage')
+                            ->name('settings.save');
                     });
 
                   // ===== OVERTIME REQUEST =====
@@ -1770,6 +1829,19 @@ Route::prefix('transaction')
                             ->whereNumber('id')
                             ->name('process')
                             ->middleware('permission:process overtime request transaction');
+
+                        Route::get('/{id}/print', [OvertimePrintController::class, 'requestPrint'])
+                            ->whereNumber('id')
+                            ->name('print')
+                            ->middleware('permission:transaction overtime request print');
+
+                        Route::get('/print-settings/load', [OvertimePrintController::class, 'settings'])
+                            ->name('settings')
+                            ->middleware('permission:overtime print settings manage');
+
+                        Route::post('/print-settings/save', [OvertimePrintController::class, 'saveSettings'])
+                            ->name('settings.save')
+                            ->middleware('permission:overtime print settings manage');
                     });
 
                 // ===== TRAVEL ORDER =====
@@ -1802,6 +1874,14 @@ Route::prefix('transaction')
                             ->middleware('permission:deleteBatch transaction travel order')
                             ->name('delete');
                     });
+
+                Route::prefix('travel_pass')->name('travel_pass.')->controller(TravelPassController::class)->middleware('permission:transaction travel pass view')->group(function () {
+                    Route::get('/', 'index')->name('index');
+                    Route::get('/list', 'list')->name('list');
+                    Route::get('/{id}/print', 'print')->whereNumber('id')->middleware('permission:transaction travel pass print')->name('print');
+                    Route::get('/print-settings/load', 'printSettings')->middleware('permission:travel pass print settings manage')->name('settings');
+                    Route::post('/print-settings/save', 'savePrintSettings')->middleware('permission:travel pass print settings manage')->name('settings.save');
+                });
             });
 
         Route::prefix('payroll')

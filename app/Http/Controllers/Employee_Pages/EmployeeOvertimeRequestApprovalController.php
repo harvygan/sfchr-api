@@ -74,62 +74,24 @@ class EmployeeOvertimeRequestApprovalController extends Controller
             ->orderByDesc('id');
 
         if ($status === 'pending') {
-            $query->where(function ($query) use ($approver) {
-                $query
-                    ->where(function ($sub) use ($approver) {
-                        $sub->where('notedby', (string) $approver->id)
-                            ->where(function ($q) {
-                                $q->whereNull('delclaim')->orWhere('delclaim', '0');
-                            })
-                            ->where(function ($q) {
-                                $q->whereNull('appnoted')->orWhere('appnoted', '0');
-                            });
-                    })
-                    ->orWhere(function ($sub) use ($approver) {
-                        $sub->where('hrhead', (string) $approver->id)
-                            ->where(function ($q) {
-                                $q->whereNull('delclaim')->orWhere('delclaim', '0');
-                            })
-                            ->where('appnoted', '1')
-                            ->where(function ($q) {
-                                $q->whereNull('apphead')->orWhere('apphead', '0');
-                            });
-                    })
-                    ->orWhere(function ($sub) use ($approver) {
-                        $sub->where('appro', (string) $approver->id)
-                            ->where(function ($q) {
-                                $q->whereNull('delclaim')->orWhere('delclaim', '0');
-                            })
-                            ->where('appnoted', '1')
-                            ->where('apphead', '1')
-                            ->where(function ($q) {
-                                $q->whereNull('appreq')->orWhere('appreq', '0');
-                            });
-                    });
-            });
+            $query->where('appro', (string) $approver->id)
+                ->where(function ($q) {
+                    $q->whereNull('delclaim')->orWhere('delclaim', '0');
+                })
+                ->where(function ($q) {
+                    $q->whereNull('appreq')->orWhere('appreq', '0');
+                });
         } elseif ($status === 'approved') {
-            $query->where(function ($query) use ($approver) {
-                $query->where('notedby', (string) $approver->id)
-                    ->orWhere('hrhead', (string) $approver->id)
-                    ->orWhere('appro', (string) $approver->id);
-            })
+            $query->where('appro', (string) $approver->id)
                 ->where(function ($q) {
                     $q->whereNull('delclaim')->orWhere('delclaim', '0');
                 })
                 ->where('appreq', '1');
         } elseif ($status === 'deleted') {
-            $query->where(function ($query) use ($approver) {
-                $query->where('notedby', (string) $approver->id)
-                    ->orWhere('hrhead', (string) $approver->id)
-                    ->orWhere('appro', (string) $approver->id);
-            })
+            $query->where('appro', (string) $approver->id)
                 ->where('delclaim', '1');
         } else {
-            $query->where(function ($query) use ($approver) {
-                $query->where('notedby', (string) $approver->id)
-                    ->orWhere('hrhead', (string) $approver->id)
-                    ->orWhere('appro', (string) $approver->id);
-            });
+            $query->where('appro', (string) $approver->id);
         }
 
         $rows = $query->get()->map(function (Ovtimereq $row) use ($approver) {
@@ -170,11 +132,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                 'approvedBy:id,fname,mname,lname',
             ])
             ->where('id', $id)
-            ->where(function ($query) use ($approver) {
-                $query->where('notedby', (string) $approver->id)
-                    ->orWhere('hrhead', (string) $approver->id)
-                    ->orWhere('appro', (string) $approver->id);
-            })
+            ->where('appro', (string) $approver->id)
             ->first();
 
         if (!$row) {
@@ -240,11 +198,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                 'approvedBy:id,fname,mname,lname',
             ])
             ->where('id', $id)
-            ->where(function ($query) use ($approver) {
-                $query->where('notedby', (string) $approver->id)
-                    ->orWhere('hrhead', (string) $approver->id)
-                    ->orWhere('appro', (string) $approver->id);
-            })
+            ->where('appro', (string) $approver->id)
             ->first();
 
         if (!$row) {
@@ -265,27 +219,9 @@ class EmployeeOvertimeRequestApprovalController extends Controller
         $approvalStage = $this->approvalStageLabel($row, $approver);
         $this->applyPayableAdjustment($row, $approver, $validated);
 
-        if ((string) $row->notedby === (string) $approver->id && $this->enumZero($row->appnoted)) {
-            $row->appnoted = '1';
-        } elseif (
-            (string) $row->hrhead === (string) $approver->id
-            && $this->enumOne($row->appnoted)
-            && $this->enumZero($row->apphead)
-        ) {
-            $row->apphead = '1';
-        } elseif (
-            (string) $row->appro === (string) $approver->id
-            && $this->enumOne($row->appnoted)
-            && $this->enumOne($row->apphead)
-            && $this->enumZero($row->appreq)
-        ) {
-            $row->appreq = '1';
-        } else {
-            return response()->json([
-                'status'  => false,
-                'message' => 'This overtime request is not pending for your approval.',
-            ], 422);
-        }
+        $row->appnoted = '1';
+        $row->apphead = '1';
+        $row->appreq = '1';
 
         $row->save();
 
@@ -323,11 +259,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                 'approvedBy:id,fname,mname,lname',
             ])
             ->where('id', $id)
-            ->where(function ($query) use ($approver) {
-                $query->where('notedby', (string) $approver->id)
-                    ->orWhere('hrhead', (string) $approver->id)
-                    ->orWhere('appro', (string) $approver->id);
-            })
+            ->where('appro', (string) $approver->id)
             ->first();
 
         if (!$row) {
@@ -373,28 +305,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
             return false;
         }
 
-        if ((string) $row->notedby === (string) $approver->id && $this->enumZero($row->appnoted)) {
-            return true;
-        }
-
-        if (
-            (string) $row->hrhead === (string) $approver->id
-            && $this->enumOne($row->appnoted)
-            && $this->enumZero($row->apphead)
-        ) {
-            return true;
-        }
-
-        if (
-            (string) $row->appro === (string) $approver->id
-            && $this->enumOne($row->appnoted)
-            && $this->enumOne($row->apphead)
-            && $this->enumZero($row->appreq)
-        ) {
-            return true;
-        }
-
-        return false;
+        return (string) $row->appro === (string) $approver->id;
     }
 
     private function applyPayableAdjustment(Ovtimereq $row, EmployeeModel $approver, array $validated): void
@@ -472,15 +383,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
             return 'Approved';
         }
 
-        if ($this->enumOne($row->apphead)) {
-            return 'For approval of approving authority';
-        }
-
-        if ($this->enumOne($row->appnoted)) {
-            return 'For approval of HRAD';
-        }
-
-        return 'For approval of immediate superior';
+        return 'For approval of selected approver';
     }
 
     private function enumZero($value): bool
@@ -506,28 +409,9 @@ class EmployeeOvertimeRequestApprovalController extends Controller
 
     private function approvalStageLabel(Ovtimereq $row, EmployeeModel $approver): string
     {
-        if ((string) $row->notedby === (string) $approver->id && $this->enumZero($row->appnoted)) {
-            return 'Immediate Superior';
-        }
-
-        if (
-            (string) $row->hrhead === (string) $approver->id
-            && $this->enumOne($row->appnoted)
-            && $this->enumZero($row->apphead)
-        ) {
-            return 'HRAD';
-        }
-
-        if (
-            (string) $row->appro === (string) $approver->id
-            && $this->enumOne($row->appnoted)
-            && $this->enumOne($row->apphead)
-            && $this->enumZero($row->appreq)
-        ) {
-            return 'Approving Authority';
-        }
-
-        return 'Unknown';
+        return (string) $row->appro === (string) $approver->id
+            ? 'Selected Approver'
+            : 'Unknown';
     }
 
     private function overtimeRequestAuditSummary(Ovtimereq $row): string

@@ -93,7 +93,7 @@ function bindLeaveEvents() {
             return;
         }
 
-        window.open(routeWithId(ROUTES.print, $(this).data('id')), '_blank', 'noopener');
+        window.openPrintPreview(routeWithId(ROUTES.print, $(this).data('id')), 'Leave Request Form Preview');
     });
 
     $('#btnApproveLeave').on('click', function () {

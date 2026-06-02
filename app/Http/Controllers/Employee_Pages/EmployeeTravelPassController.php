@@ -1,0 +1,120 @@
+<?php
+
+namespace App\Http\Controllers\Employee_Pages;
+
+use App\Http\Controllers\Controller;
+use App\Models\EmployeeModel;
+use App\Models\TravelPass;
+use App\Services\TravelPassPrintService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+class EmployeeTravelPassController extends Controller
+{
+    public function __construct(private TravelPassPrintService $printService)
+    {
+    }
+
+    private function employee(): EmployeeModel
+    {
+        $employee = EmployeeModel::with(['position', 'branchDetail'])->find(Auth::user()->employee_id);
+        abort_if(!$employee, 403, 'Employee record not found.');
+
+        return $employee;
+    }
+
+    public function index()
+    {
+        $employees = EmployeeModel::with('position')->orderBy('lname')->orderBy('fname')->get();
+
+        return view('pages.employee_page.filling.travel_pass.index', [
+            'employee' => $this->employee(),
+            'managers' => $employees,
+            'employees' => $employees,
+            'passengerOptions' => $employees->map(fn ($item) => [
+                'id' => $item->id,
+                'name' => $item->full_name,
+                'position' => $item->position?->title,
+            ])->values(),
+        ]);
+    }
+
+    public function list()
+    {
+        return response()->json([
+            'data' => TravelPass::with('operationsManager')
+                ->where('employee_id', $this->employee()->id)
+                ->latest()
+                ->get(),
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        $employee = $this->employee();
+        $validated = $request->validate([
+            'operations_manager_employee_id' => 'required|integer|exists:employee,id',
+            'driver' => 'required|string|max:255',
+            'vehicle_plate' => 'required|string|max:255',
+            'travel_date' => 'required|date',
+            'time_out' => 'required|date_format:H:i',
+            'time_in' => 'required|date_format:H:i',
+            'purpose' => 'required|string|max:2000',
+            'passengers' => 'required|array|max:20',
+            'passengers.*.employee_id' => 'nullable|integer|exists:employee,id',
+            'passengers.*.name' => 'nullable|string|max:255',
+            'passengers.*.position' => 'nullable|string|max:255',
+            'passengers.*.signature' => 'nullable|string|max:255',
+        ]);
+
+        $pass = DB::transaction(function () use ($validated, $employee) {
+            $passengerEmployees = EmployeeModel::with('position')
+                ->whereIn('id', collect($validated['passengers'])->pluck('employee_id')->filter()->unique())
+                ->get()
+                ->keyBy('id');
+
+            $pass = TravelPass::create(array_merge(
+                collect($validated)->except('passengers')->all(),
+                [
+                    'employee_id' => $employee->id,
+                    'branch_id' => $employee->branch,
+                    'status' => 'pending',
+                    'created_by' => Auth::id(),
+                ]
+            ));
+
+            foreach ($validated['passengers'] as $index => $row) {
+                $linkedEmployee = $passengerEmployees->get((int) ($row['employee_id'] ?? 0));
+                $name = $linkedEmployee?->full_name ?: trim((string) ($row['name'] ?? ''));
+
+                if ($name === '') {
+                    continue;
+                }
+
+                $pass->passengers()->create([
+                    'employee_id' => $linkedEmployee?->id,
+                    'sort_order' => $index + 1,
+                    'name' => $name,
+                    'position' => $linkedEmployee?->position?->title ?: ($row['position'] ?? null),
+                    'signature' => $row['signature'] ?? null,
+                ]);
+            }
+
+            return $pass;
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Travel pass filed successfully.',
+            'data' => $pass,
+        ]);
+    }
+
+    public function print(int $id)
+    {
+        $pass = TravelPass::where('employee_id', $this->employee()->id)->findOrFail($id);
+
+        return view('pages.employee_page.filling.travel_pass.print', $this->printService->payload($pass));
+    }
+}

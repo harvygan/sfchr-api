@@ -192,7 +192,7 @@ $(function () {
     function renderActions(row) {
         let html = '<div class="d-flex justify-content-end gap-1">';
 
-        html += `
+        if (PERMISSIONS.download) html += `
             <button type="button"
                     class="btn btn-sm btn-outline-success ot-action-btn btn-print-ot"
                     data-id="${row.id}"
@@ -468,20 +468,6 @@ $(function () {
             openOTModal();
         });
 
-        $('#btnPickImmediateSuperior').on('click', function () {
-            pickerTarget = 'immediate_superior';
-            resetEmployeePickerFilters();
-            loadEmployees();
-            employeeModalInstance?.show();
-        });
-
-        $('#btnPickHrad').on('click', function () {
-            pickerTarget = 'hrad';
-            resetEmployeePickerFilters();
-            loadEmployees();
-            employeeModalInstance?.show();
-        });
-
         $('#btnPickApprovedBy').on('click', function () {
             pickerTarget = 'approved_by';
             resetEmployeePickerFilters();
@@ -491,16 +477,6 @@ $(function () {
 
         $('#empFilterBranch, #empFilterDepartment').on('change', function () {
             loadEmployees();
-        });
-
-        $('#btnClearImmediateSuperior').on('click', function () {
-            $('#immediate_superior_id').val('');
-            $('#immediate_superior').val('');
-        });
-
-        $('#btnClearHrad').on('click', function () {
-            $('#hrad_id').val('');
-            $('#hrad').val('');
         });
 
         $('#btnClearApprovedBy').on('click', function () {
@@ -516,16 +492,6 @@ $(function () {
         $employeeTableBody.on('click', 'button[data-pick="1"]', function () {
             const id = $(this).data('id');
             const name = decodeHtml($(this).data('name'));
-
-            if (pickerTarget === 'immediate_superior') {
-                $('#immediate_superior_id').val(id);
-                $('#immediate_superior').val(name);
-            }
-
-            if (pickerTarget === 'hrad') {
-                $('#hrad_id').val(id);
-                $('#hrad').val(name);
-            }
 
             if (pickerTarget === 'approved_by') {
                 $('#approved_by_id').val(id);
@@ -552,7 +518,7 @@ $(function () {
         });
 
         $otTableBody.on('click', '.btn-print-ot', function () {
-            window.print();
+            window.openPrintPreview(routeWithId(ROUTES.print, $(this).data('id')), 'Overtime Request Form Preview');
         });
 
         $otForm.on('submit', function (e) {

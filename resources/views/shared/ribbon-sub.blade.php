@@ -83,9 +83,9 @@
           <a class="rb-tile" href="{{ url('/report/DTRFilling/OverTimeRequest') }}">
             <i class="fi-rr-badge-check" data-rb-icon="/images/transaction-icons/overtime.png"></i><span>Overtime Request</span>
           </a>
-          <a class="rb-tile" href="{{ url('/report/DTRFilling/TravelOrder') }}">
-            <i class="fi-rr-plane-alt" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Order</span>
-          </a>
+          @can('report travel pass view')<a class="rb-tile" href="{{ url('/report/DTRFilling/TravelPass') }}">
+            <i class="fi-rr-plane-alt" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
+          </a>@endcan
         </div>
       </div>
 
@@ -230,9 +230,9 @@
           <a class="rb-tile" href="{{ url('/transaction/dtr_filling/overtime_request') }}">
             <i class="fi-rr-badge-check" data-rb-icon="/images/transaction-icons/overtime.png"></i><span>Overtime Request</span>
           </a>
-          <a class="rb-tile" href="{{ url('/transaction/dtr_filling/travel_order') }}">
-            <i class="fi-rr-truck-side" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Order</span>
-          </a>
+          @can('transaction travel pass view')<a class="rb-tile" href="{{ url('/transaction/dtr_filling/travel_pass') }}">
+            <i class="fi-rr-truck-side" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
+          </a>@endcan
         </div>
       </div>
 
@@ -383,9 +383,9 @@
           <a class="rb-tile rb-tile--hero" href="{{ url('/employee_page/filling/leave') }}">
             <i class="fi-rr-calendar-day" data-rb-icon="/images/transaction-icons/leave.png"></i><span>Leave</span>
           </a>
-          <a class="rb-tile" href="{{ url('/employee_page/filling/travel_order') }}">
-            <i class="fi-rr-plane" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Order</span>
-          </a>
+          @can('employee travel pass filing')<a class="rb-tile" href="{{ route('employee_page.filling.travel_pass.index') }}">
+            <i class="fi-rr-plane" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
+          </a>@endcan
           <a class="rb-tile" href="{{ url('/employee_page/filling/official_business/index') }}">
             <i class="fi-rr-briefcase" data-rb-icon="/images/transaction-icons/official business time.png"></i><span>Official Business</span>
           </a>
@@ -438,11 +438,11 @@
             @endif
           </a>
           @endcan
-          @can('employee approval travel order')
-          <a class="rb-tile" href="{{ route('employee_page.approval.travel_order.index') }}">
-            <i class="fi-rr-globe" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Order</span>
-            @if(($employeeApprovalCounts['travel_order'] ?? 0) > 0)
-              <span class="rb-tile-dot" aria-label="Pending travel order approvals"></span>
+          @can('employee travel pass approvals view')
+          <a class="rb-tile" href="{{ route('employee_page.approval.travel_pass.index') }}">
+            <i class="fi-rr-globe" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
+            @if(($employeeApprovalCounts['travel_pass'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending travel pass approvals"></span>
             @endif
           </a>
           @endcan

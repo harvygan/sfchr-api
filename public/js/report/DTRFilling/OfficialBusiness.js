@@ -311,7 +311,7 @@
                 return;
             }
 
-            window.open(routeWithId(OB_ROUTES.fieldWorkPrint, $(this).data('id')), '_blank', 'noopener');
+            window.openPrintPreview(routeWithId(OB_ROUTES.fieldWorkPrint, $(this).data('id')), 'Field Work Form Preview');
         });
 
         $(window).on('resize orientationchange', debounce(function () {

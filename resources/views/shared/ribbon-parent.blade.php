@@ -13,6 +13,7 @@
     $employeeApprovalCounts = [
         'leave' => 0,
         'travel_order' => 0,
+        'travel_pass' => 0,
         'official_business' => 0,
         'overtime_request' => 0,
         'overtime_claim' => 0,

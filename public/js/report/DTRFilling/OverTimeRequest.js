@@ -196,6 +196,7 @@
             $td.eq(3).addClass('col-inclusive-date');
             $td.eq(4).addClass('col-purpose');
             $td.eq(5).addClass('col-target');
+            $td.eq(6).addClass('col-approver');
         });
 
         if (overtimeTable) {
@@ -336,7 +337,9 @@
                 `<div class="cell-value">${row.filing_date ?? '-'}</div>`,
                 `<div class="cell-value">${row.inclusive_date ?? '-'}</div>`,
                 `<div class="purpose-text">${row.purpose ?? '-'}</div>`,
-                `<div class="target-text">${row.target ?? '-'}</div>`
+                `<div class="target-text">${row.target ?? '-'}</div>`,
+                `<div class="approver-text">${row.approver ?? '-'}</div>`,
+                printAction(row.id)
             ]);
         });
 
@@ -351,5 +354,10 @@
     }
 
     window.loadDtrFilingOverTimeRequest = loadOvertime;
+
+    function printAction(id) {
+        if (!OT_REQUEST_PERMISSIONS.formPrint || !OT_REQUEST_ROUTES.print) return '';
+        return `<div class="text-end"><a target="_blank" class="btn btn-sm btn-outline-primary" href="${String(OT_REQUEST_ROUTES.print).replace('__ID__', id)}"><i class="bi bi-printer"></i></a></div>`;
+    }
 
 })(jQuery);

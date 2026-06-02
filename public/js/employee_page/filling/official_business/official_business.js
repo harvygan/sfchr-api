@@ -544,7 +544,7 @@ $(function () {
                 return;
             }
 
-            window.open(apiUrl(ROUTES.print, $(this).data('id')), '_blank', 'noopener');
+            window.openPrintPreview(apiUrl(ROUTES.print, $(this).data('id')), 'Field Work Form Preview');
         });
 
         $obForm.on('submit', function (e) {

@@ -6,10 +6,12 @@
     <link rel="stylesheet" href="{{ asset('css/print/cash-advance-request.css') }}">
 </head>
 <body>
-    <div class="vale-toolbar">
-        <button type="button" onclick="window.close()">Close</button>
-        <button type="button" onclick="window.print()">Print Vale Request Form</button>
-    </div>
+    @unless(request()->boolean('preview'))
+        <div class="vale-toolbar">
+            <button type="button" onclick="window.close()">Close</button>
+            <button type="button" onclick="window.print()">Print Vale Request Form</button>
+        </div>
+    @endunless
     <main class="vale-page">
         <section class="vale-form">
             <header class="vale-header">
@@ -57,6 +59,6 @@
             @if($settings->footer_notes)<footer>{{ $settings->footer_notes }}</footer>@endif
         </section>
     </main>
-    @if($settings->auto_print)<script>window.addEventListener('load', () => window.print());</script>@endif
+    @if($settings->auto_print && !request()->boolean('preview'))<script>window.addEventListener('load', () => window.print());</script>@endif
 </body>
 </html>

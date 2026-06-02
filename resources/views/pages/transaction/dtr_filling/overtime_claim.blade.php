@@ -17,6 +17,9 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end otclaim-toolbar">
+                @can('overtime print settings manage')
+                <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#overtimePrintSettings"><i class="bi bi-printer me-1"></i> Print Settings</button>
+                @endcan
                 <input
                     type="text"
                     id="otClaimSearch"
@@ -104,6 +107,8 @@
                                             <th class="col-inclusive-date">Inclusive Date</th>
                                             <th class="col-inclusive-hrs">Inclusive Hrs</th>
                                             <th class="col-accomplishment">Accomplishment</th>
+                                            <th class="col-approver">Approver</th>
+                                            <th class="text-end">Action</th>
                                         </tr>
                                     </thead>
                                     <tbody></tbody>
@@ -126,6 +131,8 @@
                                             <th class="col-filing-date">Filing Date</th>
                                             <th class="col-inclusive-date">Inclusive Date</th>
                                             <th class="col-accomplishment">Accomplishment</th>
+                                            <th class="col-approver">Approver</th>
+                                            <th class="text-end">Action</th>
                                         </tr>
                                     </thead>
                                     <tbody></tbody>
@@ -149,6 +156,7 @@
                                             <th class="col-inclusive-date">Inclusive Date</th>
                                             <th class="col-purpose">Purpose</th>
                                             <th class="col-target">Target</th>
+                                            <th class="text-end">Action</th>
                                         </tr>
                                     </thead>
                                     <tbody></tbody>
@@ -162,6 +170,7 @@
         </div>
     </div>
 </div>
+@can('overtime print settings manage') @include('pages.partials.overtime_print_settings_modal') @endcan
 @endsection
 
 @push('scripts')
@@ -171,14 +180,21 @@ window.pageConfig = {
         index: @json(route('transaction.dtr_filling.overtime_claim.index')),
         load: @json(route('transaction.dtr_filling.overtime_claim.load')),
         approved: @json(route('transaction.dtr_filling.overtime_claim.approved')),
-        disapproved: @json(route('transaction.dtr_filling.overtime_claim.disapproved'))
+        disapproved: @json(route('transaction.dtr_filling.overtime_claim.disapproved')),
+        print: @json(route('transaction.dtr_filling.overtime_claim.print', ['id' => '__ID__']))
     },
     csrfToken: @json(csrf_token()),
     permissions: {
         view: @json(auth()->user()?->can('transaction overtime claim') ?? false),
-        download: false
+        download: false,
+        print: @json(auth()->user()?->can('transaction overtime claim print') ?? false)
     }
+};
+window.overtimePrintSettingsConfig = {
+    load: @json(route('transaction.dtr_filling.overtime_claim.settings')),
+    save: @json(route('transaction.dtr_filling.overtime_claim.settings.save'))
 };
 </script>
 <script src="{{ asset('js/transaction/dtr_filling/overtime_claim.js') }}"></script>
+<script src="{{ asset('js/overtime/overtime_print_settings.js') }}"></script>
 @endpush

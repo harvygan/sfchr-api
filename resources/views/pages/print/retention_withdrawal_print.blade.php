@@ -6,10 +6,12 @@
     <link rel="stylesheet" href="{{ asset('css/print/retention-withdrawal-form.css') }}">
 </head>
 <body>
-    <div class="withdrawal-toolbar">
-        <button type="button" onclick="window.close()">Close</button>
-        <button type="button" onclick="window.print()">Print Retention Withdrawal Form</button>
-    </div>
+    @unless(request()->boolean('preview'))
+        <div class="withdrawal-toolbar">
+            <button type="button" onclick="window.close()">Close</button>
+            <button type="button" onclick="window.print()">Print Retention Withdrawal Form</button>
+        </div>
+    @endunless
     <main class="withdrawal-page">
         <section class="withdrawal-form">
             <header class="withdrawal-header">
@@ -54,6 +56,6 @@
             @if($settings->footer_notes)<footer>{{ $settings->footer_notes }}</footer>@endif
         </section>
     </main>
-    @if($settings->auto_print)<script>window.addEventListener('load', () => window.print());</script>@endif
+    @if($settings->auto_print && !request()->boolean('preview'))<script>window.addEventListener('load', () => window.print());</script>@endif
 </body>
 </html>

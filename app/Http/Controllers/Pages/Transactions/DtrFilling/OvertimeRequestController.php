@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Pages\Transactions\DtrFilling;
 
 use App\Http\Controllers\Controller;
 use App\Models\BenefitModel;
+use App\Models\ComBranch;
 use App\Models\Ovtime;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimereq;
@@ -45,7 +46,7 @@ class OvertimeRequestController extends Controller
             activity: 'Viewed overtime request processing page for pending and processed overtime requests.'
         );
 
-        return view('pages.transaction.dtr_filling.overtime_request');
+        return view('pages.transaction.dtr_filling.overtime_request', ['branches' => ComBranch::orderBy('name')->get()]);
     }
 
     public function load(Request $request): JsonResponse
@@ -59,6 +60,7 @@ class OvertimeRequestController extends Controller
             ->with([
                 'employee:id,fname,mname,lname,dtrid',
                 'employeeByDtr:id,fname,mname,lname,dtrid',
+                'approvedBy:id,fname,mname,lname',
             ])
             ->where('appnoted', '1')
             ->where('apphead', '1')
@@ -90,6 +92,7 @@ class OvertimeRequestController extends Controller
                     'inclusive_date' => $this->formatInclusiveDate($row->dincfdate, $row->dinctdate),
                     'purpose'        => $row->purpose ?? '',
                     'target'         => $row->targetacc ?? '',
+                    'approver'       => $row->approvedBy?->full_name ?? '',
                     'am_in'          => $this->normalizeTime($row->amin),
                     'am_out'         => $this->normalizeTime($row->amout),
                     'pm_in'          => $this->normalizeTime($row->pmin),
@@ -121,6 +124,7 @@ class OvertimeRequestController extends Controller
             ->with([
                 'employee:id,fname,mname,lname,dtrid',
                 'employeeByDtr:id,fname,mname,lname,dtrid',
+                'approvedBy:id,fname,mname,lname',
             ])
             ->where('appnoted', '1')
             ->where('apphead', '1')
@@ -149,6 +153,7 @@ class OvertimeRequestController extends Controller
                     'inclusive_date' => $this->formatInclusiveDate($row->dincfdate, $row->dinctdate),
                     'purpose'        => $row->purpose ?? '',
                     'target'         => $row->targetacc ?? '',
+                    'approver'       => $row->approvedBy?->full_name ?? '',
                     'am_in'          => $this->normalizeTime($row->amin),
                     'am_out'         => $this->normalizeTime($row->amout),
                     'pm_in'          => $this->normalizeTime($row->pmin),

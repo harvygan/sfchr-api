@@ -75,7 +75,7 @@
     });
 
     $(document).on('click', '.btn-print-retention', function () {
-        window.open(route(config.routes.print, $(this).data('id')), '_blank', 'noopener');
+        window.openPrintPreview(route(config.routes.print, $(this).data('id')), 'Retention Request Form Preview');
     });
 
     $('#retentionFilingForm').on('submit', function (event) {

@@ -147,6 +147,16 @@ class ComBranch extends Model
         )->where('obtime.typerec', 3);
     }
 
+    public function travelPasses()
+    {
+        return $this->hasMany(TravelPass::class, 'branch_id', 'id');
+    }
+
+    public function travelPassPrintSetting()
+    {
+        return $this->hasOne(TravelPassPrintSetting::class, 'branch_id', 'id');
+    }
+
     public function payReleases()
     {
         return $this->hasManyThrough(

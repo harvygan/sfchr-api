@@ -7,10 +7,12 @@
     <link rel="stylesheet" href="{{ asset('css/print/retention-atd.css') }}">
 </head>
 <body>
-    <div class="atd-toolbar">
-        <button type="button" class="atd-button secondary" onclick="window.close()">Close</button>
-        <button type="button" class="atd-button" onclick="window.print()">Print ATD</button>
-    </div>
+    @unless(request()->boolean('preview'))
+        <div class="atd-toolbar">
+            <button type="button" class="atd-button secondary" onclick="window.close()">Close</button>
+            <button type="button" class="atd-button" onclick="window.print()">Print ATD</button>
+        </div>
+    @endunless
 
     <main class="atd-sheet">
         <section class="atd-form-box">
@@ -144,7 +146,7 @@
         </section>
     </main>
 
-    @if($settings->auto_print)
+    @if($settings->auto_print && !request()->boolean('preview'))
         <script>
             window.addEventListener('load', function () {
                 window.print();

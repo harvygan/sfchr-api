@@ -164,7 +164,7 @@
                                 </div>
                                 <div>
                                     <h6>Approval Routing</h6>
-                                    <small>Assign employees involved in the routing</small>
+                                    <small>Select the final approver for the printed form</small>
                                 </div>
                             </div>
 
@@ -178,36 +178,12 @@
                                         </div>
                                     </div>
 
-                                    <div class="ot-input-block">
-                                        <label class="form-label">Immediate Superior</label>
-                                        <div class="input-group ot-picker-group">
-                                            <input type="hidden" name="immediate_superior_id" id="immediate_superior_id">
-                                            <input type="text" class="form-control" id="immediate_superior" placeholder="Select employee..." readonly>
-                                            <button class="btn btn-outline-primary" type="button" id="btnPickImmediateSuperior">
-                                                <i class="bi bi-search"></i>
-                                            </button>
-                                            <button class="btn btn-outline-danger" type="button" id="btnClearImmediateSuperior">
-                                                <i class="bi bi-x-lg"></i>
-                                            </button>
-                                        </div>
-                                    </div>
+                                    <input type="hidden" name="immediate_superior_id" id="immediate_superior_id" value="{{ $supervisorId }}">
+                                    <input type="hidden" name="hrad_id" id="hrad_id" value="{{ $hrHeadId }}">
 
                                     <div class="ot-input-block">
-                                        <label class="form-label">HRAD</label>
-                                        <div class="input-group ot-picker-group">
-                                            <input type="hidden" name="hrad_id" id="hrad_id">
-                                            <input type="text" class="form-control" id="hrad" placeholder="Select employee..." readonly>
-                                            <button class="btn btn-outline-primary" type="button" id="btnPickHrad">
-                                                <i class="bi bi-search"></i>
-                                            </button>
-                                            <button class="btn btn-outline-danger" type="button" id="btnClearHrad">
-                                                <i class="bi bi-x-lg"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <div class="ot-input-block">
-                                        <label class="form-label">Approved By</label>
+                                        <label class="form-label">Approver</label>
+                                        <div class="small text-muted mb-2">Select the General Manager or Operations Manager who will review and sign the form.</div>
                                         <div class="input-group ot-picker-group">
                                             <input type="hidden" name="approved_by_id" id="approved_by_id">
                                             <input type="text" class="form-control" id="approved_by" placeholder="Select employee..." readonly>
@@ -382,7 +358,8 @@ window.pageConfig = {
         store: @json(route('employee_page.filling.overtime_request.store')),
         show: @json(route('employee_page.filling.overtime_request.show', ['id' => '__ID__'])),
         delete: @json(route('employee_page.filling.overtime_request.delete', ['id' => '__ID__'])),
-        employees: @json(route('employee_page.filling.overtime_request.employees'))
+        employees: @json(route('employee_page.filling.overtime_request.employees')),
+        print: @json(route('employee_page.filling.overtime_request.print', ['id' => '__ID__']))
     },
     csrfToken: @json(csrf_token()),
     permissions: {
@@ -390,7 +367,7 @@ window.pageConfig = {
         create: @json(auth()->user()?->can('employee filling overtime request')),
         edit: @json(auth()->user()?->can('employee filling overtime request')),
         delete: @json(auth()->user()?->can('employee filling overtime request')),
-        download: false
+        download: @json(auth()->user()?->can('employee overtime request print'))
     },
     defaults: {
         today: @json(now()->format('Y-m-d')),
