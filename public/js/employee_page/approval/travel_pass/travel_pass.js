@@ -5,6 +5,7 @@
     if (!C) return;
 
     var isProcessing = {};
+    var currentRow = null;
 
     function url(template, id) {
         return template.replace('__ID__', id);
@@ -25,6 +26,48 @@
         return '<span class="badge bg-' + color + '">' + escapeHtml(value) + '</span>';
     }
 
+    function moneyDate(value) {
+        return escapeHtml(value || '-');
+    }
+
+    function actions(row, modal) {
+        if (!row || row.status !== 'pending') {
+            return modal
+                ? '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>'
+                : '<button type="button" class="btn btn-sm btn-outline-primary btn-review" data-id="' + row.id + '"><i class="bi bi-eye"></i> View</button>';
+        }
+
+        if (modal) {
+            return '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>' +
+                '<button type="button" class="btn btn-outline-danger btn-reject" data-id="' + row.id + '"><i class="bi bi-x-circle"></i> Reject</button>' +
+                '<button type="button" class="btn btn-success btn-approve" data-id="' + row.id + '"><i class="bi bi-check-circle"></i> Approve</button>';
+        }
+
+        return '<button type="button" class="btn btn-sm btn-outline-primary btn-review" data-id="' + row.id + '"><i class="bi bi-eye"></i> Review</button>';
+    }
+
+    function renderDetails(row) {
+        var passengers = (row.passengers || []).map(function (p, i) {
+            return '<tr><td>' + (i + 1) + '</td><td>' + escapeHtml(p.name || '') + '</td><td>' + escapeHtml(p.position || '') + '</td><td>' + escapeHtml(p.signature || '') + '</td></tr>';
+        }).join('');
+
+        if (!passengers) {
+            passengers = '<tr><td colspan="4" class="text-muted text-center">No passenger rows.</td></tr>';
+        }
+
+        return '<div class="row g-3">' +
+            '<div class="col-md-6"><div class="text-muted">Employee</div><div class="fw-semibold">' + escapeHtml(row.employee ? row.employee.full_name || '' : '') + '</div></div>' +
+            '<div class="col-md-3"><div class="text-muted">Travel Date</div><div class="fw-semibold">' + moneyDate(row.travel_date || row.created_at) + '</div></div>' +
+            '<div class="col-md-3"><div class="text-muted">Status</div><div>' + badge(row.status) + '</div></div>' +
+            '<div class="col-md-6"><div class="text-muted">Driver</div><div class="fw-semibold">' + escapeHtml(row.driver || '') + '</div></div>' +
+            '<div class="col-md-6"><div class="text-muted">Vehicle & Plate #</div><div class="fw-semibold">' + escapeHtml(row.vehicle_plate || '') + '</div></div>' +
+            '<div class="col-md-3"><div class="text-muted">Time Out</div><div class="fw-semibold">' + escapeHtml(row.time_out || '') + '</div></div>' +
+            '<div class="col-md-3"><div class="text-muted">Time In</div><div class="fw-semibold">' + escapeHtml(row.time_in || '') + '</div></div>' +
+            '<div class="col-12"><div class="text-muted">Purpose</div><div class="border rounded p-2 bg-light">' + escapeHtml(row.purpose || '') + '</div></div>' +
+            '<div class="col-12"><div class="fw-semibold mb-2">Passengers</div><div class="table-responsive"><table class="table table-sm table-bordered mb-0"><thead><tr><th>#</th><th>Name</th><th>Position</th><th>Signature</th></tr></thead><tbody>' + passengers + '</tbody></table></div></div>' +
+            '</div>';
+    }
+
     function notify(icon, title, message) {
         if (typeof Swal !== 'undefined' && typeof Swal.fire === 'function') {
             Swal.fire({ icon: icon, title: title, text: message, confirmButtonText: 'OK' });
@@ -39,14 +82,6 @@
             if (!table) return;
             table.clear();
             (response.data || []).forEach(function (x) {
-                var actions = '';
-                if (x.status === 'pending') {
-                    actions =
-                        '<div class="d-flex gap-1 justify-content-center">' +
-                            '<button class="btn btn-sm btn-success btn-approve" data-id="' + x.id + '"><i class="bi bi-check-circle"></i> Approve</button>' +
-                            '<button class="btn btn-sm btn-danger btn-reject" data-id="' + x.id + '"><i class="bi bi-x-circle"></i> Reject</button>' +
-                        '</div>';
-                }
                 table.row.add([
                     escapeHtml(x.employee ? x.employee.full_name || '' : ''),
                     escapeHtml(x.travel_date || x.created_at || ''),
@@ -54,7 +89,7 @@
                     escapeHtml(x.vehicle_plate || ''),
                     escapeHtml(x.purpose || ''),
                     badge(x.status),
-                    actions
+                    '<div class="d-flex gap-1 justify-content-center">' + actions(x, false) + '</div>'
                 ]);
             });
             table.draw();
@@ -71,6 +106,7 @@
         $.post(url(actionUrl, id), data)
             .done(function (response) {
                 notify('success', 'Travel Pass Updated', response.message || 'Action completed successfully.');
+                $('#tpApprovalReviewModal').modal('hide');
                 load();
             })
             .fail(function (xhr) {
@@ -82,13 +118,33 @@
             });
     }
 
+    function review(id) {
+        $('#tpApprovalReviewBody').html('<div class="text-center py-4"><span class="spinner-border spinner-border-sm me-2"></span>Loading request details...</div>');
+        $('#tpApprovalReviewFooter').html('<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>');
+        $('#tpApprovalReviewModal').modal('show');
+
+        $.get(url(C.show, id))
+            .done(function (response) {
+                currentRow = response.data || {};
+                $('#tpApprovalReviewBody').html(renderDetails(currentRow));
+                $('#tpApprovalReviewFooter').html(actions(currentRow, true));
+            })
+            .fail(function (xhr) {
+                $('#tpApprovalReviewBody').html('<div class="alert alert-danger mb-0">' + escapeHtml(xhr.responseJSON ? xhr.responseJSON.message : 'Unable to load request details.') + '</div>');
+            });
+    }
+
     $(function () {
         $('#tpApprovalTable').DataTable({
             language: { emptyTable: 'No travel pass requests for approval.' },
             order: [[1, 'desc']]
         });
 
-        $('#tpApprovalTable tbody').on('click', '.btn-approve', function () {
+        $('#tpApprovalTable tbody').on('click', '.btn-review', function () {
+            review($(this).data('id'));
+        });
+
+        $('#tpApprovalReviewModal').on('click', '.btn-approve', function () {
             var btn = $(this);
             if (typeof Swal === 'undefined') {
                 if (window.confirm('Approve this travel pass?')) submitAction(btn, C.approve, { _token: C.csrf });
@@ -105,7 +161,7 @@
             });
         });
 
-        $('#tpApprovalTable tbody').on('click', '.btn-reject', function () {
+        $('#tpApprovalReviewModal').on('click', '.btn-reject', function () {
             var btn = $(this);
             if (typeof Swal === 'undefined') {
                 var reason = window.prompt('Enter rejection reason:');

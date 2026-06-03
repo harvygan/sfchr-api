@@ -366,6 +366,7 @@ window.pageConfig = {
     defaults: {
         today: @json(now()->format('Y-m-d')),
         monthStart: @json(now()->format('Y-m-01')),
+        employeeId: @json((int) ($employeeId ?? 0)),
         employeeName: @json($employeeName ?? ''),
         supervisorId: @json($supervisorId ?? ''),
         supervisorName: @json($supervisorName ?? ''),

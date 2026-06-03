@@ -63,20 +63,31 @@ function filters() {
     };
 }
 
-function actionButtons(row) {
+function actionButtons(row, inModal = false) {
     const buttons = [`<button type="button" class="btn btn-sm btn-outline-primary btn-view-retention" data-id="${row.id}">View</button>`];
     if (CFG.permissions?.print) {
         buttons.push(`<a class="btn btn-sm btn-outline-secondary" target="_blank" href="${ROUTES.print.replace('__ID__', row.id)}">Print</a>`);
     }
 
+    if (!inModal) {
+        return `<div class="d-flex justify-content-end gap-1 flex-wrap">${buttons.join('')}</div>`;
+    }
+
+    buttons.length = 0;
+    if (CFG.permissions?.print) {
+        buttons.push(`<a class="btn btn-outline-secondary" target="_blank" href="${ROUTES.print.replace('__ID__', row.id)}">Print</a>`);
+    }
+
     if (row.status === 'pending') {
-        buttons.push(`<button type="button" class="btn btn-sm btn-outline-success btn-approve-retention" data-id="${row.id}">Approve</button>`);
-        buttons.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-reject-retention" data-id="${row.id}">Reject</button>`);
+        buttons.push(`<button type="button" class="btn btn-outline-success btn-approve-retention" data-id="${row.id}">Approve</button>`);
+        buttons.push(`<button type="button" class="btn btn-outline-danger btn-reject-retention" data-id="${row.id}">Reject</button>`);
     }
 
     if (row.status === 'approved') {
-        buttons.push(`<button type="button" class="btn btn-sm btn-success btn-release-retention" data-id="${row.id}">Release</button>`);
+        buttons.push(`<button type="button" class="btn btn-success btn-release-retention" data-id="${row.id}">Release</button>`);
     }
+
+    buttons.push('<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>');
 
     return `<div class="d-flex justify-content-end gap-1 flex-wrap">${buttons.join('')}</div>`;
 }
@@ -101,7 +112,7 @@ function loadRows() {
                     money(row.current_balance),
                     escapeHtml(row.created_at || ''),
                     badge(row.status),
-                    actionButtons(row)
+                    actionButtons(row, false)
                 ]);
             });
             retentionWithdrawalsTable.draw();
@@ -157,6 +168,7 @@ function showDetails(id) {
                 </div>
                 ${detailTable('Recent Retention Transactions', row.transactions)}
             `);
+            $('#retentionDetailsFooter').html(actionButtons(row, true));
             $('#retentionDetailsModal').modal('show');
         },
         errorCallback: function (xhr) {

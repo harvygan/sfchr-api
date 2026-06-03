@@ -258,6 +258,7 @@ $(function () {
         employeeModalTable.clear();
 
         (Array.isArray(rows) ? rows : []).forEach(function (row, index) {
+            const isSelf = String(row.id || '') === String(DEFAULTS.employeeId || '');
             employeeModalTable.row.add([
                 index + 1,
                 escapeHtml(row.code ?? ''),
@@ -266,11 +267,12 @@ $(function () {
                 escapeHtml(row.department_name ?? ''),
                 escapeHtml(row.branch_name ?? ''),
                 `<button type="button"
-                         class="btn btn-sm btn-outline-primary fw-semibold"
+                         class="btn btn-sm ${isSelf ? 'btn-outline-secondary' : 'btn-outline-primary'} fw-semibold"
                          data-pick="1"
                          data-id="${escapeHtml(row.id)}"
-                         data-name="${escapeHtml(row.employee_name ?? '')}">
-                    Select
+                         data-name="${escapeHtml(row.employee_name ?? '')}"
+                         ${isSelf ? 'disabled title="You cannot select yourself as approver."' : ''}>
+                    ${isSelf ? 'Self' : 'Select'}
                  </button>`
             ]);
         });
@@ -411,6 +413,22 @@ $(function () {
     }
 
     function submitOTForm() {
+        const selectedApprovers = [
+            $('#immediate_superior_id').val(),
+            $('#hrad_id').val(),
+            $('#approved_by_id').val()
+        ].filter(Boolean);
+
+        if (selectedApprovers.some(id => String(id) === String(DEFAULTS.employeeId || ''))) {
+            Swal.fire('Invalid Approver', 'Please select approvers that are different from yourself.', 'warning');
+            return;
+        }
+
+        if ((new Set(selectedApprovers.map(String))).size !== selectedApprovers.length) {
+            Swal.fire('Duplicate Approver', 'Each overtime approver must be a different employee.', 'warning');
+            return;
+        }
+
         ajaxRequest({
             url: ROUTES.store,
             method: 'POST',

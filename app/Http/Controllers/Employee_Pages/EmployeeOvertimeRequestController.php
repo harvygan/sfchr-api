@@ -14,6 +14,7 @@ use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class EmployeeOvertimeRequestController extends Controller
 {
@@ -206,6 +207,26 @@ class EmployeeOvertimeRequestController extends Controller
 
         $employee = $this->currentEmployee();
         $hrHead = $this->defaultHrHead();
+
+        $selectedApprovers = collect([
+            'immediate_superior_id' => $validated['immediate_superior_id'] ?? null,
+            'hrad_id' => $validated['hrad_id'] ?? null,
+            'approved_by_id' => $validated['approved_by_id'] ?? null,
+        ])->filter(fn ($value) => filled($value))->map(fn ($value) => (int) $value);
+
+        foreach ($selectedApprovers as $field => $employeeId) {
+            if ($employeeId === (int) $employee->id) {
+                throw ValidationException::withMessages([
+                    $field => 'You must select a different employee as approver.',
+                ]);
+            }
+        }
+
+        if ($selectedApprovers->duplicates()->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'approved_by_id' => 'Each overtime approver must be a different employee.',
+            ]);
+        }
 
         if (empty($validated['id']) && (blank($validated['ot_start_at'] ?? null) || blank($validated['ot_end_at'] ?? null))) {
             throw \Illuminate\Validation\ValidationException::withMessages([

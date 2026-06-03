@@ -9,6 +9,7 @@ use App\Services\TravelPassPrintService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class EmployeeTravelPassController extends Controller
 {
@@ -55,7 +56,8 @@ class EmployeeTravelPassController extends Controller
         $employee = $this->employee();
         $validated = $request->validate([
             'operations_manager_employee_id' => 'required|integer|exists:employee,id',
-            'driver' => 'required|string|max:255',
+            'driver_employee_id' => 'required|integer|exists:employee,id',
+            'driver' => 'nullable|string|max:255',
             'vehicle_plate' => 'required|string|max:255',
             'travel_date' => 'required|date',
             'time_out' => 'required|date_format:H:i',
@@ -68,6 +70,21 @@ class EmployeeTravelPassController extends Controller
             'passengers.*.signature' => 'nullable|string|max:255',
         ]);
 
+        if ((int) $validated['operations_manager_employee_id'] === (int) $employee->id) {
+            throw ValidationException::withMessages([
+                'operations_manager_employee_id' => 'You must select a different employee as Operations Manager approver.',
+            ]);
+        }
+
+        if ((int) $validated['driver_employee_id'] === (int) $employee->id) {
+            throw ValidationException::withMessages([
+                'driver_employee_id' => 'You must select a different employee as Driver.',
+            ]);
+        }
+
+        $driver = EmployeeModel::query()->findOrFail($validated['driver_employee_id']);
+        $validated['driver'] = $driver->full_name;
+
         $pass = DB::transaction(function () use ($validated, $employee) {
             $passengerEmployees = EmployeeModel::with('position')
                 ->whereIn('id', collect($validated['passengers'])->pluck('employee_id')->filter()->unique())
@@ -75,7 +92,7 @@ class EmployeeTravelPassController extends Controller
                 ->keyBy('id');
 
             $pass = TravelPass::create(array_merge(
-                collect($validated)->except('passengers')->all(),
+                collect($validated)->except(['passengers', 'driver_employee_id'])->all(),
                 [
                     'employee_id' => $employee->id,
                     'branch_id' => $employee->branch,

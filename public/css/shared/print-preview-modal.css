@@ -1,11 +1,12 @@
 .print-preview-dialog {
-    width: min(96vw, 1440px);
-    max-width: min(96vw, 1440px);
+    --bs-modal-width: 960px;
+    width: min(92vw, 960px);
+    max-width: min(92vw, 960px);
 }
 
 .print-preview-stage {
     position: relative;
-    height: min(78vh, 920px);
+    height: min(78vh, 1120px);
     min-height: 420px;
     overflow: hidden;
     background: #e9edf2;

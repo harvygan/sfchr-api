@@ -7,8 +7,10 @@
     const escapeHtml = value => $('<div>').text(value ?? '').html();
     const badge = status => `<span class="badge bg-${{ pending: 'warning', approved: 'success', rejected: 'danger' }[status] || 'secondary'}">${escapeHtml(status)}</span>`;
 
-    function actions(row) {
+    function actions(row, inModal) {
         const buttons = [`<button class="btn btn-sm btn-outline-primary btn-view-retention-manager" data-id="${row.id}">Review</button>`];
+        if (!inModal) return buttons.join(' ');
+        buttons.length = 0;
         if (row.can_approve && config.permissions.approve) buttons.push(`<button class="btn btn-sm btn-outline-success btn-approve-retention-manager" data-id="${row.id}">Approve</button>`);
         if (row.can_reject && config.permissions.reject) buttons.push(`<button class="btn btn-sm btn-outline-danger btn-reject-retention-manager" data-id="${row.id}">Reject</button>`);
         return buttons.join(' ');
@@ -20,7 +22,7 @@
             (response.data || []).forEach(row => table.row.add([
                 escapeHtml(row.reference_no), escapeHtml(row.employee_name), money(row.deduction_amount),
                 escapeHtml(row.retention_type), `${escapeHtml(row.deduction_start_date)} - ${escapeHtml(row.deduction_end_date)}`,
-                badge(row.status), actions(row)
+                badge(row.status), actions(row, false)
             ]));
             table.draw();
         });
@@ -50,7 +52,7 @@
                 <dt class="col-sm-4">Purpose / Remarks</dt><dd class="col-sm-8">${escapeHtml(row.purpose)}</dd>
                 <dt class="col-sm-4">Status</dt><dd class="col-sm-8">${badge(row.status)}</dd>
             </dl>`);
-            $('#retentionManagerDetailsFooter').html(actions(row) + ' <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>');
+            $('#retentionManagerDetailsFooter').html(actions(row, true) + ' <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>');
             $('#retentionManagerDetailsModal').modal('show');
         });
     });

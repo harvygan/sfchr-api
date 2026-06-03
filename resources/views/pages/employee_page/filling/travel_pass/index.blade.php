@@ -80,13 +80,21 @@
                         <select class="form-select" id="tpOperationsManager" name="operations_manager_employee_id" required>
                             <option value="">Select manager</option>
                             @foreach($managers as $m)
+                            @continue((int) $m->id === (int) $employee->id)
                             <option value="{{ $m->id }}">{{ $m->full_name }}{{ $m->position?->title ? ' - '.$m->position->title : '' }}</option>
                             @endforeach
                         </select>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label fw-semibold">Driver</label>
-                        <input class="form-control" name="driver" placeholder="Driver name" required>
+                        <select class="form-select" id="tpDriverEmployee" name="driver_employee_id" required>
+                            <option value="">Select driver</option>
+                            @foreach($employees as $driver)
+                            @continue((int) $driver->id === (int) $employee->id)
+                            <option value="{{ $driver->id }}">{{ $driver->full_name }}{{ $driver->position?->title ? ' - '.$driver->position->title : '' }}</option>
+                            @endforeach
+                        </select>
+                        <input type="hidden" id="tpDriverName" name="driver">
                     </div>
                     <div class="col-md-4">
                         <label class="form-label fw-semibold">Vehicle &amp; Plate #</label>

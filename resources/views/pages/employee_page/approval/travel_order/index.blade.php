@@ -36,11 +36,35 @@
         </div>
     </div>
 </div>
+
+<div class="modal fade" id="tpApprovalReviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title fw-semibold">
+                        <i class="bi bi-clipboard-check me-2 text-primary"></i>
+                        Review Travel Pass
+                    </h5>
+                    <small class="text-muted">Review the request details before approving or rejecting.</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="tpApprovalReviewBody" class="small text-muted">Loading...</div>
+            </div>
+            <div class="modal-footer" id="tpApprovalReviewFooter">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
 @endsection
 @push('scripts')
 <script>
 window.travelPassApprovalConfig = {
     list: @json(route('employee_page.approval.travel_pass.list')),
+    show: @json(route('employee_page.approval.travel_pass.show', ['id' => '__ID__'])),
     approve: @json(route('employee_page.approval.travel_pass.approve', ['id' => '__ID__'])),
     reject: @json(route('employee_page.approval.travel_pass.reject', ['id' => '__ID__'])),
     csrf: @json(csrf_token())

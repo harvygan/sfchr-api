@@ -246,6 +246,7 @@ $(function () {
             const desig = r.designation ?? r.position ?? '';
             const dept = r.department_name ?? r.department ?? '';
             const br = r.branch_name ?? r.branch ?? '';
+            const isSelf = String(empId) === String(DEFAULTS.employeeId || '');
 
             employeeModalTable.row.add([
                 i + 1,
@@ -256,11 +257,12 @@ $(function () {
                 escapeHtml(br),
                 `
                     <button type="button"
-                            class="btn btn-sm btn-outline-primary fw-semibold"
+                            class="btn btn-sm ${isSelf ? 'btn-outline-secondary' : 'btn-outline-primary'} fw-semibold"
                             data-pick="1"
                             data-id="${escapeHtml(empId)}"
-                            data-name="${escapeHtml(name)}">
-                        Select
+                            data-name="${escapeHtml(name)}"
+                            ${isSelf ? 'disabled title="You cannot select yourself as Noted By."' : ''}>
+                        ${isSelf ? 'Self' : 'Select'}
                     </button>
                 `
             ]);
@@ -396,6 +398,11 @@ $(function () {
     }
 
     function submitOBForm() {
+        if (String($('#noted_by_id').val() || '') === String(DEFAULTS.employeeId || '')) {
+            Swal.fire('Invalid Noted By', 'Please select a different employee as Noted By.', 'warning');
+            return;
+        }
+
         ajaxRequest({
             url: ROUTES.store,
             method: 'POST',

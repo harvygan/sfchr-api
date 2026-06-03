@@ -46,7 +46,11 @@
     function loadEmployees(search) {
         $.get(config.routes.employees, { search: search || '' }).done(function (response) {
             const html = (response.data || []).map(function (employee) {
+                const isSelf = String(employee.id) === String(config.employeeId || '');
                 return `<tr><td>${escapeHtml(employee.code)}</td><td>${escapeHtml(employee.name)}</td><td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary btn-pick-manager" data-id="${employee.id}" data-name="${escapeHtml(employee.name)}">Select</button></td></tr>`;
+            }).filter(function (rowHtml, index) {
+                const employee = (response.data || [])[index] || {};
+                return String(employee.id) !== String(config.employeeId || '');
             }).join('');
             $('#retentionEmployeePickerTable tbody').html(html || '<tr><td colspan="3" class="text-muted">No employees found.</td></tr>');
         });
@@ -80,6 +84,10 @@
 
     $('#retentionFilingForm').on('submit', function (event) {
         event.preventDefault();
+        if (String($('#operations_manager_employee_id').val() || '') === String(config.employeeId || '')) {
+            Swal.fire('Invalid Operations Manager', 'Please select a different employee as Operations Manager.', 'warning');
+            return;
+        }
         const button = $('#btnSubmitRetentionFiling').prop('disabled', true);
         $.post(config.routes.store, $(this).serialize() + '&_token=' + encodeURIComponent(config.csrfToken))
             .done(function (response) {

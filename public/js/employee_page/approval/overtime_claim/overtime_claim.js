@@ -79,9 +79,9 @@ let isDisapproving = false;
 
     function renderActions(row) {
         const actionable = isActionable(row);
-        const label = actionable ? (row.action_label || 'Approve') : 'View';
-        const buttonClass = actionable ? 'btn-outline-success' : 'btn-outline-primary';
-        const iconClass = actionable ? 'bi-check2-square' : 'bi-eye';
+        const label = actionable ? 'Review' : 'View';
+        const buttonClass = 'btn-outline-primary';
+        const iconClass = 'bi-eye';
 
         return `
             <div class="d-flex justify-content-end gap-1">

@@ -171,6 +171,7 @@
 @push('scripts')
 <script>
 window.retentionWithdrawalFilingConfig = {
+    employeeId: @json((int) $employee->id),
     routes: {
         list: @json(route('employee_page.filling.retention_withdrawal.list')),
         employees: @json(route('employee_page.filling.retention_withdrawal.employees')),

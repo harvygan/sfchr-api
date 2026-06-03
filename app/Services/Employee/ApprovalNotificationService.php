@@ -113,13 +113,13 @@ class ApprovalNotificationService
         }
 
         return Ovtimereq::query()
-            ->where(function ($query) use ($employee) {
-                $query->where('notedby', (string) $employee->id)
-                    ->orWhere('hrhead', (string) $employee->id)
-                    ->orWhere('appro', (string) $employee->id);
+            ->where('appro', (string) $employee->id)
+            ->where(function ($query) {
+                $query->whereNull('delclaim')->orWhere('delclaim', '0');
             })
-            ->get(['notedby', 'hrhead', 'appro', 'delclaim', 'appnoted', 'apphead', 'appreq'])
-            ->filter(fn ($row) => $this->overtimeRequestCanApprove($row, $employee))
+            ->where(function ($query) {
+                $query->whereNull('appreq')->orWhere('appreq', '0');
+            })
             ->count();
     }
 

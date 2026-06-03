@@ -27,6 +27,7 @@
     function employeeOptions(selectedId) {
         var html = '<option value="">External / manual passenger</option>';
         (C.employees || []).forEach(function (employee) {
+            if (String(employee.id) === String(C.employeeId || '')) return;
             html += '<option value="' + escapeHtml(employee.id) + '"' +
                 (String(employee.id) === String(selectedId || '') ? ' selected' : '') +
                 '>' + escapeHtml(employee.name) + '</option>';
@@ -109,9 +110,15 @@
         });
     }
 
+    function syncDriverName() {
+        var employee = selectedEmployee($('#tpDriverEmployee').val());
+        $('#tpDriverName').val(employee ? (employee.name || '') : '');
+    }
+
     function resetModal() {
         $('#tpForm')[0].reset();
         $('#tpOperationsManager').trigger('change');
+        $('#tpDriverEmployee').trigger('change');
         rows = 0;
         $('#passengers').empty();
         for (var i = 0; i < 5; i++) add(i === 0 ? C.employeeId : null);
@@ -132,7 +139,14 @@
                 dropdownParent: $('#tpModal'),
                 placeholder: 'Select Operations Manager'
             });
+            $('#tpDriverEmployee').select2({
+                width: '100%',
+                dropdownParent: $('#tpModal'),
+                placeholder: 'Select driver'
+            });
         }
+
+        $('#tpDriverEmployee').on('change', syncDriverName);
 
         for (var i = 0; i < 5; i++) add(i === 0 ? C.employeeId : null);
 
@@ -161,6 +175,15 @@
         $('#tpForm').on('submit', function (event) {
             event.preventDefault();
             if (isSubmitting) return;
+            if (String($('#tpOperationsManager').val() || '') === String(C.employeeId || '')) {
+                notify('warning', 'Invalid Operations Manager', 'Please select a different employee as Operations Manager.');
+                return;
+            }
+            if (String($('#tpDriverEmployee').val() || '') === String(C.employeeId || '')) {
+                notify('warning', 'Invalid Driver', 'Please select a different employee as Driver.');
+                return;
+            }
+            syncDriverName();
             isSubmitting = true;
             var btn = $(this).find('.btn-primary');
             btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Submitting...');

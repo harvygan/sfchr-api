@@ -16,6 +16,7 @@ use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class EmployeeOfficialBusinessController extends Controller
@@ -58,6 +59,7 @@ class EmployeeOfficialBusinessController extends Controller
         );
 
         return view('pages.employee_page.filling.official_business.index', [
+            'employeeId'     => $employee->id,
             'employeeName'   => $employee->full_name,
             'supervisorId'   => $employee->supervisor?->id,
             'supervisorName' => $employee->supervisor?->full_name,
@@ -182,6 +184,12 @@ class EmployeeOfficialBusinessController extends Controller
         ]);
 
         $employee = $this->currentEmployee();
+
+        if ((int) $validated['noted_by_id'] === (int) $employee->id) {
+            throw ValidationException::withMessages([
+                'noted_by_id' => 'You must select a different employee as Noted By.',
+            ]);
+        }
 
         $notedBy = EmployeeModel::query()->findOrFail($validated['noted_by_id']);
 
