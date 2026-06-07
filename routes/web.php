@@ -643,7 +643,7 @@ Route::prefix('report')
                     ->name('transactions')
                     ->middleware('permission:report retention view');
             });
-            
+
         Route::prefix('payroll')
             ->name('payroll.')
             ->group(function () {
@@ -1317,7 +1317,7 @@ Route::prefix('transaction')
                             ->name('evaluate.monthly.all')
                             ->middleware('permission:transdtr dtrrecord evaluate');
 
-                        Route::post('/evaluate-one', 'evaluateOne')
+                        Route::get('/evaluate-one', 'evaluateOne')
                             ->name('evaluate.one')
                             ->middleware('permission:transdtr dtrrecord evaluate');
 

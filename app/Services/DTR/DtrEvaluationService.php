@@ -10,6 +10,7 @@ use App\Models\EvalTime;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimeset;
 use App\Models\SchedSpecial;
+use DateTime;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -21,13 +22,13 @@ class DtrEvaluationService
         $employees = collect($params['employees'] ?? []);
         $from = (string) ($params['from'] ?? '');
         $to = (string) ($params['to'] ?? '');
-
+        //dd($from ."/". $to);
         foreach ($employees as $employee) {
-            $dtrid = (string) ($employee->dtrid ?? $employee->emid ?? '');
+            $dtrid = (string) ($employee->dtrid ?? $employee->id ?? '');
             if ($dtrid === '') {
                 continue;
             }
-
+            //dd($employee->dtrid ."/". $employee->id);
             $this->evaluateEmployee($dtrid, $from, $to);
         }
     }
@@ -42,7 +43,7 @@ class DtrEvaluationService
         if (!$employee) {
             return;
         }
-
+dd($employee->id."/". $dtrid."/". $from ."/". $to);
         foreach ($this->dateRange($from, $to) as $date) {
             $schedule = $this->resolveScheduleForDate((int) $employee->id, $dtrid, $date);
             $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
@@ -54,17 +55,19 @@ class DtrEvaluationService
                 $this->persistEvalRow($dtrid, $date, $eval);
                 continue;
             }
-
             $logs = $this->resolveMachineLogsForDate($dtrid, $date);
+
             if ($logs->isEmpty()) {
                 continue;
             }
-
+            dd($schedule);
             $row = $this->buildRegularRowFromLogs($logs, $schedule);
+            //dd($row);
             $this->persistRegularRow($dtrid, $date, $row);
-
+            //dd($row);
             $dtrRow = $this->resolveCurrentDtrRow($dtrid, $date);
             $eval = $this->buildEvalPayload($employee, $date, $dtrRow, $schedule, null);
+
             $this->persistEvalRow($dtrid, $date, $eval);
         }
     }
@@ -154,14 +157,13 @@ class DtrEvaluationService
             ->where('emid', $dtrid)
             ->where('ddate', $date)
             ->orderBy('dtime')
-            ->pluck('dtime')
-            ->map(fn ($value) => $this->normalizeNullableTime($value))
-            ->filter()
-            ->values();
+            ->get();
+
     }
 
     private function resolveScheduleForDate(int $employeeId, string $dtrid, string $date): array
     {
+
         $special = SchedSpecial::query()
             ->where('emid', $dtrid)
             ->where('lmnth', (int) date('m', strtotime($date)))
@@ -193,12 +195,12 @@ class DtrEvaluationService
 
         $weekday = date('D', strtotime($date));
         $sday = $map[$weekday] ?? null;
-
+//dd($employeeId."/". $dtrid);
         $row = EmSched::query()
             ->where('emid', $employeeId)
             ->where('sday', $sday)
             ->first();
-
+//dump($employeeId);
         return [
             'source' => 'regular',
             'am_in' => $this->normalizeNullableTime($row->sinam ?? null) ?: '00:00:00',
@@ -210,6 +212,7 @@ class DtrEvaluationService
 
     private function buildRegularRowFromLogs(Collection $logs, array $schedule): array
     {
+        dd($schedule);
         $windows = $this->scheduleWindows($schedule);
 
         $row = [
@@ -218,37 +221,40 @@ class DtrEvaluationService
             'pmin' => null,
             'pmout' => null,
         ];
+        dd($logs);
+        foreach ($logs as $log) {
 
-        foreach ($logs as $time) {
-            $ts = strtotime($time);
+            $ts = strtotime($log->dtime);
+
             if ($ts === false) {
                 continue;
             }
-
-            if ($this->betweenWindow($ts, $windows['am_in'])) {
-                if ($row['amin'] === null || strtotime($row['amin']) > $ts) {
-                    $row['amin'] = $time;
-                }
+            dump($log->date,$log->dtime);
+            //dd($this->betweenWindow($ts, $windows['am_out']) && (int)$log->dtype === 0);
+            if ($this->betweenWindow($ts, $windows['am_in']) && (int)$log->dtype === 1) {
+                // if ($row['amin'] === null || strtotime($row['amin']->dtime) > $ts) {
+                    $row['amin'] = $log;
+                // }
                 continue;
             }
 
-            if ($this->betweenWindow($ts, $windows['am_out'])) {
-                if ($row['amout'] === null || strtotime($row['amout']) < $ts) {
-                    $row['amout'] = $time;
-                }
+            if ($this->betweenWindow($ts, $windows['am_out']) && (int)$log->dtype === 0) {
+                // if ($row['amout'] === null || strtotime($row['amout']->dtime) < $ts) {
+                    $row['amout'] = $log;
+                // }
                 continue;
             }
 
-            if ($this->betweenWindow($ts, $windows['pm_in'])) {
-                if ($row['pmin'] === null || strtotime($row['pmin']) > $ts) {
-                    $row['pmin'] = $time;
-                }
+            if ($this->betweenWindow($ts, $windows['pm_in']) && (int)$log->dtype === 1) {
+                // if ($row['pmin'] === null || strtotime($row['pmin']->dtime) > $ts) {
+                    $row['pmin'] = $log;
+                // }
                 continue;
             }
 
-            if ($this->betweenWindow($ts, $windows['pm_out'])) {
-                if ($row['pmout'] === null || strtotime($row['pmout']) < $ts) {
-                    $row['pmout'] = $time;
+            if ($this->betweenWindow($ts, $windows['pm_out']) && (int)$log->dtype === 0) {
+                if ($row['pmout'] === null || strtotime($row['pmout']->dtime) < $ts) {
+                    $row['pmout'] = $log;
                 }
             }
         }
@@ -258,34 +264,36 @@ class DtrEvaluationService
 
     private function persistRegularRow(string $dtrid, string $date, array $row): void
     {
+
         $dtr = DtrRec::query()->firstOrNew([
             'emid' => $dtrid,
             'dtrdate' => $date,
         ]);
-        $dtr->amin = $row['amin'];
-        $dtr->amout = $row['amout'];
-        $dtr->pmin = $row['pmin'];
-        $dtr->pmout = $row['pmout'];
+        $dtr->amin = $row['amin']?->dtime ?: '0';
+        $dtr->amout = $row['amout']?->dtime ?: '0';
+        $dtr->pmin = $row['pmin']?->dtime ?: '0';
+        $dtr->pmout = $row['pmout']?->dtime ?: '0';
         $dtr->otin = null;
         $dtr->otout = null;
         $dtr->olev = 0;
         $dtr->cntprob = 1;
         $dtr->otdtr = 0;
         $dtr->save();
-
+    //dd($dtr);
         $print = DtrRecPrint::query()->firstOrNew([
             'emid' => $dtrid,
             'dtrdate' => $date,
         ]);
-        $print->amin = $row['amin'] ?: '0';
-        $print->amout = $row['amout'] ?: '0';
-        $print->pmin = $row['pmin'] ?: '0';
-        $print->pmout = $row['pmout'] ?: '0';
+        $print->amin = $row['amin']?->dtime ?: '0';
+        $print->amout = $row['amout']?->dtime ?: '0';
+        $print->pmin = $row['pmin']?->dtime ?: '0';
+        $print->pmout = $row['pmout']?->dtime ?: '0';
         $print->otin = '0';
         $print->otout = '0';
         $print->olev = 0;
         $print->cntprob = 1;
         $print->save();
+        //dd($dtr);
     }
 
     private function resolveCurrentDtrRow(string $dtrid, string $date): ?DtrRec

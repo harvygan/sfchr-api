@@ -1027,6 +1027,7 @@ class DtrRecordController extends Controller
             DB::beginTransaction();
 
             foreach ($rows as $row) {
+
                 if (!is_array($row) || count($row) < 4) {
                     continue;
                 }

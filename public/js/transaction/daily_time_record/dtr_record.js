@@ -1339,7 +1339,7 @@ function evaluateDtrAll() {
         if (!r.isConfirmed) return;
 
         request({
-            method: 'POST',
+            method: 'GET',
             url: ROUTES.evaluate,
             data: Object.assign({ _token: CSRF }, f),
             success: function (res) {
@@ -1452,7 +1452,7 @@ function evaluateOneMonthly(dtrid, name) {
         if (!r.isConfirmed) return;
 
         request({
-            method: 'POST',
+            method: 'GET',
             url: ROUTES.evaluateOne,
             data: Object.assign({ _token: CSRF, emp_id: dtrid }, f),
             success: function (res) {

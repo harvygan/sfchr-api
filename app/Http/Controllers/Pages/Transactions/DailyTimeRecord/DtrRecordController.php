@@ -1113,7 +1113,7 @@ class DtrRecordController extends Controller
 
                 if (count($matches[1]) < 4) continue;
 
-                [$emid, $dateRaw, $timeRaw, $dtype] = $matches[1];
+                [$emid, $dateRaw, $timeRaw, $dtypesave] = $matches[1];
 
                 try {
                     $dt = \Carbon\Carbon::createFromFormat('mdY Hi', $dateRaw . ' ' . $timeRaw);
@@ -1122,13 +1122,14 @@ class DtrRecordController extends Controller
                 }
                 $dno = "";
 
-                $dtype = trim((string) $row[3]);
-
+                $dtype = trim($dtypesave);
+                $dtypes = trim($dtypesave);
+                //dump($dtype);
                 // Convert letter O (or o) to zero
-                if (strtoupper($dtype) == 'O') {
-                    $dtype = 0;
-                }else{
+                if (strtoupper($dtype) == 'I') {
                     $dtype = 1;
+                }else{
+                    $dtype = 0;
                 }
                 $ddate = $dt->format('Y-m-d');
                 $dtime = $dt->format('H:i:s');
@@ -1144,6 +1145,7 @@ class DtrRecordController extends Controller
                     DB::table('dtrmac')->insert([
                         'emid'  => $emid,
                         'ddate' => $ddate,
+                        'nlate' => $dtypesave,
                         'dtime' => $dtime,
                         'dno'   => $dno === '' ? 0 : $dno,
                         'dtype' => $dtype === '' ? null : $dtype,
@@ -1462,7 +1464,7 @@ class DtrRecordController extends Controller
 
         $dtrid = (string) ($request->input('emp_id') ?: $request->input('dtrid'));
         $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
-
+        //dd($request->input('emp_id') ."/". $request->input('dtrid'));
         DB::beginTransaction();
         try {
             $this->dtrEvaluationService->evaluateEmployee($dtrid, $from, $to);
