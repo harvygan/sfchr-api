@@ -6,10 +6,12 @@ namespace App\Http\Controllers\Pages\Transactions\DtrFilling;
 
 use App\Http\Controllers\Controller;
 use App\Models\BenefitModel;
+use App\Models\ComBranch;
 use App\Models\Ovtime;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimereq;
 use App\Services\System\ActivityLogger;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -44,7 +46,7 @@ class OvertimeRequestController extends Controller
             activity: 'Viewed overtime request processing page for pending and processed overtime requests.'
         );
 
-        return view('pages.transaction.dtr_filling.overtime_request');
+        return view('pages.transaction.dtr_filling.overtime_request', ['branches' => ComBranch::orderBy('name')->get()]);
     }
 
     public function load(Request $request): JsonResponse
@@ -58,6 +60,7 @@ class OvertimeRequestController extends Controller
             ->with([
                 'employee:id,fname,mname,lname,dtrid',
                 'employeeByDtr:id,fname,mname,lname,dtrid',
+                'approvedBy:id,fname,mname,lname',
             ])
             ->where('appnoted', '1')
             ->where('apphead', '1')
@@ -89,11 +92,16 @@ class OvertimeRequestController extends Controller
                     'inclusive_date' => $this->formatInclusiveDate($row->dincfdate, $row->dinctdate),
                     'purpose'        => $row->purpose ?? '',
                     'target'         => $row->targetacc ?? '',
+                    'approver'       => $row->approvedBy?->full_name ?? '',
                     'am_in'          => $this->normalizeTime($row->amin),
                     'am_out'         => $this->normalizeTime($row->amout),
                     'pm_in'          => $this->normalizeTime($row->pmin),
                     'pm_out'         => $this->normalizeTime($row->pmout),
                     'inclusive_hrs'  => $this->resolveInclusiveHours($row),
+                    'ot_start_at'    => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
+                    'ot_end_at'      => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
+                    'approved_payable_start_at' => optional($row->approved_payable_start_at)?->format('Y-m-d\TH:i'),
+                    'approved_payable_end_at' => optional($row->approved_payable_end_at)?->format('Y-m-d\TH:i'),
                     'can_process'    => true,
                 ];
             })
@@ -116,6 +124,7 @@ class OvertimeRequestController extends Controller
             ->with([
                 'employee:id,fname,mname,lname,dtrid',
                 'employeeByDtr:id,fname,mname,lname,dtrid',
+                'approvedBy:id,fname,mname,lname',
             ])
             ->where('appnoted', '1')
             ->where('apphead', '1')
@@ -144,11 +153,16 @@ class OvertimeRequestController extends Controller
                     'inclusive_date' => $this->formatInclusiveDate($row->dincfdate, $row->dinctdate),
                     'purpose'        => $row->purpose ?? '',
                     'target'         => $row->targetacc ?? '',
+                    'approver'       => $row->approvedBy?->full_name ?? '',
                     'am_in'          => $this->normalizeTime($row->amin),
                     'am_out'         => $this->normalizeTime($row->amout),
                     'pm_in'          => $this->normalizeTime($row->pmin),
                     'pm_out'         => $this->normalizeTime($row->pmout),
                     'inclusive_hrs'  => $this->resolveInclusiveHours($row),
+                    'ot_start_at'    => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
+                    'ot_end_at'      => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
+                    'approved_payable_start_at' => optional($row->approved_payable_start_at)?->format('Y-m-d\TH:i'),
+                    'approved_payable_end_at' => optional($row->approved_payable_end_at)?->format('Y-m-d\TH:i'),
                     'can_process'    => false,
                 ];
             })
@@ -202,6 +216,11 @@ class OvertimeRequestController extends Controller
                 'pm_out'         => $this->normalizeTime($row->pmout),
                 'inclusive_hrs'  => $this->resolveInclusiveHours($row),
                 'emdtrid'        => $row->emdtrid,
+                'ot_start_at'    => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
+                'ot_end_at'      => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
+                'approved_payable_start_at' => optional($row->approved_payable_start_at ?? $row->ot_start_at)?->format('Y-m-d\TH:i'),
+                'approved_payable_end_at' => optional($row->approved_payable_end_at ?? $row->ot_end_at)?->format('Y-m-d\TH:i'),
+                'manual_adjustment_reason' => $row->manual_adjustment_reason,
             ],
         ]);
     }
@@ -238,6 +257,9 @@ class OvertimeRequestController extends Controller
             'am_out' => ['nullable', 'date_format:H:i'],
             'pm_in' => ['nullable', 'date_format:H:i'],
             'pm_out' => ['nullable', 'date_format:H:i'],
+            'approved_payable_start_at' => ['nullable', 'date'],
+            'approved_payable_end_at' => ['nullable', 'date', 'after:approved_payable_start_at'],
+            'manual_adjustment_reason' => ['nullable', 'string', 'max:1000'],
         ]);
 
         $row = Ovtimereq::query()
@@ -270,17 +292,34 @@ class OvertimeRequestController extends Controller
             ->select('id', 'code', 'name')
             ->findOrFail($validated['benefit_id']);
 
-        $inclusiveHours = $this->calculateInclusiveHours(
-            $validated['am_in'] ?? null,
-            $validated['am_out'] ?? null,
-            $validated['pm_in'] ?? null,
-            $validated['pm_out'] ?? null
-        );
+        $approvedStart = $validated['approved_payable_start_at'] ?? null;
+        $approvedEnd = $validated['approved_payable_end_at'] ?? null;
+        $filedStart = optional($row->ot_start_at)?->format('Y-m-d H:i:s');
+        $filedEnd = optional($row->ot_end_at)?->format('Y-m-d H:i:s');
+        $approvedDiffers = $approvedStart && $approvedEnd
+            && (
+                Carbon::parse($approvedStart)->format('Y-m-d H:i:s') !== $filedStart
+                || Carbon::parse($approvedEnd)->format('Y-m-d H:i:s') !== $filedEnd
+            );
+        if ($approvedDiffers && blank($validated['manual_adjustment_reason'] ?? null)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'manual_adjustment_reason' => 'Adjustment reason is required when approved payable OT time differs from filed OT time.',
+            ]);
+        }
+
+        $inclusiveHours = $approvedStart && $approvedEnd
+            ? round(Carbon::parse($approvedStart)->diffInMinutes(Carbon::parse($approvedEnd)) / 60, 3)
+            : $this->calculateInclusiveHours(
+                $validated['am_in'] ?? null,
+                $validated['am_out'] ?? null,
+                $validated['pm_in'] ?? null,
+                $validated['pm_out'] ?? null
+            );
 
         $employee = $row->employeeByDtr ?: $row->employee;
         $activity = '';
 
-        DB::transaction(function () use ($row, $validated, $inclusiveHours, $benefit, $employee, &$activity) {
+        DB::transaction(function () use ($row, $validated, $inclusiveHours, $benefit, $employee, $approvedStart, $approvedEnd, &$activity) {
             $ovtime = Ovtime::query()->create([
                 'dtremid' => $row->emdtrid,
                 'dfdate'  => $validated['date_from'],
@@ -315,11 +354,18 @@ class OvertimeRequestController extends Controller
             $row->amout = $validated['am_out'] ?? null;
             $row->pmin = $validated['pm_in'] ?? null;
             $row->pmout = $validated['pm_out'] ?? null;
+            if ($approvedStart && $approvedEnd) {
+                $row->approved_payable_start_at = Carbon::parse($approvedStart);
+                $row->approved_payable_end_at = Carbon::parse($approvedEnd);
+                $row->manual_adjustment_reason = trim((string) $validated['manual_adjustment_reason']);
+                $row->manually_adjusted_by = auth()->user()?->employee_id;
+                $row->manually_adjusted_at = now();
+            }
             $row->hrrec = '1';
             $row->save();
 
             $activity = sprintf(
-                'Processed overtime request: request_id=%d, employee=%s, benefit=%s, filing_date=%s, inclusive_date=%s, purpose=%s, target=%s, rate_per_hour=%s, inclusive_hours=%s, overtime_id=%d, overtime_record_id=%d.',
+                'Processed overtime request: request_id=%d, employee=%s, benefit=%s, filing_date=%s, inclusive_date=%s, purpose=%s, target=%s, rate_per_hour=%s, inclusive_hours=%s, payable_start=%s, payable_end=%s, adjustment_reason=%s, overtime_id=%d, overtime_record_id=%d.',
                 (int) $row->id,
                 $this->formatEmployeeReference($employee, $row->emdtrid),
                 $this->formatBenefitReference($benefit),
@@ -329,6 +375,9 @@ class OvertimeRequestController extends Controller
                 $this->formatAuditValue($row->targetacc),
                 $this->formatDecimal((float) $validated['rate_per_hour']),
                 $this->formatDecimal($inclusiveHours, 3),
+                $this->formatAuditValue($approvedStart),
+                $this->formatAuditValue($approvedEnd),
+                $this->formatAuditValue($validated['manual_adjustment_reason'] ?? null),
                 (int) $ovtime->id,
                 (int) $overtimeRecord->id
             );

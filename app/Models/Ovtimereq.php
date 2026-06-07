@@ -34,6 +34,13 @@ class Ovtimereq extends Model
         'amout',
         'pmin',
         'pmout',
+        'ot_start_at',
+        'ot_end_at',
+        'approved_payable_start_at',
+        'approved_payable_end_at',
+        'manual_adjustment_reason',
+        'manually_adjusted_by',
+        'manually_adjusted_at',
         'reqrem',
         'appnoted',
         'apphead',
@@ -55,6 +62,12 @@ class Ovtimereq extends Model
         'notedby' => 'integer',
         'hrhead' => 'integer',
         'appro' => 'integer',
+        'manually_adjusted_by' => 'integer',
+        'ot_start_at' => 'datetime',
+        'ot_end_at' => 'datetime',
+        'approved_payable_start_at' => 'datetime',
+        'approved_payable_end_at' => 'datetime',
+        'manually_adjusted_at' => 'datetime',
     ];
 
     public function employee()

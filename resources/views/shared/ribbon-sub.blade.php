@@ -30,6 +30,11 @@
             <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention</span>
           </a>
           @endcan
+          @can('report cash advance view')
+          <a class="rb-tile" href="{{ route('report.cash_advance.index') }}">
+            <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Vale Requests</span>
+          </a>
+          @endcan
         </div>
       </div>
 
@@ -78,9 +83,9 @@
           <a class="rb-tile" href="{{ url('/report/DTRFilling/OverTimeRequest') }}">
             <i class="fi-rr-badge-check" data-rb-icon="/images/transaction-icons/overtime.png"></i><span>Overtime Request</span>
           </a>
-          <a class="rb-tile" href="{{ url('/report/DTRFilling/TravelOrder') }}">
-            <i class="fi-rr-plane-alt" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Order</span>
-          </a>
+          @can('report travel pass view')<a class="rb-tile" href="{{ url('/report/DTRFilling/TravelPass') }}">
+            <i class="fi-rr-plane-alt" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
+          </a>@endcan
         </div>
       </div>
 
@@ -225,9 +230,9 @@
           <a class="rb-tile" href="{{ url('/transaction/dtr_filling/overtime_request') }}">
             <i class="fi-rr-badge-check" data-rb-icon="/images/transaction-icons/overtime.png"></i><span>Overtime Request</span>
           </a>
-          <a class="rb-tile" href="{{ url('/transaction/dtr_filling/travel_order') }}">
-            <i class="fi-rr-truck-side" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Order</span>
-          </a>
+          @can('transaction travel pass view')<a class="rb-tile" href="{{ url('/transaction/dtr_filling/travel_pass') }}">
+            <i class="fi-rr-truck-side" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
+          </a>@endcan
         </div>
       </div>
 
@@ -270,9 +275,14 @@
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Cash Advance</span>
           </a>
           @endcan
+          @can('transaction retention requests view')
+          <a class="rb-tile" href="{{ route('transaction.retention_requests.index') }}">
+            <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention Requests</span>
+          </a>
+          @endcan
           @can('transaction retention withdrawals')
           <a class="rb-tile" href="{{ route('transaction.retention_withdrawals.index') }}">
-            <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention</span>
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Retention Withdrawal Requests</span>
           </a>
           @endcan
         </div>
@@ -373,9 +383,9 @@
           <a class="rb-tile rb-tile--hero" href="{{ url('/employee_page/filling/leave') }}">
             <i class="fi-rr-calendar-day" data-rb-icon="/images/transaction-icons/leave.png"></i><span>Leave</span>
           </a>
-          <a class="rb-tile" href="{{ url('/employee_page/filling/travel_order') }}">
-            <i class="fi-rr-plane" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Order</span>
-          </a>
+          @can('employee travel pass filing')<a class="rb-tile" href="{{ route('employee_page.filling.travel_pass.index') }}">
+            <i class="fi-rr-plane" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
+          </a>@endcan
           <a class="rb-tile" href="{{ url('/employee_page/filling/official_business/index') }}">
             <i class="fi-rr-briefcase" data-rb-icon="/images/transaction-icons/official business time.png"></i><span>Official Business</span>
           </a>
@@ -402,6 +412,16 @@
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Cash Advance</span>
           </a>
           @endcan
+          @can('employee retention filing')
+          <a class="rb-tile" href="{{ route('employee_page.filling.retention.index') }}">
+            <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention Filing</span>
+          </a>
+          @endcan
+          @can('employee retention withdrawal filing')
+          <a class="rb-tile" href="{{ route('employee_page.filling.retention_withdrawal.index') }}">
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Retention Withdrawal</span>
+          </a>
+          @endcan
         </div>
       </div>
     </section>
@@ -418,11 +438,11 @@
             @endif
           </a>
           @endcan
-          @can('employee approval travel order')
-          <a class="rb-tile" href="{{ route('employee_page.approval.travel_order.index') }}">
-            <i class="fi-rr-globe" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Order</span>
-            @if(($employeeApprovalCounts['travel_order'] ?? 0) > 0)
-              <span class="rb-tile-dot" aria-label="Pending travel order approvals"></span>
+          @can('employee travel pass approvals view')
+          <a class="rb-tile" href="{{ route('employee_page.approval.travel_pass.index') }}">
+            <i class="fi-rr-globe" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
+            @if(($employeeApprovalCounts['travel_pass'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending travel pass approvals"></span>
             @endif
           </a>
           @endcan
@@ -458,6 +478,50 @@
           @endcan
         </div>
       </div>
+
+      <div class="rb-group rb-group--balanced">
+        <div class="rb-group-title">Retention</div>
+        <div class="rb-group-items">
+          @can('employee retention approvals view')
+          <a class="rb-tile" href="{{ route('employee_page.retention_approvals.index') }}">
+            <i class="fi-rr-file-signature" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>ATD Authorization</span>
+            @if(($employeeApprovalCounts['atd_authorization'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending ATD authorizations"></span>
+            @endif
+          </a>
+          @endcan
+          @can('operations manager retention approvals view')
+          <a class="rb-tile" href="{{ route('employee_page.approval.retention_requests.index') }}">
+            <i class="fi-rr-user-check" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Employee Retention Requests</span>
+            @if(($employeeApprovalCounts['employee_retention_requests'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending employee retention requests"></span>
+            @endif
+          </a>
+          @endcan
+          @can('operations manager retention withdrawal approvals view')
+          <a class="rb-tile" href="{{ route('employee_page.approval.retention_withdrawals.index') }}">
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Retention Withdrawals</span>
+            @if(($employeeApprovalCounts['retention_withdrawal_requests'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending retention withdrawal requests"></span>
+            @endif
+          </a>
+          @endcan
+        </div>
+      </div>
+
+      @can('operations manager cash advance approvals view')
+      <div class="rb-group rb-group--balanced">
+        <div class="rb-group-title">Vale</div>
+        <div class="rb-group-items">
+          <a class="rb-tile" href="{{ route('employee_page.approval.cash_advance_requests.index') }}">
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Employee Vale Requests</span>
+            @if(($employeeApprovalCounts['cash_advance_requests'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending Vale requests"></span>
+            @endif
+          </a>
+        </div>
+      </div>
+      @endcan
     </section>
 
     <section class="rb-page {{ $activeRibbon === 'employee-others' ? 'is-active' : '' }}" data-ribbon-page="employee-others">

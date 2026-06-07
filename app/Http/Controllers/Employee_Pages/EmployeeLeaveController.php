@@ -14,6 +14,7 @@ use App\Models\Leaveconsume;
 use App\Models\LeaveFile;
 use App\Models\Leavesuperapp;
 use App\Models\OBTime;
+use App\Services\LeavePrintService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -28,7 +29,10 @@ class EmployeeLeaveController extends Controller
 {
     private const MODULE_KEY = 'filling_leave';
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly LeavePrintService $printService
+    )
     {
     }
 
@@ -480,6 +484,25 @@ class EmployeeLeaveController extends Controller
                 'out_pm'         => substr((string) ($schedule->soutpm ?? '17:00'), 0, 5),
             ],
         ]);
+    }
+
+    public function print(LeaveFile $leave): View
+    {
+        abort_unless(auth()->user()?->can('employee leave print'), 403);
+
+        $employee = $this->currentEmployee();
+        abort_if((int) $leave->emid !== (int) $employee->id, 403);
+
+        $this->writeActivityLog(
+            actionKey: 'print',
+            activity: 'Printed leave request form: id=' . $leave->id . ', ' . $this->leaveAuditSummary($leave, $employee) . '.',
+            employeeId: (int) $employee->id
+        );
+
+        return view(
+            'pages.employee_page.filling.leave.leave_request_print',
+            $this->printService->buildPrintablePayload($leave)
+        );
     }
 
     public function saveDtr(Request $request, LeaveFile $leave): JsonResponse

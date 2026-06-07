@@ -219,6 +219,7 @@
             $td.eq(4).addClass('col-date-from');
             $td.eq(5).addClass('col-date-to');
             $td.eq(6).addClass('col-days');
+            $td.eq(7).addClass('col-action text-end');
         });
 
         if (leaveTable) {
@@ -247,6 +248,9 @@
             language: {
                 emptyTable: 'No data available in table'
             },
+            columnDefs: [
+                { targets: [7], orderable: false, searchable: false, className: 'text-end' }
+            ],
             drawCallback: function () {
                 applyDynamicColumnClasses();
                 queueStickyHeaderSync();
@@ -296,6 +300,14 @@
             }
 
             window.print();
+        });
+
+        $('#leaveTable tbody').on('click', '.btn-print-leave-request', function () {
+            if (!PAGE_PERMISSIONS.leavePrint) {
+                return;
+            }
+
+            window.openPrintPreview(routeWithId(PAGE_ROUTES.print, $(this).data('id')), 'Leave Request Form Preview');
         });
 
         $(window).on('resize orientationchange', debounce(function () {
@@ -355,6 +367,17 @@
         leaveTable.clear();
 
         rows.forEach(function (row, index) {
+            const printAction = PAGE_PERMISSIONS.leavePrint && row.id
+                ? `
+                    <button type="button"
+                            class="btn btn-sm btn-outline-primary btn-print-leave-request"
+                            data-id="${escapeHtml(row.id)}"
+                            title="Print Leave Request Form">
+                        <i class="bi bi-printer"></i>
+                    </button>
+                `
+                : '<span class="text-muted small">No action</span>';
+
             leaveTable.row.add([
                 `<div class="cell-value">${index + 1}</div>`,
                 `<div class="employee-name">${row.employee_name ?? ''}</div>`,
@@ -362,7 +385,8 @@
                 `<div class="purpose-text">${row.purpose ?? ''}</div>`,
                 `<div class="cell-value">${row.date_from ?? ''}</div>`,
                 `<div class="cell-value">${row.date_to ?? ''}</div>`,
-                `<div class="cell-value">${row.no_of_days ?? ''}</div>`
+                `<div class="cell-value">${row.no_of_days ?? ''}</div>`,
+                `<div class="d-flex justify-content-end">${printAction}</div>`
             ]);
         });
 
@@ -374,6 +398,19 @@
         }
 
         queueStickyHeaderSync();
+    }
+
+    function routeWithId(template, id) {
+        return String(template || '').replace('__ID__', id);
+    }
+
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
     }
 
     window.loadDtrFilingLeaveReport = loadLeaves;

@@ -23,6 +23,12 @@
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end leave-toolbar">
+                @can('employee leave print settings manage')
+                <button type="button" class="btn btn-outline-primary btn-sm px-3" id="btnLeavePrintSettings">
+                    <i class="bi bi-printer"></i> Print Settings
+                </button>
+                @endcan
+
                 <input
                     type="text"
                     id="leaveSearch"
@@ -412,6 +418,8 @@
         </form>
     </div>
 </div>
+
+@include('pages.partials.leave.leave_print_settings_modal')
 @endsection
 
 @push('scripts')
@@ -423,6 +431,9 @@ window.pageConfig = {
         approved: @json(route('transaction.dtr_filling.leave.approved')),
         disapproved: @json(route('transaction.dtr_filling.leave.disapproved')),
         show: @json(route('transaction.dtr_filling.leave.show', ['leave' => '__ID__'])),
+        print: @json(route('transaction.dtr_filling.leave.print', ['leave' => '__ID__'])),
+        printSettings: @json(route('transaction.dtr_filling.leave.print_settings')),
+        savePrintSettings: @json(route('transaction.dtr_filling.leave.print_settings.save')),
         approve: @json(route('transaction.dtr_filling.leave.approve')),
         disapprove: @json(route('transaction.dtr_filling.leave.disapprove'))
     },
@@ -430,10 +441,13 @@ window.pageConfig = {
     permissions: {
         view: @json(auth()->user()?->can('transaction leave') ?? false),
         download: false,
+        print: @json(auth()->user()?->can('admin leave print') ?? false),
+        managePrintSettings: @json(auth()->user()?->can('employee leave print settings manage') ?? false),
         approve: @json(auth()->user()?->can('approve transaction leave') ?? false),
         disapprove: @json(auth()->user()?->can('disapprove transaction leave') ?? false)
     }
 };
 </script>
 <script src="{{ asset('js/transaction/dtr_filling/leave.js') }}"></script>
+<script src="{{ asset('js/leave/leave_print.js') }}"></script>
 @endpush

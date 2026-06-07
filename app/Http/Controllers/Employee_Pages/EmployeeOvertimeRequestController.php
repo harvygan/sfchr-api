@@ -14,6 +14,7 @@ use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class EmployeeOvertimeRequestController extends Controller
 {
@@ -100,6 +101,8 @@ class EmployeeOvertimeRequestController extends Controller
                     'am_out'                => $this->normalizeTime($row->amout),
                     'pm_in'                 => $this->normalizeTime($row->pmin),
                     'pm_out'                => $this->normalizeTime($row->pmout),
+                    'ot_start_at'            => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
+                    'ot_end_at'              => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
                     'target_accomplishment' => $row->targetacc,
                     'filed_by_id'           => $row->reqby,
                     'filed_by'              => $row->requestedBy?->full_name ?? '',
@@ -161,6 +164,8 @@ class EmployeeOvertimeRequestController extends Controller
                 'am_out'                => $this->normalizeTime($row->amout),
                 'pm_in'                 => $this->normalizeTime($row->pmin),
                 'pm_out'                => $this->normalizeTime($row->pmout),
+                'ot_start_at'            => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
+                'ot_end_at'              => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
                 'target_accomplishment' => $row->targetacc,
                 'filed_by_id'           => $row->reqby,
                 'filed_by'              => $row->requestedBy?->full_name ?? '',
@@ -191,15 +196,43 @@ class EmployeeOvertimeRequestController extends Controller
             'am_out'                => ['nullable', 'date_format:H:i'],
             'pm_in'                 => ['nullable', 'date_format:H:i'],
             'pm_out'                => ['nullable', 'date_format:H:i'],
+            'ot_start_at'           => ['nullable', 'date', 'required_with:ot_end_at'],
+            'ot_end_at'             => ['nullable', 'date', 'required_with:ot_start_at', 'after:ot_start_at'],
             'target_accomplishment' => ['nullable', 'string', 'max:2000'],
             'filed_by_id'           => ['nullable', 'integer', 'exists:employee,id'],
             'immediate_superior_id' => ['nullable', 'integer', 'exists:employee,id'],
             'hrad_id'               => ['nullable', 'integer', 'exists:employee,id'],
-            'approved_by_id'        => ['nullable', 'integer', 'exists:employee,id'],
+            'approved_by_id'        => ['required', 'integer', 'exists:employee,id'],
         ]);
 
         $employee = $this->currentEmployee();
         $hrHead = $this->defaultHrHead();
+
+        $selectedApprovers = collect([
+            'immediate_superior_id' => $validated['immediate_superior_id'] ?? null,
+            'hrad_id' => $validated['hrad_id'] ?? null,
+            'approved_by_id' => $validated['approved_by_id'] ?? null,
+        ])->filter(fn ($value) => filled($value))->map(fn ($value) => (int) $value);
+
+        foreach ($selectedApprovers as $field => $employeeId) {
+            if ($employeeId === (int) $employee->id) {
+                throw ValidationException::withMessages([
+                    $field => 'You must select a different employee as approver.',
+                ]);
+            }
+        }
+
+        if ($selectedApprovers->duplicates()->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'approved_by_id' => 'Each overtime approver must be a different employee.',
+            ]);
+        }
+
+        if (empty($validated['id']) && (blank($validated['ot_start_at'] ?? null) || blank($validated['ot_end_at'] ?? null))) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'ot_start_at' => 'OT start and end date/time are required for new overtime requests.',
+            ]);
+        }
 
         $payload = [
             'emid'        => $employee->id,
@@ -221,6 +254,8 @@ class EmployeeOvertimeRequestController extends Controller
             'amout'       => $validated['am_out'] ?? null,
             'pmin'        => $validated['pm_in'] ?? null,
             'pmout'       => $validated['pm_out'] ?? null,
+            'ot_start_at' => $validated['ot_start_at'] ?? null,
+            'ot_end_at'   => $validated['ot_end_at'] ?? null,
             'reqrem'      => '0',
             'accomplish'  => null,
             'reqfiling'   => $validated['filing_date'],
@@ -532,15 +567,7 @@ class EmployeeOvertimeRequestController extends Controller
             return 'Approved';
         }
 
-        if ((int) ($row->apphead ?? 0) === 1) {
-            return 'For approval of approving authority';
-        }
-
-        if ((int) ($row->appnoted ?? 0) === 1) {
-            return 'For approval of HRAD';
-        }
-
-        return 'For approval of immediate superior';
+        return 'For approval of selected approver';
     }
 
     private function canEdit(Ovtimereq $row): bool

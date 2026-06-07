@@ -59,7 +59,7 @@
                 <h5 class="mb-0 fw-semibold">Cash Advance Management</h5>
                 <small class="text-muted">Review employee requests and configure amortization before approval.</small>
             </div>
-            <input type="text" class="form-control form-control-sm table-search" id="adminCashAdvanceSearch" placeholder="Search cash advances...">
+            <div class="d-flex gap-2">@can('cash advance print settings manage')<button class="btn btn-outline-primary btn-sm" id="btnValePrintSettings">Print Settings</button>@endcan<input type="text" class="form-control form-control-sm table-search" id="adminCashAdvanceSearch" placeholder="Search cash advances..."></div>
         </div>
         <div class="card-body">
             <div class="admin-cash-advance-filters">
@@ -202,6 +202,7 @@
         </div>
     </div>
 </div>
+@include('pages.partials.cash_advance.print_settings_modal')
 @endsection
 
 @push('scripts')
@@ -212,14 +213,21 @@ window.pageConfig = {
         show: @json(route('transaction.cash_advance.show', ['id' => '__ID__'])),
         approve: @json(route('transaction.cash_advance.approve', ['id' => '__ID__'])),
         reject: @json(route('transaction.cash_advance.reject', ['id' => '__ID__'])),
-        deductions: @json(route('transaction.cash_advance.deductions'))
+        deductions: @json(route('transaction.cash_advance.deductions')),
+        print: @json(route('transaction.cash_advance.print', ['id' => '__ID__'])),
+        printSettings: @json(route('transaction.cash_advance.print_settings')),
+        savePrintSettings: @json(route('transaction.cash_advance.print_settings.save'))
     },
     csrfToken: @json(csrf_token()),
     permissions: {
         approve: @json(auth()->user()?->can('transaction cash advance approve')),
-        reject: @json(auth()->user()?->can('transaction cash advance reject'))
+        reject: @json(auth()->user()?->can('transaction cash advance reject')),
+        print: @json(auth()->user()?->can('cash advance print')),
+        managePrintSettings: @json(auth()->user()?->can('cash advance print settings manage'))
     }
 };
 </script>
 <script src="{{ asset('js/transaction/cash_advance.js') }}"></script>
+<script>window.cashAdvancePrintConfig=window.pageConfig;</script>
+<script src="{{ asset('js/cash_advance/cash_advance_print.js') }}"></script>
 @endpush

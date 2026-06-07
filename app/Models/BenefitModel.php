@@ -26,6 +26,7 @@ class BenefitModel extends Model
         'tax',
         'typebeni',
         'ratebeni',
+        'computation_type',
         'ssscon',
     ];
 

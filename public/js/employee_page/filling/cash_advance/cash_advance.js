@@ -2,6 +2,7 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const CSRF = CFG.csrfToken || '';
 const CAN_FILE_CASH_ADVANCE = Boolean(CFG.canFileCashAdvance);
+const CAN_PRINT = Boolean(CFG.canPrint);
 let cashAdvanceTable = null;
 
 function money(value) {
@@ -46,6 +47,8 @@ function request(options) {
         type: options.method || 'GET',
         url: options.url,
         data: options.data || {},
+        processData: options.processData !== false,
+        contentType: options.contentType === false ? false : 'application/x-www-form-urlencoded; charset=UTF-8',
         headers: { 'X-CSRF-TOKEN': CSRF },
         success: options.successCallback,
         error: options.errorCallback
@@ -97,7 +100,7 @@ function loadRows() {
                     escapeHtml(row.requested_at || ''),
                     row.authorized_for_deduction ? '<span class="badge bg-success">Yes</span>' : '<span class="badge bg-danger">No</span>',
                     badge(row.status),
-                    `<div class="text-end"><button type="button" class="btn btn-sm btn-outline-primary btn-view" data-id="${row.id}">View</button></div>`
+                    `<div class="text-end d-flex gap-1 justify-content-end"><button type="button" class="btn btn-sm btn-outline-primary btn-view" data-id="${row.id}">View</button>${CAN_PRINT ? `<a target="_blank" class="btn btn-sm btn-outline-secondary" href="${ROUTES.print.replace('__ID__', row.id)}">Print</a>` : ''}</div>`
                 ]);
             });
             cashAdvanceTable.draw();
@@ -174,6 +177,15 @@ $(function () {
         $('#btnOpenCashAdvanceModal').prop('disabled', true);
     }
 
+    if ($.fn.select2) {
+        $('#cashAdvanceOperationsManager').select2({
+            width: '100%',
+            dropdownParent: $('#cashAdvanceModal'),
+            placeholder: 'Search Operations Manager',
+            ajax: { url: ROUTES.employees, dataType: 'json', delay: 250, data: params => ({ q: params.term || '' }), processResults: data => data }
+        });
+    }
+
     $('#cashAdvanceForm').on('submit', function (event) {
         event.preventDefault();
 
@@ -190,7 +202,9 @@ $(function () {
         request({
             method: 'POST',
             url: ROUTES.store,
-            data: $(this).serialize(),
+            data: new FormData(this),
+            processData: false,
+            contentType: false,
             successCallback: function (response) {
                 $('#cashAdvanceModal').modal('hide');
                 $('#cashAdvanceForm')[0].reset();

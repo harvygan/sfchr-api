@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Pages\Report;
+
+use App\Http\Controllers\Controller;
+use App\Models\CashAdvance;
+use App\Services\CashAdvancePrintService;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+class CashAdvanceReportController extends Controller
+{
+    public function __construct(
+        private readonly CashAdvancePrintService $printService
+    ) {
+        $this->middleware('permission:report cash advance view')->only(['index', 'list']);
+        $this->middleware('permission:cash advance print')->only(['print']);
+        $this->middleware('permission:cash advance print settings manage')->only(['printSettings', 'savePrintSettings']);
+    }
+
+    public function index(): View
+    {
+        return view('pages.report.cash_advance');
+    }
+
+    public function list(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'status' => ['nullable', 'string', 'max:30'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+        ]);
+
+        $rows = CashAdvance::query()
+            ->with(['employee', 'operationsManager'])
+            ->when(filled($validated['status'] ?? null) && $validated['status'] !== 'all', fn ($query) => $query->where('status', $validated['status']))
+            ->when(filled($validated['date_from'] ?? null), fn ($query) => $query->whereDate('requested_at', '>=', $validated['date_from']))
+            ->when(filled($validated['date_to'] ?? null), fn ($query) => $query->whereDate('requested_at', '<=', $validated['date_to']))
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (CashAdvance $cashAdvance) => [
+                'id' => (int) $cashAdvance->id,
+                'employee' => trim(($cashAdvance->employee?->ecode ? $cashAdvance->employee->ecode . ' ' : '') . ($cashAdvance->employee?->full_name ?? '')),
+                'requested_amount' => (float) $cashAdvance->requested_amount,
+                'approved_amount' => (float) ($cashAdvance->approved_amount ?? 0),
+                'operations_manager' => $cashAdvance->operationsManager?->full_name ?? '',
+                'operations_manager_status' => $cashAdvance->operations_manager_status,
+                'status' => $cashAdvance->status,
+                'requested_at' => optional($cashAdvance->requested_at)->format('Y-m-d H:i:s'),
+            ]);
+
+        return response()->json(['status' => true, 'data' => $rows]);
+    }
+
+    public function print(int $id): View
+    {
+        return view('pages.print.cash_advance_request_print', $this->printService->buildPrintablePayload(CashAdvance::query()->findOrFail($id)));
+    }
+
+    public function printSettings(): JsonResponse
+    {
+        return response()->json(['status' => true, 'settings' => $this->printService->settings()]);
+    }
+
+    public function savePrintSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'company_name' => ['nullable', 'string', 'max:255'],
+            'company_address' => ['nullable', 'string', 'max:500'],
+            'company_contact' => ['nullable', 'string', 'max:255'],
+            'company_email' => ['nullable', 'email', 'max:255'],
+            'show_logo' => ['nullable', 'boolean'],
+            'auto_print' => ['nullable', 'boolean'],
+            'footer_notes' => ['nullable', 'string', 'max:4000'],
+        ]);
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Vale print settings saved successfully.',
+            'settings' => $this->printService->saveSettings($validated, Auth::id()),
+        ]);
+    }
+}

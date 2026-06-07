@@ -128,6 +128,10 @@ $(function () {
     function renderActions(row) {
         let buttons = '<div class="d-flex justify-content-end gap-1">';
 
+        if (PERMISSIONS.download) {
+            buttons += `<a class="btn btn-sm btn-outline-primary oc-action-btn" target="_blank" href="${apiUrl(ROUTES.print, row.id)}" title="Print"><i class="bi bi-printer"></i></a>`;
+        }
+
         if (PERMISSIONS.edit && row.is_claim_editable) {
             buttons += `
                 <button type="button"

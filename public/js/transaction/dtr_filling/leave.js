@@ -88,6 +88,14 @@ function bindLeaveEvents() {
         viewLeave($(this).data('id'));
     });
 
+    $(document).on('click', '.btn-print-leave-request', function () {
+        if (!PERMISSIONS.print) {
+            return;
+        }
+
+        window.openPrintPreview(routeWithId(ROUTES.print, $(this).data('id')), 'Leave Request Form Preview');
+    });
+
     $('#btnApproveLeave').on('click', function () {
         approveLeave();
     });
@@ -391,6 +399,20 @@ function populateTable(table, list) {
                     >
                         <i class="bi bi-eye"></i>
                     </button>
+                    ${
+                        PERMISSIONS.print
+                            ? `
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-primary btn-print-leave-request"
+                                    data-id="${escapeAttr(row.id ?? '')}"
+                                    title="Print Leave Request Form"
+                                >
+                                    <i class="bi bi-printer"></i>
+                                </button>
+                            `
+                            : ''
+                    }
                 </div>
             `
         ];

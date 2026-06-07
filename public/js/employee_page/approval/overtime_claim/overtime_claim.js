@@ -79,9 +79,9 @@ let isDisapproving = false;
 
     function renderActions(row) {
         const actionable = isActionable(row);
-        const label = actionable ? (row.action_label || 'Approve') : 'View';
-        const buttonClass = actionable ? 'btn-outline-success' : 'btn-outline-primary';
-        const iconClass = actionable ? 'bi-check2-square' : 'bi-eye';
+        const label = actionable ? 'Review' : 'View';
+        const buttonClass = 'btn-outline-primary';
+        const iconClass = 'bi-eye';
 
         return `
             <div class="d-flex justify-content-end gap-1">
@@ -109,6 +109,9 @@ let isDisapproving = false;
         $('#view_hrad').text('');
         $('#view_approved_by').text('');
         $('#view_inclusive_hours').text('');
+        $('#view_filed_ot_time').text('');
+        $('#view_payable_ot_time').text('');
+        $('#view_adjustment_reason').text('');
         $('#view_accomplishment').text('');
         $('#view_status').text('');
         $('#view_existing_reason').text('');
@@ -144,6 +147,9 @@ let isDisapproving = false;
         $('#view_hrad').text(row.hrad || '');
         $('#view_approved_by').text(row.approved_by || '');
         $('#view_inclusive_hours').text(row.inclusive_hours || '');
+        $('#view_filed_ot_time').text([row.ot_start_at, row.ot_end_at].filter(Boolean).join(' - '));
+        $('#view_payable_ot_time').text([row.approved_payable_start_at, row.approved_payable_end_at].filter(Boolean).join(' - '));
+        $('#view_adjustment_reason').text(row.manual_adjustment_reason || '');
         $('#view_accomplishment').text(row.accomplishment || '');
         $('#view_status').text(row.status || '');
         $('#view_existing_reason').text(row.disapprove_reason || row.reason || '');

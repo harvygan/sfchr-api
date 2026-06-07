@@ -1,0 +1,336 @@
+:root {
+    --atd-ink: #111;
+    --atd-border: #222;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: #f4f4f4;
+    color: var(--atd-ink);
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 12px;
+}
+
+.atd-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 10px 16px;
+    background: #fff;
+    border-bottom: 1px solid #d1d5db;
+}
+
+.atd-button {
+    border: 1px solid #0f766e;
+    background: #0f766e;
+    color: #fff;
+    border-radius: 6px;
+    padding: 7px 12px;
+    cursor: pointer;
+    font: 600 13px Arial, sans-serif;
+}
+
+.atd-button.secondary {
+    background: #fff;
+    color: #0f766e;
+}
+
+.atd-sheet {
+    width: 210mm;
+    min-height: 297mm;
+    margin: 12px auto;
+    padding: 12mm;
+    background: #fff;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .12);
+}
+
+.atd-form-box {
+    border: 1px solid var(--atd-border);
+    padding: 7mm 8mm 5mm;
+}
+
+.atd-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+}
+
+.atd-company {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+}
+
+.atd-logo {
+    width: 95px;
+    max-height: 62px;
+    object-fit: contain;
+}
+
+.atd-company-name {
+    font-size: 28px;
+    line-height: 1;
+    font-weight: 800;
+    letter-spacing: -.02em;
+}
+
+.atd-company-text {
+    font-size: 13px;
+    line-height: 1.2;
+}
+
+.atd-separator {
+    margin-left: 10px;
+}
+
+.atd-reference {
+    min-width: 168px;
+    padding-top: 14px;
+}
+
+.atd-line-field {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px;
+    align-items: end;
+    font-size: 13px;
+}
+
+.atd-line-field strong {
+    display: block;
+    min-height: 18px;
+    border-bottom: 1px solid var(--atd-border);
+    font-weight: 400;
+    text-align: center;
+}
+
+.atd-title {
+    margin: 16px 0 8px;
+    text-align: center;
+    font-size: 18px;
+    font-weight: 800;
+}
+
+.atd-date-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 8px;
+}
+
+.atd-date-row .atd-line-field {
+    width: 160px;
+}
+
+.atd-intro {
+    margin: 0 0 10px;
+    font-size: 14px;
+}
+
+.atd-deduction-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 12px;
+}
+
+.atd-deduction-table th,
+.atd-deduction-table td {
+    border: 1px solid var(--atd-border);
+    padding: 5px 6px;
+    vertical-align: middle;
+}
+
+.atd-deduction-table th {
+    text-align: center;
+    font-weight: 800;
+    font-size: 12px;
+    line-height: 1.08;
+    word-break: normal;
+    overflow-wrap: normal;
+}
+
+.atd-deduction-table th small {
+    display: block;
+    font-size: 8px;
+    font-style: italic;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.atd-deduction-table tbody td {
+    height: 25px;
+}
+
+.atd-col-number {
+    width: 32px;
+}
+
+.atd-col-particulars {
+    width: 37%;
+}
+
+.atd-col-total {
+    width: 12%;
+}
+
+.atd-col-schedule {
+    width: 19%;
+}
+
+.atd-col-mode {
+    width: 16%;
+}
+
+.atd-col-deduction {
+    width: 16%;
+}
+
+.atd-row-number {
+    text-align: left;
+}
+
+.atd-purpose-box {
+    min-height: 52px;
+    margin-top: 18px;
+    border: 1px solid var(--atd-border);
+    padding: 6px 7px;
+    font-size: 14px;
+}
+
+.atd-purpose-label {
+    margin-bottom: 4px;
+}
+
+.atd-purpose-text {
+    min-height: 22px;
+}
+
+.atd-signature-box {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border: 1px solid var(--atd-border);
+    border-top: 0;
+    min-height: 132px;
+}
+
+.atd-signature-left,
+.atd-signature-right {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 6px 7px 12px;
+}
+
+.atd-signature-left {
+    border-right: 1px solid var(--atd-border);
+}
+
+.atd-meta-lines,
+.atd-noted-by {
+    font-size: 14px;
+    line-height: 1.35;
+}
+
+.atd-meta-lines div {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    column-gap: 4px;
+}
+
+.atd-meta-lines span,
+.atd-noted-by span {
+    display: inline-block;
+    white-space: nowrap;
+}
+
+.atd-signature-block {
+    width: 72%;
+    margin: 22px auto 0;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.25;
+}
+
+.atd-signature-line {
+    border-bottom: 1px solid var(--atd-border);
+    height: 8px;
+    margin: 2px 0 5px;
+}
+
+.atd-footer {
+    margin-top: 8px;
+    font-size: 10px;
+    line-height: 1.3;
+    text-align: center;
+}
+
+@page {
+    size: A4 portrait;
+    margin: 0;
+}
+
+@media print {
+    body {
+        background: #fff;
+    }
+
+    .atd-toolbar {
+        display: none !important;
+    }
+
+    .atd-sheet {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 0;
+        padding: 12mm;
+        box-shadow: none;
+    }
+
+    .atd-form-box,
+    .atd-deduction-table,
+    .atd-purpose-box,
+    .atd-signature-box {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .atd-sheet {
+        width: 100%;
+        padding: 12px;
+        margin: 0;
+    }
+
+    .atd-form-box {
+        min-height: auto;
+    }
+
+    .atd-header,
+    .atd-company {
+        flex-direction: column;
+    }
+
+    .atd-reference,
+    .atd-date-row .atd-line-field {
+        width: 100%;
+    }
+
+    .atd-signature-box {
+        grid-template-columns: 1fr;
+    }
+
+    .atd-signature-left {
+        border-right: 0;
+        border-bottom: 1px solid var(--atd-border);
+    }
+}

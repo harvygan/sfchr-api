@@ -211,6 +211,14 @@ $(function () {
             `;
         }
 
+        if (PERMISSIONS.print) {
+            html += `
+                <button type="button" class="btn btn-outline-primary btn-sm btn-print-leave" data-id="${row.id}" title="Print Leave Request Form">
+                    <i class="bi bi-printer"></i>
+                </button>
+            `;
+        }
+
         html += '</div>';
 
         return html;
@@ -795,6 +803,14 @@ $(function () {
             }
 
             openDtrModal($(this).data('id'));
+        });
+
+        $leaveTableBody.on('click', '.btn-print-leave', function () {
+            if (!PERMISSIONS.print) {
+                return;
+            }
+
+            window.openPrintPreview(apiUrl(ROUTES.print, $(this).data('id')), 'Leave Request Form Preview');
         });
 
         $leaveForm.on('submit', function (e) {

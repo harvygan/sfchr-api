@@ -14,9 +14,14 @@
                 <h5 class="mb-0 fw-semibold">Retention / Employee Savings</h5>
                 <small class="text-muted">View your savings balance, payroll deductions, and withdrawal requests.</small>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#retentionWithdrawalModal">
-                <i class="bi bi-cash-coin"></i> Request Withdrawal
-            </button>
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="{{ route('employee_page.retention_approvals.index') }}" class="btn btn-outline-primary btn-sm">
+                    Review Authorizations
+                </a>
+                <a href="{{ route('employee_page.filling.retention_withdrawal.index') }}" class="btn btn-primary btn-sm">
+                    <i class="bi bi-cash-coin"></i> Request Withdrawal
+                </a>
+            </div>
         </div>
         <div class="card-body">
             <div class="row g-3 mb-4">
@@ -95,34 +100,6 @@
     </div>
 </div>
 
-<div class="modal fade" id="retentionWithdrawalModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <form class="modal-content" id="retentionWithdrawalForm">
-            @csrf
-            <div class="modal-header">
-                <h5 class="modal-title fw-semibold">Request Retention Withdrawal</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Requested Amount</label>
-                    <input type="number" class="form-control" name="requested_amount" min="1" step="0.01" required>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label fw-semibold">Reason / Remarks</label>
-                    <textarea class="form-control" name="request_reason" rows="4" maxlength="2000"></textarea>
-                </div>
-                <div class="alert alert-info mb-0">
-                    Your savings balance will only be deducted after the approved request is marked as released/paid.
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="submit" class="btn btn-primary">Submit Request</button>
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-            </div>
-        </form>
-    </div>
-</div>
 @endsection
 
 @push('scripts')
@@ -131,8 +108,7 @@ window.pageConfig = {
     routes: {
         summary: @json(route('employee_page.retention.summary')),
         transactions: @json(route('employee_page.retention.transactions')),
-        withdrawals: @json(route('employee_page.retention.withdrawals')),
-        storeWithdrawal: @json(route('employee_page.retention.withdrawals.store'))
+        withdrawals: @json(route('employee_page.retention.withdrawals'))
     },
     csrfToken: @json(csrf_token())
 };

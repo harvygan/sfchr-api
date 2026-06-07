@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Pages\Report\DtrFilling;
 
 use App\Http\Controllers\Controller;
 use App\Models\Ovtimereq;
+use App\Models\ComBranch;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,7 +30,7 @@ class DtrFillingOvertimeClaimController extends Controller
             'Viewed DTR filling overtime claim report page for reviewing filed overtime claims by date range and employee filter.'
         );
 
-        return view('pages.report.DTRFilling.OverTimeClaim');
+        return view('pages.report.DTRFilling.OverTimeClaim', ['branches' => ComBranch::orderBy('name')->get()]);
     }
 
     public function list(Request $request)
@@ -50,7 +51,7 @@ class DtrFillingOvertimeClaimController extends Controller
         $length = max((int) ($validated['length'] ?? 10), 1);
 
         $baseQuery = Ovtimereq::query()
-            ->with(['employee', 'employeeByDtr'])
+            ->with(['employee', 'employeeByDtr', 'approvedBy'])
             ->where('reqclaim', '2')
             ->where('appreqclaim', '2')
             ->where('hrrecclaim', '1')
@@ -90,6 +91,7 @@ class DtrFillingOvertimeClaimController extends Controller
                 'inclusive_date'  => $this->buildInclusiveDate($row->dincfdate, $row->dinctdate),
                 'purpose'         => $this->nullText($row->purpose),
                 'accomplishment'  => $this->nullText($row->accomplish),
+                'approver'        => $row->approvedBy?->full_name ?? '',
                 'claimed'         => $this->yesNo($row->reqclaim),
                 'employee_id'     => $employee?->id ?? $row->emid,
                 'employee_dtrid'  => $employee?->dtrid ?? $row->emdtrid,

@@ -29,6 +29,12 @@ class EmployeeRetentionDeductionService
             return null;
         }
 
+        $setting->loadMissing('retentionRequest');
+
+        if (!$this->isDueForPayrollPeriod($setting, $month, $year, $period)) {
+            return null;
+        }
+
         $deductionId = $this->retentionDeductionId();
         if (!$deductionId) {
             return null;
@@ -145,5 +151,44 @@ class EmployeeRetentionDeductionService
     private function payrollReference(int $employeeId, int $month, int $year, int $period): string
     {
         return sprintf('retention:%d:%04d:%02d:%d', $employeeId, $year, $month, $period);
+    }
+
+    private function isDueForPayrollPeriod(EmployeeRetentionSetting $setting, int $month, int $year, int $period): bool
+    {
+        if ($setting->ended_at) {
+            $effectiveEndPeriod = (int) $setting->ended_at->day <= 15 ? 1 : 2;
+            $effectiveEndKey = ((int) $setting->ended_at->year * 10000)
+                + ((int) $setting->ended_at->month * 100)
+                + $effectiveEndPeriod;
+            $currentKey = ($year * 10000) + ($month * 100) + $period;
+
+            if ($currentKey > $effectiveEndKey) {
+                return false;
+            }
+        }
+
+        $request = $setting->retentionRequest;
+
+        if (!$request || !$request->start_month || !$request->start_year) {
+            return true;
+        }
+
+        $startPeriod = $request->start_pay_period ?: 1;
+        $currentKey = ($year * 10000) + ($month * 100) + $period;
+        $startKey = ((int) $request->start_year * 10000) + ((int) $request->start_month * 100) + (int) $startPeriod;
+
+        if ($currentKey < $startKey) {
+            return false;
+        }
+
+        if (!$request->deduction_end_date) {
+            return true;
+        }
+
+        $endDate = $request->deduction_end_date;
+        $endPeriod = (int) $endDate->day <= 15 ? 1 : 2;
+        $endKey = ((int) $endDate->year * 10000) + ((int) $endDate->month * 100) + $endPeriod;
+
+        return $currentKey <= $endKey;
     }
 }

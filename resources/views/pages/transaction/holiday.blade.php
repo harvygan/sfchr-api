@@ -131,11 +131,19 @@
               <th>Description</th>
               <th style="width:180px;">Branch</th>
               <th style="width:140px;">Date</th>
+              <th style="width:150px;">Holiday Type</th>
+              <th style="width:130px;">Pay Mode</th>
+              <th style="width:90px;">Pay %</th>
+              <th style="width:90px;">OT %</th>
+              <th style="width:110px;">Rest Day %</th>
               <th style="width:120px;" class="text-center">Action</th>
               <th style="display:none;">ID</th>
               <th style="display:none;">BranchID</th>
               <th style="display:none;">TypeRaw</th>
               <th style="display:none;">DateRaw</th>
+              <th style="display:none;">HolidayTypeRaw</th>
+              <th style="display:none;">PayModeRaw</th>
+              <th style="display:none;">PaidRaw</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -189,6 +197,51 @@
           <div class="col-md-6">
             <label class="form-label">Holiday Date</label>
             <input type="date" class="form-control" id="h_date" name="holiday_date" required>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Holiday Type</label>
+            <select class="form-select" id="h_holiday_type" name="holiday_type">
+              <option value="">Legacy / Not Specified</option>
+              <option value="regular">Regular</option>
+              <option value="special_non_working">Special Non-Working</option>
+              <option value="company">Company</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Pay Mode</label>
+            <select class="form-select" id="h_pay_mode" name="pay_mode">
+              <option value="">Legacy / Not Specified</option>
+              <option value="percentage">Percentage</option>
+              <option value="multiplier">Multiplier</option>
+              <option value="double_pay">Double Pay</option>
+            </select>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label">Pay Percentage</label>
+            <input type="number" step="0.01" min="0" max="500" class="form-control" id="h_pay_percentage" name="pay_percentage">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">OT Percentage</label>
+            <input type="number" step="0.01" min="0" max="500" class="form-control" id="h_ot_percentage" name="ot_percentage">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Rest Day Percentage</label>
+            <input type="number" step="0.01" min="0" max="500" class="form-control" id="h_rest_day_percentage" name="rest_day_percentage">
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label">Paid Holiday?</label>
+            <select class="form-select" id="h_is_paid" name="is_paid">
+              <option value="1">Yes</option>
+              <option value="0">No</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <div class="small text-muted">Percentages are used for payroll and overtime computation. Example: 30 means 30% additional.</div>
           </div>
         </div>
       </div>

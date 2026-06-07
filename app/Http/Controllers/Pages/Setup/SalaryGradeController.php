@@ -53,13 +53,14 @@ class SalaryGradeController extends Controller
     {
         abort_unless(auth()->user()?->can('create salarygrade'), 403);
 
+        $request->merge([
+            'base_days' => $this->normalizeBaseDays($request->input('base_days')),
+        ]);
+
         $request->validate([
             'code' => 'required|string|max:15',
-            'sgamount' => 'nullable|numeric',
-            'sghalf' => 'nullable|numeric',
-            'dayamt' => 'nullable|numeric',
-            'hramt' => 'nullable|numeric',
-            'mnamt' => 'nullable|numeric',
+            'sgamount' => 'nullable|numeric|min:0',
+            'base_days' => 'nullable|numeric|gt:0|max:31',
         ]);
 
         $dup = SalaryGrade::where('code', $request->code)->exists();
@@ -71,14 +72,10 @@ class SalaryGradeController extends Controller
             ], 409);
         }
 
-        $salaryGrade = SalaryGrade::create([
-            'code' => $request->code,
-            'sgamount' => $request->sgamount ?? 0,
-            'sghalf' => $request->sghalf ?? 0,
-            'dayamt' => $request->dayamt ?? 0,
-            'hramt' => $request->hramt ?? 0,
-            'mnamt' => $request->mnamt ?? 0,
-        ]);
+        $salaryGrade = SalaryGrade::create(array_merge(
+            ['code' => $request->code],
+            $this->salaryAmounts($request)
+        ));
 
         $this->logActivity(
             actionKey: 'create',
@@ -98,14 +95,15 @@ class SalaryGradeController extends Controller
     {
         abort_unless(auth()->user()?->can('update salarygrade'), 403);
 
+        $request->merge([
+            'base_days' => $this->normalizeBaseDays($request->input('base_days')),
+        ]);
+
         $request->validate([
             'id' => 'required|integer',
             'code' => 'required|string|max:15',
-            'sgamount' => 'nullable|numeric',
-            'sghalf' => 'nullable|numeric',
-            'dayamt' => 'nullable|numeric',
-            'hramt' => 'nullable|numeric',
-            'mnamt' => 'nullable|numeric',
+            'sgamount' => 'nullable|numeric|min:0',
+            'base_days' => 'nullable|numeric|gt:0|max:31',
         ]);
 
         $dup = SalaryGrade::where('code', $request->code)
@@ -122,14 +120,10 @@ class SalaryGradeController extends Controller
         $salaryGrade = SalaryGrade::findOrFail($request->id);
         $old = $salaryGrade->getOriginal();
 
-        $salaryGrade->update([
-            'code' => $request->code,
-            'sgamount' => $request->sgamount ?? 0,
-            'sghalf' => $request->sghalf ?? 0,
-            'dayamt' => $request->dayamt ?? 0,
-            'hramt' => $request->hramt ?? 0,
-            'mnamt' => $request->mnamt ?? 0,
-        ]);
+        $salaryGrade->update(array_merge(
+            ['code' => $request->code],
+            $this->salaryAmounts($request)
+        ));
 
         $this->logActivity(
             actionKey: 'update',
@@ -310,10 +304,11 @@ class SalaryGradeController extends Controller
     private function describeSalaryGrade(SalaryGrade $salaryGrade): string
     {
         return sprintf(
-            'id=%d, code=%s, sgamount=%s, sghalf=%s, dayamt=%s, hramt=%s, mnamt=%s',
+            'id=%d, code=%s, sgamount=%s, base_days=%s, sghalf=%s, dayamt=%s, hramt=%s, mnamt=%s',
             (int) $salaryGrade->id,
             $this->formatAuditValue($salaryGrade->code),
             $this->formatAuditValue($salaryGrade->sgamount),
+            $this->formatAuditValue($salaryGrade->base_days),
             $this->formatAuditValue($salaryGrade->sghalf),
             $this->formatAuditValue($salaryGrade->dayamt),
             $this->formatAuditValue($salaryGrade->hramt),
@@ -323,7 +318,7 @@ class SalaryGradeController extends Controller
 
     private function buildSalaryGradeChangeSummary(array $old, SalaryGrade $salaryGrade): string
     {
-        $fields = ['code', 'sgamount', 'sghalf', 'dayamt', 'hramt', 'mnamt'];
+        $fields = ['code', 'sgamount', 'base_days', 'sghalf', 'dayamt', 'hramt', 'mnamt'];
         $changes = [];
 
         foreach ($fields as $field) {
@@ -381,6 +376,35 @@ class SalaryGradeController extends Controller
             $this->formatAuditValue($benefit?->code ?? 'Unknown'),
             $this->formatAuditValue($benefit?->name ?? 'Unknown')
         );
+    }
+
+    private function salaryAmounts(Request $request): array
+    {
+        $monthly = round((float) ($request->input('sgamount') ?? 0), 2);
+        $baseDays = $this->normalizeBaseDays($request->input('base_days'));
+
+        $dayAmount = $monthly / $baseDays;
+        $hourAmount = $dayAmount / 8;
+
+        return [
+            'sgamount' => $monthly,
+            'base_days' => round($baseDays, 2),
+            'sghalf' => round($monthly / 2, 2),
+            'dayamt' => round($dayAmount, 2),
+            'hramt' => round($hourAmount, 2),
+            'mnamt' => round($hourAmount / 60, 2),
+        ];
+    }
+
+    private function normalizeBaseDays(mixed $value): float
+    {
+        if (! is_numeric($value)) {
+            return 22.0;
+        }
+
+        $baseDays = (float) $value;
+
+        return ($baseDays > 0 && $baseDays <= 31) ? $baseDays : 22.0;
     }
 
     private function formatAuditValue(mixed $value): string

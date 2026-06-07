@@ -19,6 +19,9 @@
       </div>
 
       <div class="d-flex align-items-center gap-2">
+        @can('overtime print settings manage')
+        <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#overtimePrintSettings"><i class="bi bi-gear me-1"></i> Print Settings</button>
+        @endcan
         <input type="text"
                id="otSearch"
                class="form-control form-control-sm table-search"
@@ -66,6 +69,8 @@
                   <th class="col-inclusive-date">Inclusive Date</th>
                   <th class="col-purpose">Purpose</th>
                   <th class="col-target">Target</th>
+                  <th class="col-approver">Approver</th>
+                  <th class="text-end">Action</th>
                 </tr>
               </thead>
               <tbody></tbody>
@@ -79,6 +84,7 @@
   </div>
 
 </div>
+@can('overtime print settings manage') @include('pages.partials.overtime_print_settings_modal') @endcan
 @endsection
 
 @push('scripts')
@@ -86,13 +92,20 @@
   window.dtrFilingOverTimeRequestConfig = {
     csrfToken: @json(csrf_token()),
     routes: {
-      list: @json(route('report.DTRFilling.OverTimeRequest.list'))
+      list: @json(route('report.DTRFilling.OverTimeRequest.list')),
+      print: @json(route('report.DTRFilling.OverTimeRequest.print', ['id' => '__ID__']))
     },
     permissions: {
       view: @json(auth()->user()?->can('report overtime request') ?? false),
-      print: @json(auth()->user()?->can('download overtime request') ?? false)
+      print: @json(auth()->user()?->can('download overtime request') ?? false),
+      formPrint: @json(auth()->user()?->can('report overtime request print') ?? false)
     }
+  };
+  window.overtimePrintSettingsConfig = {
+    load: @json(route('report.DTRFilling.OverTimeRequest.settings')),
+    save: @json(route('report.DTRFilling.OverTimeRequest.settings.save'))
   };
 </script>
 <script src="{{ asset('js/report/DTRFilling/OverTimeRequest.js') }}"></script>
+<script src="{{ asset('js/overtime/overtime_print_settings.js') }}"></script>
 @endpush

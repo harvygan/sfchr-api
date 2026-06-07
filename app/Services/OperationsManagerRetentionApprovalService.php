@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Models\EmployeeModel;
+use App\Models\EmployeeRetentionRequest;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class OperationsManagerRetentionApprovalService
+{
+    public function __construct(
+        private readonly RetentionRequestService $requestService,
+        private readonly RetentionPayrollSyncService $payrollSyncService
+    ) {
+    }
+
+    public function approve(
+        EmployeeRetentionRequest $request,
+        EmployeeModel $operationsManager,
+        ?int $actorUserId = null,
+        ?string $ipAddress = null,
+        ?string $userAgent = null
+    ): EmployeeRetentionRequest {
+        $actorUserId ??= Auth::id();
+
+        return DB::transaction(function () use ($request, $operationsManager, $actorUserId, $ipAddress, $userAgent) {
+            $locked = EmployeeRetentionRequest::query()
+                ->whereKey($request->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->assertAssignedOperationsManager($locked, $operationsManager);
+            $this->requestService->assertTransition((string) $locked->status, EmployeeRetentionRequest::STATUS_APPROVED);
+
+            $old = $locked->getOriginal();
+            $locked->update([
+                'status' => EmployeeRetentionRequest::STATUS_APPROVED,
+                'operations_manager_approved_at' => now(),
+                'operations_manager_action_user_id' => $actorUserId,
+                'operations_manager_action_ip' => $ipAddress,
+                'operations_manager_action_user_agent' => $userAgent,
+            ]);
+
+            $setting = $this->payrollSyncService->createActiveSettingFromApprovedRequest(
+                request: $locked->fresh(),
+                actorUserId: $actorUserId,
+                ipAddress: $ipAddress,
+                userAgent: $userAgent
+            );
+
+            $fresh = $locked->fresh(['approvedSetting']);
+
+            $this->requestService->writeHistory(
+                request: $fresh,
+                action: 'approved',
+                description: sprintf(
+                    'Operations Manager approved employee-filed retention request: reference_no=%s, setting_id=%d, deduction_amount=%s.',
+                    $fresh->reference_no,
+                    (int) $setting->id,
+                    number_format((float) $fresh->deduction_amount, 2, '.', '')
+                ),
+                oldValues: $old,
+                newValues: $fresh->toArray(),
+                actorUserId: $actorUserId,
+                ipAddress: $ipAddress,
+                userAgent: $userAgent
+            );
+
+            return $fresh;
+        });
+    }
+
+    public function reject(
+        EmployeeRetentionRequest $request,
+        EmployeeModel $operationsManager,
+        string $reason,
+        ?int $actorUserId = null,
+        ?string $ipAddress = null,
+        ?string $userAgent = null
+    ): EmployeeRetentionRequest {
+        $actorUserId ??= Auth::id();
+        $reason = trim($reason);
+
+        if ($reason === '') {
+            throw ValidationException::withMessages(['rejection_reason' => 'Rejection reason is required.']);
+        }
+
+        return DB::transaction(function () use ($request, $operationsManager, $reason, $actorUserId, $ipAddress, $userAgent) {
+            $locked = EmployeeRetentionRequest::query()
+                ->whereKey($request->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->assertAssignedOperationsManager($locked, $operationsManager);
+            $this->requestService->assertTransition((string) $locked->status, EmployeeRetentionRequest::STATUS_REJECTED);
+
+            $old = $locked->getOriginal();
+            $locked->update([
+                'status' => EmployeeRetentionRequest::STATUS_REJECTED,
+                'operations_manager_rejected_at' => now(),
+                'operations_manager_rejection_reason' => $reason,
+                'operations_manager_action_user_id' => $actorUserId,
+                'operations_manager_action_ip' => $ipAddress,
+                'operations_manager_action_user_agent' => $userAgent,
+            ]);
+
+            $fresh = $locked->fresh();
+
+            $this->requestService->writeHistory(
+                request: $fresh,
+                action: 'rejected',
+                description: sprintf(
+                    'Operations Manager rejected employee-filed retention request: reference_no=%s, reason=%s.',
+                    $fresh->reference_no,
+                    $reason
+                ),
+                oldValues: $old,
+                newValues: $fresh->toArray(),
+                actorUserId: $actorUserId,
+                ipAddress: $ipAddress,
+                userAgent: $userAgent
+            );
+
+            return $fresh;
+        });
+    }
+
+    private function assertAssignedOperationsManager(EmployeeRetentionRequest $request, EmployeeModel $operationsManager): void
+    {
+        if (
+            $request->request_origin !== EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED
+            || (int) $request->operations_manager_employee_id !== (int) $operationsManager->id
+        ) {
+            throw ValidationException::withMessages([
+                'authorization' => 'You are not allowed to approve or reject this retention request.',
+            ]);
+        }
+    }
+}

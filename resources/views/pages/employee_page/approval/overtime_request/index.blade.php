@@ -213,6 +213,14 @@
                                     <span class="otra-info-label">PM Out</span>
                                     <div class="otra-info-value" id="view_pm_out"></div>
                                 </div>
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">Filed OT Start</span>
+                                    <div class="otra-info-value" id="view_ot_start_at"></div>
+                                </div>
+                                <div class="otra-info-item">
+                                    <span class="otra-info-label">Filed OT End</span>
+                                    <div class="otra-info-value" id="view_ot_end_at"></div>
+                                </div>
                             </div>
 
                             <div class="mt-3">
@@ -228,6 +236,22 @@
                             <div class="mt-3">
                                 <label class="form-label">Existing Disapproval Reason</label>
                                 <div id="view_existing_reason" class="otra-content-box"></div>
+                            </div>
+
+                            <div class="otra-section-divider" id="payableAdjustmentWrap">
+                                <label class="form-label fw-semibold">Approved Payable OT Time</label>
+                                <div class="row g-2">
+                                    <div class="col-md-6">
+                                        <input type="datetime-local" class="form-control" id="approved_payable_start_at">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <input type="datetime-local" class="form-control" id="approved_payable_end_at">
+                                    </div>
+                                    <div class="col-12">
+                                        <textarea class="form-control" rows="2" id="manual_adjustment_reason" placeholder="Adjustment reason"></textarea>
+                                        <div class="small text-muted mt-1">Use this only when the approved payable OT time is different from machine logs.</div>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="otra-section-divider" id="disapproveReasonWrap">

@@ -5,18 +5,36 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Pages\Report;
 
 use App\Http\Controllers\Controller;
-use App\Models\EmployeeRetentionSetting;
+use App\Models\EmployeeRetentionRequest;
+use App\Models\EmployeeRetentionRequestHistory;
 use App\Models\EmployeeRetentionTransaction;
+use App\Services\RetentionPrintService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class RetentionReportController extends Controller
 {
-    public function __construct()
-    {
-        $this->middleware('permission:report retention view');
+    public function __construct(
+        private readonly RetentionPrintService $printService
+    ) {
+        $this->middleware('permission:report retention view')->only([
+            'index',
+            'list',
+            'show',
+            'transactions',
+        ]);
+
+        $this->middleware('permission:report retention print')->only([
+            'print',
+        ]);
+
+        $this->middleware('permission:report retention print settings manage')->only([
+            'printSettings',
+            'savePrintSettings',
+        ]);
     }
 
     public function index(): View
@@ -29,10 +47,12 @@ class RetentionReportController extends Controller
         $validated = $request->validate([
             'employee' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'string', 'max:30'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
         ]);
 
         $keyword = trim((string) ($validated['employee'] ?? ''));
-        $status = $validated['status'] ?? EmployeeRetentionSetting::STATUS_ACTIVE;
+        $status = $validated['status'] ?? 'all';
 
         $transactionSummary = DB::table('employee_retention_transactions')
             ->select(
@@ -43,51 +63,68 @@ class RetentionReportController extends Controller
             )
             ->groupBy('employee_id');
 
-        $rows = EmployeeRetentionSetting::query()
-            ->from('employee_retention_settings as rs')
-            ->join('employee as e', 'e.id', '=', 'rs.employee_id')
+        $rows = EmployeeRetentionRequest::query()
+            ->from('employee_retention_requests as rr')
+            ->leftJoin('employee as e', 'e.id', '=', 'rr.employee_id')
+            ->leftJoin('employee_retention_settings as rs', 'rs.id', '=', 'rr.approved_setting_id')
+            ->leftJoin('muser as u', 'u.id', '=', 'rr.requested_by_user_id')
             ->leftJoinSub($transactionSummary, 'rt', function ($join) {
-                $join->on('rt.employee_id', '=', 'rs.employee_id');
+                $join->on('rt.employee_id', '=', 'rr.employee_id');
             })
             ->when($status !== 'all', function ($query) use ($status) {
-                $query->where('rs.status', $status);
+                $query->where('rr.status', $status);
+            })
+            ->when(!empty($validated['date_from']), function ($query) use ($validated) {
+                $query->whereDate('rr.created_at', '>=', $validated['date_from']);
+            })
+            ->when(!empty($validated['date_to']), function ($query) use ($validated) {
+                $query->whereDate('rr.created_at', '<=', $validated['date_to']);
             })
             ->when($keyword !== '', function ($query) use ($keyword) {
                 $query->where(function ($employeeQuery) use ($keyword) {
-                    $employeeQuery->where('e.ecode', 'like', "%{$keyword}%")
+                    $employeeQuery->where('rr.reference_no', 'like', "%{$keyword}%")
+                        ->orWhere('rr.employee_name_snapshot', 'like', "%{$keyword}%")
+                        ->orWhere('rr.employee_code_snapshot', 'like', "%{$keyword}%")
+                        ->orWhere('e.ecode', 'like', "%{$keyword}%")
                         ->orWhere('e.fname', 'like', "%{$keyword}%")
                         ->orWhere('e.mname', 'like', "%{$keyword}%")
                         ->orWhere('e.lname', 'like', "%{$keyword}%");
                 });
             })
-            ->orderBy('e.lname')
-            ->orderBy('e.fname')
+            ->orderByDesc('rr.id')
             ->get([
-                'rs.id',
-                'rs.employee_id',
-                'rs.deduction_amount',
-                'rs.deduction_type',
-                'rs.status',
-                'rs.started_at',
-                'rs.ended_at',
+                'rr.id',
+                'rr.reference_no',
+                'rr.employee_id',
+                'rr.deduction_amount',
+                'rr.total_amount',
+                'rr.status',
+                'rr.created_at',
+                'rr.employee_approved_at',
+                'rr.employee_name_snapshot',
+                'rr.employee_code_snapshot',
                 'e.ecode',
                 'e.fname',
                 'e.mname',
                 'e.lname',
+                'u.fullname as created_by_fullname',
+                'u.username as created_by_username',
                 DB::raw('COALESCE(rt.current_balance, 0) as current_balance'),
                 DB::raw('COALESCE(rt.total_saved, 0) as total_saved'),
                 DB::raw('COALESCE(rt.total_withdrawn, 0) as total_withdrawn'),
             ])
             ->map(fn ($row) => [
                 'id' => (int) $row->id,
+                'reference_no' => $row->reference_no,
                 'employee_id' => (int) $row->employee_id,
-                'employee_code' => $row->ecode ?? '',
-                'employee_name' => $this->employeeName($row->fname, $row->mname, $row->lname),
+                'employee_code' => $row->employee_code_snapshot ?: ($row->ecode ?? ''),
+                'employee_name' => $row->employee_name_snapshot ?: $this->employeeName($row->fname, $row->mname, $row->lname),
                 'deduction_amount' => (float) $row->deduction_amount,
-                'deduction_type' => $row->deduction_type,
+                'total_amount' => $row->total_amount !== null ? (float) $row->total_amount : null,
                 'status' => $row->status,
-                'started_at' => optional($row->started_at)->format('Y-m-d H:i:s'),
-                'ended_at' => optional($row->ended_at)->format('Y-m-d H:i:s'),
+                'created_at' => $this->dateTimeText($row->created_at),
+                'approval_date' => $this->dateTimeText($row->employee_approved_at),
+                'created_by' => $row->created_by_fullname ?: ($row->created_by_username ?? ''),
                 'current_balance' => (float) $row->current_balance,
                 'total_saved' => (float) $row->total_saved,
                 'total_withdrawn' => abs((float) $row->total_withdrawn),
@@ -97,12 +134,72 @@ class RetentionReportController extends Controller
         return response()->json([
             'status' => true,
             'summary' => [
-                'active_employees' => $rows->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)->count(),
+                'pending' => $rows->where('status', EmployeeRetentionRequest::STATUS_PENDING)->count(),
+                'approved' => $rows->where('status', EmployeeRetentionRequest::STATUS_APPROVED)->count(),
+                'rejected' => $rows->where('status', EmployeeRetentionRequest::STATUS_REJECTED)->count(),
+                'cancelled' => $rows->where('status', EmployeeRetentionRequest::STATUS_CANCELLED)->count(),
+                'completed' => $rows->where('status', EmployeeRetentionRequest::STATUS_COMPLETED)->count(),
                 'total_balance' => round((float) $rows->sum('current_balance'), 2),
                 'total_saved' => round((float) $rows->sum('total_saved'), 2),
                 'total_withdrawn' => round((float) $rows->sum('total_withdrawn'), 2),
             ],
             'data' => $rows,
+        ]);
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        $request = EmployeeRetentionRequest::query()
+            ->with(['requestedBy', 'employeeApprovalUser', 'cancelledBy', 'approvedSetting', 'histories.actorUser'])
+            ->findOrFail($id);
+
+        return response()->json([
+            'status' => true,
+            'data' => $this->requestPayload($request),
+        ]);
+    }
+
+    public function print(int $id): View
+    {
+        $request = EmployeeRetentionRequest::query()
+            ->with(['employee.department', 'employee.position', 'requestedBy', 'employeeApprovalUser', 'approvedSetting'])
+            ->findOrFail($id);
+
+        return view('pages.report.retention_atd_print', $this->printService->buildPrintablePayload($request));
+    }
+
+    public function printSettings(): JsonResponse
+    {
+        $settings = $this->printService->settings();
+
+        return response()->json([
+            'status' => true,
+            'data' => $settings,
+        ]);
+    }
+
+    public function savePrintSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'company_name' => ['required', 'string', 'max:255'],
+            'company_address' => ['nullable', 'string', 'max:500'],
+            'company_contact' => ['nullable', 'string', 'max:255'],
+            'company_email' => ['nullable', 'email', 'max:255'],
+            'default_noted_by' => ['nullable', 'string', 'max:255'],
+            'employee_signature_label' => ['required', 'string', 'max:255'],
+            'noted_by_signature_label' => ['required', 'string', 'max:255'],
+            'show_logo' => ['nullable', 'boolean'],
+            'auto_print' => ['nullable', 'boolean'],
+            'show_signature_lines' => ['nullable', 'boolean'],
+            'footer_notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $settings = $this->printService->saveSettings($validated, Auth::id());
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Retention print settings saved successfully.',
+            'data' => $settings,
         ]);
     }
 
@@ -130,5 +227,72 @@ class RetentionReportController extends Controller
     private function employeeName(?string $firstName, ?string $middleName, ?string $lastName): string
     {
         return trim(collect([$firstName, $middleName, $lastName])->filter()->implode(' '));
+    }
+
+    private function dateTimeText($value): string
+    {
+        if (!$value) {
+            return '';
+        }
+
+        try {
+            return \Carbon\Carbon::parse($value)->format('Y-m-d H:i:s');
+        } catch (\Throwable) {
+            return (string) $value;
+        }
+    }
+
+    private function requestPayload(EmployeeRetentionRequest $request): array
+    {
+        return [
+            'id' => (int) $request->id,
+            'reference_no' => $request->reference_no,
+            'employee_name' => $request->employee_name_snapshot,
+            'employee_code' => $request->employee_code_snapshot,
+            'deduction_amount' => (float) $request->deduction_amount,
+            'total_amount' => $request->total_amount !== null ? (float) $request->total_amount : null,
+            'status' => $request->status,
+            'purpose' => $request->purpose,
+            'payment_schedule' => $request->payment_schedule,
+            'start_month' => $request->start_month,
+            'start_year' => $request->start_year,
+            'start_pay_period' => $request->start_pay_period,
+            'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
+            'approval_date' => optional($request->employee_approved_at)->format('Y-m-d H:i:s'),
+            'created_by' => trim((string) ($request->requestedBy?->fullname ?? $request->requestedBy?->username ?? '')),
+            'approved_by' => trim((string) ($request->employeeApprovalUser?->fullname ?? $request->employeeApprovalUser?->username ?? '')),
+            'approval_ip' => $request->employee_approval_ip,
+            'approval_statement' => $request->employee_approval_statement,
+            'rejected_at' => optional($request->employee_rejected_at)->format('Y-m-d H:i:s'),
+            'rejection_reason' => $request->employee_rejection_reason,
+            'cancelled_at' => optional($request->cancelled_at)->format('Y-m-d H:i:s'),
+            'cancelled_by' => trim((string) ($request->cancelledBy?->fullname ?? $request->cancelledBy?->username ?? '')),
+            'cancelled_reason' => $request->cancelled_reason,
+            'completed_at' => optional($request->completed_at)->format('Y-m-d H:i:s'),
+            'payroll_setting' => $request->approvedSetting ? [
+                'id' => (int) $request->approvedSetting->id,
+                'status' => $request->approvedSetting->status,
+                'deduction_amount' => (float) $request->approvedSetting->deduction_amount,
+                'started_at' => optional($request->approvedSetting->started_at)->format('Y-m-d H:i:s'),
+            ] : null,
+            'snapshots' => [
+                'company_name' => $request->company_name_snapshot,
+                'company_address' => $request->company_address_snapshot,
+                'company_contact' => $request->company_contact_snapshot,
+                'company_email' => $request->company_email_snapshot,
+                'department' => $request->department_snapshot,
+                'position' => $request->position_snapshot,
+                'date_hired' => optional($request->date_hired_snapshot)->format('Y-m-d'),
+                'noted_by' => $request->noted_by_snapshot,
+                'operations_manager' => $request->operations_manager_snapshot,
+            ],
+            'histories' => $request->histories->map(fn (EmployeeRetentionRequestHistory $history) => [
+                'created_at' => optional($history->created_at)->format('Y-m-d H:i:s'),
+                'action' => $history->action,
+                'description' => $history->description,
+                'actor' => trim((string) ($history->actorUser?->fullname ?? $history->actorUser?->username ?? '')),
+                'ip_address' => $history->ip_address,
+            ])->values(),
+        ];
     }
 }

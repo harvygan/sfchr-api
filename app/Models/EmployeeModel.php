@@ -59,8 +59,10 @@ use App\Models\EmployeeAccountCharge;
 use App\Models\EmployeeAccountChargeDeduction;
 use App\Models\Employee201Document;
 use App\Models\EmployeeRetentionSetting;
+use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
+use App\Models\TravelPass;
 
 class EmployeeModel extends Model
 {
@@ -115,6 +117,16 @@ class EmployeeModel extends Model
     public function getFullNameAttribute(): string
     {
         return trim(collect([$this->fname, $this->mname, $this->lname])->filter()->implode(' '));
+    }
+
+    public function travelPasses()
+    {
+        return $this->hasMany(TravelPass::class, 'employee_id', 'id');
+    }
+
+    public function assignedTravelPasses()
+    {
+        return $this->hasMany(TravelPass::class, 'operations_manager_employee_id', 'id');
     }
 
     public function department()
@@ -485,6 +497,11 @@ class EmployeeModel extends Model
         return $this->hasMany(CashAdvance::class, 'employee_id', 'id');
     }
 
+    public function assignedCashAdvances()
+    {
+        return $this->hasMany(CashAdvance::class, 'operations_manager_employee_id', 'id');
+    }
+
     public function employeeAccountCharges()
     {
         return $this->hasMany(EmployeeAccountCharge::class, 'employee_id', 'id');
@@ -517,6 +534,22 @@ class EmployeeModel extends Model
             ->latestOfMany();
     }
 
+    public function retentionRequests()
+    {
+        return $this->hasMany(EmployeeRetentionRequest::class, 'employee_id', 'id');
+    }
+
+    public function assignedRetentionRequests()
+    {
+        return $this->hasMany(EmployeeRetentionRequest::class, 'operations_manager_employee_id', 'id');
+    }
+
+    public function pendingRetentionRequests()
+    {
+        return $this->hasMany(EmployeeRetentionRequest::class, 'employee_id', 'id')
+            ->where('status', EmployeeRetentionRequest::STATUS_PENDING);
+    }
+
     public function retentionTransactions()
     {
         return $this->hasMany(EmployeeRetentionTransaction::class, 'employee_id', 'id');
@@ -525,6 +558,11 @@ class EmployeeModel extends Model
     public function retentionWithdrawalRequests()
     {
         return $this->hasMany(EmployeeRetentionWithdrawalRequest::class, 'employee_id', 'id');
+    }
+
+    public function assignedRetentionWithdrawalRequests()
+    {
+        return $this->hasMany(EmployeeRetentionWithdrawalRequest::class, 'operations_manager_employee_id', 'id');
     }
 
     public function issuedItems()

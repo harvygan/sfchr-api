@@ -19,7 +19,9 @@ class Memo extends Model
         'assigned_by',
         'title',
         'description',
+        'offense_category_id',
         'severity',
+        'severity_level_id',
         'attachment_path',
         'attachment_paths',
         'assigned_at',
@@ -47,6 +49,16 @@ class Memo extends Model
     public function assignedBy(): BelongsTo
     {
         return $this->belongsTo(UserModel::class, 'assigned_by', 'id');
+    }
+
+    public function offenseCategory(): BelongsTo
+    {
+        return $this->belongsTo(MemoOffenseCategory::class, 'offense_category_id', 'id');
+    }
+
+    public function severityLevel(): BelongsTo
+    {
+        return $this->belongsTo(MemoSeverityLevel::class, 'severity_level_id', 'id');
     }
 
     public function response(): HasOne

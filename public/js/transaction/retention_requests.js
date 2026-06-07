@@ -1,0 +1,402 @@
+const CFG = window.pageConfig || {};
+const ROUTES = CFG.routes || {};
+const PERMISSIONS = CFG.permissions || {};
+const CSRF = CFG.csrfToken || '';
+let retentionRequestsTable = null;
+let selectedEmployee = null;
+
+function money(value) {
+    return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function escapeHtml(value) {
+    return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
+}
+
+function statusBadge(status) {
+    const colors = {
+        pending: 'warning',
+        approved: 'info',
+        rejected: 'danger',
+        cancelled: 'secondary',
+        completed: 'success'
+    };
+
+    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(String(status || '').replaceAll('_', ' '))}</span>`;
+}
+
+function monthName(month) {
+    const names = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    return names[Number(month || 0)] || '-';
+}
+
+function payPeriodLabel(period) {
+    return String(period || '') === '1' ? '15th Payroll' : '30th Payroll';
+}
+
+function request(options) {
+    if (typeof ajaxRequest === 'function') {
+        return ajaxRequest(options);
+    }
+
+    return $.ajax({
+        type: options.method || 'GET',
+        url: options.url,
+        data: options.data || {},
+        headers: { 'X-CSRF-TOKEN': CSRF },
+        success: options.successCallback,
+        error: options.errorCallback,
+        complete: options.complete
+    });
+}
+
+function validationError(xhr, fallback) {
+    if (xhr?.status === 422) {
+        const errors = xhr.responseJSON?.errors || {};
+        const message = Object.values(errors).map(item => item?.[0]).filter(Boolean).join('<br>');
+        Swal.fire('Validation Error', message || fallback, 'error');
+        return;
+    }
+
+    Swal.fire('Error', xhr?.responseJSON?.message || fallback, 'error');
+}
+
+function initTable() {
+    retentionRequestsTable = $('#retentionRequestsTable').DataTable({
+        paging: true,
+        searching: true,
+        ordering: false,
+        autoWidth: false,
+        scrollX: true,
+        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        language: { emptyTable: 'No retention authorization requests found.' }
+    });
+
+    $('#retentionRequestSearch').on('keyup', function () {
+        retentionRequestsTable.search(this.value).draw();
+    });
+}
+
+function filters() {
+    return {
+        status: $('#retentionRequestStatus').val() || 'all',
+        employee: $('#retentionRequestSearch').val(),
+        date_from: $('#retentionRequestDateFrom').val(),
+        date_to: $('#retentionRequestDateTo').val()
+    };
+}
+
+function actionButtons(row) {
+    const buttons = [`
+        <button type="button" class="btn btn-sm btn-outline-primary btn-view-retention-request" data-id="${row.id}" title="View">
+            <i class="fas fa-eye"></i>
+        </button>
+    `];
+
+    if (PERMISSIONS.cancel && (row.status === 'pending' || row.status === 'approved')) {
+        buttons.push(`
+            <button type="button" class="btn btn-sm btn-outline-danger btn-cancel-retention-request" data-id="${row.id}" title="Cancel">
+                <i class="fas fa-ban"></i>
+            </button>
+        `);
+    }
+
+    return `<div class="d-flex justify-content-end gap-1">${buttons.join('')}</div>`;
+}
+
+function loadRows() {
+    request({
+        method: 'GET',
+        url: ROUTES.list,
+        data: filters(),
+        successCallback: function (response) {
+            const summary = response.summary || {};
+            $('#retentionPendingCount').text(summary.pending || 0);
+            $('#retentionApprovedCount').text(summary.approved || 0);
+            $('#retentionRejectedCount').text(summary.rejected || 0);
+            $('#retentionCancelledCount').text(summary.cancelled || 0);
+            $('#retentionCompletedCount').text(summary.completed || 0);
+
+            retentionRequestsTable.clear();
+            (response.data || []).forEach(function (row) {
+                retentionRequestsTable.row.add([
+                    escapeHtml(row.reference_no || ''),
+                    `${escapeHtml(row.employee_code || '')} ${escapeHtml(row.employee_name || '')}`,
+                    money(row.deduction_amount),
+                    statusBadge(row.status),
+                    escapeHtml(row.created_at || ''),
+                    escapeHtml(row.approval_date || ''),
+                    escapeHtml(row.created_by || ''),
+                    actionButtons(row)
+                ]);
+            });
+            retentionRequestsTable.draw();
+        },
+        errorCallback: function (xhr) {
+            validationError(xhr, 'Failed to load retention authorization requests.');
+        }
+    });
+}
+
+function updateEmployeePreview(employee) {
+    selectedEmployee = employee || null;
+    $('#employeeCodePreview').text(employee?.employee_code || '-');
+    $('#employeeNamePreview').text(employee?.employee_name || '-');
+    $('#departmentPreview').text(employee?.department || '-');
+    $('#positionPreview').text(employee?.position || '-');
+    $('#dateHiredPreview').text(employee?.date_hired || '-');
+    updatePreview();
+}
+
+function updatePreview() {
+    const totalAmount = $('#totalAmount').val();
+    const lines = [
+        ['Employee', selectedEmployee?.employee_name || '-'],
+        ['Employee Code', selectedEmployee?.employee_code || '-'],
+        ['Deduction', money($('#deductionAmount').val())],
+        ['Total Amount', totalAmount ? money(totalAmount) : 'Open-ended'],
+        ['Mode', 'Payroll Deduction'],
+        ['Start', `${monthName($('#startMonth').val())} ${$('#startYear').val() || '-'} / ${payPeriodLabel($('#startPayPeriod').val())}`],
+        ['Schedule', $('#paymentSchedule').val() || 'Every payroll period']
+    ];
+
+    $('#retentionRequestPreview').html(lines.map(item => `
+        <div class="retention-summary-line">
+            <span>${escapeHtml(item[0])}</span>
+            <strong class="text-end">${escapeHtml(item[1])}</strong>
+        </div>
+    `).join(''));
+}
+
+function initSelects() {
+    if (!$.fn.select2) {
+        return;
+    }
+
+    $('#retentionRequestStatus').select2({
+        width: 'resolve',
+        minimumResultsForSearch: Infinity
+    });
+
+    $('#startMonth, #startPayPeriod').select2({
+        width: '100%',
+        minimumResultsForSearch: Infinity,
+        dropdownParent: $('#retentionRequestModal')
+    });
+
+    $('#retentionEmployeeSelect').select2({
+        width: '100%',
+        dropdownParent: $('#retentionRequestModal'),
+        placeholder: 'Search employee by code or name...',
+        ajax: {
+            url: ROUTES.employees,
+            dataType: 'json',
+            delay: 250,
+            data: params => ({ q: params.term || '' }),
+            processResults: data => data
+        }
+    }).on('select2:select', function (event) {
+        updateEmployeePreview(event.params.data || null);
+    }).on('select2:clear', function () {
+        updateEmployeePreview(null);
+    });
+}
+
+function resetForm() {
+    $('#retentionRequestForm')[0].reset();
+    $('#retentionEmployeeSelect').val(null).trigger('change');
+    updateEmployeePreview(null);
+    $('#startMonth').val(new Date().getMonth() + 1).trigger('change');
+    $('#startYear').val(new Date().getFullYear());
+    $('#startPayPeriod').val('1').trigger('change');
+    updatePreview();
+}
+
+function detailBlock(title, items) {
+    return `
+        <div class="retention-request-panel mb-3">
+            <h6 class="fw-semibold mb-3">${escapeHtml(title)}</h6>
+            <div class="row g-3">
+                ${items.map(item => `
+                    <div class="col-md-${item.w || 4}">
+                        <small class="text-muted">${escapeHtml(item.label)}</small>
+                        <div class="fw-semibold">${item.html ? item.value : escapeHtml(item.value || '-')}</div>
+                    </div>
+                `).join('')}
+            </div>
+        </div>
+    `;
+}
+
+function historyTable(rows) {
+    return `
+        <div class="table-responsive">
+            <table class="table table-sm table-bordered align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date</th>
+                        <th>Action</th>
+                        <th>Description</th>
+                        <th>Actor</th>
+                        <th>IP</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${(rows || []).map(row => `
+                        <tr>
+                            <td>${escapeHtml(row.created_at || '')}</td>
+                            <td>${escapeHtml(row.action || '')}</td>
+                            <td>${escapeHtml(row.description || '')}</td>
+                            <td>${escapeHtml(row.actor || '')}</td>
+                            <td>${escapeHtml(row.ip_address || '')}</td>
+                        </tr>
+                    `).join('') || '<tr><td colspan="5" class="text-muted">No history records found.</td></tr>'}
+                </tbody>
+            </table>
+        </div>
+    `;
+}
+
+function showDetails(id) {
+    request({
+        method: 'GET',
+        url: ROUTES.show.replace('__ID__', id),
+        successCallback: function (response) {
+            const row = response.data || {};
+            const snapshots = row.snapshots || {};
+            const approval = row.approval || {};
+            const setting = row.setting || {};
+
+            $('#retentionRequestDetailsBody').html(`
+                ${detailBlock('Request Summary', [
+                    { label: 'Reference No.', value: row.reference_no },
+                    { label: 'Status', value: statusBadge(row.status), html: true },
+                    { label: 'Created Date', value: row.created_at },
+                    { label: 'Created By', value: row.created_by },
+                    { label: 'Deduction Amount', value: money(row.deduction_amount) },
+                    { label: 'Total Amount', value: row.total_amount ? money(row.total_amount) : 'Open-ended' },
+                    { label: 'Purpose', value: row.purpose, w: 12 }
+                ])}
+                ${detailBlock('Employee Snapshot', [
+                    { label: 'Employee', value: row.employee_name },
+                    { label: 'Employee Code', value: row.employee_code },
+                    { label: 'Department', value: snapshots.department },
+                    { label: 'Position', value: snapshots.position },
+                    { label: 'Date Hired', value: snapshots.date_hired },
+                    { label: 'Company', value: snapshots.company_name }
+                ])}
+                ${detailBlock('Schedule and Approval Metadata', [
+                    { label: 'Mode of Payment', value: String(row.mode_of_payment || '').replaceAll('_', ' ') },
+                    { label: 'Payment Schedule', value: row.payment_schedule || 'Every payroll period' },
+                    { label: 'Start Period', value: `${monthName(row.start_month)} ${row.start_year || '-'} / ${payPeriodLabel(row.start_pay_period)}` },
+                    { label: 'Employee Approved At', value: approval.approved_at },
+                    { label: 'Employee Approved By', value: approval.approved_by },
+                    { label: 'Approval IP', value: approval.approval_ip },
+                    { label: 'Employee Rejected At', value: approval.rejected_at },
+                    { label: 'Rejection Reason', value: approval.rejection_reason },
+                    { label: 'Operations Manager', value: approval.operations_manager },
+                    { label: 'Operations Manager Approved At', value: approval.operations_manager_approved_at },
+                    { label: 'Operations Manager Rejected At', value: approval.operations_manager_rejected_at },
+                    { label: 'Operations Manager Action By', value: approval.operations_manager_action_by },
+                    { label: 'Operations Manager Action IP', value: approval.operations_manager_action_ip },
+                    { label: 'Operations Manager Rejection Reason', value: approval.operations_manager_rejection_reason },
+                    { label: 'Cancelled At', value: approval.cancelled_at },
+                    { label: 'Cancelled By', value: approval.cancelled_by },
+                    { label: 'Cancelled Reason', value: approval.cancelled_reason, w: 8 },
+                    { label: 'Payroll Setting', value: setting.id ? `#${setting.id} - ${setting.status}` : 'Not yet active', w: 4 }
+                ])}
+                <div class="retention-request-panel">
+                    <h6 class="fw-semibold mb-3">Audit History</h6>
+                    ${historyTable(row.histories)}
+                </div>
+            `);
+            $('#retentionRequestDetailsModal').modal('show');
+        },
+        errorCallback: function (xhr) {
+            validationError(xhr, 'Failed to load retention request details.');
+        }
+    });
+}
+
+function cancelRequest(id) {
+    Swal.fire({
+        title: 'Cancel retention request?',
+        input: 'textarea',
+        inputLabel: 'Cancellation reason',
+        inputPlaceholder: 'Enter a clear reason for audit history...',
+        inputAttributes: { maxlength: 2000 },
+        showCancelButton: true,
+        confirmButtonText: 'Cancel Request',
+        confirmButtonColor: '#dc3545',
+        inputValidator: value => !value ? 'Cancellation reason is required.' : undefined
+    }).then(result => {
+        if (!result.isConfirmed) {
+            return;
+        }
+
+        request({
+            method: 'POST',
+            url: ROUTES.cancel.replace('__ID__', id),
+            data: { cancelled_reason: result.value },
+            successCallback: function (response) {
+                Swal.fire('Cancelled', response.message || 'Retention request cancelled.', 'success');
+                loadRows();
+            },
+            errorCallback: function (xhr) {
+                validationError(xhr, 'Unable to cancel retention request.');
+            }
+        });
+    });
+}
+
+$(function () {
+    initTable();
+    initSelects();
+    resetForm();
+    loadRows();
+
+    $('#retentionRequestStatus, #retentionRequestDateFrom, #retentionRequestDateTo').on('change', loadRows);
+    $('#retentionRequestSearch').on('keyup', function () {
+        clearTimeout(this.searchTimer);
+        this.searchTimer = setTimeout(loadRows, 300);
+    });
+
+    $('#retentionRequestForm input, #retentionRequestForm textarea, #retentionRequestForm select').on('input change', updatePreview);
+
+    $('#retentionRequestModal').on('hidden.bs.modal', resetForm);
+
+    $('#retentionRequestForm').on('submit', function (event) {
+        event.preventDefault();
+        const button = $('#saveRetentionRequestBtn');
+        const resetButton = function () {
+            button.prop('disabled', false).text('Create Pending Request');
+        };
+
+        button.prop('disabled', true).text('Creating...');
+
+        request({
+            method: 'POST',
+            url: ROUTES.store,
+            data: $(this).serialize(),
+            successCallback: function (response) {
+                $('#retentionRequestModal').modal('hide');
+                Swal.fire('Created', response.message || 'Retention request created.', 'success');
+                loadRows();
+                resetButton();
+            },
+            errorCallback: function (xhr) {
+                validationError(xhr, 'Unable to create retention request.');
+                resetButton();
+            },
+            complete: resetButton
+        });
+    });
+
+    $(document).on('click', '.btn-view-retention-request', function () {
+        showDetails($(this).data('id'));
+    });
+
+    $(document).on('click', '.btn-cancel-retention-request', function () {
+        cancelRequest($(this).data('id'));
+    });
+});

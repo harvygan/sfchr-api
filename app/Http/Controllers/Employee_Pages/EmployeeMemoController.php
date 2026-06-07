@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\Memo;
+use App\Models\MemoOffenseCategory;
 use App\Models\MemoResponse;
+use App\Models\MemoSeverityLevel;
 use App\Services\Memo\MemoRestrictionService;
+use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,7 +19,8 @@ use Illuminate\Validation\ValidationException;
 class EmployeeMemoController extends Controller
 {
     public function __construct(
-        private readonly MemoRestrictionService $memoRestrictionService
+        private readonly MemoRestrictionService $memoRestrictionService,
+        private readonly ActivityLogger $activityLogger
     ) {
         $this->middleware(['auth', 'role:employee']);
     }
@@ -32,20 +36,25 @@ class EmployeeMemoController extends Controller
         abort_if(! $employee, 404);
 
         $validated = request()->validate([
-            'severity' => ['nullable', 'in:info,warning,violation'],
+            'offense_category_id' => ['nullable', 'integer', 'exists:memo_offense_categories,id'],
+            'severity_level_id' => ['nullable', 'integer', 'exists:memo_severity_levels,id'],
             'status' => ['nullable', 'in:pending,responded,approved,under_review,suspended,rejected'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date'],
         ]);
 
         $query = Memo::query()
-            ->with(['response', 'decision.decidedBy', 'assignedBy'])
+            ->with(['response', 'decision.decidedBy', 'assignedBy', 'offenseCategory', 'severityLevel'])
             ->where('employee_id', $employee->id)
             ->latest('assigned_at')
             ->latest('id');
 
-        if (!empty($validated['severity'])) {
-            $query->where('severity', $validated['severity']);
+        if (!empty($validated['offense_category_id'])) {
+            $query->where('offense_category_id', (int) $validated['offense_category_id']);
+        }
+
+        if (!empty($validated['severity_level_id'])) {
+            $query->where('severity_level_id', (int) $validated['severity_level_id']);
         }
 
         if (!empty($validated['date_from'])) {
@@ -85,6 +94,8 @@ class EmployeeMemoController extends Controller
                 'memos' => $memos,
                 'suspension' => $this->formatSuspension($employee),
                 'action_required_memo_id' => $this->memoRestrictionService->latestActionRequiredMemo($employee->id)?->id,
+                'categories' => MemoOffenseCategory::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+                'severity_levels' => MemoSeverityLevel::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'color']),
             ],
         ]);
     }
@@ -98,6 +109,8 @@ class EmployeeMemoController extends Controller
             $validated = $request->validate([
                 'memo_id' => ['required', 'integer', 'exists:memos,id'],
                 'response_text' => ['required', 'string', 'max:5000'],
+                'attachments' => ['nullable', 'array'],
+                'attachments.*' => ['file', 'max:102400', 'mimes:pdf,jpg,jpeg,png,gif,webp,doc,docx,xls,xlsx,txt'],
             ]);
 
             $memo = Memo::query()
@@ -122,15 +135,29 @@ class EmployeeMemoController extends Controller
                 ], 422);
             }
 
+            $newAttachments = $this->storeResponseAttachments($request);
+            $existingAttachments = $memo->response?->attachment_paths;
+            if ((! is_array($existingAttachments) || $existingAttachments === []) && $memo->response?->attachment_path) {
+                $existingAttachments = [['path' => $memo->response->attachment_path]];
+            }
+            $attachmentPaths = array_values(array_merge(
+                is_array($existingAttachments) ? $existingAttachments : [],
+                $newAttachments
+            ));
+
             if ($memo->response && $isRejected) {
                 $memo->response->update([
                     'response_text' => $validated['response_text'],
+                    'attachment_path' => $attachmentPaths[0]['path'] ?? $memo->response->attachment_path,
+                    'attachment_paths' => $attachmentPaths,
                     'status' => 'responded',
                     'responded_at' => now(),
                 ]);
             } elseif ($memo->response) {
                 $memo->response->update([
                     'response_text' => $validated['response_text'],
+                    'attachment_path' => $attachmentPaths[0]['path'] ?? $memo->response->attachment_path,
+                    'attachment_paths' => $attachmentPaths,
                     'status' => 'responded',
                     'responded_at' => now(),
                 ]);
@@ -139,6 +166,8 @@ class EmployeeMemoController extends Controller
                     'memo_id' => $memo->id,
                     'employee_id' => $employee->id,
                     'response_text' => $validated['response_text'],
+                    'attachment_path' => $attachmentPaths[0]['path'] ?? null,
+                    'attachment_paths' => $attachmentPaths,
                     'status' => 'responded',
                     'responded_at' => now(),
                 ]);
@@ -151,6 +180,17 @@ class EmployeeMemoController extends Controller
             if (! $memo->acknowledged_at) {
                 $memo->update(['acknowledged_at' => now()]);
             }
+
+            $this->logActivity(
+                'respond',
+                sprintf(
+                    'Employee submitted memo response: memo_id=%d, employee_id=%d, new_attachments=%d.',
+                    $memo->id,
+                    $employee->id,
+                    count($newAttachments)
+                ),
+                $employee->id
+            );
 
             return response()->json([
                 'status' => true,
@@ -253,6 +293,25 @@ class EmployeeMemoController extends Controller
         return Storage::disk('public')->response($path, $item['name'] ?? basename($path));
     }
 
+    public function responseAttachment(int $memo, int $attachment)
+    {
+        $employee = $this->resolveEmployee();
+        abort_if(! $employee, 404);
+
+        $memo = Memo::query()
+            ->with('response')
+            ->where('employee_id', $employee->id)
+            ->findOrFail($memo);
+
+        $item = $this->employeeResponseAttachmentItems($memo)[$attachment] ?? null;
+        abort_if(! $item || empty($item['path']), 404);
+
+        $path = $this->normalizePublicStoragePath($item['path']);
+        abort_unless(Storage::disk('public')->exists($path), 404);
+
+        return Storage::disk('public')->response($path, $item['name'] ?? basename($path));
+    }
+
     private function resolveEmployee(): ?EmployeeModel
     {
         $user = Auth::user();
@@ -281,6 +340,11 @@ class EmployeeMemoController extends Controller
             'title' => $memo->title,
             'description' => $memo->description,
             'severity' => $memo->severity,
+            'severity_name' => $memo->severityLevel?->name ?? str($memo->severity)->headline()->toString(),
+            'severity_color' => $memo->severityLevel?->color,
+            'severity_level_id' => $memo->severity_level_id,
+            'offense_category_id' => $memo->offense_category_id,
+            'offense_category_name' => $memo->offenseCategory?->name ?? 'Uncategorized',
             'employee_name' => $memo->employee?->full_name,
             'attachment_url' => collect($this->employeeAttachmentItems($memo))->pluck('url')->filter()->first(),
             'attachments' => $this->employeeAttachmentItems($memo),
@@ -293,6 +357,7 @@ class EmployeeMemoController extends Controller
             'requires_response' => ! $memo->hasSubmittedResponse() || $memo->effective_status === 'rejected',
             'response' => $memo->hasSubmittedResponse() ? [
                 'response_text' => $memo->response->response_text,
+                'attachments' => $this->employeeResponseAttachmentItems($memo),
                 'responded_at_label' => optional($memo->response->responded_at)?->timezone($timezone)?->format('M d, Y h:i A'),
             ] : null,
             'decision' => $memo->decision ? [
@@ -325,6 +390,38 @@ class EmployeeMemoController extends Controller
             ->all();
     }
 
+    private function employeeResponseAttachmentItems(Memo $memo): array
+    {
+        return collect($memo->response?->attachment_items ?? [])
+            ->values()
+            ->map(function (array $item, int $index) use ($memo) {
+                if (! empty($item['path'])) {
+                    $item['url'] = route('employee_page.memos.response-attachment', [
+                        'memo' => $memo->id,
+                        'attachment' => $index,
+                    ]);
+                }
+
+                return $item;
+            })
+            ->all();
+    }
+
+    private function storeResponseAttachments(Request $request): array
+    {
+        return collect($request->file('attachments', []))
+            ->map(function ($file) {
+                $path = $file->store('memos/responses', 'public');
+
+                return [
+                    'path' => $path,
+                    'name' => $file->getClientOriginalName() ?: basename($path),
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
     private function normalizePublicStoragePath(string $path): string
     {
         $path = trim($path);
@@ -354,5 +451,13 @@ class EmployeeMemoController extends Controller
             'remarks' => $decision->remarks,
             'decided_at_label' => optional($decision->decided_at)?->timezone(config('app.timezone', 'Asia/Manila'))?->format('M d, Y h:i A'),
         ];
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
+    {
+        try {
+            $this->activityLogger->write('memo_management', $actionKey, $activity, $employeeId);
+        } catch (\Throwable) {
+        }
     }
 }

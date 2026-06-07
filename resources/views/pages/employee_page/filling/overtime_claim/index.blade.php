@@ -207,7 +207,8 @@ window.pageConfig = {
         list: @json(route('employee_page.filling.overtime_claim.list')),
         modal: @json(route('employee_page.filling.overtime_claim.modal', ['id' => '__ID__'])),
         claim: @json(route('employee_page.filling.overtime_claim.claim', ['id' => '__ID__'])),
-        destroy: @json(route('employee_page.filling.overtime_claim.destroy', ['id' => '__ID__']))
+        destroy: @json(route('employee_page.filling.overtime_claim.destroy', ['id' => '__ID__'])),
+        print: @json(route('employee_page.filling.overtime_claim.print', ['id' => '__ID__']))
     },
     csrfToken: @json(csrf_token()),
     permissions: {
@@ -215,7 +216,7 @@ window.pageConfig = {
         create: @json(auth()->user()?->can('claim employee overtime claim')),
         edit: @json(auth()->user()?->can('claim employee overtime claim')),
         delete: @json(auth()->user()?->can('delete employee overtime claim')),
-        download: false
+        download: @json(auth()->user()?->can('employee overtime claim print'))
     },
     defaults: {
         today: @json(now()->format('Y-m-d'))

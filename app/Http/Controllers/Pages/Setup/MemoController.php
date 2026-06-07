@@ -8,13 +8,16 @@ use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\Memo;
 use App\Models\MemoDecision;
+use App\Models\MemoOffenseCategory;
 use App\Models\MemoResponse;
+use App\Models\MemoSeverityLevel;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class MemoController extends Controller
@@ -35,7 +38,7 @@ class MemoController extends Controller
     public function load(): JsonResponse
     {
         $memos = Memo::query()
-            ->with(['employee', 'assignedBy', 'response', 'decision.decidedBy'])
+            ->with(['employee', 'assignedBy', 'offenseCategory', 'severityLevel', 'response', 'decision.decidedBy'])
             ->latest('assigned_at')
             ->latest('id')
             ->get()
@@ -119,18 +122,21 @@ class MemoController extends Controller
                 'description' => ['required', 'string', 'max:5000'],
                 'employee_ids' => ['required', 'array', 'min:1'],
                 'employee_ids.*' => ['integer', 'exists:employee,id'],
-                'severity' => ['required', 'in:info,warning,violation'],
+                'offense_category_id' => ['required', 'integer', Rule::exists('memo_offense_categories', 'id')->where('is_active', true)],
+                'severity_level_id' => ['required', 'integer', Rule::exists('memo_severity_levels', 'id')->where('is_active', true)],
                 'attachments' => ['nullable', 'array'],
                 'attachments.*' => ['file', 'max:102400'],
             ]);
 
+            $category = MemoOffenseCategory::findOrFail((int) $validated['offense_category_id']);
+            $severityLevel = MemoSeverityLevel::findOrFail((int) $validated['severity_level_id']);
             $attachmentPaths = $this->storeAttachments($request);
 
             $batchKey = (string) Str::uuid();
             $assignedAt = now();
             $created = collect();
 
-            DB::transaction(function () use ($validated, $attachmentPaths, $batchKey, $assignedAt, $created) {
+            DB::transaction(function () use ($validated, $category, $severityLevel, $attachmentPaths, $batchKey, $assignedAt, $created) {
                 foreach ($validated['employee_ids'] as $employeeId) {
                     $created->push(Memo::create([
                         'batch_key' => $batchKey,
@@ -138,7 +144,9 @@ class MemoController extends Controller
                         'assigned_by' => auth()->id(),
                         'title' => $validated['title'],
                         'description' => $validated['description'],
-                        'severity' => $validated['severity'],
+                        'offense_category_id' => $category->id,
+                        'severity_level_id' => $severityLevel->id,
+                        'severity' => $this->legacySeverity($severityLevel),
                         'attachment_path' => $attachmentPaths[0]['path'] ?? null,
                         'attachment_paths' => $attachmentPaths,
                         'assigned_at' => $assignedAt,
@@ -149,11 +157,12 @@ class MemoController extends Controller
             $this->logActivity(
                 'create',
                 sprintf(
-                    'Created memo batch %s for %d employee(s): title=%s, severity=%s.',
+                    'Created memo batch %s for %d employee(s): title=%s, offense_category=%s, severity=%s.',
                     $batchKey,
                     $created->count(),
                     $validated['title'],
-                    $validated['severity']
+                    $category->name,
+                    $severityLevel->name
                 )
             );
 
@@ -297,6 +306,19 @@ class MemoController extends Controller
         return Storage::disk('public')->response($path, $item['name'] ?? basename($path));
     }
 
+    public function responseAttachment(int $memo, int $attachment)
+    {
+        $memo = Memo::query()->with('response')->findOrFail($memo);
+        $item = $this->setupResponseAttachmentItems($memo)[$attachment] ?? null;
+        abort_if(! $item || empty($item['path']), 404);
+
+        $path = $this->normalizePublicStoragePath($item['path']);
+        abort_if(str_starts_with($path, '/'), 404);
+        abort_unless(Storage::disk('public')->exists($path), 404);
+
+        return Storage::disk('public')->response($path, $item['name'] ?? basename($path));
+    }
+
     private function transformMemo(Memo $memo): array
     {
         $response = $memo->response;
@@ -310,6 +332,11 @@ class MemoController extends Controller
             'title' => $memo->title,
             'description' => $memo->description,
             'severity' => $memo->severity,
+            'severity_name' => $memo->severityLevel?->name ?? Str::headline((string) $memo->severity),
+            'severity_color' => $memo->severityLevel?->color,
+            'severity_level_id' => $memo->severity_level_id,
+            'offense_category_id' => $memo->offense_category_id,
+            'offense_category_name' => $memo->offenseCategory?->name ?? 'Uncategorized',
             'attachment_url' => collect($attachments)->pluck('url')->filter()->first(),
             'attachments' => $attachments,
             'assigned_at' => optional($memo->assigned_at)?->timezone($timezone)?->format('Y-m-d H:i:s'),
@@ -325,6 +352,7 @@ class MemoController extends Controller
                 'id' => $response->id,
                 'response_text' => $response->response_text,
                 'status' => $response->status,
+                'attachments' => $this->setupResponseAttachmentItems($memo),
                 'responded_at' => optional($response->responded_at)?->timezone($timezone)?->format('Y-m-d H:i:s'),
                 'responded_at_label' => optional($response->responded_at)?->timezone($timezone)?->format('M d, Y h:i A'),
             ] : null,
@@ -352,6 +380,23 @@ class MemoController extends Controller
                     && ! str_starts_with($item['path'], 'https://')
                     && ! str_starts_with($this->normalizePublicStoragePath($item['path']), '/')) {
                     $item['url'] = route('setup.memos.attachment', [
+                        'memo' => $memo->id,
+                        'attachment' => $index,
+                    ]);
+                }
+
+                return $item;
+            })
+            ->all();
+    }
+
+    private function setupResponseAttachmentItems(Memo $memo): array
+    {
+        return collect($memo->response?->attachment_items ?? [])
+            ->values()
+            ->map(function (array $item, int $index) use ($memo) {
+                if (! empty($item['path'])) {
+                    $item['url'] = route('setup.memos.response-attachment', [
                         'memo' => $memo->id,
                         'attachment' => $index,
                     ]);
@@ -419,6 +464,13 @@ class MemoController extends Controller
             \UPLOAD_ERR_EXTENSION => "{$name} was blocked by a PHP extension.",
             default => "{$name} failed to upload due to an unknown server error.",
         };
+    }
+
+    private function legacySeverity(MemoSeverityLevel $severityLevel): string
+    {
+        $code = strtolower(trim((string) $severityLevel->code));
+
+        return in_array($code, ['info', 'warning', 'violation'], true) ? $code : 'info';
     }
 
     private function logActivity(string $actionKey, string $activity): void

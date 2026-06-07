@@ -103,9 +103,9 @@ let isDisapproving = false;
 
     function renderActions(row) {
         const actionable = isActionable(row);
-        const label = actionable ? (row.action_label || 'Approve') : 'View';
-        const buttonClass = actionable ? 'btn-outline-success' : 'btn-outline-primary';
-        const iconClass = actionable ? 'bi-check2-square' : 'bi-eye';
+        const label = actionable ? 'Review' : 'View';
+        const buttonClass = 'btn-outline-primary';
+        const iconClass = 'bi-eye';
 
         return `
             <div class="d-flex justify-content-end gap-1">
@@ -136,6 +136,11 @@ let isDisapproving = false;
         $('#view_am_out').text('');
         $('#view_pm_in').text('');
         $('#view_pm_out').text('');
+        $('#view_ot_start_at').text('');
+        $('#view_ot_end_at').text('');
+        $('#approved_payable_start_at').val('');
+        $('#approved_payable_end_at').val('');
+        $('#manual_adjustment_reason').val('');
         $('#view_purpose').text('');
         $('#view_target_accomplishment').text('');
         $('#view_existing_reason').text('');
@@ -158,6 +163,7 @@ let isDisapproving = false;
         $('#btnDisapproveOT').toggle(actionable);
         $('#disapproveReasonWrap').toggle(actionable);
         $('#disapprove_reason').prop('disabled', !actionable);
+        $('#payableAdjustmentWrap').toggle(actionable);
     }
 
     function fillModal(row) {
@@ -178,6 +184,11 @@ let isDisapproving = false;
         $('#view_am_out').text(formatDisplayTime(row.am_out || ''));
         $('#view_pm_in').text(formatDisplayTime(row.pm_in || ''));
         $('#view_pm_out').text(formatDisplayTime(row.pm_out || ''));
+        $('#view_ot_start_at').text(row.ot_start_at || '');
+        $('#view_ot_end_at').text(row.ot_end_at || '');
+        $('#approved_payable_start_at').val(row.approved_payable_start_at || row.ot_start_at || '');
+        $('#approved_payable_end_at').val(row.approved_payable_end_at || row.ot_end_at || '');
+        $('#manual_adjustment_reason').val(row.manual_adjustment_reason || '');
         $('#view_purpose').text(row.purpose || '');
         $('#view_target_accomplishment').text(row.target_accomplishment || '');
         $('#view_status').text(row.status || '');
@@ -283,7 +294,10 @@ let isDisapproving = false;
                     'X-Requested-With': 'XMLHttpRequest'
                 },
                 data: {
-                    _token: CSRF
+                    _token: CSRF,
+                    approved_payable_start_at: $('#approved_payable_start_at').val(),
+                    approved_payable_end_at: $('#approved_payable_end_at').val(),
+                    manual_adjustment_reason: $('#manual_adjustment_reason').val()
                 },
                 success: function (response) {
                     if (response?.status || response?.success) {

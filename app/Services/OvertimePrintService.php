@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\OvertimePrintSetting;
+use App\Models\Ovtimereq;
+use Carbon\Carbon;
+use Carbon\CarbonPeriod;
+
+class OvertimePrintService
+{
+    private const DEFAULTS = [
+        'request_template_type' => 'template_a',
+        'request_copy_count' => 4,
+        'claim_copy_count' => 2,
+        'company_name' => 'A&D GROUP INC.',
+        'show_logo' => true,
+        'auto_print' => false,
+    ];
+
+    public function settings(int $branchId): OvertimePrintSetting
+    {
+        return OvertimePrintSetting::firstOrCreate(['branch_id' => $branchId], self::DEFAULTS);
+    }
+
+    public function save(int $branchId, array $data, ?int $userId): OvertimePrintSetting
+    {
+        $existing = OvertimePrintSetting::where('branch_id', $branchId)->first();
+
+        return OvertimePrintSetting::updateOrCreate(
+            ['branch_id' => $branchId],
+            array_merge($data, [
+                'created_by' => $existing?->created_by ?: $userId,
+                'updated_by' => $userId,
+            ])
+        );
+    }
+
+    public function requestPayload(Ovtimereq $request): array
+    {
+        $request->loadMissing(['employee.position', 'employee.branchDetail', 'employeeByDtr.position', 'employeeByDtr.branchDetail', 'approvedBy']);
+        $employee = $request->employee ?: $request->employeeByDtr;
+        abort_if(!$employee, 404, 'Employee record not found.');
+        $settings = $this->settings((int) $employee->branch);
+        $rows = $this->requestRows($request);
+
+        return compact('request', 'employee', 'settings', 'rows');
+    }
+
+    public function claimPayload(Ovtimereq $request): array
+    {
+        $request->loadMissing(['employee.position', 'employee.branchDetail', 'employeeByDtr.position', 'employeeByDtr.branchDetail', 'overtimeRecords', 'approvedBy']);
+        $employee = $request->employee ?: $request->employeeByDtr;
+        abort_if(!$employee, 404, 'Employee record not found.');
+        $settings = $this->settings((int) $employee->branch);
+        $rows = $request->overtimeRecords->map(fn ($row) => [
+            'date' => $this->date($row->ddate),
+            'particulars' => $request->accomplish ?: $request->purpose,
+            'time_out' => $this->time($row->outpm ?: $row->outam),
+            'hours' => number_format((float) ($row->nohrs ?? 0), 2),
+        ])->values();
+        $totalHours = number_format((float) $request->overtimeRecords->sum('nohrs'), 2);
+
+        return compact('request', 'employee', 'settings', 'rows', 'totalHours');
+    }
+
+    private function requestRows(Ovtimereq $request): array
+    {
+        $from = $request->dincfdate ?: $request->datefiling;
+        $to = $request->dinctdate ?: $from;
+        $hours = $this->requestedHours($request);
+
+        return collect(CarbonPeriod::create($from, $to))->map(fn (Carbon $date) => [
+            'date' => $date->format('m/d/Y'),
+            'particulars' => $request->purpose,
+            'time_out' => $this->time($request->ot_end_at ?: $request->pmout ?: $request->amout),
+            'hours' => number_format($hours, 2),
+        ])->all();
+    }
+
+    private function requestedHours(Ovtimereq $request): float
+    {
+        if ($request->ot_start_at && $request->ot_end_at) {
+            return round($request->ot_start_at->diffInMinutes($request->ot_end_at) / 60, 2);
+        }
+
+        return (float) ($request->inchr ?? 0);
+    }
+
+    private function date($value): string
+    {
+        return $value ? Carbon::parse($value)->format('m/d/Y') : '';
+    }
+
+    private function time($value): string
+    {
+        return $value ? Carbon::parse($value)->format('h:i A') : '';
+    }
+}

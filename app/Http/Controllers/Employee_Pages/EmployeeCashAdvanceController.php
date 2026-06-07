@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CashAdvance;
 use App\Models\EmployeeModel;
 use App\Services\EmployeeAccountChargeService;
+use App\Services\CashAdvancePrintService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,7 +19,8 @@ use Illuminate\Validation\ValidationException;
 class EmployeeCashAdvanceController extends Controller
 {
     public function __construct(
-        private readonly EmployeeAccountChargeService $accountChargeService
+        private readonly EmployeeAccountChargeService $accountChargeService,
+        private readonly CashAdvancePrintService $printService
     ) {
         $this->middleware('permission:view employee cash advance');
     }
@@ -28,7 +30,8 @@ class EmployeeCashAdvanceController extends Controller
         $employee = $this->currentEmployee();
 
         return view('pages.employee_page.filling.cash_advance.index', [
-            'canFileCashAdvance' => $this->isRegularEmployee($employee),
+            'canFileCashAdvance' => $this->isRegularEmployee($employee)
+                && (Auth::user()?->can('employee cash advance filing') ?? false),
         ]);
     }
 
@@ -88,7 +91,17 @@ class EmployeeCashAdvanceController extends Controller
             'purpose' => ['required', 'string', 'max:4000'],
             'preferred_terms' => ['nullable', 'string', 'max:255'],
             'authorized_for_deduction' => ['accepted'],
+            'operations_manager_employee_id' => ['required', 'integer', 'exists:employee,id', 'different:employee_id'],
+            'employee_signature' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
         ]);
+
+        if ((int) $validated['operations_manager_employee_id'] === (int) $employee->id) {
+            throw ValidationException::withMessages([
+                'operations_manager_employee_id' => 'Please select another employee as Operations Manager approver.',
+            ]);
+        }
+
+        $signaturePath = $request->file('employee_signature')?->store('cash-advance-signatures', 'public');
 
         $cashAdvance = CashAdvance::create([
             'employee_id' => (int) $employee->id,
@@ -99,6 +112,10 @@ class EmployeeCashAdvanceController extends Controller
             'authorized_for_deduction' => true,
             'authorized_at' => now(),
             'authorized_by_user_id' => Auth::id(),
+            'requires_manager_approval' => true,
+            'operations_manager_employee_id' => (int) $validated['operations_manager_employee_id'],
+            'operations_manager_status' => CashAdvance::MANAGER_STATUS_PENDING,
+            'employee_signature_path' => $signaturePath,
             'status' => CashAdvance::STATUS_PENDING,
         ]);
 
@@ -140,6 +157,45 @@ class EmployeeCashAdvanceController extends Controller
             'message' => 'Cash advance request submitted successfully.',
             'data' => $this->cashAdvancePayload($cashAdvance->fresh(['employeeAccountCharge'])),
         ]);
+    }
+
+    public function employees(Request $request): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+        $keyword = trim((string) $request->query('q', ''));
+
+        $rows = EmployeeModel::query()
+            ->select('id', 'ecode', 'fname', 'mname', 'lname')
+            ->whereKeyNot($employee->id)
+            ->when($keyword !== '', function ($query) use ($keyword) {
+                $query->where(function ($search) use ($keyword) {
+                    $search->where('ecode', 'like', "%{$keyword}%")
+                        ->orWhere('fname', 'like', "%{$keyword}%")
+                        ->orWhere('mname', 'like', "%{$keyword}%")
+                        ->orWhere('lname', 'like', "%{$keyword}%");
+                });
+            })
+            ->orderBy('lname')
+            ->orderBy('fname')
+            ->limit(100)
+            ->get()
+            ->map(fn (EmployeeModel $row) => [
+                'id' => (int) $row->id,
+                'text' => trim(($row->ecode ? $row->ecode . ' - ' : '') . $row->full_name),
+            ]);
+
+        return response()->json(['results' => $rows]);
+    }
+
+    public function print(int $id): View
+    {
+        $employee = $this->currentEmployee();
+        $cashAdvance = CashAdvance::query()
+            ->where('employee_id', (int) $employee->id)
+            ->whereKey($id)
+            ->firstOrFail();
+
+        return view('pages.print.cash_advance_request_print', $this->printService->buildPrintablePayload($cashAdvance));
     }
 
     public function show(int $id): JsonResponse
@@ -210,6 +266,8 @@ class EmployeeCashAdvanceController extends Controller
             'authorized_for_deduction' => (bool) $cashAdvance->authorized_for_deduction,
             'authorized_at' => optional($cashAdvance->authorized_at)->format('Y-m-d H:i:s'),
             'status' => $cashAdvance->status,
+            'operations_manager_status' => $cashAdvance->operations_manager_status,
+            'operations_manager_name' => $cashAdvance->operationsManager?->full_name ?? '',
             'rejected_reason' => $cashAdvance->rejected_reason,
             'remaining_balance' => (float) ($charge?->remaining_balance ?? 0),
             'paid_amount' => (float) ($charge?->paid_amount ?? 0),

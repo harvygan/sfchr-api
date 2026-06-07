@@ -659,7 +659,8 @@ window.pageConfig = {
         update: @json(route('employee_page.filling.leave.update', ['leave' => '__ID__'])),
         destroy: @json(route('employee_page.filling.leave.destroy', ['leave' => '__ID__'])),
         dtrForm: @json(route('employee_page.filling.leave.dtr-form', ['leave' => '__ID__'])),
-        dtrSave: @json(route('employee_page.filling.leave.dtr-save', ['leave' => '__ID__']))
+        dtrSave: @json(route('employee_page.filling.leave.dtr-save', ['leave' => '__ID__'])),
+        print: @json(route('employee_page.filling.leave.print', ['leave' => '__ID__']))
     },
     csrfToken: @json(csrf_token()),
     permissions: {
@@ -668,6 +669,7 @@ window.pageConfig = {
         edit: @json(auth()->user()?->can('edit employee leave')),
         delete: @json(auth()->user()?->can('delete employee leave')),
         download: false,
+        print: @json(auth()->user()?->can('employee leave print')),
         setDtr: @json(auth()->user()?->can('set leave dtr'))
     },
     defaults: {

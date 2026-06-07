@@ -9,20 +9,24 @@ use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
+use App\Services\OfficialBusinessPrintService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class EmployeeOfficialBusinessController extends Controller
 {
     private const MODULE_KEY = 'filling_official_business';
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
-    {
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly OfficialBusinessPrintService $printService
+    ) {
         $this->middleware('permission:view employee official business')->only([
             'index',
             'list',
@@ -33,6 +37,11 @@ class EmployeeOfficialBusinessController extends Controller
             'store',
             'delete',
         ]);
+
+        $this->middleware('permission:employee official business print')->only([
+            'print',
+        ]);
+
     }
 
     private const TYPE_OFFICIAL_BUSINESS = 1;
@@ -50,6 +59,7 @@ class EmployeeOfficialBusinessController extends Controller
         );
 
         return view('pages.employee_page.filling.official_business.index', [
+            'employeeId'     => $employee->id,
             'employeeName'   => $employee->full_name,
             'supervisorId'   => $employee->supervisor?->id,
             'supervisorName' => $employee->supervisor?->full_name,
@@ -90,6 +100,7 @@ class EmployeeOfficialBusinessController extends Controller
                     'employee_name' => $row->employee?->full_name ?? '',
                     'filing_date'   => optional($row->filingdate)->format('Y-m-d'),
                     'purpose'       => $row->lpurpos,
+                    'destination_from' => $row->destination_from,
                     'destination'   => $row->placevisit,
                     'travel_from'   => optional($row->dfdate)->format('Y-m-d'),
                     'travel_to'     => optional($row->dtdate)->format('Y-m-d'),
@@ -137,6 +148,7 @@ class EmployeeOfficialBusinessController extends Controller
                 'employee_name' => $row->employee?->full_name ?? '',
                 'filing_date'   => optional($row->filingdate)->format('Y-m-d'),
                 'purpose'       => $row->lpurpos,
+                'destination_from' => $row->destination_from,
                 'destination'   => $row->placevisit,
                 'travel_from'   => optional($row->dfdate)->format('Y-m-d'),
                 'travel_to'     => optional($row->dtdate)->format('Y-m-d'),
@@ -160,6 +172,7 @@ class EmployeeOfficialBusinessController extends Controller
             'id'           => ['nullable', 'integer', 'exists:obtime,id'],
             'filing_date'  => ['required', 'date'],
             'purpose'      => ['required', 'string', 'max:1000'],
+            'destination_from' => ['required', 'string', 'max:1000'],
             'destination'  => ['required', 'string', 'max:1000'],
             'travel_from'  => ['required', 'date'],
             'travel_to'    => ['required', 'date', 'after_or_equal:travel_from'],
@@ -171,6 +184,12 @@ class EmployeeOfficialBusinessController extends Controller
         ]);
 
         $employee = $this->currentEmployee();
+
+        if ((int) $validated['noted_by_id'] === (int) $employee->id) {
+            throw ValidationException::withMessages([
+                'noted_by_id' => 'You must select a different employee as Noted By.',
+            ]);
+        }
 
         $notedBy = EmployeeModel::query()->findOrFail($validated['noted_by_id']);
 
@@ -222,6 +241,7 @@ class EmployeeOfficialBusinessController extends Controller
             $ob->dfdate = $validated['travel_from'];
             $ob->dtdate = $validated['travel_to'];
             $ob->lpurpos = trim($validated['purpose']);
+            $ob->destination_from = trim($validated['destination_from']);
             $ob->placevisit = trim($validated['destination']);
             $ob->tinam = $validated['am_in'] . ':00';
             $ob->toutam = $validated['am_out'] . ':00';
@@ -325,6 +345,35 @@ class EmployeeOfficialBusinessController extends Controller
         ]);
     }
 
+    public function print(int $id): View
+    {
+        $employee = $this->currentEmployee();
+
+        $row = OBTime::query()
+            ->officialBusiness()
+            ->with([
+                'employee.department',
+                'employee.position',
+                'employee.branchDetail',
+                'notedEmployee',
+            ])
+            ->where('id', $id)
+            ->where('dtremid', $employee->dtrid)
+            ->firstOrFail();
+
+        $this->writeActivityLog(
+            actionKey: 'print',
+            activity: 'Printed field work form for employee official business: id=' . $row->id
+                . ', ' . $this->officialBusinessAuditSummary($row, $employee) . '.',
+            employeeId: (int) $employee->id
+        );
+
+        return view(
+            'pages.employee_page.filling.official_business.field_work_print',
+            $this->printService->buildPrintablePayload($row)
+        );
+    }
+
     private function currentEmployee(): EmployeeModel
     {
         $user = auth()->user();
@@ -418,7 +467,8 @@ class EmployeeOfficialBusinessController extends Controller
         return 'employee=' . $this->formatEmployeeReference($employee)
             . ', filing_date=' . (optional($row->filingdate)->format('Y-m-d') ?: $row->filingdate ?: 'N/A')
             . ', purpose=' . trim((string) ($row->lpurpos ?? ''))
-            . ', destination=' . trim((string) ($row->placevisit ?? ''))
+            . ', destination_from=' . trim((string) ($row->destination_from ?? ''))
+            . ', destination_to=' . trim((string) ($row->placevisit ?? ''))
             . ', travel_from=' . (optional($row->dfdate)->format('Y-m-d') ?: $row->dfdate ?: 'N/A')
             . ', travel_to=' . (optional($row->dtdate)->format('Y-m-d') ?: $row->dtdate ?: 'N/A')
             . ', am_in=' . ($this->normalizeTime($row->tinam) ?? 'N/A')

@@ -35,7 +35,7 @@ function initTables() {
         dom: dtDom(),
         pageLength: 10,
         columnDefs: [
-            { targets: [7], orderable: false, searchable: false, className: 'text-end' }
+            { targets: [8], orderable: false, searchable: false, className: 'text-end' }
         ],
         language: {
             emptyTable: 'No overtime requests ready for processing.'
@@ -384,6 +384,7 @@ function loadOtrReq() {
                     escapeHtml(row.inclusive_hrs ?? ''),
                     escapeHtml(row.purpose ?? ''),
                     escapeHtml(row.target ?? ''),
+                    escapeHtml(row.approver ?? ''),
                     renderReqAction(row)
                 ];
             });
@@ -422,7 +423,9 @@ function loadOtrApproved() {
                     escapeHtml(row.inclusive_date ?? ''),
                     escapeHtml(row.inclusive_hrs ?? ''),
                     escapeHtml(row.purpose ?? ''),
-                    escapeHtml(row.target ?? '')
+                    escapeHtml(row.target ?? ''),
+                    escapeHtml(row.approver ?? ''),
+                    renderPrintAction(row)
                 ];
             });
 
@@ -456,6 +459,11 @@ function openProcessModal(id) {
             $('#process_am_out').val((row.am_out || '').slice(0, 5));
             $('#process_pm_in').val((row.pm_in || '').slice(0, 5));
             $('#process_pm_out').val((row.pm_out || '').slice(0, 5));
+            $('#process_ot_start_at').val(row.ot_start_at || '');
+            $('#process_ot_end_at').val(row.ot_end_at || '');
+            $('#process_approved_payable_start_at').val(row.approved_payable_start_at || row.ot_start_at || '');
+            $('#process_approved_payable_end_at').val(row.approved_payable_end_at || row.ot_end_at || '');
+            $('#process_manual_adjustment_reason').val(row.manual_adjustment_reason || '');
 
             loadBenefits();
             processModalInstance.show();
@@ -511,7 +519,10 @@ function submitProcessForm() {
             am_in: $('#process_am_in').val(),
             am_out: $('#process_am_out').val(),
             pm_in: $('#process_pm_in').val(),
-            pm_out: $('#process_pm_out').val()
+            pm_out: $('#process_pm_out').val(),
+            approved_payable_start_at: $('#process_approved_payable_start_at').val(),
+            approved_payable_end_at: $('#process_approved_payable_end_at').val(),
+            manual_adjustment_reason: $('#process_manual_adjustment_reason').val()
         },
         successCallback: function (res) {
             if (res.status || res.success) {
@@ -545,9 +556,11 @@ function submitProcessForm() {
 }
 
 function renderReqAction(row) {
+    const print = PERMISSIONS.print && ROUTES.print ? `<a target="_blank" class="btn btn-sm btn-outline-primary" href="${routeWithId(ROUTES.print, row.id)}" title="Print"><i class="bi bi-printer"></i></a>` : '';
     if (!row.can_process || !PERMISSIONS.process) {
         return `
             <div class="d-flex justify-content-end gap-1">
+                ${print}
                 <button type="button"
                         class="btn btn-sm btn-outline-secondary"
                         disabled>
@@ -559,6 +572,7 @@ function renderReqAction(row) {
 
     return `
         <div class="d-flex justify-content-end gap-1">
+            ${print}
             <button type="button"
                     class="btn btn-sm btn-outline-success btn-process-otr"
                     data-id="${escapeAttr(row.id)}"
@@ -567,6 +581,11 @@ function renderReqAction(row) {
             </button>
         </div>
     `;
+}
+
+function renderPrintAction(row) {
+    if (!PERMISSIONS.print || !ROUTES.print) return '';
+    return `<div class="d-flex justify-content-end"><a target="_blank" class="btn btn-sm btn-outline-primary" href="${routeWithId(ROUTES.print, row.id)}" title="Print"><i class="bi bi-printer"></i></a></div>`;
 }
 
 function routeWithId(template, id) {

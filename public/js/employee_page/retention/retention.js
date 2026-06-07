@@ -131,22 +131,4 @@ $(function () {
     initTables();
     reloadAll();
 
-    $('#retentionWithdrawalForm').on('submit', function (event) {
-        event.preventDefault();
-
-        request({
-            method: 'POST',
-            url: ROUTES.storeWithdrawal,
-            data: $(this).serialize(),
-            successCallback: function (response) {
-                $('#retentionWithdrawalModal').modal('hide');
-                $('#retentionWithdrawalForm')[0].reset();
-                Swal.fire('Saved', response.message || 'Withdrawal request submitted.', 'success');
-                reloadAll();
-            },
-            errorCallback: function (xhr) {
-                validationError(xhr, 'Unable to submit retention withdrawal request.');
-            }
-        });
-    });
 });

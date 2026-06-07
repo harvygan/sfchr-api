@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Pages\Report\DtrFilling;
 
 use App\Http\Controllers\Controller;
 use App\Services\System\ActivityLogger;
+use App\Models\ComBranch;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -30,7 +31,7 @@ class DtrFillingOvertimeRequestController extends Controller
             activity: 'Viewed overtime request report page for filed overtime requests.'
         );
 
-        return view('pages.report.DTRFilling.OverTimeRequest');
+        return view('pages.report.DTRFilling.OverTimeRequest', ['branches' => ComBranch::orderBy('name')->get()]);
     }
 
     public function list(Request $request): JsonResponse
@@ -49,7 +50,8 @@ class DtrFillingOvertimeRequestController extends Controller
             $employeeKeyword = trim((string) ($validated['employee'] ?? ''));
 
             $query = DB::table('ovtimereq as ot')
-                ->leftJoin('employee as e', 'e.id', '=', 'ot.emid');
+                ->leftJoin('employee as e', 'e.id', '=', 'ot.emid')
+                ->leftJoin('employee as approver', 'approver.id', '=', 'ot.appro');
 
             $this->applyFilters($query, $fromDate, $toDate, $employeeKeyword);
 
@@ -64,7 +66,10 @@ class DtrFillingOvertimeRequestController extends Controller
                     'ot.targetacc',
                     'e.fname',
                     'e.mname',
-                    'e.lname'
+                    'e.lname',
+                    'approver.fname as approver_fname',
+                    'approver.mname as approver_mname',
+                    'approver.lname as approver_lname'
                 )
                 ->orderByDesc('ot.datefiling')
                 ->orderByDesc('ot.id')
@@ -83,6 +88,11 @@ class DtrFillingOvertimeRequestController extends Controller
                     'inclusive_date' => $this->buildInclusiveDate($row->dincfdate, $row->dinctdate),
                     'purpose'        => $this->nullText($row->purpose),
                     'target'         => $this->nullText($row->targetacc),
+                    'approver'       => $this->formatOptionalEmployeeName(
+                        $row->approver_fname ?? null,
+                        $row->approver_mname ?? null,
+                        $row->approver_lname ?? null
+                    ),
                 ];
             })->values();
 
@@ -154,6 +164,15 @@ class DtrFillingOvertimeRequestController extends Controller
         } catch (\Throwable $e) {
             return (string) $value;
         }
+    }
+
+    private function formatOptionalEmployeeName(?string $fname, ?string $mname, ?string $lname): string
+    {
+        return trim(implode(' ', array_filter([
+            $fname ? trim($fname) : null,
+            $mname ? trim($mname) : null,
+            $lname ? trim($lname) : null,
+        ])));
     }
 
     private function buildInclusiveDate($from, $to): string

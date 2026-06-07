@@ -28,8 +28,9 @@
      <link href="{{ asset('theme/css/select2.min.css') }}" rel="stylesheet" />
    <link href="{{ asset('theme/css/all.min.css') }}" rel="stylesheet" />
    <link href="{{ asset('theme/css/bootstrap-icons.css') }}" rel="stylesheet" />
-   <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
+  <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
   <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+  <link rel="stylesheet" href="{{ asset('css/shared/print-preview-modal.css') }}">
 
   {{-- <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script> --}}
   <!-- Bootstrap 5 CSS -->
@@ -125,6 +126,8 @@
           </form>
       </div>
   </div>
+  @include('shared.print-preview-modal')
+  <script src="{{ asset('js/shared/print-preview-modal.js') }}"></script>
   {{-- Page-specific JS --}}
   @stack('scripts')
 

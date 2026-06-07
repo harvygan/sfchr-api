@@ -218,6 +218,17 @@ $(function () {
             `;
         }
 
+        if (PERMISSIONS.print) {
+            buttons += `
+                <button type="button"
+                        class="btn btn-sm btn-outline-primary ob-action-btn btn-print-ob"
+                        data-id="${row.id}"
+                        title="Print Field Work Form">
+                    <i class="bi bi-printer"></i>
+                </button>
+            `;
+        }
+
         if (!buttons) {
             buttons = '<span class="text-muted small">No action</span>';
         }
@@ -235,6 +246,7 @@ $(function () {
             const desig = r.designation ?? r.position ?? '';
             const dept = r.department_name ?? r.department ?? '';
             const br = r.branch_name ?? r.branch ?? '';
+            const isSelf = String(empId) === String(DEFAULTS.employeeId || '');
 
             employeeModalTable.row.add([
                 i + 1,
@@ -245,11 +257,12 @@ $(function () {
                 escapeHtml(br),
                 `
                     <button type="button"
-                            class="btn btn-sm btn-outline-primary fw-semibold"
+                            class="btn btn-sm ${isSelf ? 'btn-outline-secondary' : 'btn-outline-primary'} fw-semibold"
                             data-pick="1"
                             data-id="${escapeHtml(empId)}"
-                            data-name="${escapeHtml(name)}">
-                        Select
+                            data-name="${escapeHtml(name)}"
+                            ${isSelf ? 'disabled title="You cannot select yourself as Noted By."' : ''}>
+                        ${isSelf ? 'Self' : 'Select'}
                     </button>
                 `
             ]);
@@ -330,6 +343,7 @@ $(function () {
         $('#noted_by').val(DEFAULTS.supervisorName || '');
         $('#employee_name').val(DEFAULTS.employeeName || '');
         $('#purpose').val('');
+        $('#destination_from').val('');
         $('#destination').val('');
         pickerTarget = null;
 
@@ -363,6 +377,7 @@ $(function () {
                 $('#ob_id').val(row.id ?? '');
                 $('#filing_date').val(row.filing_date ?? '');
                 $('#purpose').val(row.purpose ?? '');
+                $('#destination_from').val(row.destination_from ?? '');
                 $('#destination').val(row.destination ?? '');
                 $('#travel_from').val(row.travel_from ?? '');
                 $('#travel_to').val(row.travel_to ?? '');
@@ -383,6 +398,11 @@ $(function () {
     }
 
     function submitOBForm() {
+        if (String($('#noted_by_id').val() || '') === String(DEFAULTS.employeeId || '')) {
+            Swal.fire('Invalid Noted By', 'Please select a different employee as Noted By.', 'warning');
+            return;
+        }
+
         ajaxRequest({
             url: ROUTES.store,
             method: 'POST',
@@ -524,6 +544,14 @@ $(function () {
             }
 
             deleteOB($(this).data('id'));
+        });
+
+        $obTableBody.on('click', '.btn-print-ob', function () {
+            if (!PERMISSIONS.print) {
+                return;
+            }
+
+            window.openPrintPreview(apiUrl(ROUTES.print, $(this).data('id')), 'Field Work Form Preview');
         });
 
         $obForm.on('submit', function (e) {

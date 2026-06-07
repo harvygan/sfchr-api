@@ -25,6 +25,7 @@ class OBTime extends Model
     public $timestamps = false;
 
     protected $fillable = [
+        'travel_pass_id',
         'dtremid',
         'filingdate',
         'dfdate',
@@ -52,11 +53,13 @@ class OBTime extends Model
         'approvid',
         'approapp',
         'placevisit',
+        'destination_from',
         'leavefile',
         'leavefileapp'
     ];
 
     protected $casts = [
+        'travel_pass_id' => 'integer',
         'dtremid' => 'integer',
         'typerec' => 'integer',
         'noday' => 'float',

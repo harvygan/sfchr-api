@@ -17,6 +17,12 @@ class Holiday extends Model
         'typehol',
         'branchhol',
         'title',
+        'holiday_type',
+        'pay_mode',
+        'pay_percentage',
+        'ot_percentage',
+        'rest_day_percentage',
+        'is_paid',
     ];
 
     protected $casts = [
@@ -24,6 +30,10 @@ class Holiday extends Model
         'typehol' => 'integer',
         'branchhol' => 'integer',
         'ddate' => 'date:Y-m-d',
+        'pay_percentage' => 'decimal:2',
+        'ot_percentage' => 'decimal:2',
+        'rest_day_percentage' => 'decimal:2',
+        'is_paid' => 'boolean',
     ];
 
     public function branch()

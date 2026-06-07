@@ -176,12 +176,16 @@
       <div class="employee-memo-filters">
         <div class="employee-memo-filter-row">
           <div>
+            <label class="form-label fw-semibold mb-1">Type of Offense</label>
+            <select id="employeeMemoCategoryFilter" class="form-select">
+              <option value="">All Types of Offense</option>
+            </select>
+          </div>
+
+          <div>
             <label class="form-label fw-semibold mb-1">Severity</label>
             <select id="employeeMemoSeverityFilter" class="form-select">
               <option value="">All Severity</option>
-              <option value="info">Info</option>
-              <option value="warning">Warning</option>
-              <option value="violation">Violation</option>
             </select>
           </div>
 
@@ -216,6 +220,7 @@
             <tr>
               <th style="width:70px;">No.</th>
               <th style="width:120px;" class="text-center">Severity</th>
+              <th style="width:170px;">Type of Offense</th>
               <th style="min-width:220px;">Title</th>
               <th style="width:140px;" class="text-center">Status</th>
               <th style="width:170px;">Assigned</th>
@@ -234,7 +239,7 @@
 
 <div class="modal fade" id="employeeMemoResponseModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
-    <form id="employeeMemoResponseForm" class="modal-content border-0 shadow-lg">
+    <form id="employeeMemoResponseForm" class="modal-content border-0 shadow-lg" enctype="multipart/form-data">
       @csrf
       <input type="hidden" name="memo_id" id="employeeMemoResponseId">
       <div class="modal-header border-0 pb-0">
@@ -266,7 +271,17 @@
               <textarea class="form-control" name="response_text" rows="1" placeholder="Type your explanation or response here..." required></textarea>
               <button type="submit" class="btn btn-primary px-4 memo-chat-send"><i class="fas fa-paper-plane me-1"></i> Submit</button>
             </div>
+            <div class="mt-3">
+              <label class="form-label small fw-semibold">Attachments</label>
+              <input type="file" class="form-control form-control-sm" name="attachments[]" id="employeeMemoResponseFiles" multiple>
+              <div class="form-text">PDF, image, DOC/DOCX, XLS/XLSX, or TXT. Maximum 100 MB per file.</div>
+              <div id="employeeMemoSelectedFiles" class="small text-muted mt-2"></div>
+            </div>
           </div>
+        </div>
+        <div class="mb-3">
+          <div class="small text-muted mb-1">Submitted Response Attachments</div>
+          <div class="border rounded-3 p-3 bg-light-subtle" id="employeeMemoSubmittedAttachments">No response attachments uploaded.</div>
         </div>
       </div>
       </div>

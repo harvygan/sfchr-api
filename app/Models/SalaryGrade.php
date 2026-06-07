@@ -14,10 +14,15 @@ class SalaryGrade extends Model
     protected $fillable = [
         'code',
         'sgamount',
+        'base_days',
         'sghalf',
         'dayamt',
         'hramt',
         'mnamt'
+    ];
+
+    protected $casts = [
+        'base_days' => 'decimal:2',
     ];
 
     public function payrollEntries()

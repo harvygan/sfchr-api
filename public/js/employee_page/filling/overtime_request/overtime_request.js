@@ -192,7 +192,7 @@ $(function () {
     function renderActions(row) {
         let html = '<div class="d-flex justify-content-end gap-1">';
 
-        html += `
+        if (PERMISSIONS.download) html += `
             <button type="button"
                     class="btn btn-sm btn-outline-success ot-action-btn btn-print-ot"
                     data-id="${row.id}"
@@ -258,6 +258,7 @@ $(function () {
         employeeModalTable.clear();
 
         (Array.isArray(rows) ? rows : []).forEach(function (row, index) {
+            const isSelf = String(row.id || '') === String(DEFAULTS.employeeId || '');
             employeeModalTable.row.add([
                 index + 1,
                 escapeHtml(row.code ?? ''),
@@ -266,11 +267,12 @@ $(function () {
                 escapeHtml(row.department_name ?? ''),
                 escapeHtml(row.branch_name ?? ''),
                 `<button type="button"
-                         class="btn btn-sm btn-outline-primary fw-semibold"
+                         class="btn btn-sm ${isSelf ? 'btn-outline-secondary' : 'btn-outline-primary'} fw-semibold"
                          data-pick="1"
                          data-id="${escapeHtml(row.id)}"
-                         data-name="${escapeHtml(row.employee_name ?? '')}">
-                    Select
+                         data-name="${escapeHtml(row.employee_name ?? '')}"
+                         ${isSelf ? 'disabled title="You cannot select yourself as approver."' : ''}>
+                    ${isSelf ? 'Self' : 'Select'}
                  </button>`
             ]);
         });
@@ -306,6 +308,8 @@ $(function () {
                 $('#am_out').val(String(row.am_out ?? '').slice(0, 5));
                 $('#pm_in').val(String(row.pm_in ?? '').slice(0, 5));
                 $('#pm_out').val(String(row.pm_out ?? '').slice(0, 5));
+                $('#ot_start_at').val(row.ot_start_at ?? '');
+                $('#ot_end_at').val(row.ot_end_at ?? '');
                 $('#target_accomplishment').val(row.target_accomplishment ?? '');
 
                 $('#filed_by_id').val(row.filed_by_id ?? DEFAULTS.employeeId);
@@ -382,6 +386,8 @@ $(function () {
         $('#am_out').val(DEFAULTS.amOut || '12:00');
         $('#pm_in').val(DEFAULTS.pmIn || '13:00');
         $('#pm_out').val(DEFAULTS.pmOut || '17:00');
+        $('#ot_start_at').val(`${DEFAULTS.today || ''}T17:00`);
+        $('#ot_end_at').val(`${DEFAULTS.today || ''}T18:00`);
         $('#target_accomplishment').val('');
 
         $('#filed_by_id').val(DEFAULTS.employeeId || '');
@@ -407,6 +413,22 @@ $(function () {
     }
 
     function submitOTForm() {
+        const selectedApprovers = [
+            $('#immediate_superior_id').val(),
+            $('#hrad_id').val(),
+            $('#approved_by_id').val()
+        ].filter(Boolean);
+
+        if (selectedApprovers.some(id => String(id) === String(DEFAULTS.employeeId || ''))) {
+            Swal.fire('Invalid Approver', 'Please select approvers that are different from yourself.', 'warning');
+            return;
+        }
+
+        if ((new Set(selectedApprovers.map(String))).size !== selectedApprovers.length) {
+            Swal.fire('Duplicate Approver', 'Each overtime approver must be a different employee.', 'warning');
+            return;
+        }
+
         ajaxRequest({
             url: ROUTES.store,
             method: 'POST',
@@ -464,20 +486,6 @@ $(function () {
             openOTModal();
         });
 
-        $('#btnPickImmediateSuperior').on('click', function () {
-            pickerTarget = 'immediate_superior';
-            resetEmployeePickerFilters();
-            loadEmployees();
-            employeeModalInstance?.show();
-        });
-
-        $('#btnPickHrad').on('click', function () {
-            pickerTarget = 'hrad';
-            resetEmployeePickerFilters();
-            loadEmployees();
-            employeeModalInstance?.show();
-        });
-
         $('#btnPickApprovedBy').on('click', function () {
             pickerTarget = 'approved_by';
             resetEmployeePickerFilters();
@@ -487,16 +495,6 @@ $(function () {
 
         $('#empFilterBranch, #empFilterDepartment').on('change', function () {
             loadEmployees();
-        });
-
-        $('#btnClearImmediateSuperior').on('click', function () {
-            $('#immediate_superior_id').val('');
-            $('#immediate_superior').val('');
-        });
-
-        $('#btnClearHrad').on('click', function () {
-            $('#hrad_id').val('');
-            $('#hrad').val('');
         });
 
         $('#btnClearApprovedBy').on('click', function () {
@@ -512,16 +510,6 @@ $(function () {
         $employeeTableBody.on('click', 'button[data-pick="1"]', function () {
             const id = $(this).data('id');
             const name = decodeHtml($(this).data('name'));
-
-            if (pickerTarget === 'immediate_superior') {
-                $('#immediate_superior_id').val(id);
-                $('#immediate_superior').val(name);
-            }
-
-            if (pickerTarget === 'hrad') {
-                $('#hrad_id').val(id);
-                $('#hrad').val(name);
-            }
 
             if (pickerTarget === 'approved_by') {
                 $('#approved_by_id').val(id);
@@ -548,7 +536,7 @@ $(function () {
         });
 
         $otTableBody.on('click', '.btn-print-ot', function () {
-            window.print();
+            window.openPrintPreview(routeWithId(ROUTES.print, $(this).data('id')), 'Overtime Request Form Preview');
         });
 
         $otForm.on('submit', function (e) {

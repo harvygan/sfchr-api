@@ -63,11 +63,7 @@ class EmployeeOvertimeClaimApprovalController extends Controller
                 'hrHeadEmployee:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
             ])
-            ->where(function ($query) use ($approver) {
-                $query->where('notedby', (string) $approver->id)
-                    ->orWhere('hrhead', (string) $approver->id)
-                    ->orWhere('appro', (string) $approver->id);
-            })
+            ->where('appro', (string) $approver->id)
             ->where('appnoted', '1')
             ->where('apphead', '1')
             ->where('appreq', '1')
@@ -136,11 +132,7 @@ class EmployeeOvertimeClaimApprovalController extends Controller
                 'approvedBy:id,fname,mname,lname',
             ])
             ->where('id', $id)
-            ->where(function ($query) use ($approver) {
-                $query->where('notedby', (string) $approver->id)
-                    ->orWhere('hrhead', (string) $approver->id)
-                    ->orWhere('appro', (string) $approver->id);
-            })
+            ->where('appro', (string) $approver->id)
             ->first();
 
         if (! $row) {
@@ -163,6 +155,11 @@ class EmployeeOvertimeClaimApprovalController extends Controller
                 'inclusive_from'     => $row->dincfdate,
                 'inclusive_to'       => $row->dinctdate,
                 'inclusive_hours'    => $row->inchr ?? '0.000',
+                'ot_start_at'        => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
+                'ot_end_at'          => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
+                'approved_payable_start_at' => optional($row->approved_payable_start_at)?->format('Y-m-d\TH:i'),
+                'approved_payable_end_at' => optional($row->approved_payable_end_at)?->format('Y-m-d\TH:i'),
+                'manual_adjustment_reason' => $row->manual_adjustment_reason,
                 'accomplishment'     => $row->accomplish ?? '',
                 'filed_by'           => $row->requestedBy?->full_name ?? '',
                 'immediate_superior' => $row->notedBy?->full_name ?? '',
@@ -188,11 +185,7 @@ class EmployeeOvertimeClaimApprovalController extends Controller
                 'employeeByDtr:id,ecode,fname,mname,lname,dtrid',
             ])
             ->where('id', $id)
-            ->where(function ($query) use ($approver) {
-                $query->where('notedby', (string) $approver->id)
-                    ->orWhere('hrhead', (string) $approver->id)
-                    ->orWhere('appro', (string) $approver->id);
-            })
+            ->where('appro', (string) $approver->id)
             ->first();
 
         if (! $row) {
@@ -244,11 +237,7 @@ class EmployeeOvertimeClaimApprovalController extends Controller
                 'employeeByDtr:id,ecode,fname,mname,lname,dtrid',
             ])
             ->where('id', $id)
-            ->where(function ($query) use ($approver) {
-                $query->where('notedby', (string) $approver->id)
-                    ->orWhere('hrhead', (string) $approver->id)
-                    ->orWhere('appro', (string) $approver->id);
-            })
+            ->where('appro', (string) $approver->id)
             ->first();
 
         if (! $row) {
@@ -403,16 +392,8 @@ class EmployeeOvertimeClaimApprovalController extends Controller
 
     private function resolveApproverRole(Ovtimereq $row, EmployeeModel $approver): string
     {
-        if ((int) ($row->notedby ?? 0) === (int) $approver->id) {
-            return 'Immediate Superior';
-        }
-
-        if ((int) ($row->hrhead ?? 0) === (int) $approver->id) {
-            return 'HR Head';
-        }
-
         if ((int) ($row->appro ?? 0) === (int) $approver->id) {
-            return 'Approving Authority';
+            return 'Selected Approver';
         }
 
         return 'Unknown';

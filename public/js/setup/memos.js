@@ -1,5 +1,7 @@
 let memoTable;
 let memoRecords = [];
+let memoCategories = [];
+let memoSeverityLevels = [];
 let employeeMemoOptions = [];
 let memoBranchOptions = [];
 let memoDepartmentOptions = [];
@@ -7,6 +9,8 @@ let selectedMemoEmployees = new Map();
 let memoCreateModalInstance = null;
 let memoEmployeePickerModalInstance = null;
 let memoDecisionModalInstance = null;
+let memoCategoriesModalInstance = null;
+let memoSeveritiesModalInstance = null;
 let returnToMemoCreateModal = false;
 let memoAttachmentPreviewUrls = [];
 let selectedMemoFiles = [];
@@ -16,10 +20,14 @@ $(document).ready(function () {
   const memoCreateModalEl = document.getElementById('memoCreateModal');
   const memoEmployeePickerModalEl = document.getElementById('memoEmployeePickerModal');
   const memoDecisionModalEl = document.getElementById('memoDecisionModal');
+  const memoCategoriesModalEl = document.getElementById('memoCategoriesModal');
+  const memoSeveritiesModalEl = document.getElementById('memoSeveritiesModal');
 
   memoCreateModalInstance = memoCreateModalEl ? new bootstrap.Modal(memoCreateModalEl) : null;
   memoEmployeePickerModalInstance = memoEmployeePickerModalEl ? new bootstrap.Modal(memoEmployeePickerModalEl) : null;
   memoDecisionModalInstance = memoDecisionModalEl ? new bootstrap.Modal(memoDecisionModalEl) : null;
+  memoCategoriesModalInstance = memoCategoriesModalEl ? new bootstrap.Modal(memoCategoriesModalEl) : null;
+  memoSeveritiesModalInstance = memoSeveritiesModalEl ? new bootstrap.Modal(memoSeveritiesModalEl) : null;
 
   memoTable = $('#memoTable').DataTable({
     processing: true,
@@ -30,8 +38,8 @@ $(document).ready(function () {
     dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     pageLength: 10,
     columnDefs: [
-      { targets: [4, 5, 6, 8], className: 'text-center' },
-      { targets: 8, className: 'text-end' }
+      { targets: [5, 6, 7, 9], className: 'text-center' },
+      { targets: 9, className: 'text-end' }
     ]
   });
 
@@ -40,6 +48,11 @@ $(document).ready(function () {
   });
 
   $('#btnCreateMemo').on('click', openMemoCreateModal);
+  $('#btnManageMemoCategories').on('click', function () { memoCategoriesModalInstance?.show(); });
+  $('#btnManageMemoSeverities').on('click', function () { memoSeveritiesModalInstance?.show(); });
+  $('#memoCategoryFilter, #memoSeverityFilter, #memoStatusFilter').on('change', renderFilteredMemoTable);
+  $('#memoCategoryForm').on('submit', saveMemoCategory);
+  $('#memoSeverityForm').on('submit', saveMemoSeverity);
   $('#btnOpenMemoEmployeeModal').on('click', function () {
     returnToMemoCreateModal = true;
     memoCreateModalInstance?.hide();
@@ -82,6 +95,8 @@ $(document).ready(function () {
   }
 
   loadMemoEmployees();
+  loadMemoCategories();
+  loadMemoSeverityLevels();
   loadMemos();
   initMemoSelect2();
 });
@@ -110,10 +125,14 @@ function initMemoSelect2() {
     dropdownParent: $('#memoEmployeePickerModal')
   });
 
-  $('#memoCreateForm select[name="severity"]').select2({
+  $('#memoCreateForm select[name="offense_category_id"], #memoCreateForm select[name="severity_level_id"]').select2({
     ...base,
-    minimumResultsForSearch: Infinity,
     dropdownParent: $('#memoCreateModal')
+  });
+
+  $('#memoCategoryFilter, #memoSeverityFilter, #memoStatusFilter').select2({
+    ...base,
+    allowClear: true
   });
 
   $('#memoDecisionForm select[name="decision_type"]').select2({
@@ -157,6 +176,195 @@ function fillMemoEmployeeFilters() {
 
   memoDepartmentOptions.forEach((department) => {
     departmentSelect.append(new Option(department.name, department.id, false, false));
+  });
+}
+
+function loadMemoCategories() {
+  ajaxRequest({
+    method: 'GET',
+    url: window.memoRoutes.categoriesLoad,
+    successCallback: function (response) {
+      memoCategories = response.data?.categories || [];
+      const active = memoCategories.filter((item) => Boolean(item.is_active));
+      const issueSelect = $('#memoCreateForm select[name="offense_category_id"]');
+      const filterSelect = $('#memoCategoryFilter');
+      issueSelect.find('option:not(:first)').remove();
+      filterSelect.find('option:not(:first)').remove();
+      active.forEach((item) => {
+        issueSelect.append(new Option(item.name, item.id));
+        filterSelect.append(new Option(item.name, item.id));
+      });
+      issueSelect.trigger('change.select2');
+      filterSelect.trigger('change.select2');
+      renderMemoCategoryRows();
+    }
+  });
+}
+
+function renderMemoCategoryRows() {
+  const body = $('#memoCategoryBody').empty();
+  memoCategories.forEach((item) => {
+    body.append(`
+      <tr>
+        <td>${escapeHtml(item.name)}</td>
+        <td>${escapeHtml(item.code || '-')}</td>
+        <td>${item.is_active ? 'Active' : 'Inactive'}</td>
+        <td class="text-end">
+          <button type="button" class="btn btn-sm btn-outline-success" onclick="editMemoCategory(${item.id})">Edit</button>
+          ${item.is_active
+            ? `<button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteMemoCategory(${item.id})">Deactivate/Delete</button>`
+            : `<button type="button" class="btn btn-sm btn-outline-primary" onclick="activateMemoCategory(${item.id})">Activate</button>`}
+        </td>
+      </tr>
+    `);
+  });
+}
+
+function saveMemoCategory(e) {
+  e.preventDefault();
+  const id = $('#memoCategoryForm input[name="id"]').val();
+  ajaxRequest({
+    method: id ? 'PUT' : 'POST',
+    url: id ? window.memoRoutes.categoriesUpdate : window.memoRoutes.categoriesStore,
+    data: $('#memoCategoryForm').serialize(),
+    successCallback: function (response) {
+      $('#memoCategoryForm')[0].reset();
+      $('#memoCategoryForm input[name="id"]').val('');
+      loadMemoCategories();
+      Swal.fire({ icon: 'success', title: 'Saved', text: response.message, timer: 1400, showConfirmButton: false });
+    },
+    errorCallback: function (xhr) { Swal.fire('Error', buildValidationMessage(xhr) || 'Unable to save category.', 'error'); }
+  });
+}
+
+function editMemoCategory(id) {
+  const item = memoCategories.find((row) => Number(row.id) === Number(id));
+  if (!item) return;
+  $('#memoCategoryForm input[name="id"]').val(item.id);
+  $('#memoCategoryForm input[name="name"]').val(item.name || '');
+  $('#memoCategoryForm input[name="code"]').val(item.code || '');
+  $('#memoCategoryForm input[name="description"]').val(item.description || '');
+}
+
+function deleteMemoCategory(id) {
+  ajaxRequest({
+    method: 'DELETE',
+    url: window.memoRoutes.categoriesDelete,
+    data: { id: id },
+    successCallback: function (response) {
+      loadMemoCategories();
+      Swal.fire({ icon: 'success', title: 'Updated', text: response.message, timer: 1400, showConfirmButton: false });
+    },
+    errorCallback: function (xhr) { Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to remove category.', 'error'); }
+  });
+}
+
+function activateMemoCategory(id) {
+  const item = memoCategories.find((row) => Number(row.id) === Number(id));
+  if (!item) return;
+  ajaxRequest({
+    method: 'PUT',
+    url: window.memoRoutes.categoriesUpdate,
+    data: { id: item.id, name: item.name, code: item.code || '', description: item.description || '', is_active: 1 },
+    successCallback: function (response) {
+      loadMemoCategories();
+      Swal.fire({ icon: 'success', title: 'Activated', text: response.message, timer: 1400, showConfirmButton: false });
+    }
+  });
+}
+
+function loadMemoSeverityLevels() {
+  ajaxRequest({
+    method: 'GET',
+    url: window.memoRoutes.severitiesLoad,
+    successCallback: function (response) {
+      memoSeverityLevels = response.data?.levels || [];
+      const active = memoSeverityLevels.filter((item) => Boolean(item.is_active));
+      const issueSelect = $('#memoCreateForm select[name="severity_level_id"]');
+      const filterSelect = $('#memoSeverityFilter');
+      issueSelect.find('option:not(:first)').remove();
+      filterSelect.find('option:not(:first)').remove();
+      active.forEach((item) => {
+        issueSelect.append(new Option(item.name, item.id));
+        filterSelect.append(new Option(item.name, item.id));
+      });
+      issueSelect.trigger('change.select2');
+      filterSelect.trigger('change.select2');
+      renderMemoSeverityRows();
+    }
+  });
+}
+
+function renderMemoSeverityRows() {
+  const body = $('#memoSeverityBody').empty();
+  memoSeverityLevels.forEach((item) => {
+    body.append(`
+      <tr>
+        <td>${escapeHtml(item.name)}</td>
+        <td><span class="badge bg-${escapeHtml(item.color || 'secondary')}-subtle text-${escapeHtml(item.color || 'secondary')}">${escapeHtml(item.color || 'secondary')}</span></td>
+        <td>${item.is_active ? 'Active' : 'Inactive'}</td>
+        <td class="text-end">
+          <button type="button" class="btn btn-sm btn-outline-success" onclick="editMemoSeverity(${item.id})">Edit</button>
+          ${item.is_active
+            ? `<button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteMemoSeverity(${item.id})">Deactivate/Delete</button>`
+            : `<button type="button" class="btn btn-sm btn-outline-primary" onclick="activateMemoSeverity(${item.id})">Activate</button>`}
+        </td>
+      </tr>
+    `);
+  });
+}
+
+function saveMemoSeverity(e) {
+  e.preventDefault();
+  const id = $('#memoSeverityForm input[name="id"]').val();
+  ajaxRequest({
+    method: id ? 'PUT' : 'POST',
+    url: id ? window.memoRoutes.severitiesUpdate : window.memoRoutes.severitiesStore,
+    data: $('#memoSeverityForm').serialize(),
+    successCallback: function (response) {
+      $('#memoSeverityForm')[0].reset();
+      $('#memoSeverityForm input[name="id"]').val('');
+      loadMemoSeverityLevels();
+      Swal.fire({ icon: 'success', title: 'Saved', text: response.message, timer: 1400, showConfirmButton: false });
+    },
+    errorCallback: function (xhr) { Swal.fire('Error', buildValidationMessage(xhr) || 'Unable to save severity.', 'error'); }
+  });
+}
+
+function editMemoSeverity(id) {
+  const item = memoSeverityLevels.find((row) => Number(row.id) === Number(id));
+  if (!item) return;
+  $('#memoSeverityForm input[name="id"]').val(item.id);
+  $('#memoSeverityForm input[name="name"]').val(item.name || '');
+  $('#memoSeverityForm input[name="code"]').val(item.code || '');
+  $('#memoSeverityForm select[name="color"]').val(item.color || 'secondary');
+  $('#memoSeverityForm input[name="sort_order"]').val(item.sort_order || 0);
+}
+
+function deleteMemoSeverity(id) {
+  ajaxRequest({
+    method: 'DELETE',
+    url: window.memoRoutes.severitiesDelete,
+    data: { id: id },
+    successCallback: function (response) {
+      loadMemoSeverityLevels();
+      Swal.fire({ icon: 'success', title: 'Updated', text: response.message, timer: 1400, showConfirmButton: false });
+    },
+    errorCallback: function (xhr) { Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to remove severity.', 'error'); }
+  });
+}
+
+function activateMemoSeverity(id) {
+  const item = memoSeverityLevels.find((row) => Number(row.id) === Number(id));
+  if (!item) return;
+  ajaxRequest({
+    method: 'PUT',
+    url: window.memoRoutes.severitiesUpdate,
+    data: { id: item.id, name: item.name, code: item.code || '', color: item.color || 'secondary', sort_order: item.sort_order || 0, is_active: 1 },
+    successCallback: function (response) {
+      loadMemoSeverityLevels();
+      Swal.fire({ icon: 'success', title: 'Activated', text: response.message, timer: 1400, showConfirmButton: false });
+    }
   });
 }
 
@@ -298,13 +506,27 @@ function loadMemos(callback) {
     url: window.memoRoutes.load,
     successCallback: function (response) {
       memoRecords = response.data?.memos || [];
-      renderMemoTable(memoRecords);
+      renderFilteredMemoTable();
       if (typeof callback === 'function') callback();
     },
     errorCallback: function (xhr) {
       Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load memos.', 'error');
     }
   });
+}
+
+function renderFilteredMemoTable() {
+  const categoryId = String($('#memoCategoryFilter').val() || '');
+  const severityId = String($('#memoSeverityFilter').val() || '');
+  const status = String($('#memoStatusFilter').val() || '');
+  const rows = memoRecords.filter((memo) => {
+    if (categoryId && String(memo.offense_category_id || '') !== categoryId) return false;
+    if (severityId && String(memo.severity_level_id || '') !== severityId) return false;
+    if (status && String(memo.effective_status || '') !== status) return false;
+    return true;
+  });
+
+  renderMemoTable(rows);
 }
 
 function renderMemoTable(records) {
@@ -324,8 +546,9 @@ function renderMemoTable(records) {
       index + 1,
       `<div class="fw-semibold">${escapeHtml(memo.employee?.name || '-')}</div><small class="text-muted">${escapeHtml(memo.employee?.ecode || '')}</small>`,
       `<div class="fw-semibold">${escapeHtml(memo.title || '-')}</div>`,
+      escapeHtml(memo.offense_category_name || 'Uncategorized'),
       `<div class="memo-description-preview">${escapeHtml(memo.description || '-')}</div>`,
-      memoSeverityBadge(memo.severity),
+      memoSeverityBadge(memo),
       memoStatusBadge(memo.response_status),
       memoDecisionBadge(memo),
       `<div>${escapeHtml(memo.assigned_at_label || '-')}</div><small class="text-muted">${escapeHtml(memo.assigned_by_name || '')}</small>`,
@@ -344,6 +567,8 @@ function openMemoCreateModal() {
   $('#memoEmployeeDepartmentFilter').val('');
   $('#memoEmployeeSearch').val('');
   $('#memoSelectAllEmployees').prop('checked', false);
+  $('#memoCreateForm select[name="offense_category_id"]').val('').trigger('change');
+  $('#memoCreateForm select[name="severity_level_id"]').val('').trigger('change');
   resetMemoAttachmentUploadPreview();
   renderMemoEmployeePickerTable();
   syncSelectedMemoEmployees();
@@ -404,6 +629,7 @@ function openMemoDecisionModal(id) {
   $('#memoDecisionTitle').text(memo.title || '-');
   $('#memoDecisionConversation').html(renderMemoDecisionConversation(memo));
   $('#memoDecisionAttachments').html(renderMemoDecisionAttachments(attachments));
+  $('#memoDecisionResponseAttachments').html(renderMemoDecisionAttachments(memo.response?.attachments || []));
   $('#memoDecisionForm select[name="decision_type"]').val(memo.decision?.decision_type || '').trigger('change');
   $('#memoDecisionForm input[name="decided_at"]').val(memo.decision?.decided_at || new Date().toISOString().slice(0, 10));
   $('#memoDecisionForm textarea[name="remarks"]').val('');
@@ -472,14 +698,19 @@ function deleteMemo(id, title) {
   });
 }
 
-function memoSeverityBadge(value) {
+function memoSeverityBadge(memo) {
+  const value = memo?.severity || '';
+  const color = memo?.severity_color || (value === 'violation' ? 'danger' : value);
   const map = {
     info: 'bg-info-subtle text-info border border-info-subtle',
     warning: 'bg-warning-subtle text-warning border border-warning-subtle',
     violation: 'bg-danger-subtle text-danger border border-danger-subtle'
   };
-  const label = String(value || '').replace('_', ' ');
-  return `<span class="badge memo-severity-badge ${map[value] || 'bg-secondary-subtle text-secondary border border-secondary-subtle'}">${capitalize(label)}</span>`;
+  const label = memo?.severity_name || String(value || '').replace('_', ' ');
+  const badgeClass = memo?.severity_color
+    ? `bg-${color}-subtle text-${color} border border-${color}-subtle`
+    : (map[value] || 'bg-secondary-subtle text-secondary border border-secondary-subtle');
+  return `<span class="badge memo-severity-badge ${badgeClass}">${escapeHtml(label)}</span>`;
 }
 
 function memoStatusBadge(value) {
@@ -775,3 +1006,9 @@ function formatFileSize(bytes) {
 
 window.openMemoDecisionModal = openMemoDecisionModal;
 window.deleteMemo = deleteMemo;
+window.editMemoCategory = editMemoCategory;
+window.deleteMemoCategory = deleteMemoCategory;
+window.activateMemoCategory = activateMemoCategory;
+window.editMemoSeverity = editMemoSeverity;
+window.deleteMemoSeverity = deleteMemoSeverity;
+window.activateMemoSeverity = activateMemoSeverity;

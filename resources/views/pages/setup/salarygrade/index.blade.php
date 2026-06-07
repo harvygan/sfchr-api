@@ -74,6 +74,7 @@
               <th width="70">No.</th>
               <th>Code</th>
               <th class="text-end">Monthly Salary</th>
+              <th class="text-end">Base Days</th>
               <th class="text-end">Semi-Monthly Salary</th>
               <th class="text-end">Per Day</th>
               <th class="text-end">Per Hour</th>
@@ -130,6 +131,19 @@
                    name="sgamount"
                    id="sgamount"
                    placeholder="0.00">
+          </div>
+
+          <div class="col-12">
+            <label class="form-label">Base Days</label>
+            <input type="number" inputmode="decimal"
+                   class="form-control text-end"
+                   name="base_days"
+                   id="base_days"
+                   min="0.01"
+                   max="31"
+                   step="0.01"
+                   value="22"
+                   placeholder="22.00">
           </div>
 
           <div class="col-12">
