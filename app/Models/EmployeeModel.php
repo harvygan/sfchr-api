@@ -95,9 +95,13 @@ class EmployeeModel extends Model
         'empos',
         'dateeffect',
         'dateperma',
+        'employee_type',
+        'work_category',
         'dateregsign',
         'reasonforresign',
         'lastdaywork',
+        'inactive_date',
+        'inactive_reason',
         'superid',
         'emploc',
     ];
@@ -110,6 +114,9 @@ class EmployeeModel extends Model
         'empos' => 'integer',
         'superid' => 'integer',
         'emrem' => 'integer',
+        'dateregsign' => 'date:Y-m-d',
+        'lastdaywork' => 'date:Y-m-d',
+        'inactive_date' => 'date:Y-m-d',
     ];
 
     protected $appends = ['full_name'];
@@ -117,6 +124,34 @@ class EmployeeModel extends Model
     public function getFullNameAttribute(): string
     {
         return trim(collect([$this->fname, $this->mname, $this->lname])->filter()->implode(' '));
+    }
+
+    public function getEmployeeTypeLabelAttribute(): string
+    {
+        return match ((string) ($this->employee_type ?? 'regular')) {
+            'non_regularized' => 'Non-Regularized',
+            'outsourced' => 'Outsourced',
+            default => 'Regular',
+        };
+    }
+
+    public function getWorkCategoryLabelAttribute(): string
+    {
+        return ((string) ($this->work_category ?? 'office')) === 'non_office'
+            ? 'Non-Office'
+            : 'Office';
+    }
+
+    public function getHolidayPayEligibleAttribute(): bool
+    {
+        return ((string) ($this->work_category ?? 'office')) !== 'non_office';
+    }
+
+    public function getSalaryBasisAttribute(): string
+    {
+        return ((string) ($this->employee_type ?? 'regular')) === 'outsourced'
+            ? 'Fixed'
+            : 'Attendance-Based';
     }
 
     public function travelPasses()
@@ -462,6 +497,11 @@ class EmployeeModel extends Model
         return $this->hasMany(EmResignedModel::class, 'emid', 'id');
     }
 
+    public function latestResignation()
+    {
+        return $this->hasOne(EmResignedModel::class, 'emid', 'id')->latestOfMany('id');
+    }
+
     public function dtrMacRecords()
     {
         return $this->hasMany(DtrMac::class, 'emid', 'dtrid');
@@ -563,6 +603,11 @@ class EmployeeModel extends Model
     public function assignedRetentionWithdrawalRequests()
     {
         return $this->hasMany(EmployeeRetentionWithdrawalRequest::class, 'operations_manager_employee_id', 'id');
+    }
+
+    public function serviceChargeFilings()
+    {
+        return $this->hasMany(ServiceChargeFiling::class, 'employee_id', 'id');
     }
 
     public function issuedItems()

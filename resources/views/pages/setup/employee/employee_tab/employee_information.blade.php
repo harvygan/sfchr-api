@@ -164,6 +164,24 @@
           </div>
 
           <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Employee Type</label>
+            <select class="form-select" name="employee_type">
+              <option value="regular">Regular</option>
+              <option value="non_regularized">Non-Regularized</option>
+              <option value="outsourced">Outsourced</option>
+            </select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Work Category</label>
+            <select class="form-select" name="work_category">
+              <option value="office">Office</option>
+              <option value="non_office">Non-Office</option>
+            </select>
+            <div class="form-text">Non-Office employees are not eligible for holiday pay.</div>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">Branch</label>
             <select class="form-select" name="branch">
               <option value="">Select Branch</option>
@@ -198,6 +216,55 @@
             </div>
           </div>
 
+        </div>
+      </div>
+    </div>
+
+    <div class="card shadow-sm mb-2" id="resignationInfoCard" style="display:none;">
+      <div class="card-header bg-light fw-semibold text-primary">
+        <i class="fa-solid fa-person-walking-arrow-right me-2"></i>Resignation Information
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Employment Status</label>
+            <div><span class="badge rounded-pill bg-secondary" data-resign-field="employment_status">Inactive</span></div>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Resignation Status</label>
+            <div><span class="badge rounded-pill bg-warning text-dark" data-resign-field="status">Pending</span></div>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Resignation Date</label>
+            <div class="form-control-plaintext" data-resign-field="datefile">-</div>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Effective Date</label>
+            <div class="form-control-plaintext" data-resign-field="dateeffect">-</div>
+          </div>
+
+          <div class="col-lg-6">
+            <label class="form-label fw-semibold">Reason</label>
+            <div class="form-control-plaintext" data-resign-field="reason">-</div>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Approved By</label>
+            <div class="form-control-plaintext" data-resign-field="approved_by">-</div>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Approved At</label>
+            <div class="form-control-plaintext" data-resign-field="approved_at">-</div>
+          </div>
+
+          <div class="col-12">
+            <label class="form-label fw-semibold">Action Remarks</label>
+            <div class="form-control-plaintext" data-resign-field="action_remarks">-</div>
+          </div>
         </div>
       </div>
     </div>

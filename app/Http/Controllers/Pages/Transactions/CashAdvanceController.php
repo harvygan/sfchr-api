@@ -45,7 +45,7 @@ class CashAdvanceController extends Controller
         $keyword = trim((string) ($validated['employee'] ?? ''));
 
         $rows = CashAdvance::query()
-            ->with(['employee', 'operationsManager', 'employeeAccountCharge'])
+            ->with(['employee', 'operationsManager', 'approvedByEmployee', 'employeeAccountCharge'])
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
             })
@@ -84,6 +84,7 @@ class CashAdvanceController extends Controller
                 'employeeAccountCharge.deductions',
                 'employeeAccountCharge.histories.actorUser',
                 'operationsManager',
+                'approvedByEmployee',
                 'operationsManagerActionUser',
             ])
             ->find($id);
@@ -278,6 +279,8 @@ class CashAdvanceController extends Controller
             'existing_balance_amount' => (float) ($cashAdvance->existing_balance_amount ?? $this->activePriorValeBalance($cashAdvance)),
             'operations_manager_status' => $cashAdvance->operations_manager_status,
             'operations_manager_name' => $cashAdvance->operationsManager?->full_name ?? '',
+            'checked_by_name' => $cashAdvance->operationsManager?->full_name ?? '',
+            'approved_by_employee_name' => $cashAdvance->approvedByEmployee?->full_name ?? '',
             'operations_manager_approved_at' => optional($cashAdvance->operations_manager_approved_at)->format('Y-m-d H:i:s'),
             'operations_manager_rejected_at' => optional($cashAdvance->operations_manager_rejected_at)->format('Y-m-d H:i:s'),
             'operations_manager_rejection_reason' => $cashAdvance->operations_manager_rejection_reason,

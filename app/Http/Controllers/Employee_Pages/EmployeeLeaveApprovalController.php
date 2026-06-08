@@ -138,7 +138,7 @@ class EmployeeLeaveApprovalController extends Controller
                 'can_approve'           => $this->isPending($leave),
                 'can_disapprove'        => $this->isPending($leave),
                 'recommendation_status' => match ((int) ($leave->supervisorApprovalRecord?->rem ?? 0)) {
-                    1 => 'Recommended',
+                    1 => 'Checked by Department Head',
                     2 => 'Disapproved',
                     default => 'Pending',
                 },
@@ -176,10 +176,10 @@ class EmployeeLeaveApprovalController extends Controller
 
             return [
                 'success' => true,
-                'message' => 'Leave application recommended successfully.',
+                'message' => 'Leave application checked successfully.',
                 'activity' => $this->buildLeaveApprovalActivity(
                     $lockedLeave,
-                    'Recommended',
+                    'Checked by Department Head',
                     $validated['recommendation_remark'] ?? null,
                     'recommendation_remark'
                 ),
@@ -280,7 +280,7 @@ class EmployeeLeaveApprovalController extends Controller
     private function resolveStatus(LeaveFile $leave): string
     {
         return match ((int) ($leave->apprec ?? 0)) {
-            1 => 'Recommended',
+            1 => 'Checked',
             2 => 'Disapproved',
             default => 'Pending',
         };

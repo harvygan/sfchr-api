@@ -181,7 +181,7 @@ $(function () {
         $('#cashAdvanceOperationsManager').select2({
             width: '100%',
             dropdownParent: $('#cashAdvanceModal'),
-            placeholder: 'Search Operations Manager',
+            placeholder: 'Search Department Head Checker',
             ajax: { url: ROUTES.employees, dataType: 'json', delay: 250, data: params => ({ q: params.term || '' }), processResults: data => data }
         });
     }

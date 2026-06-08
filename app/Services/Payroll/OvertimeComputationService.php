@@ -64,7 +64,7 @@ class OvertimeComputationService
         $holidayAdditional = 0.0;
         $restDayAdditional = 0.0;
 
-        if ($holiday && ($holiday->is_paid ?? true)) {
+        if ($holiday && $this->isHolidayPayEligible($employee) && ($holiday->is_paid ?? true)) {
             $holidayAdditional = (float) ($holiday->ot_percentage ?? $holiday->pay_percentage ?? 0);
             if ($isRestDay) {
                 $restDayAdditional = (float) ($holiday->rest_day_percentage ?? 0);
@@ -76,10 +76,16 @@ class OvertimeComputationService
             'holiday_name' => $holiday?->title,
             'holiday_type' => $holiday?->holiday_type,
             'is_rest_day' => $isRestDay,
+            'holiday_pay_eligible' => $this->isHolidayPayEligible($employee),
             'holiday_percentage' => $holidayAdditional,
             'rest_day_percentage' => $restDayAdditional,
             'rate_percent' => round(self::LEGACY_OT_RATE_PERCENT + $holidayAdditional + $restDayAdditional, 2),
         ];
+    }
+
+    private function isHolidayPayEligible(EmployeeModel $employee): bool
+    {
+        return (string) ($employee->work_category ?? 'office') !== 'non_office';
     }
 
     private function holidayForDate(EmployeeModel $employee, string $date): ?Holiday

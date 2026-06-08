@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Pages\Transactions\Employee;
 
 use App\Http\Controllers\Controller;
+use App\Models\AttendanceSetting;
 use App\Models\EmSched;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class DtrScheduleController extends Controller
@@ -21,11 +23,15 @@ class DtrScheduleController extends Controller
             'index',
             'list',
             'getSchedule',
+            'scheduleOptions',
+            'settings',
         ]);
 
         $this->middleware('permission:update dtr schedule')->only([
             'updateSchedule',
             'saveSchedule',
+            'assignAll',
+            'saveSettings',
         ]);
     }
 
@@ -76,6 +82,8 @@ class DtrScheduleController extends Controller
                 DB::raw("COALESCE(p.title, e.designation, '') as designation"),
                 DB::raw("COALESCE(d.name, '') as department"),
                 DB::raw("COALESCE(b.name, '') as branch"),
+                DB::raw("COALESCE(e.employee_type, 'regular') as employee_type"),
+                DB::raw("COALESCE(e.work_category, 'office') as work_category"),
             ]);
 
         if ($branchId > 0) {
@@ -136,6 +144,8 @@ class DtrScheduleController extends Controller
                 'soutpm',
                 'sinot',
                 'soutot',
+                'effective_date',
+                'end_date',
             ]);
 
         $mapped = $rows->map(function ($row) {
@@ -146,6 +156,8 @@ class DtrScheduleController extends Controller
                 'soutam' => $row->soutam,
                 'sinpm' => $row->sinpm,
                 'soutpm' => $row->soutpm,
+                'effective_date' => $row->effective_date,
+                'end_date' => $row->end_date,
             ];
         });
 
@@ -164,6 +176,8 @@ class DtrScheduleController extends Controller
             'rows.*.soutam' => 'nullable|date_format:H:i',
             'rows.*.sinpm' => 'nullable|date_format:H:i',
             'rows.*.soutpm' => 'nullable|date_format:H:i',
+            'rows.*.effective_date' => 'nullable|date',
+            'rows.*.end_date' => 'nullable|date',
         ]);
 
         DB::beginTransaction();
@@ -182,6 +196,8 @@ class DtrScheduleController extends Controller
                     'soutam' => $schedule->soutam,
                     'sinpm' => $schedule->sinpm,
                     'soutpm' => $schedule->soutpm,
+                    'effective_date' => $schedule->effective_date,
+                    'end_date' => $schedule->end_date,
                 ];
 
                 $newValues = [
@@ -189,18 +205,22 @@ class DtrScheduleController extends Controller
                     'soutam' => $row['soutam'] ?: null,
                     'sinpm' => $row['sinpm'] ?: null,
                     'soutpm' => $row['soutpm'] ?: null,
+                    'effective_date' => $row['effective_date'] ?? $schedule->effective_date,
+                    'end_date' => $row['end_date'] ?? $schedule->end_date,
                 ];
 
                 $schedule->sinam = $newValues['sinam'];
                 $schedule->soutam = $newValues['soutam'];
                 $schedule->sinpm = $newValues['sinpm'];
                 $schedule->soutpm = $newValues['soutpm'];
+                $schedule->effective_date = $newValues['effective_date'];
+                $schedule->end_date = $newValues['end_date'];
 
                 $schedule->save();
 
                 $fieldChanges = [];
 
-                foreach (['sinam', 'soutam', 'sinpm', 'soutpm'] as $field) {
+                foreach (['sinam', 'soutam', 'sinpm', 'soutpm', 'effective_date', 'end_date'] as $field) {
                     if ($oldValues[$field] !== $newValues[$field]) {
                         $fieldChanges[] = sprintf(
                             '%s=%s -> %s',
@@ -255,6 +275,246 @@ class DtrScheduleController extends Controller
         }
     }
 
+    public function scheduleOptions(): JsonResponse
+    {
+        $rows = DB::table('employee as e')
+            ->join('emsched as s', 's.emid', '=', 'e.id')
+            ->select([
+                'e.id',
+                'e.ecode',
+                'e.dtrid',
+                DB::raw("
+                    TRIM(
+                        CONCAT(
+                            COALESCE(e.lname, ''),
+                            ', ',
+                            COALESCE(e.fname, ''),
+                            CASE
+                                WHEN e.mname IS NOT NULL
+                                     AND e.mname <> ''
+                                     AND UPPER(e.mname) <> 'NA'
+                                THEN CONCAT(' ', e.mname)
+                                ELSE ''
+                            END
+                        )
+                    ) as name
+                "),
+            ])
+            ->groupBy('e.id', 'e.ecode', 'e.dtrid', 'e.lname', 'e.fname', 'e.mname')
+            ->orderBy('e.lname')
+            ->orderBy('e.fname')
+            ->limit(500)
+            ->get()
+            ->map(function ($row) {
+                $name = trim((string) $row->name);
+
+                return [
+                    'id' => (int) $row->id,
+                    'name' => $name,
+                    'label' => $name . ' - ' . ($row->ecode ?: $row->dtrid ?: 'No Code'),
+                ];
+            });
+
+        return response()->json([
+            'status' => true,
+            'data' => $rows,
+        ]);
+    }
+
+    public function assignAll(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'schedule_employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'effective_date' => ['required', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:effective_date'],
+            'employee_status' => ['nullable', 'string', 'in:active,inactive,all'],
+            'branch_id' => ['nullable', 'integer'],
+            'department_id' => ['nullable', 'integer'],
+            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced'],
+            'work_category' => ['nullable', 'string', 'in:office,non_office'],
+            'overwrite' => ['nullable', 'boolean'],
+            'confirmed' => ['accepted'],
+        ]);
+
+        $sourceRows = EmSched::query()
+            ->where('emid', (int) $validated['schedule_employee_id'])
+            ->orderBy('sday')
+            ->get();
+
+        if ($sourceRows->isEmpty()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Selected schedule has no weekly schedule rows to copy.',
+            ], 422);
+        }
+
+        $employeeQuery = DB::table('employee')
+            ->select('id', 'ecode', 'dtrid', 'lname', 'fname', 'mname')
+            ->whereNotNull('id');
+
+        $employeeStatus = $validated['employee_status'] ?? 'active';
+        if ($employeeStatus === 'active') {
+            $employeeQuery->where('emrem', 1);
+        } elseif ($employeeStatus === 'inactive') {
+            $employeeQuery->where('emrem', 0);
+        }
+
+        if (! empty($validated['branch_id'])) {
+            $employeeQuery->where('branch', (int) $validated['branch_id']);
+        }
+
+        if (! empty($validated['department_id'])) {
+            $employeeQuery->where('dept', (int) $validated['department_id']);
+        }
+
+        if (! empty($validated['employee_type']) && Schema::hasColumn('employee', 'employee_type')) {
+            $employeeQuery->where('employee_type', $validated['employee_type']);
+        }
+
+        if (! empty($validated['work_category']) && Schema::hasColumn('employee', 'work_category')) {
+            $employeeQuery->where('work_category', $validated['work_category']);
+        }
+
+        $employees = $employeeQuery
+            ->orderBy('lname')
+            ->orderBy('fname')
+            ->get();
+
+        $overwrite = (bool) ($validated['overwrite'] ?? false);
+        $effectiveDate = $validated['effective_date'];
+        $endDate = $validated['end_date'] ?? null;
+
+        $summary = [
+            'total_found' => $employees->count(),
+            'assigned' => 0,
+            'skipped' => 0,
+            'failed' => 0,
+            'skipped_details' => [],
+            'failed_details' => [],
+        ];
+
+        DB::beginTransaction();
+
+        try {
+            foreach ($employees as $employee) {
+                $employeeLabel = $this->employeeLabelFromRow($employee);
+                $existingCount = EmSched::query()
+                    ->where('emid', (int) $employee->id)
+                    ->where(function ($query) use ($effectiveDate) {
+                        $query->whereDate('effective_date', $effectiveDate)
+                            ->orWhereNull('effective_date');
+                    })
+                    ->count();
+
+                if ($existingCount > 0 && ! $overwrite) {
+                    $summary['skipped']++;
+                    $summary['skipped_details'][] = $employeeLabel . ' - existing schedule found';
+                    continue;
+                }
+
+                try {
+                    foreach ($sourceRows as $sourceRow) {
+                        $match = [
+                            'emid' => (int) $employee->id,
+                            'sday' => (int) $sourceRow->sday,
+                            'effective_date' => $effectiveDate,
+                        ];
+
+                        $payload = [
+                            'sinam' => $sourceRow->sinam,
+                            'soutam' => $sourceRow->soutam,
+                            'sinpm' => $sourceRow->sinpm,
+                            'soutpm' => $sourceRow->soutpm,
+                            'sinot' => $sourceRow->sinot,
+                            'soutot' => $sourceRow->soutot,
+                            'end_date' => $endDate,
+                        ];
+
+                        EmSched::query()->updateOrCreate($match, $payload);
+                    }
+
+                    $summary['assigned']++;
+                } catch (\Throwable $e) {
+                    $summary['failed']++;
+                    $summary['failed_details'][] = $employeeLabel . ' - ' . $e->getMessage();
+                }
+            }
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status' => false,
+                'message' => 'Assign All failed.',
+            ], 500);
+        }
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf(
+                'Bulk assigned DTR schedule: source_employee=%s; effective_date=%s; end_date=%s; overwrite=%s; total_found=%d; assigned=%d; skipped=%d; failed=%d.',
+                $this->employeeAuditLabel((int) $validated['schedule_employee_id']),
+                $effectiveDate,
+                $endDate ?: 'null',
+                $overwrite ? 'yes' : 'no',
+                $summary['total_found'],
+                $summary['assigned'],
+                $summary['skipped'],
+                $summary['failed']
+            )
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Assign All completed.',
+            'data' => $summary,
+        ]);
+    }
+
+    public function settings(): JsonResponse
+    {
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'dtr_late_grace_minutes' => AttendanceSetting::getInt('dtr_late_grace_minutes', 0),
+            ],
+        ]);
+    }
+
+    public function saveSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'dtr_late_grace_minutes' => ['required', 'integer', 'min:0', 'max:120'],
+        ]);
+
+        $oldValue = AttendanceSetting::getInt('dtr_late_grace_minutes', 0);
+        $newValue = (int) $validated['dtr_late_grace_minutes'];
+
+        AttendanceSetting::setValue(
+            'dtr_late_grace_minutes',
+            $newValue,
+            'Global grace period in minutes before AM/PM time-in is counted as late.'
+        );
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf(
+                'Updated DTR late grace period setting: %d minutes -> %d minutes.',
+                $oldValue,
+                $newValue
+            )
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'DTR settings saved successfully.',
+            'data' => [
+                'dtr_late_grace_minutes' => $newValue,
+            ],
+        ]);
+    }
+
     private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
     {
         try {
@@ -297,6 +557,23 @@ class DtrScheduleController extends Controller
             (int) $employee->id,
             $employee->ecode ?: 'Unknown',
             $name !== '' ? $name : 'Unknown'
+        );
+    }
+
+    private function employeeLabelFromRow(object $employee): string
+    {
+        $name = trim(
+            ($employee->lname ?? '') . ', ' .
+            ($employee->fname ?? '') .
+            (!empty($employee->mname)
+                ? ' ' . strtoupper(substr((string) $employee->mname, 0, 1)) . '.'
+                : '')
+        );
+
+        return sprintf(
+            '%s (%s)',
+            $name !== '' ? $name : 'Unknown Employee',
+            $employee->ecode ?: ($employee->dtrid ?: 'No Code')
         );
     }
 

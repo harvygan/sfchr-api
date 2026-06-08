@@ -16,7 +16,7 @@ return [
     'company_campus' => env('APP_COMPANY_CAMPUS'),
     'company_address' => env('APP_COMPANY_ADDRESS'),
 
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => env('APP_NAME', 'HR Management'),
 
     /*
     |--------------------------------------------------------------------------

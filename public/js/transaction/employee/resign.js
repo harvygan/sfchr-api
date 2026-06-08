@@ -34,8 +34,8 @@ $(document).ready(function () {
             emptyTable: 'No resignation records found.'
         },
         columnDefs: [
-            { targets: [0, 7], className: 'text-center' },
-            { targets: [7], orderable: false, searchable: false }
+            { targets: [0, 9], className: 'text-center' },
+            { targets: [9], orderable: false, searchable: false }
         ]
     });
 
@@ -167,6 +167,18 @@ function bindEvents() {
         ensureRemarksLoaded(function () {
             fetchResignation(id);
         });
+    });
+
+    $(document).on('click', '.btnApproveResign', function () {
+        handleResignationAction($(this).data('id'), 'approve');
+    });
+
+    $(document).on('click', '.btnDisapproveResign', function () {
+        handleResignationAction($(this).data('id'), 'disapprove');
+    });
+
+    $(document).on('click', '.btnCancelResign', function () {
+        handleResignationAction($(this).data('id'), 'cancel');
     });
 
     $('#employeeTable tbody').on('click', 'button[data-pick-emp="1"]', function (e) {
@@ -316,6 +328,10 @@ function resetResignModal() {
     $('#mEffectiveDate').val('');
     $('#mRemarks').val('').trigger('change');
     $('#mClearance').val('').trigger('change');
+    $('#resignStatusInfo').hide();
+    $('#mStatusBadge').attr('class', 'badge rounded-pill bg-secondary').text('Pending');
+    $('#mActionBy').text('');
+    $('#mActionRemarks').text('No action remarks yet.');
     clearResignValidationState();
 }
 
@@ -329,7 +345,51 @@ function fillResignModal(row) {
     $('#mEffectiveDate').val(formatDateValue(row.effective_date));
     $('#mRemarks').val(String(row.remarks_id ?? '')).trigger('change');
     $('#mClearance').val(String(row.clearance_id ?? row.clearance ?? '')).trigger('change');
+    $('#resignStatusInfo').show();
+    $('#mStatusBadge')
+        .attr('class', `badge rounded-pill ${statusBadgeClass(row.status)}`)
+        .text(row.status_label || statusLabel(row.status));
+    $('#mActionBy').text(actionByText(row));
+    $('#mActionRemarks').text(row.action_remarks || 'No action remarks yet.');
     clearResignValidationState();
+}
+
+function statusLabel(status) {
+    if (status === 'approved') return 'Approved';
+    if (status === 'disapproved') return 'Disapproved';
+    if (status === 'cancelled') return 'Cancelled';
+    return 'Pending';
+}
+
+function statusBadgeClass(status) {
+    if (status === 'approved') return 'bg-success';
+    if (status === 'disapproved') return 'bg-danger';
+    if (status === 'cancelled') return 'bg-secondary';
+    return 'bg-warning text-dark';
+}
+
+function employmentBadge(status) {
+    if (status === 'Inactive') {
+        return '<span class="badge rounded-pill bg-secondary">Inactive</span>';
+    }
+
+    return '<span class="badge rounded-pill bg-success">Active</span>';
+}
+
+function actionByText(row) {
+    if (row.status === 'approved') {
+        return row.approved_by_name ? `Approved by ${row.approved_by_name} ${row.approved_at || ''}` : (row.approved_at || '');
+    }
+
+    if (row.status === 'disapproved') {
+        return row.disapproved_by_name ? `Disapproved by ${row.disapproved_by_name} ${row.disapproved_at || ''}` : (row.disapproved_at || '');
+    }
+
+    if (row.status === 'cancelled') {
+        return row.cancelled_by_name ? `Cancelled by ${row.cancelled_by_name} ${row.cancelled_at || ''}` : (row.cancelled_at || '');
+    }
+
+    return 'Waiting for approval.';
 }
 
 function loadRemarksOptions(callback = null) {
@@ -373,10 +433,24 @@ function renderResignations(rows) {
 
         if (PERMISSIONS.edit) {
             actionButtons.push(`
-                <button type="button" class="btn btn-sm btn-outline-success btnEdit" data-id="${row.id ?? ''}">
+                <button type="button" class="btn btn-sm btn-outline-primary btnEdit" title="View/Edit" data-id="${row.id ?? ''}">
                     <i class="fas fa-edit"></i>
                 </button>
             `);
+
+            if ((row.status || 'pending') === 'pending') {
+                actionButtons.push(`
+                    <button type="button" class="btn btn-sm btn-outline-success btnApproveResign" title="Approve and mark inactive" data-id="${row.id ?? ''}">
+                        <i class="fas fa-check"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger btnDisapproveResign" title="Disapprove" data-id="${row.id ?? ''}">
+                        <i class="fas fa-times"></i>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary btnCancelResign" title="Cancel" data-id="${row.id ?? ''}">
+                        <i class="fas fa-ban"></i>
+                    </button>
+                `);
+            }
         }
 
         resignTable.row.add([
@@ -387,7 +461,9 @@ function renderResignations(rows) {
             escapeHtml(row.effective_date ?? ''),
             escapeHtml(row.remarks ?? ''),
             escapeHtml(row.clearance ?? ''),
-            actionButtons.join('')
+            `<span class="badge rounded-pill ${statusBadgeClass(row.status)}">${escapeHtml(row.status_label || statusLabel(row.status))}</span>`,
+            employmentBadge(row.employment_status),
+            `<div class="d-flex justify-content-center gap-1 flex-wrap">${actionButtons.join('')}</div>`
         ]);
     });
 
@@ -544,6 +620,74 @@ function saveResignation() {
             );
 
             resignModalInstance?.hide();
+            loadResignations();
+        },
+        errorCallback: function (xhr) {
+            showError('Failed', getSaveErrorMessage(xhr));
+        }
+    });
+}
+
+function handleResignationAction(id, action) {
+    if (!id || !PERMISSIONS.edit) {
+        return;
+    }
+
+    const actionLabels = {
+        approve: 'Approve Resignation',
+        disapprove: 'Disapprove Resignation',
+        cancel: 'Cancel Resignation'
+    };
+
+    const actionMessages = {
+        approve: 'Approving this resignation will mark the employee as Inactive. Continue?',
+        disapprove: 'Disapproving keeps the employee active and keeps this record in history.',
+        cancel: 'Cancelling keeps the employee active and keeps this record in history.'
+    };
+
+    const actionUrls = {
+        approve: `${ROUTES.approveBase}/${id}/approve`,
+        disapprove: `${ROUTES.disapproveBase}/${id}/disapprove`,
+        cancel: `${ROUTES.cancelBase}/${id}/cancel`
+    };
+
+    if (typeof Swal === 'undefined') {
+        if (!confirm(actionMessages[action] || 'Continue?')) {
+            return;
+        }
+
+        submitResignationAction(actionUrls[action], {});
+        return;
+    }
+
+    Swal.fire({
+        icon: action === 'approve' ? 'warning' : 'question',
+        title: actionLabels[action] || 'Confirm Action',
+        text: actionMessages[action] || 'Continue?',
+        input: 'textarea',
+        inputLabel: 'Remarks',
+        inputPlaceholder: 'Optional remarks...',
+        showCancelButton: true,
+        confirmButtonText: action === 'approve' ? 'Approve' : 'Continue',
+        confirmButtonColor: action === 'approve' ? '#198754' : '#0d6efd'
+    }).then(function (result) {
+        if (!result.isConfirmed) {
+            return;
+        }
+
+        submitResignationAction(actionUrls[action], {
+            remarks: result.value || ''
+        });
+    });
+}
+
+function submitResignationAction(url, payload) {
+    ajaxRequestSafe({
+        method: 'POST',
+        url,
+        data: payload || {},
+        successCallback: function (response) {
+            showSuccess('Done!', response?.message || 'Action saved successfully.');
             loadResignations();
         },
         errorCallback: function (xhr) {

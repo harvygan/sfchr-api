@@ -25,7 +25,7 @@ const employeeTable = $('#employeeTable').DataTable({
   columnDefs: [
     { targets: 0, orderable: false, searchable: false, className: 'text-center' },
     { targets: 3, orderable: false },
-    { targets: 8, orderable: false }
+    { targets: 13, orderable: false }
   ],
   drawCallback: function () {
     const api = this.api();
@@ -46,7 +46,7 @@ $(document).ready(function () {
     employeeTable.search(this.value).draw();
   });
 
-  $('#branch, #department, #filterType, #employeeRemark').on('change', function () {
+  $('#branch, #department, #filterType, #employeeRemark, #employeeTypeFilter, #workCategoryFilter').on('change', function () {
     applyEmployeeFilters();
   });
 
@@ -55,6 +55,8 @@ $(document).ready(function () {
   $('#department').select2({ ...s2Base, placeholder: 'All Department', allowClear: true });
   $('#employeeRemark').select2({ ...s2Base, placeholder: 'All Remarks', allowClear: true });
   $('#filterType').select2({ ...s2Base, minimumResultsForSearch: Infinity });
+  $('#employeeTypeFilter').select2({ ...s2Base, placeholder: 'All Employee Types', allowClear: true, minimumResultsForSearch: Infinity });
+  $('#workCategoryFilter').select2({ ...s2Base, placeholder: 'All Work Categories', allowClear: true, minimumResultsForSearch: Infinity });
 
   initModalSelect2();
 
@@ -258,6 +260,8 @@ function initModalSelect2() {
   const $rem = $('#EmployeeForm select[name="emremark"]');
   const $tax = $('#EmployeeForm select[name="taxexemp"]');
   const $status = $('#EmployeeForm select[name="cstatus"]');
+  const $employeeType = $('#EmployeeForm select[name="employee_type"]');
+  const $workCategory = $('#EmployeeForm select[name="work_category"]');
 
   if ($branch.length && !$branch.hasClass('select2-hidden-accessible')) $branch.select2(modalS2);
   if ($dept.length && !$dept.hasClass('select2-hidden-accessible')) $dept.select2(modalS2);
@@ -265,6 +269,8 @@ function initModalSelect2() {
   if ($rem.length && !$rem.hasClass('select2-hidden-accessible')) $rem.select2(modalS2);
   if ($tax.length && !$tax.hasClass('select2-hidden-accessible')) $tax.select2(modalS2);
   if ($status.length && !$status.hasClass('select2-hidden-accessible')) $status.select2(modalS2);
+  if ($employeeType.length && !$employeeType.hasClass('select2-hidden-accessible')) $employeeType.select2({ ...modalS2, minimumResultsForSearch: Infinity });
+  if ($workCategory.length && !$workCategory.hasClass('select2-hidden-accessible')) $workCategory.select2({ ...modalS2, minimumResultsForSearch: Infinity });
   if ($sex.length && !$sex.hasClass('select2-hidden-accessible')) $sex.select2(modalS2);
 }
 
@@ -491,6 +497,41 @@ function load_Employee() {
 // =========================
 // TABLE / FILTERS
 // =========================
+function employeeTypeLabel(value) {
+  if (value === 'non_regularized') return 'Non-Regularized';
+  if (value === 'outsourced') return 'Outsourced';
+  return 'Regular';
+}
+
+function workCategoryLabel(value) {
+  return value === 'non_office' ? 'Non-Office' : 'Office';
+}
+
+function resignationStatusLabel(status) {
+  if (status === 'approved') return 'Approved';
+  if (status === 'disapproved') return 'Disapproved';
+  if (status === 'cancelled') return 'Cancelled';
+  return status ? 'Pending' : 'None';
+}
+
+function resignationBadgeClass(status) {
+  if (status === 'approved') return 'bg-success';
+  if (status === 'disapproved') return 'bg-danger';
+  if (status === 'cancelled') return 'bg-secondary';
+  if (status) return 'bg-warning text-dark';
+  return 'bg-light text-muted border';
+}
+
+function employeeActiveBadge(value) {
+  return String(value) === '1'
+    ? '<span class="badge rounded-pill bg-success">Active</span>'
+    : '<span class="badge rounded-pill bg-secondary">Inactive</span>';
+}
+
+function latestResignation(row) {
+  return row.latest_resignation || row.latestResignation || null;
+}
+
 function parseEmployee(res) {
   const rows = res.map((row) => {
     const fullName = `${row.lname ?? ''}, ${row.fname ?? ''} ${row.mname ?? ''}`.trim();
@@ -542,9 +583,14 @@ function parseEmployee(res) {
       `${row.ecode ?? ''}`,
       activeCol,
       fullName,
+      employeeTypeLabel(row.employee_type || 'regular'),
+      workCategoryLabel(row.work_category || 'office'),
       `${row.position?.title ?? ''}`,
       `${row.department?.name ?? ''}`,
       `${row.branch_detail?.name ?? row.branchDetail?.name ?? ''}`,
+      employeeActiveBadge(row.emrem),
+      `<span class="badge rounded-pill ${resignationBadgeClass(latestResignation(row)?.status)}">${resignationStatusLabel(latestResignation(row)?.status)}</span>`,
+      `${latestResignation(row)?.dateeffect ?? row.lastdaywork ?? ''}`,
       actionBtns
     ];
   });
@@ -557,6 +603,8 @@ function applyEmployeeFilters() {
   const deptId = $('#department').val();
   const filterType = $('#filterType').val();
   const remarkId = $('#employeeRemark').val();
+  const employeeType = $('#employeeTypeFilter').val();
+  const workCategory = $('#workCategoryFilter').val();
 
   const filtered = EMPLOYEE_CACHE.filter(row => {
     if (branchId && String(row.branch) !== String(branchId)) return false;
@@ -564,6 +612,8 @@ function applyEmployeeFilters() {
     if (filterType === '1' && String(row.emrem) !== '1') return false;
     if (filterType === '2' && String(row.emrem) !== '0') return false;
     if (remarkId && String(row.emremark) !== String(remarkId)) return false;
+    if (employeeType && String(row.employee_type || 'regular') !== String(employeeType)) return false;
+    if (workCategory && String(row.work_category || 'office') !== String(workCategory)) return false;
 
     return true;
   });
@@ -744,6 +794,9 @@ function resetEmployeeFormUI() {
   $('#EmployeeForm select[name="taxexemp"]').val('').trigger('change');
   $('#EmployeeForm select[name="sex"]').val('').trigger('change');
   $('#EmployeeForm select[name="cstatus"]').val('').trigger('change');
+  $('#EmployeeForm select[name="employee_type"]').val('regular').trigger('change');
+  $('#EmployeeForm select[name="work_category"]').val('office').trigger('change');
+  resetResignationInfoCard();
 
   $('#birthdate').val('');
   $('#age').val('');
@@ -760,6 +813,51 @@ function resetEmployeeFormUI() {
 
   const firstTab = document.querySelector('#employeeTab button[data-bs-target="#emp_info"]');
   if (firstTab) new bootstrap.Tab(firstTab).show();
+}
+
+function resetResignationInfoCard() {
+  $('#resignationInfoCard').hide();
+  $('[data-resign-field="employment_status"]')
+    .attr('class', 'badge rounded-pill bg-success')
+    .text('Active');
+  $('[data-resign-field="status"]')
+    .attr('class', 'badge rounded-pill bg-light text-muted border')
+    .text('None');
+  $('[data-resign-field="datefile"]').text('-');
+  $('[data-resign-field="dateeffect"]').text('-');
+  $('[data-resign-field="reason"]').text('-');
+  $('[data-resign-field="approved_by"]').text('-');
+  $('[data-resign-field="approved_at"]').text('-');
+  $('[data-resign-field="action_remarks"]').text('-');
+}
+
+function userNameFromRelation(user) {
+  if (!user) return '-';
+  return user.fullname || user.username || user.uname || '-';
+}
+
+function fillResignationInfoCard(emp) {
+  const resignation = latestResignation(emp);
+  const isInactive = String(emp.emrem) !== '1';
+
+  if (!resignation && !isInactive) {
+    resetResignationInfoCard();
+    return;
+  }
+
+  $('#resignationInfoCard').show();
+  $('[data-resign-field="employment_status"]')
+    .attr('class', `badge rounded-pill ${isInactive ? 'bg-secondary' : 'bg-success'}`)
+    .text(isInactive ? 'Inactive' : 'Active');
+  $('[data-resign-field="status"]')
+    .attr('class', `badge rounded-pill ${resignationBadgeClass(resignation?.status)}`)
+    .text(resignationStatusLabel(resignation?.status));
+  $('[data-resign-field="datefile"]').text(resignation?.datefile || emp.dateregsign || '-');
+  $('[data-resign-field="dateeffect"]').text(resignation?.dateeffect || emp.lastdaywork || emp.inactive_date || '-');
+  $('[data-resign-field="reason"]').text(resignation?.reason || emp.reasonforresign || emp.inactive_reason || '-');
+  $('[data-resign-field="approved_by"]').text(resignation?.approved_by_name || userNameFromRelation(resignation?.approved_by || resignation?.approvedBy));
+  $('[data-resign-field="approved_at"]').text(resignation?.approved_at || '-');
+  $('[data-resign-field="action_remarks"]').text(resignation?.action_remarks || emp.inactive_reason || '-');
 }
 
 function EmployeeModal() {
@@ -1285,6 +1383,8 @@ function editEmployee(id) {
       $('#EmployeeForm input[name="entrydate"]').val(emp.entrydate ?? '');
       $('#EmployeeForm input[name="dateperma"]').val(emp.dateperma ?? '');
       $('#EmployeeForm input[name="dateeffect"]').val(emp.dateeffect ?? '');
+      $('#EmployeeForm select[name="employee_type"]').val(String(emp.employee_type ?? 'regular')).trigger('change');
+      $('#EmployeeForm select[name="work_category"]').val(String(emp.work_category ?? 'office')).trigger('change');
 
       $('#EmployeeForm select[name="branch"]').val(String(emp.branch ?? '')).trigger('change');
       $('#EmployeeForm select[name="department"]').val(String(emp.dept ?? '')).trigger('change');
@@ -1292,6 +1392,7 @@ function editEmployee(id) {
       $('#EmployeeForm select[name="emremark"]').val(String(emp.emremark ?? '')).trigger('change');
 
       $('#EmployeeForm input[name="active"]').prop('checked', String(emp.emrem) === '1');
+      fillResignationInfoCard(emp);
 
       $('#superid').val(emp.superid ?? '');
       $('#superior_name').val(findEmployeeNameById(emp.superid ?? ''));

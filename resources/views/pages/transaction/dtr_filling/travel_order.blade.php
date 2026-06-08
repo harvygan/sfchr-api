@@ -65,6 +65,8 @@
                   <th class="col-filing-date">Filing Date</th>
                   <th class="col-date">Date From</th>
                   <th class="col-date">Date To</th>
+                  <th>Allowance</th>
+                  <th>Applied</th>
                   <th class="col-status">Status</th>
                   <th class="col-action text-end">Action</th>
                 </tr>
@@ -160,7 +162,7 @@
             </div>
 
             <div class="col-md-6">
-              <label class="form-label">Checked By</label>
+              <label class="form-label">Checked By Department Head</label>
               <div class="input-group">
                 <input type="hidden" name="checked_by_id" id="to_checked_by_id">
                 <input type="text" class="form-control" id="to_checked_by" placeholder="Select employee..." readonly>
@@ -174,7 +176,7 @@
             </div>
 
             <div class="col-md-6">
-              <label class="form-label">Approved By</label>
+              <label class="form-label">Approved By Manager / GM</label>
               <div class="input-group">
                 <input type="hidden" name="approved_by_id" id="to_approved_by_id">
                 <input type="text" class="form-control" id="to_approved_by" placeholder="Select employee..." readonly>
@@ -185,6 +187,53 @@
                   <i class="bi bi-x-lg"></i>
                 </button>
               </div>
+            </div>
+
+            <div class="col-12">
+              <hr class="my-2">
+              <label class="form-label fw-semibold">Travel / Field Work Allowance</label>
+              <div class="small text-muted mb-2">
+                Travel Order / Field Work allowance will be added to payroll only after the Travel Order is approved.
+              </div>
+            </div>
+
+            <div class="col-md-4">
+              <label class="form-label">Payrollable Allowance?</label>
+              <select class="form-select travel-allowance-input" name="is_payrollable" id="to_is_payrollable">
+                <option value="0">No</option>
+                <option value="1">Yes</option>
+              </select>
+            </div>
+
+            <div class="col-md-4 travel-allowance-field">
+              <label class="form-label">Allowance Type</label>
+              <select class="form-select travel-allowance-input" name="allowance_type" id="to_allowance_type">
+                <option value="none">None</option>
+                <option value="fixed">Fixed</option>
+                <option value="per_day">Per Day</option>
+                <option value="per_travel_order">Per Travel Order</option>
+                <option value="custom">Custom</option>
+              </select>
+            </div>
+
+            <div class="col-md-4 travel-allowance-field">
+              <label class="form-label">Allowance Rate</label>
+              <input type="number" step="0.01" min="0" class="form-control travel-allowance-input" name="allowance_rate" id="to_allowance_rate" value="0">
+            </div>
+
+            <div class="col-md-4 travel-allowance-field">
+              <label class="form-label">Allowance Days</label>
+              <input type="number" step="0.01" min="0" class="form-control travel-allowance-input" name="allowance_days" id="to_allowance_days">
+            </div>
+
+            <div class="col-md-4 travel-allowance-field">
+              <label class="form-label">Allowance Amount</label>
+              <input type="number" step="0.01" min="0" class="form-control travel-allowance-input" name="allowance_amount" id="to_allowance_amount" value="0">
+            </div>
+
+            <div class="col-md-4 travel-allowance-field">
+              <label class="form-label">Allowance Remarks</label>
+              <input type="text" maxlength="1000" class="form-control travel-allowance-input" name="allowance_remarks" id="to_allowance_remarks">
             </div>
           </div>
         </div>

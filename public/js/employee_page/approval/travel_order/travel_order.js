@@ -98,7 +98,7 @@ let isDisapproving = false;
         }
 
         const actionable = isActionable(row);
-        const label = actionable ? (row.action_label || 'Approve') : 'View';
+        const label = 'View';
         const buttonClass = actionable ? 'btn-outline-success' : 'btn-outline-primary';
 
         return `
@@ -130,6 +130,14 @@ let isDisapproving = false;
         $('#view_pm_out').text('');
         $('#view_status').text('');
         $('#view_purpose').text('');
+        $('#view_is_payrollable').text('');
+        $('#view_allowance_type').text('');
+        $('#view_allowance_rate').text('');
+        $('#view_allowance_days').text('');
+        $('#view_allowance_amount').text('');
+        $('#view_approved_allowance_amount').val('');
+        $('#view_allowance_remarks').text('');
+        $('#view_allowance_approval_remarks').val('');
         $('#view_itinerary_rows').html('');
         $('#btnApproveTravel').prop('disabled', false).show().html('<i class="bi bi-check-circle"></i> Approve');
         $('#btnDisapproveTravel').prop('disabled', false).show();
@@ -188,6 +196,16 @@ let isDisapproving = false;
         $('#view_pm_out').text(formatDisplayTime(row.pm_out || ''));
         $('#view_status').text(row.status || '');
         $('#view_purpose').text(row.purpose || '');
+        $('#view_is_payrollable').text(row.is_payrollable ? 'Yes' : 'No');
+        $('#view_allowance_type').text(String(row.allowance_type || 'none').replaceAll('_', ' '));
+        $('#view_allowance_rate').text(money(row.allowance_rate || 0));
+        $('#view_allowance_days').text(row.allowance_days ?? '');
+        $('#view_allowance_amount').text(money(row.allowance_amount || 0));
+        $('#view_approved_allowance_amount').val(row.approved_allowance_amount ?? row.allowance_amount ?? 0);
+        $('#view_approved_allowance_amount').prop('disabled', !row.is_payrollable || row.allowance_applied_to_payroll);
+        $('#view_allowance_remarks').text(row.allowance_remarks || '');
+        $('#view_allowance_approval_remarks').val(row.allowance_approval_remarks || '');
+        $('#view_allowance_approval_remarks').prop('disabled', !row.is_payrollable || row.allowance_applied_to_payroll);
         fillItineraryRows(row.itineraries || []);
         setActionState(row);
     }
@@ -203,6 +221,7 @@ let isDisapproving = false;
                 escapeHtml(row.travel_from || ''),
                 escapeHtml(row.travel_to || ''),
                 escapeHtml(row.purpose || ''),
+                row.is_payrollable ? money(row.final_allowance_amount || 0) : '<span class="text-muted">None</span>',
                 renderStatus(row.status),
                 renderActions(row)
             ]);
@@ -294,7 +313,9 @@ let isDisapproving = false;
                     'X-Requested-With': 'XMLHttpRequest'
                 },
                 data: {
-                    _token: CSRF
+                    _token: CSRF,
+                    approved_allowance_amount: $('#view_approved_allowance_amount').val(),
+                    allowance_approval_remarks: $('#view_allowance_approval_remarks').val()
                 },
                 success: function (response) {
                     if (response?.status || response?.success) {
@@ -385,8 +406,15 @@ let isDisapproving = false;
                 emptyTable: 'No travel order found.'
             },
             columnDefs: [
-                { targets: [7], orderable: false, searchable: false, className: 'text-end' }
+                { targets: [8], orderable: false, searchable: false, className: 'text-end' }
             ]
+        });
+    }
+
+    function money(value) {
+        return Number(value || 0).toLocaleString(undefined, {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
         });
     }
 

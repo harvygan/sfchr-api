@@ -308,12 +308,12 @@
                 <div>Name/Position</div>
             </td>
             <td width="33%">
-                <div class="section-label text-left">Checked by:</div>
+                <div class="section-label text-left">Checked by Department Head:</div>
                 <div class="signature-name">{{ $travelOrder->notedEmployee?->full_name ?? '' }}</div>
                 <div>Name/Position</div>
             </td>
             <td width="34%">
-                <div class="section-label text-left">Approved by:</div>
+                <div class="section-label text-left">Approved by Manager / GM:</div>
                 <div class="signature-name">{{ $travelOrder->approvedBy?->full_name ?? '' }}</div>
                 <div>Name/Position</div>
             </td>

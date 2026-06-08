@@ -132,7 +132,9 @@
               <th width="150">Effectivity</th>
               <th width="160">Remarks</th>
               <th width="160">Clearance</th>
-              <th width="120" class="text-center">Action</th>
+              <th width="140">Status</th>
+              <th width="140">Employment</th>
+              <th width="180" class="text-center">Action</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -230,6 +232,21 @@
             </div>
           </div>
 
+          <div class="col-12" id="resignStatusInfo" style="display:none;">
+            <div class="row align-items-start">
+              <label class="col-md-3 col-form-label">Status</label>
+              <div class="col-md-9">
+                <div class="border rounded-3 bg-light p-3">
+                  <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                    <span class="badge rounded-pill bg-secondary" id="mStatusBadge">Pending</span>
+                    <span class="text-muted small" id="mActionBy"></span>
+                  </div>
+                  <div class="small text-muted" id="mActionRemarks">No action remarks yet.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
         </div>
       </div>
 
@@ -315,6 +332,9 @@ window.pageConfig = {
         store: @json(route('transaction.employee.resign.store')),
         showBase: @json(url('transaction/employee/resign')),
         updateBase: @json(url('transaction/employee/resign')),
+        approveBase: @json(url('transaction/employee/resign')),
+        disapproveBase: @json(url('transaction/employee/resign')),
+        cancelBase: @json(url('transaction/employee/resign')),
         employees: @json(route('transaction.employee.resign.employees')),
         remarks: @json(route('transaction.employee.resign.remarks'))
     },

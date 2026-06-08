@@ -57,6 +57,8 @@ class EmployeeInformationController extends Controller
             'branch'     => ['nullable', 'numeric'],
             'department' => ['nullable', 'numeric'],
             'employee'   => ['nullable', 'string'],
+            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced'],
+            'work_category' => ['nullable', 'string', 'in:office,non_office'],
         ]);
 
         $rows = $this->buildQuery($validated)->get()->map(function ($emp) {
@@ -95,6 +97,12 @@ class EmployeeInformationController extends Controller
                 },
                 'branch_name' => $emp->branch_name ?? '',
                 'department_name' => $emp->department_name ?? '',
+                'employee_type' => $emp->employee_type ?: 'regular',
+                'employee_type_label' => $this->employeeTypeLabel($emp->employee_type),
+                'work_category' => $emp->work_category ?: 'office',
+                'work_category_label' => $this->workCategoryLabel($emp->work_category),
+                'holiday_pay_eligible' => ($emp->work_category ?: 'office') !== 'non_office',
+                'holiday_pay_eligible_label' => ($emp->work_category ?: 'office') !== 'non_office' ? 'Yes' : 'No',
                 'salary_grade_code' => $emp->salary_grade_code ?? '',
                 'salary_grade_amount' => (float) ($emp->salary_grade_amount ?? 0),
                 'benefits_amount' => (float) ($emp->benefits_amount ?? 0),
@@ -123,6 +131,8 @@ class EmployeeInformationController extends Controller
             'branch'     => ['nullable', 'numeric'],
             'department' => ['nullable', 'numeric'],
             'employee'   => ['nullable', 'string'],
+            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced'],
+            'work_category' => ['nullable', 'string', 'in:office,non_office'],
         ]);
 
         $response = $this->list($request);
@@ -157,6 +167,9 @@ class EmployeeInformationController extends Controller
                 'Gender',
                 'Civil Status',
                 'Department/Branch',
+                'Employee Type',
+                'Work Category',
+                'Holiday Pay Eligible',
                 'Salary Grade',
                 'Benefits',
                 'Total',
@@ -187,6 +200,9 @@ class EmployeeInformationController extends Controller
                     $r['sex'] ?? '',
                     $r['cstatus'] ?? '',
                     trim(($r['branch_name'] ?? '') . ' ' . ($r['department_name'] ?? '')),
+                    $r['employee_type_label'] ?? 'Regular',
+                    $r['work_category_label'] ?? 'Office',
+                    $r['holiday_pay_eligible_label'] ?? 'Yes',
                     $salary,
                     $benefits,
                     $total,
@@ -255,6 +271,8 @@ class EmployeeInformationController extends Controller
                 'employee.tin',
                 'employee.emrem',
                 'employee.emremark',
+                DB::raw('COALESCE(NULLIF(employee.employee_type, ""), "regular") as employee_type'),
+                DB::raw('COALESCE(NULLIF(employee.work_category, ""), "office") as work_category'),
                 'info.street',
                 'info.barangay',
                 'info.municipality',
@@ -293,6 +311,12 @@ class EmployeeInformationController extends Controller
                         ->orWhere('employee.dtrid', 'LIKE', "%{$search}%");
                 });
             })
+            ->when(!empty($filters['employee_type']), function ($q) use ($filters) {
+                $q->where('employee.employee_type', $filters['employee_type']);
+            })
+            ->when(!empty($filters['work_category']), function ($q) use ($filters) {
+                $q->where('employee.work_category', $filters['work_category']);
+            })
             ->orderBy('employee.lname')
             ->orderBy('employee.fname')
             ->orderBy('employee.mname');
@@ -322,8 +346,24 @@ class EmployeeInformationController extends Controller
             . ', type=' . $this->formatTypeReference($typeId)
             . ', branch=' . $this->formatBranchReference($branchId)
             . ', department=' . $this->formatDepartmentReference($departmentId)
+            . ', employee_type=' . (filled($filters['employee_type'] ?? null) ? $this->employeeTypeLabel($filters['employee_type']) : 'All')
+            . ', work_category=' . (filled($filters['work_category'] ?? null) ? $this->workCategoryLabel($filters['work_category']) : 'All')
             . ', employee_search=' . ($employeeSearch !== '' ? $employeeSearch : 'All')
             . ', rows=' . $rowCount;
+    }
+
+    private function employeeTypeLabel(?string $value): string
+    {
+        return match ($value ?: 'regular') {
+            'non_regularized' => 'Non-Regularized',
+            'outsourced' => 'Outsourced',
+            default => 'Regular',
+        };
+    }
+
+    private function workCategoryLabel(?string $value): string
+    {
+        return ($value ?: 'office') === 'non_office' ? 'Non-Office' : 'Office';
     }
 
     private function formatStatusReference(?int $status): string

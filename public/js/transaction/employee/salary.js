@@ -22,9 +22,9 @@ $(document).ready(function () {
         scrollX: false,
         dom: dtDom(),
         columnDefs: [
-            { targets: [0, 3, 4], className: 'text-center' },
-            { targets: [5, 6, 7, 8, 9], className: 'text-end salary-num' },
-            { targets: [2, 3, 4], orderable: false, searchable: false }
+            { targets: [0, 4, 7, 8], className: 'text-center' },
+            { targets: [9, 10, 11, 12, 13], className: 'text-end salary-num' },
+            { targets: [6, 7, 8], orderable: false, searchable: false }
         ],
         language: {
             emptyTable: 'No salary setup records found.'
@@ -70,6 +70,10 @@ function bindEvents() {
     });
 
     $('#filterDepartment').on('change', function () {
+        loadSalaryTable();
+    });
+
+    $('#filterEmployeeType, #filterWorkCategory').on('change', function () {
         loadSalaryTable();
     });
 
@@ -131,6 +135,20 @@ function initFilterSelect2() {
         ...baseOptions,
         placeholder: ' All Department ',
         allowClear: true
+    });
+
+    $('#filterEmployeeType').select2({
+        ...baseOptions,
+        placeholder: ' All Employee Types ',
+        allowClear: true,
+        minimumResultsForSearch: Infinity
+    });
+
+    $('#filterWorkCategory').select2({
+        ...baseOptions,
+        placeholder: ' All Work Categories ',
+        allowClear: true,
+        minimumResultsForSearch: Infinity
     });
 }
 
@@ -320,7 +338,9 @@ function loadSalaryTable() {
         url: ROUTES.list,
         data: {
             branch_id: $('#filterBranch').val(),
-            department_id: $('#filterDepartment').val()
+            department_id: $('#filterDepartment').val(),
+            employee_type: $('#filterEmployeeType').val(),
+            work_category: $('#filterWorkCategory').val()
         },
         successCallback: function (response) {
             renderSalary(response?.data || []);
@@ -340,6 +360,10 @@ function renderSalary(rows) {
         salaryTable.row.add([
             index + 1,
             escapeHtml(row.employee_name ?? ''),
+            escapeHtml(row.employee_type_label ?? 'Regular'),
+            escapeHtml(row.work_category_label ?? 'Office'),
+            escapeHtml(row.holiday_pay_eligible_label ?? 'Yes'),
+            escapeHtml(row.salary_basis ?? 'Attendance-Based'),
             makeSalarySelect(row),
             makeCheckbox(row, 'on_hold'),
             makeCheckbox(row, 'probationary'),

@@ -165,16 +165,16 @@ $(function () {
             return '<span class="badge bg-success">Approved</span>';
         }
 
-        if (value === 'approved by your immediate superior already') {
-            return '<span class="badge bg-info text-dark">Approved by your immediate superior already</span>';
+        if (value === 'checked by department head') {
+            return '<span class="badge bg-info text-dark">Checked by Department Head</span>';
         }
 
-        if (value === 'for approval of immediate superior') {
-            return '<span class="badge bg-warning text-dark">For approval of immediate superior</span>';
+        if (value === 'for checking of department head') {
+            return '<span class="badge bg-warning text-dark">For checking of Department Head</span>';
         }
 
-        if (value === 'disapproved by your immediate superior') {
-            return '<span class="badge bg-danger">Disapproved by your immediate superior</span>';
+        if (value === 'disapproved by department head') {
+            return '<span class="badge bg-danger">Disapproved by Department Head</span>';
         }
 
         if (value === 'disapproved') {

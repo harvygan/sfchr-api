@@ -98,7 +98,7 @@ let isDisapproving = false;
         }
 
         const actionable = isActionable(row);
-        const label = actionable ? (row.action_label || 'Approve') : 'View';
+        const label = 'View';
         const buttonClass = actionable ? 'btn-outline-success' : 'btn-outline-primary';
 
         return `

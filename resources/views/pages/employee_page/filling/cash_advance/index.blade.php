@@ -94,9 +94,9 @@
                     <input type="text" class="form-control" name="preferred_terms" id="preferredTerms" placeholder="Example: deduct every payroll for 3 months">
                 </div>
                 <div class="mb-3">
-                    <label class="form-label fw-semibold">Operations Manager Approver</label>
-                    <select class="form-select" name="operations_manager_employee_id" id="cashAdvanceOperationsManager" required></select>
-                    <small class="text-muted">Select the Operations Manager who will review this Vale request before HR/Payroll processing.</small>
+                    <label class="form-label fw-semibold">Department Head Checker</label>
+                    <select class="form-select" name="operations_manager_employee_id" id="cashAdvanceOperationsManager"></select>
+                    <small class="text-muted">The system uses the employee department head when configured. Select a checker only as fallback.</small>
                 </div>
                 <div class="mb-3">
                     <label class="form-label fw-semibold">Employee Signature Image <span class="text-muted">(optional)</span></label>

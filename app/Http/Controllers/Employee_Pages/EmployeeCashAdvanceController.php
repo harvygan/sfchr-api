@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\CashAdvance;
 use App\Models\EmployeeModel;
+use App\Services\Approval\ApprovalFlowResolver;
 use App\Services\EmployeeAccountChargeService;
 use App\Services\CashAdvancePrintService;
 use Illuminate\Contracts\View\View;
@@ -20,7 +21,8 @@ class EmployeeCashAdvanceController extends Controller
 {
     public function __construct(
         private readonly EmployeeAccountChargeService $accountChargeService,
-        private readonly CashAdvancePrintService $printService
+        private readonly CashAdvancePrintService $printService,
+        private readonly ApprovalFlowResolver $approvalFlowResolver
     ) {
         $this->middleware('permission:view employee cash advance');
     }
@@ -44,7 +46,7 @@ class EmployeeCashAdvanceController extends Controller
         ]);
 
         $rows = CashAdvance::query()
-            ->with(['employeeAccountCharge.schedules', 'employeeAccountCharge.deductions'])
+            ->with(['employeeAccountCharge.schedules', 'employeeAccountCharge.deductions', 'operationsManager', 'approvedByEmployee'])
             ->where('employee_id', $employee->id)
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
@@ -91,13 +93,25 @@ class EmployeeCashAdvanceController extends Controller
             'purpose' => ['required', 'string', 'max:4000'],
             'preferred_terms' => ['nullable', 'string', 'max:255'],
             'authorized_for_deduction' => ['accepted'],
-            'operations_manager_employee_id' => ['required', 'integer', 'exists:employee,id', 'different:employee_id'],
+            'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id', 'different:employee_id'],
             'employee_signature' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
         ]);
 
-        if ((int) $validated['operations_manager_employee_id'] === (int) $employee->id) {
+        $checkedById = $this->approvalFlowResolver->checkedByDepartmentHeadId($employee)
+            ?: (int) ($validated['operations_manager_employee_id'] ?? 0);
+        $approvedByEmployeeId = $this->approvalFlowResolver->managerOrGeneralManagerId(
+            !empty($validated['operations_manager_employee_id']) ? (int) $validated['operations_manager_employee_id'] : null
+        );
+
+        if ($checkedById <= 0) {
             throw ValidationException::withMessages([
-                'operations_manager_employee_id' => 'Please select another employee as Operations Manager approver.',
+                'operations_manager_employee_id' => 'Please select a department head checker or configure the employee department head.',
+            ]);
+        }
+
+        if ((int) $checkedById === (int) $employee->id) {
+            throw ValidationException::withMessages([
+                'operations_manager_employee_id' => 'Please select another employee as Department Head checker.',
             ]);
         }
 
@@ -113,7 +127,8 @@ class EmployeeCashAdvanceController extends Controller
             'authorized_at' => now(),
             'authorized_by_user_id' => Auth::id(),
             'requires_manager_approval' => true,
-            'operations_manager_employee_id' => (int) $validated['operations_manager_employee_id'],
+            'operations_manager_employee_id' => $checkedById,
+            'approved_by_employee_id' => $approvedByEmployeeId ?: null,
             'operations_manager_status' => CashAdvance::MANAGER_STATUS_PENDING,
             'employee_signature_path' => $signaturePath,
             'status' => CashAdvance::STATUS_PENDING,
@@ -208,6 +223,8 @@ class EmployeeCashAdvanceController extends Controller
                 'employeeAccountCharge.schedules',
                 'employeeAccountCharge.deductions',
                 'employeeAccountCharge.histories.actorUser',
+                'operationsManager',
+                'approvedByEmployee',
             ])
             ->where('employee_id', $employee->id)
             ->whereKey($id)
@@ -268,6 +285,8 @@ class EmployeeCashAdvanceController extends Controller
             'status' => $cashAdvance->status,
             'operations_manager_status' => $cashAdvance->operations_manager_status,
             'operations_manager_name' => $cashAdvance->operationsManager?->full_name ?? '',
+            'checked_by_name' => $cashAdvance->operationsManager?->full_name ?? '',
+            'approved_by_employee_name' => $cashAdvance->approvedByEmployee?->full_name ?? '',
             'rejected_reason' => $cashAdvance->rejected_reason,
             'remaining_balance' => (float) ($charge?->remaining_balance ?? 0),
             'paid_amount' => (float) ($charge?->paid_amount ?? 0),

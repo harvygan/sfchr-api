@@ -43,7 +43,7 @@ const dtrTable = $('#dtrTable').DataTable({
     dom: DT_DOM,
     pageLength: 10,
     language: {
-        emptyTable: 'No DTR records found.'
+        emptyTable: 'No final DTR records found.'
     },
     columnDefs: [
         { targets: [7], orderable: false, searchable: false, className: 'text-center' }
@@ -83,7 +83,7 @@ const dtrAllTable = $('#dtrAllTable').DataTable({
     dom: DT_DOM,
     pageLength: 10,
     language: {
-        emptyTable: 'No DTR detail records found.'
+        emptyTable: 'No evaluated DTR detail records found.'
     }
 });
 

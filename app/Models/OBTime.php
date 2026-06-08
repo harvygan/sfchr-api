@@ -53,6 +53,20 @@ class OBTime extends Model
         'approvid',
         'approapp',
         'placevisit',
+        'allowance_type',
+        'allowance_rate',
+        'allowance_days',
+        'allowance_amount',
+        'allowance_remarks',
+        'is_payrollable',
+        'approved_allowance_amount',
+        'allowance_approval_remarks',
+        'allowance_approved_by',
+        'allowance_approved_at',
+        'allowance_applied_to_payroll',
+        'allowance_payroll_id',
+        'allowance_payrelease_id',
+        'allowance_applied_at',
         'destination_from',
         'leavefile',
         'leavefileapp'
@@ -75,11 +89,22 @@ class OBTime extends Model
         'approapp' => 'integer',
         'leavefile' => 'integer',
         'leavefileapp' => 'integer',
+        'allowance_rate' => 'float',
+        'allowance_days' => 'float',
+        'allowance_amount' => 'float',
+        'is_payrollable' => 'boolean',
+        'approved_allowance_amount' => 'float',
+        'allowance_approved_by' => 'integer',
+        'allowance_applied_to_payroll' => 'boolean',
+        'allowance_payroll_id' => 'integer',
+        'allowance_payrelease_id' => 'integer',
 
         'filingdate' => 'date',
         'dfdate' => 'date',
         'dtdate' => 'date',
         'dateresume' => 'date',
+        'allowance_approved_at' => 'datetime',
+        'allowance_applied_at' => 'datetime',
     ];
 
     /**
@@ -156,6 +181,11 @@ class OBTime extends Model
         return $this->belongsTo(EmployeeModel::class, 'approvid', 'id');
     }
 
+    public function allowanceApprovedBy()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'allowance_approved_by', 'id');
+    }
+
         public function leaveFile()
     {
         return $this->belongsTo(LeaveFile::class, 'leavefile', 'id');
@@ -190,7 +220,8 @@ class OBTime extends Model
     {
         return (int) $this->emreq === 1
             && (int) $this->noteapp > 0
-            && (int) $this->noteapp <= 7;
+            && (int) $this->noteapp <= 7
+            && ! (bool) ($this->allowance_applied_to_payroll ?? false);
     }
 
     public function scopePendingTravelApproval($query)

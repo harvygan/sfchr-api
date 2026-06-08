@@ -39,8 +39,8 @@
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
-        <h5 class="mb-0 fw-semibold">Late Record</h5>
-        <small class="text-muted">Monitor employee late counts per monthly period.</small>
+        <h5 class="mb-0 fw-semibold">Evaluated Late Record</h5>
+        <small class="text-muted">Monitor late counts from Evaluated DTR after schedule and grace period rules.</small>
       </div>
       <div class="d-flex align-items-center gap-2">
         <input type="text" id="lateSearch" class="form-control form-control-sm table-search" placeholder="Search...">
@@ -49,6 +49,11 @@
 
     <div class="card-body p-3">
       <div class="late-filters">
+        <div class="alert alert-info py-2 small mb-3">
+          <strong>Raw Machine Logs</strong> are biometric/device punches.
+          <strong>Evaluated DTR</strong> applies schedule windows and grace period.
+          Late records shown here come from the evaluated result, not directly from raw punches.
+        </div>
         <div class="row g-3 align-items-end">
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Branch</label>
@@ -110,7 +115,7 @@
               <th width="70">No.</th>
               <th width="120">Em ID</th>
               <th>Name</th>
-              <th width="140" class="text-center">No. of Late</th>
+              <th width="140" class="text-center">Evaluated Late</th>
               <th width="140" class="text-center"># post Late</th>
               <th width="160" class="text-center"># of Acc Late</th>
               <th width="110" class="text-center">Action</th>

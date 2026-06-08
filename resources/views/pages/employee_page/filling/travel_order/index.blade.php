@@ -57,6 +57,8 @@
               <th width="100" class="text-center">AM Out</th>
               <th width="100" class="text-center">PM In</th>
               <th width="100" class="text-center">PM Out</th>
+              <th width="150">Allowance</th>
+              <th width="100">Applied</th>
               <th>Status</th>
               <th width="190" class="text-end">Action</th>
             </tr>
@@ -152,7 +154,7 @@
               <div class="travel-card-body">
                 <div class="travel-approver-grid">
                   <div class="travel-input-block">
-                    <label class="form-label">Checked By</label>
+                    <label class="form-label">Checked By Department Head</label>
                     <div class="input-group travel-picker-group">
                       <input type="hidden" name="checked_by_id" id="checked_by_id">
                       <input type="text" class="form-control" name="checked_by" id="checked_by" placeholder="Select employee..." readonly>
@@ -166,7 +168,7 @@
                   </div>
 
                   <div class="travel-input-block">
-                    <label class="form-label">Approved By</label>
+                    <label class="form-label">Approved By Manager / GM</label>
                     <div class="input-group travel-picker-group">
                       <input type="hidden" name="approved_by_id" id="approved_by_id">
                       <input type="text" class="form-control" name="approved_by" id="approved_by" placeholder="Select employee..." readonly>
@@ -240,6 +242,61 @@
                         <input type="date" class="form-control" name="travel_to" id="travel_to" value="{{ now()->format('Y-m-d') }}" required>
                       </div>
                     </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="travel-card">
+              <div class="travel-card-head">
+                <div class="travel-card-head-icon">
+                  <i class="bi bi-cash-coin"></i>
+                </div>
+                <div>
+                  <h6>Travel / Field Work Allowance</h6>
+                  <small>Allowance is added to payroll only after approval</small>
+                </div>
+              </div>
+
+              <div class="travel-card-body">
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label">Payrollable Allowance?</label>
+                    <select class="form-select travel-allowance-input" name="is_payrollable" id="is_payrollable">
+                      <option value="0">No</option>
+                      <option value="1">Yes</option>
+                    </select>
+                  </div>
+
+                  <div class="col-md-6 travel-allowance-field">
+                    <label class="form-label">Allowance Type</label>
+                    <select class="form-select travel-allowance-input" name="allowance_type" id="allowance_type">
+                      <option value="none">None</option>
+                      <option value="fixed">Fixed</option>
+                      <option value="per_day">Per Day</option>
+                      <option value="per_travel_order">Per Travel Order</option>
+                      <option value="custom">Custom</option>
+                    </select>
+                  </div>
+
+                  <div class="col-md-6 travel-allowance-field">
+                    <label class="form-label">Allowance Rate</label>
+                    <input type="number" step="0.01" min="0" class="form-control travel-allowance-input" name="allowance_rate" id="allowance_rate" value="0">
+                  </div>
+
+                  <div class="col-md-6 travel-allowance-field">
+                    <label class="form-label">Allowance Days</label>
+                    <input type="number" step="0.01" min="0" class="form-control travel-allowance-input" name="allowance_days" id="allowance_days">
+                  </div>
+
+                  <div class="col-md-6 travel-allowance-field">
+                    <label class="form-label">Allowance Amount</label>
+                    <input type="number" step="0.01" min="0" class="form-control travel-allowance-input" name="allowance_amount" id="allowance_amount" value="0">
+                  </div>
+
+                  <div class="col-md-6 travel-allowance-field">
+                    <label class="form-label">Allowance Remarks</label>
+                    <input type="text" maxlength="1000" class="form-control travel-allowance-input" name="allowance_remarks" id="allowance_remarks">
                   </div>
                 </div>
               </div>

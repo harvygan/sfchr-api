@@ -95,7 +95,7 @@
 
     <div class="rb-top">
         <a class="rb-brand" href="{{ url('/dashboard') }}">
-            <span class="rb-brand-text">PAYROLL SYSTEM</span>
+            <span class="rb-brand-text">HR MANAGEMENT</span>
         </a>
 
         <nav class="rb-tabs" role="tablist" aria-label="Ribbon Tabs">

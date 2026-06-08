@@ -401,7 +401,7 @@
                                             <label class="form-check-label">Disapproval / Reason</label>
                                         </div>
 
-                                        <label class="form-label" for="recommended_by">Immediate Supervisor</label>
+                                        <label class="form-label" for="recommended_by">Department Head</label>
                                         <div class="input-group mb-3 leave-supervisor-group">
                                             <input type="hidden" name="recommended_by_id" id="recommended_by_id" value="{{ $supervisorId ?? '' }}">
 

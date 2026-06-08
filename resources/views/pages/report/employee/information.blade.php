@@ -426,6 +426,25 @@
             </select>
           </div>
 
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Employee Type</label>
+            <select class="form-select" id="filterEmployeeType">
+              <option value="">All Employee Types</option>
+              <option value="regular">Regular</option>
+              <option value="non_regularized">Non-Regularized</option>
+              <option value="outsourced">Outsourced</option>
+            </select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Work Category</label>
+            <select class="form-select" id="filterWorkCategory">
+              <option value="">All Work Categories</option>
+              <option value="office">Office</option>
+              <option value="non_office">Non-Office</option>
+            </select>
+          </div>
+
         </div>
       </div>
 
@@ -448,6 +467,9 @@
                   <th width="120">Gender</th>
                   <th width="140">Civil Status</th>
                   <th width="220">Department/Branch</th>
+                  <th width="150">Employee Type</th>
+                  <th width="140">Work Category</th>
+                  <th width="160">Holiday Pay Eligible</th>
                   <th width="120" class="text-end">Salary Grade</th>
                   <th width="120" class="text-end">Benefits</th>
                   <th width="120" class="text-end">Total</th>

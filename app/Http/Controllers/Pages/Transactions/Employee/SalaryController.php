@@ -69,6 +69,8 @@ class SalaryController extends Controller
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
+            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced'],
+            'work_category' => ['nullable', 'string', 'in:office,non_office'],
         ]);
 
         $employees = EmployeeModel::query()
@@ -79,12 +81,21 @@ class SalaryController extends Controller
                 'employee.mname',
                 'employee.branch',
                 'employee.dept',
+                'employee.employee_type',
+                'employee.work_category',
             ])
             ->when(!empty($validated['branch_id']), function ($query) use ($validated) {
                 $query->where('employee.branch', $validated['branch_id']);
             })
+            ->where('employee.emrem', 1)
             ->when(!empty($validated['department_id']), function ($query) use ($validated) {
                 $query->where('employee.dept', $validated['department_id']);
+            })
+            ->when(!empty($validated['employee_type']), function ($query) use ($validated) {
+                $query->where('employee.employee_type', $validated['employee_type']);
+            })
+            ->when(!empty($validated['work_category']), function ($query) use ($validated) {
+                $query->where('employee.work_category', $validated['work_category']);
             })
             ->orderBy('employee.lname')
             ->orderBy('employee.fname')
@@ -115,6 +126,13 @@ class SalaryController extends Controller
                 'no'                => $index + 1,
                 'employee_id'       => (int) $employee->id,
                 'employee_name'     => $this->employeeName($employee),
+                'employee_type'     => $employee->employee_type ?: 'regular',
+                'employee_type_label' => $this->employeeTypeLabel($employee->employee_type),
+                'work_category'     => $employee->work_category ?: 'office',
+                'work_category_label' => $this->workCategoryLabel($employee->work_category),
+                'holiday_pay_eligible' => ($employee->work_category ?: 'office') !== 'non_office',
+                'holiday_pay_eligible_label' => ($employee->work_category ?: 'office') !== 'non_office' ? 'Yes' : 'No',
+                'salary_basis'      => ($employee->employee_type ?: 'regular') === 'outsourced' ? 'Fixed' : 'Attendance-Based',
                 'salary_grade_id'   => $salaryGradeId ?: null,
                 'salary_grade_name' => $grade->code ?? '',
                 'on_hold'           => (int) ($emsalary->ohs ?? 0),
@@ -150,8 +168,15 @@ class SalaryController extends Controller
 
         $employeeId = (int) $validated['employee_id'];
         $employee = EmployeeModel::query()
-            ->select('id', 'ecode', 'lname', 'fname', 'mname')
+            ->select('id', 'ecode', 'lname', 'fname', 'mname', 'emrem')
             ->findOrFail($employeeId);
+
+        if ((int) ($employee->emrem ?? 0) !== 1) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Inactive employees cannot be assigned active salary setup.',
+            ], 422);
+        }
 
         $existing = DB::table('emsalary')
             ->where('emid', $employeeId)
@@ -217,6 +242,20 @@ class SalaryController extends Controller
             ($employee->fname ?? '') .
             (!empty($employee->mname) ? ' ' . $employee->mname : '')
         );
+    }
+
+    private function employeeTypeLabel(?string $value): string
+    {
+        return match ($value ?: 'regular') {
+            'non_regularized' => 'Non-Regularized',
+            'outsourced' => 'Outsourced',
+            default => 'Regular',
+        };
+    }
+
+    private function workCategoryLabel(?string $value): string
+    {
+        return ($value ?: 'office') === 'non_office' ? 'Non-Office' : 'Office';
     }
 
     private function formatEmployeeReference(EmployeeModel $employee): string

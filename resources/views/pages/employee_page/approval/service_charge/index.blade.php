@@ -1,0 +1,88 @@
+@extends('layouts.app')
+
+@section('title', 'Service Charge Approval')
+
+@push('styles')
+<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+@endpush
+
+@section('content')
+<div class="page-section" id="serviceChargeApprovalPage" role="tabpanel">
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <h5 class="mb-0 fw-semibold">Service Charge Approval</h5>
+        <small class="text-muted">Review service charge filings before approving or disapproving.</small>
+      </div>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <select id="scaStatus" class="form-select form-select-sm" style="width:170px">
+          <option value="pending">Pending</option>
+          <option value="approved">Approved</option>
+          <option value="disapproved">Disapproved</option>
+          <option value="cancelled">Cancelled</option>
+          <option value="all">All Status</option>
+        </select>
+        <input type="text" id="scaSearch" class="form-control form-control-sm table-search" placeholder="Search...">
+      </div>
+    </div>
+    <div class="card-body p-3">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 w-100" id="scaTable">
+          <thead class="table-light text-uppercase small">
+            <tr>
+              <th>Employee</th>
+              <th>Department</th>
+              <th>Filing Date</th>
+              <th>Payroll Period</th>
+              <th class="text-end">Amount</th>
+              <th>Status</th>
+              <th class="text-center">Action</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="scaModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold mb-0">Service Charge Details</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body" id="scaDetails"></div>
+      <div class="modal-footer">
+        @can('employee service charge approval approve')
+        <button type="button" class="btn btn-success" id="btnScaApprove">Approve</button>
+        @endcan
+        @can('employee service charge approval disapprove')
+        <button type="button" class="btn btn-danger" id="btnScaDisapprove">Disapprove</button>
+        @endcan
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+@endsection
+
+@push('scripts')
+<script>
+window.pageConfig = {
+  routes: {
+    list: @json(route('employee_page.approval.service_charge.list')),
+    show: @json(route('employee_page.approval.service_charge.show', ['serviceCharge' => '__ID__'])),
+    approve: @json(route('employee_page.approval.service_charge.approve', ['serviceCharge' => '__ID__'])),
+    disapprove: @json(route('employee_page.approval.service_charge.disapprove', ['serviceCharge' => '__ID__']))
+  },
+  csrfToken: @json(csrf_token()),
+  permissions: {
+    approve: @json(auth()->user()?->can('employee service charge approval approve') ?? false),
+    disapprove: @json(auth()->user()?->can('employee service charge approval disapprove') ?? false)
+  }
+};
+</script>
+<script src="{{ asset('js/employee_page/approval/service_charge/service_charge.js') }}"></script>
+@endpush

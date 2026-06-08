@@ -9,6 +9,11 @@
           <a class="rb-tile rb-tile--hero" href="{{ url('/report/payroll') }}">
             <i class="fi-rr-wallet" data-rb-icon="/images/transaction-icons/payroll salary.png"></i><span>Payroll</span>
           </a>
+          @can('report payroll compliance view')
+          <a class="rb-tile" href="{{ route('report.payroll.compliance.index') }}">
+            <i class="fi-rr-file-spreadsheet" data-rb-icon="/images/report-icons/payroll compliance.png"></i><span>Payroll Compliance</span>
+          </a>
+          @endcan
           <a class="rb-tile" href="{{ url('/report/payslip') }}">
             <i class="fi-rr-file-invoice-dollar" data-rb-icon="/images/report-icons/payslip.png"></i><span>Payslip</span>
           </a>
@@ -233,6 +238,11 @@
           @can('transaction travel pass view')<a class="rb-tile" href="{{ url('/transaction/dtr_filling/travel_pass') }}">
             <i class="fi-rr-truck-side" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
           </a>@endcan
+          @can('transaction service charge filing view')
+          <a class="rb-tile" href="{{ route('transaction.dtr_filling.service_charge.index') }}">
+            <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Service Charge</span>
+          </a>
+          @endcan
         </div>
       </div>
 
@@ -422,6 +432,11 @@
             <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Retention Withdrawal</span>
           </a>
           @endcan
+          @can('employee service charge filing view')
+          <a class="rb-tile" href="{{ route('employee_page.filling.service_charge.index') }}">
+            <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Service Charge Filing</span>
+          </a>
+          @endcan
         </div>
       </div>
     </section>
@@ -518,6 +533,17 @@
             @if(($employeeApprovalCounts['cash_advance_requests'] ?? 0) > 0)
               <span class="rb-tile-dot" aria-label="Pending Vale requests"></span>
             @endif
+          </a>
+        </div>
+      </div>
+      @endcan
+
+      @can('employee service charge approval view')
+      <div class="rb-group rb-group--balanced">
+        <div class="rb-group-title">Service Charge</div>
+        <div class="rb-group-items">
+          <a class="rb-tile" href="{{ route('employee_page.approval.service_charge.index') }}">
+            <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Service Charge</span>
           </a>
         </div>
       </div>

@@ -14,5 +14,6 @@ class DatabaseSeeder extends Seeder
     {
         $this->call(PermissionSeeder::class);
         $this->call(FeaturePermissionSeeder::class);
+        $this->call(EnhancementPermissionSeeder::class);
     }
 }
