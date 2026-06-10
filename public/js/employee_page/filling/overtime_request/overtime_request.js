@@ -393,10 +393,18 @@ $(function () {
         $('#filed_by_id').val(DEFAULTS.employeeId || '');
         $('#filed_by').val(DEFAULTS.employeeName || '');
 
-        $('#immediate_superior_id').val(DEFAULTS.supervisorId || '');
+        $('#immediate_superior_id').val(
+            String(DEFAULTS.supervisorId || '') === String(DEFAULTS.employeeId || '')
+                ? ''
+                : (DEFAULTS.supervisorId || '')
+        );
         $('#immediate_superior').val(DEFAULTS.supervisorName || '');
 
-        $('#hrad_id').val(DEFAULTS.hrHeadId || '');
+        $('#hrad_id').val(
+            String(DEFAULTS.hrHeadId || '') === String(DEFAULTS.employeeId || '')
+                ? ''
+                : (DEFAULTS.hrHeadId || '')
+        );
         $('#hrad').val(DEFAULTS.hrHeadName || '');
 
         $('#approved_by_id').val('');
@@ -413,19 +421,15 @@ $(function () {
     }
 
     function submitOTForm() {
-        const selectedApprovers = [
-            $('#immediate_superior_id').val(),
-            $('#hrad_id').val(),
-            $('#approved_by_id').val()
-        ].filter(Boolean);
+        const selectedApprover = $('#approved_by_id').val();
 
-        if (selectedApprovers.some(id => String(id) === String(DEFAULTS.employeeId || ''))) {
-            Swal.fire('Invalid Approver', 'Please select approvers that are different from yourself.', 'warning');
+        if (!selectedApprover) {
+            Swal.fire('Missing Approver', 'Please select the final approver.', 'warning');
             return;
         }
 
-        if ((new Set(selectedApprovers.map(String))).size !== selectedApprovers.length) {
-            Swal.fire('Duplicate Approver', 'Each overtime approver must be a different employee.', 'warning');
+        if (String(selectedApprover) === String(DEFAULTS.employeeId || '')) {
+            Swal.fire('Invalid Approver', 'Please select an approver that is different from yourself.', 'warning');
             return;
         }
 
