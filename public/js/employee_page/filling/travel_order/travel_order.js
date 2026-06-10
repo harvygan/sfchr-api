@@ -150,7 +150,7 @@ $(function () {
             },
             columnDefs: [
                 { targets: [3, 4, 5, 6], className: 'text-center' },
-                { targets: [8], orderable: false, searchable: false, className: 'text-end' }
+                { targets: [10], orderable: false, searchable: false, className: 'text-end' }
             ]
         });
 
@@ -195,6 +195,8 @@ $(function () {
                         escapeHtml(formatDisplayTime(row.am_out ?? '')),
                         escapeHtml(formatDisplayTime(row.pm_in ?? '')),
                         escapeHtml(formatDisplayTime(row.pm_out ?? '')),
+                        renderAllowance(row),
+                        row.allowance_applied_to_payroll ? '<span class="badge bg-success">Applied</span>' : '<span class="badge bg-secondary">No</span>',
                         renderStatus(row.status),
                         renderActions(row)
                     ]);
@@ -334,6 +336,13 @@ $(function () {
                 $('#checked_by').val(row.checked_by ?? '');
                 $('#approved_by_id').val(row.approved_by_id ?? '');
                 $('#approved_by').val(row.approved_by ?? '');
+                $('#is_payrollable').val(row.is_payrollable ? '1' : '0');
+                $('#allowance_type').val(row.allowance_type ?? 'none');
+                $('#allowance_rate').val(row.allowance_rate ?? 0);
+                $('#allowance_days').val(row.allowance_days ?? '');
+                $('#allowance_amount').val(row.allowance_amount ?? 0);
+                $('#allowance_remarks').val(row.allowance_remarks ?? '');
+                updateTravelAllowancePreview();
 
                 travelModalInstance.show();
             })
@@ -501,6 +510,13 @@ $(function () {
         $('#approved_by').val('');
         $('#purpose').val('');
         $('#employee_name').val(DEFAULTS.employeeName || '');
+        $('#is_payrollable').val('0');
+        $('#allowance_type').val('none');
+        $('#allowance_rate').val('0');
+        $('#allowance_days').val('');
+        $('#allowance_amount').val('0');
+        $('#allowance_remarks').val('');
+        updateTravelAllowancePreview();
         pickerTarget = null;
         resetEmployeePickerFilters();
     }
@@ -646,6 +662,10 @@ $(function () {
             $('#purpose').focus();
         });
 
+        $('.travel-allowance-input').on('change keyup', function () {
+            updateTravelAllowancePreview();
+        });
+
         $('#btnAddItineraryRow').on('click', function () {
             resetItineraryEntryForm();
             $('#datetravel').val($('#travel_from').val() || DEFAULTS.today || '');
@@ -749,3 +769,53 @@ $(function () {
         loadTravelOrders();
     }
 });
+
+function renderAllowance(row) {
+    if (!row.is_payrollable) {
+        return '<span class="text-muted">None</span>';
+    }
+
+    const amount = Number(row.final_allowance_amount ?? row.allowance_amount ?? 0);
+    const type = String(row.allowance_type || 'custom').replaceAll('_', ' ');
+    const safeType = String(type)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+
+    return `<div><span class="fw-semibold">${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span><br><small class="text-muted text-capitalize">${safeType}</small></div>`;
+}
+
+function updateTravelAllowancePreview() {
+    const enabled = $('#is_payrollable').val() === '1';
+    const type = $('#allowance_type').val() || 'none';
+    const rate = Number($('#allowance_rate').val() || 0);
+    const days = Number($('#allowance_days').val() || 0);
+    let amount = Number($('#allowance_amount').val() || 0);
+
+    $('.travel-allowance-field').toggle(enabled);
+
+    if (!enabled) {
+        $('#allowance_type').val('none');
+        $('#allowance_rate').val('0');
+        $('#allowance_days').val('');
+        $('#allowance_amount').val('0');
+        return;
+    }
+
+    if (type === 'per_day') {
+        amount = rate * days;
+        $('#allowance_amount').val(amount.toFixed(2)).prop('readonly', true);
+        $('#allowance_days').prop('disabled', false);
+    } else if (type === 'fixed' || type === 'per_travel_order') {
+        $('#allowance_amount').val(rate.toFixed(2)).prop('readonly', true);
+        $('#allowance_days').prop('disabled', true);
+    } else if (type === 'custom') {
+        $('#allowance_amount').prop('readonly', false);
+        $('#allowance_days').prop('disabled', false);
+    } else {
+        $('#allowance_amount').val('0').prop('readonly', true);
+        $('#allowance_days').prop('disabled', true);
+    }
+}

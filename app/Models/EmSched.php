@@ -22,6 +22,8 @@ class EmSched extends Model
         'soutpm',
         'sinot',
         'soutot',
+        'effective_date',
+        'end_date',
     ];
 
     protected $casts = [

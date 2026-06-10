@@ -67,6 +67,7 @@ class EmployeeTravelOrderApprovalController extends Controller
                 'notedEmployee.position:id,title',
                 'approvedBy:id,fname,mname,lname,empos',
                 'approvedBy.position:id,title',
+                'allowanceApprovedBy:id,fname,mname,lname',
             ])
             ->orderByDesc('id');
 
@@ -118,6 +119,8 @@ class EmployeeTravelOrderApprovalController extends Controller
                 'status'         => $this->resolveStatus($row),
                 'can_approve'    => $this->canApprove($row, $approver),
                 'can_disapprove' => $this->canApprove($row, $approver),
+                'is_payrollable' => (bool) ($row->is_payrollable ?? false),
+                'final_allowance_amount' => $this->finalAllowanceAmount($row),
             ];
         });
 
@@ -144,6 +147,7 @@ class EmployeeTravelOrderApprovalController extends Controller
                 'notedEmployee.position:id,title',
                 'approvedBy:id,fname,mname,lname,empos',
                 'approvedBy.position:id,title',
+                'allowanceApprovedBy:id,fname,mname,lname',
                 'travelItineraries',
                 'dailyRecords',
             ])
@@ -184,6 +188,18 @@ class EmployeeTravelOrderApprovalController extends Controller
                 'status'         => $this->resolveStatus($travelOrder),
                 'can_approve'    => $this->canApprove($travelOrder, $approver),
                 'can_disapprove' => $this->canApprove($travelOrder, $approver),
+                'is_payrollable' => (bool) ($travelOrder->is_payrollable ?? false),
+                'allowance_type' => $travelOrder->allowance_type ?: 'none',
+                'allowance_rate' => round((float) ($travelOrder->allowance_rate ?? 0), 2),
+                'allowance_days' => $travelOrder->allowance_days !== null ? round((float) $travelOrder->allowance_days, 2) : null,
+                'allowance_amount' => round((float) ($travelOrder->allowance_amount ?? 0), 2),
+                'allowance_remarks' => $travelOrder->allowance_remarks ?? '',
+                'approved_allowance_amount' => $travelOrder->approved_allowance_amount !== null ? round((float) $travelOrder->approved_allowance_amount, 2) : null,
+                'allowance_approval_remarks' => $travelOrder->allowance_approval_remarks ?? '',
+                'allowance_approved_by' => $travelOrder->allowanceApprovedBy?->full_name ?? '',
+                'allowance_approved_at' => $travelOrder->allowance_approved_at ? Carbon::parse($travelOrder->allowance_approved_at)->format('Y-m-d H:i:s') : '',
+                'final_allowance_amount' => $this->finalAllowanceAmount($travelOrder),
+                'allowance_applied_to_payroll' => (bool) ($travelOrder->allowance_applied_to_payroll ?? false),
                 'itineraries'    => $travelOrder->travelItineraries->map(function ($row) {
                     return [
                         'id'             => $row->id,
@@ -201,9 +217,14 @@ class EmployeeTravelOrderApprovalController extends Controller
         ]);
     }
 
-    public function approve(int $id): JsonResponse
+    public function approve(Request $request, int $id): JsonResponse
     {
         abort_unless(auth()->user()?->can('employee approval travel order'), 403);
+
+        $validated = $request->validate([
+            'approved_allowance_amount' => ['nullable', 'numeric', 'min:0'],
+            'allowance_approval_remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
 
         $approver = $this->currentEmployee();
 
@@ -223,7 +244,7 @@ class EmployeeTravelOrderApprovalController extends Controller
         $previousStatus = $this->resolveStatus($travelOrder);
         $approvalStage = $this->approvalStageLabel($travelOrder, $approver);
 
-        DB::transaction(function () use ($travelOrder, $approver) {
+        DB::transaction(function () use ($travelOrder, $approver, $validated) {
             if ((int) $travelOrder->saplv === 1 && (int) $travelOrder->noteid === (int) $approver->id) {
                 $travelOrder->suppapp = $approver->id;
                 $travelOrder->noteapp = 0;
@@ -247,6 +268,16 @@ class EmployeeTravelOrderApprovalController extends Controller
                 $travelOrder->aplv = 0;
                 $travelOrder->saplv = 0;
                 $travelOrder->obtype = 1;
+
+                if ((bool) ($travelOrder->is_payrollable ?? false)) {
+                    $travelOrder->approved_allowance_amount = array_key_exists('approved_allowance_amount', $validated) && $validated['approved_allowance_amount'] !== null && $validated['approved_allowance_amount'] !== ''
+                        ? round((float) $validated['approved_allowance_amount'], 2)
+                        : round((float) ($travelOrder->allowance_amount ?? 0), 2);
+                    $travelOrder->allowance_approval_remarks = $validated['allowance_approval_remarks'] ?? $travelOrder->allowance_remarks;
+                    $travelOrder->allowance_approved_by = $approver->id;
+                    $travelOrder->allowance_approved_at = now();
+                }
+
                 $travelOrder->save();
 
                 DB::table('obtimerec')
@@ -377,13 +408,24 @@ class EmployeeTravelOrderApprovalController extends Controller
     private function resolveStatus(OBTime $row): string
     {
         return match ((int) ($row->saplv ?? 0)) {
-            1 => 'For approval of immediate superior',
-            2 => 'For approval of head superior',
-            8 => 'Disapproved by immediate superior',
-            9 => 'Disapproved by head superior',
+            1 => 'For checking of Department Head',
+            2 => 'For approval of Manager / GM',
+            8 => 'Disapproved by Department Head',
+            9 => 'Disapproved by Manager / GM',
             0 => 'Approved',
             default => 'Approved',
         };
+    }
+
+    private function finalAllowanceAmount(OBTime $row): float
+    {
+        if (!(bool) ($row->is_payrollable ?? false)) {
+            return 0.0;
+        }
+
+        $approved = $row->approved_allowance_amount;
+
+        return round((float) ($approved !== null ? $approved : ($row->allowance_amount ?? 0)), 2);
     }
 
     private function formatEmployeeReference(?EmployeeModel $employee): string
@@ -410,11 +452,11 @@ class EmployeeTravelOrderApprovalController extends Controller
     private function approvalStageLabel(OBTime $travelOrder, EmployeeModel $approver): string
     {
         if ((int) ($travelOrder->saplv ?? 0) === 1 && (int) $travelOrder->noteid === (int) $approver->id) {
-            return 'Immediate Superior';
+            return 'Department Head';
         }
 
         if ((int) ($travelOrder->saplv ?? 0) === 2 && (int) $travelOrder->approvid === (int) $approver->id) {
-            return 'Head Superior';
+            return 'Manager / GM';
         }
 
         return 'Unknown';
@@ -428,7 +470,11 @@ class EmployeeTravelOrderApprovalController extends Controller
             . ', travel_to=' . ($travelOrder->dtdate ? Carbon::parse($travelOrder->dtdate)->format('Y-m-d') : 'N/A')
             . ', purpose=' . trim((string) ($travelOrder->lpurpos ?? ''))
             . ', checked_by=' . $this->formatApproverReference($travelOrder->notedEmployee, $travelOrder->noteid)
-            . ', approved_by=' . $this->formatApproverReference($travelOrder->approvedBy, $travelOrder->approvid);
+            . ', approved_by=' . $this->formatApproverReference($travelOrder->approvedBy, $travelOrder->approvid)
+            . ', payrollable_allowance=' . ((bool) ($travelOrder->is_payrollable ?? false) ? 'Yes' : 'No')
+            . ', allowance_type=' . ($travelOrder->allowance_type ?: 'none')
+            . ', allowance_amount=' . number_format((float) ($travelOrder->allowance_amount ?? 0), 2, '.', '')
+            . ', approved_allowance_amount=' . ($travelOrder->approved_allowance_amount !== null ? number_format((float) $travelOrder->approved_allowance_amount, 2, '.', '') : 'N/A');
     }
 
     private function writeActivityLog(

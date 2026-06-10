@@ -150,6 +150,14 @@
           class="form-control form-control-sm table-search"
           placeholder="Search employee..."
         >
+        @can('update dtr schedule')
+        <button class="btn btn-outline-primary btn-sm" type="button" id="btnDtrSettings">
+          <i class="bi bi-sliders"></i> DTR Settings
+        </button>
+        <button class="btn btn-primary btn-sm" type="button" id="btnAssignAllSchedule">
+          <i class="bi bi-people"></i> Assign All Schedule
+        </button>
+        @endcan
       </div>
     </div>
 
@@ -203,6 +211,144 @@
     </div>
   </div>
 
+</div>
+
+<div class="modal fade" id="assignAllScheduleModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <form class="modal-content border-0 shadow" id="assignAllScheduleForm">
+      <div class="modal-header px-4 py-3">
+        <div>
+          <h5 class="modal-title fw-semibold mb-1">Assign Schedule to All Employees</h5>
+          <small class="text-muted">Copy one employee/template weekly schedule to active or filtered employees.</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body px-4 py-4">
+        <div class="row g-3">
+          <div class="col-md-12">
+            <label class="form-label fw-semibold">Schedule</label>
+            <select class="form-select" id="assignScheduleEmployee" name="schedule_employee_id" required>
+              <option value="">Select schedule source</option>
+            </select>
+            <div class="form-text">This copies the selected employee/template weekly schedule.</div>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Effective Date</label>
+            <input type="date" class="form-control" id="assignEffectiveDate" name="effective_date" required>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">End Date <span class="text-muted fw-normal">(optional)</span></label>
+            <input type="date" class="form-control" id="assignEndDate" name="end_date">
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Employee Status</label>
+            <select class="form-select" id="assignEmployeeStatus" name="employee_status">
+              <option value="active" selected>Active Employees</option>
+              <option value="inactive">Inactive Employees</option>
+              <option value="all">All Employees</option>
+            </select>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Branch</label>
+            <select class="form-select" id="assignBranch" name="branch_id">
+              <option value="">All Branch</option>
+            </select>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Department</label>
+            <select class="form-select" id="assignDepartment" name="department_id">
+              <option value="">All Department</option>
+            </select>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Employee Type</label>
+            <select class="form-select" id="assignEmployeeType" name="employee_type">
+              <option value="">All Employee Types</option>
+              <option value="regular">Regular</option>
+              <option value="non_regularized">Non-Regularized</option>
+              <option value="outsourced">Outsourced</option>
+            </select>
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Work Category</label>
+            <select class="form-select" id="assignWorkCategory" name="work_category">
+              <option value="">All Work Categories</option>
+              <option value="office">Office</option>
+              <option value="non_office">Non-Office</option>
+            </select>
+          </div>
+
+          <div class="col-md-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" value="1" id="assignOverwrite" name="overwrite">
+              <label class="form-check-label fw-semibold" for="assignOverwrite">
+                Overwrite existing schedule?
+              </label>
+              <div class="form-text">If unchecked, employees with an existing schedule for this period are skipped.</div>
+            </div>
+          </div>
+
+          <div class="col-md-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" value="1" id="assignConfirmed" name="confirmed" required>
+              <label class="form-check-label fw-semibold" for="assignConfirmed">
+                I understand this will assign the selected schedule to multiple employees.
+              </label>
+            </div>
+          </div>
+
+          <div class="col-md-12">
+            <div class="alert alert-info d-none mb-0" id="assignAllSummary"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer px-4 py-3">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+        <button type="submit" class="btn btn-primary" id="btnSubmitAssignAll">
+          <i class="bi bi-check2-circle"></i> Assign Schedule
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal fade" id="dtrSettingsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-md modal-dialog-centered">
+    <form class="modal-content border-0 shadow" id="dtrSettingsForm">
+      <div class="modal-header px-4 py-3">
+        <div>
+          <h5 class="modal-title fw-semibold mb-1">DTR Settings</h5>
+          <small class="text-muted">Configure attendance evaluation rules.</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body px-4 py-4">
+        <label class="form-label fw-semibold">Late Grace Period</label>
+        <div class="input-group">
+          <input type="number" min="0" max="120" step="1" class="form-control" id="lateGraceMinutes" name="dtr_late_grace_minutes" required>
+          <span class="input-group-text">minutes</span>
+        </div>
+        <div class="form-text">
+          Employees who time in within this number of minutes after scheduled time-in will not be marked late. If exceeded, late minutes are counted after the grace limit.
+        </div>
+      </div>
+      <div class="modal-footer px-4 py-3">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+        <button type="submit" class="btn btn-primary" id="btnSaveDtrSettings">
+          <i class="bi bi-save"></i> Save Settings
+        </button>
+      </div>
+    </form>
+  </div>
 </div>
 
 <div class="modal fade" id="schedModal" tabindex="-1" aria-hidden="true">
@@ -267,6 +413,10 @@ window.pageConfig = {
         getSchedule: @json(route('transaction.employee.dtr-schedule.get-schedule')),
         updateSchedule: @json(route('transaction.employee.dtr-schedule.update-schedule')),
         saveSchedule: @json(route('transaction.employee.dtr-schedule.save-schedule')),
+        scheduleOptions: @json(route('transaction.employee.dtr-schedule.schedule-options')),
+        assignAll: @json(route('transaction.employee.dtr-schedule.assign-all')),
+        settings: @json(route('transaction.employee.dtr-schedule.settings')),
+        saveSettings: @json(route('transaction.employee.dtr-schedule.settings.save')),
         loadBranch: @json(route('setup.branch.load-branch')),
         loadDepartment: @json(route('setup.department.load-department'))
     },

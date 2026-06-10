@@ -14,6 +14,7 @@ use App\Models\Leaveconsume;
 use App\Models\LeaveFile;
 use App\Models\Leavesuperapp;
 use App\Models\OBTime;
+use App\Services\Approval\ApprovalFlowResolver;
 use App\Services\LeavePrintService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
@@ -31,7 +32,8 @@ class EmployeeLeaveController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
-        private readonly LeavePrintService $printService
+        private readonly LeavePrintService $printService,
+        private readonly ApprovalFlowResolver $approvalFlowResolver
     )
     {
     }
@@ -287,6 +289,9 @@ class EmployeeLeaveController extends Controller
 
             [$spentleave, $spentname] = $this->mapSpentLeave($validated);
 
+            $checkedById = $this->approvalFlowResolver->checkedByDepartmentHeadId($employee);
+            $approvedById = $this->approvalFlowResolver->managerOrGeneralManagerId();
+
             $leave = LeaveFile::create([
                 'emid'       => $employee->id,
                 'emdtrid'    => $employee->dtrid,
@@ -309,8 +314,8 @@ class EmployeeLeaveController extends Controller
                 'appother'   => 0,
                 'apprec'     => 0,
                 'apprecname' => '',
-                'hrapp'      => 0,
-                'headapp'    => $validated['recommended_by_id'] ?? $employee->superid ?? 0,
+                'hrapp'      => $approvedById,
+                'headapp'    => $checkedById ?: ($validated['recommended_by_id'] ?? $employee->superid ?? 0),
                 'remslnoday' => $remainingSl,
                 'remvlnoday' => $remainingVl,
                 'hrrev'      => 0,
@@ -378,6 +383,9 @@ class EmployeeLeaveController extends Controller
 
             [$spentleave, $spentname] = $this->mapSpentLeave($validated);
 
+            $checkedById = $this->approvalFlowResolver->checkedByDepartmentHeadId($employee);
+            $approvedById = $this->approvalFlowResolver->managerOrGeneralManagerId((int) ($leave->hrapp ?? 0) ?: null);
+
             $leave->update([
                 'filingdate' => $validated['filing_date'],
                 'modleave'   => $modleave,
@@ -392,7 +400,8 @@ class EmployeeLeaveController extends Controller
                 'leavenoday' => $applyTotal,
                 'purpose'    => $validated['purpose'] ?? '',
                 'commu'      => $this->mapCommutation($validated['commutation'] ?? null),
-                'headapp'    => $validated['recommended_by_id'] ?? $employee->superid ?? 0,
+                'headapp'    => $checkedById ?: ($validated['recommended_by_id'] ?? $employee->superid ?? 0),
+                'hrapp'      => $approvedById,
                 'remslnoday' => $remainingSl,
                 'remvlnoday' => $remainingVl,
             ]);
@@ -426,30 +435,34 @@ class EmployeeLeaveController extends Controller
         $leaveSummary = $this->leaveAuditSummary($leave, $employee);
 
         DB::transaction(function () use ($leave) {
-            $obTimeIds = OBTime::where('leavefile', $leave->id)->pluck('id');
+            $leave->update([
+                'apprec' => 2,
+                'apprecname' => 'Deleted filing converted to disapproved.',
+                'hrrev' => 2,
+            ]);
 
-            if ($obTimeIds->isNotEmpty()) {
-                DB::table('obtimerec')->whereIn('obtimeid', $obTimeIds)->delete();
-                OBTime::whereIn('id', $obTimeIds)->delete();
-            }
+            Leavesuperapp::updateOrCreate(
+                ['leavefile' => $leave->id],
+                ['rem' => 2]
+            );
+
+            DB::table('leavehrapp')->updateOrInsert(
+                ['leavefile' => $leave->id],
+                ['rem' => 2, 'slapp' => 0, 'vlapp' => 0]
+            );
 
             Leaveconsume::where('leavefile', $leave->id)->delete();
-            DB::table('leavecreditrec')->where('leavefile', $leave->id)->delete();
-            DB::table('leavehrapp')->where('leavefile', $leave->id)->delete();
-            DB::table('leavesuperapp')->where('leavefile', $leave->id)->delete();
-
-            $leave->delete();
         });
 
         $this->writeActivityLog(
-            actionKey: 'delete',
-            activity: 'Deleted leave application: id=' . $leave->id . ', ' . $leaveSummary . '.',
+            actionKey: 'disapprove',
+            activity: 'Converted deleted leave application to disapproved: id=' . $leave->id . ', ' . $leaveSummary . '.',
             employeeId: (int) $employee->id
         );
 
         return response()->json([
             'success' => true,
-            'message' => 'Leave application deleted successfully.',
+            'message' => 'Leave application marked as disapproved successfully.',
         ]);
     }
 
@@ -677,7 +690,7 @@ class EmployeeLeaveController extends Controller
     private function resolveStatus(LeaveFile $leave): string
     {
         if ((int) ($leave->apprec ?? 0) === 2) {
-            return 'Disapproved by your immediate superior';
+            return 'Disapproved by Department Head';
         }
 
         if ((int) ($leave->hrrev ?? 0) === 2) {
@@ -689,10 +702,10 @@ class EmployeeLeaveController extends Controller
         }
 
         if ((int) ($leave->apprec ?? 0) === 1) {
-            return 'Approved by your immediate superior already';
+            return 'Checked by Department Head';
         }
 
-        return 'For approval of immediate superior';
+        return 'For checking of Department Head';
     }
 
     private function isFinalApproved(LeaveFile $leave): bool

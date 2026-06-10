@@ -1,0 +1,479 @@
+<?php
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Spatie\Permission\PermissionRegistrar;
+
+class EnhancementPermissionSeeder extends Seeder
+{
+    private string $guard = 'web';
+
+    public function run(): void
+    {
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        DB::transaction(function (): void {
+            $this->seedPermissions();
+            $this->assignRolePermissions();
+            $this->copyExistingAssignments();
+            $this->seedDefaultRecords();
+        });
+
+        Cache::forget('spatie.permission.cache');
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    private function seedPermissions(): void
+    {
+        if (! Schema::hasTable('permissions')) {
+            return;
+        }
+
+        $now = now();
+
+        foreach ($this->permissions() as $permission) {
+            $payload = [
+                'guard_name' => $this->guard,
+                'updated_at' => $now,
+            ];
+
+            foreach (['fname', 'sub_name', 'group', 'sub_group'] as $column) {
+                if (Schema::hasColumn('permissions', $column) && array_key_exists($column, $permission)) {
+                    $payload[$column] = $permission[$column];
+                }
+            }
+
+            if (! DB::table('permissions')
+                ->where('name', $permission['name'])
+                ->where('guard_name', $this->guard)
+                ->exists()) {
+                $payload['created_at'] = $now;
+            }
+
+            DB::table('permissions')->updateOrInsert(
+                ['name' => $permission['name'], 'guard_name' => $this->guard],
+                $payload
+            );
+        }
+    }
+
+    private function assignRolePermissions(): void
+    {
+        if (! Schema::hasTable('roles') || ! Schema::hasTable('role_has_permissions') || ! Schema::hasTable('permissions')) {
+            return;
+        }
+
+        $adminNames = [
+            'report payroll compliance view',
+            'report payroll compliance export',
+            'transaction retention requests view',
+            'transaction retention requests create',
+            'transaction retention requests cancel',
+            'transaction retention withdrawals',
+            'transaction retention withdrawals approve',
+            'transaction retention withdrawals reject',
+            'transaction retention withdrawals release',
+            'retention withdrawal print',
+            'retention withdrawal print settings manage',
+            'report retention view',
+            'report retention print',
+            'report retention print settings manage',
+            'transaction service charge filing view',
+            'transaction service charge filing create',
+            'transaction service charge filing approve',
+            'transaction service charge filing disapprove',
+            'employee service charge approval view',
+            'employee service charge approval approve',
+            'employee service charge approval disapprove',
+            'transaction travel pass view',
+            'transaction travel pass print',
+            'travel pass print settings manage',
+            'report travel pass view',
+            'report travel pass print',
+            'cash advance print',
+            'cash advance print settings manage',
+            'report cash advance view',
+            'employee leave print',
+            'admin leave print',
+            'employee leave print settings manage',
+            'employee official business print',
+            'employee official business print settings manage',
+            'transaction overtime request print',
+            'transaction overtime claim print',
+            'report overtime request print',
+            'report overtime claim print',
+            'overtime print settings manage',
+        ];
+
+        $employeeNames = [
+            'view employee retention',
+            'employee retention filing',
+            'employee retention filing print',
+            'employee retention withdrawal filing',
+            'employee retention withdrawal print',
+            'employee service charge filing view',
+            'employee service charge filing create',
+            'employee travel pass filing',
+            'employee travel pass print',
+            'employee overtime request print',
+            'employee overtime claim print',
+            'employee cash advance filing',
+            'employee cash advance print',
+            'employee leave print',
+            'employee official business print',
+        ];
+
+        $managerNames = [
+            'employee retention approvals view',
+            'employee retention approvals approve',
+            'employee retention approvals reject',
+            'operations manager retention approvals view',
+            'operations manager retention approvals approve',
+            'operations manager retention approvals reject',
+            'operations manager retention withdrawal approvals view',
+            'operations manager retention withdrawal approvals approve',
+            'operations manager retention withdrawal approvals reject',
+            'operations manager cash advance approvals view',
+            'operations manager cash advance approvals approve',
+            'operations manager cash advance approvals reject',
+            'employee travel pass approvals view',
+            'employee travel pass approvals approve',
+            'employee travel pass approvals reject',
+            'employee service charge approval view',
+            'employee service charge approval approve',
+            'employee service charge approval disapprove',
+        ];
+
+        $this->assignPermissionsToMatchingRoles(
+            ['%admin%', '%super%', '%hr%', '%payroll%', '%accounting%'],
+            array_values(array_unique(array_merge($adminNames, $managerNames)))
+        );
+
+        $this->assignPermissionsToMatchingRoles(
+            ['%employee%', '%user%'],
+            $employeeNames
+        );
+
+        $this->assignPermissionsToMatchingRoles(
+            ['%manager%', '%gm%', '%head%', '%supervisor%', '%operations%'],
+            $managerNames
+        );
+    }
+
+    private function assignPermissionsToMatchingRoles(array $rolePatterns, array $permissionNames): void
+    {
+        $permissionIds = DB::table('permissions')
+            ->where('guard_name', $this->guard)
+            ->whereIn('name', $permissionNames)
+            ->pluck('id');
+
+        if ($permissionIds->isEmpty()) {
+            return;
+        }
+
+        $roles = DB::table('roles')->where('guard_name', $this->guard);
+
+        $roles->where(function ($query) use ($rolePatterns): void {
+            foreach ($rolePatterns as $pattern) {
+                $query->orWhere('name', 'like', $pattern);
+            }
+        });
+
+        foreach ($roles->pluck('id') as $roleId) {
+            foreach ($permissionIds as $permissionId) {
+                DB::table('role_has_permissions')->updateOrInsert([
+                    'permission_id' => $permissionId,
+                    'role_id' => $roleId,
+                ]);
+            }
+        }
+    }
+
+    private function copyExistingAssignments(): void
+    {
+        $copies = [
+            'view employee retention' => [
+                'employee retention filing',
+                'employee retention filing print',
+                'employee retention withdrawal filing',
+                'employee retention withdrawal print',
+            ],
+            'transaction retention withdrawals' => [
+                'retention withdrawal print',
+            ],
+            'view employee cash advance' => [
+                'employee cash advance filing',
+                'employee cash advance print',
+            ],
+            'transaction cash advance' => [
+                'cash advance print',
+            ],
+        ];
+
+        foreach ($copies as $sourceName => $targetNames) {
+            $this->copyPermissionAssignments($sourceName, $targetNames);
+        }
+    }
+
+    private function copyPermissionAssignments(string $sourceName, array $targetNames): void
+    {
+        if (! Schema::hasTable('permissions')) {
+            return;
+        }
+
+        $sourceId = DB::table('permissions')
+            ->where('name', $sourceName)
+            ->where('guard_name', $this->guard)
+            ->value('id');
+
+        if (! $sourceId) {
+            return;
+        }
+
+        foreach ($targetNames as $targetName) {
+            $targetId = DB::table('permissions')
+                ->where('name', $targetName)
+                ->where('guard_name', $this->guard)
+                ->value('id');
+
+            if (! $targetId) {
+                continue;
+            }
+
+            if (Schema::hasTable('role_has_permissions')) {
+                foreach (DB::table('role_has_permissions')->where('permission_id', $sourceId)->pluck('role_id') as $roleId) {
+                    DB::table('role_has_permissions')->updateOrInsert([
+                        'permission_id' => $targetId,
+                        'role_id' => $roleId,
+                    ]);
+                }
+            }
+
+            if (Schema::hasTable('model_has_permissions')) {
+                foreach (DB::table('model_has_permissions')->where('permission_id', $sourceId)->get() as $row) {
+                    DB::table('model_has_permissions')->updateOrInsert([
+                        'permission_id' => $targetId,
+                        'model_type' => $row->model_type,
+                        'model_id' => $row->model_id,
+                    ]);
+                }
+            }
+        }
+    }
+
+    private function seedDefaultRecords(): void
+    {
+        $this->seedMemoSeverityLevels();
+        $this->seedAttendanceSettings();
+        $this->seedRetentionDeduction();
+        $this->seedServiceChargeBenefit();
+        $this->seedTravelAllowanceBenefit();
+    }
+
+    private function seedMemoSeverityLevels(): void
+    {
+        if (! Schema::hasTable('memo_severity_levels')) {
+            return;
+        }
+
+        foreach ([
+            ['name' => 'Info', 'code' => 'info', 'color' => 'info', 'sort_order' => 10],
+            ['name' => 'Warning', 'code' => 'warning', 'color' => 'warning', 'sort_order' => 20],
+            ['name' => 'Violation', 'code' => 'violation', 'color' => 'danger', 'sort_order' => 30],
+        ] as $level) {
+            DB::table('memo_severity_levels')->updateOrInsert(
+                ['name' => $level['name']],
+                array_merge($level, [
+                    'is_active' => true,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ])
+            );
+        }
+    }
+
+    private function seedAttendanceSettings(): void
+    {
+        if (! Schema::hasTable('attendance_settings')) {
+            return;
+        }
+
+        DB::table('attendance_settings')->updateOrInsert(
+            ['setting_key' => 'dtr_late_grace_minutes'],
+            [
+                'setting_value' => DB::table('attendance_settings')
+                    ->where('setting_key', 'dtr_late_grace_minutes')
+                    ->value('setting_value') ?? '0',
+                'description' => 'Global grace period in minutes before AM/PM time-in is counted as late.',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]
+        );
+    }
+
+    private function seedRetentionDeduction(): void
+    {
+        if (! Schema::hasTable('deduction')) {
+            return;
+        }
+
+        $exists = DB::table('deduction')
+            ->where('name', 'Retention / Employee Savings')
+            ->when(Schema::hasColumn('deduction', 'code'), fn ($query) => $query->orWhere('code', 'RETENTION_SAVINGS'))
+            ->exists();
+
+        if ($exists) {
+            return;
+        }
+
+        $payload = [
+            'name' => 'Retention / Employee Savings',
+            'obliga' => '0',
+            'deductype' => '0',
+            'contritype' => '2',
+            'groupto' => '0',
+            'taxable' => '0',
+            'ssscon' => 0,
+        ];
+
+        if (Schema::hasColumn('deduction', 'code')) {
+            $payload['code'] = 'RETENTION_SAVINGS';
+        }
+
+        DB::table('deduction')->insert($payload);
+    }
+
+    private function seedServiceChargeBenefit(): void
+    {
+        $this->seedBenefit(
+            'SERVICE_CHARGE',
+            'Service Charge'
+        );
+    }
+
+    private function seedTravelAllowanceBenefit(): void
+    {
+        $this->seedBenefit(
+            'TRAVEL_ALLOWANCE',
+            'Travel Order / Field Work Allowance'
+        );
+    }
+
+    private function seedBenefit(string $code, string $name): void
+    {
+        if (! Schema::hasTable('benefit')) {
+            return;
+        }
+
+        $exists = DB::table('benefit')
+            ->where('name', $name)
+            ->when(Schema::hasColumn('benefit', 'code'), fn ($query) => $query->orWhere('code', $code))
+            ->exists();
+
+        if ($exists) {
+            return;
+        }
+
+        $payload = [
+            'name' => $name,
+            'contri' => '0',
+            'tax' => '0',
+            'typebeni' => 1,
+            'ratebeni' => 0,
+            'ssscon' => 0,
+        ];
+
+        if (Schema::hasColumn('benefit', 'code')) {
+            $payload['code'] = $code;
+        }
+
+        if (Schema::hasColumn('benefit', 'computation_type')) {
+            $payload['computation_type'] = 'fixed';
+        }
+
+        DB::table('benefit')->insert($payload);
+    }
+
+    private function permissions(): array
+    {
+        return [
+            ['name' => 'report payroll compliance view', 'fname' => 'Payroll Compliance Export', 'sub_name' => 'Payroll Compliance Export', 'group' => 'report', 'sub_group' => 'Page'],
+            ['name' => 'report payroll compliance export', 'fname' => 'Export Payroll Compliance', 'sub_name' => 'Payroll Compliance Export', 'group' => 'report', 'sub_group' => 'Permission'],
+
+            ['name' => 'view employee retention', 'fname' => 'Retention / Savings', 'sub_name' => 'Retention / Savings', 'group' => 'retention', 'sub_group' => 'Page'],
+            ['name' => 'transaction retention requests view', 'fname' => 'Retention Requests', 'sub_name' => 'Retention Requests', 'group' => 'transaction', 'sub_group' => 'Page'],
+            ['name' => 'transaction retention requests create', 'fname' => 'Create Retention Request', 'sub_name' => 'Retention Requests', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transaction retention requests cancel', 'fname' => 'Cancel Retention Request', 'sub_name' => 'Retention Requests', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transaction retention withdrawals', 'fname' => 'Retention Withdrawals', 'sub_name' => 'Retention Withdrawals', 'group' => 'transaction', 'sub_group' => 'Page'],
+            ['name' => 'transaction retention withdrawals approve', 'fname' => 'Approve Retention Withdrawal', 'sub_name' => 'Retention Withdrawals', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transaction retention withdrawals reject', 'fname' => 'Reject Retention Withdrawal', 'sub_name' => 'Retention Withdrawals', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transaction retention withdrawals release', 'fname' => 'Release Retention Withdrawal', 'sub_name' => 'Retention Withdrawals', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'employee retention approvals view', 'fname' => 'Retention Approval', 'sub_name' => 'Retention Approval', 'group' => 'retention', 'sub_group' => 'Page'],
+            ['name' => 'employee retention approvals approve', 'fname' => 'Approve Retention Authorization', 'sub_name' => 'Retention Approval', 'group' => 'retention', 'sub_group' => 'Permission'],
+            ['name' => 'employee retention approvals reject', 'fname' => 'Reject Retention Authorization', 'sub_name' => 'Retention Approval', 'group' => 'retention', 'sub_group' => 'Permission'],
+            ['name' => 'employee retention filing', 'fname' => 'Retention Filing', 'sub_name' => 'Retention Filing', 'group' => 'retention', 'sub_group' => 'Page'],
+            ['name' => 'employee retention filing print', 'fname' => 'Print Employee Retention Request', 'sub_name' => 'Retention Filing', 'group' => 'retention', 'sub_group' => 'Permission'],
+            ['name' => 'operations manager retention approvals view', 'fname' => 'Employee Retention Requests', 'sub_name' => 'Employee Retention Requests', 'group' => 'retention', 'sub_group' => 'Page'],
+            ['name' => 'operations manager retention approvals approve', 'fname' => 'Approve Employee Retention Request', 'sub_name' => 'Employee Retention Requests', 'group' => 'retention', 'sub_group' => 'Permission'],
+            ['name' => 'operations manager retention approvals reject', 'fname' => 'Reject Employee Retention Request', 'sub_name' => 'Employee Retention Requests', 'group' => 'retention', 'sub_group' => 'Permission'],
+            ['name' => 'employee retention withdrawal filing', 'fname' => 'File Retention Withdrawal', 'sub_name' => 'Retention Withdrawal', 'group' => 'retention', 'sub_group' => 'Page'],
+            ['name' => 'employee retention withdrawal print', 'fname' => 'Print Own Retention Withdrawal', 'sub_name' => 'Retention Withdrawal', 'group' => 'retention', 'sub_group' => 'Permission'],
+            ['name' => 'operations manager retention withdrawal approvals view', 'fname' => 'Retention Withdrawal Requests', 'sub_name' => 'Retention Withdrawal Requests', 'group' => 'approval', 'sub_group' => 'Page'],
+            ['name' => 'operations manager retention withdrawal approvals approve', 'fname' => 'Approve Retention Withdrawal Request', 'sub_name' => 'Retention Withdrawal Requests', 'group' => 'approval', 'sub_group' => 'Permission'],
+            ['name' => 'operations manager retention withdrawal approvals reject', 'fname' => 'Reject Retention Withdrawal Request', 'sub_name' => 'Retention Withdrawal Requests', 'group' => 'approval', 'sub_group' => 'Permission'],
+            ['name' => 'retention withdrawal print', 'fname' => 'Print Retention Withdrawal Form', 'sub_name' => 'Retention Withdrawals', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'retention withdrawal print settings manage', 'fname' => 'Manage Retention Withdrawal Print Settings', 'sub_name' => 'Retention Withdrawals', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'report retention view', 'fname' => 'Retention Savings', 'sub_name' => 'Retention Savings', 'group' => 'reports', 'sub_group' => 'Page'],
+            ['name' => 'report retention print', 'fname' => 'Print Retention ATD', 'sub_name' => 'Retention Savings', 'group' => 'reports', 'sub_group' => 'Permission'],
+            ['name' => 'report retention print settings manage', 'fname' => 'Manage Retention Print Settings', 'sub_name' => 'Retention Savings', 'group' => 'reports', 'sub_group' => 'Permission'],
+
+            ['name' => 'transaction service charge filing view', 'fname' => 'Service Charge Filing', 'sub_name' => 'Service Charge Filing', 'group' => 'transaction', 'sub_group' => 'Page'],
+            ['name' => 'transaction service charge filing create', 'fname' => 'Create Service Charge Filing', 'sub_name' => 'Service Charge Filing', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transaction service charge filing approve', 'fname' => 'Approve Service Charge Filing', 'sub_name' => 'Service Charge Filing', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transaction service charge filing disapprove', 'fname' => 'Disapprove Service Charge Filing', 'sub_name' => 'Service Charge Filing', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'employee service charge filing view', 'fname' => 'Employee Service Charge Filing', 'sub_name' => 'Service Charge Filing', 'group' => 'employee', 'sub_group' => 'Page'],
+            ['name' => 'employee service charge filing create', 'fname' => 'Create Employee Service Charge Filing', 'sub_name' => 'Service Charge Filing', 'group' => 'employee', 'sub_group' => 'Permission'],
+            ['name' => 'employee service charge approval view', 'fname' => 'Service Charge Approval', 'sub_name' => 'Service Charge Approval', 'group' => 'employee', 'sub_group' => 'Page'],
+            ['name' => 'employee service charge approval approve', 'fname' => 'Approve Service Charge Filing', 'sub_name' => 'Service Charge Approval', 'group' => 'employee', 'sub_group' => 'Permission'],
+            ['name' => 'employee service charge approval disapprove', 'fname' => 'Disapprove Service Charge Filing', 'sub_name' => 'Service Charge Approval', 'group' => 'employee', 'sub_group' => 'Permission'],
+
+            ['name' => 'employee travel pass filing', 'fname' => 'Travel Pass', 'sub_name' => 'Travel Pass', 'group' => 'filling', 'sub_group' => 'Page'],
+            ['name' => 'employee travel pass print', 'fname' => 'Print Own Travel Pass', 'sub_name' => 'Travel Pass', 'group' => 'travel-pass', 'sub_group' => 'Permission'],
+            ['name' => 'employee travel pass approvals view', 'fname' => 'Travel Pass Approvals', 'sub_name' => 'Travel Pass', 'group' => 'approval', 'sub_group' => 'Page'],
+            ['name' => 'employee travel pass approvals approve', 'fname' => 'Approve Travel Pass', 'sub_name' => 'Travel Pass', 'group' => 'approval', 'sub_group' => 'Permission'],
+            ['name' => 'employee travel pass approvals reject', 'fname' => 'Reject Travel Pass', 'sub_name' => 'Travel Pass', 'group' => 'approval', 'sub_group' => 'Permission'],
+            ['name' => 'transaction travel pass view', 'fname' => 'Travel Pass', 'sub_name' => 'Travel Pass', 'group' => 'transaction', 'sub_group' => 'Page'],
+            ['name' => 'transaction travel pass print', 'fname' => 'Print Travel Pass', 'sub_name' => 'Travel Pass', 'group' => 'travel-pass', 'sub_group' => 'Permission'],
+            ['name' => 'travel pass print settings manage', 'fname' => 'Manage Travel Pass Print Settings', 'sub_name' => 'Travel Pass', 'group' => 'travel-pass', 'sub_group' => 'Permission'],
+            ['name' => 'report travel pass view', 'fname' => 'Travel Pass', 'sub_name' => 'Travel Pass', 'group' => 'reports', 'sub_group' => 'Page'],
+            ['name' => 'report travel pass print', 'fname' => 'Print Travel Pass Report', 'sub_name' => 'Travel Pass', 'group' => 'reports', 'sub_group' => 'Permission'],
+
+            ['name' => 'employee cash advance print', 'fname' => 'Print Own Vale Request', 'sub_name' => 'Cash Advance', 'group' => 'cash-advance', 'sub_group' => 'Permission'],
+            ['name' => 'employee cash advance filing', 'fname' => 'File Vale Request', 'sub_name' => 'Cash Advance', 'group' => 'cash-advance', 'sub_group' => 'Permission'],
+            ['name' => 'operations manager cash advance approvals view', 'fname' => 'View Assigned Vale Requests', 'sub_name' => 'Vale Requests', 'group' => 'approval', 'sub_group' => 'Page'],
+            ['name' => 'operations manager cash advance approvals approve', 'fname' => 'Approve Assigned Vale Requests', 'sub_name' => 'Vale Requests', 'group' => 'approval', 'sub_group' => 'Permission'],
+            ['name' => 'operations manager cash advance approvals reject', 'fname' => 'Reject Assigned Vale Requests', 'sub_name' => 'Vale Requests', 'group' => 'approval', 'sub_group' => 'Permission'],
+            ['name' => 'cash advance print', 'fname' => 'Print Vale Request Form', 'sub_name' => 'Cash Advance', 'group' => 'cash-advance', 'sub_group' => 'Permission'],
+            ['name' => 'cash advance print settings manage', 'fname' => 'Manage Vale Print Settings', 'sub_name' => 'Cash Advance', 'group' => 'cash-advance', 'sub_group' => 'Permission'],
+            ['name' => 'report cash advance view', 'fname' => 'Vale Request Report', 'sub_name' => 'Vale Requests', 'group' => 'reports', 'sub_group' => 'Page'],
+
+            ['name' => 'employee official business print', 'fname' => 'Print Field Work Form', 'sub_name' => 'Official Business', 'group' => 'official-business', 'sub_group' => 'Permission'],
+            ['name' => 'employee official business print settings manage', 'fname' => 'Manage Field Work Print Settings', 'sub_name' => 'Official Business', 'group' => 'official-business', 'sub_group' => 'Permission'],
+            ['name' => 'employee leave print', 'fname' => 'Print Leave Request Form', 'sub_name' => 'Leave', 'group' => 'leave', 'sub_group' => 'Permission'],
+            ['name' => 'admin leave print', 'fname' => 'Print Employee Leave Request Form', 'sub_name' => 'Leave', 'group' => 'leave', 'sub_group' => 'Permission'],
+            ['name' => 'employee leave print settings manage', 'fname' => 'Manage Leave Print Settings', 'sub_name' => 'Leave', 'group' => 'leave', 'sub_group' => 'Permission'],
+
+            ['name' => 'employee overtime request print', 'fname' => 'Print Own Overtime Request', 'sub_name' => 'Overtime Request', 'group' => 'overtime-request', 'sub_group' => 'Permission'],
+            ['name' => 'employee overtime claim print', 'fname' => 'Print Own Overtime Claim', 'sub_name' => 'Overtime Claim', 'group' => 'overtime-claim', 'sub_group' => 'Permission'],
+            ['name' => 'transaction overtime request print', 'fname' => 'Print Overtime Request', 'sub_name' => 'Overtime Request', 'group' => 'overtime-request', 'sub_group' => 'Permission'],
+            ['name' => 'transaction overtime claim print', 'fname' => 'Print Overtime Claim', 'sub_name' => 'Overtime Claim', 'group' => 'overtime-claim', 'sub_group' => 'Permission'],
+            ['name' => 'report overtime request print', 'fname' => 'Print Overtime Request Report', 'sub_name' => 'Overtime Request', 'group' => 'reports', 'sub_group' => 'Permission'],
+            ['name' => 'report overtime claim print', 'fname' => 'Print Overtime Claim Report', 'sub_name' => 'Overtime Claim', 'group' => 'reports', 'sub_group' => 'Permission'],
+            ['name' => 'overtime print settings manage', 'fname' => 'Manage Overtime Print Settings', 'sub_name' => 'Overtime', 'group' => 'overtime', 'sub_group' => 'Permission'],
+        ];
+    }
+}

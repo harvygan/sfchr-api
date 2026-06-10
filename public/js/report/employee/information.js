@@ -160,7 +160,7 @@ $(document).ready(function () {
             scrollX: false,
             dom: "<'dt-scroll'tr>",
             columnDefs: [
-                { targets: [9, 13, 14, 15], className: 'text-end' }
+                { targets: [9, 16, 17, 18], className: 'text-end' }
             ],
             language: {
                 emptyTable: 'No employee records found.'
@@ -204,6 +204,20 @@ $(document).ready(function () {
             placeholder: 'All Department',
             allowClear: true
         });
+
+        $('#filterEmployeeType').select2({
+            ...s2,
+            placeholder: 'All Employee Types',
+            allowClear: true,
+            minimumResultsForSearch: Infinity
+        });
+
+        $('#filterWorkCategory').select2({
+            ...s2,
+            placeholder: 'All Work Categories',
+            allowClear: true,
+            minimumResultsForSearch: Infinity
+        });
     }
 
     function applyPermissions() {
@@ -226,6 +240,8 @@ $(document).ready(function () {
             type: $('#filterType').val(),
             branch: $('#filterBranch').val(),
             department: $('#filterDepartment').val(),
+            employee_type: $('#filterEmployeeType').val(),
+            work_category: $('#filterWorkCategory').val(),
             employee: $('#empHeaderSearch').val()
         };
     }
@@ -300,6 +316,9 @@ $(document).ready(function () {
                 pick(row, ['sex'], ''),
                 pick(row, ['cstatus'], ''),
                 deptBranch,
+                pick(row, ['employee_type_label'], 'Regular'),
+                pick(row, ['work_category_label'], 'Office'),
+                pick(row, ['holiday_pay_eligible_label'], 'Yes'),
                 money(pick(row, ['salary_grade_amount'], 0)),
                 money(pick(row, ['benefits_amount'], 0)),
                 money(totalComp),
@@ -333,6 +352,8 @@ $(document).ready(function () {
             type: $('#filterType').val(),
             branch: $('#filterBranch').val(),
             department: $('#filterDepartment').val(),
+            employee_type: $('#filterEmployeeType').val(),
+            work_category: $('#filterWorkCategory').val(),
             employee: $('#empHeaderSearch').val()
         });
 
@@ -363,7 +384,7 @@ $(document).ready(function () {
             loadEmployees();
         }, 300);
 
-        $('#filterStatus, #filterType, #filterBranch, #filterDepartment').on('change', autoReload);
+        $('#filterStatus, #filterType, #filterBranch, #filterDepartment, #filterEmployeeType, #filterWorkCategory').on('change', autoReload);
 
         $('#btnPrint').on('click', function () {
             handlePrint();

@@ -42,10 +42,29 @@
             </select>
           </div>
 
-          <div class="col-lg-4 col-md-6">
+          <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Department</label>
             <select class="form-select" id="filterDepartment">
               <option value=""> All Department </option>
+            </select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Employee Type</label>
+            <select class="form-select" id="filterEmployeeType">
+              <option value=""> All Employee Types </option>
+              <option value="regular">Regular</option>
+              <option value="non_regularized">Non-Regularized</option>
+              <option value="outsourced">Outsourced</option>
+            </select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Work Category</label>
+            <select class="form-select" id="filterWorkCategory">
+              <option value=""> All Work Categories </option>
+              <option value="office">Office</option>
+              <option value="non_office">Non-Office</option>
             </select>
           </div>
 
@@ -60,6 +79,10 @@
                 <tr>
                   <th class="col-no text-center">No.</th>
                   <th class="col-name">Name</th>
+                  <th>Employee Type</th>
+                  <th>Work Category</th>
+                  <th>Holiday Pay Eligible</th>
+                  <th>Salary Basis</th>
                   <th class="col-salary">Salary</th>
                   <th class="col-check text-center">On Hold</th>
                   <th class="col-check text-center">Probationary</th>

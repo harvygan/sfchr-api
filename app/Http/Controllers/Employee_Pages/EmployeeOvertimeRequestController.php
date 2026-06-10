@@ -208,25 +208,16 @@ class EmployeeOvertimeRequestController extends Controller
         $employee = $this->currentEmployee();
         $hrHead = $this->defaultHrHead();
 
-        $selectedApprovers = collect([
-            'immediate_superior_id' => $validated['immediate_superior_id'] ?? null,
-            'hrad_id' => $validated['hrad_id'] ?? null,
-            'approved_by_id' => $validated['approved_by_id'] ?? null,
-        ])->filter(fn ($value) => filled($value))->map(fn ($value) => (int) $value);
+        $visibleApproverId = (int) ($validated['approved_by_id'] ?? 0);
 
-        foreach ($selectedApprovers as $field => $employeeId) {
-            if ($employeeId === (int) $employee->id) {
-                throw ValidationException::withMessages([
-                    $field => 'You must select a different employee as approver.',
-                ]);
-            }
-        }
-
-        if ($selectedApprovers->duplicates()->isNotEmpty()) {
+        if ($visibleApproverId === (int) $employee->id) {
             throw ValidationException::withMessages([
-                'approved_by_id' => 'Each overtime approver must be a different employee.',
+                'approved_by_id' => 'You must select a different employee as approver.',
             ]);
         }
+
+        $immediateSuperiorId = $this->nullableApproverId($validated['immediate_superior_id'] ?? null, $employee->id);
+        $hradId = $this->nullableApproverId($validated['hrad_id'] ?? null, $employee->id);
 
         if (empty($validated['id']) && (blank($validated['ot_start_at'] ?? null) || blank($validated['ot_end_at'] ?? null))) {
             throw \Illuminate\Validation\ValidationException::withMessages([
@@ -243,12 +234,12 @@ class EmployeeOvertimeRequestController extends Controller
             'dinctdate'   => $validated['inclusive_to'],
             'targetacc'   => $validated['target_accomplishment'] ?? null,
             'reqby'       => (string) $employee->id,
-            'notedby'     => isset($validated['immediate_superior_id'])
-                ? (string) $validated['immediate_superior_id']
-                : ($employee->supervisor?->id ? (string) $employee->supervisor->id : null),
-            'hrhead'      => isset($validated['hrad_id'])
-                ? (string) $validated['hrad_id']
-                : ($hrHead?->id ? (string) $hrHead->id : null),
+            'notedby'     => $immediateSuperiorId
+                ? (string) $immediateSuperiorId
+                : $this->nullableApproverId($employee->supervisor?->id, $employee->id),
+            'hrhead'      => $hradId
+                ? (string) $hradId
+                : $this->nullableApproverId($hrHead?->id, $employee->id),
             'appro'       => isset($validated['approved_by_id']) ? (string) $validated['approved_by_id'] : null,
             'amin'        => $validated['am_in'] ?? null,
             'amout'       => $validated['am_out'] ?? null,
@@ -546,6 +537,21 @@ class EmployeeOvertimeRequestController extends Controller
             ->first();
 
         return $evaluator?->employee;
+    }
+
+    private function nullableApproverId(mixed $value, int $currentEmployeeId): ?string
+    {
+        if (blank($value)) {
+            return null;
+        }
+
+        $employeeId = (int) $value;
+
+        if ($employeeId === 0 || $employeeId === $currentEmployeeId) {
+            return null;
+        }
+
+        return (string) $employeeId;
     }
 
     private function normalizeTime($value): ?string

@@ -71,6 +71,7 @@
                             <th width="130">From</th>
                             <th width="130">To</th>
                             <th>Purpose</th>
+                            <th width="150">Allowance</th>
                             <th width="220">Status</th>
                             <th width="220" class="text-end">Action</th>
                         </tr>
@@ -176,12 +177,12 @@
                         <div class="toa-card-body">
                             <div class="toa-info-grid toa-info-grid-2">
                                 <div class="toa-info-item">
-                                    <span class="toa-info-label">Checked By</span>
+                                    <span class="toa-info-label">Checked By Department Head</span>
                                     <div class="toa-info-value" id="view_checked_by"></div>
                                 </div>
 
                                 <div class="toa-info-item">
-                                    <span class="toa-info-label">Approved By</span>
+                                    <span class="toa-info-label">Approved By Manager / GM</span>
                                     <div class="toa-info-value" id="view_approved_by"></div>
                                 </div>
 
@@ -209,6 +210,57 @@
                             <div class="mt-3">
                                 <label class="form-label">Purpose</label>
                                 <div id="view_purpose" class="toa-content-box"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="toa-card toa-itinerary-card">
+                        <div class="toa-card-head">
+                            <div class="toa-card-head-icon">
+                                <i class="bi bi-cash-coin"></i>
+                            </div>
+                            <div>
+                                <h6>Travel / Field Work Allowance</h6>
+                                <small>Allowance is added to payroll only after final approval</small>
+                            </div>
+                        </div>
+
+                        <div class="toa-card-body">
+                            <div class="toa-info-grid toa-info-grid-2">
+                                <div class="toa-info-item">
+                                    <span class="toa-info-label">Payrollable</span>
+                                    <div class="toa-info-value" id="view_is_payrollable"></div>
+                                </div>
+                                <div class="toa-info-item">
+                                    <span class="toa-info-label">Allowance Type</span>
+                                    <div class="toa-info-value" id="view_allowance_type"></div>
+                                </div>
+                                <div class="toa-info-item">
+                                    <span class="toa-info-label">Rate</span>
+                                    <div class="toa-info-value" id="view_allowance_rate"></div>
+                                </div>
+                                <div class="toa-info-item">
+                                    <span class="toa-info-label">Days</span>
+                                    <div class="toa-info-value" id="view_allowance_days"></div>
+                                </div>
+                                <div class="toa-info-item">
+                                    <span class="toa-info-label">Computed Amount</span>
+                                    <div class="toa-info-value" id="view_allowance_amount"></div>
+                                </div>
+                                <div class="toa-info-item">
+                                    <span class="toa-info-label">Final Amount</span>
+                                    <input type="number" step="0.01" min="0" class="form-control" id="view_approved_allowance_amount">
+                                </div>
+                            </div>
+
+                            <div class="mt-3">
+                                <label class="form-label">Allowance Remarks</label>
+                                <div id="view_allowance_remarks" class="toa-content-box"></div>
+                            </div>
+
+                            <div class="mt-3">
+                                <label class="form-label">Approval Remarks</label>
+                                <textarea class="form-control" id="view_allowance_approval_remarks" rows="2" placeholder="Optional allowance approval remarks"></textarea>
                             </div>
                         </div>
                     </div>

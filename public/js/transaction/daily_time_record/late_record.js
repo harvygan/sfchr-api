@@ -59,7 +59,7 @@ function initLateTable() {
         dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         pageLength: 10,
         language: {
-            emptyTable: 'No late records found.'
+            emptyTable: 'No evaluated late records found.'
         },
         columnDefs: [
             { targets: [3, 4, 5], className: 'late-num' },

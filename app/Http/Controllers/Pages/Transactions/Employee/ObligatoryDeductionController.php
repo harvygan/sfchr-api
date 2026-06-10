@@ -6,12 +6,15 @@ namespace App\Http\Controllers\Pages\Transactions\Employee;
 
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
+use App\Models\DeductionModel;
 use App\Models\DepartmentModel;
+use App\Models\EmployeeDeductionModel;
 use App\Models\EmployeeModel;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 
 class ObligatoryDeductionController extends Controller
 {
@@ -24,11 +27,15 @@ class ObligatoryDeductionController extends Controller
             'departments',
             'list',
             'additionalList',
+            'personalOptions',
+            'personalList',
         ]);
 
         $this->middleware('permission:update obligatory deduction')->only([
             'update',
             'additionalSave',
+            'personalSave',
+            'personalDeactivate',
         ]);
     }
 
@@ -535,6 +542,188 @@ class ObligatoryDeductionController extends Controller
         }
     }
 
+    public function personalOptions()
+    {
+        $employees = EmployeeModel::query()
+            ->select('id', 'ecode', 'lname', 'fname', 'mname')
+            ->where('emrem', 1)
+            ->orderBy('lname')
+            ->orderBy('fname')
+            ->get()
+            ->map(fn ($employee) => [
+                'id' => (int) $employee->id,
+                'text' => trim($this->employeeName($employee) . (!empty($employee->ecode) ? ' (' . $employee->ecode . ')' : '')),
+            ])
+            ->values();
+
+        $deductions = DeductionModel::query()
+            ->select('id', 'code', 'name')
+            ->where(function ($query) {
+                $query->whereNull('deductype')
+                    ->orWhere('deductype', '<>', '4');
+            })
+            ->orderBy('name')
+            ->get()
+            ->map(fn ($deduction) => [
+                'id' => (int) $deduction->id,
+                'text' => trim(($deduction->name ?? '') . (!empty($deduction->code) ? ' (' . $deduction->code . ')' : '')),
+            ])
+            ->values();
+
+        return response()->json([
+            'employees' => $employees,
+            'deductions' => $deductions,
+        ]);
+    }
+
+    public function personalList(Request $request)
+    {
+        $validated = $request->validate([
+            'employee_id' => ['nullable', 'integer'],
+            'deduction_id' => ['nullable', 'integer'],
+            'status' => ['nullable', Rule::in(['active', 'inactive', 'completed', 'all'])],
+            'deduction_mode' => ['nullable', Rule::in(['one_time', 'every_cutoff', 'monthly', 'custom', 'all'])],
+        ]);
+
+        $rows = EmployeeDeductionModel::query()
+            ->with(['employee:id,ecode,lname,fname,mname', 'deduction:id,code,name'])
+            ->where('source_type', 'per_employee')
+            ->when(!empty($validated['employee_id']), fn ($query) => $query->where('emid', (int) $validated['employee_id']))
+            ->when(!empty($validated['deduction_id']), fn ($query) => $query->where('deducid', (int) $validated['deduction_id']))
+            ->when(!empty($validated['status']) && $validated['status'] !== 'all', fn ($query) => $query->where('status', $validated['status']))
+            ->when(!empty($validated['deduction_mode']) && $validated['deduction_mode'] !== 'all', fn ($query) => $query->where('deduction_mode', $validated['deduction_mode']))
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (EmployeeDeductionModel $row) => [
+                'id' => (int) $row->id,
+                'employee_id' => (int) $row->emid,
+                'employee_code' => (string) ($row->employee?->ecode ?? ''),
+                'employee_name' => $row->employee ? $this->employeeName($row->employee) : '',
+                'deduction_id' => (int) $row->deducid,
+                'deduction_name' => $row->deduction?->name ?? '',
+                'deduction_code' => $row->deduction?->code ?? '',
+                'amount' => (float) ($row->eeamt ?? 0),
+                'deduction_mode' => $row->deduction_mode ?? 'every_cutoff',
+                'deduction_mode_label' => $this->deductionModeLabel($row->deduction_mode ?? 'every_cutoff'),
+                'period' => (string) ($row->dperiod ?? '3'),
+                'period_label' => $this->periodLabel((string) ($row->dperiod ?? '3')),
+                'start_date' => optional($row->start_date)->format('Y-m-d'),
+                'end_date' => optional($row->end_date)->format('Y-m-d'),
+                'number_of_payments' => $row->number_of_payments,
+                'remaining_payments' => $row->remaining_payments,
+                'remaining_balance' => (float) ($row->remaining_balance ?? 0),
+                'status' => $row->status ?? 'active',
+                'remarks' => $row->remarks ?? '',
+            ])
+            ->values();
+
+        return response()->json(['data' => $rows]);
+    }
+
+    public function personalSave(Request $request)
+    {
+        $validated = $request->validate([
+            'id' => ['nullable', 'integer', 'exists:emdeduc,id'],
+            'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'deduction_id' => ['required', 'integer', 'exists:deduction,id'],
+            'amount' => ['required', 'numeric', 'min:0'],
+            'deduction_mode' => ['required', Rule::in(['one_time', 'every_cutoff', 'monthly', 'custom'])],
+            'period' => ['required', Rule::in(['1', '2', '3', '15', '30'])],
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'number_of_payments' => ['nullable', 'integer', 'min:1'],
+            'status' => ['nullable', Rule::in(['active', 'inactive', 'completed'])],
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $period = $this->normalizePeriod((string) $validated['period']);
+        $amount = round((float) $validated['amount'], 2);
+        $numberOfPayments = !empty($validated['number_of_payments'])
+            ? (int) $validated['number_of_payments']
+            : null;
+        $remainingPayments = $numberOfPayments;
+        $remainingBalance = $numberOfPayments ? round($amount * $numberOfPayments, 2) : null;
+
+        $payload = [
+            'emid' => (int) $validated['employee_id'],
+            'deducid' => (int) $validated['deduction_id'],
+            'dperiod' => $period,
+            'eeamt' => $amount,
+            'eramt' => 0,
+            'dextra' => 0,
+            'deduction_mode' => $validated['deduction_mode'],
+            'start_date' => $validated['start_date'] ?? null,
+            'end_date' => $validated['end_date'] ?? null,
+            'number_of_payments' => $numberOfPayments,
+            'status' => $validated['status'] ?? 'active',
+            'remarks' => $validated['remarks'] ?? null,
+            'source_type' => 'per_employee',
+        ];
+
+        DB::transaction(function () use ($validated, $payload, $remainingPayments, $remainingBalance) {
+            if (!empty($validated['id'])) {
+                $existing = EmployeeDeductionModel::query()
+                    ->where('source_type', 'per_employee')
+                    ->findOrFail((int) $validated['id']);
+
+                $paidCount = DB::table('employee_deduction_payments')
+                    ->where('employee_deduction_id', (int) $existing->id)
+                    ->count();
+
+                $payload['remaining_payments'] = $payload['number_of_payments']
+                    ? max(0, (int) $payload['number_of_payments'] - $paidCount)
+                    : null;
+                $payload['remaining_balance'] = $payload['number_of_payments']
+                    ? max(0, round(((float) $payload['eeamt']) * (int) $payload['remaining_payments'], 2))
+                    : null;
+
+                $existing->update($payload);
+                return;
+            }
+
+            EmployeeDeductionModel::query()->create(array_merge($payload, [
+                'remaining_payments' => $remainingPayments,
+                'remaining_balance' => $remainingBalance,
+            ]));
+        });
+
+        $this->logActivity(
+            actionKey: !empty($validated['id']) ? 'update' : 'create',
+            activity: sprintf(
+                '%s per-employee deduction: employee_id=%d, deduction_id=%d, amount=%s, mode=%s.',
+                !empty($validated['id']) ? 'Updated' : 'Created',
+                (int) $validated['employee_id'],
+                (int) $validated['deduction_id'],
+                number_format($amount, 2, '.', ''),
+                $validated['deduction_mode']
+            ),
+            employeeId: (int) $validated['employee_id']
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Per-employee deduction saved successfully.',
+        ]);
+    }
+
+    public function personalDeactivate(EmployeeDeductionModel $deduction)
+    {
+        abort_unless(($deduction->source_type ?? '') === 'per_employee', 404);
+
+        $deduction->update(['status' => 'inactive']);
+
+        $this->logActivity(
+            actionKey: 'delete',
+            activity: sprintf('Deactivated per-employee deduction: id=%d, employee_id=%d.', (int) $deduction->id, (int) $deduction->emid),
+            employeeId: (int) $deduction->emid
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Per-employee deduction deactivated successfully.',
+        ]);
+    }
+
     private function normalizePeriod(string $period): string
     {
         return match ($period) {
@@ -609,6 +798,16 @@ class ObligatoryDeductionController extends Controller
             '2' => '2nd Cutoff',
             '3' => 'Period 3',
             default => 'Unknown',
+        };
+    }
+
+    private function deductionModeLabel(string $mode): string
+    {
+        return match ($mode) {
+            'one_time' => 'One-time',
+            'monthly' => 'Monthly',
+            'custom' => 'Custom',
+            default => 'Every cutoff',
         };
     }
 }

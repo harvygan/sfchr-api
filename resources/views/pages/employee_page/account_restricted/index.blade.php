@@ -96,7 +96,7 @@
       </span>
       <h1 class="display-6 fw-bold text-dark mb-3">Your account is currently suspended.</h1>
       <p class="text-muted fs-5 mb-0" style="max-width: 600px;">
-        You can review the memo details below for reference, but access to the payroll system is temporarily restricted.
+        You can review the memo details below for reference, but access to HR Management is temporarily restricted.
       </p>
     </div>
 

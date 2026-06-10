@@ -7,6 +7,7 @@ use App\Models\DtrRecPrint;
 use App\Models\EmployeeModel;
 use App\Models\EmSched;
 use App\Models\EvalTime;
+use App\Models\AttendanceSetting;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimeset;
 use App\Models\SchedSpecial;
@@ -17,6 +18,8 @@ use Illuminate\Support\Facades\Schema;
 
 class DtrEvaluationService
 {
+    private ?int $lateGraceMinutes = null;
+
     public function evaluate(array $params): void
     {
         $employees = collect($params['employees'] ?? []);
@@ -199,6 +202,16 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         $row = EmSched::query()
             ->where('emid', $employeeId)
             ->where('sday', $sday)
+            ->where(function ($query) use ($date) {
+                $query->whereNull('effective_date')
+                    ->orWhereDate('effective_date', '<=', $date);
+            })
+            ->where(function ($query) use ($date) {
+                $query->whereNull('end_date')
+                    ->orWhereDate('end_date', '>=', $date);
+            })
+            ->orderByRaw('CASE WHEN effective_date IS NULL THEN 0 ELSE 1 END DESC')
+            ->orderByDesc('effective_date')
             ->first();
 //dump($employeeId);
         return [
@@ -212,8 +225,22 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
     private function buildRegularRowFromLogs(Collection $logs, array $schedule): array
     {
+<<<<<<< HEAD
         dd($schedule);
         $windows = $this->scheduleWindows($schedule);
+=======
+        return $this->classifyPunchesBySchedule($logs, $schedule);
+    }
+
+    private function classifyPunchesBySchedule(Collection $logs, array $schedule): array
+    {
+        $normalizedLogs = $logs
+            ->map(fn ($time) => $this->normalizeNullableTime($time))
+            ->filter()
+            ->sort()
+            ->values()
+            ->all();
+>>>>>>> 118214743094a01443f4431d5a873cab1be60b46
 
         $row = [
             'amin' => null,
@@ -226,6 +253,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
             $ts = strtotime($log->dtime);
 
+<<<<<<< HEAD
             if ($ts === false) {
                 continue;
             }
@@ -255,11 +283,129 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             if ($this->betweenWindow($ts, $windows['pm_out']) && (int)$log->dtype === 0) {
                 if ($row['pmout'] === null || strtotime($row['pmout']->dtime) < $ts) {
                     $row['pmout'] = $log;
+=======
+        if ($normalizedLogs === []) {
+            return $row;
+        }
+
+        if (count($normalizedLogs) === 2) {
+            $first = $normalizedLogs[0];
+            $last = $normalizedLogs[1];
+
+            if ($this->minutesOfDay($first) >= $this->minutesOfDay($schedule['pm_in']) - 90) {
+                $row['pmin'] = $first;
+                $row['pmout'] = $last;
+            } else {
+                $row['amin'] = $first;
+                $row['pmout'] = $last;
+            }
+
+            return $row;
+        }
+
+        if ($this->isSparseFullDayLunchOut($normalizedLogs, $schedule)) {
+            $row['amin'] = $normalizedLogs[0];
+            $row['amout'] = $normalizedLogs[1];
+            $row['pmout'] = $normalizedLogs[2];
+
+            return $row;
+        }
+
+        $slots = [
+            'amin' => ['schedule' => $schedule['am_in'], 'window' => $this->slotWindow($schedule['am_in'], 180, 180), 'prefer' => 'earliest'],
+            'amout' => ['schedule' => $schedule['am_out'], 'window' => $this->slotWindow($schedule['am_out'], 180, 90), 'prefer' => 'latest'],
+            'pmin' => ['schedule' => $schedule['pm_in'], 'window' => $this->slotWindow($schedule['pm_in'], 90, 180), 'prefer' => 'earliest'],
+            'pmout' => ['schedule' => $schedule['pm_out'], 'window' => $this->slotWindow($schedule['pm_out'], 180, 300), 'prefer' => 'latest'],
+        ];
+
+        $used = [];
+        foreach ($slots as $field => $slot) {
+            $index = $this->bestPunchIndexForSlot($normalizedLogs, $used, $slot['schedule'], $slot['window'], $slot['prefer']);
+            if ($index === null) {
+                continue;
+            }
+
+            $row[$field] = $normalizedLogs[$index];
+            $used[$index] = true;
+        }
+
+        return $row;
+    }
+
+    private function isSparseFullDayLunchOut(array $logs, array $schedule): bool
+    {
+        if (count($logs) !== 3) {
+            return false;
+        }
+
+        $first = $this->minutesOfDay($logs[0]);
+        $middle = $this->minutesOfDay($logs[1]);
+        $last = $this->minutesOfDay($logs[2]);
+        $amIn = $this->minutesOfDay($schedule['am_in']);
+        $pmIn = $this->minutesOfDay($schedule['pm_in']);
+        $pmOut = $this->minutesOfDay($schedule['pm_out']);
+
+        return abs($first - $amIn) <= 180
+            && $middle <= ($pmIn + 30)
+            && $last >= ($pmOut - 120);
+    }
+
+    private function bestPunchIndexForSlot(array $logs, array $used, string $scheduleTime, array $window, string $prefer): ?int
+    {
+        $scheduleMinute = $this->minutesOfDay($scheduleTime);
+        $bestIndex = null;
+        $bestScore = null;
+
+        foreach ($logs as $index => $time) {
+            if (isset($used[$index])) {
+                continue;
+            }
+
+            $minute = $this->minutesOfDay($time);
+            if ($minute < $window[0] || $minute > $window[1]) {
+                continue;
+            }
+
+            $score = abs($minute - $scheduleMinute);
+            if ($bestScore === null || $score < $bestScore) {
+                $bestScore = $score;
+                $bestIndex = $index;
+                continue;
+            }
+
+            if ($score === $bestScore && $bestIndex !== null) {
+                if ($prefer === 'latest' && $minute > $this->minutesOfDay($logs[$bestIndex])) {
+                    $bestIndex = $index;
+                }
+
+                if ($prefer === 'earliest' && $minute < $this->minutesOfDay($logs[$bestIndex])) {
+                    $bestIndex = $index;
+>>>>>>> 118214743094a01443f4431d5a873cab1be60b46
                 }
             }
         }
 
-        return $row;
+        return $bestIndex;
+    }
+
+    private function slotWindow(string $time, int $beforeMinutes, int $afterMinutes): array
+    {
+        $minute = $this->minutesOfDay($time);
+
+        return [
+            max(0, $minute - $beforeMinutes),
+            min(1439, $minute + $afterMinutes),
+        ];
+    }
+
+    private function minutesOfDay(?string $time): int
+    {
+        $time = $this->normalizeNullableTime($time);
+        if ($time === null) {
+            return 0;
+        }
+
+        return ((int) substr($time, 0, 2) * 60) + (int) substr($time, 3, 2);
     }
 
     private function persistRegularRow(string $dtrid, string $date, array $row): void
@@ -319,7 +465,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             ];
         }
 
-        $holiday = $this->isHoliday($date, (int) ($employee->branch ?? 0));
+        $holiday = $this->isHolidayPayEligible($employee) && $this->isHoliday($date, (int) ($employee->branch ?? 0));
         if ($holiday) {
             return [
                 'nlateam' => 0,
@@ -384,6 +530,11 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             ->where('ddate', $date)
             ->where('branchhol', $branchId)
             ->exists();
+    }
+
+    private function isHolidayPayEligible(EmployeeModel $employee): bool
+    {
+        return (string) ($employee->work_category ?? 'office') !== 'non_office';
     }
 
     private function computeApprovedOtMinutes(EmployeeModel $employee, string $date, ?DtrRec $row, bool $holiday): int
@@ -482,7 +633,9 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             return 240;
         }
 
-        $diff = $this->timeDiffMinutes($official, $actual);
+        // Grace period uses the less harsh basis: only minutes after the grace limit are late.
+        $graceLimit = date('H:i:s', strtotime('+' . $this->lateGraceMinutes() . ' minutes', strtotime($official)));
+        $diff = $this->timeDiffMinutes($graceLimit, $actual);
         return $diff < 1 ? 0 : $diff;
     }
 
@@ -524,6 +677,19 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
                 strtotime('+300 minutes', strtotime($schedule['pm_out'])),
             ],
         ];
+    }
+
+    private function lateGraceMinutes(): int
+    {
+        if ($this->lateGraceMinutes !== null) {
+            return $this->lateGraceMinutes;
+        }
+
+        if (! Schema::hasTable('attendance_settings')) {
+            return $this->lateGraceMinutes = 0;
+        }
+
+        return $this->lateGraceMinutes = max(0, min(120, AttendanceSetting::getInt('dtr_late_grace_minutes', 0)));
     }
 
     private function betweenWindow(int $value, array $window): bool

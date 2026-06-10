@@ -323,17 +323,17 @@
 
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
-        <h5 class="mb-0 fw-semibold">DTR Record</h5>
-        <small class="text-muted">Import, review, and manage employee daily time records.</small>
+        <h5 class="mb-0 fw-semibold">Final DTR Record</h5>
+        <small class="text-muted">Import Raw Machine Logs, review Evaluated DTR, and manage final employee daily time records.</small>
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <button class="btn btn-warning btn-sm" type="button" id="btnImportDtr">
-          <i class="bi bi-file-earmark-arrow-up"></i> Import DTR
+          <i class="bi bi-file-earmark-arrow-up"></i> Import Raw Machine Logs
         </button>
 
         <button class="btn btn-primary btn-sm" type="button" id="btnMonthlyDtr">
-          <i class="bi bi-calendar3"></i> Monthly DTR
+          <i class="bi bi-calendar3"></i> Monthly Evaluated DTR
         </button>
 
         <button class="btn btn-success btn-sm text-white" type="button" id="btnPrintAllDtr">
@@ -345,7 +345,7 @@
         </button>
 
         <button class="btn btn-info btn-sm" type="button" id="btnEvaluateDtrAll">
-          <i class="bi bi-check2-square"></i> Evaluate DTR
+          <i class="bi bi-check2-square"></i> Evaluate Raw Logs
         </button>
 
         <input
@@ -359,6 +359,11 @@
 
     <div class="card-body p-3">
       <div class="dtr-filters">
+        <div class="alert alert-info py-2 small mb-3">
+          <strong>Machine Logs</strong> are raw punches from the biometric/device.
+          <strong>Evaluated DTR</strong> is the processed attendance after schedule, adjustments, grace period, leave, OB, and OT rules.
+          <strong>Final DTR Record</strong> is the HR/payroll view used for posting.
+        </div>
         <div class="filters-flex">
           <div class="filter-item branch-col">
             <label class="form-label">Branch</label>
@@ -432,7 +437,7 @@
     <form id="importForm" class="modal-content border-0 shadow-lg" enctype="multipart/form-data">
       @csrf
       <div class="modal-header px-4 py-3">
-        <h5 class="modal-title fw-semibold mb-0">Import Files</h5>
+        <h5 class="modal-title fw-semibold mb-0">Import Raw Machine Log Files</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
@@ -457,8 +462,8 @@
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header px-4 py-3">
         <div>
-          <h5 class="modal-title fw-semibold mb-1">Monthly Schedule List</h5>
-          <small class="text-muted">Evaluate employee monthly DTR records for the selected period.</small>
+          <h5 class="modal-title fw-semibold mb-1">Monthly Evaluated DTR List</h5>
+          <small class="text-muted">Evaluate raw machine logs into employee DTR records for the selected period.</small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
@@ -494,8 +499,8 @@
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header px-4 py-3">
         <div>
-          <h5 class="modal-title fw-semibold mb-1">DTR Detail</h5>
-          <small class="text-muted" id="dtrAllTitle">Employee DTR details</small>
+          <h5 class="modal-title fw-semibold mb-1">Evaluated DTR Detail</h5>
+          <small class="text-muted" id="dtrAllTitle">Processed attendance detail after schedule and adjustment rules</small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
@@ -557,8 +562,8 @@
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header px-4 py-3">
         <div>
-          <h5 class="modal-title fw-semibold mb-1">Adjust DTR</h5>
-          <small class="text-muted" id="adjustTitle">Employee DTR adjustment</small>
+          <h5 class="modal-title fw-semibold mb-1">Adjust Final DTR Record</h5>
+          <small class="text-muted" id="adjustTitle">Manual correction to the final HR/payroll DTR record</small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>

@@ -388,8 +388,8 @@ class LeaveController extends Controller
         $status = (int) ($leave->supervisorApprovalRecord?->rem ?? 0);
 
         return match ($status) {
-            1 => 'Recommended by immediate superior',
-            2 => 'Disapproved by immediate superior',
+            1 => 'Checked by Department Head',
+            2 => 'Disapproved by Department Head',
             default => '',
         };
     }

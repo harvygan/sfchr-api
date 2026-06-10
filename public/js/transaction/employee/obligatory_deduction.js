@@ -5,11 +5,13 @@ const CSRF = CFG.csrfToken || '';
 
 let obligDT = null;
 let addDT = null;
+let personalDT = null;
 let currentColumns = [];
 let currentAdditionalColumns = [];
 let additionalModal = null;
+let personalDeductionModal = null;
 
-const TABLE_IDS = ['obligTable', 'additionalTable'];
+const TABLE_IDS = ['obligTable', 'additionalTable', 'personalDeductionTable'];
 const stickySyncFrames = {};
 
 function ajaxRequestCompat(options) {
@@ -172,6 +174,37 @@ function initAdditionalTable() {
     });
 }
 
+function initPersonalTable() {
+    if ($.fn.DataTable.isDataTable('#personalDeductionTable')) {
+        $('#personalDeductionTable').DataTable().destroy();
+    }
+
+    personalDT = $('#personalDeductionTable').DataTable({
+        paging: true,
+        searching: true,
+        ordering: true,
+        lengthChange: true,
+        autoWidth: false,
+        responsive: false,
+        scrollX: false,
+        dom: dtDom(),
+        language: {
+            emptyTable: 'No per-employee deductions found.'
+        },
+        columnDefs: [
+            { targets: [3, 8], className: 'text-end' },
+            { targets: [9, 12], className: 'text-center' },
+            { targets: '_all', defaultContent: '' }
+        ],
+        drawCallback: function () {
+            queueTableSync('personalDeductionTable');
+        },
+        initComplete: function () {
+            queueTableSync('personalDeductionTable');
+        }
+    });
+}
+
 function initSelect2() {
     if (!$.fn.select2) {
         return;
@@ -197,6 +230,16 @@ function initSelect2() {
     $('#filterPeriod').select2({
         ...s2Base,
         minimumResultsForSearch: Infinity
+    });
+
+    $('#personalStatusFilter, #personalModeFilter').select2({
+        ...s2Base,
+        minimumResultsForSearch: Infinity
+    });
+
+    $('#personalEmployee, #personalDeductionType, #personalMode, #personalPeriod, #personalStatus').select2({
+        ...s2Base,
+        dropdownParent: $('#personalDeductionModal').length ? $('#personalDeductionModal') : $(document.body)
     });
 }
 
@@ -442,6 +485,216 @@ function renderAdditional(rows) {
     queueTableSync('additionalTable');
 }
 
+function loadPersonalOptions(callback = null) {
+    ajaxRequestCompat({
+        method: 'GET',
+        url: ROUTES.personalOptions,
+        data: {},
+        successCallback: function (res) {
+            const $employee = $('#personalEmployee');
+            const $deduction = $('#personalDeductionType');
+
+            $employee.empty().append('<option value="">Select Employee</option>');
+            (res.employees || []).forEach(function (row) {
+                $employee.append(`<option value="${row.id}">${escapeHtml(row.text)}</option>`);
+            });
+
+            $deduction.empty().append('<option value="">Select Deduction</option>');
+            (res.deductions || []).forEach(function (row) {
+                $deduction.append(`<option value="${row.id}">${escapeHtml(row.text)}</option>`);
+            });
+
+            if ($.fn.select2) {
+                $employee.trigger('change.select2');
+                $deduction.trigger('change.select2');
+            }
+
+            if (typeof callback === 'function') {
+                callback();
+            }
+        }
+    });
+}
+
+function loadPersonalDeductions() {
+    ajaxRequestCompat({
+        method: 'GET',
+        url: ROUTES.personalList,
+        data: {
+            status: $('#personalStatusFilter').val(),
+            deduction_mode: $('#personalModeFilter').val()
+        },
+        successCallback: function (res) {
+            renderPersonalDeductions(res.data || []);
+        },
+        errorCallback: function () {
+            renderPersonalDeductions([]);
+        }
+    });
+}
+
+function renderPersonalDeductions(rows) {
+    personalDT.clear();
+
+    rows.forEach(function (row) {
+        const status = String(row.status || 'active');
+        const badgeClass = status === 'active' ? 'bg-success' : (status === 'completed' ? 'bg-primary' : 'bg-secondary');
+        const actions = PERMISSIONS.edit
+            ? `
+                <button type="button" class="btn btn-outline-success btn-sm btn-personal-edit" data-row='${escapeHtml(JSON.stringify(row))}'>
+                    <i class="bi bi-pencil-square"></i>
+                </button>
+                <button type="button" class="btn btn-outline-danger btn-sm btn-personal-deactivate" data-id="${row.id}">
+                    <i class="bi bi-trash"></i>
+                </button>
+            `
+            : '';
+
+        personalDT.row.add([
+            escapeHtml(row.employee_code || row.employee_id || ''),
+            escapeHtml(row.employee_name || ''),
+            escapeHtml(row.deduction_name || ''),
+            `<div class="od-money">${money(row.amount || 0)}</div>`,
+            escapeHtml(row.deduction_mode_label || ''),
+            escapeHtml(row.period_label || ''),
+            escapeHtml(row.start_date || ''),
+            escapeHtml(row.end_date || ''),
+            `<div class="od-money">${money(row.remaining_balance || 0)}</div>`,
+            escapeHtml(row.remaining_payments ?? ''),
+            `<span class="badge ${badgeClass}">${escapeHtml(status)}</span>`,
+            escapeHtml(row.remarks || ''),
+            `<div class="d-flex justify-content-center gap-1">${actions}</div>`
+        ]);
+    });
+
+    personalDT.draw(false);
+    personalDT.columns.adjust().draw(false);
+
+    if ($('#personalSearch').val()) {
+        personalDT.search($('#personalSearch').val()).draw();
+    }
+
+    queueTableSync('personalDeductionTable');
+}
+
+function resetPersonalForm() {
+    $('#personalDeductionId').val('');
+    $('#personalEmployee').val('').trigger('change');
+    $('#personalDeductionType').val('').trigger('change');
+    $('#personalAmount').val('');
+    $('#personalMode').val('every_cutoff').trigger('change');
+    $('#personalPeriod').val('3').trigger('change');
+    $('#personalStartDate').val('');
+    $('#personalEndDate').val('');
+    $('#personalNumberOfPayments').val('');
+    $('#personalStatus').val('active').trigger('change');
+    $('#personalRemarks').val('');
+}
+
+function fillPersonalForm(row) {
+    $('#personalDeductionId').val(row.id || '');
+    $('#personalEmployee').val(row.employee_id || '').trigger('change');
+    $('#personalDeductionType').val(row.deduction_id || '').trigger('change');
+    $('#personalAmount').val(row.amount || 0);
+    $('#personalMode').val(row.deduction_mode || 'every_cutoff').trigger('change');
+    $('#personalPeriod').val(row.period || '3').trigger('change');
+    $('#personalStartDate').val(row.start_date || '');
+    $('#personalEndDate').val(row.end_date || '');
+    $('#personalNumberOfPayments').val(row.number_of_payments || '');
+    $('#personalStatus').val(row.status || 'active').trigger('change');
+    $('#personalRemarks').val(row.remarks || '');
+}
+
+function savePersonalDeduction() {
+    if (!PERMISSIONS.edit) {
+        return;
+    }
+
+    ajaxRequestCompat({
+        method: 'POST',
+        url: ROUTES.personalSave,
+        data: {
+            id: $('#personalDeductionId').val(),
+            employee_id: $('#personalEmployee').val(),
+            deduction_id: $('#personalDeductionType').val(),
+            amount: $('#personalAmount').val(),
+            deduction_mode: $('#personalMode').val(),
+            period: $('#personalPeriod').val(),
+            start_date: $('#personalStartDate').val(),
+            end_date: $('#personalEndDate').val(),
+            number_of_payments: $('#personalNumberOfPayments').val(),
+            status: $('#personalStatus').val(),
+            remarks: $('#personalRemarks').val(),
+            _token: CSRF
+        },
+        successCallback: function (res) {
+            Swal.fire({
+                icon: 'success',
+                title: 'Saved!',
+                text: res.message || 'Per-employee deduction saved.',
+                timer: 1400,
+                showConfirmButton: false
+            });
+
+            if (personalDeductionModal) {
+                personalDeductionModal.hide();
+            }
+
+            loadPersonalDeductions();
+        },
+        errorCallback: function (xhr) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Failed',
+                text: xhr?.responseJSON?.message || 'Unable to save per-employee deduction.'
+            });
+        }
+    });
+}
+
+function deactivatePersonalDeduction(id) {
+    if (!PERMISSIONS.edit || !id) {
+        return;
+    }
+
+    Swal.fire({
+        icon: 'warning',
+        title: 'Deactivate deduction?',
+        text: 'This deduction will no longer be included in payroll.',
+        showCancelButton: true,
+        confirmButtonText: 'Deactivate'
+    }).then(function (result) {
+        if (!result.isConfirmed) {
+            return;
+        }
+
+        ajaxRequestCompat({
+            method: 'POST',
+            url: ROUTES.personalDeactivate.replace('__ID__', id),
+            data: {
+                _token: CSRF
+            },
+            successCallback: function (res) {
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Updated!',
+                    text: res.message || 'Deduction deactivated.',
+                    timer: 1200,
+                    showConfirmButton: false
+                });
+                loadPersonalDeductions();
+            },
+            errorCallback: function (xhr) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Failed',
+                    text: xhr?.responseJSON?.message || 'Unable to deactivate deduction.'
+                });
+            }
+        });
+    });
+}
+
 function saveAdditional() {
     if (!PERMISSIONS.edit) {
         return;
@@ -513,6 +766,12 @@ function bindEvents() {
         }
     });
 
+    $('#personalSearch').on('keyup', function () {
+        if (personalDT) {
+            personalDT.search(this.value).draw();
+        }
+    });
+
     $('#filterBranch').on('change', function () {
         loadDepartments($(this).val(), function () {
             autoUpdateAndLoad();
@@ -541,12 +800,52 @@ function bindEvents() {
         saveAdditional();
     });
 
+    $('#btnPersonalDeduction').on('click', function () {
+        if (!PERMISSIONS.edit) {
+            return;
+        }
+
+        resetPersonalForm();
+        if (personalDeductionModal) {
+            personalDeductionModal.show();
+        }
+    });
+
+    $('#btnPersonalSave').on('click', function () {
+        savePersonalDeduction();
+    });
+
+    $('#personalStatusFilter, #personalModeFilter').on('change', function () {
+        loadPersonalDeductions();
+    });
+
+    $('#personalDeductionTable tbody').on('click', '.btn-personal-edit', function () {
+        const row = JSON.parse($(this).attr('data-row') || '{}');
+        fillPersonalForm(row);
+        if (personalDeductionModal) {
+            personalDeductionModal.show();
+        }
+    });
+
+    $('#personalDeductionTable tbody').on('click', '.btn-personal-deactivate', function () {
+        deactivatePersonalDeduction($(this).data('id'));
+    });
+
     $('#additionalModal').on('shown.bs.modal', function () {
         adjustVisibleTables();
         queueAllTableSync();
 
         if (addDT) {
             addDT.columns.adjust().draw(false);
+        }
+    });
+
+    $('#personalDeductionModal').on('shown.bs.modal', function () {
+        if ($.fn.select2) {
+            $('#personalEmployee, #personalDeductionType, #personalMode, #personalPeriod, #personalStatus').select2({
+                width: 'resolve',
+                dropdownParent: $('#personalDeductionModal')
+            });
         }
     });
 }
@@ -623,6 +922,7 @@ function syncVisibleStickyHeaders() {
 function getTableApiById(tableId) {
     if (tableId === 'obligTable') return obligDT;
     if (tableId === 'additionalTable') return addDT;
+    if (tableId === 'personalDeductionTable') return personalDT;
     return null;
 }
 
@@ -749,10 +1049,16 @@ $(document).ready(function () {
 
     const additionalModalEl = document.getElementById('additionalModal');
     additionalModal = additionalModalEl ? new bootstrap.Modal(additionalModalEl) : null;
+    const personalDeductionModalEl = document.getElementById('personalDeductionModal');
+    personalDeductionModal = personalDeductionModalEl ? new bootstrap.Modal(personalDeductionModalEl) : null;
 
     bindEvents();
+    initPersonalTable();
 
     if (PERMISSIONS.view) {
         loadBranches();
+        loadPersonalOptions(function () {
+            loadPersonalDeductions();
+        });
     }
 });

@@ -13,13 +13,17 @@
     <div class="card border-0 shadow-sm employee-mydtr-shell">
         <div class="card-header bg-white border-0 pb-0 employee-mydtr-header">
             <div>
-                <h4 class="mb-1 fw-bold">My Daily Time Record</h4>
-                <p class="text-muted mb-0">Preview your DTR by cutoff or full month, then print or download it as PDF.</p>
+                <h4 class="mb-1 fw-bold">My Evaluated DTR</h4>
+                <p class="text-muted mb-0">Preview your processed attendance by cutoff or full month, then print or download it as PDF.</p>
             </div>
         </div>
 
         <div class="card-body p-3">
             <div class="dtr-filters mb-3">
+                <div class="alert alert-info py-2 small mb-3">
+                    <strong>Machine Logs</strong> are raw biometric/device punches.
+                    <strong>Evaluated DTR</strong> is your processed attendance after schedule, adjustments, grace period, leave, OB, and OT rules.
+                </div>
                 <form id="employee-mydtr-filter-form" class="row g-3 align-items-end">
                     <div class="col-lg-3 col-md-4">
                         <label for="month" class="form-label fw-semibold mb-1">Month</label>
@@ -74,7 +78,7 @@
                     <div class="dtr-preview-scroll" id="employee-mydtr-preview-scroll">
                         <div class="dtr-form-preview">
                             <div class="text-center small">C.S. Form 48</div>
-                            <div class="text-center fw-bold mb-2 dtr-sheet-title">DAILY TIME RECORD</div>
+                            <div class="text-center fw-bold mb-2 dtr-sheet-title">EVALUATED DAILY TIME RECORD</div>
 
                             <div class="row mb-1">
                                 <div class="col-12">

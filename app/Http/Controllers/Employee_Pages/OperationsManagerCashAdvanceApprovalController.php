@@ -34,7 +34,7 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
         $validated = $request->validate(['status' => ['nullable', 'string', 'max:30']]);
 
         $rows = CashAdvance::query()
-            ->with('employee')
+            ->with(['employee', 'operationsManager', 'approvedByEmployee'])
             ->where('requires_manager_approval', true)
             ->where('operations_manager_employee_id', (int) $manager->id)
             ->when(filled($validated['status'] ?? null) && $validated['status'] !== 'all', fn ($query) => $query->where('operations_manager_status', $validated['status']))
@@ -81,7 +81,7 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
     private function assignedRequest(int $id): CashAdvance
     {
         return CashAdvance::query()
-            ->with('employee')
+            ->with(['employee', 'operationsManager', 'approvedByEmployee'])
             ->where('requires_manager_approval', true)
             ->where('operations_manager_employee_id', (int) $this->currentEmployee()->id)
             ->whereKey($id)
@@ -98,6 +98,8 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
             'preferred_terms' => $cashAdvance->preferred_terms,
             'requested_at' => optional($cashAdvance->requested_at)->format('Y-m-d H:i:s'),
             'operations_manager_status' => $cashAdvance->operations_manager_status,
+            'checked_by_name' => $cashAdvance->operationsManager?->full_name ?? '',
+            'approved_by_employee_name' => $cashAdvance->approvedByEmployee?->full_name ?? '',
             'can_approve' => $cashAdvance->status === CashAdvance::STATUS_PENDING && $cashAdvance->operations_manager_status === CashAdvance::MANAGER_STATUS_PENDING,
             'can_reject' => $cashAdvance->status === CashAdvance::STATUS_PENDING && $cashAdvance->operations_manager_status === CashAdvance::MANAGER_STATUS_PENDING,
         ];

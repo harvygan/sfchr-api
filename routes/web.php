@@ -51,6 +51,7 @@ use App\Http\Controllers\Pages\Transactions\DtrFilling\LeaveController;
 use App\Http\Controllers\Pages\Transactions\DtrFilling\ObTimeController;
 use App\Http\Controllers\Pages\Transactions\DtrFilling\OvertimeClaimController;
 use App\Http\Controllers\Pages\Transactions\DtrFilling\OvertimeRequestController;
+use App\Http\Controllers\Pages\Transactions\DtrFilling\ServiceChargeFilingController;
 use App\Http\Controllers\Pages\Transactions\DtrFilling\TravelOrderController;
 
 use App\Http\Controllers\Pages\Transactions\Payroll\PayrollSalaryController;
@@ -69,6 +70,7 @@ use App\Http\Controllers\Pages\Transactions\HolidayController;
 
 // report
 use App\Http\Controllers\Pages\Report\PayrollController;
+use App\Http\Controllers\Pages\Report\PayrollComplianceExportController;
 use App\Http\Controllers\Pages\Report\PayslipController;
 use App\Http\Controllers\Pages\Report\RetentionReportController;
 use App\Http\Controllers\Pages\Report\CashAdvanceReportController;
@@ -135,6 +137,8 @@ use App\Http\Controllers\Employee_Pages\EmployeePayablesController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionFilingController;
+use App\Http\Controllers\Employee_Pages\EmployeeServiceChargeApprovalController;
+use App\Http\Controllers\Employee_Pages\EmployeeServiceChargeFilingController;
 use App\Http\Controllers\Employee_Pages\OperationsManagerRetentionApprovalController;
 use App\Http\Controllers\Employee_Pages\OperationsManagerCashAdvanceApprovalController;
 
@@ -457,6 +461,17 @@ Route::prefix('employee_page')
                         Route::get('/{id}', 'show')->whereNumber('id')->name('show');
                     });
 
+                Route::prefix('service_charge')
+                    ->name('service_charge.')
+                    ->controller(EmployeeServiceChargeFilingController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->name('index');
+                        Route::get('/list', 'list')->name('list');
+                        Route::post('/store', 'store')->name('store');
+                        Route::get('/{serviceCharge}', 'show')->whereNumber('serviceCharge')->name('show');
+                        Route::post('/{serviceCharge}/cancel', 'cancel')->whereNumber('serviceCharge')->name('cancel');
+                    });
+
         });
 
         Route::prefix('payables')
@@ -563,6 +578,17 @@ Route::prefix('employee_page')
                         Route::get('/{id}', 'show')->whereNumber('id')->name('show');
                         Route::post('/{id}/approve', 'approve')->whereNumber('id')->name('approve');
                         Route::post('/{id}/reject', 'reject')->whereNumber('id')->name('reject');
+                    });
+
+                Route::prefix('service_charge')
+                    ->name('service_charge.')
+                    ->controller(EmployeeServiceChargeApprovalController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->name('index');
+                        Route::get('/list', 'list')->name('list');
+                        Route::get('/{serviceCharge}', 'show')->whereNumber('serviceCharge')->name('show');
+                        Route::post('/{serviceCharge}/approve', 'approve')->whereNumber('serviceCharge')->name('approve');
+                        Route::post('/{serviceCharge}/disapprove', 'disapprove')->whereNumber('serviceCharge')->name('disapprove');
                     });
 
                 Route::prefix('leave')
@@ -834,6 +860,23 @@ Route::prefix('report')
                 Route::get('download', [PayrollController::class, 'download'])
                     ->middleware('permission:report download payroll view')
                     ->name('download');
+
+                Route::prefix('compliance')
+                    ->name('compliance.')
+                    ->controller(PayrollComplianceExportController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')
+                            ->middleware('permission:report payroll compliance view')
+                            ->name('index');
+
+                        Route::get('preview', 'preview')
+                            ->middleware('permission:report payroll compliance view')
+                            ->name('preview');
+
+                        Route::get('export', 'export')
+                            ->middleware('permission:report payroll compliance export')
+                            ->name('export');
+                    });
             });
 
 
@@ -1882,6 +1925,44 @@ Route::prefix('transaction')
                     Route::get('/print-settings/load', 'printSettings')->middleware('permission:travel pass print settings manage')->name('settings');
                     Route::post('/print-settings/save', 'savePrintSettings')->middleware('permission:travel pass print settings manage')->name('settings.save');
                 });
+
+                Route::prefix('service_charge')
+                    ->name('service_charge.')
+                    ->controller(ServiceChargeFilingController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')
+                            ->middleware('permission:transaction service charge filing view')
+                            ->name('index');
+                        Route::get('/list', 'list')
+                            ->middleware('permission:transaction service charge filing view')
+                            ->name('list');
+                        Route::get('/employees', 'employees')
+                            ->middleware('permission:transaction service charge filing view')
+                            ->name('employees');
+                        Route::post('/store', 'store')
+                            ->middleware('permission:transaction service charge filing create')
+                            ->name('store');
+                        Route::get('/{serviceCharge}', 'show')
+                            ->whereNumber('serviceCharge')
+                            ->middleware('permission:transaction service charge filing view')
+                            ->name('show');
+                        Route::post('/{serviceCharge}', 'update')
+                            ->whereNumber('serviceCharge')
+                            ->middleware('permission:transaction service charge filing create')
+                            ->name('update');
+                        Route::post('/{serviceCharge}/approve', 'approve')
+                            ->whereNumber('serviceCharge')
+                            ->middleware('permission:transaction service charge filing approve')
+                            ->name('approve');
+                        Route::post('/{serviceCharge}/disapprove', 'disapprove')
+                            ->whereNumber('serviceCharge')
+                            ->middleware('permission:transaction service charge filing disapprove')
+                            ->name('disapprove');
+                        Route::post('/{serviceCharge}/cancel', 'cancel')
+                            ->whereNumber('serviceCharge')
+                            ->middleware('permission:transaction service charge filing create')
+                            ->name('cancel');
+                    });
             });
 
         Route::prefix('payroll')
@@ -2422,12 +2503,28 @@ Route::prefix('employee')
                     ->name('get-schedule')
                     ->middleware('permission:view dtr schedule');
 
+                Route::get('/schedule-options', 'scheduleOptions')
+                    ->name('schedule-options')
+                    ->middleware('permission:view dtr schedule');
+
+                Route::get('/settings', 'settings')
+                    ->name('settings')
+                    ->middleware('permission:view dtr schedule');
+
                 Route::post('/update-schedule', 'updateSchedule')
                     ->name('update-schedule')
                     ->middleware('permission:update dtr schedule');
 
                 Route::post('/save-schedule', 'saveSchedule')
                     ->name('save-schedule')
+                    ->middleware('permission:update dtr schedule');
+
+                Route::post('/assign-all', 'assignAll')
+                    ->name('assign-all')
+                    ->middleware('permission:update dtr schedule');
+
+                Route::post('/settings', 'saveSettings')
+                    ->name('settings.save')
                     ->middleware('permission:update dtr schedule');
             });
 
@@ -2486,6 +2583,22 @@ Route::prefix('employee')
                 Route::put('{resign}', 'update')
                     ->middleware('permission:edit employee resign')
                     ->name('update');
+
+                Route::post('{resign}/approve', 'approve')
+                    ->middleware('permission:edit employee resign')
+                    ->name('approve');
+
+                Route::post('{resign}/disapprove', 'disapprove')
+                    ->middleware('permission:edit employee resign')
+                    ->name('disapprove');
+
+                Route::post('{resign}/cancel', 'cancel')
+                    ->middleware('permission:edit employee resign')
+                    ->name('cancel');
+
+                Route::delete('{resign}', 'destroy')
+                    ->middleware('permission:edit employee resign')
+                    ->name('destroy');
             });
 
         // ======= OBLIGATORY DEDUCTION =======
@@ -2519,6 +2632,22 @@ Route::prefix('employee')
 
                 Route::post('/additional/save', 'additionalSave')
                     ->name('additional.save')
+                    ->middleware('permission:update obligatory deduction');
+
+                Route::get('/personal/options', 'personalOptions')
+                    ->name('personal.options')
+                    ->middleware('permission:view obligatory deduction');
+
+                Route::get('/personal/list', 'personalList')
+                    ->name('personal.list')
+                    ->middleware('permission:view obligatory deduction');
+
+                Route::post('/personal/save', 'personalSave')
+                    ->name('personal.save')
+                    ->middleware('permission:update obligatory deduction');
+
+                Route::post('/personal/{deduction}/deactivate', 'personalDeactivate')
+                    ->name('personal.deactivate')
                     ->middleware('permission:update obligatory deduction');
             });
 

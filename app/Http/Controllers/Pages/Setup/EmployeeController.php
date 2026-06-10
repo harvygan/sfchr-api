@@ -166,6 +166,9 @@ class EmployeeController extends Controller
             'branchDetail:id,name',
             'position:id,title',
             'taxExemption:id,taxtitle',
+            'latestResignation:id,emid,datefile,reason,dateeffect,remarks,clearance,status,approved_by,approved_at,action_remarks',
+            'latestResignation.remark:id,title',
+            'latestResignation.approvedBy:id,fullname,username,uname',
         ])
             ->select([
                 'id',
@@ -192,6 +195,13 @@ class EmployeeController extends Controller
                 'entrydate',
                 'dateperma',
                 'dateeffect',
+                'employee_type',
+                'work_category',
+                'dateregsign',
+                'reasonforresign',
+                'lastdaywork',
+                'inactive_date',
+                'inactive_reason',
             ])
             ->orderBy('lname')
             ->orderBy('fname')
@@ -357,6 +367,9 @@ class EmployeeController extends Controller
             'children',
             'previousDesignations',
             'employee201Documents',
+            'latestResignation:id,emid,datefile,reason,dateeffect,remarks,clearance,status,approved_by,approved_at,action_remarks',
+            'latestResignation.remark:id,title',
+            'latestResignation.approvedBy:id,fullname,username,uname',
         ])
             ->find($id);
 
@@ -485,6 +498,8 @@ class EmployeeController extends Controller
                 'entrydate' => ['nullable'],
                 'dateperma' => ['nullable'],
                 'dateeffect' => ['nullable'],
+                'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced'],
+                'work_category' => ['nullable', 'string', 'in:office,non_office'],
                 'sssno' => ['nullable', 'string', 'max:50'],
                 'tin' => ['nullable', 'string', 'max:50'],
                 'philno' => ['nullable', 'string', 'max:50'],
@@ -539,6 +554,8 @@ class EmployeeController extends Controller
                 'entrydate' => $validated['entrydate'] ?: null,
                 'dateperma' => $validated['dateperma'] ?: null,
                 'dateeffect' => $validated['dateeffect'] ?: null,
+                'employee_type' => $validated['employee_type'] ?? 'regular',
+                'work_category' => $validated['work_category'] ?? 'office',
                 'taxexemp' => $validated['taxexemp'] ?: null,
                 'sssno' => $validated['sssno'] ?? null,
                 'tin' => $validated['tin'] ?? null,
@@ -685,6 +702,9 @@ class EmployeeController extends Controller
                 'children',
                 'previousDesignations',
                 'employee201Documents',
+                'latestResignation:id,emid,datefile,reason,dateeffect,remarks,clearance,status,approved_by,approved_at,action_remarks',
+                'latestResignation.remark:id,title',
+                'latestResignation.approvedBy:id,fullname,username,uname',
             ]);
 
             $childrenCount = $this->countFilledItems($childrenNames);
@@ -815,7 +835,7 @@ class EmployeeController extends Controller
 
         return view('pages.setup.employee.print_201', [
             'employee' => $employee,
-            'companyName' => config('app.company_name') ?: config('app.name', 'Payroll System'),
+            'companyName' => config('app.company_name') ?: config('app.name', 'HR Management'),
             'companyLogo' => asset('images/favicon.png'),
             'photoSource' => $employee->eminfo?->photo_url,
             'isPdf' => false,
@@ -830,7 +850,7 @@ class EmployeeController extends Controller
 
         $pdf = Pdf::loadView('pages.setup.employee.print_201', [
             'employee' => $employee,
-            'companyName' => config('app.company_name') ?: config('app.name', 'Payroll System'),
+            'companyName' => config('app.company_name') ?: config('app.name', 'HR Management'),
             'companyLogo' => public_path('images/favicon.png'),
             'photoSource' => $this->resolveEmployeePhotoPath($employee->eminfo?->image),
             'isPdf' => true,
@@ -1050,6 +1070,8 @@ class EmployeeController extends Controller
             'entrydate',
             'dateperma',
             'dateeffect',
+            'employee_type',
+            'work_category',
             'sssno',
             'tin',
             'philno',
@@ -1062,6 +1084,16 @@ class EmployeeController extends Controller
             $newValue = $employee->{$field};
 
             if ((string) $oldValue !== (string) $newValue) {
+                if ($field === 'employee_type') {
+                    $oldValue = $this->formatEmployeeType($oldValue);
+                    $newValue = $this->formatEmployeeType($newValue);
+                }
+
+                if ($field === 'work_category') {
+                    $oldValue = $this->formatWorkCategory($oldValue);
+                    $newValue = $this->formatWorkCategory($newValue);
+                }
+
                 $changes[] = sprintf(
                     '%s: %s -> %s',
                     $field,
@@ -1143,6 +1175,22 @@ class EmployeeController extends Controller
         return empty($changes)
             ? 'no field values changed'
             : implode('; ', $changes);
+    }
+
+    private function formatEmployeeType(mixed $value): string
+    {
+        return match ((string) ($value ?: 'regular')) {
+            'non_regularized' => 'Non-Regularized',
+            'outsourced' => 'Outsourced',
+            default => 'Regular',
+        };
+    }
+
+    private function formatWorkCategory(mixed $value): string
+    {
+        return ((string) ($value ?: 'office')) === 'non_office'
+            ? 'Non-Office'
+            : 'Office';
     }
 
     private function buildEmployeeDisplayName(EmployeeModel $employee): string

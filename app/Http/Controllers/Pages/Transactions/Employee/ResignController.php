@@ -33,6 +33,10 @@ class ResignController extends Controller
 
         $this->middleware('permission:edit employee resign')->only([
             'update',
+            'approve',
+            'disapprove',
+            'cancel',
+            'destroy',
         ]);
     }
 
@@ -46,8 +50,11 @@ class ResignController extends Controller
 
             $rows = EmResignedModel::query()
                 ->with([
-                    'employee:id,ecode,fname,mname,lname,emremark',
+                    'employee:id,ecode,fname,mname,lname,emremark,emrem,inactive_date,inactive_reason',
                     'remark:id,title',
+                    'approvedBy:id,fullname,username,uname',
+                    'disapprovedBy:id,fullname,username,uname',
+                    'cancelledBy:id,fullname,username,uname',
                 ])
                 ->when(!empty($validated['date_from']), function ($query) use ($validated) {
                     $query->whereDate('datefile', '>=', $validated['date_from']);
@@ -58,28 +65,7 @@ class ResignController extends Controller
                 ->orderByDesc('datefile')
                 ->orderByDesc('id')
                 ->get()
-                ->map(function (EmResignedModel $row) {
-                    $employee = $row->employee;
-
-                    $employeeName = trim(
-                        ($employee->lname ?? '') . ', ' .
-                        ($employee->fname ?? '') .
-                        (!empty($employee->mname) ? ' ' . $employee->mname : '')
-                    );
-
-                    return [
-                        'id' => (int) $row->id,
-                        'employee_id' => (int) $row->emid,
-                        'employee_name' => $employeeName,
-                        'filing_date' => optional($row->datefile)->format('Y-m-d'),
-                        'reason' => $row->reason ?? '',
-                        'effective_date' => optional($row->dateeffect)->format('Y-m-d'),
-                        'remarks' => $row->remark?->title ?? '',
-                        'remarks_id' => $row->remarks,
-                        'clearance' => $row->clearance_label,
-                        'clearance_id' => $row->clearance,
-                    ];
-                })
+                ->map(fn (EmResignedModel $row) => $this->transformResignation($row))
                 ->values();
 
             return response()->json([
@@ -121,6 +107,7 @@ class ResignController extends Controller
                 'd.name as department_name',
                 DB::raw('COALESCE(g.name, "") as designation'),
             ])
+            ->where('e.emrem', 1)
             ->when(!empty($validated['branch_id']), function ($query) use ($validated) {
                 $query->where('e.branch', (int) $validated['branch_id']);
             })
@@ -195,6 +182,8 @@ class ResignController extends Controller
                 'dateeffect' => $validated['effective_date'] ?? null,
                 'remarks' => $validated['remarks_id'] ?? null,
                 'clearance' => isset($validated['clearance']) ? (int) $validated['clearance'] : null,
+                'status' => 'pending',
+                'filed_by' => auth()->id(),
             ]);
 
             EmployeeModel::query()
@@ -240,32 +229,18 @@ class ResignController extends Controller
     {
         $row = EmResignedModel::query()
             ->with([
-                'employee:id,ecode,fname,mname,lname,emremark',
+                'employee:id,ecode,fname,mname,lname,emremark,emrem,inactive_date,inactive_reason',
                 'remark:id,title',
+                'approvedBy:id,fullname,username,uname',
+                'disapprovedBy:id,fullname,username,uname',
+                'cancelledBy:id,fullname,username,uname',
             ])
             ->findOrFail((int) $id);
-
-        $employee = $row->employee;
-
-        $employeeName = trim(
-            ($employee->lname ?? '') . ', ' .
-            ($employee->fname ?? '') .
-            (!empty($employee->mname) ? ' ' . $employee->mname : '')
-        );
 
         return response()->json([
             'status' => true,
             'data' => [
-                'id' => (int) $row->id,
-                'employee_id' => (int) $row->emid,
-                'employee_name' => $employeeName,
-                'filing_date' => optional($row->datefile)->format('Y-m-d'),
-                'reason' => $row->reason ?? '',
-                'effective_date' => optional($row->dateeffect)->format('Y-m-d'),
-                'remarks' => $row->remark?->title ?? '',
-                'remarks_id' => $row->remarks,
-                'clearance' => $row->clearance_label,
-                'clearance_id' => $row->clearance,
+                ...$this->transformResignation($row),
             ],
         ]);
     }
@@ -288,6 +263,10 @@ class ResignController extends Controller
                     'remark:id,title',
                 ])
                 ->findOrFail((int) $id);
+
+            if (($record->status ?? 'pending') === 'approved') {
+                abort(422, 'Approved resignation records can no longer be edited.');
+            }
 
             $oldEmployeeId = (int) $record->emid;
             $oldEmployeeLabel = $this->employeeAuditLabel($record->employee, $oldEmployeeId);
@@ -357,6 +336,153 @@ class ResignController extends Controller
             'status' => true,
             'message' => 'Record updated successfully.',
         ]);
+    }
+
+    public function approve(Request $request, string $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        DB::transaction(function () use ($validated, $id) {
+            $record = EmResignedModel::query()
+                ->with(['employee:id,ecode,fname,mname,lname'])
+                ->lockForUpdate()
+                ->findOrFail((int) $id);
+
+            if (($record->status ?? 'pending') === 'approved') {
+                abort(422, 'This resignation is already approved.');
+            }
+
+            $record->update([
+                'status' => 'approved',
+                'approved_by' => auth()->id(),
+                'approved_at' => now(),
+                'disapproved_by' => null,
+                'disapproved_at' => null,
+                'cancelled_by' => null,
+                'cancelled_at' => null,
+                'action_remarks' => $validated['remarks'] ?? $record->action_remarks,
+            ]);
+
+            EmployeeModel::query()
+                ->where('id', (int) $record->emid)
+                ->update([
+                    'emrem' => 0,
+                    'emremark' => $record->remarks,
+                    'dateregsign' => optional($record->datefile)->format('Y-m-d'),
+                    'reasonforresign' => $record->reason ?? '',
+                    'lastdaywork' => optional($record->dateeffect)->format('Y-m-d'),
+                    'inactive_date' => optional($record->dateeffect)->format('Y-m-d') ?: now()->format('Y-m-d'),
+                    'inactive_reason' => 'Resigned',
+                ]);
+
+            $this->logActivity(
+                actionKey: 'approve',
+                activity: sprintf(
+                    'Approved resignation and marked employee inactive: id=%d, employee=%s, inactive_date=%s, remarks=%s.',
+                    (int) $record->id,
+                    $this->employeeAuditLabel($record->employee, (int) $record->emid),
+                    $this->dateAuditValue($record->dateeffect),
+                    $this->textAuditValue($validated['remarks'] ?? '')
+                ),
+                employeeId: (int) $record->emid
+            );
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Resignation approved. Employee is now inactive.',
+        ]);
+    }
+
+    public function disapprove(Request $request, string $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        DB::transaction(function () use ($validated, $id) {
+            $record = EmResignedModel::query()
+                ->with(['employee:id,ecode,fname,mname,lname'])
+                ->lockForUpdate()
+                ->findOrFail((int) $id);
+
+            if (($record->status ?? 'pending') === 'approved') {
+                abort(422, 'Approved resignations cannot be disapproved. Update employee status manually if needed.');
+            }
+
+            $record->update([
+                'status' => 'disapproved',
+                'disapproved_by' => auth()->id(),
+                'disapproved_at' => now(),
+                'cancelled_by' => null,
+                'cancelled_at' => null,
+                'action_remarks' => $validated['remarks'] ?? $record->action_remarks,
+            ]);
+
+            $this->logActivity(
+                actionKey: 'disapprove',
+                activity: sprintf(
+                    'Disapproved resignation record: id=%d, employee=%s, remarks=%s.',
+                    (int) $record->id,
+                    $this->employeeAuditLabel($record->employee, (int) $record->emid),
+                    $this->textAuditValue($validated['remarks'] ?? '')
+                ),
+                employeeId: (int) $record->emid
+            );
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Resignation disapproved. Employee remains active.',
+        ]);
+    }
+
+    public function cancel(Request $request, string $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        DB::transaction(function () use ($validated, $id) {
+            $record = EmResignedModel::query()
+                ->with(['employee:id,ecode,fname,mname,lname'])
+                ->lockForUpdate()
+                ->findOrFail((int) $id);
+
+            if (($record->status ?? 'pending') === 'approved') {
+                abort(422, 'Approved resignations cannot be cancelled. Update employee status manually if needed.');
+            }
+
+            $record->update([
+                'status' => 'cancelled',
+                'cancelled_by' => auth()->id(),
+                'cancelled_at' => now(),
+                'action_remarks' => $validated['remarks'] ?? $record->action_remarks,
+            ]);
+
+            $this->logActivity(
+                actionKey: 'cancel',
+                activity: sprintf(
+                    'Cancelled resignation record: id=%d, employee=%s, remarks=%s.',
+                    (int) $record->id,
+                    $this->employeeAuditLabel($record->employee, (int) $record->emid),
+                    $this->textAuditValue($validated['remarks'] ?? '')
+                ),
+                employeeId: (int) $record->emid
+            );
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Resignation cancelled. Employee remains active.',
+        ]);
+    }
+
+    public function destroy(Request $request, string $id): JsonResponse
+    {
+        return $this->cancel($request, $id);
     }
 
     private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
@@ -447,5 +573,49 @@ class ResignController extends Controller
         $value = preg_replace('/\s+/', ' ', $value) ?? $value;
 
         return '"' . $value . '"';
+    }
+
+    private function transformResignation(EmResignedModel $row): array
+    {
+        $employee = $row->employee;
+        $employeeName = trim(
+            ($employee->lname ?? '') . ', ' .
+            ($employee->fname ?? '') .
+            (!empty($employee->mname) ? ' ' . $employee->mname : '')
+        );
+
+        return [
+            'id' => (int) $row->id,
+            'employee_id' => (int) $row->emid,
+            'employee_name' => $employeeName,
+            'filing_date' => optional($row->datefile)->format('Y-m-d'),
+            'reason' => $row->reason ?? '',
+            'effective_date' => optional($row->dateeffect)->format('Y-m-d'),
+            'remarks' => $row->remark?->title ?? '',
+            'remarks_id' => $row->remarks,
+            'clearance' => $row->clearance_label,
+            'clearance_id' => $row->clearance,
+            'status' => $row->status ?? 'pending',
+            'status_label' => $row->status_label,
+            'action_remarks' => $row->action_remarks ?? '',
+            'approved_by_name' => $this->userDisplayName($row->approvedBy),
+            'approved_at' => optional($row->approved_at)->format('Y-m-d H:i:s'),
+            'disapproved_by_name' => $this->userDisplayName($row->disapprovedBy),
+            'disapproved_at' => optional($row->disapproved_at)->format('Y-m-d H:i:s'),
+            'cancelled_by_name' => $this->userDisplayName($row->cancelledBy),
+            'cancelled_at' => optional($row->cancelled_at)->format('Y-m-d H:i:s'),
+            'employment_status' => (string) ($employee->emrem ?? '1') === '1' ? 'Active' : 'Inactive',
+            'inactive_date' => optional($employee->inactive_date ?? null)->format('Y-m-d'),
+            'inactive_reason' => $employee->inactive_reason ?? '',
+        ];
+    }
+
+    private function userDisplayName($user): string
+    {
+        if (! $user) {
+            return '';
+        }
+
+        return $user->fullname ?: ($user->username ?: ($user->uname ?: ''));
     }
 }

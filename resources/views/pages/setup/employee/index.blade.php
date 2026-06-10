@@ -321,12 +321,12 @@
       <div class="page-filters">
         <div class="row g-3 align-items-end">
 
-          <div class="col-lg-3 col-md-6">
+          <div class="col-lg-2 col-md-6">
             <label for="branch" class="form-label fw-semibold mb-1">Branch</label>
             <select class="form-select" id="branch"></select>
           </div>
 
-          <div class="col-lg-3 col-md-6">
+          <div class="col-lg-2 col-md-6">
             <label for="department" class="form-label fw-semibold mb-1">Department</label>
             <select class="form-select" id="department"></select>
           </div>
@@ -340,7 +340,26 @@
             </select>
           </div>
 
-          <div class="col-lg-4 col-md-6">
+          <div class="col-lg-2 col-md-6">
+            <label for="employeeTypeFilter" class="form-label fw-semibold mb-1">Employee Type</label>
+            <select class="form-select" id="employeeTypeFilter">
+              <option value="">All</option>
+              <option value="regular">Regular</option>
+              <option value="non_regularized">Non-Regularized</option>
+              <option value="outsourced">Outsourced</option>
+            </select>
+          </div>
+
+          <div class="col-lg-2 col-md-6">
+            <label for="workCategoryFilter" class="form-label fw-semibold mb-1">Work Category</label>
+            <select class="form-select" id="workCategoryFilter">
+              <option value="">All</option>
+              <option value="office">Office</option>
+              <option value="non_office">Non-Office</option>
+            </select>
+          </div>
+
+          <div class="col-lg-2 col-md-6">
             <label for="employeeRemark" class="form-label fw-semibold mb-1">Remarks</label>
             <select class="form-select" id="employeeRemark"></select>
           </div>
@@ -358,9 +377,14 @@
                 <th width="110">Em ID</th>
                 <th width="90" class="text-center">Active</th>
                 <th>Name</th>
+                <th width="150">Employee Type</th>
+                <th width="140">Work Category</th>
                 <th>Designation</th>
                 <th>Department</th>
                 <th>Branch</th>
+                <th width="150">Employment Status</th>
+                <th width="150">Resignation Status</th>
+                <th width="140">Effective Date</th>
                 <th width="140" class="text-end">Action</th>
               </tr>
             </thead>

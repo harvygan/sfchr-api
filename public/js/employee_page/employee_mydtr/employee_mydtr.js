@@ -73,7 +73,7 @@
             const payload = await response.json();
 
             if (!response.ok) {
-                throw new Error(payload.message || 'Unable to load DTR preview.');
+                throw new Error(payload.message || 'Unable to load evaluated DTR preview.');
             }
 
             latestPayload = payload;
@@ -142,7 +142,7 @@
     function renderEmptyState() {
         tableBody.innerHTML = `
             <tr>
-                <td colspan="8" class="text-center text-muted">No DTR data found for the selected period.</td>
+                <td colspan="8" class="text-center text-muted">No evaluated DTR data found for the selected period.</td>
             </tr>
         `;
     }
@@ -178,7 +178,7 @@
         printWindow.document.write(`
             <html>
             <head>
-                <title>Daily Time Record</title>
+                <title>Evaluated Daily Time Record</title>
                 <style>
                     @page {
                         size: A4 portrait;
@@ -302,7 +302,7 @@
             <body>
                 <div class="sheet">
                     <div class="center small">C.S. Form 48</div>
-                    <div class="center bold mt-1" style="font-size:14px;">DAILY TIME RECORD</div>
+                    <div class="center bold mt-1" style="font-size:14px;">EVALUATED DAILY TIME RECORD</div>
 
                     <div class="line-row mt-2">
                         <div class="line-label">Name:</div>

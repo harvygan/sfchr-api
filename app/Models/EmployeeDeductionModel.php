@@ -21,7 +21,30 @@ class EmployeeDeductionModel extends Model
         'dperiod',
         'eeamt',
         'eramt',
-        'dextra'
+        'dextra',
+        'deduction_mode',
+        'start_date',
+        'end_date',
+        'number_of_payments',
+        'remaining_payments',
+        'remaining_balance',
+        'status',
+        'remarks',
+        'source_type',
+    ];
+
+    protected $casts = [
+        'emid' => 'integer',
+        'deducid' => 'integer',
+        'dperiod' => 'integer',
+        'eeamt' => 'float',
+        'eramt' => 'float',
+        'dextra' => 'float',
+        'start_date' => 'date:Y-m-d',
+        'end_date' => 'date:Y-m-d',
+        'number_of_payments' => 'integer',
+        'remaining_payments' => 'integer',
+        'remaining_balance' => 'float',
     ];
 
     public function employee()

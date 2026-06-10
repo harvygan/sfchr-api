@@ -30,6 +30,10 @@ class LegacyPayReleaseModel extends Model
         'charge_source_type',
         'employee_retention_transaction_id',
         'retention_source_type',
+        'service_charge_filing_id',
+        'service_charge_source_type',
+        'travel_order_id',
+        'travel_order_source_type',
         'empro',
         'onhold',
     ];
@@ -48,6 +52,8 @@ class LegacyPayReleaseModel extends Model
         'employee_account_charge_id' => 'integer',
         'employee_account_charge_schedule_id' => 'integer',
         'employee_retention_transaction_id' => 'integer',
+        'service_charge_filing_id' => 'integer',
+        'travel_order_id' => 'integer',
         'empro' => 'integer',
         'onhold' => 'integer',
     ];

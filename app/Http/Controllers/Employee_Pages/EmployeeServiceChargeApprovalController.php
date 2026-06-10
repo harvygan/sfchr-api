@@ -1,0 +1,170 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Employee_Pages;
+
+use App\Http\Controllers\Controller;
+use App\Models\EmployeeModel;
+use App\Models\ServiceChargeFiling;
+use App\Services\System\ActivityLogger;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
+
+class EmployeeServiceChargeApprovalController extends Controller
+{
+    private const MODULE_KEY = 'employee_service_charge_approval';
+
+    public function __construct(private readonly ActivityLogger $activityLogger)
+    {
+        $this->middleware('permission:employee service charge approval view')->only(['index', 'list', 'show']);
+        $this->middleware('permission:employee service charge approval approve')->only(['approve']);
+        $this->middleware('permission:employee service charge approval disapprove')->only(['disapprove']);
+    }
+
+    public function index()
+    {
+        $approver = $this->currentEmployee();
+        $this->logActivity('view', 'Viewed service charge approval page.', (int) $approver->id);
+
+        return view('pages.employee_page.approval.service_charge.index');
+    }
+
+    public function list(Request $request): JsonResponse
+    {
+        $approver = $this->currentEmployee();
+        $validated = $request->validate([
+            'status' => ['nullable', Rule::in(['pending', 'approved', 'disapproved', 'cancelled', 'all'])],
+        ]);
+
+        $rows = ServiceChargeFiling::query()
+            ->with(['employee:id,ecode,fname,mname,lname,dept', 'employee.department:id,name'])
+            ->where(function ($query) use ($approver) {
+                $query->where('approved_by', (int) $approver->id)
+                    ->orWhereNull('approved_by');
+            })
+            ->when(($validated['status'] ?? 'pending') !== 'all', fn ($query) => $query->where('status', $validated['status'] ?? 'pending'))
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (ServiceChargeFiling $filing) => $this->payload($filing))
+            ->values();
+
+        return response()->json(['status' => true, 'data' => $rows]);
+    }
+
+    public function show(ServiceChargeFiling $serviceCharge): JsonResponse
+    {
+        $serviceCharge->loadMissing(['employee.department', 'filedByEmployee', 'approvedByEmployee']);
+        return response()->json(['status' => true, 'data' => $this->payload($serviceCharge, true)]);
+    }
+
+    public function approve(ServiceChargeFiling $serviceCharge): JsonResponse
+    {
+        $approver = $this->currentEmployee();
+
+        if (!$this->canAct($serviceCharge, $approver)) {
+            return response()->json(['status' => false, 'message' => 'This service charge filing is not pending for approval.'], 422);
+        }
+
+        $serviceCharge->update([
+            'status' => ServiceChargeFiling::STATUS_APPROVED,
+            'checked_by' => (int) $approver->id,
+            'checked_at' => now(),
+            'approved_by' => (int) $approver->id,
+            'approved_at' => now(),
+        ]);
+
+        $this->logActivity('approve', 'Approved service charge filing: id=' . (int) $serviceCharge->id . '.', (int) $serviceCharge->employee_id);
+
+        return response()->json(['status' => true, 'message' => 'Service charge approved successfully.']);
+    }
+
+    public function disapprove(Request $request, ServiceChargeFiling $serviceCharge): JsonResponse
+    {
+        $approver = $this->currentEmployee();
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:1000'],
+        ]);
+
+        if (!$this->canAct($serviceCharge, $approver)) {
+            return response()->json(['status' => false, 'message' => 'This service charge filing is not pending for approval.'], 422);
+        }
+
+        $serviceCharge->update([
+            'status' => ServiceChargeFiling::STATUS_DISAPPROVED,
+            'disapproved_by' => (int) $approver->id,
+            'disapproved_at' => now(),
+            'disapproval_reason' => $validated['reason'],
+        ]);
+
+        $this->logActivity('disapprove', 'Disapproved service charge filing: id=' . (int) $serviceCharge->id . '.', (int) $serviceCharge->employee_id);
+
+        return response()->json(['status' => true, 'message' => 'Service charge disapproved successfully.']);
+    }
+
+    private function canAct(ServiceChargeFiling $filing, EmployeeModel $approver): bool
+    {
+        if ($filing->status !== ServiceChargeFiling::STATUS_PENDING || $filing->applied_to_payroll) {
+            return false;
+        }
+
+        return empty($filing->approved_by) || (int) $filing->approved_by === (int) $approver->id;
+    }
+
+    private function payload(ServiceChargeFiling $filing, bool $details = false): array
+    {
+        $data = [
+            'id' => (int) $filing->id,
+            'employee_code' => $filing->employee?->ecode ?? '',
+            'employee_name' => $filing->employee ? $this->employeeName($filing->employee) : '',
+            'department' => $filing->employee?->department?->name ?? '',
+            'filing_date' => optional($filing->filing_date)->format('Y-m-d'),
+            'payroll_period_text' => sprintf('%04d-%02d / %s', (int) $filing->payroll_year, (int) $filing->payroll_month, $this->periodLabel((int) $filing->payroll_period)),
+            'service_charge_amount' => (float) $filing->service_charge_amount,
+            'reason' => $filing->reason ?? '',
+            'remarks' => $filing->remarks ?? '',
+            'status' => $filing->status,
+            'action_label' => 'View',
+            'can_approve' => $filing->status === ServiceChargeFiling::STATUS_PENDING,
+            'can_disapprove' => $filing->status === ServiceChargeFiling::STATUS_PENDING,
+        ];
+
+        if ($details) {
+            $data['filed_by'] = $filing->filedByEmployee ? $this->employeeName($filing->filedByEmployee) : '';
+        }
+
+        return $data;
+    }
+
+    private function currentEmployee(): EmployeeModel
+    {
+        $employee = EmployeeModel::query()->where('id', Auth::user()?->employee_id)->first();
+        abort_if(!$employee, 404, 'Employee record not found.');
+        return $employee;
+    }
+
+    private function employeeName(?object $employee): string
+    {
+        return trim(($employee->lname ?? '') . ', ' . ($employee->fname ?? '') . (!empty($employee->mname) ? ' ' . $employee->mname : ''));
+    }
+
+    private function periodLabel(int $period): string
+    {
+        return match ($period) {
+            1 => '1st Cutoff',
+            2 => '2nd Cutoff',
+            3 => 'Whole Month',
+            default => 'N/A',
+        };
+    }
+
+    private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
+    {
+        try {
+            $this->activityLogger->write(self::MODULE_KEY, $actionKey, $activity, $employeeId);
+        } catch (\Throwable) {
+        }
+    }
+}

@@ -63,8 +63,8 @@ let isDisapproving = false;
     function renderStatus(status) {
         const value = String(status || '').toLowerCase();
 
-        if (value === 'recommended' || value === 'approved') {
-            return '<span class="badge bg-success">Recommended</span>';
+        if (value === 'checked' || value === 'checked by department head' || value === 'recommended' || value === 'approved') {
+            return '<span class="badge bg-success">Checked</span>';
         }
 
         if (value === 'disapproved') {
@@ -94,7 +94,7 @@ let isDisapproving = false;
         return `
             <div class="d-flex justify-content-end gap-1">
                 <button type="button" class="btn btn-primary btn-sm la-action-btn btn-view-leave" data-id="${escapeHtml(row.id)}">
-                    <i class="bi bi-eye"></i>
+                    <i class="bi bi-eye"></i> View
                 </button>
             </div>
         `;
