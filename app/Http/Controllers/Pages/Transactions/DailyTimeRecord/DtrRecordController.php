@@ -1955,8 +1955,12 @@ class DtrRecordController extends Controller
 
     private function buildCsForm48Data(EmployeeModel $employee, int $month, int $year, string $from, string $to): array
     {
-        $monthStart = sprintf('%04d-%02d-01', $year, $month);
-        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+        $rangeStart = new \DateTime($from);
+        $rangeEnd = new \DateTime($to);
+        if ($rangeEnd < $rangeStart) {
+            [$rangeStart, $rangeEnd] = [$rangeEnd, $rangeStart];
+        }
+        $spansMultipleMonths = $rangeStart->format('Y-m') !== $rangeEnd->format('Y-m');
 
         $printTable = $this->resolveDtrPrintTable();
         $printMap = [];
@@ -2038,8 +2042,14 @@ class DtrRecordController extends Controller
         }
 
         $days = [];
-        for ($day = 1; $day <= $daysInMonth; $day++) {
-            $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
+        $period = new \DatePeriod(
+            clone $rangeStart,
+            new \DateInterval('P1D'),
+            (clone $rangeEnd)->modify('+1 day')
+        );
+
+        foreach ($period as $dateCursor) {
+            $date = $dateCursor->format('Y-m-d');
             $printRow = $printMap[$date] ?? null;
             $evalRow = $evalMap[$date] ?? null;
 
@@ -2052,7 +2062,7 @@ class DtrRecordController extends Controller
             }
 
             $days[] = [
-                'day' => $day,
+                'day' => $spansMultipleMonths ? $dateCursor->format('M j') : $dateCursor->format('j'),
                 'date' => $date,
                 'am_in' => $this->formatPrintTime($printRow->amin ?? ''),
                 'am_out' => $this->formatPrintTime($printRow->amout ?? ''),
@@ -2067,7 +2077,7 @@ class DtrRecordController extends Controller
         return [
             'employee' => $employee,
             'employee_name_upper' => strtoupper(trim($employee->lname . ', ' . $employee->fname . ($employee->mname ? ' ' . $employee->mname : ''))),
-            'month_label' => date('F Y', strtotime($monthStart)),
+            'month_label' => $this->formatDtrPrintRangeLabel($rangeStart, $rangeEnd),
             'days' => $days,
             'total_late' => $this->gdayhrmin($totalLate),
             'total_late_am' => $this->gdayhrmin($totalLateAm),
@@ -2076,6 +2086,19 @@ class DtrRecordController extends Controller
             'range_from' => $from,
             'range_to' => $to,
         ];
+    }
+
+    private function formatDtrPrintRangeLabel(\DateTime $from, \DateTime $to): string
+    {
+        if ($from->format('Y-m-d') === $to->format('Y-m-d')) {
+            return $from->format('F j, Y');
+        }
+
+        if ($from->format('Y-m') === $to->format('Y-m')) {
+            return sprintf('%s %s-%s, %s', $from->format('F'), $from->format('j'), $to->format('j'), $from->format('Y'));
+        }
+
+        return $from->format('F j, Y') . ' to ' . $to->format('F j, Y');
     }
 
     private function loadLateMap($dtrIds, string $from, string $to): array

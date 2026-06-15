@@ -91,7 +91,7 @@
         }
 
         .dtr-table .day-col {
-            width: 34px;
+            width: 48px;
         }
 
         .dtr-table .time-col {
@@ -164,7 +164,7 @@
 
             <table class="info-table">
                 <tr>
-                    <td class="label" style="width:110px;">For the Month of:</td>
+                    <td class="label" style="width:110px;">For the Period of:</td>
                     <td class="line-cell">{{ $doc['month_label'] }}</td>
                 </tr>
             </table>
