@@ -49,11 +49,6 @@
 
     <div class="card-body p-3">
       <div class="late-filters">
-        <div class="alert alert-info py-2 small mb-3">
-          <strong>Raw Machine Logs</strong> are biometric/device punches.
-          <strong>Evaluated DTR</strong> applies schedule windows and grace period.
-          Late records shown here come from the evaluated result, not directly from raw punches.
-        </div>
         <div class="row g-3 align-items-end">
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Branch</label>

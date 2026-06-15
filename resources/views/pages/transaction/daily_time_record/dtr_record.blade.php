@@ -7,16 +7,35 @@
 
 <style>
   #dtrSearch{
-    width:260px;
+    width:220px;
   }
 
   #dtrrecord .card-header .btn{
-    height:38px;
-    padding:0 14px;
+    height:36px;
+    padding:0 10px;
     white-space:nowrap;
     display:inline-flex;
     align-items:center;
     gap:6px;
+    font-size:.88rem;
+  }
+
+  #dtrrecord .dtr-header-actions{
+    margin-left:auto;
+    justify-content:flex-end;
+    flex:1 1 680px;
+    max-width:100%;
+    flex-wrap:wrap;
+    overflow-x:visible;
+  }
+
+  #dtrrecord .dtr-header-title{
+    flex:1 1 360px;
+    min-width:310px;
+  }
+
+  #dtrrecord .dtr-btn-short{
+    display:none;
   }
 
   #dtrrecord .dataTables_wrapper,
@@ -283,6 +302,19 @@
   }
 
   @media (max-width: 1199.98px){
+    #dtrrecord .dtr-header-actions{
+      flex:1 1 520px;
+      flex-wrap:wrap;
+    }
+
+    #dtrrecord .dtr-btn-full{
+      display:none;
+    }
+
+    #dtrrecord .dtr-btn-short{
+      display:inline;
+    }
+
     .filters-flex .filter-item{
       flex:1 1 calc(25% - 12px);
       min-width:160px;
@@ -290,6 +322,21 @@
   }
 
   @media (max-width: 991.98px){
+    #dtrrecord .card-header{
+      flex-wrap:wrap;
+    }
+
+    #dtrrecord .dtr-header-title,
+    #dtrrecord .dtr-header-actions{
+      flex:1 1 100%;
+      min-width:100%;
+    }
+
+    #dtrrecord .dtr-header-actions{
+      margin-left:0;
+      justify-content:flex-start;
+    }
+
     .filters-flex .filter-item{
       flex:1 1 calc(33.333% - 12px);
       min-width:160px;
@@ -304,13 +351,19 @@
   }
 
   @media (max-width: 575.98px){
+    #dtrrecord .dtr-header-actions{
+      align-items:stretch !important;
+    }
+
+    #dtrrecord .dtr-header-actions .btn,
+    #dtrrecord .dtr-header-actions #dtrSearch{
+      width:100%;
+      justify-content:center;
+    }
+
     .filters-flex .filter-item{
       flex:1 1 100%;
       min-width:100%;
-    }
-
-    #dtrSearch{
-      width:100%;
     }
   }
 </style>
@@ -321,19 +374,23 @@
 
   <div class="card border-0 shadow-sm">
 
-    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div>
+    <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
+      <div class="dtr-header-title">
         <h5 class="mb-0 fw-semibold">Final DTR Record</h5>
         <small class="text-muted">Import Raw Machine Logs, review Evaluated DTR, and manage final employee daily time records.</small>
       </div>
 
-      <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="dtr-header-actions d-flex align-items-center gap-2">
         <button class="btn btn-warning btn-sm" type="button" id="btnImportDtr">
-          <i class="bi bi-file-earmark-arrow-up"></i> Import Raw Machine Logs
+          <i class="bi bi-file-earmark-arrow-up"></i>
+          <span class="dtr-btn-full">Import Raw Machine Logs</span>
+          <span class="dtr-btn-short">Import Logs</span>
         </button>
 
         <button class="btn btn-primary btn-sm" type="button" id="btnMonthlyDtr">
-          <i class="bi bi-calendar3"></i> Monthly Evaluated DTR
+          <i class="bi bi-calendar3"></i>
+          <span class="dtr-btn-full">Monthly Evaluated DTR</span>
+          <span class="dtr-btn-short">Monthly DTR</span>
         </button>
 
         <button class="btn btn-success btn-sm text-white" type="button" id="btnPrintAllDtr">
@@ -345,7 +402,9 @@
         </button>
 
         <button class="btn btn-info btn-sm" type="button" id="btnEvaluateDtrAll">
-          <i class="bi bi-check2-square"></i> Evaluate Raw Logs
+          <i class="bi bi-check2-square"></i>
+          <span class="dtr-btn-full">Evaluate Raw Logs</span>
+          <span class="dtr-btn-short">Evaluate Logs</span>
         </button>
 
         <input
@@ -359,11 +418,6 @@
 
     <div class="card-body p-3">
       <div class="dtr-filters">
-        <div class="alert alert-info py-2 small mb-3">
-          <strong>Machine Logs</strong> are raw punches from the biometric/device.
-          <strong>Evaluated DTR</strong> is the processed attendance after schedule, adjustments, grace period, leave, OB, and OT rules.
-          <strong>Final DTR Record</strong> is the HR/payroll view used for posting.
-        </div>
         <div class="filters-flex">
           <div class="filter-item branch-col">
             <label class="form-label">Branch</label>
