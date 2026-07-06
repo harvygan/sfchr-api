@@ -44,6 +44,7 @@ use App\Http\Controllers\Pages\Transactions\MemberObligatoryDeduction;
 use App\Http\Controllers\Pages\Transactions\DailyTimeRecord\DtrRecordController;
 use App\Http\Controllers\Pages\Transactions\DailyTimeRecord\DtrLateRecordController;
 use App\Http\Controllers\Pages\Transactions\DailyTimeRecord\DtrOvertimeController;
+use App\Http\Controllers\Pages\Transactions\DailyTimeRecord\DtrMonitoringController;
 
 
 use App\Http\Controllers\Pages\Transactions\DtrFilling\DtrAdjustmentController;
@@ -1622,6 +1623,23 @@ Route::prefix('transaction')
                         Route::delete('/ot-post-history-delete', 'deleteOtPostHistory')
                             ->name('ot_post_history_delete')
                             ->middleware('permission:transdtr dtrrecord post ot');
+                    });
+
+                Route::prefix('monitoring')
+                    ->name('monitoring.')
+                    ->controller(DtrMonitoringController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')
+                            ->middleware('permission:transdtr monitoring view')
+                            ->name('index');
+
+                        Route::get('/load', 'load')
+                            ->middleware('permission:transdtr monitoring view')
+                            ->name('load');
+
+                        Route::post('/decide', 'decide')
+                            ->middleware('permission:transdtr monitoring decide')
+                            ->name('decide');
                     });
 
 

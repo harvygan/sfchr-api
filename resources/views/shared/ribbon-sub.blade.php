@@ -213,6 +213,11 @@
           <a class="rb-tile rb-tile--hero" href="{{ url('/transaction/daily_time_record/dtr_record') }}">
             <i class="fi-rr-time-past" data-rb-icon="/images/transaction-icons/dtr record.png"></i><span>DTR Record</span>
           </a>
+          @can('transdtr monitoring view')
+          <a class="rb-tile" href="{{ url('/transaction/daily_time_record/monitoring') }}">
+            <i class="fi-rr-chart-line-up"></i><span>Monitoring</span>
+          </a>
+          @endcan
           <a class="rb-tile" href="{{ url('/transaction/daily_time_record/late_record') }}">
             <i class="fi-rr-alarm-clock" data-rb-icon="/images/transaction-icons/late record.png"></i><span>Late Record</span>
           </a>

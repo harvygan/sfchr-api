@@ -3,6 +3,15 @@ const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 
+if (window.location.pathname.includes('/transaction/employee/per_employee_deduction')) {
+    const basePath = window.location.pathname.replace(/\/$/, '');
+
+    ROUTES.personalOptions = ROUTES.personalOptions || `${basePath}/options`;
+    ROUTES.personalList = ROUTES.personalList || `${basePath}/list`;
+    ROUTES.personalSave = ROUTES.personalSave || `${basePath}/save`;
+    ROUTES.personalDeactivate = ROUTES.personalDeactivate || `${basePath}/__ID__/deactivate`;
+}
+
 let obligDT = null;
 let addDT = null;
 let personalDT = null;
@@ -665,7 +674,16 @@ function fillPersonalForm(row) {
 }
 
 function savePersonalDeduction() {
-    if (!PERMISSIONS.edit || !ROUTES.personalSave) {
+    if (!PERMISSIONS.edit) {
+        return;
+    }
+
+    if (!ROUTES.personalSave) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Missing Route',
+            text: 'Per-employee deduction save route is not configured. Please clear cache and reload.'
+        });
         return;
     }
 

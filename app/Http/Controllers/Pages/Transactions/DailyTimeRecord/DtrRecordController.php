@@ -266,7 +266,7 @@ class DtrRecordController extends Controller
                 'posted_late'         => $this->gdayhrmin($postedLateMinutes),
                 'posted_late_minutes' => $postedLateMinutes,
                 'posted_late_count'   => $postedLateCount,
-                'ot'                  => $this->gdayhrmin($otMinutes),
+                'ot'                  => $this->ghourmin($otMinutes),
                 'ot_minutes'          => $otMinutes,
                 'posted_ot_amount'    => round($postedOtAmount, 2),
                 'posted_ot_count'     => $postedOtCount,
@@ -373,6 +373,35 @@ class DtrRecordController extends Controller
                 DB::raw($this->safeColumnSql($table, 'cntprob')),
                 DB::raw($this->safeColumnSql($table, 'otdtr')),
             ]);
+
+        $evalOtMap = $this->loadEvalOtDetailMap($dtrid, $from, $to);
+        $approvedOtMap = $this->loadApprovedOtDetailMap($dtrid, $from, $to);
+
+        $rows = $rows->map(function ($row) use ($evalOtMap, $approvedOtMap) {
+            $date = (string) ($row->dtrdate ?? '');
+            $approvedOt = $approvedOtMap[$date] ?? null;
+            $otMinutes = (int) ($evalOtMap[$date] ?? 0);
+
+            if ($otMinutes <= 0 && $approvedOt) {
+                $otMinutes = (int) ($approvedOt['minutes'] ?? 0);
+            }
+
+            if ($approvedOt) {
+                if (empty($row->otin) || (string) $row->otin === '0') {
+                    $row->otin = $approvedOt['in'] ?? '';
+                }
+
+                if (empty($row->otout) || (string) $row->otout === '0') {
+                    $row->otout = $approvedOt['out'] ?? '';
+                }
+            }
+
+            if ($otMinutes > 0) {
+                $row->otdtr = $this->ghourmin($otMinutes);
+            }
+
+            return $row;
+        });
 
         return response()->json([
             'data' => [
@@ -1101,8 +1130,6 @@ class DtrRecordController extends Controller
                 ], 422);
             }
 
-            fgetcsv($handle, 0, ',');
-
             $inserted = 0;
             DB::beginTransaction();
 
@@ -1122,7 +1149,7 @@ class DtrRecordController extends Controller
                 }
                 $dno = "";
 
-                $dtype = trim((string) $row[3]);
+                $dtype = trim((string) $dtype);
 
                 // Convert letter O (or o) to zero
                 if (strtoupper($dtype) == 'O') {
@@ -1192,6 +1219,7 @@ class DtrRecordController extends Controller
         [$from, $to] = $this->resolveRange($month, $year, $cutoff, null, null);
 
         DB::transaction(function () use ($from, $to) {
+            $this->deleteRangeByDate('dtrmac', ['ddate', 'dtrdate', 'datefile'], $from, $to);
             $this->deleteRangeByDate('dtrrec', ['dtrdate', 'ddate', 'datefile'], $from, $to);
             $this->deleteRangeByDate('dtrrecprint', ['dtrdate', 'ddate', 'datefile'], $from, $to);
             $this->deleteRangeByDate('evaltime', ['ddate', 'dtrdate', 'datefile'], $from, $to);
@@ -1225,6 +1253,7 @@ class DtrRecordController extends Controller
         [$from, $to] = $this->resolveRange($month, $year, $cutoff, null, null);
 
         DB::transaction(function () use ($dtrid, $from, $to) {
+            $this->deleteEmployeeRange('dtrmac', ['emid', 'emdtrid'], ['ddate', 'dtrdate', 'datefile'], $dtrid, $from, $to);
             $this->deleteEmployeeRange('dtrrec', ['emid', 'emdtrid'], ['dtrdate', 'ddate', 'datefile'], $dtrid, $from, $to);
             $this->deleteEmployeeRange('dtrrecprint', ['emid', 'emdtrid'], ['dtrdate', 'ddate', 'datefile'], $dtrid, $from, $to);
             $this->deleteEmployeeRange('evaltime', ['emdtrid', 'emid'], ['ddate', 'dtrdate', 'datefile'], $dtrid, $from, $to);
@@ -2082,7 +2111,7 @@ class DtrRecordController extends Controller
             'total_late' => $this->gdayhrmin($totalLate),
             'total_late_am' => $this->gdayhrmin($totalLateAm),
             'total_late_pm' => $this->gdayhrmin($totalLatePm),
-            'total_ot' => $this->gdayhrmin($totalOt),
+            'total_ot' => $this->ghourmin($totalOt),
             'range_from' => $from,
             'range_to' => $to,
         ];
@@ -2129,6 +2158,7 @@ class DtrRecordController extends Controller
             return [];
         }
 
+        $minutes = [];
         if (Schema::hasTable('ovtimeset')) {
             $dateColumn = $this->firstExistingColumn('ovtimeset', ['ddate', 'dtrdate', 'datefile']);
             $employeeColumn = $this->firstExistingColumn('ovtimeset', ['dtremid', 'emid', 'emdtrid']);
@@ -2143,17 +2173,14 @@ class DtrRecordController extends Controller
                     ->pluck('total_hours', 'emdtrid')
                     ->toArray();
 
-                $minutes = [];
                 foreach ($rows as $key => $hours) {
                     $minutes[(string) $key] = (int) round(((float) $hours) * 60);
                 }
-
-                return $minutes;
             }
         }
 
         if (!Schema::hasTable('evaltime')) {
-            return [];
+            return $minutes;
         }
 
         $dateColumn = $this->firstExistingColumn('evaltime', ['ddate', 'dtrdate', 'datefile']);
@@ -2161,16 +2188,178 @@ class DtrRecordController extends Controller
         $otColumn = $this->firstExistingColumn('evaltime', ['otime', 'otmin', 'otmins']);
 
         if (!$dateColumn || !$employeeColumn || !$otColumn) {
-            return [];
+            return $minutes;
         }
 
-        return DB::table('evaltime')
+        $rows = DB::table('evaltime')
             ->selectRaw("{$employeeColumn} as emdtrid, COALESCE(SUM({$otColumn}),0) as total_ot")
             ->whereIn($employeeColumn, $dtrIds)
             ->whereBetween($dateColumn, [$from, $to])
             ->groupBy($employeeColumn)
             ->pluck('total_ot', 'emdtrid')
             ->toArray();
+
+        foreach ($rows as $key => $totalOt) {
+            $key = (string) $key;
+            if (!array_key_exists($key, $minutes)) {
+                $minutes[$key] = (int) $totalOt;
+            }
+        }
+
+        foreach ($this->loadApprovedOtMinutesMap($dtrIds, $from, $to) as $key => $approvedMinutes) {
+            $key = (string) $key;
+            if (!array_key_exists($key, $minutes) || (int) $minutes[$key] <= 0) {
+                $minutes[$key] = (int) $approvedMinutes;
+            }
+        }
+
+        return $minutes;
+    }
+
+    private function loadEvalOtDetailMap(string $dtrid, string $from, string $to): array
+    {
+        if (! Schema::hasTable('evaltime')) {
+            return [];
+        }
+
+        $dateColumn = $this->firstExistingColumn('evaltime', ['ddate', 'dtrdate', 'datefile']);
+        $employeeColumn = $this->firstExistingColumn('evaltime', ['emdtrid', 'emid']);
+        $otColumn = $this->firstExistingColumn('evaltime', ['otime', 'otmin', 'otmins']);
+
+        if (! $dateColumn || ! $employeeColumn || ! $otColumn) {
+            return [];
+        }
+
+        return DB::table('evaltime')
+            ->where($employeeColumn, $dtrid)
+            ->whereBetween($dateColumn, [$from, $to])
+            ->pluck($otColumn, $dateColumn)
+            ->map(fn ($minutes) => (int) $minutes)
+            ->toArray();
+    }
+
+    private function loadApprovedOtDetailMap(string $dtrid, string $from, string $to): array
+    {
+        if (! Schema::hasTable('ovtimereq')) {
+            return [];
+        }
+
+        $rows = DB::table('ovtimereq')
+            ->where('emdtrid', $dtrid)
+            ->where('appnoted', '1')
+            ->where('apphead', '1')
+            ->where('appreq', '1')
+            ->where(function ($query) {
+                $query->whereNull('delclaim')
+                    ->orWhere('delclaim', '0');
+            })
+            ->where(function ($query) use ($from, $to) {
+                $query->whereBetween(DB::raw('DATE(approved_payable_start_at)'), [$from, $to])
+                    ->orWhereBetween(DB::raw('DATE(ot_start_at)'), [$from, $to])
+                    ->orWhere(function ($inclusiveQuery) use ($from, $to) {
+                        $inclusiveQuery->whereDate('dincfdate', '<=', $to)
+                            ->whereDate('dinctdate', '>=', $from);
+                    });
+            })
+            ->orderBy('id')
+            ->get();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $start = $row->approved_payable_start_at ?: $row->ot_start_at;
+            $end = $row->approved_payable_end_at ?: $row->ot_end_at;
+
+            if (empty($start) || empty($end)) {
+                continue;
+            }
+
+            $date = date('Y-m-d', strtotime((string) $start));
+            if ($date < $from || $date > $to) {
+                continue;
+            }
+
+            $minutes = $this->windowMinutes(
+                date('H:i:s', strtotime((string) $start)),
+                date('H:i:s', strtotime((string) $end))
+            );
+
+            if (! isset($map[$date])) {
+                $map[$date] = [
+                    'in' => date('H:i:s', strtotime((string) $start)),
+                    'out' => date('H:i:s', strtotime((string) $end)),
+                    'minutes' => 0,
+                ];
+            }
+
+            $map[$date]['minutes'] += $minutes;
+        }
+
+        return $map;
+    }
+
+    private function loadApprovedOtMinutesMap($dtrIds, string $from, string $to): array
+    {
+        if ($dtrIds->isEmpty() || ! Schema::hasTable('ovtimereq')) {
+            return [];
+        }
+
+        $rows = DB::table('ovtimereq')
+            ->whereIn('emdtrid', $dtrIds)
+            ->where('appnoted', '1')
+            ->where('apphead', '1')
+            ->where('appreq', '1')
+            ->where(function ($query) {
+                $query->whereNull('delclaim')
+                    ->orWhere('delclaim', '0');
+            })
+            ->where(function ($query) use ($from, $to) {
+                $query->whereBetween(DB::raw('DATE(approved_payable_start_at)'), [$from, $to])
+                    ->orWhereBetween(DB::raw('DATE(ot_start_at)'), [$from, $to])
+                    ->orWhere(function ($inclusiveQuery) use ($from, $to) {
+                        $inclusiveQuery->whereDate('dincfdate', '<=', $to)
+                            ->whereDate('dinctdate', '>=', $from);
+                    });
+            })
+            ->get();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $start = $row->approved_payable_start_at ?: $row->ot_start_at;
+            $end = $row->approved_payable_end_at ?: $row->ot_end_at;
+
+            if (empty($start) || empty($end)) {
+                continue;
+            }
+
+            $date = date('Y-m-d', strtotime((string) $start));
+            if ($date < $from || $date > $to) {
+                continue;
+            }
+
+            $key = (string) $row->emdtrid;
+            $map[$key] = ($map[$key] ?? 0) + $this->windowMinutes(
+                date('H:i:s', strtotime((string) $start)),
+                date('H:i:s', strtotime((string) $end))
+            );
+        }
+
+        return $map;
+    }
+
+    private function windowMinutes(string $start, string $end): int
+    {
+        $startTs = strtotime($start);
+        $endTs = strtotime($end);
+
+        if ($startTs === false || $endTs === false) {
+            return 0;
+        }
+
+        if ($endTs <= $startTs) {
+            $endTs = strtotime('+1 day', $endTs);
+        }
+
+        return max(0, (int) floor(($endTs - $startTs) / 60));
     }
 
     private function getRemainingLateMinutesForPeriod(string $dtrid, int $month, int $year, string $cutoff, string $from, string $to): int
@@ -2522,6 +2711,15 @@ class DtrRecordController extends Controller
         }
 
         return '0';
+    }
+
+    private function ghourmin(int $minutes): string
+    {
+        if ($minutes <= 0) {
+            return '0';
+        }
+
+        return intdiv($minutes, 60) . 'h ' . ($minutes % 60) . 'm';
     }
 
     private function cutoffLabel(string $cutoff): string

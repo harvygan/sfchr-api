@@ -207,5 +207,5 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/transaction/employee/obligatory_deduction.js') }}"></script>
+<script src="{{ asset('js/transaction/employee/obligatory_deduction.js') }}?v={{ filemtime(public_path('js/transaction/employee/obligatory_deduction.js')) }}"></script>
 @endpush

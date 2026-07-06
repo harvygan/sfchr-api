@@ -109,6 +109,8 @@ class EnhancementPermissionSeeder extends Seeder
             'overtime print settings manage',
             'view per employee deduction',
             'update per employee deduction',
+            'transdtr monitoring view',
+            'transdtr monitoring decide',
         ];
 
         $employeeNames = [
@@ -219,6 +221,12 @@ class EnhancementPermissionSeeder extends Seeder
             ],
             'update obligatory deduction' => [
                 'update per employee deduction',
+            ],
+            'transdtr dtrrecord' => [
+                'transdtr monitoring view',
+            ],
+            'transdtr dtrrecord evaluate' => [
+                'transdtr monitoring decide',
             ],
         ];
 
@@ -485,6 +493,8 @@ class EnhancementPermissionSeeder extends Seeder
 
             ['name' => 'view per employee deduction', 'fname' => 'Per Employee Deduction', 'sub_name' => 'Per Employee Deduction', 'group' => 'transaction', 'sub_group' => 'Page'],
             ['name' => 'update per employee deduction', 'fname' => 'Update Per Employee Deduction', 'sub_name' => 'Per Employee Deduction', 'group' => 'transaction', 'sub_group' => 'Permission'],
+            ['name' => 'transdtr monitoring view', 'fname' => 'DTR Monitoring', 'sub_name' => 'DTR Monitoring', 'group' => 'transaction', 'sub_group' => 'Page'],
+            ['name' => 'transdtr monitoring decide', 'fname' => 'Approve/Disapprove DTR Monitoring', 'sub_name' => 'DTR Monitoring', 'group' => 'transaction', 'sub_group' => 'Permission'],
         ];
     }
 }
