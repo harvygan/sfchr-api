@@ -107,6 +107,8 @@ class EnhancementPermissionSeeder extends Seeder
             'report overtime request print',
             'report overtime claim print',
             'overtime print settings manage',
+            'view per employee deduction',
+            'update per employee deduction',
         ];
 
         $employeeNames = [
@@ -211,6 +213,12 @@ class EnhancementPermissionSeeder extends Seeder
             ],
             'transaction cash advance' => [
                 'cash advance print',
+            ],
+            'view obligatory deduction' => [
+                'view per employee deduction',
+            ],
+            'update obligatory deduction' => [
+                'update per employee deduction',
             ],
         ];
 
@@ -474,6 +482,9 @@ class EnhancementPermissionSeeder extends Seeder
             ['name' => 'report overtime request print', 'fname' => 'Print Overtime Request Report', 'sub_name' => 'Overtime Request', 'group' => 'reports', 'sub_group' => 'Permission'],
             ['name' => 'report overtime claim print', 'fname' => 'Print Overtime Claim Report', 'sub_name' => 'Overtime Claim', 'group' => 'reports', 'sub_group' => 'Permission'],
             ['name' => 'overtime print settings manage', 'fname' => 'Manage Overtime Print Settings', 'sub_name' => 'Overtime', 'group' => 'overtime', 'sub_group' => 'Permission'],
+
+            ['name' => 'view per employee deduction', 'fname' => 'Per Employee Deduction', 'sub_name' => 'Per Employee Deduction', 'group' => 'transaction', 'sub_group' => 'Page'],
+            ['name' => 'update per employee deduction', 'fname' => 'Update Per Employee Deduction', 'sub_name' => 'Per Employee Deduction', 'group' => 'transaction', 'sub_group' => 'Permission'],
         ];
     }
 }

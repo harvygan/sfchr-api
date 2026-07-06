@@ -27,13 +27,20 @@ class ObligatoryDeductionController extends Controller
             'departments',
             'list',
             'additionalList',
-            'personalOptions',
-            'personalList',
         ]);
 
         $this->middleware('permission:update obligatory deduction')->only([
             'update',
             'additionalSave',
+        ]);
+
+        $this->middleware('permission:view per employee deduction|view obligatory deduction')->only([
+            'indexPersonal',
+            'personalOptions',
+            'personalList',
+        ]);
+
+        $this->middleware('permission:update per employee deduction|update obligatory deduction')->only([
             'personalSave',
             'personalDeactivate',
         ]);
@@ -47,6 +54,16 @@ class ObligatoryDeductionController extends Controller
         );
 
         return view('pages.transaction.employee.obligatory_deduction');
+    }
+
+    public function indexPersonal()
+    {
+        $this->logActivity(
+            actionKey: 'view',
+            activity: 'Viewed per-employee deduction page.'
+        );
+
+        return view('pages.transaction.employee.per_employee_deduction');
     }
 
     public function branches()
@@ -88,7 +105,10 @@ class ObligatoryDeductionController extends Controller
                 $join->on('ds.deducid', '=', 'd.id')
                     ->where('ds.schedtype', '=', $period);
             })
-            ->where('d.deductype', '<>', '4')
+            ->where(function ($query) {
+                $query->whereNull('d.deductype')
+                    ->orWhere('d.deductype', '<>', '4');
+            })
             ->orderBy('d.id')
             ->get([
                 'd.id',
@@ -206,7 +226,10 @@ class ObligatoryDeductionController extends Controller
                     $join->on('ds.deducid', '=', 'd.id')
                         ->where('ds.schedtype', '=', $period);
                 })
-                ->where('d.deductype', '<>', '4')
+                ->where(function ($query) {
+                    $query->whereNull('d.deductype')
+                        ->orWhere('d.deductype', '<>', '4');
+                })
                 ->orderBy('d.id')
                 ->get([
                     'd.id',
@@ -379,7 +402,10 @@ class ObligatoryDeductionController extends Controller
                 $join->on('ds.deducid', '=', 'd.id')
                     ->where('ds.schedtype', '=', $period);
             })
-            ->where('d.deductype', '<>', '4')
+            ->where(function ($query) {
+                $query->whereNull('d.deductype')
+                    ->orWhere('d.deductype', '<>', '4');
+            })
             ->orderBy('d.id')
             ->get([
                 'd.id',

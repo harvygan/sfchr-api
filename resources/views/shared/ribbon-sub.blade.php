@@ -173,6 +173,11 @@
           <a class="rb-tile" href="{{ url('/transaction/employee/obligatory_deduction') }}">
             <i class="fi-rr-shield-check" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Obligatory Deduction</span>
           </a>
+          @can('view per employee deduction')
+          <a class="rb-tile" href="{{ url('/transaction/employee/per_employee_deduction') }}">
+            <i class="fi-rr-user-add" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Per Employee Deduction</span>
+          </a>
+          @endcan
           <a class="rb-tile" href="{{ url('/transaction/employee/resign') }}">
             <i class="fi-rr-user" data-rb-icon="/images/transaction-icons/employee resign.png"></i><span>Resign</span>
           </a>

@@ -2651,6 +2651,32 @@ Route::prefix('employee')
                     ->middleware('permission:update obligatory deduction');
             });
 
+        // ======= PER EMPLOYEE DEDUCTION =======
+        Route::prefix('per_employee_deduction')
+            ->name('per_employee_deduction.')
+            ->controller(ObligatoryDeductionController::class)
+            ->group(function () {
+                Route::get('/', 'indexPersonal')
+                    ->name('index')
+                    ->middleware('permission:view per employee deduction');
+
+                Route::get('/options', 'personalOptions')
+                    ->name('options')
+                    ->middleware('permission:view per employee deduction');
+
+                Route::get('/list', 'personalList')
+                    ->name('list')
+                    ->middleware('permission:view per employee deduction');
+
+                Route::post('/save', 'personalSave')
+                    ->name('save')
+                    ->middleware('permission:update per employee deduction');
+
+                Route::post('/{deduction}/deactivate', 'personalDeactivate')
+                    ->name('deactivate')
+                    ->middleware('permission:update per employee deduction');
+            });
+
         // ======= SALARY =======
         Route::prefix('salary')
             ->name('salary.')
