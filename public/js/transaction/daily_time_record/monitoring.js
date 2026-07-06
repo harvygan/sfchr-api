@@ -30,15 +30,21 @@ function initMonitoringTable() {
         lengthChange: true,
         autoWidth: false,
         responsive: false,
-        scrollX: true,
-        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        scrollX: false,
+        dom: dtDom(),
         pageLength: 10,
         language: {
             emptyTable: 'No DTR monitoring issues found.'
         },
         columnDefs: [
             { targets: [12], className: 'text-center', orderable: false, searchable: false }
-        ]
+        ],
+        drawCallback: function () {
+            renderFooter();
+        },
+        initComplete: function () {
+            renderFooter();
+        }
     });
 }
 
@@ -51,6 +57,9 @@ function bindMonitoringEvents() {
         $('#monitoringTab .nav-link').removeClass('active');
         $(this).addClass('active');
         monitoringStatus = $(this).data('status');
+        if (monitoringTable) {
+            monitoringTable.page('first');
+        }
         loadMonitoring();
     });
 
@@ -117,32 +126,147 @@ function renderMonitoringRows() {
         ];
     });
 
-    monitoringTable.clear().rows.add(rows).draw(false);
-    monitoringTable.columns.adjust().draw(false);
+    monitoringTable.clear().rows.add(rows).page('first').draw();
+    monitoringTable.columns.adjust();
+    renderFooter();
+}
+
+function dtDom() {
+    return "<'dt-scroll'tr>";
+}
+
+function footerHost() {
+    return document.querySelector('.dt-bottom-host[data-table-host="monitoringTable"]');
+}
+
+function pageButtons(currentPage, totalPages) {
+    const pages = [];
+    const start = Math.max(0, currentPage - 1);
+    const end = Math.min(totalPages - 1, currentPage + 1);
+
+    for (let i = start; i <= end; i++) {
+        pages.push(i);
+    }
+
+    return pages;
+}
+
+function footerInfoText(info) {
+    if (!info || info.recordsDisplay === 0) {
+        return 'Showing 0 to 0 of 0 entries';
+    }
+
+    return `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay} entries`;
+}
+
+function renderFooter() {
+    if (!monitoringTable) {
+        return;
+    }
+
+    const host = footerHost();
+    if (!host) {
+        return;
+    }
+
+    const info = monitoringTable.page.info();
+    const currentLength = monitoringTable.page.len();
+    const currentPage = info.page;
+    const totalPages = Math.max(info.pages, 1);
+    const numberButtons = pageButtons(currentPage, totalPages)
+        .map(function (pageIndex) {
+            const active = pageIndex === currentPage ? ' is-active' : '';
+            return `<button type="button" class="dt-page-btn${active}" data-page="${pageIndex}">${pageIndex + 1}</button>`;
+        })
+        .join('');
+
+    host.innerHTML = `
+        <div class="dt-bottom">
+            <div class="dt-footer__length">
+                <label class="dt-footer__label">
+                    <select class="dt-footer__select form-select form-select-sm" data-role="length">
+                        <option value="10" ${currentLength === 10 ? 'selected' : ''}>10</option>
+                        <option value="25" ${currentLength === 25 ? 'selected' : ''}>25</option>
+                        <option value="50" ${currentLength === 50 ? 'selected' : ''}>50</option>
+                        <option value="100" ${currentLength === 100 ? 'selected' : ''}>100</option>
+                    </select>
+                    <span>entries per page</span>
+                </label>
+            </div>
+            <div class="dt-footer__info">${footerInfoText(info)}</div>
+            <div class="dt-footer__paginate">
+                <button type="button" class="dt-page-btn ${currentPage <= 0 ? 'is-disabled' : ''}" data-page="first" ${currentPage <= 0 ? 'disabled' : ''}>&laquo;</button>
+                <button type="button" class="dt-page-btn ${currentPage <= 0 ? 'is-disabled' : ''}" data-page="prev" ${currentPage <= 0 ? 'disabled' : ''}>&lsaquo;</button>
+                ${numberButtons}
+                <button type="button" class="dt-page-btn ${currentPage >= totalPages - 1 ? 'is-disabled' : ''}" data-page="next" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&rsaquo;</button>
+                <button type="button" class="dt-page-btn ${currentPage >= totalPages - 1 ? 'is-disabled' : ''}" data-page="last" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&raquo;</button>
+            </div>
+        </div>
+    `;
+
+    const lengthSelect = host.querySelector('[data-role="length"]');
+    if (lengthSelect) {
+        lengthSelect.addEventListener('change', function () {
+            monitoringTable.page.len(Number(this.value)).draw();
+        });
+    }
+
+    host.querySelectorAll('[data-page]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const target = this.getAttribute('data-page');
+
+            if (target === 'first') {
+                monitoringTable.page('first').draw('page');
+                return;
+            }
+
+            if (target === 'prev') {
+                monitoringTable.page('previous').draw('page');
+                return;
+            }
+
+            if (target === 'next') {
+                monitoringTable.page('next').draw('page');
+                return;
+            }
+
+            if (target === 'last') {
+                monitoringTable.page('last').draw('page');
+                return;
+            }
+
+            monitoringTable.page(Number(target)).draw('page');
+        });
+    });
 }
 
 function decideMonitoring(row) {
+    const missingLabel = missingOutLabel(row);
+
     Swal.fire({
         icon: 'question',
-        title: 'Approve monitoring item?',
-        html: decisionFormHtml(),
+        title: `Approve ${missingLabel}?`,
+        html: decisionFormHtml(row, missingLabel),
         showCancelButton: true,
         confirmButtonText: 'Approve',
         preConfirm: function () {
-            const actualOut = $('#monitoringActualOut').val() || '';
+            const punches = collectMissingPunchInputs();
             const remarks = ($('#monitoringDecisionRemarks').val() || '').trim();
+            const emptyField = Object.keys(punches).find(function (key) {
+                return !punches[key];
+            });
 
-            if (!actualOut) {
-                Swal.showValidationMessage('Actual OUT time is required.');
+            if (emptyField) {
+                Swal.showValidationMessage(`${punchInputLabel(emptyField)} time is required.`);
                 return false;
             }
 
-            if (!remarks) {
-                Swal.showValidationMessage('Remarks are required.');
+            if (Object.prototype.hasOwnProperty.call(punches, missingOutKey(row)) && !punches[missingOutKey(row)]) {
+                Swal.showValidationMessage(`${missingLabel} time is required.`);
                 return false;
             }
 
-            return { actual_out: actualOut, remarks: remarks };
+            return { punches: punches, remarks: remarks };
         }
     }).then(function (result) {
         if (!result.isConfirmed) {
@@ -158,8 +282,8 @@ function decideMonitoring(row) {
                 date: row.date,
                 issue_type: row.issue_type,
                 status: 'approved',
-                actual_out: result.value?.actual_out || '',
-                remarks: result.value?.remarks || ''
+                remarks: result.value?.remarks || '',
+                ...result.value?.punches
             },
             success: function (res) {
                 Swal.fire({ icon: 'success', title: res.message || 'Saved.', timer: 900, showConfirmButton: false });
@@ -172,24 +296,70 @@ function decideMonitoring(row) {
     });
 }
 
-function decisionFormHtml() {
+function decisionFormHtml(row, missingLabel) {
+    const raw = formatRaw(row) || 'No raw punch';
+
     return `
-        <div class="text-start text-muted mb-2">
-            Enter the actual OUT time to clear this monitoring item.
+        <div class="text-start mb-3">
+            <div class="fw-semibold">${escapeHtml(row.employee_name || '')}</div>
+            <div class="text-muted small">${escapeHtml(row.date || '')} - ${escapeHtml(row.issue_label || '')}</div>
         </div>
-        <div class="text-start mb-2">
-            <label for="monitoringActualOut" class="form-label fw-semibold">Actual OUT time</label>
-            <input id="monitoringActualOut" type="time" class="form-control">
+        <div class="row g-2 text-start small mb-3">
+            ${punchFieldHtml('am_in', 'AM IN', row.am_in)}
+            ${punchFieldHtml('am_out', 'AM OUT', row.am_out)}
+            ${punchFieldHtml('pm_in', 'PM IN', row.pm_in)}
+            ${punchFieldHtml('pm_out', 'PM OUT', row.pm_out)}
+            <div class="col-12"><span class="text-muted">Last raw:</span> ${escapeHtml(raw)}</div>
         </div>
-        <div class="text-start">
+        <div class="text-start mb-1">
             <label for="monitoringDecisionRemarks" class="form-label fw-semibold">Remarks</label>
-            <textarea id="monitoringDecisionRemarks" class="form-control" rows="3" placeholder="Reason for disapproval"></textarea>
+            <textarea id="monitoringDecisionRemarks" class="form-control" rows="3" placeholder="Optional remarks"></textarea>
         </div>
     `;
 }
 
+function missingOutLabel(row) {
+    return ['missing_am_out', 'raw_last_am_in'].includes(row.issue_type) ? 'AM OUT' : 'PM OUT';
+}
+
+function missingOutKey(row) {
+    return ['missing_am_out', 'raw_last_am_in'].includes(row.issue_type) ? 'am_out' : 'pm_out';
+}
+
+function punchFieldHtml(key, label, value) {
+    const time = formatTime(value);
+    if (time) {
+        return `<div class="col-6"><span class="text-muted">${escapeHtml(label)}:</span> ${escapeHtml(time)}</div>`;
+    }
+
+    return `
+        <div class="col-6">
+            <label for="monitoring_${key}" class="form-label text-muted mb-1">${escapeHtml(label)}</label>
+            <input type="time" id="monitoring_${key}" data-punch-key="${key}" class="form-control form-control-sm monitoring-punch-input">
+        </div>
+    `;
+}
+
+function collectMissingPunchInputs() {
+    const punches = {};
+    $('.monitoring-punch-input').each(function () {
+        punches[$(this).data('punch-key')] = ($(this).val() || '').trim();
+    });
+
+    return punches;
+}
+
+function punchInputLabel(key) {
+    return {
+        am_in: 'AM IN',
+        am_out: 'AM OUT',
+        pm_in: 'PM IN',
+        pm_out: 'PM OUT'
+    }[key] || 'Missing punch';
+}
+
 function actionButtons(row, index) {
-    if (!MON_PERMISSIONS.decide) {
+    if (!MON_PERMISSIONS.decide || row.status !== 'pending') {
         return '';
     }
 
@@ -220,7 +390,12 @@ function formatTime(value) {
         return '';
     }
 
-    return String(value).slice(0, 5);
+    const time = String(value).trim();
+    if (time === '0' || time === '00:00' || time === '00:00:00') {
+        return '';
+    }
+
+    return time.slice(0, 5);
 }
 
 function escapeHtml(value) {

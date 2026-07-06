@@ -15,6 +15,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class OvertimeRequestController extends Controller
 {
@@ -364,6 +365,12 @@ class OvertimeRequestController extends Controller
             $row->hrrec = '1';
             $row->save();
 
+            $this->fillScheduledPmOutForProcessedOt(
+                (string) $row->emdtrid,
+                (int) ($employee?->id ?? 0),
+                $approvedStart ? Carbon::parse($approvedStart)->toDateString() : (string) $validated['date_from']
+            );
+
             $activity = sprintf(
                 'Processed overtime request: request_id=%d, employee=%s, benefit=%s, filing_date=%s, inclusive_date=%s, purpose=%s, target=%s, rate_per_hour=%s, inclusive_hours=%s, payable_start=%s, payable_end=%s, adjustment_reason=%s, overtime_id=%d, overtime_record_id=%d.',
                 (int) $row->id,
@@ -463,6 +470,89 @@ class OvertimeRequestController extends Controller
         }
 
         return substr((string) $value, 0, 5);
+    }
+
+    private function fillScheduledPmOutForProcessedOt(string $dtrid, int $employeeId, string $date): void
+    {
+        if ($dtrid === '' || $employeeId <= 0 || $date === '') {
+            return;
+        }
+
+        $pmOut = $this->scheduledPmOutForDate($employeeId, $date);
+        if ($pmOut === null || $pmOut === '00:00:00') {
+            return;
+        }
+
+        foreach (['dtrrec', 'dtrrecprint'] as $table) {
+            if (! Schema::hasTable($table) || ! Schema::hasColumn($table, 'pmout')) {
+                continue;
+            }
+
+            DB::table($table)->updateOrInsert(
+                ['emid' => $dtrid, 'dtrdate' => $date],
+                ['pmout' => $pmOut]
+            );
+        }
+
+        if (Schema::hasTable('evaltime') && Schema::hasColumn('evaltime', 'nlateoutpm')) {
+            DB::table('evaltime')->updateOrInsert(
+                ['emdtrid' => $dtrid, 'ddate' => $date],
+                [
+                    'nlateoutpm' => 0,
+                    'nday' => date('D', strtotime($date)),
+                ]
+            );
+        }
+    }
+
+    private function scheduledPmOutForDate(int $employeeId, string $date): ?string
+    {
+        if (! Schema::hasTable('emsched')) {
+            return null;
+        }
+
+        $dayMap = [
+            'Mon' => 1,
+            'Tue' => 2,
+            'Wed' => 3,
+            'Thu' => 4,
+            'Fri' => 5,
+            'Sat' => 6,
+            'Sun' => 7,
+        ];
+
+        $sday = $dayMap[date('D', strtotime($date))] ?? null;
+        if ($sday === null) {
+            return null;
+        }
+
+        $query = DB::table('emsched')
+            ->where('emid', $employeeId)
+            ->where('sday', $sday);
+
+        if (Schema::hasColumn('emsched', 'effective_date')) {
+            $query->where(function ($subQuery) use ($date) {
+                $subQuery->whereNull('effective_date')
+                    ->orWhereDate('effective_date', '<=', $date);
+            })
+                ->orderByRaw('CASE WHEN effective_date IS NULL THEN 0 ELSE 1 END DESC')
+                ->orderByDesc('effective_date');
+        }
+
+        if (Schema::hasColumn('emsched', 'end_date')) {
+            $query->where(function ($subQuery) use ($date) {
+                $subQuery->whereNull('end_date')
+                    ->orWhereDate('end_date', '>=', $date);
+            });
+        }
+
+        $row = $query->first();
+        if (! $row || blank($row->soutpm ?? null)) {
+            return null;
+        }
+
+        $timestamp = strtotime((string) $row->soutpm);
+        return $timestamp === false ? null : date('H:i:s', $timestamp);
     }
 
     private function formatEmployeeReference(?object $employee, ?int $fallbackDtrId = null): string

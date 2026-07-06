@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
+use App\Models\AttendanceSetting;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -79,7 +80,8 @@ class DtrMonitoringController extends Controller
                 foreach ($this->detectIssues($dtr, $raw) as $issue) {
                     $decisionKey = $key . '|' . $issue['issue_type'];
                     $decision = $decisions[$decisionKey] ?? null;
-                    $decisionStatus = $decision->status ?? 'pending';
+                    $autoApproved = ! $decision && $this->issueResolvedByApprovedOt($issue['issue_type'], $ot, $dtr);
+                    $decisionStatus = $decision->status ?? ($autoApproved ? 'approved' : 'pending');
 
                     if ($status !== 'all' && $decisionStatus !== $status) {
                         continue;
@@ -102,8 +104,8 @@ class DtrMonitoringController extends Controller
                         'approved_ot' => $ot['label'],
                         'approved_ot_status' => $ot['status'],
                         'status' => $decisionStatus,
-                        'remarks' => $decision->remarks ?? '',
-                        'actual_out' => $decision->actual_out ?? '',
+                        'remarks' => $decision->remarks ?? ($autoApproved ? 'Covered by approved OT and filled DTR OUT.' : ''),
+                        'actual_out' => $decision->actual_out ?? ($autoApproved ? ($dtr->pmout ?? '') : ''),
                     ];
                 }
             }
@@ -120,6 +122,10 @@ class DtrMonitoringController extends Controller
             'issue_type' => ['required', 'string', 'max:50'],
             'status' => ['required', 'string', 'in:approved'],
             'actual_out' => ['nullable', 'date_format:H:i'],
+            'am_in' => ['nullable', 'date_format:H:i'],
+            'am_out' => ['nullable', 'date_format:H:i'],
+            'pm_in' => ['nullable', 'date_format:H:i'],
+            'pm_out' => ['nullable', 'date_format:H:i'],
             'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -135,18 +141,26 @@ class DtrMonitoringController extends Controller
         $issueType = (string) $validated['issue_type'];
         $status = (string) $validated['status'];
         $remarks = trim((string) ($validated['remarks'] ?? ''));
-        $actualOut = isset($validated['actual_out']) ? $validated['actual_out'] . ':00' : null;
+        $punches = [
+            'amin' => $this->requestTime($validated['am_in'] ?? null),
+            'amout' => $this->requestTime($validated['am_out'] ?? null),
+            'pmin' => $this->requestTime($validated['pm_in'] ?? null),
+            'pmout' => $this->requestTime($validated['pm_out'] ?? null),
+        ];
+        $missingField = in_array($issueType, ['missing_am_out', 'raw_last_am_in'], true) ? 'amout' : 'pmout';
+        $current = $this->currentDtrTimes($dtrid, $date);
+        $actualOut = $punches[$missingField]
+            ?: $this->requestTime($validated['actual_out'] ?? null)
+            ?: ($current[$missingField] ?? null);
 
-        if ($actualOut === null) {
-            return response()->json(['status' => false, 'message' => 'Actual OUT time is required.'], 422);
+        if (! $actualOut) {
+            return response()->json(['status' => false, 'message' => strtoupper($missingField) . ' time is required.'], 422);
         }
 
-        if ($remarks === '') {
-            return response()->json(['status' => false, 'message' => 'Remarks are required.'], 422);
-        }
+        $punches[$missingField] = $actualOut;
 
-        DB::transaction(function () use ($dtrid, $date, $issueType, $status, $remarks, $actualOut) {
-            $this->applyDecisionToDtr($dtrid, $date, $issueType, $status, $actualOut);
+        DB::transaction(function () use ($dtrid, $date, $issueType, $status, $remarks, $actualOut, $punches) {
+            $this->applyDecisionToDtr($dtrid, $date, $punches);
 
             $values = [
                 'status' => $status,
@@ -179,7 +193,7 @@ class DtrMonitoringController extends Controller
                 $dtrid,
                 $date,
                 $issueType,
-                $actualOut ?? 'scheduled',
+                $actualOut,
                 $remarks !== '' ? $remarks : 'N/A'
             )
         );
@@ -333,51 +347,76 @@ class DtrMonitoringController extends Controller
         return in_array($issueType, ['missing_pm_out', 'raw_last_pm_in'], true);
     }
 
-    private function applyDecisionToDtr(string $dtrid, string $date, string $issueType, string $status, ?string $actualOut): void
+    private function issueResolvedByApprovedOt(string $issueType, array $ot, $dtr): bool
+    {
+        if (! $this->issueIsCoveredByApprovedOt($issueType, $ot)) {
+            return false;
+        }
+
+        return ! $this->isBlankPunch($dtr->pmout ?? null);
+    }
+
+    private function applyDecisionToDtr(string $dtrid, string $date, array $punches): void
     {
         $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
         if (! $employee) {
             return;
         }
 
-        $field = in_array($issueType, ['missing_am_out', 'raw_last_am_in'], true) ? 'amout' : 'pmout';
-        $lateField = $field === 'amout' ? 'nlateoutam' : 'nlateoutpm';
         $schedule = $this->scheduleForDate((int) $employee->id, $date);
-        $scheduledOut = $field === 'amout' ? $schedule['am_out'] : $schedule['pm_out'];
-        $outTime = $actualOut ?: $scheduledOut;
-
-        if (! $outTime || $outTime === '00:00:00') {
-            return;
-        }
-
-        $coveredByOvernightOt = $field === 'pmout'
-            && $this->minutesOfDay($outTime) < $this->minutesOfDay($scheduledOut)
-            && ($this->approvedOtForDate($dtrid, $date)['status'] ?? 'none') === 'approved';
-
-        if (! $coveredByOvernightOt) {
-            foreach (['dtrrec', 'dtrrecprint'] as $table) {
-                if (! Schema::hasTable($table) || ! Schema::hasColumn($table, $field)) {
-                    continue;
-                }
-
-                DB::table($table)->updateOrInsert(
-                    ['emid' => $dtrid, 'dtrdate' => $date],
-                    [$field => $outTime]
-                );
-            }
-        }
-
-        if (! Schema::hasTable('evaltime') || ! Schema::hasColumn('evaltime', $lateField)) {
-            return;
-        }
-
-        DB::table('evaltime')->updateOrInsert(
-            ['emdtrid' => $dtrid, 'ddate' => $date],
-            [
-                $lateField => $coveredByOvernightOt ? 0 : $this->undertimeMinutes($outTime, $scheduledOut),
-                'nday' => date('D', strtotime($date)),
-            ]
+        $current = $this->currentDtrTimes($dtrid, $date);
+        $payload = array_filter(
+            $punches,
+            fn ($time, $column) => ! empty($time) && $this->isBlankPunch($current[$column] ?? null),
+            ARRAY_FILTER_USE_BOTH
         );
+        $merged = array_merge($current, $payload);
+
+        foreach (['dtrrec', 'dtrrecprint'] as $table) {
+            if (! Schema::hasTable($table) || $payload === []) {
+                continue;
+            }
+
+            $tablePayload = array_filter(
+                $payload,
+                fn ($value, $column) => Schema::hasColumn($table, $column),
+                ARRAY_FILTER_USE_BOTH
+            );
+
+            if ($tablePayload === []) {
+                continue;
+            }
+
+            DB::table($table)->updateOrInsert(
+                ['emid' => $dtrid, 'dtrdate' => $date],
+                $tablePayload
+            );
+        }
+
+        if (! Schema::hasTable('evaltime')) {
+            return;
+        }
+
+        $evalPayload = [
+            'nlateam' => $this->lateFromIn($merged['amin'] ?? null, $schedule['am_in']),
+            'nlateoutam' => $this->undertimeMinutes($merged['amout'] ?? null, $schedule['am_out']),
+            'nlatepm' => $this->lateFromIn($merged['pmin'] ?? null, $schedule['pm_in']),
+            'nlateoutpm' => $this->undertimeMinutes($merged['pmout'] ?? null, $schedule['pm_out']),
+            'nday' => date('D', strtotime($date)),
+        ];
+
+        $evalPayload = array_filter(
+            $evalPayload,
+            fn ($value, $column) => $column === 'nday' || Schema::hasColumn('evaltime', $column),
+            ARRAY_FILTER_USE_BOTH
+        );
+
+        if ($evalPayload !== []) {
+            DB::table('evaltime')->updateOrInsert(
+                ['emdtrid' => $dtrid, 'ddate' => $date],
+                $evalPayload
+            );
+        }
     }
 
     private function scheduleForDate(int $employeeId, string $date): array
@@ -396,7 +435,12 @@ class DtrMonitoringController extends Controller
         $sday = $map[$weekday] ?? null;
 
         if (! Schema::hasTable('emsched') || $sday === null) {
-            return ['am_out' => '00:00:00', 'pm_out' => '00:00:00'];
+            return [
+                'am_in' => '00:00:00',
+                'am_out' => '00:00:00',
+                'pm_in' => '00:00:00',
+                'pm_out' => '00:00:00',
+            ];
         }
 
         $query = DB::table('emsched')
@@ -422,9 +466,74 @@ class DtrMonitoringController extends Controller
         $row = $query->first();
 
         return [
+            'am_in' => $this->normalizeTime($row->sinam ?? null) ?: '00:00:00',
             'am_out' => $this->normalizeTime($row->soutam ?? null) ?: '00:00:00',
+            'pm_in' => $this->normalizeTime($row->sinpm ?? null) ?: '00:00:00',
             'pm_out' => $this->normalizeTime($row->soutpm ?? null) ?: '00:00:00',
         ];
+    }
+
+    private function currentDtrTimes(string $dtrid, string $date): array
+    {
+        if (! Schema::hasTable('dtrrec')) {
+            return ['amin' => null, 'amout' => null, 'pmin' => null, 'pmout' => null];
+        }
+
+        $row = DB::table('dtrrec')
+            ->where('emid', $dtrid)
+            ->where('dtrdate', $date)
+            ->first(['amin', 'amout', 'pmin', 'pmout']);
+
+        return [
+            'amin' => $this->normalizeTime($row->amin ?? null),
+            'amout' => $this->normalizeTime($row->amout ?? null),
+            'pmin' => $this->normalizeTime($row->pmin ?? null),
+            'pmout' => $this->normalizeTime($row->pmout ?? null),
+        ];
+    }
+
+    private function requestTime($time): ?string
+    {
+        $time = trim((string) $time);
+        if ($time === '') {
+            return null;
+        }
+
+        return $this->normalizeTime($time);
+    }
+
+    private function isBlankPunch($time): bool
+    {
+        $time = $this->normalizeTime($time);
+
+        return $time === null || $time === '00:00:00';
+    }
+
+    private function lateFromIn(?string $actualIn, ?string $scheduledIn): int
+    {
+        $actualIn = $this->normalizeTime($actualIn);
+        $scheduledIn = $this->normalizeTime($scheduledIn);
+
+        if (! $scheduledIn || $scheduledIn === '00:00:00') {
+            return 0;
+        }
+
+        if (! $actualIn) {
+            return 240;
+        }
+
+        $graceLimit = date('H:i:s', strtotime('+' . $this->lateGraceMinutes() . ' minutes', strtotime($scheduledIn)));
+
+        return max(0, (int) floor((strtotime($actualIn) - strtotime($graceLimit)) / 60));
+    }
+
+    private function lateGraceMinutes(): int
+    {
+        if (! Schema::hasTable('attendance_settings')) {
+            return 0;
+        }
+
+        return max(0, min(120, AttendanceSetting::getInt('dtr_late_grace_minutes', 0)));
     }
 
     private function undertimeMinutes(?string $actualOut, ?string $scheduledOut): int
@@ -614,7 +723,7 @@ class DtrMonitoringController extends Controller
     private function normalizeTime($time): ?string
     {
         $time = trim((string) $time);
-        if ($time === '' || $time === '00:00' || $time === '00:00:00') {
+        if ($time === '' || $time === '0' || $time === '00:00' || $time === '00:00:00') {
             return $time === '' ? null : '00:00:00';
         }
 
