@@ -148,6 +148,7 @@ class DtrOtEvaluationService
         }
 
         $requests = Ovtimereq::query()
+            ->with('segments')
             ->where('emdtrid', $employee->dtrid)
             ->where('appnoted', '1')
             ->where('apphead', '1')
@@ -172,6 +173,10 @@ class DtrOtEvaluationService
                             ->whereNotNull('ot_end_at')
                             ->whereDate('ot_start_at', '<=', $date)
                             ->whereDate('ot_end_at', '>=', $date);
+                    })
+                    ->orWhereHas('segments', function ($segmentQuery) use ($date) {
+                        $segmentQuery->whereDate('ot_start_at', '<=', $date)
+                            ->whereDate('ot_end_at', '>=', $date);
                     });
             })
             ->when($processedRequestIds !== [], fn ($query) => $query->whereNotIn('id', $processedRequestIds))
@@ -179,8 +184,7 @@ class DtrOtEvaluationService
             ->get();
 
         foreach ($requests as $request) {
-            $window = $this->approvedRequestWindow($request, $date);
-            if ($window !== null) {
+            foreach ($this->approvedRequestWindows($request, $date) as $window) {
                 $windows[] = $window;
             }
         }
@@ -237,6 +241,40 @@ class DtrOtEvaluationService
             date('H:i:s', strtotime((string) $start)),
             date('H:i:s', strtotime((string) $end)),
         ];
+    }
+
+    private function approvedRequestWindows(Ovtimereq $request, string $date): array
+    {
+        if ($request->approved_payable_start_at && $request->approved_payable_end_at) {
+            $window = $this->approvedRequestWindow($request, $date);
+
+            return $window ? [$window] : [];
+        }
+
+        if ($request->relationLoaded('segments') && $request->segments->isNotEmpty()) {
+            return $request->segments
+                ->map(function ($segment) use ($date) {
+                    if (empty($segment->ot_start_at) || empty($segment->ot_end_at)) {
+                        return null;
+                    }
+
+                    if ($segment->ot_start_at->format('Y-m-d') !== $date) {
+                        return null;
+                    }
+
+                    return [
+                        $segment->ot_start_at->format('H:i:s'),
+                        $segment->ot_end_at->format('H:i:s'),
+                    ];
+                })
+                ->filter()
+                ->values()
+                ->all();
+        }
+
+        $window = $this->approvedRequestWindow($request, $date);
+
+        return $window ? [$window] : [];
     }
 
     private function overlapMinutes($actualStart, $actualEnd, $windowStart, $windowEnd): int

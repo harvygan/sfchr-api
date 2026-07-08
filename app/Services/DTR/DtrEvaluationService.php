@@ -159,9 +159,14 @@ class DtrEvaluationService
             ->where('emid', $dtrid)
             ->where('ddate', $date)
             ->orderBy('dtime')
-            ->pluck('dtime')
-            ->map(fn ($value) => $this->normalizeNullableTime($value))
-            ->filter()
+            ->get(['dtime', 'dtype'])
+            ->map(function ($row) {
+                return [
+                    'time' => $this->normalizeNullableTime($row->dtime ?? null),
+                    'type' => $this->normalizePunchType($row->dtype ?? null),
+                ];
+            })
+            ->filter(fn ($row) => ! empty($row['time']))
             ->values();
     }
 
@@ -251,7 +256,31 @@ class DtrEvaluationService
 
     private function classifyPunchesBySchedule(Collection $logs, array $schedule): array
     {
-        $normalizedLogs = $logs
+        $typedLogs = $logs
+            ->map(function ($log) {
+                if (is_array($log)) {
+                    return [
+                        'time' => $this->normalizeNullableTime($log['time'] ?? null),
+                        'type' => $this->normalizePunchType($log['type'] ?? null),
+                    ];
+                }
+
+                return [
+                    'time' => $this->normalizeNullableTime($log),
+                    'type' => null,
+                ];
+            })
+            ->filter(fn ($log) => ! empty($log['time']))
+            ->sortBy('time')
+            ->values();
+
+        $typedRow = $this->classifyPunchesByType($typedLogs);
+        if ($typedRow !== null) {
+            return $typedRow;
+        }
+
+        $normalizedLogs = $typedLogs
+            ->pluck('time')
             ->map(fn ($time) => $this->normalizeNullableTime($time))
             ->filter()
             ->sort()
@@ -330,6 +359,29 @@ class DtrEvaluationService
         return $row;
     }
 
+    private function classifyPunchesByType(Collection $logs): ?array
+    {
+        $inLogs = $logs
+            ->filter(fn ($log) => ($log['type'] ?? null) === 'in')
+            ->pluck('time')
+            ->values();
+        $outLogs = $logs
+            ->filter(fn ($log) => ($log['type'] ?? null) === 'out')
+            ->pluck('time')
+            ->values();
+
+        if ($inLogs->isEmpty() && $outLogs->isEmpty()) {
+            return null;
+        }
+
+        return [
+            'amin' => $inLogs->get(0),
+            'amout' => $outLogs->get(0),
+            'pmin' => $inLogs->get(1),
+            'pmout' => $outLogs->get(1),
+        ];
+    }
+
     private function isSparseFullDayLunchOut(array $logs, array $schedule): bool
     {
         if (count($logs) !== 3) {
@@ -403,6 +455,17 @@ class DtrEvaluationService
         }
 
         return ((int) substr($time, 0, 2) * 60) + (int) substr($time, 3, 2);
+    }
+
+    private function normalizePunchType($value): ?string
+    {
+        $value = strtoupper(trim((string) $value));
+
+        return match ($value) {
+            '1', 'I', 'IN' => 'in',
+            '0', 'O', 'OUT' => 'out',
+            default => null,
+        };
     }
 
     private function persistRegularRow(string $dtrid, string $date, array $row): void
@@ -616,6 +679,7 @@ class DtrEvaluationService
         }
 
         $requests = Ovtimereq::query()
+            ->with('segments')
             ->where('emdtrid', $employee->dtrid)
             ->where('appnoted', '1')
             ->where('apphead', '1')
@@ -640,6 +704,10 @@ class DtrEvaluationService
                             ->whereNotNull('ot_end_at')
                             ->whereDate('ot_start_at', '<=', $date)
                             ->whereDate('ot_end_at', '>=', $date);
+                    })
+                    ->orWhereHas('segments', function ($segmentQuery) use ($date) {
+                        $segmentQuery->whereDate('ot_start_at', '<=', $date)
+                            ->whereDate('ot_end_at', '>=', $date);
                     });
             })
             ->when($processedRequestIds !== [], fn ($query) => $query->whereNotIn('id', $processedRequestIds))
@@ -647,8 +715,7 @@ class DtrEvaluationService
             ->get();
 
         foreach ($requests as $request) {
-            $window = $this->approvedRequestWindow($request, $date);
-            if ($window !== null) {
+            foreach ($this->approvedRequestWindows($request, $date) as $window) {
                 $windows[] = $window;
             }
         }
@@ -705,6 +772,40 @@ class DtrEvaluationService
             date('H:i:s', strtotime((string) $start)),
             date('H:i:s', strtotime((string) $end)),
         ];
+    }
+
+    private function approvedRequestWindows(Ovtimereq $request, string $date): array
+    {
+        if ($request->approved_payable_start_at && $request->approved_payable_end_at) {
+            $window = $this->approvedRequestWindow($request, $date);
+
+            return $window ? [$window] : [];
+        }
+
+        if ($request->relationLoaded('segments') && $request->segments->isNotEmpty()) {
+            return $request->segments
+                ->map(function ($segment) use ($date) {
+                    if (empty($segment->ot_start_at) || empty($segment->ot_end_at)) {
+                        return null;
+                    }
+
+                    if ($segment->ot_start_at->format('Y-m-d') !== $date) {
+                        return null;
+                    }
+
+                    return [
+                        $segment->ot_start_at->format('H:i:s'),
+                        $segment->ot_end_at->format('H:i:s'),
+                    ];
+                })
+                ->filter()
+                ->values()
+                ->all();
+        }
+
+        $window = $this->approvedRequestWindow($request, $date);
+
+        return $window ? [$window] : [];
     }
 
     private function overlapMinutes($actualStart, $actualEnd, $windowStart, $windowEnd): int

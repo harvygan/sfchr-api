@@ -29,6 +29,7 @@ use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
@@ -376,10 +377,19 @@ class DtrRecordController extends Controller
 
         $evalOtMap = $this->loadEvalOtDetailMap($dtrid, $from, $to);
         $approvedOtMap = $this->loadApprovedOtDetailMap($dtrid, $from, $to);
+        $processedOtRows = $this->loadProcessedOtDetailRows($dtrid, $from, $to);
+        $baseDates = $rows
+            ->pluck('dtrdate')
+            ->map(fn ($date) => $date ? date('Y-m-d', strtotime((string) $date)) : null)
+            ->filter()
+            ->unique()
+            ->mapWithKeys(fn ($date) => [$date => true])
+            ->all();
 
-        $rows = $rows->map(function ($row) use ($evalOtMap, $approvedOtMap) {
-            $date = (string) ($row->dtrdate ?? '');
+        $rows = $rows->flatMap(function ($row) use ($evalOtMap, $approvedOtMap, $processedOtRows) {
+            $date = $row->dtrdate ? date('Y-m-d', strtotime((string) $row->dtrdate)) : '';
             $approvedOt = $approvedOtMap[$date] ?? null;
+            $processedRows = $processedOtRows[$date] ?? [];
             $otMinutes = (int) ($evalOtMap[$date] ?? 0);
 
             if ($otMinutes <= 0 && $approvedOt) {
@@ -400,8 +410,72 @@ class DtrRecordController extends Controller
                 $row->otdtr = $this->ghourmin($otMinutes);
             }
 
-            return $row;
+            if ($processedRows !== []) {
+                $remainingProcessedRows = collect($processedRows);
+
+                if (
+                    $this->isBlankDtrTime($row->amin ?? null)
+                    && $this->isBlankDtrTime($row->amout ?? null)
+                    && $this->isBlankDtrTime($row->pmin ?? null)
+                ) {
+                    $row->pmout = '';
+                }
+
+                $row->otin = '';
+                $row->otout = '';
+                $row->otdtr = '';
+
+                $overnightRows = $remainingProcessedRows->filter(function ($processedRow) {
+                    $hasOtIn = ! $this->isBlankDtrTime($processedRow->otin ?? null);
+                    $hasOtOut = ! $this->isBlankDtrTime($processedRow->otout ?? null);
+
+                    return $hasOtIn xor $hasOtOut;
+                });
+
+                foreach ($overnightRows as $processedRow) {
+                    if (! $this->isBlankDtrTime($processedRow->otin ?? null)) {
+                        $row->otin = $processedRow->otin;
+                    }
+
+                    if (! $this->isBlankDtrTime($processedRow->otout ?? null)) {
+                        $row->otout = $processedRow->otout;
+                    }
+
+                    if (! empty($processedRow->otdtr)) {
+                        $row->otdtr = $processedRow->otdtr;
+                    }
+                }
+
+                if ($overnightRows->isNotEmpty()) {
+                    $remainingProcessedRows = $remainingProcessedRows
+                        ->reject(function ($processedRow) {
+                            $hasOtIn = ! $this->isBlankDtrTime($processedRow->otin ?? null);
+                            $hasOtOut = ! $this->isBlankDtrTime($processedRow->otout ?? null);
+
+                            return $hasOtIn xor $hasOtOut;
+                        })
+                        ->values();
+                }
+
+                return collect([$row])->merge($remainingProcessedRows);
+            }
+
+            return collect([$row]);
         });
+
+        foreach ($processedOtRows as $date => $processedRowsForDate) {
+            if (! isset($baseDates[$date])) {
+                $rows = $rows->merge($processedRowsForDate);
+            }
+        }
+
+        $rows = $rows
+            ->sortBy(fn ($row) => sprintf(
+                '%s %s',
+                $row->dtrdate ? date('Y-m-d', strtotime((string) $row->dtrdate)) : '',
+                $this->firstDetailSortTime($row)
+            ))
+            ->values();
 
         return response()->json([
             'data' => [
@@ -825,6 +899,7 @@ class DtrRecordController extends Controller
                 'rows' => $rows['rows'],
                 'grand_total' => $rows['grand_total'],
                 'grand_total_text' => number_format($rows['grand_total'], 2),
+                'default_benefit_id' => $rows['default_benefit_id'] ?? null,
             ],
         ]);
     }
@@ -913,26 +988,56 @@ class DtrRecordController extends Controller
     {
         $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
         $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
         $dtrid = (string) $request->input('dtrid');
 
-        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
-        $table = $this->resolveDtrTable();
+        [$from, $to] = $this->resolveRange(
+            $month,
+            $year,
+            $cutoff,
+            $request->input('base_from'),
+            $request->input('base_to')
+        );
+
+        $rangeStart = new \DateTime($from);
+        $rangeEnd = new \DateTime($to);
+        if ($rangeEnd < $rangeStart) {
+            [$rangeStart, $rangeEnd] = [$rangeEnd, $rangeStart];
+        }
+
+        $table = $this->resolveDtrPrintTable();
+        $records = [];
+
+        if ($table) {
+            $employeeColumn = $this->firstExistingColumn($table, ['emid', 'emdtrid']);
+            $dateColumn = $this->firstExistingColumn($table, ['dtrdate', 'ddate', 'datefile']);
+
+            if ($employeeColumn && $dateColumn) {
+                $records = DB::table($table)
+                    ->where($employeeColumn, $dtrid)
+                    ->whereBetween($dateColumn, [$rangeStart->format('Y-m-d'), $rangeEnd->format('Y-m-d')])
+                    ->get([
+                        'id',
+                        DB::raw("{$dateColumn} as dtrdate"),
+                        DB::raw($this->safeColumnSql($table, 'amin')),
+                        DB::raw($this->safeColumnSql($table, 'amout')),
+                        DB::raw($this->safeColumnSql($table, 'pmin')),
+                        DB::raw($this->safeColumnSql($table, 'pmout')),
+                    ])
+                    ->keyBy(fn ($row) => date('Y-m-d', strtotime((string) $row->dtrdate)))
+                    ->all();
+            }
+        }
 
         $rows = [];
-        for ($day = 1; $day <= $daysInMonth; $day++) {
-            $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
+        $day = 1;
+        for ($dateCursor = clone $rangeStart; $dateCursor <= $rangeEnd; $dateCursor->modify('+1 day')) {
+            $date = $dateCursor->format('Y-m-d');
             $weekday = date('D', strtotime($date));
-
-            $record = null;
-            if ($table) {
-                $record = DB::table($table)
-                    ->where($this->firstExistingColumn($table, ['emid', 'emdtrid']), $dtrid)
-                    ->where($this->firstExistingColumn($table, ['dtrdate', 'ddate', 'datefile']), $date)
-                    ->first();
-            }
+            $record = $records[$date] ?? null;
 
             $rows[] = [
-                'day_no' => $day,
+                'day_no' => $day++,
                 'date' => $date,
                 'weekday' => $weekday,
                 'record_id' => $record->id ?? null,
@@ -957,20 +1062,25 @@ class DtrRecordController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (!Schema::hasTable('muser')) {
+        $user = $request->user();
+
+        if (! $user || empty($user->spassword)) {
             return response()->json([
                 'status' => false,
-                'message' => 'Password verification table not found.',
-            ], 422);
+                'message' => 'Password verification failed.',
+            ], 401);
         }
 
-        $user = DB::table('muser')
-            ->where('levid', '1')
-            ->where('spassword', md5((string) $request->password))
-            ->first();
+        $password = (string) $request->password;
+        $storedPassword = (string) $user->spassword;
+        $verified = Hash::check($password, $storedPassword);
+
+        if (! $verified && strlen($storedPassword) === 32) {
+            $verified = hash_equals($storedPassword, md5($password));
+        }
 
         return response()->json([
-            'status' => (bool) $user,
+            'status' => $verified,
         ]);
     }
 
@@ -1216,13 +1326,14 @@ class DtrRecordController extends Controller
         $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
         $periodMonth = str_pad((string) $month, 2, '0', STR_PAD_LEFT);
 
-        [$from, $to] = $this->resolveRange($month, $year, $cutoff, null, null);
+        [$from, $to] = $this->resolveRange($month, $year, $cutoff, $request->input('base_from'), $request->input('base_to'));
 
-        DB::transaction(function () use ($from, $to) {
-            $this->deleteRangeByDate('dtrmac', ['ddate', 'dtrdate', 'datefile'], $from, $to);
-            $this->deleteRangeByDate('dtrrec', ['dtrdate', 'ddate', 'datefile'], $from, $to);
-            $this->deleteRangeByDate('dtrrecprint', ['dtrdate', 'ddate', 'datefile'], $from, $to);
-            $this->deleteRangeByDate('evaltime', ['ddate', 'dtrdate', 'datefile'], $from, $to);
+        $deleted = DB::transaction(function () use ($from, $to) {
+            return
+                $this->deleteRangeByDate('dtrmac', ['ddate', 'dtrdate', 'datefile'], $from, $to)
+                + $this->deleteRangeByDate('dtrrec', ['dtrdate', 'ddate', 'datefile'], $from, $to)
+                + $this->deleteRangeByDate('dtrrecprint', ['dtrdate', 'ddate', 'datefile'], $from, $to)
+                + $this->deleteRangeByDate('evaltime', ['ddate', 'dtrdate', 'datefile'], $from, $to);
         });
 
         $this->logActivity(
@@ -1237,7 +1348,8 @@ class DtrRecordController extends Controller
 
         return response()->json([
             'status' => true,
-            'message' => 'DTR records deleted successfully.',
+            'message' => "DTR records deleted successfully. {$deleted} row(s) removed.",
+            'deleted' => $deleted,
         ]);
     }
 
@@ -1250,13 +1362,14 @@ class DtrRecordController extends Controller
         $periodMonth = str_pad((string) $month, 2, '0', STR_PAD_LEFT);
         $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
 
-        [$from, $to] = $this->resolveRange($month, $year, $cutoff, null, null);
+        [$from, $to] = $this->resolveRange($month, $year, $cutoff, $request->input('base_from'), $request->input('base_to'));
 
-        DB::transaction(function () use ($dtrid, $from, $to) {
-            $this->deleteEmployeeRange('dtrmac', ['emid', 'emdtrid'], ['ddate', 'dtrdate', 'datefile'], $dtrid, $from, $to);
-            $this->deleteEmployeeRange('dtrrec', ['emid', 'emdtrid'], ['dtrdate', 'ddate', 'datefile'], $dtrid, $from, $to);
-            $this->deleteEmployeeRange('dtrrecprint', ['emid', 'emdtrid'], ['dtrdate', 'ddate', 'datefile'], $dtrid, $from, $to);
-            $this->deleteEmployeeRange('evaltime', ['emdtrid', 'emid'], ['ddate', 'dtrdate', 'datefile'], $dtrid, $from, $to);
+        $deleted = DB::transaction(function () use ($dtrid, $from, $to) {
+            return
+                $this->deleteEmployeeRange('dtrmac', ['emid', 'emdtrid'], ['ddate', 'dtrdate', 'datefile'], $dtrid, $from, $to)
+                + $this->deleteEmployeeRange('dtrrec', ['emid', 'emdtrid'], ['dtrdate', 'ddate', 'datefile'], $dtrid, $from, $to)
+                + $this->deleteEmployeeRange('dtrrecprint', ['emid', 'emdtrid'], ['dtrdate', 'ddate', 'datefile'], $dtrid, $from, $to)
+                + $this->deleteEmployeeRange('evaltime', ['emdtrid', 'emid'], ['ddate', 'dtrdate', 'datefile'], $dtrid, $from, $to);
         });
 
         $this->logActivity(
@@ -1273,7 +1386,8 @@ class DtrRecordController extends Controller
 
         return response()->json([
             'status' => true,
-            'message' => 'Employee DTR records deleted successfully.',
+            'message' => "Employee DTR records deleted successfully. {$deleted} row(s) removed.",
+            'deleted' => $deleted,
         ]);
     }
 
@@ -2158,7 +2272,8 @@ class DtrRecordController extends Controller
             return [];
         }
 
-        $minutes = [];
+        $minutes = $this->loadProcessedOtMinutesMap($dtrIds, $from, $to);
+
         if (Schema::hasTable('ovtimeset')) {
             $dateColumn = $this->firstExistingColumn('ovtimeset', ['ddate', 'dtrdate', 'datefile']);
             $employeeColumn = $this->firstExistingColumn('ovtimeset', ['dtremid', 'emid', 'emdtrid']);
@@ -2174,7 +2289,10 @@ class DtrRecordController extends Controller
                     ->toArray();
 
                 foreach ($rows as $key => $hours) {
-                    $minutes[(string) $key] = (int) round(((float) $hours) * 60);
+                    $key = (string) $key;
+                    if (! array_key_exists($key, $minutes)) {
+                        $minutes[$key] = (int) round(((float) $hours) * 60);
+                    }
                 }
             }
         }
@@ -2265,7 +2383,22 @@ class DtrRecordController extends Controller
             ->get();
 
         $map = [];
+        $requestIdsWithSegments = [];
+
+        if ($rows->isNotEmpty() && Schema::hasTable('ovtimereq_segments')) {
+            $requestIdsWithSegments = DB::table('ovtimereq_segments')
+                ->whereIn('ovtimereq_id', $rows->pluck('id')->all())
+                ->distinct()
+                ->pluck('ovtimereq_id')
+                ->mapWithKeys(fn ($id) => [(int) $id => true])
+                ->all();
+        }
+
         foreach ($rows as $row) {
+            if (isset($requestIdsWithSegments[(int) $row->id]) && empty($row->approved_payable_start_at)) {
+                continue;
+            }
+
             $start = $row->approved_payable_start_at ?: $row->ot_start_at;
             $end = $row->approved_payable_end_at ?: $row->ot_end_at;
 
@@ -2292,6 +2425,194 @@ class DtrRecordController extends Controller
             }
 
             $map[$date]['minutes'] += $minutes;
+        }
+
+        if (Schema::hasTable('ovtimereq_segments')) {
+            $segmentRows = DB::table('ovtimereq_segments as s')
+                ->join('ovtimereq as r', 'r.id', '=', 's.ovtimereq_id')
+                ->where('r.emdtrid', $dtrid)
+                ->where('r.appnoted', '1')
+                ->where('r.apphead', '1')
+                ->where('r.appreq', '1')
+                ->where(function ($query) {
+                    $query->whereNull('r.delclaim')
+                        ->orWhere('r.delclaim', '0');
+                })
+                ->whereNull('r.approved_payable_start_at')
+                ->whereBetween(DB::raw('DATE(s.ot_start_at)'), [$from, $to])
+                ->orderBy('s.ot_start_at')
+                ->get(['s.ot_start_at', 's.ot_end_at']);
+
+            foreach ($segmentRows as $segment) {
+                if (empty($segment->ot_start_at) || empty($segment->ot_end_at)) {
+                    continue;
+                }
+
+                $date = date('Y-m-d', strtotime((string) $segment->ot_start_at));
+                $startTime = date('H:i:s', strtotime((string) $segment->ot_start_at));
+                $endTime = date('H:i:s', strtotime((string) $segment->ot_end_at));
+                $minutes = $this->windowMinutes($startTime, $endTime);
+
+                if (! isset($map[$date])) {
+                    $map[$date] = [
+                        'in' => $startTime,
+                        'out' => $endTime,
+                        'minutes' => 0,
+                    ];
+                }
+
+                if ($startTime < $map[$date]['in']) {
+                    $map[$date]['in'] = $startTime;
+                }
+
+                if ($endTime > $map[$date]['out']) {
+                    $map[$date]['out'] = $endTime;
+                }
+
+                $map[$date]['minutes'] += $minutes;
+            }
+        }
+
+        return $map;
+    }
+
+    private function loadProcessedOtDetailRows(string $dtrid, string $from, string $to): array
+    {
+        if (! Schema::hasTable('ovtimerec')) {
+            return [];
+        }
+
+        $rows = Ovtimerec::query()
+            ->where('dtremid', $dtrid)
+            ->whereBetween('ddate', [$from, $to])
+            ->where(function ($query) {
+                $query->whereNotNull('inpm')
+                    ->orWhereNotNull('outpm')
+                    ->orWhereNotNull('inam')
+                    ->orWhereNotNull('outam');
+            })
+            ->orderBy('ddate')
+            ->orderBy('ftime')
+            ->orderBy('id')
+            ->get();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $start = $this->normalizeNullableTime($row->inpm ?? null)
+                ?: $this->normalizeNullableTime($row->inam ?? null)
+                ?: $this->normalizeNullableTime($row->ftime ?? null);
+            $end = $this->normalizeNullableTime($row->outpm ?? null)
+                ?: $this->normalizeNullableTime($row->outam ?? null);
+
+            if ($start === null && $end === null) {
+                continue;
+            }
+
+            $date = $row->ddate instanceof \DateTimeInterface
+                ? $row->ddate->format('Y-m-d')
+                : date('Y-m-d', strtotime((string) $row->ddate));
+
+            $minutes = (int) round(((float) ($row->nohrs ?? 0)) * 60);
+            if ($minutes <= 0 && $start !== null && $end !== null) {
+                $minutes = $this->windowMinutes($start, $end);
+            }
+
+            if ($start !== null && $end !== null && strtotime($end) <= strtotime($start)) {
+                $endDate = date('Y-m-d', strtotime($date . ' +1 day'));
+
+                if ($date >= $from && $date <= $to) {
+                    $map[$date][] = (object) [
+                        'dtrdate' => $date,
+                        'amin' => '',
+                        'amout' => '',
+                        'pmin' => '',
+                        'pmout' => '',
+                        'otin' => $start,
+                        'otout' => '',
+                        'olev' => '',
+                        'cntprob' => '',
+                        'otdtr' => $minutes > 0 ? $this->ghourmin($minutes) : '',
+                    ];
+                }
+
+                if ($endDate >= $from && $endDate <= $to) {
+                    $map[$endDate][] = (object) [
+                        'dtrdate' => $endDate,
+                        'amin' => '',
+                        'amout' => '',
+                        'pmin' => '',
+                        'pmout' => '',
+                        'otin' => '',
+                        'otout' => $end,
+                        'olev' => '',
+                        'cntprob' => '',
+                        'otdtr' => '',
+                    ];
+                }
+
+                continue;
+            }
+
+            if ($date < $from || $date > $to) {
+                continue;
+            }
+
+            $map[$date][] = (object) [
+                'dtrdate' => $date,
+                'amin' => '',
+                'amout' => '',
+                'pmin' => '',
+                'pmout' => '',
+                'otin' => $start ?? '',
+                'otout' => $end ?? '',
+                'olev' => '',
+                'cntprob' => '',
+                'otdtr' => $minutes > 0 ? $this->ghourmin($minutes) : '',
+            ];
+        }
+
+        return $map;
+    }
+
+    private function loadProcessedOtMinutesMap($dtrIds, string $from, string $to): array
+    {
+        if ($dtrIds->isEmpty() || ! Schema::hasTable('ovtimerec')) {
+            return [];
+        }
+
+        $rows = Ovtimerec::query()
+            ->whereIn('dtremid', $dtrIds)
+            ->whereBetween('ddate', [$from, $to])
+            ->where(function ($query) {
+                $query->where('nohrs', '>', 0)
+                    ->orWhereNotNull('inpm')
+                    ->orWhereNotNull('outpm')
+                    ->orWhereNotNull('inam')
+                    ->orWhereNotNull('outam');
+            })
+            ->get();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $key = (string) ($row->dtremid ?? '');
+            if ($key === '') {
+                continue;
+            }
+
+            $start = $this->normalizeNullableTime($row->inpm ?? null)
+                ?: $this->normalizeNullableTime($row->inam ?? null)
+                ?: $this->normalizeNullableTime($row->ftime ?? null);
+            $end = $this->normalizeNullableTime($row->outpm ?? null)
+                ?: $this->normalizeNullableTime($row->outam ?? null);
+
+            $minutes = (int) round(((float) ($row->nohrs ?? 0)) * 60);
+            if ($minutes <= 0 && $start !== null && $end !== null) {
+                $minutes = $this->windowMinutes($start, $end);
+            }
+
+            if ($minutes > 0) {
+                $map[$key] = ($map[$key] ?? 0) + $minutes;
+            }
         }
 
         return $map;
@@ -2323,7 +2644,22 @@ class DtrRecordController extends Controller
             ->get();
 
         $map = [];
+        $requestIdsWithSegments = [];
+
+        if ($rows->isNotEmpty() && Schema::hasTable('ovtimereq_segments')) {
+            $requestIdsWithSegments = DB::table('ovtimereq_segments')
+                ->whereIn('ovtimereq_id', $rows->pluck('id')->all())
+                ->distinct()
+                ->pluck('ovtimereq_id')
+                ->mapWithKeys(fn ($id) => [(int) $id => true])
+                ->all();
+        }
+
         foreach ($rows as $row) {
+            if (isset($requestIdsWithSegments[(int) $row->id]) && empty($row->approved_payable_start_at)) {
+                continue;
+            }
+
             $start = $row->approved_payable_start_at ?: $row->ot_start_at;
             $end = $row->approved_payable_end_at ?: $row->ot_end_at;
 
@@ -2341,6 +2677,34 @@ class DtrRecordController extends Controller
                 date('H:i:s', strtotime((string) $start)),
                 date('H:i:s', strtotime((string) $end))
             );
+        }
+
+        if (Schema::hasTable('ovtimereq_segments')) {
+            $segmentRows = DB::table('ovtimereq_segments as s')
+                ->join('ovtimereq as r', 'r.id', '=', 's.ovtimereq_id')
+                ->whereIn('r.emdtrid', $dtrIds)
+                ->where('r.appnoted', '1')
+                ->where('r.apphead', '1')
+                ->where('r.appreq', '1')
+                ->where(function ($query) {
+                    $query->whereNull('r.delclaim')
+                        ->orWhere('r.delclaim', '0');
+                })
+                ->whereNull('r.approved_payable_start_at')
+                ->whereBetween(DB::raw('DATE(s.ot_start_at)'), [$from, $to])
+                ->get(['r.emdtrid', 's.ot_start_at', 's.ot_end_at']);
+
+            foreach ($segmentRows as $segment) {
+                if (empty($segment->ot_start_at) || empty($segment->ot_end_at)) {
+                    continue;
+                }
+
+                $key = (string) $segment->emdtrid;
+                $map[$key] = ($map[$key] ?? 0) + $this->windowMinutes(
+                    date('H:i:s', strtotime((string) $segment->ot_start_at)),
+                    date('H:i:s', strtotime((string) $segment->ot_end_at))
+                );
+            }
         }
 
         return $map;
@@ -2490,27 +2854,98 @@ class DtrRecordController extends Controller
     {
         $rows = [];
         $grandTotal = 0.0;
+        $defaultBenefitId = null;
 
-        if (!Schema::hasTable('evaltime')) {
-            return ['rows' => [], 'grand_total' => 0.0];
+        if (Schema::hasTable('ovtimerec')) {
+            $processedRows = Ovtimerec::query()
+                ->where('dtremid', $dtrid)
+                ->whereBetween('ddate', [$from, $to])
+                ->where(function ($query) {
+                    $query->where('nohrs', '>', 0)
+                        ->orWhereNotNull('inpm')
+                        ->orWhereNotNull('outpm')
+                        ->orWhereNotNull('inam')
+                        ->orWhereNotNull('outam');
+                })
+                ->orderBy('ddate')
+                ->orderBy('ftime')
+                ->orderBy('id')
+                ->get();
+
+            $i = 1;
+            foreach ($processedRows as $processedRow) {
+                $start = $this->normalizeNullableTime($processedRow->inpm ?? null)
+                    ?: $this->normalizeNullableTime($processedRow->inam ?? null)
+                    ?: $this->normalizeNullableTime($processedRow->ftime ?? null);
+                $end = $this->normalizeNullableTime($processedRow->outpm ?? null)
+                    ?: $this->normalizeNullableTime($processedRow->outam ?? null);
+
+                $minutes = (int) round(((float) ($processedRow->nohrs ?? 0)) * 60);
+                if ($minutes <= 0 && $start !== null && $end !== null) {
+                    $minutes = $this->windowMinutes($start, $end);
+                }
+
+                if ($minutes <= 0) {
+                    continue;
+                }
+
+                $displayDate = $processedRow->ddate instanceof \DateTimeInterface
+                    ? $processedRow->ddate->format('Y-m-d')
+                    : date('Y-m-d', strtotime((string) $processedRow->ddate));
+                $hours = round($minutes / 60, 2);
+                $ratePercent = (float) ($processedRow->ratehr ?? 0);
+                if ($ratePercent <= 0) {
+                    $ratePercent = $this->resolveOtRatePercent($dtrid, $displayDate);
+                }
+
+                $benefitId = (int) ($processedRow->benifid ?? 0);
+                if ($defaultBenefitId === null && $benefitId > 0) {
+                    $defaultBenefitId = $benefitId;
+                }
+
+                $total = round($hours * $hourlyRate * ($ratePercent / 100), 2);
+                $grandTotal += $total;
+
+                $rows[] = [
+                    'no' => $i++,
+                    'date' => $displayDate,
+                    'hours' => number_format($hours, 2, '.', ''),
+                    'rate_percent' => $ratePercent,
+                    'rate_percent_text' => number_format($ratePercent, 2),
+                    'rate_per_hour' => round($hourlyRate, 2),
+                    'rate_per_hour_text' => number_format($hourlyRate, 2),
+                    'total' => $total,
+                    'total_text' => number_format($total, 2),
+                ];
+            }
+
+            if ($rows !== []) {
+                return [
+                    'rows' => $rows,
+                    'grand_total' => round($grandTotal, 2),
+                    'default_benefit_id' => $defaultBenefitId,
+                ];
+            }
         }
 
-        $otRows = EvalTime::query()
-            ->where('emdtrid', $dtrid)
-            ->whereBetween('ddate', [$from, $to])
-            ->where('otime', '>', 0)
-            ->orderBy('ddate')
-            ->get();
+        $otByDate = $this->loadEvalOtDetailMap($dtrid, $from, $to);
+        foreach ($this->loadApprovedOtDetailMap($dtrid, $from, $to) as $date => $approvedOt) {
+            if (! isset($otByDate[$date]) || (int) $otByDate[$date] <= 0) {
+                $otByDate[$date] = (int) ($approvedOt['minutes'] ?? 0);
+            }
+        }
+
+        ksort($otByDate);
 
         $i = 1;
-        foreach ($otRows as $row) {
-            $minutes = (int) ($row->otime ?? 0);
+        foreach ($otByDate as $date => $minutes) {
+            $minutes = (int) $minutes;
             if ($minutes <= 0) {
                 continue;
             }
 
             $hours = $this->legacyOtHoursFromMinutes($minutes);
-            $displayDate = date('Y-m-d', strtotime((string) $row->ddate));
+            $displayDate = date('Y-m-d', strtotime((string) $date));
             $ratePercent = $this->resolveOtRatePercent($dtrid, $displayDate);
             $total = round($hours * $hourlyRate * ($ratePercent / 100), 2);
             $grandTotal += $total;
@@ -2531,39 +2966,40 @@ class DtrRecordController extends Controller
         return [
             'rows' => $rows,
             'grand_total' => round($grandTotal, 2),
+            'default_benefit_id' => $defaultBenefitId,
         ];
     }
 
-    private function deleteRangeByDate(string $table, array $dateColumns, string $from, string $to): void
+    private function deleteRangeByDate(string $table, array $dateColumns, string $from, string $to): int
     {
         if (!Schema::hasTable($table)) {
-            return;
+            return 0;
         }
 
         $dateColumn = $this->firstExistingColumn($table, $dateColumns);
         if (!$dateColumn) {
-            return;
+            return 0;
         }
 
-        DB::table($table)
+        return DB::table($table)
             ->whereBetween($dateColumn, [$from, $to])
             ->delete();
     }
 
-    private function deleteEmployeeRange(string $table, array $employeeColumns, array $dateColumns, string $employeeValue, string $from, string $to): void
+    private function deleteEmployeeRange(string $table, array $employeeColumns, array $dateColumns, string $employeeValue, string $from, string $to): int
     {
         if (!Schema::hasTable($table)) {
-            return;
+            return 0;
         }
 
         $employeeColumn = $this->firstExistingColumn($table, $employeeColumns);
         $dateColumn = $this->firstExistingColumn($table, $dateColumns);
 
         if (!$employeeColumn || !$dateColumn) {
-            return;
+            return 0;
         }
 
-        DB::table($table)
+        return DB::table($table)
             ->where($employeeColumn, $employeeValue)
             ->whereBetween($dateColumn, [$from, $to])
             ->delete();
@@ -2637,6 +3073,36 @@ class DtrRecordController extends Controller
         }
 
         return date('H:i:s', $ts);
+    }
+
+    private function normalizeNullableTime($value): ?string
+    {
+        $time = $this->normalizeTime($value);
+
+        return $time === '' || $time === '00:00:00' ? null : $time;
+    }
+
+    private function isBlankDtrTime($value): bool
+    {
+        $time = $this->normalizeTime($value);
+
+        return $time === '' || $time === '00:00:00';
+    }
+
+    private function firstDetailSortTime($row): string
+    {
+        $times = [];
+
+        foreach (['amin', 'amout', 'pmin', 'pmout', 'otin', 'otout'] as $column) {
+            $time = $this->normalizeNullableTime($row->{$column} ?? null);
+            if ($time !== null) {
+                $times[] = $time;
+            }
+        }
+
+        sort($times);
+
+        return $times[0] ?? '99:99:99';
     }
 
     private function formatPrintTime($value): string

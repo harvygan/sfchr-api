@@ -90,13 +90,13 @@ const dtrAllTable = $('#dtrAllTable').DataTable({
 const adjustTable = $('#adjustTable').DataTable({
     deferRender: true,
     processing: true,
-    paging: true,
+    paging: false,
     searching: false,
     ordering: false,
     lengthChange: false,
     autoWidth: false,
     responsive: false,
-    scrollX: false,
+    scrollX: true,
     dom: 't',
     language: {
         emptyTable: 'No adjustment records found.'
@@ -153,6 +153,12 @@ function buildPostListTable(mode) {
 }
 
 $(document).ready(function () {
+    $('#dtrSearch').val('');
+    setTimeout(function () {
+        $('#dtrSearch').val('');
+        dtrTable.search('').draw();
+    }, 150);
+
     importModal = new bootstrap.Modal(document.getElementById('importModal'));
     monthlyModal = new bootstrap.Modal(document.getElementById('monthlyModal'));
     dtrAllModal = new bootstrap.Modal(document.getElementById('dtrAllModal'));
@@ -204,6 +210,10 @@ function bindEvents() {
         openMonthlyModal();
     });
 
+    $('#btnRefreshDtr').on('click', function () {
+        window.location.reload();
+    });
+
     $('#btnPrintAllDtr').on('click', function () {
         printAllDtr();
     });
@@ -222,6 +232,10 @@ function bindEvents() {
 
     $('#btnSubmitAdjustPassword').on('click', function () {
         submitAdjustPassword();
+    });
+
+    $('#btnSaveAdjustments').on('click', function () {
+        saveAllAdjustments();
     });
 
     $('#btnSubmitLateSalaryPost').on('click', function () {
@@ -260,7 +274,12 @@ function applyPermissionUI() {
         $('#btnEvaluateMonthlyAll').addClass('d-none');
     }
 
+    if (!PERMISSIONS.adjust) {
+        $('#btnSaveAdjustments').addClass('d-none');
+    }
+
     if (!PERMISSIONS.view) {
+        $('#btnRefreshDtr').addClass('d-none');
         $('#dtrSearch').prop('disabled', true);
         $('#branch').prop('disabled', true);
         $('#department').prop('disabled', true);
@@ -567,6 +586,11 @@ function loadBenefits() {
                     const label = row.code ? `${row.code} - ${row.name || ''}` : (row.name || '');
                     $el.append(`<option value="${row.id}">${escapeHtml(label)}</option>`);
                 });
+
+                const selectedBenefitId = otPostState.payload?.default_benefit_id;
+                if (selectedBenefitId) {
+                    $el.val(String(selectedBenefitId)).trigger('change.select2');
+                }
 
                 resolve();
             },
@@ -1093,6 +1117,10 @@ function fillOtPostModal(data) {
     otPostTable.clear().rows.add(tableRows).draw(false);
     $('#otPostGrandTotal').text(data.grand_total_text ?? '0.00');
     $('#otPostSummaryAmount').text(data.grand_total_text ?? '0.00');
+
+    if (data.default_benefit_id) {
+        $('#otPostBenefitType').val(String(data.default_benefit_id)).trigger('change.select2');
+    }
 }
 
 function updateOtRow(index, hoursValue) {
@@ -1237,7 +1265,10 @@ function openAdjustModal(dtrid, name) {
         data: {
             dtrid: dtrid,
             month: f.month,
-            year: f.year
+            year: f.year,
+            cutoff: f.cutoff,
+            base_from: f.base_from,
+            base_to: f.base_to
         },
         success: function (res) {
             const list = res.data?.list || [];
@@ -1277,10 +1308,19 @@ function adjustmentInput(row, field) {
             class="form-control form-control-sm adjust-input"
             value="${escapeHtml(value)}"
             data-prev="${escapeHtml(value)}"
+            data-record-id="${escapeHtml(recordId)}"
+            data-dtrid="${escapeHtml(dtrid)}"
+            data-date="${escapeHtml(date)}"
+            data-field="${escapeHtml(field)}"
             ${disabled}
-            onchange="saveAdjustment(this, '${escapeJs(recordId)}','${escapeJs(dtrid)}','${escapeJs(date)}','${escapeJs(field)}')"
+            oninput="markAdjustmentChanged(this)"
         >
     `;
+}
+
+function markAdjustmentChanged(el) {
+    const changed = (el.value || '') !== (el.dataset.prev || '');
+    $(el).toggleClass('border-warning', changed);
 }
 
 function saveAdjustment(el, recordId, dtrid, date, field) {
@@ -1315,6 +1355,58 @@ function saveAdjustment(el, recordId, dtrid, date, field) {
             Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to save adjustment.', 'error');
         }
     });
+}
+
+async function saveAllAdjustments() {
+    if (!PERMISSIONS.adjust) {
+        return;
+    }
+
+    const changedInputs = $('.adjust-input').filter(function () {
+        return (this.value || '') !== (this.dataset.prev || '');
+    }).toArray();
+
+    if (changedInputs.length === 0) {
+        Swal.fire('No changes', 'There are no DTR changes to save.', 'info');
+        return;
+    }
+
+    const $button = $('#btnSaveAdjustments');
+    const originalHtml = $button.html();
+
+    $button
+        .prop('disabled', true)
+        .html('<span class="spinner-border spinner-border-sm me-1"></span> Saving...');
+
+    try {
+        for (const el of changedInputs) {
+            const value = el.value || '';
+
+            await $.ajax({
+                type: 'POST',
+                url: ROUTES.updateAdjustment,
+                data: {
+                    _token: CSRF,
+                    record_id: el.dataset.recordId || '',
+                    dtrid: el.dataset.dtrid || '',
+                    date: el.dataset.date || '',
+                    field: el.dataset.field || '',
+                    value: value,
+                    old_value: el.dataset.prev || ''
+                }
+            });
+
+            el.dataset.prev = value;
+            $(el).removeClass('border-warning');
+        }
+
+        loadDtrRecords();
+        Swal.fire({ icon: 'success', title: 'Saved!', timer: 1200, showConfirmButton: false });
+    } catch (xhr) {
+        Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to save adjustment.', 'error');
+    } finally {
+        $button.prop('disabled', false).html(originalHtml);
+    }
 }
 
 function evaluateDtrAll() {
@@ -1521,12 +1613,12 @@ function deleteDtrBatch() {
         if (!r.isConfirmed) return;
 
         request({
-            method: 'DELETE',
+            method: 'POST',
             url: ROUTES.delete,
-            data: Object.assign({ _token: CSRF }, f),
+            data: Object.assign({ _token: CSRF, _method: 'DELETE' }, f),
             success: function (res) {
                 if (res.status) {
-                    Swal.fire({ icon: 'success', title: 'Deleted!', timer: 1100, showConfirmButton: false });
+                    Swal.fire({ icon: 'success', title: 'Deleted!', text: res.message || '', timer: 1600, showConfirmButton: false });
                     loadDtrRecords();
                 } else {
                     Swal.fire('Error', res.message || 'Delete failed.', 'error');
@@ -1561,12 +1653,12 @@ function deleteOneDtr(dtrid, name) {
         if (!r.isConfirmed) return;
 
         request({
-            method: 'DELETE',
+            method: 'POST',
             url: ROUTES.deleteOne,
-            data: Object.assign({ _token: CSRF, dtrid: dtrid }, f),
+            data: Object.assign({ _token: CSRF, _method: 'DELETE', dtrid: dtrid }, f),
             success: function (res) {
                 if (res.status) {
-                    Swal.fire({ icon: 'success', title: 'Deleted!', timer: 1100, showConfirmButton: false });
+                    Swal.fire({ icon: 'success', title: 'Deleted!', text: res.message || '', timer: 1600, showConfirmButton: false });
                     loadDtrRecords();
                 } else {
                     Swal.fire('Error', res.message || 'Delete failed.', 'error');

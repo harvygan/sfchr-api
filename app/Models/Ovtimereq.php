@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use App\Models\EmployeeModel;
 use App\Models\Ovtimereqapp;
+use App\Models\OvtimereqSegment;
 use App\Models\Ovtime;
 use App\Models\Ovtimerec;
 
@@ -137,6 +138,13 @@ class Ovtimereq extends Model
     public function approvalLogs()
     {
         return $this->hasMany(Ovtimereqapp::class, 'reqid', 'id');
+    }
+
+    public function segments()
+    {
+        return $this->hasMany(OvtimereqSegment::class, 'ovtimereq_id', 'id')
+            ->orderBy('sort_order')
+            ->orderBy('id');
     }
 
     public function overtimeEntries()

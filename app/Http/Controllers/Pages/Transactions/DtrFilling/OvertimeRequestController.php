@@ -62,6 +62,7 @@ class OvertimeRequestController extends Controller
                 'employee:id,fname,mname,lname,dtrid',
                 'employeeByDtr:id,fname,mname,lname,dtrid',
                 'approvedBy:id,fname,mname,lname',
+                'segments',
             ])
             ->where('appnoted', '1')
             ->where('apphead', '1')
@@ -101,6 +102,7 @@ class OvertimeRequestController extends Controller
                     'inclusive_hrs'  => $this->resolveInclusiveHours($row),
                     'ot_start_at'    => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
                     'ot_end_at'      => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
+                    'segments'       => $this->formatSegments($row),
                     'approved_payable_start_at' => optional($row->approved_payable_start_at)?->format('Y-m-d\TH:i'),
                     'approved_payable_end_at' => optional($row->approved_payable_end_at)?->format('Y-m-d\TH:i'),
                     'can_process'    => true,
@@ -126,6 +128,7 @@ class OvertimeRequestController extends Controller
                 'employee:id,fname,mname,lname,dtrid',
                 'employeeByDtr:id,fname,mname,lname,dtrid',
                 'approvedBy:id,fname,mname,lname',
+                'segments',
             ])
             ->where('appnoted', '1')
             ->where('apphead', '1')
@@ -162,6 +165,7 @@ class OvertimeRequestController extends Controller
                     'inclusive_hrs'  => $this->resolveInclusiveHours($row),
                     'ot_start_at'    => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
                     'ot_end_at'      => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
+                    'segments'       => $this->formatSegments($row),
                     'approved_payable_start_at' => optional($row->approved_payable_start_at)?->format('Y-m-d\TH:i'),
                     'approved_payable_end_at' => optional($row->approved_payable_end_at)?->format('Y-m-d\TH:i'),
                     'can_process'    => false,
@@ -181,6 +185,7 @@ class OvertimeRequestController extends Controller
             ->with([
                 'employee:id,fname,mname,lname,dtrid',
                 'employeeByDtr:id,fname,mname,lname,dtrid',
+                'segments',
             ])
             ->where('id', $id)
             ->where('appnoted', '1')
@@ -219,6 +224,7 @@ class OvertimeRequestController extends Controller
                 'emdtrid'        => $row->emdtrid,
                 'ot_start_at'    => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
                 'ot_end_at'      => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
+                'segments'       => $this->formatSegments($row),
                 'approved_payable_start_at' => optional($row->approved_payable_start_at ?? $row->ot_start_at)?->format('Y-m-d\TH:i'),
                 'approved_payable_end_at' => optional($row->approved_payable_end_at ?? $row->ot_end_at)?->format('Y-m-d\TH:i'),
                 'manual_adjustment_reason' => $row->manual_adjustment_reason,
@@ -254,12 +260,9 @@ class OvertimeRequestController extends Controller
             'rate_per_hour' => ['required', 'numeric', 'min:0'],
             'date_from' => ['required', 'date'],
             'date_to' => ['required', 'date', 'after_or_equal:date_from'],
-            'am_in' => ['nullable', 'date_format:H:i'],
-            'am_out' => ['nullable', 'date_format:H:i'],
-            'pm_in' => ['nullable', 'date_format:H:i'],
-            'pm_out' => ['nullable', 'date_format:H:i'],
-            'approved_payable_start_at' => ['nullable', 'date'],
-            'approved_payable_end_at' => ['nullable', 'date', 'after:approved_payable_start_at'],
+            'approved_payable_segments' => ['required', 'array', 'min:1'],
+            'approved_payable_segments.*.start' => ['required', 'date'],
+            'approved_payable_segments.*.end' => ['required', 'date'],
             'manual_adjustment_reason' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -267,6 +270,7 @@ class OvertimeRequestController extends Controller
             ->with([
                 'employee:id,ecode,fname,mname,lname,dtrid',
                 'employeeByDtr:id,ecode,fname,mname,lname,dtrid',
+                'segments',
             ])
             ->where('id', $id)
             ->where('appnoted', '1')
@@ -293,71 +297,65 @@ class OvertimeRequestController extends Controller
             ->select('id', 'code', 'name')
             ->findOrFail($validated['benefit_id']);
 
-        $approvedStart = $validated['approved_payable_start_at'] ?? null;
-        $approvedEnd = $validated['approved_payable_end_at'] ?? null;
-        $filedStart = optional($row->ot_start_at)?->format('Y-m-d H:i:s');
-        $filedEnd = optional($row->ot_end_at)?->format('Y-m-d H:i:s');
-        $approvedDiffers = $approvedStart && $approvedEnd
-            && (
-                Carbon::parse($approvedStart)->format('Y-m-d H:i:s') !== $filedStart
-                || Carbon::parse($approvedEnd)->format('Y-m-d H:i:s') !== $filedEnd
-            );
+        $payableRanges = $this->validatedPayableRanges($validated['approved_payable_segments'] ?? []);
+        $filedRanges = $this->requestRanges($row);
+        $approvedDiffers = $this->rangeSummary($payableRanges) !== $this->rangeSummary($filedRanges);
         if ($approvedDiffers && blank($validated['manual_adjustment_reason'] ?? null)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'manual_adjustment_reason' => 'Adjustment reason is required when approved payable OT time differs from filed OT time.',
             ]);
         }
 
-        $inclusiveHours = $approvedStart && $approvedEnd
-            ? round(Carbon::parse($approvedStart)->diffInMinutes(Carbon::parse($approvedEnd)) / 60, 3)
-            : $this->calculateInclusiveHours(
-                $validated['am_in'] ?? null,
-                $validated['am_out'] ?? null,
-                $validated['pm_in'] ?? null,
-                $validated['pm_out'] ?? null
-            );
+        $inclusiveHours = $this->rangeHours($payableRanges);
 
         $employee = $row->employeeByDtr ?: $row->employee;
         $activity = '';
 
-        DB::transaction(function () use ($row, $validated, $inclusiveHours, $benefit, $employee, $approvedStart, $approvedEnd, &$activity) {
+        DB::transaction(function () use ($row, $validated, $inclusiveHours, $benefit, $employee, $approvedDiffers, $payableRanges, &$activity) {
+            $firstRange = $payableRanges[0];
+
             $ovtime = Ovtime::query()->create([
                 'dtremid' => $row->emdtrid,
                 'dfdate'  => $validated['date_from'],
                 'dtdate'  => $validated['date_to'],
                 'lpurpos' => $row->purpose,
-                'inam'    => $validated['am_in'] ?? null,
-                'outam'   => $validated['am_out'] ?? null,
-                'inpm'    => $validated['pm_in'] ?? null,
-                'outpm'   => $validated['pm_out'] ?? null,
+                'inam'    => null,
+                'outam'   => null,
+                'inpm'    => $firstRange['start']->format('H:i:s'),
+                'outpm'   => $firstRange['end']->format('H:i:s'),
                 'ratehr'  => $validated['rate_per_hour'],
                 'benifid' => $validated['benefit_id'],
                 'otreq'   => $row->id,
             ]);
 
-            $overtimeRecord = Ovtimerec::query()->create([
-                'dtremid'  => $row->emdtrid,
-                'ovtimeid' => $ovtime->id,
-                'ddate'    => $validated['date_from'],
-                'ftime'    => $validated['am_in'] ?? $validated['pm_in'] ?? '00:00',
-                'ratehr'   => $validated['rate_per_hour'],
-                'benifid'  => $validated['benefit_id'],
-                'nohrs'    => $inclusiveHours,
-                'inam'     => $validated['am_in'] ?? null,
-                'outam'    => $validated['am_out'] ?? null,
-                'inpm'     => $validated['pm_in'] ?? null,
-                'outpm'    => $validated['pm_out'] ?? null,
-                'otreq'    => $row->id,
-            ]);
+            $overtimeRecordIds = [];
+            foreach ($payableRanges as $range) {
+                $overtimeRecord = Ovtimerec::query()->create([
+                    'dtremid'  => $row->emdtrid,
+                    'ovtimeid' => $ovtime->id,
+                    'ddate'    => $range['start']->toDateString(),
+                    'ftime'    => $range['start']->format('H:i:s'),
+                    'ratehr'   => $validated['rate_per_hour'],
+                    'benifid'  => $validated['benefit_id'],
+                    'nohrs'    => round($range['start']->diffInMinutes($range['end']) / 60, 3),
+                    'inam'     => null,
+                    'outam'    => null,
+                    'inpm'     => $range['start']->format('H:i:s'),
+                    'outpm'    => $range['end']->format('H:i:s'),
+                    'otreq'    => $row->id,
+                ]);
+
+                $overtimeRecordIds[] = (int) $overtimeRecord->id;
+            }
 
             $row->inchr = number_format($inclusiveHours, 3, '.', '');
-            $row->amin = $validated['am_in'] ?? null;
-            $row->amout = $validated['am_out'] ?? null;
-            $row->pmin = $validated['pm_in'] ?? null;
-            $row->pmout = $validated['pm_out'] ?? null;
-            if ($approvedStart && $approvedEnd) {
-                $row->approved_payable_start_at = Carbon::parse($approvedStart);
-                $row->approved_payable_end_at = Carbon::parse($approvedEnd);
+            $row->amin = null;
+            $row->amout = null;
+            $row->pmin = null;
+            $row->pmout = null;
+            $row->approved_payable_start_at = $firstRange['start'];
+            $row->approved_payable_end_at = $firstRange['end'];
+            if ($approvedDiffers) {
                 $row->manual_adjustment_reason = trim((string) $validated['manual_adjustment_reason']);
                 $row->manually_adjusted_by = auth()->user()?->employee_id;
                 $row->manually_adjusted_at = now();
@@ -365,14 +363,8 @@ class OvertimeRequestController extends Controller
             $row->hrrec = '1';
             $row->save();
 
-            $this->fillScheduledPmOutForProcessedOt(
-                (string) $row->emdtrid,
-                (int) ($employee?->id ?? 0),
-                $approvedStart ? Carbon::parse($approvedStart)->toDateString() : (string) $validated['date_from']
-            );
-
             $activity = sprintf(
-                'Processed overtime request: request_id=%d, employee=%s, benefit=%s, filing_date=%s, inclusive_date=%s, purpose=%s, target=%s, rate_per_hour=%s, inclusive_hours=%s, payable_start=%s, payable_end=%s, adjustment_reason=%s, overtime_id=%d, overtime_record_id=%d.',
+                'Processed overtime request: request_id=%d, employee=%s, benefit=%s, filing_date=%s, inclusive_date=%s, purpose=%s, target=%s, rate_per_hour=%s, inclusive_hours=%s, payable_start=%s, payable_end=%s, adjustment_reason=%s, overtime_id=%d, overtime_record_ids=%s.',
                 (int) $row->id,
                 $this->formatEmployeeReference($employee, $row->emdtrid),
                 $this->formatBenefitReference($benefit),
@@ -382,11 +374,11 @@ class OvertimeRequestController extends Controller
                 $this->formatAuditValue($row->targetacc),
                 $this->formatDecimal((float) $validated['rate_per_hour']),
                 $this->formatDecimal($inclusiveHours, 3),
-                $this->formatAuditValue($approvedStart),
-                $this->formatAuditValue($approvedEnd),
+                $this->formatAuditValue($firstRange['start']->format('Y-m-d H:i:s')),
+                $this->formatAuditValue($firstRange['end']->format('Y-m-d H:i:s')),
                 $this->formatAuditValue($validated['manual_adjustment_reason'] ?? null),
                 (int) $ovtime->id,
-                (int) $overtimeRecord->id
+                implode(',', $overtimeRecordIds)
             );
         });
 
@@ -415,10 +407,118 @@ class OvertimeRequestController extends Controller
         return $from . ' - ' . $to;
     }
 
+    private function formatSegments(Ovtimereq $request): array
+    {
+        $segments = $request->relationLoaded('segments') ? $request->segments : collect();
+
+        if ($segments->isNotEmpty()) {
+            return $segments
+                ->map(fn ($segment) => [
+                    'start' => optional($segment->ot_start_at)?->format('Y-m-d\TH:i'),
+                    'end' => optional($segment->ot_end_at)?->format('Y-m-d\TH:i'),
+                ])
+                ->filter(fn ($segment) => ! empty($segment['start']) && ! empty($segment['end']))
+                ->values()
+                ->all();
+        }
+
+        if ($request->ot_start_at && $request->ot_end_at) {
+            return [[
+                'start' => $request->ot_start_at->format('Y-m-d\TH:i'),
+                'end' => $request->ot_end_at->format('Y-m-d\TH:i'),
+            ]];
+        }
+
+        return [];
+    }
+
+    private function requestRanges(Ovtimereq $request): array
+    {
+        $segments = $request->relationLoaded('segments') ? $request->segments : collect();
+
+        if ($segments->isNotEmpty()) {
+            return $segments
+                ->map(function ($segment) {
+                    if (empty($segment->ot_start_at) || empty($segment->ot_end_at)) {
+                        return null;
+                    }
+
+                    return [
+                        'start' => Carbon::parse($segment->ot_start_at),
+                        'end' => Carbon::parse($segment->ot_end_at),
+                    ];
+                })
+                ->filter()
+                ->values()
+                ->all();
+        }
+
+        if ($request->ot_start_at && $request->ot_end_at) {
+            return [[
+                'start' => Carbon::parse($request->ot_start_at),
+                'end' => Carbon::parse($request->ot_end_at),
+            ]];
+        }
+
+        return [];
+    }
+
+    private function validatedPayableRanges(array $rows): array
+    {
+        $ranges = [];
+
+        foreach (array_values($rows) as $index => $row) {
+            $start = Carbon::parse($row['start'] ?? null);
+            $end = Carbon::parse($row['end'] ?? null);
+
+            if ($end->lessThanOrEqualTo($start)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    "approved_payable_segments.$index.end" => 'Approved payable end must be after the start date/time.',
+                ]);
+            }
+
+            $ranges[] = [
+                'start' => $start,
+                'end' => $end,
+            ];
+        }
+
+        if ($ranges === []) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'approved_payable_segments' => 'At least one approved payable OT time range is required.',
+            ]);
+        }
+
+        return $ranges;
+    }
+
+    private function rangeHours(array $ranges): float
+    {
+        $minutes = 0;
+
+        foreach ($ranges as $range) {
+            $minutes += $range['start']->diffInMinutes($range['end']);
+        }
+
+        return round($minutes / 60, 3);
+    }
+
+    private function rangeSummary(array $ranges): string
+    {
+        return collect($ranges)
+            ->map(fn ($range) => $range['start']->format('Y-m-d H:i:s') . ' to ' . $range['end']->format('Y-m-d H:i:s'))
+            ->implode('; ');
+    }
+
     private function resolveInclusiveHours(Ovtimereq $row): string
     {
         if (! empty($row->inchr) && (float) $row->inchr > 0) {
             return number_format((float) $row->inchr, 3, '.', '');
+        }
+
+        $hours = $this->rangeHours($this->requestRanges($row));
+        if ($hours > 0) {
+            return number_format($hours, 3, '.', '');
         }
 
         $hours = $this->calculateInclusiveHours(
@@ -470,89 +570,6 @@ class OvertimeRequestController extends Controller
         }
 
         return substr((string) $value, 0, 5);
-    }
-
-    private function fillScheduledPmOutForProcessedOt(string $dtrid, int $employeeId, string $date): void
-    {
-        if ($dtrid === '' || $employeeId <= 0 || $date === '') {
-            return;
-        }
-
-        $pmOut = $this->scheduledPmOutForDate($employeeId, $date);
-        if ($pmOut === null || $pmOut === '00:00:00') {
-            return;
-        }
-
-        foreach (['dtrrec', 'dtrrecprint'] as $table) {
-            if (! Schema::hasTable($table) || ! Schema::hasColumn($table, 'pmout')) {
-                continue;
-            }
-
-            DB::table($table)->updateOrInsert(
-                ['emid' => $dtrid, 'dtrdate' => $date],
-                ['pmout' => $pmOut]
-            );
-        }
-
-        if (Schema::hasTable('evaltime') && Schema::hasColumn('evaltime', 'nlateoutpm')) {
-            DB::table('evaltime')->updateOrInsert(
-                ['emdtrid' => $dtrid, 'ddate' => $date],
-                [
-                    'nlateoutpm' => 0,
-                    'nday' => date('D', strtotime($date)),
-                ]
-            );
-        }
-    }
-
-    private function scheduledPmOutForDate(int $employeeId, string $date): ?string
-    {
-        if (! Schema::hasTable('emsched')) {
-            return null;
-        }
-
-        $dayMap = [
-            'Mon' => 1,
-            'Tue' => 2,
-            'Wed' => 3,
-            'Thu' => 4,
-            'Fri' => 5,
-            'Sat' => 6,
-            'Sun' => 7,
-        ];
-
-        $sday = $dayMap[date('D', strtotime($date))] ?? null;
-        if ($sday === null) {
-            return null;
-        }
-
-        $query = DB::table('emsched')
-            ->where('emid', $employeeId)
-            ->where('sday', $sday);
-
-        if (Schema::hasColumn('emsched', 'effective_date')) {
-            $query->where(function ($subQuery) use ($date) {
-                $subQuery->whereNull('effective_date')
-                    ->orWhereDate('effective_date', '<=', $date);
-            })
-                ->orderByRaw('CASE WHEN effective_date IS NULL THEN 0 ELSE 1 END DESC')
-                ->orderByDesc('effective_date');
-        }
-
-        if (Schema::hasColumn('emsched', 'end_date')) {
-            $query->where(function ($subQuery) use ($date) {
-                $subQuery->whereNull('end_date')
-                    ->orWhereDate('end_date', '>=', $date);
-            });
-        }
-
-        $row = $query->first();
-        if (! $row || blank($row->soutpm ?? null)) {
-            return null;
-        }
-
-        $timestamp = strtotime((string) $row->soutpm);
-        return $timestamp === false ? null : date('H:i:s', $timestamp);
     }
 
     private function formatEmployeeReference(?object $employee, ?int $fallbackDtrId = null): string

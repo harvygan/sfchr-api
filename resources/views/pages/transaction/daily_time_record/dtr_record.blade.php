@@ -407,11 +407,20 @@
           <span class="dtr-btn-short">Evaluate Logs</span>
         </button>
 
+        <button class="btn btn-outline-secondary btn-sm" type="button" id="btnRefreshDtr">
+          <i class="bi bi-arrow-clockwise"></i> Refresh
+        </button>
+
         <input
           type="text"
           id="dtrSearch"
+          name="dtr_record_table_search"
           class="form-control form-control-sm table-search"
           placeholder="Search..."
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
         >
       </div>
     </div>
@@ -642,6 +651,9 @@
       </div>
 
       <div class="modal-footer px-4 py-3 border-top">
+        <button type="button" class="btn btn-primary" id="btnSaveAdjustments">
+          <i class="bi bi-save"></i> Save Changes
+        </button>
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
       </div>
     </div>

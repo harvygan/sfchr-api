@@ -111,48 +111,32 @@
                                 </div>
 
                                 <div class="ot-time-box">
-                                    <div class="row g-3">
-                                        <div class="col-md-6">
-                                            <label class="form-label">OT Start Date/Time</label>
-                                            <input type="datetime-local" class="form-control" name="ot_start_at" id="ot_start_at" required>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label">OT End Date/Time</label>
-                                            <input type="datetime-local" class="form-control" name="ot_end_at" id="ot_end_at" required>
-                                        </div>
-                                        <div class="col-12">
-                                            <div class="small text-muted">For overnight work, choose the next calendar date for the ending time.</div>
-                                        </div>
+                                    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                                        <div class="fw-semibold text-secondary">OT time range(s)</div>
+                                        <button type="button" class="btn btn-outline-primary btn-sm" id="btnAddOtSegment">
+                                            <i class="bi bi-plus-lg"></i> Add
+                                        </button>
                                     </div>
-                                </div>
 
-                                <div class="ot-time-box">
-                                    <div class="small text-muted mb-2">Legacy AM/PM reference times (optional)</div>
-                                    <div class="row g-3">
-                                        <div class="col-md-6">
-                                            <label class="form-label">AM In</label>
-                                            <input type="time" class="form-control" name="am_in" id="am_in" value="08:00">
-                                        </div>
+                                    <div id="otSegments" class="ot-segments"></div>
 
-                                        <div class="col-md-6">
-                                            <label class="form-label">AM Out</label>
-                                            <input type="time" class="form-control" name="am_out" id="am_out" value="12:00">
+                                    <template id="otSegmentTemplate">
+                                        <div class="ot-segment-row">
+                                            <div>
+                                                <label class="form-label">OT Start Date/Time</label>
+                                                <input type="datetime-local" class="form-control ot-segment-start" name="ot_segments[__INDEX__][start]" required>
+                                            </div>
+                                            <div>
+                                                <label class="form-label">OT End Date/Time</label>
+                                                <input type="datetime-local" class="form-control ot-segment-end" name="ot_segments[__INDEX__][end]" required>
+                                            </div>
+                                            <button type="button" class="btn btn-outline-danger ot-segment-remove" title="Remove time range">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
                                         </div>
-                                    </div>
-                                </div>
+                                    </template>
 
-                                <div class="ot-time-box">
-                                    <div class="row g-3">
-                                        <div class="col-md-6">
-                                            <label class="form-label">PM In</label>
-                                            <input type="time" class="form-control" name="pm_in" id="pm_in" value="13:00">
-                                        </div>
-
-                                        <div class="col-md-6">
-                                            <label class="form-label">PM Out</label>
-                                            <input type="time" class="form-control" name="pm_out" id="pm_out" value="17:00">
-                                        </div>
-                                    </div>
+                                    <div class="small text-muted mt-3">For overnight work, choose the next calendar date for the ending time.</div>
                                 </div>
                             </div>
                         </div>

@@ -9,6 +9,7 @@ let employeeModalTable = null;
 let employeeModalInstance = null;
 let otModalInstance = null;
 let pickerTarget = null;
+let nextSegmentIndex = 0;
 
 $(function () {
     const $otForm = $('#otForm');
@@ -59,6 +60,110 @@ $(function () {
 
     function getErrorMessage(xhr, fallback) {
         return xhr?.responseJSON?.message || fallback;
+    }
+
+    function padNumber(value) {
+        return String(value).padStart(2, '0');
+    }
+
+    function formatLocalDateTime(date) {
+        if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+            return '';
+        }
+
+        return [
+            date.getFullYear(),
+            padNumber(date.getMonth() + 1),
+            padNumber(date.getDate())
+        ].join('-') + 'T' + [
+            padNumber(date.getHours()),
+            padNumber(date.getMinutes())
+        ].join(':');
+    }
+
+    function addHours(value, hours) {
+        const date = new Date(value);
+
+        if (Number.isNaN(date.getTime())) {
+            return '';
+        }
+
+        date.setHours(date.getHours() + hours);
+        return formatLocalDateTime(date);
+    }
+
+    function defaultSegmentStart() {
+        const today = DEFAULTS.today || new Date().toISOString().slice(0, 10);
+        return `${today}T17:00`;
+    }
+
+    function defaultSegmentEnd() {
+        return addHours(defaultSegmentStart(), 1);
+    }
+
+    function addOtSegment(start = '', end = '') {
+        const template = document.getElementById('otSegmentTemplate');
+        const $container = $('#otSegments');
+
+        if (!template || !$container.length) {
+            return;
+        }
+
+        const index = nextSegmentIndex++;
+        const html = template.innerHTML.replaceAll('__INDEX__', index);
+        const $row = $(html);
+
+        $row.find('.ot-segment-start').val(start || defaultSegmentStart());
+        $row.find('.ot-segment-end').val(end || addHours(start || defaultSegmentStart(), 1));
+        $container.append($row);
+
+        syncInclusiveDatesFromSegments();
+    }
+
+    function clearOtSegments() {
+        $('#otSegments').empty();
+        nextSegmentIndex = 0;
+    }
+
+    function segmentValues() {
+        return $('#otSegments .ot-segment-row').map(function () {
+            return {
+                start: $(this).find('.ot-segment-start').val(),
+                end: $(this).find('.ot-segment-end').val()
+            };
+        }).get();
+    }
+
+    function syncInclusiveDatesFromSegments() {
+        const ranges = segmentValues()
+            .filter((range) => range.start && range.end);
+
+        if (!ranges.length) {
+            return;
+        }
+
+        const starts = ranges.map((range) => range.start.slice(0, 10)).sort();
+        const ends = ranges.map((range) => range.end.slice(0, 10)).sort();
+
+        $('#inclusive_from').val(starts[0]);
+        $('#inclusive_to').val(ends[ends.length - 1]);
+    }
+
+    function ensureOneOtSegment() {
+        if (!$('#otSegments .ot-segment-row').length) {
+            addOtSegment();
+        }
+    }
+
+    function nextOtSegmentDefaults() {
+        const ranges = segmentValues().filter((range) => range.end);
+        const lastEnd = ranges.length ? ranges[ranges.length - 1].end : '';
+        const start = lastEnd || defaultSegmentStart();
+
+        return {
+            start,
+            end: addHours(start, 1) || defaultSegmentEnd()
+        };
     }
 
     function resetEmployeePickerFilters() {
@@ -304,12 +409,17 @@ $(function () {
                 $('#purpose').val(row.purpose ?? '');
                 $('#inclusive_from').val(row.inclusive_from ?? '');
                 $('#inclusive_to').val(row.inclusive_to ?? '');
-                $('#am_in').val(String(row.am_in ?? '').slice(0, 5));
-                $('#am_out').val(String(row.am_out ?? '').slice(0, 5));
-                $('#pm_in').val(String(row.pm_in ?? '').slice(0, 5));
-                $('#pm_out').val(String(row.pm_out ?? '').slice(0, 5));
-                $('#ot_start_at').val(row.ot_start_at ?? '');
-                $('#ot_end_at').val(row.ot_end_at ?? '');
+                clearOtSegments();
+                const segments = Array.isArray(row.segments) ? row.segments : [];
+
+                if (segments.length) {
+                    segments.forEach(function (segment) {
+                        addOtSegment(segment.start ?? '', segment.end ?? '');
+                    });
+                } else {
+                    addOtSegment(row.ot_start_at ?? '', row.ot_end_at ?? '');
+                }
+
                 $('#target_accomplishment').val(row.target_accomplishment ?? '');
 
                 $('#filed_by_id').val(row.filed_by_id ?? DEFAULTS.employeeId);
@@ -382,12 +492,8 @@ $(function () {
         $('#filing_date').val(DEFAULTS.today || '');
         $('#inclusive_from').val(DEFAULTS.today || '');
         $('#inclusive_to').val(DEFAULTS.today || '');
-        $('#am_in').val(DEFAULTS.amIn || '08:00');
-        $('#am_out').val(DEFAULTS.amOut || '12:00');
-        $('#pm_in').val(DEFAULTS.pmIn || '13:00');
-        $('#pm_out').val(DEFAULTS.pmOut || '17:00');
-        $('#ot_start_at').val(`${DEFAULTS.today || ''}T17:00`);
-        $('#ot_end_at').val(`${DEFAULTS.today || ''}T18:00`);
+        clearOtSegments();
+        addOtSegment(defaultSegmentStart(), defaultSegmentEnd());
         $('#target_accomplishment').val('');
 
         $('#filed_by_id').val(DEFAULTS.employeeId || '');
@@ -432,6 +538,9 @@ $(function () {
             Swal.fire('Invalid Approver', 'Please select an approver that is different from yourself.', 'warning');
             return;
         }
+
+        ensureOneOtSegment();
+        syncInclusiveDatesFromSegments();
 
         ajaxRequest({
             url: ROUTES.store,
@@ -488,6 +597,27 @@ $(function () {
             }
 
             openOTModal();
+        });
+
+        $('#btnAddOtSegment').on('click', function () {
+            const next = nextOtSegmentDefaults();
+            addOtSegment(next.start, next.end);
+        });
+
+        $('#otSegments').on('click', '.ot-segment-remove', function () {
+            const $rows = $('#otSegments .ot-segment-row');
+
+            if ($rows.length <= 1) {
+                Swal.fire('Required', 'At least one OT time range is required.', 'warning');
+                return;
+            }
+
+            $(this).closest('.ot-segment-row').remove();
+            syncInclusiveDatesFromSegments();
+        });
+
+        $('#otSegments').on('change', '.ot-segment-start, .ot-segment-end', function () {
+            syncInclusiveDatesFromSegments();
         });
 
         $('#btnPickApprovedBy').on('click', function () {

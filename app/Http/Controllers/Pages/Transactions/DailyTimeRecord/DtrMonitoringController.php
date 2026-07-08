@@ -312,11 +312,11 @@ class DtrMonitoringController extends Controller
     {
         $issues = [];
 
-        if ($dtr && ! empty($dtr->amin) && empty($dtr->amout)) {
+        if ($dtr && ! $this->isBlankPunch($dtr->amin ?? null) && $this->isBlankPunch($dtr->amout ?? null)) {
             $issues[] = ['issue_type' => 'missing_am_out', 'label' => 'Missing AM OUT'];
         }
 
-        if ($dtr && ! empty($dtr->pmin) && empty($dtr->pmout)) {
+        if ($dtr && ! $this->isBlankPunch($dtr->pmin ?? null) && $this->isBlankPunch($dtr->pmout ?? null)) {
             $issues[] = ['issue_type' => 'missing_pm_out', 'label' => 'Missing PM OUT'];
         }
 
@@ -326,11 +326,18 @@ class DtrMonitoringController extends Controller
 
         $last = $raw instanceof \Illuminate\Support\Collection ? $raw->last() : null;
         if ($last && (string) ($last->dtype ?? '') === '1') {
-            $issueType = $this->minutesOfDay($last->dtime ?? null) >= 720 ? 'raw_last_pm_in' : 'raw_last_am_in';
+            $isPmPunch = $this->minutesOfDay($last->dtime ?? null) >= 720;
+            $targetOut = $isPmPunch ? ($dtr->pmout ?? null) : ($dtr->amout ?? null);
+
+            if (! $this->isBlankPunch($targetOut)) {
+                return $issues;
+            }
+
+            $issueType = $isPmPunch ? 'raw_last_pm_in' : 'raw_last_am_in';
             if (! collect($issues)->contains('issue_type', $issueType)) {
                 $issues[] = [
                     'issue_type' => $issueType,
-                    'label' => $this->minutesOfDay($last->dtime ?? null) >= 720 ? 'Last raw punch is PM IN' : 'Last raw punch is AM IN',
+                    'label' => $isPmPunch ? 'Last raw punch is PM IN' : 'Last raw punch is AM IN',
                 ];
             }
         }
