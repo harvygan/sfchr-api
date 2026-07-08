@@ -738,6 +738,222 @@ class DtrRecordController extends Controller
         ]);
     }
 
+    public function bulkLatePostForm(Request $request): JsonResponse
+    {
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+        $dtrIds = $this->requestDtrIds($request);
+
+        [$from, $to] = $this->resolveRange(
+            $month,
+            $year,
+            $cutoff,
+            $request->input('base_from'),
+            $request->input('base_to')
+        );
+
+        if ($dtrIds === []) {
+            return response()->json(['data' => ['rows' => [], 'grand_total' => 0, 'grand_total_text' => '0.00']]);
+        }
+
+        $employees = EmployeeModel::query()
+            ->whereIn('dtrid', $dtrIds)
+            ->get()
+            ->keyBy(fn ($employee) => (string) $employee->dtrid);
+
+        $rows = [];
+        $grandTotal = 0.0;
+        $i = 1;
+
+        foreach ($dtrIds as $dtrid) {
+            $employee = $employees[$dtrid] ?? null;
+            if (! $employee) {
+                continue;
+            }
+
+            $remainingLate = $this->getRemainingLateMinutesForPeriod($dtrid, $month, $year, $cutoff, $from, $to);
+            if ($remainingLate <= 0) {
+                continue;
+            }
+
+            $split = $this->splitMinutes($remainingLate);
+            $rates = $this->resolveEmployeeRates((int) $employee->id);
+            $total = round(
+                ($split['days'] * $rates['daily']) +
+                ($split['hours'] * $rates['hourly']) +
+                ($split['minutes'] * $rates['minute']),
+                2
+            );
+            $grandTotal += $total;
+
+            $rows[] = [
+                'no' => $i++,
+                'dtrid' => $dtrid,
+                'employee_name' => $this->employeeName($employee),
+                'late' => $this->gdayhrmin($remainingLate),
+                'days' => $split['days'],
+                'hours' => $split['hours'],
+                'minutes' => $split['minutes'],
+                'salary_day' => $rates['daily'],
+                'salary_hour' => $rates['hourly'],
+                'salary_minute' => $rates['minute'],
+                'total' => $total,
+                'total_text' => number_format($total, 2),
+            ];
+        }
+
+        return response()->json([
+            'data' => [
+                'rows' => $rows,
+                'grand_total' => round($grandTotal, 2),
+                'grand_total_text' => number_format($grandTotal, 2),
+            ],
+        ]);
+    }
+
+    public function bulkLatePostSalary(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'dtrids' => ['required', 'string'],
+            'month' => ['required'],
+            'year' => ['required'],
+            'cutoff' => ['required', 'in:1,2,3'],
+            'post_month' => ['required'],
+            'post_year' => ['required'],
+            'post_cutoff' => ['required', 'in:1,2'],
+            'deduction_id' => ['nullable', 'integer', 'exists:deduction,id'],
+            'base_from' => ['required'],
+            'base_to' => ['required'],
+        ]);
+
+        $dtrIds = $this->requestDtrIds($request);
+        if ($dtrIds === []) {
+            return response()->json(['status' => false, 'message' => 'No employees selected.'], 422);
+        }
+
+        $month = (int) $validated['month'];
+        $year = (int) $validated['year'];
+        $cutoff = (string) $validated['cutoff'];
+        [$from, $to] = $this->resolveRange($month, $year, $cutoff, $validated['base_from'], $validated['base_to']);
+        $sourceMonth = str_pad((string) $month, 2, '0', STR_PAD_LEFT);
+        $sourceYear = (string) $year;
+        $sourceCutoff = $cutoff;
+        $postMonth = str_pad((string) $validated['post_month'], 2, '0', STR_PAD_LEFT);
+        $postYear = (string) $validated['post_year'];
+        $postCutoff = (string) $validated['post_cutoff'];
+        $basefrom = $validated['base_from'];
+        $baseto = $validated['base_to'];
+        $deductionId = ! empty($validated['deduction_id']) ? (int) $validated['deduction_id'] : 0;
+
+        $employees = EmployeeModel::query()
+            ->whereIn('dtrid', $dtrIds)
+            ->get()
+            ->keyBy(fn ($employee) => (string) $employee->dtrid);
+
+        $posted = 0;
+        $totalAmount = 0.0;
+
+        DB::transaction(function () use (
+            $dtrIds,
+            $employees,
+            $month,
+            $year,
+            $cutoff,
+            $from,
+            $to,
+            $sourceMonth,
+            $sourceYear,
+            $sourceCutoff,
+            $postMonth,
+            $postYear,
+            $postCutoff,
+            $basefrom,
+            $baseto,
+            $deductionId,
+            &$posted,
+            &$totalAmount
+        ) {
+            foreach ($dtrIds as $dtrid) {
+                $employee = $employees[$dtrid] ?? null;
+                if (! $employee) {
+                    continue;
+                }
+
+                $remainingLate = $this->getRemainingLateMinutesForPeriod($dtrid, $month, $year, $cutoff, $from, $to);
+                if ($remainingLate <= 0) {
+                    continue;
+                }
+
+                $split = $this->splitMinutes($remainingLate);
+                $rates = $this->resolveEmployeeRates((int) $employee->id);
+                $payeeAmount = round(
+                    ($split['days'] * $rates['daily']) +
+                    ($split['hours'] * $rates['hourly']) +
+                    ($split['minutes'] * $rates['minute']),
+                    2
+                );
+
+                DB::table('emlatededuc')->updateOrInsert(
+                    [
+                        'emdtrid' => (string) $employee->dtrid,
+                        'paymon' => $sourceMonth,
+                        'payyr' => $sourceYear,
+                        'paytype' => $sourceCutoff,
+                    ],
+                    [
+                        'emid' => (int) $employee->id,
+                        'nolate' => $remainingLate,
+                        'crday' => $split['days'],
+                        'crhr' => $split['hours'],
+                        'crmn' => $split['minutes'],
+                        'crsalday' => $rates['daily'],
+                        'crsalhr' => $rates['hourly'],
+                        'crsalmn' => $rates['minute'],
+                        'paymonpost' => $postMonth,
+                        'payyrpost' => $postYear,
+                        'paytypepost' => $postCutoff,
+                        'payeeamt' => $payeeAmount,
+                        'payroll' => 0,
+                        'deducid' => $deductionId,
+                        'postad' => 0,
+                        'basedatefr' => $basefrom,
+                        'basedateto' => $baseto,
+                    ]
+                );
+
+                LateRecordPost::query()->updateOrCreate(
+                    [
+                        'emid' => (string) $employee->dtrid,
+                        'recmon' => $sourceMonth,
+                        'recyr' => $sourceYear,
+                        'rtype' => $sourceCutoff,
+                        'crtype' => 1,
+                    ],
+                    [
+                        'nolate' => $remainingLate,
+                        'nod' => $split['days'],
+                        'nohr' => $split['hours'],
+                        'nomin' => $split['minutes'],
+                        'postdate' => now()->toDateString(),
+                        'postad' => 0,
+                        'postype' => 1,
+                    ]
+                );
+
+                $posted++;
+                $totalAmount += $payeeAmount;
+            }
+        });
+
+        return response()->json([
+            'status' => true,
+            'message' => "Bulk late salary posted successfully. {$posted} employee(s) posted.",
+            'posted' => $posted,
+            'total_amount' => round($totalAmount, 2),
+        ]);
+    }
+
     public function latePostLeave(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -981,6 +1197,185 @@ class DtrRecordController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'OT posted successfully.',
+        ]);
+    }
+
+    public function bulkOtPostForm(Request $request): JsonResponse
+    {
+        $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
+        $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
+        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
+        $dtrIds = $this->requestDtrIds($request);
+
+        [$from, $to] = $this->resolveRange(
+            $month,
+            $year,
+            $cutoff,
+            $request->input('base_from'),
+            $request->input('base_to')
+        );
+
+        if ($dtrIds === []) {
+            return response()->json(['data' => ['rows' => [], 'grand_total' => 0, 'grand_total_text' => '0.00']]);
+        }
+
+        $employees = EmployeeModel::query()
+            ->whereIn('dtrid', $dtrIds)
+            ->get()
+            ->keyBy(fn ($employee) => (string) $employee->dtrid);
+
+        $rows = [];
+        $grandTotal = 0.0;
+        $defaultBenefitId = null;
+        $i = 1;
+
+        foreach ($dtrIds as $dtrid) {
+            $employee = $employees[$dtrid] ?? null;
+            if (! $employee) {
+                continue;
+            }
+
+            $hourlyRate = $this->resolveEmployeeRates((int) $employee->id)['hourly'];
+            $posting = $this->buildOtPostingRows($dtrid, $from, $to, $hourlyRate);
+            if (($posting['rows'] ?? []) === []) {
+                continue;
+            }
+
+            if ($defaultBenefitId === null && ! empty($posting['default_benefit_id'])) {
+                $defaultBenefitId = (int) $posting['default_benefit_id'];
+            }
+
+            $grandTotal += (float) ($posting['grand_total'] ?? 0);
+            $rows[] = [
+                'no' => $i++,
+                'dtrid' => $dtrid,
+                'employee_name' => $this->employeeName($employee),
+                'row_count' => count($posting['rows']),
+                'hours' => number_format(collect($posting['rows'])->sum(fn ($row) => (float) ($row['hours'] ?? 0)), 2, '.', ''),
+                'total' => round((float) ($posting['grand_total'] ?? 0), 2),
+                'total_text' => number_format((float) ($posting['grand_total'] ?? 0), 2),
+            ];
+        }
+
+        return response()->json([
+            'data' => [
+                'rows' => $rows,
+                'grand_total' => round($grandTotal, 2),
+                'grand_total_text' => number_format($grandTotal, 2),
+                'default_benefit_id' => $defaultBenefitId,
+            ],
+        ]);
+    }
+
+    public function bulkOtPostSave(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'dtrids' => ['required', 'string'],
+            'month' => ['required'],
+            'year' => ['required'],
+            'cutoff' => ['required', 'in:1,2,3'],
+            'post_month' => ['required'],
+            'post_year' => ['required'],
+            'post_cutoff' => ['required', 'in:1,2'],
+            'benefit_id' => ['required', 'integer', 'exists:benefit,id'],
+            'base_from' => ['required'],
+            'base_to' => ['required'],
+        ]);
+
+        $dtrIds = $this->requestDtrIds($request);
+        if ($dtrIds === []) {
+            return response()->json(['status' => false, 'message' => 'No employees selected.'], 422);
+        }
+
+        $month = (int) $validated['month'];
+        $year = (int) $validated['year'];
+        $cutoff = (string) $validated['cutoff'];
+        [$from, $to] = $this->resolveRange($month, $year, $cutoff, $validated['base_from'], $validated['base_to']);
+        $sourceMonth = str_pad((string) $month, 2, '0', STR_PAD_LEFT);
+        $sourceYear = (string) $year;
+        $sourceCutoff = $cutoff;
+        $postMonth = str_pad((string) $validated['post_month'], 2, '0', STR_PAD_LEFT);
+        $postYear = (string) $validated['post_year'];
+        $postCutoff = (string) $validated['post_cutoff'];
+        $benefit = BenefitModel::query()->select('id', 'code', 'name')->findOrFail((int) $validated['benefit_id']);
+
+        $employees = EmployeeModel::query()
+            ->whereIn('dtrid', $dtrIds)
+            ->get()
+            ->keyBy(fn ($employee) => (string) $employee->dtrid);
+
+        $posted = 0;
+        $totalAmount = 0.0;
+
+        DB::transaction(function () use (
+            $dtrIds,
+            $employees,
+            $from,
+            $to,
+            $sourceMonth,
+            $sourceYear,
+            $sourceCutoff,
+            $postMonth,
+            $postYear,
+            $postCutoff,
+            $validated,
+            &$posted,
+            &$totalAmount
+        ) {
+            foreach ($dtrIds as $dtrid) {
+                $employee = $employees[$dtrid] ?? null;
+                if (! $employee) {
+                    continue;
+                }
+
+                $hourlyRate = $this->resolveEmployeeRates((int) $employee->id)['hourly'];
+                $posting = $this->buildOtPostingRows($dtrid, $from, $to, $hourlyRate);
+                $rows = $posting['rows'] ?? [];
+                if ($rows === []) {
+                    continue;
+                }
+
+                $amount = round(collect($rows)->sum(fn ($row) => (float) ($row['total'] ?? 0)), 2);
+                DB::table('emotadd')->updateOrInsert(
+                    [
+                        'emdtrid' => (string) $employee->dtrid,
+                        'monot' => $sourceMonth,
+                        'yrot' => $sourceYear,
+                        'typeot' => $sourceCutoff,
+                    ],
+                    [
+                        'emid' => (int) $employee->id,
+                        'paymon' => $postMonth,
+                        'payyr' => $postYear,
+                        'paytype' => $postCutoff,
+                        'payeeamt' => $amount,
+                        'payrelease' => 0,
+                        'benid' => (int) $validated['benefit_id'],
+                    ]
+                );
+
+                $posted++;
+                $totalAmount += $amount;
+            }
+        });
+
+        $this->logActivity(
+            'create',
+            sprintf(
+                'Bulk posted overtime amount: employee_count=%d, source_period=%s, post_period=%s, benefit=%s, total_amount=%s.',
+                $posted,
+                $this->formatPeriodLabel($sourceMonth, $sourceYear, $sourceCutoff),
+                $this->formatPeriodLabel($postMonth, $postYear, $postCutoff),
+                $this->formatBenefitReference((int) $validated['benefit_id'], $benefit),
+                $this->formatDecimal($totalAmount)
+            )
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => "Bulk OT posted successfully. {$posted} employee(s) posted.",
+            'posted' => $posted,
+            'total_amount' => round($totalAmount, 2),
         ]);
     }
 
@@ -2848,6 +3243,27 @@ class DtrRecordController extends Controller
         }
 
         return $payload;
+    }
+
+    private function requestDtrIds(Request $request): array
+    {
+        $raw = $request->input('dtrids', []);
+
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+            $raw = is_array($decoded) ? $decoded : explode(',', $raw);
+        }
+
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        return collect($raw)
+            ->map(fn ($value) => trim((string) $value))
+            ->filter(fn ($value) => $value !== '')
+            ->unique()
+            ->values()
+            ->all();
     }
 
     private function buildOtPostingRows(string $dtrid, string $from, string $to, float $hourlyRate): array

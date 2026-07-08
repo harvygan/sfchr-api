@@ -202,7 +202,7 @@
           <div class="col-md-6">
             <label class="form-label">Holiday Type</label>
             <select class="form-select" id="h_holiday_type" name="holiday_type">
-              <option value="">Legacy / Not Specified</option>
+              <option value="">Not Specified</option>
               <option value="regular">Regular</option>
               <option value="special_non_working">Special Non-Working</option>
               <option value="company">Company</option>
@@ -213,7 +213,7 @@
           <div class="col-md-6">
             <label class="form-label">Pay Mode</label>
             <select class="form-select" id="h_pay_mode" name="pay_mode">
-              <option value="">Legacy / Not Specified</option>
+              <option value="">Not Specified</option>
               <option value="percentage">Percentage</option>
               <option value="multiplier">Multiplier</option>
               <option value="double_pay">Double Pay</option>

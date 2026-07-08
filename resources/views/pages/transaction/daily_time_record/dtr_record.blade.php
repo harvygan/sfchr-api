@@ -86,6 +86,17 @@
     white-space:normal;
   }
 
+  #bulkPostTableWrap{
+    max-height:360px;
+    overflow:auto;
+  }
+
+  #bulkPostTable th,
+  #bulkPostTable td{
+    white-space:nowrap;
+    vertical-align:middle;
+  }
+
   .dtr-filters{
     background:#f8fafc;
     border:1px solid rgba(15,23,42,.08);
@@ -123,6 +134,7 @@
     display:inline-flex;
     align-items:center;
     justify-content:center;
+    gap:6px;
     min-width:110px;
     padding:6px 14px;
     border-radius:999px;
@@ -134,6 +146,7 @@
     text-decoration:none;
     cursor:pointer;
     transition:all .15s ease-in-out;
+    line-height:1.2;
   }
 
   .click-pill:hover{
@@ -160,6 +173,29 @@
     border:1px solid #cbd5e1;
     cursor:default;
     text-decoration:none;
+  }
+
+  .dtr-header-post-btn{
+    border:1px solid #bfdbfe;
+    background:#eff6ff;
+    color:#1d4ed8;
+    font:inherit;
+    font-weight:700;
+    text-transform:uppercase;
+    padding:6px 12px;
+    border-radius:8px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+    min-width:86px;
+    transition:all .15s ease-in-out;
+  }
+
+  .dtr-header-post-btn:hover{
+    background:#dbeafe;
+    border-color:#93c5fd;
+    color:#1e40af;
   }
 
   #importModal .modal-content,
@@ -482,8 +518,16 @@
               <th width="120">Em ID</th>
               <th>Name</th>
               <th width="120">Status</th>
-              <th width="100" class="text-center">Late</th>
-              <th width="100" class="text-center">OT</th>
+              <th width="100" class="text-center">
+                <button type="button" class="dtr-header-post-btn" id="btnBulkLatePost" title="Select all late rows and post">
+                  <i class="bi bi-send-check"></i> Late
+                </button>
+              </th>
+              <th width="100" class="text-center">
+                <button type="button" class="dtr-header-post-btn" id="btnBulkOtPost" title="Select all OT rows and post">
+                  <i class="bi bi-send-check"></i> OT
+                </button>
+              </th>
               <th width="220" class="text-center">Action</th>
             </tr>
           </thead>
@@ -892,6 +936,65 @@
   </div>
 </div>
 
+<div class="modal fade" id="bulkPostModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header px-4 py-3">
+        <div>
+          <h5 class="modal-title fw-semibold mb-1" id="bulkPostTitle">Bulk Post</h5>
+          <small class="text-muted" id="bulkPostSubtitle">Selected employees</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body px-4 py-3">
+        <div class="table-responsive border rounded-3" id="bulkPostTableWrap">
+          <table class="table table-bordered align-middle mb-0" id="bulkPostTable">
+            <thead class="table-light" id="bulkPostTableHead"></thead>
+            <tbody id="bulkPostTableBody"></tbody>
+            <tfoot id="bulkPostTableFoot"></tfoot>
+          </table>
+        </div>
+
+        <div class="row g-3 align-items-end mt-3">
+          <div class="col-md-2">
+            <label class="form-label">Post Period</label>
+            <select class="form-select" id="bulkPostMonth"></select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">&nbsp;</label>
+            <select class="form-select" id="bulkPostYear"></select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">&nbsp;</label>
+            <select class="form-select" id="bulkPostCutoff">
+              <option value="1">15th of the Month</option>
+              <option value="2">30th of the Month</option>
+            </select>
+          </div>
+          <div class="col-md-3" id="bulkLateDeductionWrap">
+            <label class="form-label">Deduction</label>
+            <select class="form-select" id="bulkLateDeductionType"></select>
+          </div>
+          <div class="col-md-3" id="bulkOtBenefitWrap">
+            <label class="form-label">Type of Benefit</label>
+            <select class="form-select" id="bulkOtBenefitType"></select>
+          </div>
+          <div class="col-md-2">
+            <div class="text-muted small mb-1">Total</div>
+            <div class="ot-post-total-box" id="bulkPostGrandTotal">0.00</div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer px-4 py-3 border-top">
+        <button type="button" class="btn btn-success" id="btnSubmitBulkPost">
+          <i class="bi bi-send-check"></i> Post
+        </button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal fade" id="postListModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0 shadow-lg">
@@ -942,11 +1045,15 @@ window.pageConfig = {
     otBreakdown: "{{ route('transaction.daily_time_record.dtr_record.ot_breakdown') }}",
     latePostForm: "{{ route('transaction.daily_time_record.dtr_record.late_post_form') }}",
     latePostSalary: "{{ route('transaction.daily_time_record.dtr_record.late_post_salary') }}",
+    bulkLatePostForm: "{{ route('transaction.daily_time_record.dtr_record.bulk_late_post_form') }}",
+    bulkLatePostSalary: "{{ route('transaction.daily_time_record.dtr_record.bulk_late_post_salary') }}",
     latePostLeave: "{{ route('transaction.daily_time_record.dtr_record.late_post_leave') }}",
     latePostHistory: "{{ route('transaction.daily_time_record.dtr_record.late_post_history') }}",
     latePostHistoryDelete: "{{ route('transaction.daily_time_record.dtr_record.late_post_history_delete') }}",
     otPostForm: "{{ route('transaction.daily_time_record.dtr_record.ot_post_form') }}",
     otPostSave: "{{ route('transaction.daily_time_record.dtr_record.ot_post_save') }}",
+    bulkOtPostForm: "{{ route('transaction.daily_time_record.dtr_record.bulk_ot_post_form') }}",
+    bulkOtPostSave: "{{ route('transaction.daily_time_record.dtr_record.bulk_ot_post_save') }}",
     otPostHistory: "{{ route('transaction.daily_time_record.dtr_record.ot_post_history') }}",
     otPostHistoryDelete: "{{ route('transaction.daily_time_record.dtr_record.ot_post_history_delete') }}"
   },

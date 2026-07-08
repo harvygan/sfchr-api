@@ -1596,6 +1596,14 @@ Route::prefix('transaction')
                             ->name('late_post_salary')
                             ->middleware('permission:transdtr dtrrecord post late');
 
+                        Route::get('/bulk-late-post-form', 'bulkLatePostForm')
+                            ->name('bulk_late_post_form')
+                            ->middleware('permission:transdtr dtrrecord post late');
+
+                        Route::post('/bulk-late-post-salary', 'bulkLatePostSalary')
+                            ->name('bulk_late_post_salary')
+                            ->middleware('permission:transdtr dtrrecord post late');
+
                         Route::post('/late-post-leave', 'latePostLeave')
                             ->name('late_post_leave')
                             ->middleware('permission:transdtr dtrrecord post late');
@@ -1614,6 +1622,14 @@ Route::prefix('transaction')
 
                         Route::post('/ot-post-save', 'otPostSave')
                             ->name('ot_post_save')
+                            ->middleware('permission:transdtr dtrrecord post ot');
+
+                        Route::get('/bulk-ot-post-form', 'bulkOtPostForm')
+                            ->name('bulk_ot_post_form')
+                            ->middleware('permission:transdtr dtrrecord post ot');
+
+                        Route::post('/bulk-ot-post-save', 'bulkOtPostSave')
+                            ->name('bulk_ot_post_save')
                             ->middleware('permission:transdtr dtrrecord post ot');
 
                         Route::get('/ot-post-history', 'otPostHistory')
