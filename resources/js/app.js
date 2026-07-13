@@ -107,6 +107,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const detectKeyFromUrl = () => {
     if (path === "/dashboard" || path === "/") return null;
+    if (
+      path.startsWith("/report/payroll") ||
+      path.startsWith("/report/payslip") ||
+      path.startsWith("/report/activitylogs") ||
+      path.startsWith("/report/company-issued-items") ||
+      path.startsWith("/report/account-charges") ||
+      path.startsWith("/report/retention") ||
+      path.startsWith("/report/cash-advance") ||
+      path.startsWith("/transaction/employee-account-charges") ||
+      path.startsWith("/transaction/member_obligatory_deduction") ||
+      path.startsWith("/transaction/holiday") ||
+      path.startsWith("/transaction/loan") ||
+      path.startsWith("/transaction/cash-advance") ||
+      path.startsWith("/transaction/retention-requests") ||
+      path.startsWith("/transaction/retention-withdrawals")
+    ) return "utilities";
     if (path.startsWith("/transaction")) return "transactions";
     if (path.startsWith("/setup")) return "setup";
     if (path.startsWith("/report")) return "reports";
