@@ -8,7 +8,7 @@ let modal;
 
 $(function () {
     modal = new bootstrap.Modal(document.getElementById('escModal'));
-    if ($.fn.select2) $('#escStatus, #escMonth, #escYear, #escPeriod').select2({ width: '100%' });
+    initSelects();
     table = $('#escTable').DataTable({
         paging: true,
         searching: true,
@@ -21,6 +21,16 @@ $(function () {
     bindEvents();
     loadRows();
 });
+
+function initSelects() {
+    if (!$.fn.select2) return;
+
+    $('#escStatus').select2({ width: '100%' });
+    $('#escMonth, #escYear, #escPeriod').select2({
+        width: '100%',
+        dropdownParent: $('#escModal')
+    });
+}
 
 function bindEvents() {
     $('#escSearch').on('keyup', function () { table.search(this.value).draw(); });

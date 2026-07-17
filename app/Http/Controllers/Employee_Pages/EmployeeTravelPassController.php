@@ -63,6 +63,12 @@ class EmployeeTravelPassController extends Controller
             'time_out' => 'required|date_format:H:i',
             'time_in' => 'required|date_format:H:i',
             'purpose' => 'required|string|max:2000',
+            'is_payrollable' => 'nullable|boolean',
+            'allowance_type' => 'nullable|string|in:none,fixed,per_day,per_travel_order,custom',
+            'allowance_rate' => 'nullable|numeric|min:0',
+            'allowance_days' => 'nullable|numeric|min:0',
+            'allowance_amount' => 'nullable|numeric|min:0',
+            'allowance_remarks' => 'nullable|string|max:1000',
             'passengers' => 'required|array|max:20',
             'passengers.*.employee_id' => 'nullable|integer|exists:employee,id',
             'passengers.*.name' => 'nullable|string|max:255',
@@ -84,6 +90,7 @@ class EmployeeTravelPassController extends Controller
 
         $driver = EmployeeModel::query()->findOrFail($validated['driver_employee_id']);
         $validated['driver'] = $driver->full_name;
+        $validated = array_merge($validated, $this->computeAllowancePayload($validated));
 
         $pass = DB::transaction(function () use ($validated, $employee) {
             $passengerEmployees = EmployeeModel::with('position')
@@ -133,5 +140,43 @@ class EmployeeTravelPassController extends Controller
         $pass = TravelPass::where('employee_id', $this->employee()->id)->findOrFail($id);
 
         return view('pages.employee_page.filling.travel_pass.print', $this->printService->payload($pass));
+    }
+
+    private function computeAllowancePayload(array $validated): array
+    {
+        $isPayrollable = (bool) ($validated['is_payrollable'] ?? false);
+        $type = $validated['allowance_type'] ?? 'none';
+        $rate = round((float) ($validated['allowance_rate'] ?? 0), 2);
+        $days = isset($validated['allowance_days']) && $validated['allowance_days'] !== ''
+            ? round((float) $validated['allowance_days'], 2)
+            : null;
+        $amount = round((float) ($validated['allowance_amount'] ?? 0), 2);
+
+        if (!$isPayrollable || $type === 'none') {
+            return [
+                'is_payrollable' => false,
+                'allowance_type' => 'none',
+                'allowance_rate' => 0,
+                'allowance_days' => null,
+                'allowance_amount' => 0,
+                'allowance_remarks' => $validated['allowance_remarks'] ?? null,
+            ];
+        }
+
+        if ($type === 'per_day') {
+            $amount = round($rate * (float) ($days ?? 0), 2);
+        } elseif (in_array($type, ['fixed', 'per_travel_order'], true)) {
+            $amount = $rate;
+            $days = null;
+        }
+
+        return [
+            'is_payrollable' => true,
+            'allowance_type' => $type,
+            'allowance_rate' => $rate,
+            'allowance_days' => $days,
+            'allowance_amount' => $amount,
+            'allowance_remarks' => $validated['allowance_remarks'] ?? null,
+        ];
     }
 }
