@@ -274,6 +274,7 @@
               <option value="regular">Regular</option>
               <option value="non_regularized">Non-Regularized</option>
               <option value="outsourced">Outsourced</option>
+              <option value="key_personnel">Key Personnel</option>
             </select>
           </div>
 

@@ -48,7 +48,7 @@
                 '<button type="button" class="btn btn-success btn-approve" data-id="' + row.id + '"><i class="bi bi-check-circle"></i> Approve</button>';
         }
 
-        return '<button type="button" class="btn btn-sm btn-outline-primary btn-review" data-id="' + row.id + '"><i class="bi bi-eye"></i> Review</button>';
+        return '<button type="button" class="btn btn-sm btn-outline-primary btn-review" data-id="' + row.id + '"><i class="bi bi-eye"></i> View</button>';
     }
 
     function renderDetails(row) {

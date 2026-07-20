@@ -10,6 +10,7 @@ use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\Evaluatorleave;
 use App\Models\Ovtimereq;
+use App\Services\DTR\OvertimeRegularScheduleService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +24,8 @@ class EmployeeOvertimeRequestController extends Controller
     private const MODULE_KEY = 'employee_overtime_request';
 
     public function __construct(
-        private readonly ActivityLogger $activityLogger
+        private readonly ActivityLogger $activityLogger,
+        private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService
     ) {
     }
 
@@ -211,6 +213,7 @@ class EmployeeOvertimeRequestController extends Controller
         $employee = $this->currentEmployee();
         $hrHead = $this->defaultHrHead();
         $segments = $this->validatedSegments($validated['ot_segments'] ?? []);
+        $this->ensureHasPayableOvertimeOutsideRegularSchedule($employee, $segments);
         $firstSegment = $segments[0];
 
         $visibleApproverId = (int) ($validated['approved_by_id'] ?? 0);
@@ -486,6 +489,17 @@ class EmployeeOvertimeRequestController extends Controller
         }
 
         return $segments;
+    }
+
+    private function ensureHasPayableOvertimeOutsideRegularSchedule(EmployeeModel $employee, array $segments): void
+    {
+        if ($this->overtimeRegularScheduleService->hasPayableOvertimeOutsideRegularSchedule($employee, $segments)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'ot_segments' => 'The selected overtime range is within the employee regular schedule. Regular paytime cannot be filed as overtime.',
+        ]);
     }
 
     private function syncSegments(Ovtimereq $request, array $segments): void

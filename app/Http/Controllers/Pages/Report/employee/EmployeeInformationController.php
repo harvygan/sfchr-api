@@ -57,7 +57,7 @@ class EmployeeInformationController extends Controller
             'branch'     => ['nullable', 'numeric'],
             'department' => ['nullable', 'numeric'],
             'employee'   => ['nullable', 'string'],
-            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced'],
+            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced,key_personnel'],
             'work_category' => ['nullable', 'string', 'in:office,non_office'],
         ]);
 
@@ -131,7 +131,7 @@ class EmployeeInformationController extends Controller
             'branch'     => ['nullable', 'numeric'],
             'department' => ['nullable', 'numeric'],
             'employee'   => ['nullable', 'string'],
-            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced'],
+            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced,key_personnel'],
             'work_category' => ['nullable', 'string', 'in:office,non_office'],
         ]);
 
@@ -357,6 +357,7 @@ class EmployeeInformationController extends Controller
         return match ($value ?: 'regular') {
             'non_regularized' => 'Non-Regularized',
             'outsourced' => 'Outsourced',
+            'key_personnel' => 'Key Personnel',
             default => 'Regular',
         };
     }

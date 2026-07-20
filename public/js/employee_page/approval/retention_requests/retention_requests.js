@@ -8,7 +8,7 @@
     const badge = status => `<span class="badge bg-${{ pending: 'warning', approved: 'success', rejected: 'danger' }[status] || 'secondary'}">${escapeHtml(status)}</span>`;
 
     function actions(row, inModal) {
-        const buttons = [`<button class="btn btn-sm btn-outline-primary btn-view-retention-manager" data-id="${row.id}">Review</button>`];
+        const buttons = [`<button class="btn btn-sm btn-outline-primary btn-view-retention-manager" data-id="${row.id}">View</button>`];
         if (!inModal) return buttons.join(' ');
         buttons.length = 0;
         if (row.can_approve && config.permissions.approve) buttons.push(`<button class="btn btn-sm btn-outline-success btn-approve-retention-manager" data-id="${row.id}">Approve</button>`);

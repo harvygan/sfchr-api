@@ -2610,6 +2610,10 @@ Route::prefix('employee')
                     ->middleware('permission:view employee resign')
                     ->name('remarks');
 
+                Route::get('{resign}/accountabilities', 'accountabilities')
+                    ->middleware('permission:view employee resign')
+                    ->name('accountabilities');
+
                 Route::get('{resign}', 'show')
                     ->middleware('permission:view employee resign')
                     ->name('show');

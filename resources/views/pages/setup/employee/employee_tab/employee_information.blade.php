@@ -169,6 +169,7 @@
               <option value="regular">Regular</option>
               <option value="non_regularized">Non-Regularized</option>
               <option value="outsourced">Outsourced</option>
+              <option value="key_personnel">Key Personnel</option>
             </select>
           </div>
 
@@ -228,7 +229,7 @@
         <div class="row g-3">
           <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold">Employment Status</label>
-            <div><span class="badge rounded-pill bg-secondary" data-resign-field="employment_status">Inactive</span></div>
+            <div><span class="badge rounded-pill bg-secondary" data-resign-field="employment_status">Non-Active</span></div>
           </div>
 
           <div class="col-lg-3 col-md-6">

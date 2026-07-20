@@ -745,7 +745,7 @@ class PayrollSalaryGenerationService
 
     private function isOutsourcedEmployee(object $employee): bool
     {
-        return (string) ($employee->employee_type ?? 'regular') === 'outsourced';
+        return in_array((string) ($employee->employee_type ?? 'regular'), ['outsourced', 'key_personnel'], true);
     }
 
     private function fixedSalaryForCutoff(object $salaryGrade, int $cutoff): float

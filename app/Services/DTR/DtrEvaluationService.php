@@ -20,6 +20,11 @@ class DtrEvaluationService
 {
     private ?int $lateGraceMinutes = null;
 
+    public function __construct(
+        private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService
+    ) {
+    }
+
     public function evaluate(array $params): void
     {
         $employees = collect($params['employees'] ?? []);
@@ -274,7 +279,7 @@ class DtrEvaluationService
             ->sortBy('time')
             ->values();
 
-        $typedRow = $this->classifyPunchesByType($typedLogs);
+        $typedRow = $this->classifyPunchesByType($typedLogs, $schedule);
         if ($typedRow !== null) {
             return $typedRow;
         }
@@ -359,7 +364,7 @@ class DtrEvaluationService
         return $row;
     }
 
-    private function classifyPunchesByType(Collection $logs): ?array
+    private function classifyPunchesByType(Collection $logs, array $schedule): ?array
     {
         $inLogs = $logs
             ->filter(fn ($log) => ($log['type'] ?? null) === 'in')
@@ -374,12 +379,70 @@ class DtrEvaluationService
             return null;
         }
 
+        if ($inLogs->count() === 1 && $outLogs->count() === 1) {
+            $in = $inLogs->first();
+            $out = $outLogs->first();
+
+            if ($this->minutesOfDay($in) >= ($this->minutesOfDay($schedule['pm_in']) - 90)) {
+                return [
+                    'amin' => null,
+                    'amout' => null,
+                    'pmin' => $in,
+                    'pmout' => $out,
+                ];
+            }
+
+            if ($this->shouldSingleOutBePmIn($out, $schedule)) {
+                return [
+                    'amin' => $in,
+                    'amout' => null,
+                    'pmin' => $out,
+                    'pmout' => null,
+                ];
+            }
+
+            return [
+                'amin' => $in,
+                'amout' => $this->shouldSingleOutBeAmOut($out, $schedule) ? $out : null,
+                'pmin' => null,
+                'pmout' => $this->shouldSingleOutBeAmOut($out, $schedule) ? null : $out,
+            ];
+        }
+
         return [
             'amin' => $inLogs->get(0),
             'amout' => $outLogs->get(0),
             'pmin' => $inLogs->get(1),
             'pmout' => $outLogs->get(1),
         ];
+    }
+
+    private function shouldSingleOutBeAmOut(string $out, array $schedule): bool
+    {
+        $outMinute = $this->minutesOfDay($out);
+        $amOutMinute = $this->minutesOfDay($schedule['am_out']);
+        $pmInMinute = $this->minutesOfDay($schedule['pm_in']);
+
+        if ($pmInMinute <= 0) {
+            return $outMinute <= ($amOutMinute + 90);
+        }
+
+        $lunchOutLimit = min($pmInMinute, $amOutMinute + 90);
+
+        return $outMinute <= $lunchOutLimit;
+    }
+
+    private function shouldSingleOutBePmIn(string $out, array $schedule): bool
+    {
+        $outMinute = $this->minutesOfDay($out);
+        $pmInMinute = $this->minutesOfDay($schedule['pm_in']);
+
+        if ($pmInMinute <= 0) {
+            return false;
+        }
+
+        return $outMinute >= ($pmInMinute - 30)
+            && $outMinute <= ($pmInMinute + 120);
     }
 
     private function isSparseFullDayLunchOut(array $logs, array $schedule): bool
@@ -539,6 +602,18 @@ class DtrEvaluationService
         $amOut = $this->lateFromOut($row?->amout, $schedule['am_out']);
         $pmIn = $this->lateFromIn($row?->pmin, $schedule['pm_in']);
         $pmOut = $this->lateFromOut($row?->pmout, $schedule['pm_out']);
+
+        if ($this->isContinuousSingleInOutRow($row)) {
+            $amOut = 0;
+            $pmIn = 0;
+            $pmOut = $this->lateFromOut($row->pmout, $schedule['pm_out']);
+        }
+
+        if ($this->isSingleAmInPmInRow($row)) {
+            $amOut = 0;
+            $pmIn = $this->lateFromIn($row->pmin, $schedule['pm_in']);
+            $pmOut = 120;
+        }
 
         if ($pmOut === 240 && $row && $this->approvedOtCoversMissingPmOut($employee, $date, $row)) {
             $pmOut = 0;
@@ -720,7 +795,7 @@ class DtrEvaluationService
             }
         }
 
-        return $windows;
+        return $this->overtimeRegularScheduleService->timeWindowsOutsideRegularSchedule($employee, $date, $windows);
     }
 
     private function approvedPayableWindow(Ovtimerec $approval, string $date): ?array
@@ -740,6 +815,30 @@ class DtrEvaluationService
             date('H:i:s', strtotime((string) $request->approved_payable_start_at)),
             date('H:i:s', strtotime((string) $request->approved_payable_end_at)),
         ];
+    }
+
+    private function isContinuousSingleInOutRow(?DtrRec $row): bool
+    {
+        if (! $row) {
+            return false;
+        }
+
+        return ! empty($this->normalizeNullableTime($row->amin ?? null))
+            && empty($this->normalizeNullableTime($row->amout ?? null))
+            && empty($this->normalizeNullableTime($row->pmin ?? null))
+            && ! empty($this->normalizeNullableTime($row->pmout ?? null));
+    }
+
+    private function isSingleAmInPmInRow(?DtrRec $row): bool
+    {
+        if (! $row) {
+            return false;
+        }
+
+        return ! empty($this->normalizeNullableTime($row->amin ?? null))
+            && empty($this->normalizeNullableTime($row->amout ?? null))
+            && ! empty($this->normalizeNullableTime($row->pmin ?? null))
+            && empty($this->normalizeNullableTime($row->pmout ?? null));
     }
 
     private function approvedRecordWindow(Ovtimerec $approval): ?array

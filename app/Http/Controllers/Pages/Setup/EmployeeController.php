@@ -498,7 +498,7 @@ class EmployeeController extends Controller
                 'entrydate' => ['nullable'],
                 'dateperma' => ['nullable'],
                 'dateeffect' => ['nullable'],
-                'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced'],
+                'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced,key_personnel'],
                 'work_category' => ['nullable', 'string', 'in:office,non_office'],
                 'sssno' => ['nullable', 'string', 'max:50'],
                 'tin' => ['nullable', 'string', 'max:50'],
@@ -1182,6 +1182,7 @@ class EmployeeController extends Controller
         return match ((string) ($value ?: 'regular')) {
             'non_regularized' => 'Non-Regularized',
             'outsourced' => 'Outsourced',
+            'key_personnel' => 'Key Personnel',
             default => 'Regular',
         };
     }

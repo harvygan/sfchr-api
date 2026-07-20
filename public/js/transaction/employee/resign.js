@@ -295,6 +295,13 @@ function showError(title, text) {
     alert(text);
 }
 
+function formatMoney(value) {
+    return Number(value || 0).toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+}
+
 function clearResignValidationState() {
     $('#resignModal .is-invalid').removeClass('is-invalid');
 }
@@ -316,6 +323,85 @@ function getSaveErrorMessage(xhr) {
     }
 
     return message;
+}
+
+function loadResignationAccountabilities(id) {
+    return $.ajax({
+        type: 'GET',
+        url: `${ROUTES.accountabilityBase}/${id}/accountabilities`,
+        data: {},
+        headers: {
+            'X-CSRF-TOKEN': CSRF,
+            'Accept': 'application/json'
+        }
+    });
+}
+
+function renderAccountabilityPopup(data) {
+    const groups = data?.groups || [];
+    let hasRows = false;
+    let html = `
+        <div class="text-start">
+            <p class="mb-2">
+                Please review pending accountabilities for
+                <strong>${escapeHtml(data?.employee_name || 'this employee')}</strong>
+                before approving the resignation.
+            </p>
+    `;
+
+    groups.forEach(function (group) {
+        const items = group.items || [];
+
+        if (!items.length) {
+            return;
+        }
+
+        hasRows = true;
+        html += `
+            <div class="border rounded-3 mb-2 overflow-hidden">
+                <div class="bg-light fw-semibold px-2 py-1">${escapeHtml(group.title || 'Pending Item')}</div>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th>Item</th>
+                                <th>Status</th>
+                                <th class="text-end">Amount/Balance</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+        `;
+
+        items.forEach(function (item) {
+            html += `
+                <tr>
+                    <td>
+                        <div class="fw-semibold">${escapeHtml(item.label || '-')}</div>
+                        <small class="text-muted">${escapeHtml(item.detail || '')}</small>
+                    </td>
+                    <td>${escapeHtml(item.status || '-')}</td>
+                    <td class="text-end">${item.amount === null || typeof item.amount === 'undefined' ? '-' : formatMoney(item.amount)}</td>
+                </tr>
+            `;
+        });
+
+        html += `
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+    });
+
+    if (!hasRows) {
+        html += '<div class="alert alert-success mb-0">No pending issued items, vale, loans, account charges, or retention records found.</div>';
+    } else {
+        html += '<div class="alert alert-warning mb-0">Approving will still mark the employee as inactive. Make sure these accountabilities are cleared or acknowledged.</div>';
+    }
+
+    html += '</div>';
+
+    return html;
 }
 
 function resetResignModal() {
@@ -651,6 +737,11 @@ function handleResignationAction(id, action) {
         cancel: `${ROUTES.cancelBase}/${id}/cancel`
     };
 
+    if (action === 'approve') {
+        handleApproveResignationWithAccountabilities(id, actionUrls[action]);
+        return;
+    }
+
     if (typeof Swal === 'undefined') {
         if (!confirm(actionMessages[action] || 'Continue?')) {
             return;
@@ -679,6 +770,53 @@ function handleResignationAction(id, action) {
             remarks: result.value || ''
         });
     });
+}
+
+function handleApproveResignationWithAccountabilities(id, url) {
+    if (typeof Swal === 'undefined') {
+        if (confirm('Approving this resignation will mark the employee as Inactive. Continue?')) {
+            submitResignationAction(url, {});
+        }
+        return;
+    }
+
+    Swal.fire({
+        title: 'Checking accountabilities...',
+        text: 'Please wait while the system checks issued items, vale, loans, and other pending records.',
+        allowOutsideClick: false,
+        didOpen: function () {
+            Swal.showLoading();
+        }
+    });
+
+    loadResignationAccountabilities(id)
+        .done(function (response) {
+            const data = response?.data || {};
+
+            Swal.fire({
+                icon: data.has_pending ? 'warning' : 'question',
+                title: data.has_pending ? 'Pending Accountabilities Found' : 'Approve Resignation',
+                html: renderAccountabilityPopup(data),
+                input: 'textarea',
+                inputLabel: 'Approval Remarks',
+                inputPlaceholder: 'Optional remarks...',
+                width: data.has_pending ? '850px' : '560px',
+                showCancelButton: true,
+                confirmButtonText: 'Approve and Mark Inactive',
+                confirmButtonColor: '#198754'
+            }).then(function (result) {
+                if (!result.isConfirmed) {
+                    return;
+                }
+
+                submitResignationAction(url, {
+                    remarks: result.value || ''
+                });
+            });
+        })
+        .fail(function (xhr) {
+            showError('Failed', xhr.responseJSON?.message || 'Unable to check employee accountabilities.');
+        });
 }
 
 function submitResignationAction(url, payload) {

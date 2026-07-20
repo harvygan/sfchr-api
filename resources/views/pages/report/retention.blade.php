@@ -6,14 +6,32 @@
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <style>
     #retentionReportSearch {
-        max-width: 280px;
+        width: 280px;
     }
 
     .retention-report-filters {
         background: #f8fafc;
         border: 1px solid rgba(15, 23, 42, .08);
-        border-radius: 14px;
+        border-radius: 12px;
         padding: 14px;
+        margin-bottom: 14px;
+    }
+
+    .retention-report-filters .form-select,
+    .retention-report-filters .form-control {
+        height: 38px;
+    }
+
+    #retentionReportTable {
+        width: 100% !important;
+        margin: 0 !important;
+    }
+
+    #retentionReportTable th,
+    #retentionReportTable td {
+        white-space: nowrap;
+        vertical-align: middle;
+        font-size: .92rem;
     }
 
     .retention-detail-panel {
@@ -23,21 +41,9 @@
         padding: 14px;
     }
 
-    .retention-report-toolbar {
-        min-width: min(100%, 520px);
-    }
-
-    .retention-report-toolbar #retentionReportSearch {
-        min-width: 280px;
-    }
-
     @media (max-width: 575.98px) {
-        .retention-report-toolbar {
-            flex-wrap: wrap !important;
-        }
-
-        .retention-report-toolbar #retentionReportSearch {
-            min-width: 100%;
+        #retentionReportSearch {
+            width: 100%;
         }
     }
 </style>
@@ -51,27 +57,19 @@
                 <h5 class="mb-0 fw-semibold">Retention Authorization Report</h5>
                 <small class="text-muted">Monitor Authorization to Deduct requests and print historical ATD forms from snapshots.</small>
             </div>
-            <div class="d-flex gap-2 align-items-center flex-nowrap retention-report-toolbar">
+            <div class="d-flex gap-2 align-items-center flex-wrap">
                 @can('report retention print settings manage')
                 <button type="button" class="btn btn-outline-primary btn-sm" id="btnRetentionPrintSettings">
                     <i class="bi bi-printer"></i> Print Settings
                 </button>
                 @endcan
-                <input type="text" class="form-control form-control-sm" id="retentionReportSearch" placeholder="Search reference or employee...">
+                <input type="text" class="form-control form-control-sm table-search" id="retentionReportSearch" placeholder="Search reference or employee...">
             </div>
         </div>
-        <div class="card-body">
-            <div class="row g-3 mb-4">
-                <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Pending</small><h4 class="mb-0" id="retentionPending">0</h4></div></div>
-                <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Approved</small><h4 class="mb-0" id="retentionApproved">0</h4></div></div>
-                <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Rejected</small><h4 class="mb-0" id="retentionRejected">0</h4></div></div>
-                <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Cancelled</small><h4 class="mb-0" id="retentionCancelled">0</h4></div></div>
-                <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Completed</small><h4 class="mb-0" id="retentionCompleted">0</h4></div></div>
-            </div>
-
-            <div class="retention-report-filters mb-3">
+        <div class="card-body p-3">
+            <div class="retention-report-filters">
                 <div class="row g-3 align-items-end">
-                    <div class="col-md-3">
+                    <div class="col-lg-4 col-md-6">
                         <label class="form-label fw-semibold mb-1">Status</label>
                         <select class="form-select" id="retentionReportStatus">
                             <option value="all">All</option>
@@ -82,11 +80,11 @@
                             <option value="completed">Completed</option>
                         </select>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-lg-4 col-md-6">
                         <label class="form-label fw-semibold mb-1">Date From</label>
                         <input type="date" class="form-control" id="retentionReportDateFrom" value="{{ now()->subMonth()->format('Y-m-d') }}">
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-lg-4 col-md-6">
                         <label class="form-label fw-semibold mb-1">Date To</label>
                         <input type="date" class="form-control" id="retentionReportDateTo" value="{{ now()->format('Y-m-d') }}">
                     </div>
@@ -94,7 +92,7 @@
             </div>
 
             <div class="table-responsive">
-                <table class="table table-hover align-middle w-100" id="retentionReportTable">
+                <table class="table table-hover align-middle mb-0 w-100" id="retentionReportTable">
                     <thead class="table-light text-uppercase small">
                         <tr>
                             <th>Reference No.</th>
