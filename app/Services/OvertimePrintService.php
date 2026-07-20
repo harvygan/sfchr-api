@@ -38,7 +38,7 @@ class OvertimePrintService
 
     public function requestPayload(Ovtimereq $request): array
     {
-        $request->loadMissing(['employee.position', 'employee.branchDetail', 'employeeByDtr.position', 'employeeByDtr.branchDetail', 'approvedBy']);
+        $request->loadMissing(['employee.position', 'employee.branchDetail', 'employeeByDtr.position', 'employeeByDtr.branchDetail', 'approvedBy', 'segments']);
         $employee = $request->employee ?: $request->employeeByDtr;
         abort_if(!$employee, 404, 'Employee record not found.');
         $settings = $this->settings((int) $employee->branch);
@@ -66,6 +66,21 @@ class OvertimePrintService
 
     private function requestRows(Ovtimereq $request): array
     {
+        if ($request->segments->isNotEmpty()) {
+            return $request->segments
+                ->map(fn ($segment) => [
+                    'date' => $this->date($segment->ot_start_at),
+                    'particulars' => $request->purpose,
+                    'time_out' => $this->time($segment->ot_end_at),
+                    'hours' => number_format(
+                        round($segment->ot_start_at->diffInMinutes($segment->ot_end_at) / 60, 2),
+                        2
+                    ),
+                ])
+                ->values()
+                ->all();
+        }
+
         $from = $request->dincfdate ?: $request->datefiling;
         $to = $request->dinctdate ?: $from;
         $hours = $this->requestedHours($request);

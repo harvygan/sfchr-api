@@ -174,24 +174,27 @@
                             <input type="date" class="form-control" id="process_date_to" name="date_to" required>
                         </div>
 
-                        <div class="col-md-6">
-                            <label class="form-label">Filed OT Start</label>
-                            <input type="datetime-local" class="form-control" id="process_ot_start_at" readonly>
+                        <div class="col-12">
+                            <label class="form-label">Filed OT Time Range(s)</label>
+                            <div class="process-segment-list" id="process_ot_segments"></div>
                         </div>
 
-                        <div class="col-md-6">
-                            <label class="form-label">Filed OT End</label>
-                            <input type="datetime-local" class="form-control" id="process_ot_end_at" readonly>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label">Approved Payable Start</label>
-                            <input type="datetime-local" class="form-control" id="process_approved_payable_start_at" name="approved_payable_start_at">
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label">Approved Payable End</label>
-                            <input type="datetime-local" class="form-control" id="process_approved_payable_end_at" name="approved_payable_end_at">
+                        <div class="col-12">
+                            <label class="form-label">Approved Payable Time Range(s)</label>
+                            <div class="process-payable-list" id="process_payable_segments"></div>
+                            <template id="processPayableSegmentTemplate">
+                                <div class="process-payable-row">
+                                    <span class="process-segment-no">__NO__</span>
+                                    <div>
+                                        <label class="form-label small mb-1">Start</label>
+                                        <input type="datetime-local" class="form-control process-payable-start" name="approved_payable_segments[__INDEX__][start]" required>
+                                    </div>
+                                    <div>
+                                        <label class="form-label small mb-1">End</label>
+                                        <input type="datetime-local" class="form-control process-payable-end" name="approved_payable_segments[__INDEX__][end]" required>
+                                    </div>
+                                </div>
+                            </template>
                         </div>
 
                         <div class="col-12">
@@ -202,7 +205,7 @@
 
                         <div class="col-md-6">
                             <label class="form-label">Type of Benefit</label>
-                            <select class="form-select" id="benefit_id" name="benefit_id" required>
+                            <select class="form-select select2" id="benefit_id" name="benefit_id" required>
                                 <option value="">Select benefit...</option>
                             </select>
                         </div>
@@ -212,30 +215,6 @@
                             <input type="number" step="0.001" min="0" class="form-control" id="rate_per_hour" name="rate_per_hour" required>
                         </div>
 
-                        <div class="col-12">
-                            <hr class="my-2">
-                            <label class="form-label fw-semibold">Hour (24-Hour Format)</label>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label">AM In</label>
-                            <input type="time" class="form-control" id="process_am_in" name="am_in">
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label">AM Out</label>
-                            <input type="time" class="form-control" id="process_am_out" name="am_out">
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label">PM In</label>
-                            <input type="time" class="form-control" id="process_pm_in" name="pm_in">
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label">PM Out</label>
-                            <input type="time" class="form-control" id="process_pm_out" name="pm_out">
-                        </div>
                     </div>
                 </div>
             </div>

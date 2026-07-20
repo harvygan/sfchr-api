@@ -193,6 +193,32 @@
   margin-top:12px;
 }
 
+.ot-segments{
+  display:grid;
+  gap:12px;
+}
+
+.ot-segment-row{
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) 44px;
+  gap:12px;
+  align-items:end;
+  padding:12px;
+  border:1px solid var(--ot-border);
+  border-radius:14px;
+  background:#fff;
+}
+
+.ot-segment-remove{
+  width:42px;
+  height:42px;
+  padding:0;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:12px;
+}
+
 .ot-note{
   color:#dc3545;
   font-style:italic;
@@ -274,8 +300,13 @@
   }
 
   .ot-layout,
-  .ot-date-grid{
+  .ot-date-grid,
+  .ot-segment-row{
     grid-template-columns:1fr;
+  }
+
+  .ot-segment-remove{
+    width:100%;
   }
 
   #otModal .modal-dialog{

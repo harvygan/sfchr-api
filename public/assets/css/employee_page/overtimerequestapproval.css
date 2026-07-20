@@ -164,6 +164,55 @@
   word-break:break-word;
 }
 
+.otra-info-item-wide{
+  grid-column:1 / -1;
+}
+
+.otra-segment-list{
+  display:grid;
+  gap:8px;
+}
+
+.otra-payable-list{
+  display:grid;
+  gap:10px;
+}
+
+.otra-segment-row{
+  display:grid;
+  grid-template-columns:32px minmax(0, 1fr) auto minmax(0, 1fr);
+  gap:10px;
+  align-items:center;
+  padding:10px 12px;
+  border:1px solid var(--otra-border);
+  border-radius:12px;
+  background:#fff;
+  font-weight:600;
+}
+
+.otra-payable-row{
+  display:grid;
+  grid-template-columns:32px minmax(0, 1fr) minmax(0, 1fr);
+  gap:10px;
+  align-items:end;
+  padding:12px;
+  border:1px solid var(--otra-border);
+  border-radius:12px;
+  background:#fff;
+}
+
+.otra-segment-no{
+  width:26px;
+  height:26px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:999px;
+  background:var(--otra-primary-soft);
+  color:var(--otra-primary);
+  font-size:.8rem;
+}
+
 .otra-content-box{
   min-height:100px;
   border:1px solid var(--otra-border);
@@ -258,7 +307,9 @@
   }
 
   .otra-info-grid,
-  .otra-info-grid-2{
+  .otra-info-grid-2,
+  .otra-segment-row,
+  .otra-payable-row{
     grid-template-columns:1fr;
   }
 

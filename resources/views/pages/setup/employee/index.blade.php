@@ -548,5 +548,5 @@
   };
 </script>
 
-<script src="{{ asset('js/setup/employee.js') }}"></script>
+<script src="{{ asset('js/setup/employee.js') }}?v={{ filemtime(public_path('js/setup/employee.js')) }}"></script>
 @endsection

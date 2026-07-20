@@ -1,0 +1,39 @@
+#employeeServiceChargePage .card-header > .d-flex:last-child,
+#serviceChargePage .card-header > .d-flex:last-child{
+  flex-wrap: nowrap !important;
+}
+
+#escSearch,
+#scSearch{
+  width: 260px;
+  flex: 0 0 260px;
+}
+
+#employeeServiceChargePage .card-header .btn,
+#serviceChargePage .card-header .btn{
+  height: 38px;
+  padding: 0 14px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#escModal .select2-container,
+#serviceChargeModal .select2-container{
+  width: 100% !important;
+}
+
+@media (max-width: 575.98px){
+  #employeeServiceChargePage .card-header > .d-flex:last-child,
+  #serviceChargePage .card-header > .d-flex:last-child{
+    width: 100%;
+    flex-wrap: wrap !important;
+  }
+
+  #escSearch,
+  #scSearch{
+    width: 100%;
+    flex: 1 1 100%;
+  }
+}

@@ -3,6 +3,15 @@ const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 
+if (window.location.pathname.includes('/transaction/employee/per_employee_deduction')) {
+    const basePath = window.location.pathname.replace(/\/$/, '');
+
+    ROUTES.personalOptions = ROUTES.personalOptions || `${basePath}/options`;
+    ROUTES.personalList = ROUTES.personalList || `${basePath}/list`;
+    ROUTES.personalSave = ROUTES.personalSave || `${basePath}/save`;
+    ROUTES.personalDeactivate = ROUTES.personalDeactivate || `${basePath}/__ID__/deactivate`;
+}
+
 let obligDT = null;
 let addDT = null;
 let personalDT = null;
@@ -115,6 +124,10 @@ function buildAdditionalHead(columns) {
 }
 
 function initMainTable() {
+    if (!$('#obligTable').length) {
+        return;
+    }
+
     if ($.fn.DataTable.isDataTable('#obligTable')) {
         $('#obligTable').DataTable().destroy();
     }
@@ -145,6 +158,10 @@ function initMainTable() {
 }
 
 function initAdditionalTable() {
+    if (!$('#additionalTable').length) {
+        return;
+    }
+
     if ($.fn.DataTable.isDataTable('#additionalTable')) {
         $('#additionalTable').DataTable().destroy();
     }
@@ -175,6 +192,10 @@ function initAdditionalTable() {
 }
 
 function initPersonalTable() {
+    if (!$('#personalDeductionTable').length) {
+        return;
+    }
+
     if ($.fn.DataTable.isDataTable('#personalDeductionTable')) {
         $('#personalDeductionTable').DataTable().destroy();
     }
@@ -244,6 +265,10 @@ function initSelect2() {
 }
 
 function loadBranches() {
+    if (!ROUTES.branches || !$('#filterBranch').length) {
+        return;
+    }
+
     ajaxRequestCompat({
         method: 'GET',
         url: ROUTES.branches,
@@ -283,6 +308,13 @@ function loadBranches() {
 }
 
 function loadDepartments(branchId, callback = null) {
+    if (!ROUTES.departments || !$('#filterDepartment').length) {
+        if (typeof callback === 'function') {
+            callback();
+        }
+        return;
+    }
+
     ajaxRequestCompat({
         method: 'GET',
         url: ROUTES.departments,
@@ -328,6 +360,11 @@ function loadDepartments(branchId, callback = null) {
 }
 
 function autoUpdateAndLoad() {
+    if (!ROUTES.update || !$('#obligTable').length) {
+        loadObligatory();
+        return;
+    }
+
     if (!PERMISSIONS.edit) {
         loadObligatory();
         return;
@@ -360,6 +397,10 @@ function autoUpdateAndLoad() {
 }
 
 function loadObligatory() {
+    if (!ROUTES.list || !$('#obligTable').length) {
+        return;
+    }
+
     setStatus('Loading…', 'loading');
 
     ajaxRequestCompat({
@@ -387,6 +428,10 @@ function loadObligatory() {
 }
 
 function renderObligatory(rows) {
+    if (!obligDT) {
+        return;
+    }
+
     obligDT.clear();
 
     rows.forEach(function (row) {
@@ -414,6 +459,10 @@ function renderObligatory(rows) {
 }
 
 function loadAdditional() {
+    if (!ROUTES.additionalList || !$('#additionalTable').length) {
+        return;
+    }
+
     ajaxRequestCompat({
         method: 'GET',
         url: ROUTES.additionalList,
@@ -454,6 +503,10 @@ function makeAdditionalInput(employeeId, deductionId, value) {
 }
 
 function renderAdditional(rows) {
+    if (!addDT) {
+        return;
+    }
+
     addDT.clear();
 
     rows.forEach(function (row) {
@@ -486,6 +539,13 @@ function renderAdditional(rows) {
 }
 
 function loadPersonalOptions(callback = null) {
+    if (!ROUTES.personalOptions || !$('#personalEmployee').length || !$('#personalDeductionType').length) {
+        if (typeof callback === 'function') {
+            callback();
+        }
+        return;
+    }
+
     ajaxRequestCompat({
         method: 'GET',
         url: ROUTES.personalOptions,
@@ -517,6 +577,10 @@ function loadPersonalOptions(callback = null) {
 }
 
 function loadPersonalDeductions() {
+    if (!ROUTES.personalList || !$('#personalDeductionTable').length) {
+        return;
+    }
+
     ajaxRequestCompat({
         method: 'GET',
         url: ROUTES.personalList,
@@ -534,6 +598,10 @@ function loadPersonalDeductions() {
 }
 
 function renderPersonalDeductions(rows) {
+    if (!personalDT) {
+        return;
+    }
+
     personalDT.clear();
 
     rows.forEach(function (row) {
@@ -610,6 +678,15 @@ function savePersonalDeduction() {
         return;
     }
 
+    if (!ROUTES.personalSave) {
+        Swal.fire({
+            icon: 'error',
+            title: 'Missing Route',
+            text: 'Per-employee deduction save route is not configured. Please clear cache and reload.'
+        });
+        return;
+    }
+
     ajaxRequestCompat({
         method: 'POST',
         url: ROUTES.personalSave,
@@ -653,7 +730,7 @@ function savePersonalDeduction() {
 }
 
 function deactivatePersonalDeduction(id) {
-    if (!PERMISSIONS.edit || !id) {
+    if (!PERMISSIONS.edit || !id || !ROUTES.personalDeactivate) {
         return;
     }
 
@@ -696,7 +773,7 @@ function deactivatePersonalDeduction(id) {
 }
 
 function saveAdditional() {
-    if (!PERMISSIONS.edit) {
+    if (!PERMISSIONS.edit || !ROUTES.additionalSave) {
         return;
     }
 
@@ -1053,10 +1130,14 @@ $(document).ready(function () {
     personalDeductionModal = personalDeductionModalEl ? new bootstrap.Modal(personalDeductionModalEl) : null;
 
     bindEvents();
+    initMainTable();
     initPersonalTable();
 
-    if (PERMISSIONS.view) {
+    if (PERMISSIONS.view && $('#obligTable').length) {
         loadBranches();
+    }
+
+    if (PERMISSIONS.view && $('#personalDeductionTable').length) {
         loadPersonalOptions(function () {
             loadPersonalDeductions();
         });

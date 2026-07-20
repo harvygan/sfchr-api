@@ -7,16 +7,35 @@
 
 <style>
   #dtrSearch{
-    width:260px;
+    width:220px;
   }
 
   #dtrrecord .card-header .btn{
-    height:38px;
-    padding:0 14px;
+    height:36px;
+    padding:0 10px;
     white-space:nowrap;
     display:inline-flex;
     align-items:center;
     gap:6px;
+    font-size:.88rem;
+  }
+
+  #dtrrecord .dtr-header-actions{
+    margin-left:auto;
+    justify-content:flex-end;
+    flex:1 1 680px;
+    max-width:100%;
+    flex-wrap:wrap;
+    overflow-x:visible;
+  }
+
+  #dtrrecord .dtr-header-title{
+    flex:1 1 360px;
+    min-width:310px;
+  }
+
+  #dtrrecord .dtr-btn-short{
+    display:none;
   }
 
   #dtrrecord .dataTables_wrapper,
@@ -67,6 +86,17 @@
     white-space:normal;
   }
 
+  #bulkPostTableWrap{
+    max-height:360px;
+    overflow:auto;
+  }
+
+  #bulkPostTable th,
+  #bulkPostTable td{
+    white-space:nowrap;
+    vertical-align:middle;
+  }
+
   .dtr-filters{
     background:#f8fafc;
     border:1px solid rgba(15,23,42,.08);
@@ -104,6 +134,7 @@
     display:inline-flex;
     align-items:center;
     justify-content:center;
+    gap:6px;
     min-width:110px;
     padding:6px 14px;
     border-radius:999px;
@@ -115,6 +146,7 @@
     text-decoration:none;
     cursor:pointer;
     transition:all .15s ease-in-out;
+    line-height:1.2;
   }
 
   .click-pill:hover{
@@ -141,6 +173,29 @@
     border:1px solid #cbd5e1;
     cursor:default;
     text-decoration:none;
+  }
+
+  .dtr-header-post-btn{
+    border:1px solid #bfdbfe;
+    background:#eff6ff;
+    color:#1d4ed8;
+    font:inherit;
+    font-weight:700;
+    text-transform:uppercase;
+    padding:6px 12px;
+    border-radius:8px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+    min-width:86px;
+    transition:all .15s ease-in-out;
+  }
+
+  .dtr-header-post-btn:hover{
+    background:#dbeafe;
+    border-color:#93c5fd;
+    color:#1e40af;
   }
 
   #importModal .modal-content,
@@ -283,6 +338,19 @@
   }
 
   @media (max-width: 1199.98px){
+    #dtrrecord .dtr-header-actions{
+      flex:1 1 520px;
+      flex-wrap:wrap;
+    }
+
+    #dtrrecord .dtr-btn-full{
+      display:none;
+    }
+
+    #dtrrecord .dtr-btn-short{
+      display:inline;
+    }
+
     .filters-flex .filter-item{
       flex:1 1 calc(25% - 12px);
       min-width:160px;
@@ -290,6 +358,21 @@
   }
 
   @media (max-width: 991.98px){
+    #dtrrecord .card-header{
+      flex-wrap:wrap;
+    }
+
+    #dtrrecord .dtr-header-title,
+    #dtrrecord .dtr-header-actions{
+      flex:1 1 100%;
+      min-width:100%;
+    }
+
+    #dtrrecord .dtr-header-actions{
+      margin-left:0;
+      justify-content:flex-start;
+    }
+
     .filters-flex .filter-item{
       flex:1 1 calc(33.333% - 12px);
       min-width:160px;
@@ -304,13 +387,19 @@
   }
 
   @media (max-width: 575.98px){
+    #dtrrecord .dtr-header-actions{
+      align-items:stretch !important;
+    }
+
+    #dtrrecord .dtr-header-actions .btn,
+    #dtrrecord .dtr-header-actions #dtrSearch{
+      width:100%;
+      justify-content:center;
+    }
+
     .filters-flex .filter-item{
       flex:1 1 100%;
       min-width:100%;
-    }
-
-    #dtrSearch{
-      width:100%;
     }
   }
 </style>
@@ -321,19 +410,23 @@
 
   <div class="card border-0 shadow-sm">
 
-    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div>
+    <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
+      <div class="dtr-header-title">
         <h5 class="mb-0 fw-semibold">Final DTR Record</h5>
         <small class="text-muted">Import Raw Machine Logs, review Evaluated DTR, and manage final employee daily time records.</small>
       </div>
 
-      <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="dtr-header-actions d-flex align-items-center gap-2">
         <button class="btn btn-warning btn-sm" type="button" id="btnImportDtr">
-          <i class="bi bi-file-earmark-arrow-up"></i> Import Raw Machine Logs
+          <i class="bi bi-file-earmark-arrow-up"></i>
+          <span class="dtr-btn-full">Import Raw Machine Logs</span>
+          <span class="dtr-btn-short">Import Logs</span>
         </button>
 
         <button class="btn btn-primary btn-sm" type="button" id="btnMonthlyDtr">
-          <i class="bi bi-calendar3"></i> Monthly Evaluated DTR
+          <i class="bi bi-calendar3"></i>
+          <span class="dtr-btn-full">Monthly Evaluated DTR</span>
+          <span class="dtr-btn-short">Monthly DTR</span>
         </button>
 
         <button class="btn btn-success btn-sm text-white" type="button" id="btnPrintAllDtr">
@@ -345,25 +438,31 @@
         </button>
 
         <button class="btn btn-info btn-sm" type="button" id="btnEvaluateDtrAll">
-          <i class="bi bi-check2-square"></i> Evaluate Raw Logs
+          <i class="bi bi-check2-square"></i>
+          <span class="dtr-btn-full">Evaluate Raw Logs</span>
+          <span class="dtr-btn-short">Evaluate Logs</span>
+        </button>
+
+        <button class="btn btn-outline-secondary btn-sm" type="button" id="btnRefreshDtr">
+          <i class="bi bi-arrow-clockwise"></i> Refresh
         </button>
 
         <input
           type="text"
           id="dtrSearch"
+          name="dtr_record_table_search"
           class="form-control form-control-sm table-search"
           placeholder="Search..."
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
         >
       </div>
     </div>
 
     <div class="card-body p-3">
       <div class="dtr-filters">
-        <div class="alert alert-info py-2 small mb-3">
-          <strong>Machine Logs</strong> are raw punches from the biometric/device.
-          <strong>Evaluated DTR</strong> is the processed attendance after schedule, adjustments, grace period, leave, OB, and OT rules.
-          <strong>Final DTR Record</strong> is the HR/payroll view used for posting.
-        </div>
         <div class="filters-flex">
           <div class="filter-item branch-col">
             <label class="form-label">Branch</label>
@@ -419,8 +518,16 @@
               <th width="120">Em ID</th>
               <th>Name</th>
               <th width="120">Status</th>
-              <th width="100" class="text-center">Late</th>
-              <th width="100" class="text-center">OT</th>
+              <th width="100" class="text-center">
+                <button type="button" class="dtr-header-post-btn" id="btnBulkLatePost" title="Select all late rows and post">
+                  <i class="bi bi-send-check"></i> Late
+                </button>
+              </th>
+              <th width="100" class="text-center">
+                <button type="button" class="dtr-header-post-btn" id="btnBulkOtPost" title="Select all OT rows and post">
+                  <i class="bi bi-send-check"></i> OT
+                </button>
+              </th>
               <th width="220" class="text-center">Action</th>
             </tr>
           </thead>
@@ -588,6 +695,9 @@
       </div>
 
       <div class="modal-footer px-4 py-3 border-top">
+        <button type="button" class="btn btn-primary" id="btnSaveAdjustments">
+          <i class="bi bi-save"></i> Save Changes
+        </button>
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
       </div>
     </div>
@@ -826,6 +936,65 @@
   </div>
 </div>
 
+<div class="modal fade" id="bulkPostModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header px-4 py-3">
+        <div>
+          <h5 class="modal-title fw-semibold mb-1" id="bulkPostTitle">Bulk Post</h5>
+          <small class="text-muted" id="bulkPostSubtitle">Selected employees</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body px-4 py-3">
+        <div class="table-responsive border rounded-3" id="bulkPostTableWrap">
+          <table class="table table-bordered align-middle mb-0" id="bulkPostTable">
+            <thead class="table-light" id="bulkPostTableHead"></thead>
+            <tbody id="bulkPostTableBody"></tbody>
+            <tfoot id="bulkPostTableFoot"></tfoot>
+          </table>
+        </div>
+
+        <div class="row g-3 align-items-end mt-3">
+          <div class="col-md-2">
+            <label class="form-label">Post Period</label>
+            <select class="form-select" id="bulkPostMonth"></select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">&nbsp;</label>
+            <select class="form-select" id="bulkPostYear"></select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">&nbsp;</label>
+            <select class="form-select" id="bulkPostCutoff">
+              <option value="1">15th of the Month</option>
+              <option value="2">30th of the Month</option>
+            </select>
+          </div>
+          <div class="col-md-3" id="bulkLateDeductionWrap">
+            <label class="form-label">Deduction</label>
+            <select class="form-select" id="bulkLateDeductionType"></select>
+          </div>
+          <div class="col-md-3" id="bulkOtBenefitWrap">
+            <label class="form-label">Type of Benefit</label>
+            <select class="form-select" id="bulkOtBenefitType"></select>
+          </div>
+          <div class="col-md-2">
+            <div class="text-muted small mb-1">Total</div>
+            <div class="ot-post-total-box" id="bulkPostGrandTotal">0.00</div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer px-4 py-3 border-top">
+        <button type="button" class="btn btn-success" id="btnSubmitBulkPost">
+          <i class="bi bi-send-check"></i> Post
+        </button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal fade" id="postListModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0 shadow-lg">
@@ -876,11 +1045,15 @@ window.pageConfig = {
     otBreakdown: "{{ route('transaction.daily_time_record.dtr_record.ot_breakdown') }}",
     latePostForm: "{{ route('transaction.daily_time_record.dtr_record.late_post_form') }}",
     latePostSalary: "{{ route('transaction.daily_time_record.dtr_record.late_post_salary') }}",
+    bulkLatePostForm: "{{ route('transaction.daily_time_record.dtr_record.bulk_late_post_form') }}",
+    bulkLatePostSalary: "{{ route('transaction.daily_time_record.dtr_record.bulk_late_post_salary') }}",
     latePostLeave: "{{ route('transaction.daily_time_record.dtr_record.late_post_leave') }}",
     latePostHistory: "{{ route('transaction.daily_time_record.dtr_record.late_post_history') }}",
     latePostHistoryDelete: "{{ route('transaction.daily_time_record.dtr_record.late_post_history_delete') }}",
     otPostForm: "{{ route('transaction.daily_time_record.dtr_record.ot_post_form') }}",
     otPostSave: "{{ route('transaction.daily_time_record.dtr_record.ot_post_save') }}",
+    bulkOtPostForm: "{{ route('transaction.daily_time_record.dtr_record.bulk_ot_post_form') }}",
+    bulkOtPostSave: "{{ route('transaction.daily_time_record.dtr_record.bulk_ot_post_save') }}",
     otPostHistory: "{{ route('transaction.daily_time_record.dtr_record.ot_post_history') }}",
     otPostHistoryDelete: "{{ route('transaction.daily_time_record.dtr_record.ot_post_history_delete') }}"
   },

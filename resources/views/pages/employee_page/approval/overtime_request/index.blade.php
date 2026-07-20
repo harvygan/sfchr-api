@@ -194,32 +194,9 @@
                                     <div class="otra-info-value" id="view_approved_by"></div>
                                 </div>
 
-                                <div class="otra-info-item">
-                                    <span class="otra-info-label">AM In</span>
-                                    <div class="otra-info-value" id="view_am_in"></div>
-                                </div>
-
-                                <div class="otra-info-item">
-                                    <span class="otra-info-label">AM Out</span>
-                                    <div class="otra-info-value" id="view_am_out"></div>
-                                </div>
-
-                                <div class="otra-info-item">
-                                    <span class="otra-info-label">PM In</span>
-                                    <div class="otra-info-value" id="view_pm_in"></div>
-                                </div>
-
-                                <div class="otra-info-item">
-                                    <span class="otra-info-label">PM Out</span>
-                                    <div class="otra-info-value" id="view_pm_out"></div>
-                                </div>
-                                <div class="otra-info-item">
-                                    <span class="otra-info-label">Filed OT Start</span>
-                                    <div class="otra-info-value" id="view_ot_start_at"></div>
-                                </div>
-                                <div class="otra-info-item">
-                                    <span class="otra-info-label">Filed OT End</span>
-                                    <div class="otra-info-value" id="view_ot_end_at"></div>
+                                <div class="otra-info-item otra-info-item-wide">
+                                    <span class="otra-info-label">Filed OT Time Range(s)</span>
+                                    <div class="otra-segment-list" id="view_ot_segments"></div>
                                 </div>
                             </div>
 
@@ -241,11 +218,21 @@
                             <div class="otra-section-divider" id="payableAdjustmentWrap">
                                 <label class="form-label fw-semibold">Approved Payable OT Time</label>
                                 <div class="row g-2">
-                                    <div class="col-md-6">
-                                        <input type="datetime-local" class="form-control" id="approved_payable_start_at">
-                                    </div>
-                                    <div class="col-md-6">
-                                        <input type="datetime-local" class="form-control" id="approved_payable_end_at">
+                                    <div class="col-12">
+                                        <div class="otra-payable-list" id="approved_payable_segments"></div>
+                                        <template id="approvedPayableSegmentTemplate">
+                                            <div class="otra-payable-row">
+                                                <span class="otra-segment-no">__NO__</span>
+                                                <div>
+                                                    <label class="form-label small mb-1">Start</label>
+                                                    <input type="datetime-local" class="form-control approved-payable-start" name="approved_payable_segments[__INDEX__][start]" required>
+                                                </div>
+                                                <div>
+                                                    <label class="form-label small mb-1">End</label>
+                                                    <input type="datetime-local" class="form-control approved-payable-end" name="approved_payable_segments[__INDEX__][end]" required>
+                                                </div>
+                                            </div>
+                                        </template>
                                     </div>
                                     <div class="col-12">
                                         <textarea class="form-control" rows="2" id="manual_adjustment_reason" placeholder="Adjustment reason"></textarea>

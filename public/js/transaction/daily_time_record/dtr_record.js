@@ -11,8 +11,10 @@ let adjustPasswordModal = null;
 let adjustModal = null;
 let latePostModal = null;
 let otPostModal = null;
+let bulkPostModal = null;
 let postListModal = null;
 let postListMode = 'late';
+let dtrLoadedRows = [];
 
 let latePostState = {
     dtrid: '',
@@ -23,6 +25,12 @@ let latePostState = {
 let otPostState = {
     dtrid: '',
     employeeName: '',
+    payload: null
+};
+
+let bulkPostState = {
+    mode: '',
+    dtrids: [],
     payload: null
 };
 
@@ -90,13 +98,13 @@ const dtrAllTable = $('#dtrAllTable').DataTable({
 const adjustTable = $('#adjustTable').DataTable({
     deferRender: true,
     processing: true,
-    paging: true,
+    paging: false,
     searching: false,
     ordering: false,
     lengthChange: false,
     autoWidth: false,
     responsive: false,
-    scrollX: false,
+    scrollX: true,
     dom: 't',
     language: {
         emptyTable: 'No adjustment records found.'
@@ -153,6 +161,12 @@ function buildPostListTable(mode) {
 }
 
 $(document).ready(function () {
+    $('#dtrSearch').val('');
+    setTimeout(function () {
+        $('#dtrSearch').val('');
+        dtrTable.search('').draw();
+    }, 150);
+
     importModal = new bootstrap.Modal(document.getElementById('importModal'));
     monthlyModal = new bootstrap.Modal(document.getElementById('monthlyModal'));
     dtrAllModal = new bootstrap.Modal(document.getElementById('dtrAllModal'));
@@ -160,6 +174,7 @@ $(document).ready(function () {
     adjustModal = new bootstrap.Modal(document.getElementById('adjustModal'));
     latePostModal = new bootstrap.Modal(document.getElementById('latePostModal'));
     otPostModal = new bootstrap.Modal(document.getElementById('otPostModal'));
+    bulkPostModal = new bootstrap.Modal(document.getElementById('bulkPostModal'));
     postListModal = new bootstrap.Modal(document.getElementById('postListModal'));
 
     buildPostListTable('late');
@@ -204,6 +219,10 @@ function bindEvents() {
         openMonthlyModal();
     });
 
+    $('#btnRefreshDtr').on('click', function () {
+        window.location.reload();
+    });
+
     $('#btnPrintAllDtr').on('click', function () {
         printAllDtr();
     });
@@ -216,12 +235,24 @@ function bindEvents() {
         evaluateDtrAll();
     });
 
+    $('#btnBulkLatePost').on('click', function () {
+        openBulkPost('late');
+    });
+
+    $('#btnBulkOtPost').on('click', function () {
+        openBulkPost('ot');
+    });
+
     $('#btnEvaluateMonthlyAll').on('click', function () {
         evaluateMonthlyAll();
     });
 
     $('#btnSubmitAdjustPassword').on('click', function () {
         submitAdjustPassword();
+    });
+
+    $('#btnSaveAdjustments').on('click', function () {
+        saveAllAdjustments();
     });
 
     $('#btnSubmitLateSalaryPost').on('click', function () {
@@ -234,6 +265,10 @@ function bindEvents() {
 
     $('#btnSubmitOtPost').on('click', function () {
         submitOtPost();
+    });
+
+    $('#btnSubmitBulkPost').on('click', function () {
+        submitBulkPost();
     });
 
     $('#btnCancelOtPost').on('click', function () {
@@ -260,7 +295,20 @@ function applyPermissionUI() {
         $('#btnEvaluateMonthlyAll').addClass('d-none');
     }
 
+    if (!PERMISSIONS.postLate) {
+        $('#btnBulkLatePost').addClass('d-none');
+    }
+
+    if (!PERMISSIONS.postOt) {
+        $('#btnBulkOtPost').addClass('d-none');
+    }
+
+    if (!PERMISSIONS.adjust) {
+        $('#btnSaveAdjustments').addClass('d-none');
+    }
+
     if (!PERMISSIONS.view) {
+        $('#btnRefreshDtr').addClass('d-none');
         $('#dtrSearch').prop('disabled', true);
         $('#branch').prop('disabled', true);
         $('#department').prop('disabled', true);
@@ -306,6 +354,11 @@ function initSelect2() {
     $('#otPostMonth, #otPostYear, #otPostCutoff, #otPostBenefitType').select2({
         ...s2Base,
         dropdownParent: $('#otPostModal')
+    });
+
+    $('#bulkPostMonth, #bulkPostYear, #bulkPostCutoff, #bulkLateDeductionType, #bulkOtBenefitType').select2({
+        ...s2Base,
+        dropdownParent: $('#bulkPostModal')
     });
 }
 
@@ -380,14 +433,14 @@ function initPeriodDropdowns() {
         const curM = now.getMonth() + 1;
         const curY = now.getFullYear();
 
-        const $m = $('#periodMonth, #lateSalaryPostMonth, #otPostMonth');
+        const $m = $('#periodMonth, #lateSalaryPostMonth, #otPostMonth, #bulkPostMonth');
         $m.empty();
 
         months.forEach(function (x) {
             $m.append(`<option value="${x.v}" ${x.v === curM ? 'selected' : ''}>${x.t}</option>`);
         });
 
-        const $y = $('#periodYear, #lateSalaryPostYear, #otPostYear');
+        const $y = $('#periodYear, #lateSalaryPostYear, #otPostYear, #bulkPostYear');
         $y.empty();
 
         for (let yy = curY; yy >= 2005; yy--) {
@@ -400,6 +453,7 @@ function initPeriodDropdowns() {
 
         $('#lateSalaryPostCutoff').val(defaultPostCutoff);
         $('#otPostCutoff').val(defaultPostCutoff);
+        $('#bulkPostCutoff').val(defaultPostCutoff);
 
         resolve();
     });
@@ -535,7 +589,7 @@ function loadDeductions() {
             url: ROUTES.deductions,
             success: function (res) {
                 const rows = res.data || [];
-                const $el = $('#lateSalaryDeductionType');
+                const $el = $('#lateSalaryDeductionType, #bulkLateDeductionType');
                 $el.empty().append('<option value="">Select Deduction</option>');
 
                 rows.forEach(function (row) {
@@ -546,7 +600,7 @@ function loadDeductions() {
                 resolve();
             },
             error: function () {
-                $('#lateSalaryDeductionType').empty().append('<option value="">Select Deduction</option>');
+                $('#lateSalaryDeductionType, #bulkLateDeductionType').empty().append('<option value="">Select Deduction</option>');
                 resolve();
             }
         });
@@ -560,7 +614,7 @@ function loadBenefits() {
             url: ROUTES.benefits,
             success: function (res) {
                 const rows = res.data || [];
-                const $el = $('#otPostBenefitType');
+                const $el = $('#otPostBenefitType, #bulkOtBenefitType');
                 $el.empty().append('<option value="">Select Benefit Type</option>');
 
                 rows.forEach(function (row) {
@@ -568,10 +622,20 @@ function loadBenefits() {
                     $el.append(`<option value="${row.id}">${escapeHtml(label)}</option>`);
                 });
 
+                const selectedBenefitId = otPostState.payload?.default_benefit_id;
+                if (selectedBenefitId) {
+                    $('#otPostBenefitType').val(String(selectedBenefitId)).trigger('change.select2');
+                }
+
+                const bulkSelectedBenefitId = bulkPostState.payload?.default_benefit_id;
+                if (bulkSelectedBenefitId) {
+                    $('#bulkOtBenefitType').val(String(bulkSelectedBenefitId)).trigger('change.select2');
+                }
+
                 resolve();
             },
             error: function () {
-                $('#otPostBenefitType').empty().append('<option value="">Select Benefit Type</option>');
+                $('#otPostBenefitType, #bulkOtBenefitType').empty().append('<option value="">Select Benefit Type</option>');
                 resolve();
             }
         });
@@ -580,6 +644,7 @@ function loadBenefits() {
 
 function loadDtrRecords() {
     if (!PERMISSIONS.view) {
+        dtrLoadedRows = [];
         dtrTable.clear().draw(false);
         return;
     }
@@ -587,6 +652,7 @@ function loadDtrRecords() {
     const f = getFilters();
 
     if (!f.month || !f.year || !f.cutoff) {
+        dtrLoadedRows = [];
         return;
     }
 
@@ -596,6 +662,7 @@ function loadDtrRecords() {
         data: f,
         success: function (res) {
             const list = res.data?.list || [];
+            dtrLoadedRows = list;
 
             const rows = list.map(function (r, idx) {
                 const dtrid = r.dtrid || '';
@@ -679,7 +746,201 @@ function loadDtrRecords() {
         },
         error: function (xhr) {
             Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load DTR records.', 'error');
+            dtrLoadedRows = [];
             dtrTable.clear().draw(false);
+        }
+    });
+}
+
+function openBulkPost(mode) {
+    const isLate = mode === 'late';
+
+    if (isLate && !PERMISSIONS.postLate) {
+        Swal.fire('Denied', 'You do not have permission to post late records.', 'warning');
+        return;
+    }
+
+    if (!isLate && !PERMISSIONS.postOt) {
+        Swal.fire('Denied', 'You do not have permission to post OT records.', 'warning');
+        return;
+    }
+
+    const selectedRows = dtrLoadedRows
+        .filter(function (row) {
+            const minutes = Number(isLate ? (row.late_minutes || 0) : (row.ot_minutes || 0));
+            const postedCount = Number(isLate ? (row.posted_late_count || 0) : (row.posted_ot_count || 0));
+
+            return minutes > 0 && postedCount <= 0;
+        })
+        .map(function (row) {
+            return {
+                dtrid: row.dtrid || '',
+                name: row.name || '',
+                value: isLate ? (row.late || '0') : (row.ot || '0')
+            };
+        })
+        .filter(function (row) {
+            return row.dtrid !== '';
+        });
+
+    if (selectedRows.length === 0) {
+        Swal.fire('No records', `No unposted ${isLate ? 'late' : 'OT'} rows found for the current filters.`, 'info');
+        return;
+    }
+
+    const f = getFilters();
+    const defaultPostCutoff = ['1', '2'].includes(String(f.cutoff || '1')) ? String(f.cutoff || '1') : '1';
+
+    bulkPostState = {
+        mode: mode,
+        dtrids: selectedRows.map(function (row) {
+            return row.dtrid;
+        }),
+        payload: null
+    };
+
+    $('#bulkPostTitle').text(`Bulk ${isLate ? 'Late' : 'OT'} Posting`);
+    $('#bulkPostSubtitle').text(`${selectedRows.length} selected unposted ${isLate ? 'late' : 'OT'} employee(s)`);
+    $('#bulkPostMonth').val(f.month).trigger('change.select2');
+    $('#bulkPostYear').val(f.year).trigger('change.select2');
+    $('#bulkPostCutoff').val(defaultPostCutoff).trigger('change.select2');
+    $('#bulkLateDeductionWrap').toggleClass('d-none', !isLate);
+    $('#bulkOtBenefitWrap').toggleClass('d-none', isLate);
+    $('#bulkPostGrandTotal').text('0.00');
+    $('#btnSubmitBulkPost').prop('disabled', true);
+
+    $('#bulkPostTableHead').html(isLate
+        ? '<tr><th>No.</th><th>Employee</th><th class="text-end">Late</th><th class="text-end">Days</th><th class="text-end">Hours</th><th class="text-end">Minutes</th><th class="text-end">Total</th></tr>'
+        : '<tr><th>No.</th><th>Employee</th><th class="text-end">OT Rows</th><th class="text-end">Hours</th><th class="text-end">Total</th></tr>');
+    $('#bulkPostTableBody').html(`<tr><td colspan="${isLate ? 7 : 5}" class="text-center text-muted py-4">Loading...</td></tr>`);
+    $('#bulkPostTableFoot').empty();
+
+    bulkPostModal.show();
+
+    request({
+        method: 'GET',
+        url: isLate ? ROUTES.bulkLatePostForm : ROUTES.bulkOtPostForm,
+        data: Object.assign({}, f, {
+            dtrids: JSON.stringify(bulkPostState.dtrids)
+        }),
+        success: function (res) {
+            bulkPostState.payload = res.data || { rows: [] };
+            fillBulkPostModal(bulkPostState.payload);
+        },
+        error: function (xhr) {
+            $('#bulkPostTableBody').html(`<tr><td colspan="${isLate ? 7 : 5}" class="text-center text-danger py-4">Unable to load selected records.</td></tr>`);
+            Swal.fire('Error', xhr?.responseJSON?.message || `Unable to load bulk ${isLate ? 'late' : 'OT'} posting.`, 'error');
+        }
+    });
+}
+
+function fillBulkPostModal(data) {
+    const rows = data.rows || [];
+    const isLate = bulkPostState.mode === 'late';
+    const colCount = isLate ? 7 : 5;
+
+    if (rows.length === 0) {
+        $('#bulkPostTableBody').html(`<tr><td colspan="${colCount}" class="text-center text-muted py-4">No unposted records found.</td></tr>`);
+        $('#bulkPostTableFoot').empty();
+        $('#bulkPostGrandTotal').text('0.00');
+        $('#btnSubmitBulkPost').prop('disabled', true);
+        return;
+    }
+
+    const bodyHtml = rows.map(function (row, idx) {
+        if (isLate) {
+            return `<tr>
+                <td>${row.no ?? (idx + 1)}</td>
+                <td>${escapeHtml(row.employee_name || '')}</td>
+                <td class="text-end">${escapeHtml(row.late || '0')}</td>
+                <td class="text-end">${escapeHtml(row.days ?? 0)}</td>
+                <td class="text-end">${escapeHtml(row.hours ?? 0)}</td>
+                <td class="text-end">${escapeHtml(row.minutes ?? 0)}</td>
+                <td class="text-end">${escapeHtml(row.total_text || '0.00')}</td>
+            </tr>`;
+        }
+
+        return `<tr>
+            <td>${row.no ?? (idx + 1)}</td>
+            <td>${escapeHtml(row.employee_name || '')}</td>
+            <td class="text-end">${escapeHtml(row.row_count ?? 0)}</td>
+            <td class="text-end">${escapeHtml(row.hours ?? '0.00')}</td>
+            <td class="text-end">${escapeHtml(row.total_text || '0.00')}</td>
+        </tr>`;
+    }).join('');
+
+    $('#bulkPostTableBody').html(bodyHtml);
+    $('#bulkPostTableFoot').html(`<tr>
+        <th colspan="${colCount - 1}" class="text-end">Total</th>
+        <th class="text-end">${escapeHtml(data.grand_total_text || '0.00')}</th>
+    </tr>`);
+    $('#bulkPostGrandTotal').text(data.grand_total_text || '0.00');
+    $('#btnSubmitBulkPost').prop('disabled', false);
+
+    if (!isLate && data.default_benefit_id) {
+        $('#bulkOtBenefitType').val(String(data.default_benefit_id)).trigger('change.select2');
+    }
+}
+
+function submitBulkPost() {
+    if (!bulkPostState.mode || bulkPostState.dtrids.length === 0) {
+        return;
+    }
+
+    const isLate = bulkPostState.mode === 'late';
+
+    if (isLate && !PERMISSIONS.postLate) {
+        return;
+    }
+
+    if (!isLate && !PERMISSIONS.postOt) {
+        return;
+    }
+
+    if (isLate && !$('#bulkLateDeductionType').val()) {
+        Swal.fire('Validation', 'Please select a deduction type.', 'warning');
+        return;
+    }
+
+    if (!isLate && !$('#bulkOtBenefitType').val()) {
+        Swal.fire('Validation', 'Please select a benefit type.', 'warning');
+        return;
+    }
+
+    const f = getFilters();
+    $('#btnSubmitBulkPost').prop('disabled', true);
+
+    request({
+        method: 'POST',
+        url: isLate ? ROUTES.bulkLatePostSalary : ROUTES.bulkOtPostSave,
+        data: {
+            _token: CSRF,
+            dtrids: JSON.stringify(bulkPostState.dtrids),
+            month: f.month,
+            year: f.year,
+            cutoff: f.cutoff,
+            base_from: f.base_from,
+            base_to: f.base_to,
+            post_month: $('#bulkPostMonth').val(),
+            post_year: $('#bulkPostYear').val(),
+            post_cutoff: $('#bulkPostCutoff').val(),
+            deduction_id: $('#bulkLateDeductionType').val(),
+            benefit_id: $('#bulkOtBenefitType').val()
+        },
+        success: function (res) {
+            if (res.status) {
+                bulkPostModal.hide();
+                bulkPostState = { mode: '', dtrids: [], payload: null };
+                Swal.fire({ icon: 'success', title: 'Posted!', text: res.message || 'Bulk posting complete.', timer: 1500, showConfirmButton: false });
+                loadDtrRecords();
+            } else {
+                $('#btnSubmitBulkPost').prop('disabled', false);
+                Swal.fire('Error', res.message || `Bulk ${isLate ? 'late' : 'OT'} post failed.`, 'error');
+            }
+        },
+        error: function (xhr) {
+            $('#btnSubmitBulkPost').prop('disabled', false);
+            Swal.fire('Error', xhr?.responseJSON?.message || `Bulk ${isLate ? 'late' : 'OT'} post failed.`, 'error');
         }
     });
 }
@@ -990,8 +1251,8 @@ function submitLateSalaryPost() {
         },
         success: function (res) {
             if (res.status) {
-                Swal.fire({ icon: 'success', title: 'Posted!', timer: 1200, showConfirmButton: false });
                 latePostModal.hide();
+                Swal.fire({ icon: 'success', title: 'Posted!', timer: 1200, showConfirmButton: false });
                 loadDtrRecords();
             } else {
                 Swal.fire('Error', res.message || 'Late salary post failed.', 'error');
@@ -1031,8 +1292,8 @@ function submitLateLeavePost() {
         },
         success: function (res) {
             if (res.status) {
-                Swal.fire({ icon: 'success', title: 'Posted!', timer: 1200, showConfirmButton: false });
                 latePostModal.hide();
+                Swal.fire({ icon: 'success', title: 'Posted!', timer: 1200, showConfirmButton: false });
                 loadDtrRecords();
             } else {
                 Swal.fire('Error', res.message || 'Late leave post failed.', 'error');
@@ -1093,6 +1354,10 @@ function fillOtPostModal(data) {
     otPostTable.clear().rows.add(tableRows).draw(false);
     $('#otPostGrandTotal').text(data.grand_total_text ?? '0.00');
     $('#otPostSummaryAmount').text(data.grand_total_text ?? '0.00');
+
+    if (data.default_benefit_id) {
+        $('#otPostBenefitType').val(String(data.default_benefit_id)).trigger('change.select2');
+    }
 }
 
 function updateOtRow(index, hoursValue) {
@@ -1144,8 +1409,8 @@ function submitOtPost() {
         },
         success: function (res) {
             if (res.status) {
-                Swal.fire({ icon: 'success', title: 'Posted!', timer: 1200, showConfirmButton: false });
                 otPostModal.hide();
+                Swal.fire({ icon: 'success', title: 'Posted!', timer: 1200, showConfirmButton: false });
                 loadDtrRecords();
             } else {
                 Swal.fire('Error', res.message || 'OT post failed.', 'error');
@@ -1237,7 +1502,10 @@ function openAdjustModal(dtrid, name) {
         data: {
             dtrid: dtrid,
             month: f.month,
-            year: f.year
+            year: f.year,
+            cutoff: f.cutoff,
+            base_from: f.base_from,
+            base_to: f.base_to
         },
         success: function (res) {
             const list = res.data?.list || [];
@@ -1277,10 +1545,19 @@ function adjustmentInput(row, field) {
             class="form-control form-control-sm adjust-input"
             value="${escapeHtml(value)}"
             data-prev="${escapeHtml(value)}"
+            data-record-id="${escapeHtml(recordId)}"
+            data-dtrid="${escapeHtml(dtrid)}"
+            data-date="${escapeHtml(date)}"
+            data-field="${escapeHtml(field)}"
             ${disabled}
-            onchange="saveAdjustment(this, '${escapeJs(recordId)}','${escapeJs(dtrid)}','${escapeJs(date)}','${escapeJs(field)}')"
+            oninput="markAdjustmentChanged(this)"
         >
     `;
+}
+
+function markAdjustmentChanged(el) {
+    const changed = (el.value || '') !== (el.dataset.prev || '');
+    $(el).toggleClass('border-warning', changed);
 }
 
 function saveAdjustment(el, recordId, dtrid, date, field) {
@@ -1315,6 +1592,58 @@ function saveAdjustment(el, recordId, dtrid, date, field) {
             Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to save adjustment.', 'error');
         }
     });
+}
+
+async function saveAllAdjustments() {
+    if (!PERMISSIONS.adjust) {
+        return;
+    }
+
+    const changedInputs = $('.adjust-input').filter(function () {
+        return (this.value || '') !== (this.dataset.prev || '');
+    }).toArray();
+
+    if (changedInputs.length === 0) {
+        Swal.fire('No changes', 'There are no DTR changes to save.', 'info');
+        return;
+    }
+
+    const $button = $('#btnSaveAdjustments');
+    const originalHtml = $button.html();
+
+    $button
+        .prop('disabled', true)
+        .html('<span class="spinner-border spinner-border-sm me-1"></span> Saving...');
+
+    try {
+        for (const el of changedInputs) {
+            const value = el.value || '';
+
+            await $.ajax({
+                type: 'POST',
+                url: ROUTES.updateAdjustment,
+                data: {
+                    _token: CSRF,
+                    record_id: el.dataset.recordId || '',
+                    dtrid: el.dataset.dtrid || '',
+                    date: el.dataset.date || '',
+                    field: el.dataset.field || '',
+                    value: value,
+                    old_value: el.dataset.prev || ''
+                }
+            });
+
+            el.dataset.prev = value;
+            $(el).removeClass('border-warning');
+        }
+
+        loadDtrRecords();
+        Swal.fire({ icon: 'success', title: 'Saved!', timer: 1200, showConfirmButton: false });
+    } catch (xhr) {
+        Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to save adjustment.', 'error');
+    } finally {
+        $button.prop('disabled', false).html(originalHtml);
+    }
 }
 
 function evaluateDtrAll() {
@@ -1521,12 +1850,12 @@ function deleteDtrBatch() {
         if (!r.isConfirmed) return;
 
         request({
-            method: 'DELETE',
+            method: 'POST',
             url: ROUTES.delete,
-            data: Object.assign({ _token: CSRF }, f),
+            data: Object.assign({ _token: CSRF, _method: 'DELETE' }, f),
             success: function (res) {
                 if (res.status) {
-                    Swal.fire({ icon: 'success', title: 'Deleted!', timer: 1100, showConfirmButton: false });
+                    Swal.fire({ icon: 'success', title: 'Deleted!', text: res.message || '', timer: 1600, showConfirmButton: false });
                     loadDtrRecords();
                 } else {
                     Swal.fire('Error', res.message || 'Delete failed.', 'error');
@@ -1561,12 +1890,12 @@ function deleteOneDtr(dtrid, name) {
         if (!r.isConfirmed) return;
 
         request({
-            method: 'DELETE',
+            method: 'POST',
             url: ROUTES.deleteOne,
-            data: Object.assign({ _token: CSRF, dtrid: dtrid }, f),
+            data: Object.assign({ _token: CSRF, _method: 'DELETE', dtrid: dtrid }, f),
             success: function (res) {
                 if (res.status) {
-                    Swal.fire({ icon: 'success', title: 'Deleted!', timer: 1100, showConfirmButton: false });
+                    Swal.fire({ icon: 'success', title: 'Deleted!', text: res.message || '', timer: 1600, showConfirmButton: false });
                     loadDtrRecords();
                 } else {
                     Swal.fire('Error', res.message || 'Delete failed.', 'error');

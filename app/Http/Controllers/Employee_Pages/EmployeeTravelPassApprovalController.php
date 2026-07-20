@@ -45,9 +45,14 @@ class EmployeeTravelPassApprovalController extends Controller
         return response()->json(['data' => $this->query()->findOrFail($id)]);
     }
 
-    public function approve(int $id)
+    public function approve(Request $request, int $id)
     {
-        $this->act($id, 'approved');
+        $validated = $request->validate([
+            'approved_allowance_amount' => ['nullable', 'numeric', 'min:0'],
+            'allowance_approval_remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $this->act($id, 'approved', null, $validated);
 
         return response()->json(['status' => true, 'message' => 'Travel pass approved and synchronized to DTR successfully.']);
     }
@@ -60,13 +65,13 @@ class EmployeeTravelPassApprovalController extends Controller
         return response()->json(['status' => true, 'message' => 'Travel pass rejected successfully.']);
     }
 
-    private function act(int $id, string $status, ?string $reason = null): void
+    private function act(int $id, string $status, ?string $reason = null, array $allowance = []): void
     {
-        DB::transaction(function () use ($id, $status, $reason) {
+        DB::transaction(function () use ($id, $status, $reason, $allowance) {
             $pass = $this->query()->lockForUpdate()->findOrFail($id);
             abort_unless($pass->status === 'pending', 422, 'Travel pass is already processed.');
 
-            $pass->update([
+            $payload = [
                 'status' => $status,
                 'approved_at' => $status === 'approved' ? now() : null,
                 'rejected_at' => $status === 'rejected' ? now() : null,
@@ -74,7 +79,18 @@ class EmployeeTravelPassApprovalController extends Controller
                 'action_user_id' => Auth::id(),
                 'action_ip' => request()->ip(),
                 'action_user_agent' => request()->userAgent(),
-            ]);
+            ];
+
+            if ($status === 'approved' && (bool) ($pass->is_payrollable ?? false)) {
+                $payload['approved_allowance_amount'] = isset($allowance['approved_allowance_amount']) && $allowance['approved_allowance_amount'] !== ''
+                    ? round((float) $allowance['approved_allowance_amount'], 2)
+                    : round((float) ($pass->allowance_amount ?? 0), 2);
+                $payload['allowance_approval_remarks'] = $allowance['allowance_approval_remarks'] ?? null;
+                $payload['allowance_approved_by'] = Auth::user()?->employee_id;
+                $payload['allowance_approved_at'] = now();
+            }
+
+            $pass->update($payload);
 
             if ($status === 'approved') {
                 $this->dtrSyncService->syncApproved($pass->fresh());

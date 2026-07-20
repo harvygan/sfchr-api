@@ -73,6 +73,88 @@ let isDisapproving = false;
         return `${String(hour).padStart(2, '0')}:${minute} ${suffix}`;
     }
 
+    function formatDateTime(value) {
+        if (!value) {
+            return '';
+        }
+
+        const text = String(value).trim().replace('T', ' ');
+        const match = text.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})/);
+
+        if (!match) {
+            return text;
+        }
+
+        return `${match[1]} ${formatDisplayTime(`${match[2]}:${match[3]}`)}`;
+    }
+
+    function renderOtSegments(row) {
+        const segments = Array.isArray(row?.segments) && row.segments.length
+            ? row.segments
+            : [{ start: row?.ot_start_at || '', end: row?.ot_end_at || '' }];
+
+        const html = segments
+            .filter((segment) => segment.start || segment.end)
+            .map((segment, index) => `
+                <div class="otra-segment-row">
+                    <span class="otra-segment-no">${index + 1}</span>
+                    <span>${escapeHtml(formatDateTime(segment.start))}</span>
+                    <span class="text-muted">to</span>
+                    <span>${escapeHtml(formatDateTime(segment.end))}</span>
+                </div>
+            `)
+            .join('');
+
+        $('#view_ot_segments').html(html || '<span class="text-muted">No filed OT time range.</span>');
+    }
+
+    function payableSegments(row) {
+        if (Array.isArray(row?.segments) && row.segments.length) {
+            return row.segments;
+        }
+
+        if (row?.approved_payable_start_at && row?.approved_payable_end_at) {
+            return [{ start: row.approved_payable_start_at, end: row.approved_payable_end_at }];
+        }
+
+        return [{ start: row?.ot_start_at || '', end: row?.ot_end_at || '' }];
+    }
+
+    function renderPayableSegments(row) {
+        const template = document.getElementById('approvedPayableSegmentTemplate');
+        const $container = $('#approved_payable_segments');
+
+        if (!template || !$container.length) {
+            return;
+        }
+
+        $container.empty();
+
+        payableSegments(row)
+            .filter((segment) => segment.start || segment.end)
+            .forEach(function (segment, index) {
+                const html = template.innerHTML
+                    .replaceAll('__NO__', index + 1)
+                    .replaceAll('__INDEX__', index);
+                const $row = $(html);
+
+                $row.find('.approved-payable-start').val(segment.start || '');
+                $row.find('.approved-payable-end').val(segment.end || '');
+                $container.append($row);
+            });
+    }
+
+    function payableSegmentPayload() {
+        const payload = {};
+
+        $('#approved_payable_segments .otra-payable-row').each(function (index) {
+            payload[`approved_payable_segments[${index}][start]`] = $(this).find('.approved-payable-start').val();
+            payload[`approved_payable_segments[${index}][end]`] = $(this).find('.approved-payable-end').val();
+        });
+
+        return payload;
+    }
+
     function isActionable(row) {
         if (!PERMISSIONS.edit) {
             return false;
@@ -132,14 +214,8 @@ let isDisapproving = false;
         $('#view_immediate_superior').text('');
         $('#view_hrad').text('');
         $('#view_approved_by').text('');
-        $('#view_am_in').text('');
-        $('#view_am_out').text('');
-        $('#view_pm_in').text('');
-        $('#view_pm_out').text('');
-        $('#view_ot_start_at').text('');
-        $('#view_ot_end_at').text('');
-        $('#approved_payable_start_at').val('');
-        $('#approved_payable_end_at').val('');
+        $('#view_ot_segments').empty();
+        $('#approved_payable_segments').empty();
         $('#manual_adjustment_reason').val('');
         $('#view_purpose').text('');
         $('#view_target_accomplishment').text('');
@@ -180,14 +256,8 @@ let isDisapproving = false;
         $('#view_immediate_superior').text(row.immediate_superior || '');
         $('#view_hrad').text(row.hrad || '');
         $('#view_approved_by').text(row.approved_by || '');
-        $('#view_am_in').text(formatDisplayTime(row.am_in || ''));
-        $('#view_am_out').text(formatDisplayTime(row.am_out || ''));
-        $('#view_pm_in').text(formatDisplayTime(row.pm_in || ''));
-        $('#view_pm_out').text(formatDisplayTime(row.pm_out || ''));
-        $('#view_ot_start_at').text(row.ot_start_at || '');
-        $('#view_ot_end_at').text(row.ot_end_at || '');
-        $('#approved_payable_start_at').val(row.approved_payable_start_at || row.ot_start_at || '');
-        $('#approved_payable_end_at').val(row.approved_payable_end_at || row.ot_end_at || '');
+        renderOtSegments(row);
+        renderPayableSegments(row);
         $('#manual_adjustment_reason').val(row.manual_adjustment_reason || '');
         $('#view_purpose').text(row.purpose || '');
         $('#view_target_accomplishment').text(row.target_accomplishment || '');
@@ -285,6 +355,13 @@ let isDisapproving = false;
             isApproving = true;
             $('#btnApproveOT').prop('disabled', true);
 
+            const payload = {
+                _token: CSRF,
+                manual_adjustment_reason: $('#manual_adjustment_reason').val()
+            };
+
+            Object.assign(payload, payableSegmentPayload());
+
             $.ajax({
                 url: routeWithId(ROUTES.approve, id),
                 type: 'POST',
@@ -293,12 +370,7 @@ let isDisapproving = false;
                     'X-CSRF-TOKEN': CSRF,
                     'X-Requested-With': 'XMLHttpRequest'
                 },
-                data: {
-                    _token: CSRF,
-                    approved_payable_start_at: $('#approved_payable_start_at').val(),
-                    approved_payable_end_at: $('#approved_payable_end_at').val(),
-                    manual_adjustment_reason: $('#manual_adjustment_reason').val()
-                },
+                data: payload,
                 success: function (response) {
                     if (response?.status || response?.success) {
                         approvalModalInstance.hide();

@@ -62,7 +62,20 @@
     $activeRibbon = match (true) {
         $path === 'dashboard' => null,
         str_starts_with($path, 'setup') => 'setup',
-        str_starts_with($path, 'transaction/employee-account-charges') => 'reports',
+        str_starts_with($path, 'report/payroll') => 'utilities',
+        str_starts_with($path, 'report/payslip') => 'utilities',
+        str_starts_with($path, 'report/activitylogs') => 'utilities',
+        str_starts_with($path, 'report/company-issued-items') => 'utilities',
+        str_starts_with($path, 'report/account-charges') => 'utilities',
+        str_starts_with($path, 'report/retention') => 'utilities',
+        str_starts_with($path, 'report/cash-advance') => 'utilities',
+        str_starts_with($path, 'transaction/employee-account-charges') => 'utilities',
+        str_starts_with($path, 'transaction/member_obligatory_deduction') => 'utilities',
+        str_starts_with($path, 'transaction/holiday') => 'utilities',
+        str_starts_with($path, 'transaction/loan') => 'utilities',
+        str_starts_with($path, 'transaction/cash-advance') => 'utilities',
+        str_starts_with($path, 'transaction/retention-requests') => 'utilities',
+        str_starts_with($path, 'transaction/retention-withdrawals') => 'utilities',
         str_starts_with($path, 'transaction') => 'transactions',
         str_starts_with($path, 'report') => 'reports',
         str_starts_with($path, 'employee_page/dashboard') => 'employee-dashboard',
@@ -116,6 +129,12 @@
                   <span>Reports</span>
                 </button>
             @endcan
+
+            @canany(['transaction', 'reports'])
+                <button class="rb-tab {{ $activeRibbon === 'utilities' ? 'is-active' : '' }}" type="button" data-ribbon="utilities" role="tab">
+                  <span>Utilities</span>
+                </button>
+            @endcanany
 
 
 

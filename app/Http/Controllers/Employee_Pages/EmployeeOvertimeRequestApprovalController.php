@@ -64,6 +64,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                 'notedBy:id,fname,mname,lname',
                 'hrHeadEmployee:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
+                'segments',
             ])
             ->when(!empty($validated['from']), function ($query) use ($validated) {
                 $query->whereDate('datefiling', '>=', $validated['from']);
@@ -130,6 +131,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                 'notedBy:id,fname,mname,lname',
                 'hrHeadEmployee:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
+                'segments',
             ])
             ->where('id', $id)
             ->where('appro', (string) $approver->id)
@@ -161,6 +163,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                 'pm_out'                => $this->normalizeTime($row->pmout),
                 'ot_start_at'            => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
                 'ot_end_at'              => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
+                'segments'               => $this->formatSegments($row),
                 'approved_payable_start_at' => optional($row->approved_payable_start_at ?? $row->ot_start_at)?->format('Y-m-d\TH:i'),
                 'approved_payable_end_at' => optional($row->approved_payable_end_at ?? $row->ot_end_at)?->format('Y-m-d\TH:i'),
                 'manual_adjustment_reason' => $row->manual_adjustment_reason,
@@ -184,8 +187,9 @@ class EmployeeOvertimeRequestApprovalController extends Controller
 
         $approver = $this->currentEmployee();
         $validated = $request->validate([
-            'approved_payable_start_at' => ['nullable', 'date'],
-            'approved_payable_end_at' => ['nullable', 'date', 'after:approved_payable_start_at'],
+            'approved_payable_segments' => ['required', 'array', 'min:1'],
+            'approved_payable_segments.*.start' => ['required', 'date'],
+            'approved_payable_segments.*.end' => ['required', 'date'],
             'manual_adjustment_reason' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -196,6 +200,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                 'notedBy:id,fname,mname,lname',
                 'hrHeadEmployee:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
+                'segments',
             ])
             ->where('id', $id)
             ->where('appro', (string) $approver->id)
@@ -310,25 +315,9 @@ class EmployeeOvertimeRequestApprovalController extends Controller
 
     private function applyPayableAdjustment(Ovtimereq $row, EmployeeModel $approver, array $validated): void
     {
-        $start = $validated['approved_payable_start_at'] ?? null;
-        $end = $validated['approved_payable_end_at'] ?? null;
-
-        if (! $start && ! $end) {
-            return;
-        }
-
-        if (! $start || ! $end) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'approved_payable_start_at' => 'Both approved payable start and end times are required.',
-            ]);
-        }
-
-        $filedStart = optional($row->ot_start_at)?->format('Y-m-d H:i:s');
-        $filedEnd = optional($row->ot_end_at)?->format('Y-m-d H:i:s');
-        $approvedStart = Carbon::parse($start);
-        $approvedEnd = Carbon::parse($end);
-        $differs = $approvedStart->format('Y-m-d H:i:s') !== $filedStart
-            || $approvedEnd->format('Y-m-d H:i:s') !== $filedEnd;
+        $payableRanges = $this->validatedPayableRanges($validated['approved_payable_segments'] ?? []);
+        $filedRanges = $this->requestRanges($row);
+        $differs = $this->rangeSummary($payableRanges) !== $this->rangeSummary($filedRanges);
 
         if ($differs && blank($validated['manual_adjustment_reason'] ?? null)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
@@ -336,13 +325,80 @@ class EmployeeOvertimeRequestApprovalController extends Controller
             ]);
         }
 
-        $row->approved_payable_start_at = $approvedStart;
-        $row->approved_payable_end_at = $approvedEnd;
+        $row->approved_payable_start_at = $payableRanges[0]['start'];
+        $row->approved_payable_end_at = $payableRanges[0]['end'];
         if ($differs) {
             $row->manual_adjustment_reason = trim((string) $validated['manual_adjustment_reason']);
             $row->manually_adjusted_by = $approver->id;
             $row->manually_adjusted_at = now();
         }
+    }
+
+    private function validatedPayableRanges(array $rows): array
+    {
+        $ranges = [];
+
+        foreach (array_values($rows) as $index => $row) {
+            $start = Carbon::parse($row['start'] ?? null);
+            $end = Carbon::parse($row['end'] ?? null);
+
+            if ($end->lessThanOrEqualTo($start)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    "approved_payable_segments.$index.end" => 'Approved payable end must be after the start date/time.',
+                ]);
+            }
+
+            $ranges[] = [
+                'start' => $start,
+                'end' => $end,
+            ];
+        }
+
+        if ($ranges === []) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'approved_payable_segments' => 'At least one approved payable OT time range is required.',
+            ]);
+        }
+
+        return $ranges;
+    }
+
+    private function requestRanges(Ovtimereq $request): array
+    {
+        $segments = $request->relationLoaded('segments') ? $request->segments : collect();
+
+        if ($segments->isNotEmpty()) {
+            return $segments
+                ->map(function ($segment) {
+                    if (empty($segment->ot_start_at) || empty($segment->ot_end_at)) {
+                        return null;
+                    }
+
+                    return [
+                        'start' => Carbon::parse($segment->ot_start_at),
+                        'end' => Carbon::parse($segment->ot_end_at),
+                    ];
+                })
+                ->filter()
+                ->values()
+                ->all();
+        }
+
+        if ($request->ot_start_at && $request->ot_end_at) {
+            return [[
+                'start' => Carbon::parse($request->ot_start_at),
+                'end' => Carbon::parse($request->ot_end_at),
+            ]];
+        }
+
+        return [];
+    }
+
+    private function rangeSummary(array $ranges): string
+    {
+        return collect($ranges)
+            ->map(fn ($range) => $range['start']->format('Y-m-d H:i:s') . ' to ' . $range['end']->format('Y-m-d H:i:s'))
+            ->implode('; ');
     }
 
     private function actionLabel(Ovtimereq $row, EmployeeModel $approver): string
@@ -371,6 +427,31 @@ class EmployeeOvertimeRequestApprovalController extends Controller
         }
 
         return substr((string) $value, 0, 5);
+    }
+
+    private function formatSegments(Ovtimereq $request): array
+    {
+        $segments = $request->relationLoaded('segments') ? $request->segments : collect();
+
+        if ($segments->isNotEmpty()) {
+            return $segments
+                ->map(fn ($segment) => [
+                    'start' => optional($segment->ot_start_at)?->format('Y-m-d\TH:i'),
+                    'end' => optional($segment->ot_end_at)?->format('Y-m-d\TH:i'),
+                ])
+                ->filter(fn ($segment) => ! empty($segment['start']) && ! empty($segment['end']))
+                ->values()
+                ->all();
+        }
+
+        if ($request->ot_start_at && $request->ot_end_at) {
+            return [[
+                'start' => $request->ot_start_at->format('Y-m-d\TH:i'),
+                'end' => $request->ot_end_at->format('Y-m-d\TH:i'),
+            ]];
+        }
+
+        return [];
     }
 
     private function resolveStatus(Ovtimereq $row): string

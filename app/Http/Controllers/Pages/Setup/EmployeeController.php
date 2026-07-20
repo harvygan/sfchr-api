@@ -166,7 +166,7 @@ class EmployeeController extends Controller
             'branchDetail:id,name',
             'position:id,title',
             'taxExemption:id,taxtitle',
-            'latestResignation:id,emid,datefile,reason,dateeffect,remarks,clearance,status,approved_by,approved_at,action_remarks',
+            'latestResignation:emresigned.id,emresigned.emid,emresigned.datefile,emresigned.reason,emresigned.dateeffect,emresigned.remarks,emresigned.clearance,emresigned.status,emresigned.approved_by,emresigned.approved_at,emresigned.action_remarks',
             'latestResignation.remark:id,title',
             'latestResignation.approvedBy:id,fullname,username,uname',
         ])
@@ -367,7 +367,7 @@ class EmployeeController extends Controller
             'children',
             'previousDesignations',
             'employee201Documents',
-            'latestResignation:id,emid,datefile,reason,dateeffect,remarks,clearance,status,approved_by,approved_at,action_remarks',
+            'latestResignation:emresigned.id,emresigned.emid,emresigned.datefile,emresigned.reason,emresigned.dateeffect,emresigned.remarks,emresigned.clearance,emresigned.status,emresigned.approved_by,emresigned.approved_at,emresigned.action_remarks',
             'latestResignation.remark:id,title',
             'latestResignation.approvedBy:id,fullname,username,uname',
         ])
@@ -702,7 +702,7 @@ class EmployeeController extends Controller
                 'children',
                 'previousDesignations',
                 'employee201Documents',
-                'latestResignation:id,emid,datefile,reason,dateeffect,remarks,clearance,status,approved_by,approved_at,action_remarks',
+                'latestResignation:emresigned.id,emresigned.emid,emresigned.datefile,emresigned.reason,emresigned.dateeffect,emresigned.remarks,emresigned.clearance,emresigned.status,emresigned.approved_by,emresigned.approved_at,emresigned.action_remarks',
                 'latestResignation.remark:id,title',
                 'latestResignation.approvedBy:id,fullname,username,uname',
             ]);

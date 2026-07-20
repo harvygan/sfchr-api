@@ -11,9 +11,11 @@ use App\Models\EmployeeModel;
 use App\Models\Evaluatorleave;
 use App\Models\Ovtimereq;
 use App\Services\System\ActivityLogger;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class EmployeeOvertimeRequestController extends Controller
@@ -76,6 +78,7 @@ class EmployeeOvertimeRequestController extends Controller
                 'notedBy:id,fname,mname,lname',
                 'hrHeadEmployee:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
+                'segments',
             ])
             ->where('emdtrid', $employee->dtrid)
             ->when(
@@ -103,6 +106,7 @@ class EmployeeOvertimeRequestController extends Controller
                     'pm_out'                => $this->normalizeTime($row->pmout),
                     'ot_start_at'            => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
                     'ot_end_at'              => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
+                    'segments'               => $this->formatSegments($row),
                     'target_accomplishment' => $row->targetacc,
                     'filed_by_id'           => $row->reqby,
                     'filed_by'              => $row->requestedBy?->full_name ?? '',
@@ -138,6 +142,7 @@ class EmployeeOvertimeRequestController extends Controller
                 'notedBy:id,fname,mname,lname',
                 'hrHeadEmployee:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
+                'segments',
             ])
             ->where('id', $id)
             ->where('emdtrid', $employee->dtrid)
@@ -166,6 +171,7 @@ class EmployeeOvertimeRequestController extends Controller
                 'pm_out'                => $this->normalizeTime($row->pmout),
                 'ot_start_at'            => optional($row->ot_start_at)?->format('Y-m-d\TH:i'),
                 'ot_end_at'              => optional($row->ot_end_at)?->format('Y-m-d\TH:i'),
+                'segments'               => $this->formatSegments($row),
                 'target_accomplishment' => $row->targetacc,
                 'filed_by_id'           => $row->reqby,
                 'filed_by'              => $row->requestedBy?->full_name ?? '',
@@ -192,12 +198,9 @@ class EmployeeOvertimeRequestController extends Controller
             'purpose'               => ['required', 'string', 'max:1000'],
             'inclusive_from'        => ['required', 'date'],
             'inclusive_to'          => ['required', 'date', 'after_or_equal:inclusive_from'],
-            'am_in'                 => ['nullable', 'date_format:H:i'],
-            'am_out'                => ['nullable', 'date_format:H:i'],
-            'pm_in'                 => ['nullable', 'date_format:H:i'],
-            'pm_out'                => ['nullable', 'date_format:H:i'],
-            'ot_start_at'           => ['nullable', 'date', 'required_with:ot_end_at'],
-            'ot_end_at'             => ['nullable', 'date', 'required_with:ot_start_at', 'after:ot_start_at'],
+            'ot_segments'           => ['required', 'array', 'min:1'],
+            'ot_segments.*.start'   => ['required', 'date'],
+            'ot_segments.*.end'     => ['required', 'date'],
             'target_accomplishment' => ['nullable', 'string', 'max:2000'],
             'filed_by_id'           => ['nullable', 'integer', 'exists:employee,id'],
             'immediate_superior_id' => ['nullable', 'integer', 'exists:employee,id'],
@@ -207,6 +210,8 @@ class EmployeeOvertimeRequestController extends Controller
 
         $employee = $this->currentEmployee();
         $hrHead = $this->defaultHrHead();
+        $segments = $this->validatedSegments($validated['ot_segments'] ?? []);
+        $firstSegment = $segments[0];
 
         $visibleApproverId = (int) ($validated['approved_by_id'] ?? 0);
 
@@ -218,12 +223,6 @@ class EmployeeOvertimeRequestController extends Controller
 
         $immediateSuperiorId = $this->nullableApproverId($validated['immediate_superior_id'] ?? null, $employee->id);
         $hradId = $this->nullableApproverId($validated['hrad_id'] ?? null, $employee->id);
-
-        if (empty($validated['id']) && (blank($validated['ot_start_at'] ?? null) || blank($validated['ot_end_at'] ?? null))) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'ot_start_at' => 'OT start and end date/time are required for new overtime requests.',
-            ]);
-        }
 
         $payload = [
             'emid'        => $employee->id,
@@ -241,12 +240,13 @@ class EmployeeOvertimeRequestController extends Controller
                 ? (string) $hradId
                 : $this->nullableApproverId($hrHead?->id, $employee->id),
             'appro'       => isset($validated['approved_by_id']) ? (string) $validated['approved_by_id'] : null,
-            'amin'        => $validated['am_in'] ?? null,
-            'amout'       => $validated['am_out'] ?? null,
-            'pmin'        => $validated['pm_in'] ?? null,
-            'pmout'       => $validated['pm_out'] ?? null,
-            'ot_start_at' => $validated['ot_start_at'] ?? null,
-            'ot_end_at'   => $validated['ot_end_at'] ?? null,
+            'amin'        => null,
+            'amout'       => null,
+            'pmin'        => null,
+            'pmout'       => null,
+            'ot_start_at' => $firstSegment['start']->format('Y-m-d H:i:s'),
+            'ot_end_at'   => $firstSegment['end']->format('Y-m-d H:i:s'),
+            'inchr'       => $this->totalSegmentHours($segments),
             'reqrem'      => '0',
             'accomplish'  => null,
             'reqfiling'   => $validated['filing_date'],
@@ -260,6 +260,7 @@ class EmployeeOvertimeRequestController extends Controller
                     'notedBy',
                     'hrHeadEmployee',
                     'approvedBy',
+                    'segments',
                 ])
                 ->where('id', $validated['id'])
                 ->where('emdtrid', $employee->dtrid)
@@ -282,10 +283,7 @@ class EmployeeOvertimeRequestController extends Controller
             $oldPurpose = (string) ($row->purpose ?? '');
             $oldInclusiveFrom = (string) ($row->dincfdate ?? '');
             $oldInclusiveTo = (string) ($row->dinctdate ?? '');
-            $oldAmIn = $this->normalizeTime($row->amin);
-            $oldAmOut = $this->normalizeTime($row->amout);
-            $oldPmIn = $this->normalizeTime($row->pmin);
-            $oldPmOut = $this->normalizeTime($row->pmout);
+            $oldSegments = $this->formatSegmentSummary($this->formatSegments($row));
             $oldTargetAccomplishment = (string) ($row->targetacc ?? '');
             $oldImmediateSuperior = $row->notedBy;
             $oldHrad = $row->hrHeadEmployee;
@@ -303,7 +301,10 @@ class EmployeeOvertimeRequestController extends Controller
                 'reqrem'      => $row->reqrem ?? '0',
             ]);
 
-            $row->update($payload);
+            DB::transaction(function () use ($row, $payload, $segments): void {
+                $row->update($payload);
+                $this->syncSegments($row, $segments);
+            });
 
             $row->refresh()->loadMissing([
                 'employee',
@@ -311,12 +312,13 @@ class EmployeeOvertimeRequestController extends Controller
                 'notedBy',
                 'hrHeadEmployee',
                 'approvedBy',
+                'segments',
             ]);
 
             $this->logActivity(
                 'update',
                 sprintf(
-                    'Updated employee overtime request: id=%d, employee=%s, filing_date=%s, purpose=%s -> %s, inclusive_from=%s -> %s, inclusive_to=%s -> %s, am_in=%s -> %s, am_out=%s -> %s, pm_in=%s -> %s, pm_out=%s -> %s, target_accomplishment=%s -> %s, immediate_superior=%s -> %s, hrad=%s -> %s, approved_by=%s -> %s.',
+                    'Updated employee overtime request: id=%d, employee=%s, filing_date=%s, purpose=%s -> %s, inclusive_from=%s -> %s, inclusive_to=%s -> %s, ot_segments=%s -> %s, target_accomplishment=%s -> %s, immediate_superior=%s -> %s, hrad=%s -> %s, approved_by=%s -> %s.',
                     (int) $row->id,
                     $this->formatEmployeeReference($employee),
                     $this->formatAuditValue($row->datefiling ?? null),
@@ -326,14 +328,8 @@ class EmployeeOvertimeRequestController extends Controller
                     $this->formatAuditValue($row->dincfdate ?? null),
                     $this->formatAuditValue($oldInclusiveTo),
                     $this->formatAuditValue($row->dinctdate ?? null),
-                    $this->formatAuditValue($oldAmIn),
-                    $this->formatAuditValue($this->normalizeTime($row->amin)),
-                    $this->formatAuditValue($oldAmOut),
-                    $this->formatAuditValue($this->normalizeTime($row->amout)),
-                    $this->formatAuditValue($oldPmIn),
-                    $this->formatAuditValue($this->normalizeTime($row->pmin)),
-                    $this->formatAuditValue($oldPmOut),
-                    $this->formatAuditValue($this->normalizeTime($row->pmout)),
+                    $this->formatAuditValue($oldSegments),
+                    $this->formatAuditValue($this->formatSegmentSummary($this->formatSegments($row))),
                     $this->formatAuditValue($oldTargetAccomplishment),
                     $this->formatAuditValue($row->targetacc ?? null),
                     $this->formatEmployeeReference($oldImmediateSuperior),
@@ -364,7 +360,12 @@ class EmployeeOvertimeRequestController extends Controller
             'reqrem'      => '0',
         ]);
 
-        $row = Ovtimereq::query()->create($payload);
+        $row = DB::transaction(function () use ($payload, $segments): Ovtimereq {
+            $row = Ovtimereq::query()->create($payload);
+            $this->syncSegments($row, $segments);
+
+            return $row;
+        });
 
         $row->loadMissing([
             'employee',
@@ -372,22 +373,20 @@ class EmployeeOvertimeRequestController extends Controller
             'notedBy',
             'hrHeadEmployee',
             'approvedBy',
+            'segments',
         ]);
 
         $this->logActivity(
             'create',
             sprintf(
-                'Created employee overtime request: id=%d, employee=%s, filing_date=%s, purpose=%s, inclusive_from=%s, inclusive_to=%s, am_in=%s, am_out=%s, pm_in=%s, pm_out=%s, target_accomplishment=%s, immediate_superior=%s, hrad=%s, approved_by=%s.',
+                'Created employee overtime request: id=%d, employee=%s, filing_date=%s, purpose=%s, inclusive_from=%s, inclusive_to=%s, ot_segments=%s, target_accomplishment=%s, immediate_superior=%s, hrad=%s, approved_by=%s.',
                 (int) $row->id,
                 $this->formatEmployeeReference($employee),
                 $this->formatAuditValue($row->datefiling ?? null),
                 $this->formatAuditValue($row->purpose ?? null),
                 $this->formatAuditValue($row->dincfdate ?? null),
                 $this->formatAuditValue($row->dinctdate ?? null),
-                $this->formatAuditValue($this->normalizeTime($row->amin)),
-                $this->formatAuditValue($this->normalizeTime($row->amout)),
-                $this->formatAuditValue($this->normalizeTime($row->pmin)),
-                $this->formatAuditValue($this->normalizeTime($row->pmout)),
+                $this->formatAuditValue($this->formatSegmentSummary($this->formatSegments($row))),
                 $this->formatAuditValue($row->targetacc ?? null),
                 $this->formatEmployeeReference($row->notedBy),
                 $this->formatEmployeeReference($row->hrHeadEmployee),
@@ -447,7 +446,10 @@ class EmployeeOvertimeRequestController extends Controller
             $this->formatEmployeeReference($row->approvedBy)
         );
 
-        $row->delete();
+        DB::transaction(function () use ($row): void {
+            $row->segments()->delete();
+            $row->delete();
+        });
 
         $this->logActivity('delete', $activity, $employee->id);
 
@@ -455,6 +457,95 @@ class EmployeeOvertimeRequestController extends Controller
             'status'  => true,
             'message' => 'Overtime request deleted successfully.',
         ]);
+    }
+
+    private function validatedSegments(array $rows): array
+    {
+        $segments = [];
+
+        foreach (array_values($rows) as $index => $row) {
+            $start = Carbon::parse($row['start'] ?? null);
+            $end = Carbon::parse($row['end'] ?? null);
+
+            if ($end->lessThanOrEqualTo($start)) {
+                throw ValidationException::withMessages([
+                    "ot_segments.$index.end" => 'OT end date/time must be after the start date/time.',
+                ]);
+            }
+
+            $segments[] = [
+                'start' => $start,
+                'end' => $end,
+            ];
+        }
+
+        if ($segments === []) {
+            throw ValidationException::withMessages([
+                'ot_segments' => 'At least one OT time range is required.',
+            ]);
+        }
+
+        return $segments;
+    }
+
+    private function syncSegments(Ovtimereq $request, array $segments): void
+    {
+        $request->segments()->delete();
+
+        foreach ($segments as $index => $segment) {
+            $request->segments()->create([
+                'ot_start_at' => $segment['start']->format('Y-m-d H:i:s'),
+                'ot_end_at' => $segment['end']->format('Y-m-d H:i:s'),
+                'sort_order' => $index + 1,
+            ]);
+        }
+    }
+
+    private function totalSegmentHours(array $segments): float
+    {
+        $minutes = 0;
+
+        foreach ($segments as $segment) {
+            $minutes += $segment['start']->diffInMinutes($segment['end']);
+        }
+
+        return round($minutes / 60, 2);
+    }
+
+    private function formatSegments(Ovtimereq $request): array
+    {
+        $segments = $request->relationLoaded('segments') ? $request->segments : collect();
+
+        if ($segments->isNotEmpty()) {
+            return $segments
+                ->map(fn ($segment) => [
+                    'start' => optional($segment->ot_start_at)?->format('Y-m-d\TH:i'),
+                    'end' => optional($segment->ot_end_at)?->format('Y-m-d\TH:i'),
+                ])
+                ->filter(fn ($segment) => ! empty($segment['start']) && ! empty($segment['end']))
+                ->values()
+                ->all();
+        }
+
+        if ($request->ot_start_at && $request->ot_end_at) {
+            return [[
+                'start' => $request->ot_start_at->format('Y-m-d\TH:i'),
+                'end' => $request->ot_end_at->format('Y-m-d\TH:i'),
+            ]];
+        }
+
+        return [];
+    }
+
+    private function formatSegmentSummary(array $segments): string
+    {
+        if ($segments === []) {
+            return 'none';
+        }
+
+        return collect($segments)
+            ->map(fn ($segment) => ($segment['start'] ?? '') . ' to ' . ($segment['end'] ?? ''))
+            ->implode('; ');
     }
 
     private function currentEmployee(): EmployeeModel

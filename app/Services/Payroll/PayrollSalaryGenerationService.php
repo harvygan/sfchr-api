@@ -96,7 +96,7 @@ class PayrollSalaryGenerationService
 
             $this->reversePerEmployeeDeductionPayments($employeeIds, $month, $year, $cutoff);
             $this->resetServiceChargeFilings($employeeIds, $month, $year, $cutoff);
-            $this->resetTravelOrderAllowances($employeeIds, $dateFrom, $dateTo);
+            $this->resetTravelOrderAllowances($employeeIds, $month, $year, $cutoff, $onHold);
 
             DB::table('payrelease')
                 ->whereIn('emid', $employeeIds)
@@ -176,7 +176,7 @@ class PayrollSalaryGenerationService
 
             $this->reversePerEmployeeDeductionPayments($employeeIds, $month, $year, $cutoff);
             $this->resetServiceChargeFilings($employeeIds, $month, $year, $cutoff);
-            $this->resetTravelOrderAllowances($employeeIds, $dateFrom, $dateTo);
+            $this->resetTravelOrderAllowances($employeeIds, $month, $year, $cutoff, $onHold);
 
             if (Schema::hasTable('paycontribreak')) {
                 DB::table('paycontribreak')
@@ -470,7 +470,7 @@ class PayrollSalaryGenerationService
 
         $travelAllowanceBenefitId = $this->travelAllowanceBenefitId();
         if ($travelAllowanceBenefitId) {
-            foreach ($this->travelOrderAllowances((int) $employee->dtrid, $dateFrom, $dateTo) as $row) {
+            foreach ($this->travelOrderAllowances($employeeId, (int) $employee->dtrid, $dateFrom, $dateTo) as $row) {
                 $amount = $row->approved_allowance_amount !== null
                     ? round((float) $row->approved_allowance_amount, 2)
                     : round((float) ($row->allowance_amount ?? 0), 2);
@@ -483,7 +483,7 @@ class PayrollSalaryGenerationService
                     erAmount: 0,
                     lnid: 0,
                     travelOrderId: (int) ($row->id ?? 0),
-                    travelOrderSourceType: 'travel_order_allowance'
+                    travelOrderSourceType: (string) ($row->source_type ?? 'travel_order_allowance')
                 );
             }
         }
@@ -666,8 +666,8 @@ class PayrollSalaryGenerationService
 
             DB::table('payrelease')->insert($payload);
 
-            if (!empty($row['travel_order_id']) && ($row['travel_order_source_type'] ?? '') === 'travel_order_allowance') {
-                $this->markTravelOrderAllowanceApplied((int) $row['travel_order_id']);
+            if (!empty($row['travel_order_id']) && in_array(($row['travel_order_source_type'] ?? ''), ['travel_order_allowance', 'travel_pass_allowance'], true)) {
+                $this->markTravelOrderAllowanceApplied((int) $row['travel_order_id'], (string) $row['travel_order_source_type']);
             }
 
             if (!empty($row['service_charge_filing_id']) && ($row['service_charge_source_type'] ?? '') === 'service_charge_filing') {
@@ -957,70 +957,157 @@ class PayrollSalaryGenerationService
             ]);
     }
 
-    private function travelOrderAllowances(int $dtrId, string $dateFrom, string $dateTo): Collection
+    private function travelOrderAllowances(int $employeeId, int $dtrId, string $dateFrom, string $dateTo): Collection
     {
-        if (!Schema::hasTable('obtime') || !Schema::hasColumn('obtime', 'is_payrollable')) {
-            return collect();
+        $rows = collect();
+
+        if (Schema::hasTable('obtime') && Schema::hasColumn('obtime', 'is_payrollable')) {
+            $rows = $rows->merge(
+                DB::table('obtime')
+                    ->where('typerec', 3)
+                    ->where('dtremid', $dtrId)
+                    ->where('saplv', 0)
+                    ->where('is_payrollable', true)
+                    ->where(function ($query) {
+                        $query->whereNull('allowance_applied_to_payroll')
+                            ->orWhere('allowance_applied_to_payroll', false)
+                            ->orWhere('allowance_applied_to_payroll', 0);
+                    })
+                    ->whereDate('dfdate', '<=', $dateTo)
+                    ->whereDate('dtdate', '>=', $dateFrom)
+                    ->where(function ($query) {
+                        $query->where('approved_allowance_amount', '>', 0)
+                            ->orWhere(function ($q) {
+                                $q->whereNull('approved_allowance_amount')
+                                    ->where('allowance_amount', '>', 0);
+                            });
+                    })
+                    ->orderBy('dfdate')
+                    ->orderBy('id')
+                    ->get(['id', 'allowance_amount', 'approved_allowance_amount'])
+                    ->map(function ($row) {
+                        $row->source_type = 'travel_order_allowance';
+                        return $row;
+                    })
+            );
         }
 
-        return DB::table('obtime')
-            ->where('typerec', 3)
-            ->where('dtremid', $dtrId)
-            ->where('saplv', 0)
-            ->where('is_payrollable', true)
-            ->where(function ($query) {
-                $query->whereNull('allowance_applied_to_payroll')
-                    ->orWhere('allowance_applied_to_payroll', false)
-                    ->orWhere('allowance_applied_to_payroll', 0);
-            })
-            ->whereDate('dfdate', '<=', $dateTo)
-            ->whereDate('dtdate', '>=', $dateFrom)
-            ->where(function ($query) {
-                $query->where('approved_allowance_amount', '>', 0)
-                    ->orWhere(function ($q) {
-                        $q->whereNull('approved_allowance_amount')
-                            ->where('allowance_amount', '>', 0);
-                    });
-            })
-            ->orderBy('dfdate')
-            ->orderBy('id')
-            ->get(['id', 'allowance_amount', 'approved_allowance_amount']);
+        if (Schema::hasTable('travel_passes') && Schema::hasColumn('travel_passes', 'is_payrollable')) {
+            $rows = $rows->merge(
+                DB::table('travel_passes')
+                    ->where('employee_id', $employeeId)
+                    ->where('status', 'approved')
+                    ->where('is_payrollable', true)
+                    ->where(function ($query) {
+                        $query->whereNull('allowance_applied_to_payroll')
+                            ->orWhere('allowance_applied_to_payroll', false)
+                            ->orWhere('allowance_applied_to_payroll', 0);
+                    })
+                    ->whereBetween('travel_date', [$dateFrom, $dateTo])
+                    ->where(function ($query) {
+                        $query->where('approved_allowance_amount', '>', 0)
+                            ->orWhere(function ($q) {
+                                $q->whereNull('approved_allowance_amount')
+                                    ->where('allowance_amount', '>', 0);
+                            });
+                    })
+                    ->orderBy('travel_date')
+                    ->orderBy('id')
+                    ->get(['id', 'allowance_amount', 'approved_allowance_amount'])
+                    ->map(function ($row) {
+                        $row->source_type = 'travel_pass_allowance';
+                        return $row;
+                    })
+            );
+        }
+
+        return $rows;
     }
 
-    private function resetTravelOrderAllowances(Collection $employeeIds, string $dateFrom, string $dateTo): void
+    private function resetTravelOrderAllowances(Collection $employeeIds, int $month, int $year, int $cutoff, int $onHold): void
     {
-        if ($employeeIds->isEmpty() || !Schema::hasTable('obtime') || !Schema::hasColumn('obtime', 'allowance_applied_to_payroll')) {
+        if ($employeeIds->isEmpty()) {
             return;
         }
 
-        $dtrIds = DB::table('employee')
-            ->whereIn('id', $employeeIds)
-            ->pluck('dtrid')
-            ->filter()
-            ->map(fn ($id) => (int) $id)
-            ->values();
-
-        if ($dtrIds->isEmpty()) {
+        if (
+            !Schema::hasTable('payrelease')
+            || !Schema::hasColumn('payrelease', 'travel_order_id')
+            || !Schema::hasColumn('payrelease', 'travel_order_source_type')
+        ) {
             return;
         }
 
-        DB::table('obtime')
-            ->where('typerec', 3)
-            ->whereIn('dtremid', $dtrIds)
-            ->where('saplv', 0)
-            ->where('is_payrollable', true)
-            ->whereDate('dfdate', '<=', $dateTo)
-            ->whereDate('dtdate', '>=', $dateFrom)
-            ->update([
-                'allowance_applied_to_payroll' => false,
-                'allowance_payroll_id' => null,
-                'allowance_payrelease_id' => null,
-                'allowance_applied_at' => null,
-            ]);
+        $releaseScope = function (string $sourceType) use ($employeeIds, $month, $year, $cutoff, $onHold) {
+            return DB::table('payrelease')
+                ->whereIn('emid', $employeeIds)
+                ->where('lmnth', $month)
+                ->where('lyr', $year)
+                ->where('payprd', $cutoff)
+                ->where('onhold', $onHold)
+                ->where('travel_order_source_type', $sourceType);
+        };
+
+        if (Schema::hasTable('obtime') && Schema::hasColumn('obtime', 'allowance_applied_to_payroll')) {
+            $travelOrderIds = $releaseScope('travel_order_allowance')
+                ->pluck('travel_order_id')
+                ->filter()
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values();
+
+            if (!$travelOrderIds->isEmpty()) {
+                DB::table('obtime')
+                    ->whereIn('id', $travelOrderIds)
+                    ->update([
+                        'allowance_applied_to_payroll' => false,
+                        'allowance_payroll_id' => null,
+                        'allowance_payrelease_id' => null,
+                        'allowance_applied_at' => null,
+                    ]);
+            }
+        }
+
+        if (Schema::hasTable('travel_passes') && Schema::hasColumn('travel_passes', 'allowance_applied_to_payroll')) {
+            $travelPassIds = $releaseScope('travel_pass_allowance')
+                ->pluck('travel_order_id')
+                ->filter()
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values();
+
+            if (!$travelPassIds->isEmpty()) {
+                DB::table('travel_passes')
+                    ->whereIn('id', $travelPassIds)
+                    ->update([
+                        'allowance_applied_to_payroll' => false,
+                        'allowance_payroll_id' => null,
+                        'allowance_payrelease_id' => null,
+                        'allowance_applied_at' => null,
+                        'updated_at' => now(),
+                    ]);
+            }
+        }
     }
 
-    private function markTravelOrderAllowanceApplied(int $travelOrderId): void
+    private function markTravelOrderAllowanceApplied(int $travelOrderId, string $sourceType = 'travel_order_allowance'): void
     {
+        if ($sourceType === 'travel_pass_allowance') {
+            if (!Schema::hasTable('travel_passes') || !Schema::hasColumn('travel_passes', 'allowance_applied_to_payroll')) {
+                return;
+            }
+
+            DB::table('travel_passes')
+                ->where('id', $travelOrderId)
+                ->update([
+                    'allowance_applied_to_payroll' => true,
+                    'allowance_applied_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+            return;
+        }
+
         if (!Schema::hasTable('obtime') || !Schema::hasColumn('obtime', 'allowance_applied_to_payroll')) {
             return;
         }
@@ -1596,7 +1683,7 @@ class PayrollSalaryGenerationService
             return;
         }
 
-        $key = $payType . ':' . $payId . ':' . $lnid . ':' . $employeeAccountChargeId . ':' . $employeeAccountChargeScheduleId . ':' . $employeeDeductionId . ':' . $serviceChargeFilingId . ':' . $travelOrderId;
+        $key = $payType . ':' . $payId . ':' . $lnid . ':' . $employeeAccountChargeId . ':' . $employeeAccountChargeScheduleId . ':' . $employeeDeductionId . ':' . $serviceChargeFilingId . ':' . $travelOrderId . ':' . $travelOrderSourceType;
         if (!isset($rows[$key])) {
             $rows[$key] = [
                 'paytype' => $payType,

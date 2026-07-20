@@ -5,6 +5,7 @@ namespace App\Services\DTR;
 use App\Models\DtrRec;
 use App\Models\EmployeeModel;
 use App\Models\Ovtimerec;
+use App\Models\Ovtimereq;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -80,68 +81,200 @@ class DtrOtEvaluationService
 
     private function computeApprovedOtMinutes(EmployeeModel $employee, string $date, ?DtrRec $row): int
     {
-        $approved = Ovtimerec::query()
+        $approvedWindows = $this->approvedOtWindowsForDate($employee, $date);
+        if ($approvedWindows === []) {
+            return 0;
+        }
+
+        $total = 0;
+        foreach ($approvedWindows as $window) {
+            $windowTotal = 0;
+
+            if ($row) {
+                [$payableStart, $payableEnd] = $window;
+                $windowTotal += $this->overlapMinutes($row->amin, $row->amout, $payableStart, $payableEnd);
+                $windowTotal += $this->overlapMinutes($row->pmin, $row->pmout, $payableStart, $payableEnd);
+
+                if ($windowTotal === 0 && $this->canUseApprovedOtWindowWithoutOut($row, $payableStart)) {
+                    $windowTotal = $this->windowMinutes($payableStart, $payableEnd);
+                }
+            }
+
+            if ($windowTotal > 0) {
+                $total += $windowTotal;
+            }
+        }
+
+        return max(0, (int) $total);
+    }
+
+    private function canUseApprovedOtWindowWithoutOut(DtrRec $row, string $payableStart): bool
+    {
+        $pmOut = $this->normalizeNullableTime($row->pmout);
+        if ($pmOut !== null) {
+            return false;
+        }
+
+        $pmIn = $this->normalizeNullableTime($row->pmin);
+        if ($pmIn !== null && $this->timeDiffMinutes($pmIn, $payableStart) >= 0) {
+            return true;
+        }
+
+        $amIn = $this->normalizeNullableTime($row->amin);
+        return $amIn !== null && $this->timeDiffMinutes($amIn, $payableStart) >= 0;
+    }
+
+    private function approvedOtWindowsForDate(EmployeeModel $employee, string $date): array
+    {
+        $windows = [];
+
+        $records = Ovtimerec::query()
+            ->with('overtimeRequest')
             ->where('dtremid', $employee->dtrid)
             ->where('ddate', $date)
             ->orderBy('id')
             ->get();
 
-        if ($approved->isEmpty()) {
-            return 0;
-        }
-
-        $total = 0;
-        foreach ($approved as $approval) {
-            $windowTotal = 0;
-
-            if ($row) {
-                $windowTotal += $this->overlapMinutes($row->amin, $row->amout, $approval->inam, $approval->outam);
-                $windowTotal += $this->overlapMinutes($row->pmin, $row->pmout, $approval->inpm, $approval->outpm);
+        $processedRequestIds = [];
+        foreach ($records as $record) {
+            if (! empty($record->otreq)) {
+                $processedRequestIds[] = (int) $record->otreq;
             }
 
-            if ($windowTotal > 0) {
-                $total += $windowTotal;
-                continue;
-            }
-
-            $start = $this->normalizeNullableTime($approval->ftime);
-            if ($start === null || !$row) {
-                continue;
-            }
-
-            $hour = (int) substr($start, 0, 2);
-            if ($hour >= 17) {
-                $total += max(0, $this->timeDiffMinutes($start, $row->pmout));
-                continue;
-            }
-
-            if ($hour >= 12 && $hour <= 16) {
-                $pmOut = $this->normalizeNullableTime($row->pmout);
-                if ($pmOut !== null && $pmOut >= '17:00:00') {
-                    $pmOut = '17:00:00';
-                }
-                $total += max(0, $this->timeDiffMinutes($start, $pmOut));
-                continue;
-            }
-
-            if ($hour >= 7 && $hour <= 11) {
-                $amOut = $this->normalizeNullableTime($row->amout);
-                if ($amOut !== null && $amOut >= '12:00:00') {
-                    $amOut = '12:00:00';
-                }
-
-                $pmIn = $this->normalizeNullableTime($row->pmin);
-                $pmOut = $this->normalizeNullableTime($row->pmout);
-                if ($pmOut !== null && $pmOut >= '17:00:00') {
-                    $pmOut = '17:00:00';
-                }
-
-                $total += max(0, $this->timeDiffMinutes($start, $amOut));
-                $total += max(0, $this->timeDiffMinutes($pmIn, $pmOut));
+            $window = $this->approvedPayableWindow($record, $date) ?: $this->approvedRecordWindow($record);
+            if ($window !== null) {
+                $windows[] = $window;
             }
         }
 
-        return max(0, (int) $total);
+        $requests = Ovtimereq::query()
+            ->with('segments')
+            ->where('emdtrid', $employee->dtrid)
+            ->where('appnoted', '1')
+            ->where('apphead', '1')
+            ->where('appreq', '1')
+            ->where(function ($query) {
+                $query->whereNull('delclaim')
+                    ->orWhere('delclaim', '0');
+            })
+            ->where(function ($query) use ($date) {
+                $query->where(function ($inclusiveQuery) use ($date) {
+                    $inclusiveQuery->whereDate('dincfdate', '<=', $date)
+                        ->whereDate('dinctdate', '>=', $date);
+                })
+                    ->orWhere(function ($payableQuery) use ($date) {
+                        $payableQuery->whereNotNull('approved_payable_start_at')
+                            ->whereNotNull('approved_payable_end_at')
+                            ->whereDate('approved_payable_start_at', '<=', $date)
+                            ->whereDate('approved_payable_end_at', '>=', $date);
+                    })
+                    ->orWhere(function ($otQuery) use ($date) {
+                        $otQuery->whereNotNull('ot_start_at')
+                            ->whereNotNull('ot_end_at')
+                            ->whereDate('ot_start_at', '<=', $date)
+                            ->whereDate('ot_end_at', '>=', $date);
+                    })
+                    ->orWhereHas('segments', function ($segmentQuery) use ($date) {
+                        $segmentQuery->whereDate('ot_start_at', '<=', $date)
+                            ->whereDate('ot_end_at', '>=', $date);
+                    });
+            })
+            ->when($processedRequestIds !== [], fn ($query) => $query->whereNotIn('id', $processedRequestIds))
+            ->orderBy('id')
+            ->get();
+
+        foreach ($requests as $request) {
+            foreach ($this->approvedRequestWindows($request, $date) as $window) {
+                $windows[] = $window;
+            }
+        }
+
+        return $windows;
+    }
+
+    private function approvedPayableWindow(Ovtimerec $approval, string $date): ?array
+    {
+        $request = $approval->overtimeRequest;
+        if (! $request || empty($request->approved_payable_start_at) || empty($request->approved_payable_end_at)) {
+            return null;
+        }
+
+        $startDate = date('Y-m-d', strtotime((string) $request->approved_payable_start_at));
+        $endDate = date('Y-m-d', strtotime((string) $request->approved_payable_end_at));
+        if ($startDate !== $date) {
+            return null;
+        }
+
+        return [
+            date('H:i:s', strtotime((string) $request->approved_payable_start_at)),
+            date('H:i:s', strtotime((string) $request->approved_payable_end_at)),
+        ];
+    }
+
+    private function approvedRecordWindow(Ovtimerec $approval): ?array
+    {
+        $start = $this->normalizeNullableTime($approval->inpm ?? null) ?: $this->normalizeNullableTime($approval->inam ?? null);
+        $end = $this->normalizeNullableTime($approval->outpm ?? null) ?: $this->normalizeNullableTime($approval->outam ?? null);
+
+        if ($start === null || $end === null) {
+            return null;
+        }
+
+        return [$start, $end];
+    }
+
+    private function approvedRequestWindow(Ovtimereq $request, string $date): ?array
+    {
+        $start = $request->approved_payable_start_at ?: $request->ot_start_at;
+        $end = $request->approved_payable_end_at ?: $request->ot_end_at;
+        if (empty($start) || empty($end)) {
+            return null;
+        }
+
+        $startDate = date('Y-m-d', strtotime((string) $start));
+        $endDate = date('Y-m-d', strtotime((string) $end));
+        if ($startDate !== $date) {
+            return null;
+        }
+
+        return [
+            date('H:i:s', strtotime((string) $start)),
+            date('H:i:s', strtotime((string) $end)),
+        ];
+    }
+
+    private function approvedRequestWindows(Ovtimereq $request, string $date): array
+    {
+        if ($request->approved_payable_start_at && $request->approved_payable_end_at) {
+            $window = $this->approvedRequestWindow($request, $date);
+
+            return $window ? [$window] : [];
+        }
+
+        if ($request->relationLoaded('segments') && $request->segments->isNotEmpty()) {
+            return $request->segments
+                ->map(function ($segment) use ($date) {
+                    if (empty($segment->ot_start_at) || empty($segment->ot_end_at)) {
+                        return null;
+                    }
+
+                    if ($segment->ot_start_at->format('Y-m-d') !== $date) {
+                        return null;
+                    }
+
+                    return [
+                        $segment->ot_start_at->format('H:i:s'),
+                        $segment->ot_end_at->format('H:i:s'),
+                    ];
+                })
+                ->filter()
+                ->values()
+                ->all();
+        }
+
+        $window = $this->approvedRequestWindow($request, $date);
+
+        return $window ? [$window] : [];
     }
 
     private function overlapMinutes($actualStart, $actualEnd, $windowStart, $windowEnd): int
@@ -155,14 +288,54 @@ class DtrOtEvaluationService
             return 0;
         }
 
-        $start = max(strtotime($actualStart), strtotime($windowStart));
-        $end = min(strtotime($actualEnd), strtotime($windowEnd));
+        $actualStartTs = strtotime($actualStart);
+        $actualEndTs = strtotime($actualEnd);
+        $windowStartTs = strtotime($windowStart);
+        $windowEndTs = strtotime($windowEnd);
+
+        if ($actualStartTs === false || $actualEndTs === false || $windowStartTs === false || $windowEndTs === false) {
+            return 0;
+        }
+
+        if ($actualEndTs <= $actualStartTs) {
+            $actualEndTs = strtotime('+1 day', $actualEndTs);
+        }
+
+        if ($windowEndTs <= $windowStartTs) {
+            $windowEndTs = strtotime('+1 day', $windowEndTs);
+        }
+
+        $start = max($actualStartTs, $windowStartTs);
+        $end = min($actualEndTs, $windowEndTs);
 
         if ($end <= $start) {
             return 0;
         }
 
         return (int) floor(($end - $start) / 60);
+    }
+
+    private function windowMinutes(string $start, string $end): int
+    {
+        $start = $this->normalizeNullableTime($start);
+        $end = $this->normalizeNullableTime($end);
+
+        if ($start === null || $end === null) {
+            return 0;
+        }
+
+        $startTs = strtotime($start);
+        $endTs = strtotime($end);
+
+        if ($startTs === false || $endTs === false) {
+            return 0;
+        }
+
+        if ($endTs <= $startTs) {
+            $endTs = strtotime('+1 day', $endTs);
+        }
+
+        return max(0, (int) floor(($endTs - $startTs) / 60));
     }
 
     private function dateRange(string $from, string $to): array

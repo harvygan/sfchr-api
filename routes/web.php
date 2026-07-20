@@ -44,6 +44,7 @@ use App\Http\Controllers\Pages\Transactions\MemberObligatoryDeduction;
 use App\Http\Controllers\Pages\Transactions\DailyTimeRecord\DtrRecordController;
 use App\Http\Controllers\Pages\Transactions\DailyTimeRecord\DtrLateRecordController;
 use App\Http\Controllers\Pages\Transactions\DailyTimeRecord\DtrOvertimeController;
+use App\Http\Controllers\Pages\Transactions\DailyTimeRecord\DtrMonitoringController;
 
 
 use App\Http\Controllers\Pages\Transactions\DtrFilling\DtrAdjustmentController;
@@ -1595,6 +1596,14 @@ Route::prefix('transaction')
                             ->name('late_post_salary')
                             ->middleware('permission:transdtr dtrrecord post late');
 
+                        Route::get('/bulk-late-post-form', 'bulkLatePostForm')
+                            ->name('bulk_late_post_form')
+                            ->middleware('permission:transdtr dtrrecord post late');
+
+                        Route::post('/bulk-late-post-salary', 'bulkLatePostSalary')
+                            ->name('bulk_late_post_salary')
+                            ->middleware('permission:transdtr dtrrecord post late');
+
                         Route::post('/late-post-leave', 'latePostLeave')
                             ->name('late_post_leave')
                             ->middleware('permission:transdtr dtrrecord post late');
@@ -1615,6 +1624,14 @@ Route::prefix('transaction')
                             ->name('ot_post_save')
                             ->middleware('permission:transdtr dtrrecord post ot');
 
+                        Route::get('/bulk-ot-post-form', 'bulkOtPostForm')
+                            ->name('bulk_ot_post_form')
+                            ->middleware('permission:transdtr dtrrecord post ot');
+
+                        Route::post('/bulk-ot-post-save', 'bulkOtPostSave')
+                            ->name('bulk_ot_post_save')
+                            ->middleware('permission:transdtr dtrrecord post ot');
+
                         Route::get('/ot-post-history', 'otPostHistory')
                             ->name('ot_post_history')
                             ->middleware('permission:transdtr dtrrecord post ot');
@@ -1622,6 +1639,23 @@ Route::prefix('transaction')
                         Route::delete('/ot-post-history-delete', 'deleteOtPostHistory')
                             ->name('ot_post_history_delete')
                             ->middleware('permission:transdtr dtrrecord post ot');
+                    });
+
+                Route::prefix('monitoring')
+                    ->name('monitoring.')
+                    ->controller(DtrMonitoringController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')
+                            ->middleware('permission:transdtr monitoring view')
+                            ->name('index');
+
+                        Route::get('/load', 'load')
+                            ->middleware('permission:transdtr monitoring view')
+                            ->name('load');
+
+                        Route::post('/decide', 'decide')
+                            ->middleware('permission:transdtr monitoring decide')
+                            ->name('decide');
                     });
 
 
@@ -2649,6 +2683,32 @@ Route::prefix('employee')
                 Route::post('/personal/{deduction}/deactivate', 'personalDeactivate')
                     ->name('personal.deactivate')
                     ->middleware('permission:update obligatory deduction');
+            });
+
+        // ======= PER EMPLOYEE DEDUCTION =======
+        Route::prefix('per_employee_deduction')
+            ->name('per_employee_deduction.')
+            ->controller(ObligatoryDeductionController::class)
+            ->group(function () {
+                Route::get('/', 'indexPersonal')
+                    ->name('index')
+                    ->middleware('permission:view per employee deduction');
+
+                Route::get('/options', 'personalOptions')
+                    ->name('options')
+                    ->middleware('permission:view per employee deduction');
+
+                Route::get('/list', 'personalList')
+                    ->name('list')
+                    ->middleware('permission:view per employee deduction');
+
+                Route::post('/save', 'personalSave')
+                    ->name('save')
+                    ->middleware('permission:update per employee deduction');
+
+                Route::post('/{deduction}/deactivate', 'personalDeactivate')
+                    ->name('deactivate')
+                    ->middleware('permission:update per employee deduction');
             });
 
         // ======= SALARY =======

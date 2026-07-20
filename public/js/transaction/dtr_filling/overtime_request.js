@@ -77,6 +77,15 @@ function initTables() {
 
 function initModal() {
     processModalInstance = new bootstrap.Modal(document.getElementById('processModal'));
+
+    if ($.fn.select2) {
+        $('#benefit_id').select2({
+            width: '100%',
+            placeholder: 'Select benefit...',
+            allowClear: true,
+            dropdownParent: $('#processModal')
+        });
+    }
 }
 
 function bindEvents() {
@@ -455,14 +464,8 @@ function openProcessModal(id) {
             $('#process_purpose').val(row.purpose || '');
             $('#process_date_from').val(row.date_from || '');
             $('#process_date_to').val(row.date_to || '');
-            $('#process_am_in').val((row.am_in || '').slice(0, 5));
-            $('#process_am_out').val((row.am_out || '').slice(0, 5));
-            $('#process_pm_in').val((row.pm_in || '').slice(0, 5));
-            $('#process_pm_out').val((row.pm_out || '').slice(0, 5));
-            $('#process_ot_start_at').val(row.ot_start_at || '');
-            $('#process_ot_end_at').val(row.ot_end_at || '');
-            $('#process_approved_payable_start_at').val(row.approved_payable_start_at || row.ot_start_at || '');
-            $('#process_approved_payable_end_at').val(row.approved_payable_end_at || row.ot_end_at || '');
+            renderProcessSegments(row);
+            renderPayableSegments(row);
             $('#process_manual_adjustment_reason').val(row.manual_adjustment_reason || '');
 
             loadBenefits();
@@ -492,10 +495,17 @@ function loadBenefits() {
             });
 
             $('#rate_per_hour').val('');
+            if ($.fn.select2) {
+                $benefit.val('').trigger('change.select2');
+            }
         },
         errorCallback: function () {
-            $('#benefit_id').empty().append('<option value="">Select benefit...</option>');
+            const $benefit = $('#benefit_id');
+            $benefit.empty().append('<option value="">Select benefit...</option>');
             $('#rate_per_hour').val('');
+            if ($.fn.select2) {
+                $benefit.val('').trigger('change.select2');
+            }
         }
     });
 }
@@ -507,23 +517,21 @@ function submitProcessForm() {
         return;
     }
 
+    const payload = {
+        _token: CSRF,
+        benefit_id: $('#benefit_id').val(),
+        rate_per_hour: $('#rate_per_hour').val(),
+        date_from: $('#process_date_from').val(),
+        date_to: $('#process_date_to').val(),
+        manual_adjustment_reason: $('#process_manual_adjustment_reason').val()
+    };
+
+    Object.assign(payload, payableSegmentPayload());
+
     requestAjax({
         method: 'POST',
         url: routeWithId(ROUTES.process, id),
-        data: {
-            _token: CSRF,
-            benefit_id: $('#benefit_id').val(),
-            rate_per_hour: $('#rate_per_hour').val(),
-            date_from: $('#process_date_from').val(),
-            date_to: $('#process_date_to').val(),
-            am_in: $('#process_am_in').val(),
-            am_out: $('#process_am_out').val(),
-            pm_in: $('#process_pm_in').val(),
-            pm_out: $('#process_pm_out').val(),
-            approved_payable_start_at: $('#process_approved_payable_start_at').val(),
-            approved_payable_end_at: $('#process_approved_payable_end_at').val(),
-            manual_adjustment_reason: $('#process_manual_adjustment_reason').val()
-        },
+        data: payload,
         successCallback: function (res) {
             if (res.status || res.success) {
                 processModalInstance.hide();
@@ -586,6 +594,112 @@ function renderReqAction(row) {
 function renderPrintAction(row) {
     if (!PERMISSIONS.print || !ROUTES.print) return '';
     return `<div class="d-flex justify-content-end"><a target="_blank" class="btn btn-sm btn-outline-primary" href="${routeWithId(ROUTES.print, row.id)}" title="Print"><i class="bi bi-printer"></i></a></div>`;
+}
+
+function formatDisplayTime(value) {
+    if (!value) {
+        return '';
+    }
+
+    const text = String(value).trim();
+    const match = text.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+
+    if (!match) {
+        return text;
+    }
+
+    let hour = parseInt(match[1], 10);
+    const minute = match[2];
+    const suffix = hour >= 12 ? 'PM' : 'AM';
+
+    hour = hour % 12;
+    if (hour === 0) {
+        hour = 12;
+    }
+
+    return `${String(hour).padStart(2, '0')}:${minute} ${suffix}`;
+}
+
+function formatDateTime(value) {
+    if (!value) {
+        return '';
+    }
+
+    const text = String(value).trim().replace('T', ' ');
+    const match = text.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})/);
+
+    if (!match) {
+        return text;
+    }
+
+    return `${match[1]} ${formatDisplayTime(`${match[2]}:${match[3]}`)}`;
+}
+
+function renderProcessSegments(row) {
+    const segments = Array.isArray(row?.segments) && row.segments.length
+        ? row.segments
+        : [{ start: row?.ot_start_at || '', end: row?.ot_end_at || '' }];
+
+    const html = segments
+        .filter((segment) => segment.start || segment.end)
+        .map((segment, index) => `
+            <div class="process-segment-row">
+                <span class="process-segment-no">${index + 1}</span>
+                <span>${escapeHtml(formatDateTime(segment.start))}</span>
+                <span class="text-muted">to</span>
+                <span>${escapeHtml(formatDateTime(segment.end))}</span>
+            </div>
+        `)
+        .join('');
+
+    $('#process_ot_segments').html(html || '<span class="text-muted">No filed OT time range.</span>');
+}
+
+function payableSegments(row) {
+    if (Array.isArray(row?.segments) && row.segments.length) {
+        return row.segments;
+    }
+
+    if (row?.approved_payable_start_at && row?.approved_payable_end_at) {
+        return [{ start: row.approved_payable_start_at, end: row.approved_payable_end_at }];
+    }
+
+    return [{ start: row?.ot_start_at || '', end: row?.ot_end_at || '' }];
+}
+
+function renderPayableSegments(row) {
+    const template = document.getElementById('processPayableSegmentTemplate');
+    const $container = $('#process_payable_segments');
+
+    if (!template || !$container.length) {
+        return;
+    }
+
+    $container.empty();
+
+    payableSegments(row)
+        .filter((segment) => segment.start || segment.end)
+        .forEach(function (segment, index) {
+            const html = template.innerHTML
+                .replaceAll('__NO__', index + 1)
+                .replaceAll('__INDEX__', index);
+            const $row = $(html);
+
+            $row.find('.process-payable-start').val(segment.start || '');
+            $row.find('.process-payable-end').val(segment.end || '');
+            $container.append($row);
+        });
+}
+
+function payableSegmentPayload() {
+    const payload = {};
+
+    $('#process_payable_segments .process-payable-row').each(function (index) {
+        payload[`approved_payable_segments[${index}][start]`] = $(this).find('.process-payable-start').val();
+        payload[`approved_payable_segments[${index}][end]`] = $(this).find('.process-payable-end').val();
+    });
+
+    return payload;
 }
 
 function routeWithId(template, id) {
