@@ -13,6 +13,7 @@ use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -43,8 +44,14 @@ class EmployeeMemoController extends Controller
             'date_to' => ['nullable', 'date'],
         ]);
 
+        $relations = ['response', 'responses', 'decision.decidedBy', 'assignedBy', 'offenseCategory', 'severityLevel'];
+
+        if (Schema::hasTable('memo_decision_messages')) {
+            $relations[] = 'decision.messages.decidedBy';
+        }
+
         $query = Memo::query()
-            ->with(['response', 'decision.decidedBy', 'assignedBy', 'offenseCategory', 'severityLevel'])
+            ->with($relations)
             ->where('employee_id', $employee->id)
             ->latest('assigned_at')
             ->latest('id');
@@ -114,7 +121,7 @@ class EmployeeMemoController extends Controller
             ]);
 
             $memo = Memo::query()
-                ->with(['response', 'decision'])
+                ->with(['response', 'responses', 'decision'])
                 ->where('employee_id', $employee->id)
                 ->findOrFail((int) $validated['memo_id']);
 
@@ -126,52 +133,21 @@ class EmployeeMemoController extends Controller
             }
 
             $isRejected = $memo->decision?->decision_type === 'rejected';
-            $hasSubmittedResponse = $memo->hasSubmittedResponse();
-
-            if ($hasSubmittedResponse && ! $isRejected) {
-                return response()->json([
-                    'status' => false,
-                    'message' => 'This memo already has a submitted response.',
-                ], 422);
-            }
-
             $newAttachments = $this->storeResponseAttachments($request);
-            $existingAttachments = $memo->response?->attachment_paths;
-            if ((! is_array($existingAttachments) || $existingAttachments === []) && $memo->response?->attachment_path) {
-                $existingAttachments = [['path' => $memo->response->attachment_path]];
-            }
-            $attachmentPaths = array_values(array_merge(
-                is_array($existingAttachments) ? $existingAttachments : [],
-                $newAttachments
-            ));
+            $nextSequence = ((int) MemoResponse::query()
+                ->where('memo_id', $memo->id)
+                ->max('response_sequence')) + 1;
 
-            if ($memo->response && $isRejected) {
-                $memo->response->update([
-                    'response_text' => $validated['response_text'],
-                    'attachment_path' => $attachmentPaths[0]['path'] ?? $memo->response->attachment_path,
-                    'attachment_paths' => $attachmentPaths,
-                    'status' => 'responded',
-                    'responded_at' => now(),
-                ]);
-            } elseif ($memo->response) {
-                $memo->response->update([
-                    'response_text' => $validated['response_text'],
-                    'attachment_path' => $attachmentPaths[0]['path'] ?? $memo->response->attachment_path,
-                    'attachment_paths' => $attachmentPaths,
-                    'status' => 'responded',
-                    'responded_at' => now(),
-                ]);
-            } else {
-                MemoResponse::create([
-                    'memo_id' => $memo->id,
-                    'employee_id' => $employee->id,
-                    'response_text' => $validated['response_text'],
-                    'attachment_path' => $attachmentPaths[0]['path'] ?? null,
-                    'attachment_paths' => $attachmentPaths,
-                    'status' => 'responded',
-                    'responded_at' => now(),
-                ]);
-            }
+            MemoResponse::create([
+                'memo_id' => $memo->id,
+                'employee_id' => $employee->id,
+                'response_sequence' => $nextSequence,
+                'response_text' => $validated['response_text'],
+                'attachment_path' => $newAttachments[0]['path'] ?? null,
+                'attachment_paths' => $newAttachments,
+                'status' => 'responded',
+                'responded_at' => now(),
+            ]);
 
             if ($isRejected) {
                 $memo->decision?->delete();
@@ -195,7 +171,7 @@ class EmployeeMemoController extends Controller
             return response()->json([
                 'status' => true,
                 'message' => $isRejected
-                    ? 'Updated memo response submitted successfully.'
+                    ? 'Memo response submitted successfully.'
                     : 'Memo response submitted successfully.',
             ]);
         } catch (ValidationException $e) {
@@ -299,7 +275,7 @@ class EmployeeMemoController extends Controller
         abort_if(! $employee, 404);
 
         $memo = Memo::query()
-            ->with('response')
+            ->with('responses')
             ->where('employee_id', $employee->id)
             ->findOrFail($memo);
 
@@ -359,13 +335,20 @@ class EmployeeMemoController extends Controller
                 'response_text' => $memo->response->response_text,
                 'attachments' => $this->employeeResponseAttachmentItems($memo),
                 'responded_at_label' => optional($memo->response->responded_at)?->timezone($timezone)?->format('M d, Y h:i A'),
+                'responded_at_sort' => optional($memo->response->responded_at)?->timezone($timezone)?->toIso8601String(),
             ] : null,
+            'responses' => $this->employeeResponseThreadItems($memo),
             'decision' => $memo->decision ? [
                 'decision_type' => $memo->decision->decision_type,
                 'remarks' => $memo->decision->remarks,
                 'decided_at_label' => optional($memo->decision->decided_at)?->timezone($timezone)?->format('M d, Y h:i A'),
+                'decided_at_sort' => optional($memo->decision->decided_at)?->timezone($timezone)?->toIso8601String(),
+                'suspension_range_label' => $memo->decision->decision_type === 'suspended'
+                    ? $this->formatSuspensionRange($memo->decision)
+                    : null,
                 'decided_by_name' => $memo->decision->decidedBy?->fullname ?? $memo->decision->decidedBy?->username,
             ] : null,
+            'decision_messages' => $this->employeeDecisionThreadItems($memo),
             'effective_status' => $memo->effective_status,
         ];
     }
@@ -392,17 +375,93 @@ class EmployeeMemoController extends Controller
 
     private function employeeResponseAttachmentItems(Memo $memo): array
     {
-        return collect($memo->response?->attachment_items ?? [])
+        return collect($this->employeeResponseThreadItems($memo))
+            ->pluck('attachments')
+            ->flatten(1)
             ->values()
-            ->map(function (array $item, int $index) use ($memo) {
-                if (! empty($item['path'])) {
-                    $item['url'] = route('employee_page.memos.response-attachment', [
-                        'memo' => $memo->id,
-                        'attachment' => $index,
-                    ]);
-                }
+            ->all();
+    }
 
-                return $item;
+    private function employeeResponseThreadItems(Memo $memo): array
+    {
+        $responses = $memo->relationLoaded('responses')
+            ? $memo->responses
+            : $memo->responses()->get();
+
+        $attachmentIndex = 0;
+
+        return $responses
+            ->sortBy([
+                ['responded_at', 'asc'],
+                ['id', 'asc'],
+            ])
+            ->values()
+            ->map(function (MemoResponse $response) use ($memo, &$attachmentIndex) {
+                $attachments = collect($response->attachment_items)
+                    ->map(function (array $item) use ($memo, &$attachmentIndex) {
+                        if (! empty($item['path'])) {
+                            $item['url'] = route('employee_page.memos.response-attachment', [
+                                'memo' => $memo->id,
+                                'attachment' => $attachmentIndex,
+                            ]);
+                        }
+
+                        $attachmentIndex++;
+
+                        return $item;
+                    })
+                    ->values()
+                    ->all();
+
+                return [
+                    'id' => $response->id,
+                    'response_text' => $response->response_text,
+                    'attachments' => $attachments,
+                    'responded_at_label' => optional($response->responded_at)?->timezone(config('app.timezone', 'Asia/Manila'))?->format('M d, Y h:i A'),
+                    'responded_at_sort' => optional($response->responded_at)?->timezone(config('app.timezone', 'Asia/Manila'))?->toIso8601String(),
+                ];
+            })
+            ->all();
+    }
+
+    private function formatSuspensionRange($decision): ?string
+    {
+        if (! $decision->suspension_start_date && ! $decision->suspension_end_date) {
+            return 'Ongoing until manually changed';
+        }
+
+        $start = optional($decision->suspension_start_date)?->format('M d, Y') ?? 'N/A';
+        $end = optional($decision->suspension_end_date)?->format('M d, Y') ?? 'N/A';
+
+        return $start . ' to ' . $end;
+    }
+
+    private function employeeDecisionThreadItems(Memo $memo): array
+    {
+        if (! Schema::hasTable('memo_decision_messages') || ! $memo->decision) {
+            return [];
+        }
+
+        $messages = $memo->decision->relationLoaded('messages')
+            ? $memo->decision->messages
+            : $memo->decision->messages()->with('decidedBy')->get();
+
+        return $messages
+            ->sortBy([
+                ['decided_at', 'asc'],
+                ['id', 'asc'],
+            ])
+            ->values()
+            ->map(function ($message) {
+                return [
+                    'id' => $message->id,
+                    'decision_type' => $message->decision_type,
+                    'remarks' => $message->remarks,
+                    'decided_at_label' => optional($message->decided_at)?->timezone(config('app.timezone', 'Asia/Manila'))?->format('M d, Y h:i A'),
+                    'decided_at_sort' => optional($message->decided_at)?->timezone(config('app.timezone', 'Asia/Manila'))?->toIso8601String(),
+                    'suspension_range_label' => $this->formatSuspensionRange($message),
+                    'decided_by_name' => $message->decidedBy?->fullname ?? $message->decidedBy?->username,
+                ];
             })
             ->all();
     }

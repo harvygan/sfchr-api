@@ -69,6 +69,7 @@ $(document).ready(function () {
   $('#memoDecisionForm').on('submit', function (e) {
     submitMemoDecision(e, { closeAfterSave: false, successTitle: 'Message Sent' });
   });
+  $('#memoDecisionForm select[name="decision_type"]').on('change', toggleMemoSuspensionFields);
   $('#memoApplyDecisionButton').on('click', function () {
     submitMemoDecision(null, { closeAfterSave: true, successTitle: 'Decision Applied' });
   });
@@ -629,10 +630,13 @@ function openMemoDecisionModal(id) {
   $('#memoDecisionTitle').text(memo.title || '-');
   $('#memoDecisionConversation').html(renderMemoDecisionConversation(memo));
   $('#memoDecisionAttachments').html(renderMemoDecisionAttachments(attachments));
-  $('#memoDecisionResponseAttachments').html(renderMemoDecisionAttachments(memo.response?.attachments || []));
+  $('#memoDecisionResponseAttachments').html('');
   $('#memoDecisionForm select[name="decision_type"]').val(memo.decision?.decision_type || '').trigger('change');
   $('#memoDecisionForm input[name="decided_at"]').val(memo.decision?.decided_at || new Date().toISOString().slice(0, 10));
+  $('#memoDecisionForm input[name="suspension_start_date"]').val(memo.decision?.suspension_start_date || new Date().toISOString().slice(0, 10));
+  $('#memoDecisionForm input[name="suspension_end_date"]').val(memo.decision?.suspension_end_date || '');
   $('#memoDecisionForm textarea[name="remarks"]').val('');
+  toggleMemoSuspensionFields();
   memoDecisionModalInstance?.show();
 }
 
@@ -642,6 +646,22 @@ function submitMemoDecision(e, options = {}) {
   const closeAfterSave = options.closeAfterSave !== false;
   const successTitle = options.successTitle || 'Decision Saved';
   const memoId = $('#memoDecisionMemoId').val();
+  const decisionType = $('#memoDecisionForm select[name="decision_type"]').val();
+
+  if (decisionType === 'suspended') {
+    const startDate = $('#memoDecisionForm input[name="suspension_start_date"]').val();
+    const endDate = $('#memoDecisionForm input[name="suspension_end_date"]').val();
+
+    if (!startDate || !endDate) {
+      Swal.fire('Suspension dates required', 'Please select the suspension start date and end date.', 'warning');
+      return;
+    }
+
+    if (endDate < startDate) {
+      Swal.fire('Invalid suspension period', 'Suspension end date must be the same as or after the start date.', 'warning');
+      return;
+    }
+  }
 
   ajaxRequest({
     method: 'POST',
@@ -670,6 +690,19 @@ function submitMemoDecision(e, options = {}) {
       Swal.fire('Error', buildValidationMessage(xhr) || 'Unable to save memo decision.', 'error');
     }
   });
+}
+
+function toggleMemoSuspensionFields() {
+  const decisionType = $('#memoDecisionForm select[name="decision_type"]').val();
+  const isSuspension = decisionType === 'suspended';
+  const fields = $('#memoSuspensionDates');
+
+  fields.toggleClass('d-none', !isSuspension);
+  fields.find('input[name="suspension_start_date"], input[name="suspension_end_date"]').prop('required', isSuspension);
+
+  if (!isSuspension) {
+    fields.find('input[name="suspension_start_date"], input[name="suspension_end_date"]').val('');
+  }
 }
 
 function deleteMemo(id, title) {
@@ -906,17 +939,27 @@ function renderMemoDecisionConversation(memo) {
     `;
   }
 
-  if (memo?.response?.response_text) {
+  const responses = Array.isArray(memo?.responses) && memo.responses.length
+    ? memo.responses
+    : (memo?.response?.response_text ? [memo.response] : []);
+
+  responses.forEach((response) => {
+    const attachmentHtml = renderMemoInlineConversationAttachments(response.attachments || []);
     messages.push({
       role: 'employee',
       name: employeeName,
-      text: escapeHtml(memo.response.response_text),
-      time: escapeHtml(memo.response.responded_at_label || '')
+      text: `${escapeHtml(response.response_text || '')}${attachmentHtml}`,
+      time: escapeHtml(response.responded_at_label || ''),
+      sortTime: response.responded_at_sort || response.responded_at_label || ''
     });
-  }
+  });
 
-  if (memo?.decision?.remarks) {
-    const status = memo.decision.decision_type || '';
+  const decisionMessages = Array.isArray(memo?.decision_messages) && memo.decision_messages.length
+    ? memo.decision_messages
+    : (memo?.decision?.remarks || memo?.decision?.decision_type ? [memo.decision] : []);
+
+  decisionMessages.forEach((decisionMessage) => {
+    const status = decisionMessage.decision_type || '';
     const map = {
       pending: 'bg-secondary-subtle text-secondary border border-secondary-subtle',
       responded: 'bg-primary-subtle text-primary border border-primary-subtle',
@@ -926,19 +969,29 @@ function renderMemoDecisionConversation(memo) {
       rejected: 'bg-danger-subtle text-danger border border-danger-subtle'
     };
     const badgeClass = map[status] || 'bg-secondary-subtle text-secondary border border-secondary-subtle';
-    const badgeHtml = `<div class="mb-1"><span class="badge ${badgeClass}" style="font-size: 0.65rem; padding: 0.25em 0.6em;">${capitalize(status.replace(/_/g, ' '))}</span></div>`;
+    const suspensionRange = status === 'suspended' && decisionMessage.suspension_range_label
+      ? `<div class="small text-danger mb-1"><i class="fas fa-calendar-alt me-1"></i>${escapeHtml(decisionMessage.suspension_range_label)}</div>`
+      : '';
+    const badgeHtml = `<div class="mb-1"><span class="badge ${badgeClass}" style="font-size: 0.65rem; padding: 0.25em 0.6em;">${capitalize(status.replace(/_/g, ' '))}</span></div>${suspensionRange}`;
 
     messages.push({
       role: 'admin',
-      name: escapeHtml(memo.decision.decided_by_name || memo.assigned_by_name || 'Admin'),
-      text: `${badgeHtml}${escapeHtml(memo.decision.remarks)}`,
-      time: escapeHtml(memo.decision.decided_at_label || '')
+      name: escapeHtml(decisionMessage.decided_by_name || memo.assigned_by_name || 'Admin'),
+      text: `${badgeHtml}${escapeHtml(decisionMessage.remarks || '')}`,
+      time: escapeHtml(decisionMessage.decided_at_label || ''),
+      sortTime: decisionMessage.decided_at_sort || decisionMessage.decided_at_label || ''
     });
-  }
+  });
 
   if (!messages.length) {
     return '<span class="text-muted">No messages yet.</span>';
   }
+
+  messages.sort((a, b) => {
+    const left = Date.parse(a.sortTime || '') || 0;
+    const right = Date.parse(b.sortTime || '') || 0;
+    return left - right;
+  });
 
   return `<div class="memo-conversation-history-inner p-1">
     ${anchorHtml}
@@ -976,6 +1029,23 @@ function buildValidationMessage(xhr) {
     return lines.join('\n');
   }
   return xhr?.responseJSON?.message || '';
+}
+
+function renderMemoInlineConversationAttachments(attachments) {
+  if (!Array.isArray(attachments) || !attachments.length) {
+    return '';
+  }
+
+  return `<div class="memo-chat-attachments mt-2">${attachments.map(renderMemoConversationAttachmentLink).join('')}</div>`;
+}
+
+function renderMemoConversationAttachmentLink(file) {
+  const name = escapeHtml(file?.name || 'Attachment');
+  const type = escapeHtml(file?.extension ? file.extension.toUpperCase() : 'FILE');
+
+  return `<a href="${file?.url || '#'}" target="_blank" class="memo-attachment-chip" title="${name}">
+    <i class="bi bi-paperclip"></i><span>${name}</span><small class="ms-1 text-muted">${type}</small>
+  </a>`;
 }
 
 function escapeHtml(value) {

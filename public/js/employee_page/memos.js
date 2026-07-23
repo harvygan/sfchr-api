@@ -153,8 +153,12 @@ function renderEmployeeMemos() {
       ? attachments.map(renderEmployeeMemoAttachmentLink).join(' ')
       : '<span class="text-muted">-</span>';
 
-    const responseHtml = memo.response
-      ? `<div>${escapeHtml(memo.response.response_text || '')}</div><small class="d-block text-muted mt-1">Submitted ${escapeHtml(memo.response.responded_at_label || '')}</small>${renderEmployeeMemoAttachments(memo.response.attachments || [])}`
+    const latestResponse = Array.isArray(memo.responses) && memo.responses.length
+      ? memo.responses[memo.responses.length - 1]
+      : memo.response;
+    const responseCount = Array.isArray(memo.responses) ? memo.responses.length : (memo.response ? 1 : 0);
+    const responseHtml = latestResponse
+      ? `<div>${escapeHtml(latestResponse.response_text || '')}</div><small class="d-block text-muted mt-1">${responseCount} response${responseCount === 1 ? '' : 's'} · Latest ${escapeHtml(latestResponse.responded_at_label || '')}</small>${renderEmployeeMemoAttachments(latestResponse.attachments || [])}`
       : '<span class="text-muted">No response submitted yet.</span>';
 
     const decisionHtml = memo.decision
@@ -202,7 +206,7 @@ function openEmployeeMemoResponseModal(id) {
   $('#employeeMemoResponseTitle').text(memo.title || '-');
   $('#employeeMemoConversation').html(renderEmployeeMemoConversation(memo));
   $('#employeeMemoResponseAttachments').html(renderEmployeeMemoAttachments(attachments));
-  $('#employeeMemoSubmittedAttachments').html(renderEmployeeMemoAttachments(memo.response?.attachments || []));
+  $('#employeeMemoSubmittedAttachments').html('');
   $('#employeeMemoSelectedFiles').text('No files selected.');
   $('textarea[name="response_text"]').val('');
   $('#employeeMemoResponseModal').modal('show');
@@ -232,7 +236,7 @@ function submitEmployeeMemoResponse(e) {
         const updatedMemo = employeeMemoRecords.find(m => Number(m.id) === Number(memoId));
         if (updatedMemo) {
           $('#employeeMemoConversation').html(renderEmployeeMemoConversation(updatedMemo));
-          $('#employeeMemoSubmittedAttachments').html(renderEmployeeMemoAttachments(updatedMemo.response?.attachments || []));
+          $('#employeeMemoSubmittedAttachments').html('');
           // Scroll to bottom
           const chatBox = document.getElementById('employeeMemoConversation');
           if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
@@ -341,17 +345,27 @@ function renderEmployeeMemoConversation(memo) {
     `;
   }
 
-  if (memo?.response?.response_text) {
+  const responses = Array.isArray(memo?.responses) && memo.responses.length
+    ? memo.responses
+    : (memo?.response?.response_text ? [memo.response] : []);
+
+  responses.forEach((response) => {
+    const attachmentHtml = renderEmployeeMemoInlineConversationAttachments(response.attachments || []);
     messages.push({
       role: 'employee',
       name: employeeName,
-      text: escapeHtml(memo.response.response_text),
-      time: escapeHtml(memo.response.responded_at_label || '')
+      text: `${escapeHtml(response.response_text || '')}${attachmentHtml}`,
+      time: escapeHtml(response.responded_at_label || ''),
+      sortTime: response.responded_at_sort || response.responded_at_label || ''
     });
-  }
+  });
 
-  if (memo?.decision?.remarks) {
-    const status = memo.decision.decision_type || '';
+  const decisionMessages = Array.isArray(memo?.decision_messages) && memo.decision_messages.length
+    ? memo.decision_messages
+    : (memo?.decision?.remarks || memo?.decision?.decision_type ? [memo.decision] : []);
+
+  decisionMessages.forEach((decisionMessage) => {
+    const status = decisionMessage.decision_type || '';
     const map = {
       pending: 'bg-secondary-subtle text-secondary border border-secondary-subtle',
       responded: 'bg-primary-subtle text-primary border border-primary-subtle',
@@ -361,19 +375,29 @@ function renderEmployeeMemoConversation(memo) {
       rejected: 'bg-danger-subtle text-danger border border-danger-subtle'
     };
     const badgeClass = map[status] || 'bg-secondary-subtle text-secondary border border-secondary-subtle';
-    const badgeHtml = `<div class="mb-1"><span class="badge ${badgeClass}" style="font-size: 0.65rem; padding: 0.25em 0.6em;">${capitalize(status.replace(/_/g, ' '))}</span></div>`;
+    const suspensionRange = status === 'suspended' && decisionMessage.suspension_range_label
+      ? `<div class="small text-danger mb-1"><i class="fas fa-calendar-alt me-1"></i>${escapeHtml(decisionMessage.suspension_range_label)}</div>`
+      : '';
+    const badgeHtml = `<div class="mb-1"><span class="badge ${badgeClass}" style="font-size: 0.65rem; padding: 0.25em 0.6em;">${capitalize(status.replace(/_/g, ' '))}</span></div>${suspensionRange}`;
 
     messages.push({
       role: 'admin',
-      name: escapeHtml(memo.decision.decided_by_name || memo.assigned_by_name || 'Admin'),
-      text: `${badgeHtml}${escapeHtml(memo.decision.remarks)}`,
-      time: escapeHtml(memo.decision.decided_at_label || '')
+      name: escapeHtml(decisionMessage.decided_by_name || memo.assigned_by_name || 'Admin'),
+      text: `${badgeHtml}${escapeHtml(decisionMessage.remarks || '')}`,
+      time: escapeHtml(decisionMessage.decided_at_label || ''),
+      sortTime: decisionMessage.decided_at_sort || decisionMessage.decided_at_label || ''
     });
-  }
+  });
 
   if (!messages.length) {
     return '<span class="text-muted">No messages yet.</span>';
   }
+
+  messages.sort((a, b) => {
+    const left = Date.parse(a.sortTime || '') || 0;
+    const right = Date.parse(b.sortTime || '') || 0;
+    return left - right;
+  });
 
   return `<div class="memo-conversation-history-inner p-1">
     ${anchorHtml}
@@ -389,3 +413,22 @@ function renderEmployeeMemoConversation(memo) {
 }
 
 window.openEmployeeMemoResponseModal = openEmployeeMemoResponseModal;
+
+function renderEmployeeMemoInlineConversationAttachments(attachments) {
+  if (!Array.isArray(attachments) || !attachments.length) {
+    return '';
+  }
+
+  return `<div class="memo-chat-attachments mt-2">${attachments.map(renderEmployeeMemoConversationAttachmentLink).join('')}</div>`;
+}
+
+function renderEmployeeMemoConversationAttachmentLink(file) {
+  const name = escapeHtml(file?.name || 'Attachment');
+  const type = escapeHtml(file?.extension ? file.extension.toUpperCase() : 'FILE');
+
+  return `<a href="${file?.url || '#'}" target="_blank" class="employee-memo-attachment-chip" title="${name}">
+    <i class="bi bi-paperclip"></i>
+    <span>${name}</span>
+    <small class="ms-1 text-muted">${type}</small>
+  </a>`;
+}

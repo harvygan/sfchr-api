@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\UserManagement\UserModel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Storage;
 
@@ -63,7 +64,12 @@ class Memo extends Model
 
     public function response(): HasOne
     {
-        return $this->hasOne(MemoResponse::class, 'memo_id', 'id');
+        return $this->hasOne(MemoResponse::class, 'memo_id', 'id')->latestOfMany();
+    }
+
+    public function responses(): HasMany
+    {
+        return $this->hasMany(MemoResponse::class, 'memo_id', 'id');
     }
 
     public function decision(): HasOne
@@ -144,8 +150,9 @@ class Memo extends Model
 
     public function hasSubmittedResponse(): bool
     {
-        $responseText = trim((string) ($this->response?->response_text ?? ''));
-
-        return $responseText !== '';
+        return $this->responses()
+            ->whereNotNull('response_text')
+            ->where('response_text', '<>', '')
+            ->exists();
     }
 }

@@ -279,7 +279,7 @@
             </div>
           </div>
         </div>
-        <div class="mb-3">
+        <div class="mb-3 d-none">
           <div class="small text-muted mb-1">Submitted Response Attachments</div>
           <div class="border rounded-3 p-3 bg-light-subtle" id="employeeMemoSubmittedAttachments">No response attachments uploaded.</div>
         </div>
