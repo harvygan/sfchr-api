@@ -116,7 +116,7 @@ class EmployeeMemoController extends Controller
             $validated = $request->validate([
                 'memo_id' => ['required', 'integer', 'exists:memos,id'],
                 'response_text' => ['required', 'string', 'max:5000'],
-                'attachments' => ['nullable', 'array'],
+                'attachments' => ['required', 'array', 'min:1'],
                 'attachments.*' => ['file', 'max:102400', 'mimes:pdf,jpg,jpeg,png,gif,webp,doc,docx,xls,xlsx,txt'],
             ]);
 

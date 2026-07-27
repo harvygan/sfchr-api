@@ -66,6 +66,7 @@ class PayrollSalaryGenerationService
         $departmentId = $filters['department_id'] ?? null;
         $employeeId = $filters['employee_id'] ?? null;
         $onHold = (int) ($filters['on_hold'] ?? 0);
+        $coverageType = $this->normalizeCoverageType($filters['payroll_coverage_type'] ?? 'cutoff');
 
         [$dateFrom, $dateTo] = $this->resolveRange(
             $month,
@@ -85,7 +86,7 @@ class PayrollSalaryGenerationService
             ];
         }
 
-        DB::transaction(function () use ($employees, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo) {
+        DB::transaction(function () use ($employees, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo, $coverageType) {
             $employeeIds = $employees->pluck('id')->filter()->map(fn ($id) => (int) $id)->values();
 
             $this->accountChargeDeductionService()
@@ -98,25 +99,29 @@ class PayrollSalaryGenerationService
             $this->resetServiceChargeFilings($employeeIds, $month, $year, $cutoff);
             $this->resetTravelOrderAllowances($employeeIds, $month, $year, $cutoff, $onHold);
 
-            DB::table('payrelease')
+            $deletePayrelease = DB::table('payrelease')
                 ->whereIn('emid', $employeeIds)
                 ->where('lmnth', $month)
                 ->where('lyr', $year)
                 ->where('payprd', $cutoff)
-                ->where('onhold', $onHold)
-                ->delete();
+                ->where('onhold', $onHold);
+
+            $this->applyCoverageScope($deletePayrelease, $coverageType, $dateFrom, $dateTo);
+            $deletePayrelease->delete();
 
             if (Schema::hasTable('paycontribreak')) {
-                DB::table('paycontribreak')
+                $deleteBreakdown = DB::table('paycontribreak')
                     ->whereIn('emid', $employeeIds)
                     ->where('lmnth', $month)
                     ->where('lyr', $year)
-                    ->where('payprd', $cutoff)
-                    ->delete();
+                    ->where('payprd', $cutoff);
+
+                $this->applyCoverageScope($deleteBreakdown, $coverageType, $dateFrom, $dateTo, 'paycontribreak');
+                $deleteBreakdown->delete();
             }
 
             foreach ($employees as $employee) {
-                $this->generateEmployee($employee, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo);
+                $this->generateEmployee($employee, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo, $coverageType);
             }
         });
 
@@ -133,6 +138,7 @@ class PayrollSalaryGenerationService
         $year = (int) $filters['year'];
         $cutoff = (int) $filters['cutoff'];
         $onHold = (int) ($filters['on_hold'] ?? 0);
+        $coverageType = $this->normalizeCoverageType($filters['payroll_coverage_type'] ?? 'cutoff');
 
         [$dateFrom, $dateTo] = $this->resolveRange(
             $month,
@@ -159,14 +165,16 @@ class PayrollSalaryGenerationService
 
         $count = 0;
 
-        DB::transaction(function () use (&$count, $employeeIds, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo) {
-            $count = DB::table('payrelease')
+        DB::transaction(function () use (&$count, $employeeIds, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo, $coverageType) {
+            $deletePayrelease = DB::table('payrelease')
                 ->whereIn('emid', $employeeIds)
                 ->where('lmnth', $month)
                 ->where('lyr', $year)
                 ->where('payprd', $cutoff)
-                ->where('onhold', $onHold)
-                ->delete();
+                ->where('onhold', $onHold);
+
+            $this->applyCoverageScope($deletePayrelease, $coverageType, $dateFrom, $dateTo);
+            $count = $deletePayrelease->delete();
 
             $this->accountChargeDeductionService()
                 ->reverseForPayrollScope($employeeIds, $month, $year, $cutoff);
@@ -179,12 +187,14 @@ class PayrollSalaryGenerationService
             $this->resetTravelOrderAllowances($employeeIds, $month, $year, $cutoff, $onHold);
 
             if (Schema::hasTable('paycontribreak')) {
-                DB::table('paycontribreak')
+                $deleteBreakdown = DB::table('paycontribreak')
                     ->whereIn('emid', $employeeIds)
                     ->where('lmnth', $month)
                     ->where('lyr', $year)
-                    ->where('payprd', $cutoff)
-                    ->delete();
+                    ->where('payprd', $cutoff);
+
+                $this->applyCoverageScope($deleteBreakdown, $coverageType, $dateFrom, $dateTo, 'paycontribreak');
+                $deleteBreakdown->delete();
             }
         });
 
@@ -200,6 +210,15 @@ class PayrollSalaryGenerationService
         $branchId = $filters['branch_id'] ?? null;
         $departmentId = $filters['department_id'] ?? null;
         $employeeId = $filters['employee_id'] ?? null;
+        $coverageType = $this->normalizeCoverageType($filters['payroll_coverage_type'] ?? 'cutoff');
+
+        [$dateFrom, $dateTo] = $this->resolveRange(
+            $month,
+            $year,
+            $cutoff,
+            $filters['base_date_from'] ?? null,
+            $filters['base_date_to'] ?? null
+        );
 
         $employees = $this->employeeQuery($branchId, $departmentId, $onHold, $employeeId)->get();
 
@@ -214,7 +233,7 @@ class PayrollSalaryGenerationService
 
         $employeeIds = $employees->pluck('id')->map(fn ($id) => (int) $id)->values();
 
-        $releaseRows = DB::table('payrelease')
+        $releaseRowsQuery = DB::table('payrelease')
             ->whereIn('emid', $employeeIds)
             ->where('lmnth', $month)
             ->where('lyr', $year)
@@ -222,8 +241,10 @@ class PayrollSalaryGenerationService
             ->where('onhold', $onHold)
             ->whereIn('paytype', [1, 2, 3, 4, 5, 6, 7])
             ->orderBy('paytype')
-            ->orderBy('payid')
-            ->get(['emid', 'payid', 'paytype', 'eeamt']);
+            ->orderBy('payid');
+
+        $this->applyCoverageScope($releaseRowsQuery, $coverageType, $dateFrom, $dateTo);
+        $releaseRows = $releaseRowsQuery->get(['emid', 'payid', 'paytype', 'eeamt']);
 
         $columns = $this->buildDisplayColumns($releaseRows);
 
@@ -307,6 +328,15 @@ class PayrollSalaryGenerationService
         $year = (int) $filters['year'];
         $cutoff = (int) $filters['cutoff'];
         $onHold = (int) ($filters['on_hold'] ?? 0);
+        $coverageType = $this->normalizeCoverageType($filters['payroll_coverage_type'] ?? 'cutoff');
+
+        [$dateFrom, $dateTo] = $this->resolveRange(
+            $month,
+            $year,
+            $cutoff,
+            $filters['base_date_from'] ?? null,
+            $filters['base_date_to'] ?? null
+        );
 
         $employee = $this->employeeQuery(
             $filters['branch_id'] ?? null,
@@ -338,13 +368,15 @@ class PayrollSalaryGenerationService
 
         $rows = collect();
         if (Schema::hasTable('paycontribreak')) {
-            $rows = DB::table('paycontribreak')
+            $breakdownQuery = DB::table('paycontribreak')
                 ->where('emid', $employeeId)
                 ->where('lmnth', $month)
                 ->where('lyr', $year)
                 ->where('payprd', $cutoff)
-                ->orderBy('id')
-                ->get(['paytype', 'payid', 'amount']);
+                ->orderBy('id');
+
+            $this->applyCoverageScope($breakdownQuery, $coverageType, $dateFrom, $dateTo, 'paycontribreak');
+            $rows = $breakdownQuery->get(['paytype', 'payid', 'amount']);
         }
 
         if ($rows->isEmpty()) {
@@ -399,7 +431,42 @@ class PayrollSalaryGenerationService
         };
     }
 
-    private function generateEmployee(object $employee, int $month, int $year, int $cutoff, int $onHold, string $dateFrom, string $dateTo): void
+    private function normalizeCoverageType(?string $coverageType): string
+    {
+        $coverageType = strtolower(trim((string) ($coverageType ?: 'cutoff')));
+
+        return in_array($coverageType, ['cutoff', 'weekly', 'custom'], true)
+            ? $coverageType
+            : 'cutoff';
+    }
+
+    private function applyCoverageScope($query, string $coverageType, ?string $dateFrom, ?string $dateTo, string $table = 'payrelease'): void
+    {
+        if (!Schema::hasColumn($table, 'payroll_coverage_type')) {
+            return;
+        }
+
+        if ($coverageType === 'cutoff') {
+            $query->where(function ($scope) use ($table) {
+                $scope->whereNull("{$table}.payroll_coverage_type")
+                    ->orWhere("{$table}.payroll_coverage_type", 'cutoff');
+            });
+
+            return;
+        }
+
+        $query->where("{$table}.payroll_coverage_type", $coverageType);
+
+        if ($dateFrom && Schema::hasColumn($table, 'payroll_coverage_from')) {
+            $query->where("{$table}.payroll_coverage_from", $dateFrom);
+        }
+
+        if ($dateTo && Schema::hasColumn($table, 'payroll_coverage_to')) {
+            $query->where("{$table}.payroll_coverage_to", $dateTo);
+        }
+    }
+
+    private function generateEmployee(object $employee, int $month, int $year, int $cutoff, int $onHold, string $dateFrom, string $dateTo, string $coverageType = 'cutoff'): void
     {
         $salaryGrade = DB::table('salarygrade')->where('id', (int) $employee->salid)->first();
         if (!$salaryGrade) {
@@ -407,7 +474,7 @@ class PayrollSalaryGenerationService
         }
 
         $employeeId = (int) $employee->id;
-        $basicSalary = $this->computeBasicSalary($employee, $salaryGrade, $dateFrom, $dateTo, $cutoff);
+        $basicSalary = $this->computeBasicSalary($employee, $salaryGrade, $dateFrom, $dateTo, $cutoff, $coverageType);
         $sssId = $this->regularSssDeductionId();
         $previousSecondQuincena = $this->previousSecondQuincenaNet($employeeId, $month, $year);
 
@@ -628,6 +695,18 @@ class PayrollSalaryGenerationService
                 'onhold' => $onHold,
             ];
 
+            if (Schema::hasColumn('payrelease', 'payroll_coverage_type')) {
+                $payload['payroll_coverage_type'] = $coverageType;
+            }
+
+            if (Schema::hasColumn('payrelease', 'payroll_coverage_from')) {
+                $payload['payroll_coverage_from'] = $dateFrom;
+            }
+
+            if (Schema::hasColumn('payrelease', 'payroll_coverage_to')) {
+                $payload['payroll_coverage_to'] = $dateTo;
+            }
+
             if (Schema::hasColumn('payrelease', 'employee_account_charge_id')) {
                 $payload['employee_account_charge_id'] = (int) ($row['employee_account_charge_id'] ?? 0) ?: null;
             }
@@ -708,7 +787,7 @@ class PayrollSalaryGenerationService
 
         if (Schema::hasTable('paycontribreak')) {
             foreach ($breakdownRows as $row) {
-                DB::table('paycontribreak')->insert([
+                $breakdownPayload = [
                     'payid' => (int) $row['payid'],
                     'paytype' => (int) $row['paytype'],
                     'amount' => round((float) $row['amount'], 2),
@@ -716,17 +795,39 @@ class PayrollSalaryGenerationService
                     'lyr' => $year,
                     'emid' => $employeeId,
                     'payprd' => $cutoff,
-                ]);
+                ];
+
+                if (Schema::hasColumn('paycontribreak', 'payroll_coverage_type')) {
+                    $breakdownPayload['payroll_coverage_type'] = $coverageType;
+                }
+
+                if (Schema::hasColumn('paycontribreak', 'payroll_coverage_from')) {
+                    $breakdownPayload['payroll_coverage_from'] = $dateFrom;
+                }
+
+                if (Schema::hasColumn('paycontribreak', 'payroll_coverage_to')) {
+                    $breakdownPayload['payroll_coverage_to'] = $dateTo;
+                }
+
+                DB::table('paycontribreak')->insert($breakdownPayload);
             }
         }
     }
 
-    private function computeBasicSalary(object $employee, object $salaryGrade, string $dateFrom, string $dateTo, int $cutoff): float
+    private function computeBasicSalary(object $employee, object $salaryGrade, string $dateFrom, string $dateTo, int $cutoff, string $coverageType = 'cutoff'): float
     {
         $halfSalary = (float) ($salaryGrade->sghalf ?? 0);
         $monthSalary = (float) ($salaryGrade->sgamount ?? 0);
         $dayRate = (float) ($salaryGrade->dayamt ?? 0);
         $employmentStatus = (int) ($employee->emstat ?? 0);
+
+        if ($coverageType !== 'cutoff') {
+            if ($this->isOutsourcedEmployee($employee)) {
+                return round($this->scheduledPaidDays((int) $employee->id, $dateFrom, $dateTo) * $dayRate, 2);
+            }
+
+            return round($this->daysPresent((int) $employee->dtrid, $dateFrom, $dateTo) * $dayRate, 2);
+        }
 
         if ($this->isOutsourcedEmployee($employee)) {
             return round($this->fixedSalaryForCutoff($salaryGrade, $cutoff), 2);
@@ -758,6 +859,79 @@ class PayrollSalaryGenerationService
         }
 
         return $halfSalary > 0 ? $halfSalary : ($monthSalary / 2);
+    }
+
+    private function scheduledPaidDays(int $employeeId, string $dateFrom, string $dateTo): float
+    {
+        $paidDays = 0.0;
+        $start = new \DateTimeImmutable($dateFrom);
+        $end = new \DateTimeImmutable($dateTo);
+
+        if ($end < $start) {
+            return 0.0;
+        }
+
+        $dayMap = [
+            'Mon' => 1,
+            'Tue' => 2,
+            'Wed' => 3,
+            'Thu' => 4,
+            'Fri' => 5,
+            'Sat' => 6,
+            'Sun' => 7,
+        ];
+
+        $hasSchedule = Schema::hasTable('emsched')
+            && DB::table('emsched')->where('emid', $employeeId)->exists();
+
+        for ($date = $start; $date <= $end; $date = $date->modify('+1 day')) {
+            $dateString = $date->format('Y-m-d');
+            $sday = $dayMap[$date->format('D')] ?? null;
+
+            if (!$hasSchedule) {
+                if ((int) $date->format('N') <= 5) {
+                    $paidDays += 1;
+                }
+                continue;
+            }
+
+            $schedule = DB::table('emsched')
+                ->where('emid', $employeeId)
+                ->where('sday', $sday)
+                ->where(function ($query) use ($dateString) {
+                    $query->whereNull('effective_date')
+                        ->orWhereDate('effective_date', '<=', $dateString);
+                })
+                ->where(function ($query) use ($dateString) {
+                    $query->whereNull('end_date')
+                        ->orWhereDate('end_date', '>=', $dateString);
+                })
+                ->orderByRaw('CASE WHEN effective_date IS NULL THEN 0 ELSE 1 END DESC')
+                ->orderByDesc('effective_date')
+                ->first(['sinam', 'soutam', 'sinpm', 'soutpm']);
+
+            if ($this->scheduleHasPaidTime($schedule)) {
+                $paidDays += 1;
+            }
+        }
+
+        return $paidDays;
+    }
+
+    private function scheduleHasPaidTime(?object $schedule): bool
+    {
+        if (!$schedule) {
+            return false;
+        }
+
+        foreach (['sinam', 'soutam', 'sinpm', 'soutpm'] as $column) {
+            $value = trim((string) ($schedule->{$column} ?? ''));
+            if ($value !== '' && $value !== '0' && $value !== '00:00:00') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function daysPresent(int $dtrId, string $dateFrom, string $dateTo): float

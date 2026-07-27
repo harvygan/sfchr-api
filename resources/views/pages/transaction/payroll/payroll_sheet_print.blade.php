@@ -88,7 +88,12 @@
   <div class="report-title">{{ config('app.company_name') }}</div>
   <div class="report-subtitle">{{ config('app.company_address') }}</div>
   <div class="report-filter-line">{{ $filterLine }}</div>
-  <div class="report-period-line">Payroll Sheet {{ $cutoff_label ?? '' }} {{ strtoupper($month_label ?? '') }} {{ $year ?? '' }}</div>
+  <div class="report-period-line">
+    Payroll Sheet {{ $coverage_label ?? 'Regular Cutoff' }} / {{ $cutoff_label ?? '' }} {{ strtoupper($month_label ?? '') }} {{ $year ?? '' }}
+    @if(!empty($range_from) && !empty($range_to))
+      ({{ $range_from }} to {{ $range_to }})
+    @endif
+  </div>
 
   <table class="report">
     <thead>

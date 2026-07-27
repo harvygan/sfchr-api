@@ -215,7 +215,16 @@ function openEmployeeMemoResponseModal(id) {
 function submitEmployeeMemoResponse(e) {
   e.preventDefault();
 
-  const formData = new FormData(document.getElementById('employeeMemoResponseForm'));
+  const form = document.getElementById('employeeMemoResponseForm');
+  const fileInput = document.getElementById('employeeMemoResponseFiles');
+  const selectedFiles = fileInput?.files || [];
+
+  if (!selectedFiles.length) {
+    Swal.fire('Attachment Required', 'Please attach at least one file before submitting your memo response.', 'warning');
+    return;
+  }
+
+  const formData = new FormData(form);
 
   ajaxRequest({
     method: 'POST',
@@ -226,6 +235,8 @@ function submitEmployeeMemoResponse(e) {
     successCallback: function (response) {
       // Clear input
       $('textarea[name="response_text"]').val('');
+      $('#employeeMemoResponseFiles').val('');
+      $('#employeeMemoSelectedFiles').text('No files selected.');
       
       const memoId = $('#employeeMemoResponseId').val();
       

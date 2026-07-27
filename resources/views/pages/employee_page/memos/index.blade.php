@@ -272,9 +272,9 @@
               <button type="submit" class="btn btn-primary px-4 memo-chat-send"><i class="fas fa-paper-plane me-1"></i> Submit</button>
             </div>
             <div class="mt-3">
-              <label class="form-label small fw-semibold">Attachments</label>
-              <input type="file" class="form-control form-control-sm" name="attachments[]" id="employeeMemoResponseFiles" multiple>
-              <div class="form-text">PDF, image, DOC/DOCX, XLS/XLSX, or TXT. Maximum 100 MB per file.</div>
+              <label class="form-label small fw-semibold">Attachments <span class="text-danger">*</span></label>
+              <input type="file" class="form-control form-control-sm" name="attachments[]" id="employeeMemoResponseFiles" multiple required>
+              <div class="form-text">Required. PDF, image, DOC/DOCX, XLS/XLSX, or TXT. Maximum 100 MB per file.</div>
               <div id="employeeMemoSelectedFiles" class="small text-muted mt-2"></div>
             </div>
           </div>

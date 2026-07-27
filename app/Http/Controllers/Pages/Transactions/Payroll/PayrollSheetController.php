@@ -95,6 +95,9 @@ class PayrollSheetController extends Controller
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'cutoff' => ['required', 'integer', Rule::in($allowedPeriods)],
+            'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly,custom'],
+            'base_date_from' => ['nullable', 'date'],
+            'base_date_to' => ['nullable', 'date', 'after_or_equal:base_date_from'],
             'on_hold' => ['required', 'integer', 'in:0,1'],
         ]);
 
@@ -103,21 +106,30 @@ class PayrollSheetController extends Controller
         $year = (int) $validated['year'];
         $cutoff = (int) $validated['cutoff'];
         $onHold = (int) $validated['on_hold'];
+        $coverageFilters = [
+            'payroll_coverage_type' => $validated['payroll_coverage_type'] ?? 'cutoff',
+            'base_date_from' => $validated['base_date_from'] ?? null,
+            'base_date_to' => $validated['base_date_to'] ?? null,
+        ];
 
-        $previousOnHold = DB::table('payrelease')
+        $previousOnHoldQuery = DB::table('payrelease')
             ->where('emid', $employeeId)
             ->where('lmnth', $month)
             ->where('lyr', $year)
-            ->where('payprd', $cutoff)
-            ->value('onhold');
+            ->where('payprd', $cutoff);
 
-        DB::transaction(function () use ($employeeId, $month, $year, $cutoff, $onHold) {
-            DB::table('payrelease')
+        $this->applyCoverageScope($previousOnHoldQuery, $coverageFilters);
+        $previousOnHold = $previousOnHoldQuery->value('onhold');
+
+        DB::transaction(function () use ($employeeId, $month, $year, $cutoff, $onHold, $coverageFilters) {
+            $update = DB::table('payrelease')
                 ->where('emid', $employeeId)
                 ->where('lmnth', $month)
                 ->where('lyr', $year)
-                ->where('payprd', $cutoff)
-                ->update(['onhold' => $onHold]);
+                ->where('payprd', $cutoff);
+
+            $this->applyCoverageScope($update, $coverageFilters);
+            $update->update(['onhold' => $onHold]);
 
             if (Schema::hasTable('emsalary') && Schema::hasColumn('emsalary', 'ohs')) {
                 DB::table('emsalary')
@@ -170,12 +182,14 @@ class PayrollSheetController extends Controller
             ], 422);
         }
 
-        $matchingRows = DB::table('payrelease')
+        $matchingRowsQuery = DB::table('payrelease')
             ->whereIn('emid', $employeeIds)
             ->where('lmnth', $filters['month'])
             ->where('lyr', $filters['year'])
-            ->where('payprd', $filters['cutoff'])
-            ->count();
+            ->where('payprd', $filters['cutoff']);
+
+        $this->applyCoverageScope($matchingRowsQuery, $filters);
+        $matchingRows = $matchingRowsQuery->count();
 
         if ($matchingRows === 0) {
             return response()->json([
@@ -184,7 +198,7 @@ class PayrollSheetController extends Controller
             ], 422);
         }
 
-        $unreleasedRows = DB::table('payrelease')
+        $unreleasedRowsQuery = DB::table('payrelease')
             ->whereIn('emid', $employeeIds)
             ->where('lmnth', $filters['month'])
             ->where('lyr', $filters['year'])
@@ -192,8 +206,10 @@ class PayrollSheetController extends Controller
             ->where(function ($query) {
                 $query->whereNull('payrel')
                     ->orWhere('payrel', '<>', 1);
-            })
-            ->count();
+            });
+
+        $this->applyCoverageScope($unreleasedRowsQuery, $filters);
+        $unreleasedRows = $unreleasedRowsQuery->count();
 
         if ($unreleasedRows === 0) {
             return response()->json([
@@ -202,12 +218,14 @@ class PayrollSheetController extends Controller
             ]);
         }
 
-        DB::table('payrelease')
+        $releaseUpdate = DB::table('payrelease')
             ->whereIn('emid', $employeeIds)
             ->where('lmnth', $filters['month'])
             ->where('lyr', $filters['year'])
-            ->where('payprd', $filters['cutoff'])
-            ->update(['payrel' => 1]);
+            ->where('payprd', $filters['cutoff']);
+
+        $this->applyCoverageScope($releaseUpdate, $filters);
+        $releaseUpdate->update(['payrel' => 1]);
 
         $this->logActivity(
             actionKey: 'update',
@@ -308,7 +326,7 @@ class PayrollSheetController extends Controller
                 's.ohs',
             ]);
 
-        $releaseRows = DB::table('payrelease as pr')
+        $releaseRowsQuery = DB::table('payrelease as pr')
             ->join('employee as e', 'e.id', '=', 'pr.emid')
             ->where('pr.lmnth', $filters['month'])
             ->where('pr.lyr', $filters['year'])
@@ -320,8 +338,10 @@ class PayrollSheetController extends Controller
             ->groupBy('pr.emid', 'pr.paytype', 'pr.payid')
             ->orderBy('pr.paytype')
             ->orderBy('pr.payid')
-            ->orderBy('pr.emid')
-            ->get([
+            ->orderBy('pr.emid');
+
+        $this->applyCoverageScope($releaseRowsQuery, $filters, 'pr');
+        $releaseRows = $releaseRowsQuery->get([
                 'pr.emid',
                 'pr.paytype',
                 'pr.payid',
@@ -383,7 +403,7 @@ class PayrollSheetController extends Controller
             $netTotal = round(($salaryTotal + $benefitTotal) - $deductionTotal, 2);
             $netSssBase = round(($salaryTotal + $benefitSssTotal) - $deductionSssTotal, 2);
 
-            if ($syncNet && (int) $filters['cutoff'] === 2 && Schema::hasTable('payreleasenet')) {
+            if ($syncNet && (int) $filters['cutoff'] === 2 && ($filters['payroll_coverage_type'] ?? 'cutoff') === 'cutoff' && Schema::hasTable('payreleasenet')) {
                 $appDate = date('Y-m-d', strtotime(sprintf('%04d-%02d-01 +1 month', $filters['year'], $filters['month'])));
 
                 DB::table('payreleasenet')->updateOrInsert(
@@ -425,13 +445,20 @@ class PayrollSheetController extends Controller
             'year' => $filters['year'],
             'cutoff' => $filters['cutoff'],
             'cutoff_label' => $this->cutoffLabel($filters['cutoff']),
+            'coverage_type' => $filters['payroll_coverage_type'] ?? 'cutoff',
+            'coverage_label' => $this->coverageLabel($filters['payroll_coverage_type'] ?? 'cutoff'),
+            'range_from' => $filters['base_date_from'] ?? null,
+            'range_to' => $filters['base_date_to'] ?? null,
             'branch_name' => $branchName,
             'department_name' => $departmentName,
             'on_hold' => $filters['on_hold'],
             'file_stub' => sprintf(
-                '%04d_%02d_cutoff_%d_hold_%d',
+                '%04d_%02d_%s_%s_to_%s_cutoff_%d_hold_%d',
                 $filters['year'],
                 $filters['month'],
+                $filters['payroll_coverage_type'] ?? 'cutoff',
+                str_replace('-', '', $filters['base_date_from'] ?? 'all'),
+                str_replace('-', '', $filters['base_date_to'] ?? 'all'),
                 $filters['cutoff'],
                 $filters['on_hold']
             ),
@@ -531,6 +558,9 @@ class PayrollSheetController extends Controller
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'cutoff' => ['required', 'integer', Rule::in($allowedPeriods)],
+            'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly,custom'],
+            'base_date_from' => ['nullable', 'date'],
+            'base_date_to' => ['nullable', 'date', 'after_or_equal:base_date_from'],
             'on_hold' => ['nullable', 'integer', 'in:0,1'],
         ]);
 
@@ -540,8 +570,48 @@ class PayrollSheetController extends Controller
             'month' => (int) $validated['month'],
             'year' => (int) $validated['year'],
             'cutoff' => (int) $validated['cutoff'],
+            'payroll_coverage_type' => $validated['payroll_coverage_type'] ?? 'cutoff',
+            'base_date_from' => $validated['base_date_from'] ?? null,
+            'base_date_to' => $validated['base_date_to'] ?? null,
             'on_hold' => isset($validated['on_hold']) ? (int) $validated['on_hold'] : 0,
         ];
+    }
+
+    private function applyCoverageScope($query, array $filters, string $alias = 'payrelease'): void
+    {
+        if (!Schema::hasColumn('payrelease', 'payroll_coverage_type')) {
+            return;
+        }
+
+        $coverageType = $filters['payroll_coverage_type'] ?? 'cutoff';
+
+        if ($coverageType === 'cutoff') {
+            $query->where(function ($scope) use ($alias) {
+                $scope->whereNull("{$alias}.payroll_coverage_type")
+                    ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
+            });
+
+            return;
+        }
+
+        $query->where("{$alias}.payroll_coverage_type", $coverageType);
+
+        if (!empty($filters['base_date_from']) && Schema::hasColumn('payrelease', 'payroll_coverage_from')) {
+            $query->where("{$alias}.payroll_coverage_from", $filters['base_date_from']);
+        }
+
+        if (!empty($filters['base_date_to']) && Schema::hasColumn('payrelease', 'payroll_coverage_to')) {
+            $query->where("{$alias}.payroll_coverage_to", $filters['base_date_to']);
+        }
+    }
+
+    private function coverageLabel(string $coverageType): string
+    {
+        return match ($coverageType) {
+            'weekly' => 'Weekly',
+            'custom' => 'Custom Date Range',
+            default => 'Regular Cutoff',
+        };
     }
 
     private function payPeriodOptions(): array
@@ -600,6 +670,10 @@ class PayrollSheetController extends Controller
             fputcsv($out, ['Month', $payload['month_label']]);
             fputcsv($out, ['Year', $payload['year']]);
             fputcsv($out, ['Cutoff', $payload['cutoff_label']]);
+            fputcsv($out, ['Coverage Type', $payload['coverage_label']]);
+            if (!empty($payload['range_from']) && !empty($payload['range_to'])) {
+                fputcsv($out, ['Coverage Range', $payload['range_from'] . ' to ' . $payload['range_to']]);
+            }
             fputcsv($out, ['On Hold', $payload['on_hold'] ? 'Yes' : 'No']);
             fputcsv($out, []);
 
