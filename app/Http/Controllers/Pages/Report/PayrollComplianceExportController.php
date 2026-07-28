@@ -154,7 +154,7 @@ class PayrollComplianceExportController extends Controller
             'branch_id' => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
             'employee_id' => ['nullable', 'integer'],
-            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced'],
+            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced,key_personnel'],
             'work_category' => ['nullable', 'string', 'in:office,non_office'],
             'employment_status' => ['nullable', 'string', 'in:active,inactive,all'],
         ]);
@@ -212,7 +212,7 @@ class PayrollComplianceExportController extends Controller
                 'salary_grade' => $employee->salary_grade ?? '',
                 'monthly_salary' => round((float) ($employee->monthly_salary ?? 0), 2),
                 'base_days' => round((float) ($employee->base_days ?? 22), 2),
-                'salary_basis' => ((string) ($employee->employee_type ?? 'regular')) === 'outsourced' ? 'Fixed' : 'Attendance-Based',
+                'salary_basis' => in_array((string) ($employee->employee_type ?? 'regular'), ['outsourced', 'key_personnel'], true) ? 'Fixed' : 'Attendance-Based',
                 'days_present' => $att['days_present'],
                 'days_absent' => $att['days_absent'],
                 'late_minutes' => $att['late_minutes'],
@@ -600,6 +600,7 @@ class PayrollComplianceExportController extends Controller
             'regular' => 'Regular',
             'non_regularized' => 'Non-Regularized',
             'outsourced' => 'Outsourced',
+            'key_personnel' => 'Key Personnel',
             default => 'All Employee Types',
         };
     }

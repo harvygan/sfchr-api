@@ -14,6 +14,7 @@ class MemoResponse extends Model
     protected $fillable = [
         'memo_id',
         'employee_id',
+        'response_sequence',
         'response_text',
         'attachment_path',
         'attachment_paths',
@@ -24,6 +25,7 @@ class MemoResponse extends Model
     protected $casts = [
         'responded_at' => 'datetime',
         'attachment_paths' => 'array',
+        'response_sequence' => 'integer',
     ];
 
     protected $appends = [

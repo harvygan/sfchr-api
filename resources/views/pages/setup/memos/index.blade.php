@@ -421,7 +421,7 @@
             <div class="border rounded-3 p-3 bg-light-subtle h-100" id="memoDecisionAttachments" style="min-height: 100px; max-height: 120px; overflow-y: auto;">No attachments uploaded.</div>
           </div>
         </div>
-        <div class="mb-3">
+        <div class="mb-3 d-none">
           <div class="small text-muted mb-1">Employee Response Attachments</div>
           <div class="border rounded-3 p-3 bg-light-subtle" id="memoDecisionResponseAttachments">No response attachments uploaded.</div>
         </div>
@@ -443,6 +443,24 @@
               </div>
               <div class="col-md-6">
                 <input type="date" class="form-control form-control-sm" name="decided_at" readonly>
+              </div>
+              <div class="col-12 d-none" id="memoSuspensionDates">
+                <div class="border rounded-3 p-2 bg-danger-subtle border-danger-subtle">
+                  <div class="small fw-semibold text-danger mb-2">Suspension Period</div>
+                  <div class="row g-2">
+                    <div class="col-md-6">
+                      <label class="form-label small text-muted mb-1">Start Date</label>
+                      <input type="date" class="form-control form-control-sm" name="suspension_start_date">
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label small text-muted mb-1">End Date</label>
+                      <input type="date" class="form-control form-control-sm" name="suspension_end_date">
+                    </div>
+                  </div>
+                  <div class="small text-muted mt-2">
+                    The employee account is restricted only within this date range. After the end date, access opens automatically.
+                  </div>
+                </div>
               </div>
             </div>
 

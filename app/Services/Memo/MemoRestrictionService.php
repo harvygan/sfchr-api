@@ -5,6 +5,8 @@ namespace App\Services\Memo;
 use App\Models\EmployeeModel;
 use App\Models\Memo;
 use App\Models\MemoDecision;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Schema;
 
 class MemoRestrictionService
 {
@@ -32,7 +34,7 @@ class MemoRestrictionService
             return null;
         }
 
-        return MemoDecision::query()
+        $query = MemoDecision::query()
             ->with([
                 'memo.employee',
                 'memo.assignedBy',
@@ -40,7 +42,24 @@ class MemoRestrictionService
                 'decidedBy',
             ])
             ->where('employee_id', $employeeId)
-            ->where('decision_type', 'suspended')
+            ->where('decision_type', 'suspended');
+
+        if (Schema::hasColumn('memo_decisions', 'suspension_start_date')
+            && Schema::hasColumn('memo_decisions', 'suspension_end_date')) {
+            $today = now()->toDateString();
+
+            $query
+                ->where(function (Builder $query) use ($today) {
+                    $query->whereNull('suspension_start_date')
+                        ->orWhereDate('suspension_start_date', '<=', $today);
+                })
+                ->where(function (Builder $query) use ($today) {
+                    $query->whereNull('suspension_end_date')
+                        ->orWhereDate('suspension_end_date', '>=', $today);
+                });
+        }
+
+        return $query
             ->latest('decided_at')
             ->latest('id')
             ->first();

@@ -102,13 +102,6 @@ function loadRows() {
         url: ROUTES.list,
         data: filters(),
         successCallback: function (response) {
-            const summary = response.summary || {};
-            $('#retentionPending').text(summary.pending || 0);
-            $('#retentionApproved').text(summary.approved || 0);
-            $('#retentionRejected').text(summary.rejected || 0);
-            $('#retentionCancelled').text(summary.cancelled || 0);
-            $('#retentionCompleted').text(summary.completed || 0);
-
             retentionReportTable.clear();
             (response.data || []).forEach(function (row) {
                 retentionReportTable.row.add([

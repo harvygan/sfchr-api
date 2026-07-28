@@ -23,8 +23,8 @@ $(document).ready(function () {
     applyPermissionControls();
     adjustVisibleTables();
     queueAllTableSync();
+    syncMainCoverageDates();
     syncGenerateModalWithMainFilters();
-    syncBaseDates();
 
     if (PERMISSIONS.view) {
         viewPayrollSalary();
@@ -46,7 +46,7 @@ function initSelect2() {
 
     $('#payBranch').select2({ ...s2Base, placeholder: 'All Branch', allowClear: true });
     $('#payDept').select2({ ...s2Base, placeholder: 'All Department', allowClear: true });
-    $('#payMonth, #payYear, #payCutoff').select2({ ...s2Base, minimumResultsForSearch: Infinity });
+    $('#payMonth, #payYear, #payCutoff, #payCoverageType').select2({ ...s2Base, minimumResultsForSearch: Infinity });
 
     $('#genPayBranch').select2({
         ...s2Base,
@@ -62,7 +62,7 @@ function initSelect2() {
         allowClear: true
     });
 
-    $('#genPayMonth, #genPayYear, #genPayCutoff').select2({
+    $('#genPayMonth, #genPayYear, #genPayCutoff, #genPayCoverageType').select2({
         ...s2Base,
         dropdownParent: $('#salaryGenerateModal'),
         minimumResultsForSearch: Infinity
@@ -76,11 +76,14 @@ function initEvents() {
         }
     });
 
-    $('#payBranch, #payDept, #payMonth, #payYear, #payCutoff, #payOnHold').on('change', function () {
+    $('#payBranch, #payDept, #payMonth, #payYear, #payCutoff, #payCoverageType, #payCoverageFrom, #payCoverageTo, #payOnHold').on('change', function () {
+        if (['payMonth', 'payYear', 'payCutoff', 'payCoverageType'].includes(this.id)) {
+            syncMainCoverageDates();
+        }
         autoLoadPayrollSalary();
     });
 
-    $('#genPayMonth, #genPayYear, #genPayCutoff').on('change', function () {
+    $('#genPayMonth, #genPayYear, #genPayCutoff, #genPayCoverageType').on('change', function () {
         syncBaseDates();
     });
 
@@ -109,7 +112,8 @@ function initEvents() {
     });
 
     $('#salaryGenerateModal').on('shown.bs.modal', function () {
-        syncBaseDates();
+        $('#baseDateFrom').val($('#baseDateFrom').val() || $('#payCoverageFrom').val() || '');
+        $('#baseDateTo').val($('#baseDateTo').val() || $('#payCoverageTo').val() || '');
     });
 }
 
@@ -158,6 +162,9 @@ function getPayrollFilters() {
         month: $('#payMonth').val() || '',
         year: $('#payYear').val() || '',
         cutoff: $('#payCutoff').val() || '',
+        payroll_coverage_type: $('#payCoverageType').val() || 'cutoff',
+        base_date_from: $('#payCoverageFrom').val() || '',
+        base_date_to: $('#payCoverageTo').val() || '',
         on_hold: $('#payOnHold').is(':checked') ? 1 : 0
     };
 }
@@ -170,6 +177,7 @@ function getGenerateFilters() {
         month: $('#genPayMonth').val() || '',
         year: $('#genPayYear').val() || '',
         cutoff: $('#genPayCutoff').val() || '',
+        payroll_coverage_type: $('#genPayCoverageType').val() || 'cutoff',
         on_hold: $('#payOnHold').is(':checked') ? 1 : 0,
         base_date_from: $('#baseDateFrom').val() || '',
         base_date_to: $('#baseDateTo').val() || ''
@@ -182,15 +190,19 @@ function syncGenerateModalWithMainFilters() {
     setSelectValue('#genPayMonth', $('#payMonth').val());
     setSelectValue('#genPayYear', $('#payYear').val());
     setSelectValue('#genPayCutoff', $('#payCutoff').val());
+    setSelectValue('#genPayCoverageType', $('#payCoverageType').val() || 'cutoff');
+    $('#baseDateFrom').val($('#payCoverageFrom').val() || '');
+    $('#baseDateTo').val($('#payCoverageTo').val() || '');
 }
 
-function syncBaseDates() {
-    const month = parseInt($('#genPayMonth').val() || $('#payMonth').val(), 10);
-    const year = parseInt($('#genPayYear').val() || $('#payYear').val(), 10);
-    const cutoff = String($('#genPayCutoff').val() || $('#payCutoff').val() || '1');
+function computeCoverageDates(month, year, cutoff, coverageType) {
+    month = parseInt(month, 10);
+    year = parseInt(year, 10);
+    cutoff = String(cutoff || '1');
+    coverageType = String(coverageType || 'cutoff');
 
     if (!month || !year) {
-        return;
+        return { fromDate: '', toDate: '' };
     }
 
     const monthPadded = String(month).padStart(2, '0');
@@ -199,7 +211,10 @@ function syncBaseDates() {
     let fromDate = '';
     let toDate = '';
 
-    if (cutoff === '1') {
+    if (coverageType === 'weekly') {
+        fromDate = `${year}-${monthPadded}-01`;
+        toDate = `${year}-${monthPadded}-07`;
+    } else if (cutoff === '1') {
         fromDate = `${year}-${monthPadded}-01`;
         toDate = `${year}-${monthPadded}-15`;
     } else if (cutoff === '2') {
@@ -210,8 +225,32 @@ function syncBaseDates() {
         toDate = `${year}-${monthPadded}-${String(daysInMonth).padStart(2, '0')}`;
     }
 
-    $('#baseDateFrom').val(fromDate);
-    $('#baseDateTo').val(toDate);
+    return { fromDate, toDate };
+}
+
+function syncBaseDates() {
+    const dates = computeCoverageDates(
+        $('#genPayMonth').val() || $('#payMonth').val(),
+        $('#genPayYear').val() || $('#payYear').val(),
+        $('#genPayCutoff').val() || $('#payCutoff').val() || '1',
+        $('#genPayCoverageType').val() || $('#payCoverageType').val() || 'cutoff'
+    );
+
+    $('#baseDateFrom').val(dates.fromDate);
+    $('#baseDateTo').val(dates.toDate);
+}
+
+function syncMainCoverageDates() {
+    const dates = computeCoverageDates(
+        $('#payMonth').val(),
+        $('#payYear').val(),
+        $('#payCutoff').val(),
+        $('#payCoverageType').val() || 'cutoff'
+    );
+
+    $('.pay-coverage-range').toggle(($('#payCoverageType').val() || 'cutoff') !== 'cutoff');
+    $('#payCoverageFrom').val(dates.fromDate);
+    $('#payCoverageTo').val(dates.toDate);
 }
 
 function openSalaryGenerateModal(employeeId = '', employeeName = '') {
@@ -221,7 +260,6 @@ function openSalaryGenerateModal(employeeId = '', employeeName = '') {
     }
 
     syncGenerateModalWithMainFilters();
-    syncBaseDates();
 
     $('#genEmployeeId').val(employeeId || '');
 

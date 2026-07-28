@@ -235,6 +235,7 @@ class PayrollSalaryController extends Controller
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'cutoff' => ['required', 'integer', 'in:1,2,3'],
+            'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly,custom'],
             'on_hold' => ['nullable', 'integer', 'in:0,1'],
         ];
 
@@ -253,6 +254,7 @@ class PayrollSalaryController extends Controller
         }
 
         $validated = $request->validate($rules);
+        $coverageType = $validated['payroll_coverage_type'] ?? 'cutoff';
 
         return [
             'branch_id' => !empty($validated['generate_branch'])
@@ -267,6 +269,7 @@ class PayrollSalaryController extends Controller
             'month' => (int) $validated['month'],
             'year' => (int) $validated['year'],
             'cutoff' => (int) $validated['cutoff'],
+            'payroll_coverage_type' => $coverageType,
             'on_hold' => isset($validated['on_hold']) ? (int) $validated['on_hold'] : 0,
             'base_date_from' => $validated['base_date_from'] ?? null,
             'base_date_to' => $validated['base_date_to'] ?? null,
@@ -301,12 +304,23 @@ class PayrollSalaryController extends Controller
                 3 => '15th & 30th of the Month',
                 default => '',
             },
+            'coverage_type' => $filters['payroll_coverage_type'] ?? 'cutoff',
+            'coverage_label' => $this->coverageLabel($filters['payroll_coverage_type'] ?? 'cutoff'),
             'range_from' => $from,
             'range_to' => $to,
             'branch_name' => $branchName,
             'department_name' => $departmentName,
             'on_hold' => $filters['on_hold'],
-            'file_stub' => sprintf('%04d_%02d_cutoff_%d_hold_%d', $filters['year'], $filters['month'], $filters['cutoff'], $filters['on_hold']),
+            'file_stub' => sprintf(
+                '%04d_%02d_%s_%s_to_%s_cutoff_%d_hold_%d',
+                $filters['year'],
+                $filters['month'],
+                $filters['payroll_coverage_type'] ?? 'cutoff',
+                str_replace('-', '', $from),
+                str_replace('-', '', $to),
+                $filters['cutoff'],
+                $filters['on_hold']
+            ),
         ];
     }
 
@@ -323,6 +337,7 @@ class PayrollSalaryController extends Controller
             fputcsv($out, ['Month', $payload['month_label']]);
             fputcsv($out, ['Year', $payload['year']]);
             fputcsv($out, ['Cutoff', $payload['cutoff_label']]);
+            fputcsv($out, ['Coverage Type', $payload['coverage_label']]);
             fputcsv($out, ['On Hold', $payload['on_hold'] ? 'Yes' : 'No']);
             fputcsv($out, ['Range', $payload['range_from'] . ' to ' . $payload['range_to']]);
             fputcsv($out, []);
@@ -402,10 +417,11 @@ class PayrollSalaryController extends Controller
         );
 
         return sprintf(
-            'period=%s %d, cutoff=%s, range=%s to %s, branch=%s, department=%s, employee=%s, on_hold=%s',
+            'period=%s %d, cutoff=%s, coverage=%s, range=%s to %s, branch=%s, department=%s, employee=%s, on_hold=%s',
             date('F', strtotime(sprintf('%04d-%02d-01', (int) $filters['year'], (int) $filters['month']))),
             (int) $filters['year'],
             $this->cutoffLabel((int) $filters['cutoff']),
+            $this->coverageLabel($filters['payroll_coverage_type'] ?? 'cutoff'),
             $rangeFrom,
             $rangeTo,
             $this->formatBranchReference($filters['branch_id'] ?? null),
@@ -422,6 +438,15 @@ class PayrollSalaryController extends Controller
             2 => '30th of the Month',
             3 => '15th & 30th of the Month',
             default => 'Unknown Cutoff',
+        };
+    }
+
+    private function coverageLabel(string $coverageType): string
+    {
+        return match ($coverageType) {
+            'weekly' => 'Weekly',
+            'custom' => 'Custom Date Range',
+            default => 'Regular Cutoff',
         };
     }
 

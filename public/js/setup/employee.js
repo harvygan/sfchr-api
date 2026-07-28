@@ -500,6 +500,7 @@ function load_Employee() {
 function employeeTypeLabel(value) {
   if (value === 'non_regularized') return 'Non-Regularized';
   if (value === 'outsourced') return 'Outsourced';
+  if (value === 'key_personnel') return 'Key Personnel';
   return 'Regular';
 }
 
@@ -508,7 +509,7 @@ function workCategoryLabel(value) {
 }
 
 function resignationStatusLabel(status) {
-  if (status === 'approved') return 'Approved';
+  if (status === 'approved') return 'Resigned';
   if (status === 'disapproved') return 'Disapproved';
   if (status === 'cancelled') return 'Cancelled';
   return status ? 'Pending' : 'None';
@@ -525,11 +526,25 @@ function resignationBadgeClass(status) {
 function employeeActiveBadge(value) {
   return String(value) === '1'
     ? '<span class="badge rounded-pill bg-success">Active</span>'
-    : '<span class="badge rounded-pill bg-secondary">Inactive</span>';
+    : '<span class="badge rounded-pill bg-secondary">Non-Active</span>';
 }
 
 function latestResignation(row) {
   return row.latest_resignation || row.latestResignation || null;
+}
+
+function hasApprovedResignation(row) {
+  return String(latestResignation(row)?.status || '').toLowerCase() === 'approved';
+}
+
+function effectiveEmployeeActive(row) {
+  return !hasApprovedResignation(row) && String(row.emrem) === '1';
+}
+
+function employeeEmploymentBadge(row) {
+  return effectiveEmployeeActive(row)
+    ? '<span class="badge rounded-pill bg-success">Active</span>'
+    : '<span class="badge rounded-pill bg-secondary">Non-Active</span>';
 }
 
 function parseEmployee(res) {
@@ -541,7 +556,8 @@ function parseEmployee(res) {
         <input class="form-check-input emp-active-toggle"
                type="checkbox"
                data-id="${row.id}"
-               ${String(row.emrem) === '1' ? 'checked' : ''}>
+               ${effectiveEmployeeActive(row) ? 'checked' : ''}
+               ${hasApprovedResignation(row) ? 'disabled title="Employee is resigned from resignation transaction"' : ''}>
       </div>
     `;
 
@@ -588,7 +604,7 @@ function parseEmployee(res) {
       `${row.position?.title ?? ''}`,
       `${row.department?.name ?? ''}`,
       `${row.branch_detail?.name ?? row.branchDetail?.name ?? ''}`,
-      employeeActiveBadge(row.emrem),
+      employeeEmploymentBadge(row),
       `<span class="badge rounded-pill ${resignationBadgeClass(latestResignation(row)?.status)}">${resignationStatusLabel(latestResignation(row)?.status)}</span>`,
       `${latestResignation(row)?.dateeffect ?? row.lastdaywork ?? ''}`,
       actionBtns
@@ -609,8 +625,8 @@ function applyEmployeeFilters() {
   const filtered = EMPLOYEE_CACHE.filter(row => {
     if (branchId && String(row.branch) !== String(branchId)) return false;
     if (deptId && String(row.dept) !== String(deptId)) return false;
-    if (filterType === '1' && String(row.emrem) !== '1') return false;
-    if (filterType === '2' && String(row.emrem) !== '0') return false;
+    if (filterType === '1' && !effectiveEmployeeActive(row)) return false;
+    if (filterType === '2' && effectiveEmployeeActive(row)) return false;
     if (remarkId && String(row.emremark) !== String(remarkId)) return false;
     if (employeeType && String(row.employee_type || 'regular') !== String(employeeType)) return false;
     if (workCategory && String(row.work_category || 'office') !== String(workCategory)) return false;
@@ -838,7 +854,8 @@ function userNameFromRelation(user) {
 
 function fillResignationInfoCard(emp) {
   const resignation = latestResignation(emp);
-  const isInactive = String(emp.emrem) !== '1';
+  const isResigned = hasApprovedResignation(emp);
+  const isInactive = isResigned || String(emp.emrem) !== '1';
 
   if (!resignation && !isInactive) {
     resetResignationInfoCard();
@@ -848,7 +865,7 @@ function fillResignationInfoCard(emp) {
   $('#resignationInfoCard').show();
   $('[data-resign-field="employment_status"]')
     .attr('class', `badge rounded-pill ${isInactive ? 'bg-secondary' : 'bg-success'}`)
-    .text(isInactive ? 'Inactive' : 'Active');
+    .text(isInactive ? 'Non-Active' : 'Active');
   $('[data-resign-field="status"]')
     .attr('class', `badge rounded-pill ${resignationBadgeClass(resignation?.status)}`)
     .text(resignationStatusLabel(resignation?.status));

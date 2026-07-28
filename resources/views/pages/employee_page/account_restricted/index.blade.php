@@ -136,6 +136,26 @@
                 {{ optional($decision->decided_at)->format('M d, Y h:i A') ?: 'N/A' }}
               </div>
             </div>
+            @if($decision->decision_type === 'suspended')
+              <div class="col-12">
+                <div class="small text-muted mb-1">Suspension Period:</div>
+                <div class="text-dark fw-medium">
+                  <i class="bi bi-calendar-range me-1 small"></i>
+                  @if($decision->suspension_start_date || $decision->suspension_end_date)
+                    {{ optional($decision->suspension_start_date)->format('M d, Y') ?: 'N/A' }}
+                    to
+                    {{ optional($decision->suspension_end_date)->format('M d, Y') ?: 'N/A' }}
+                  @else
+                    Ongoing until manually changed
+                  @endif
+                </div>
+                @if($decision->suspension_end_date)
+                  <div class="small text-muted mt-1">
+                    Access will automatically be available again after this period ends.
+                  </div>
+                @endif
+              </div>
+            @endif
           </div>
         </div>
       </div>

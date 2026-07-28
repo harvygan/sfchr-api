@@ -10,6 +10,7 @@ use App\Models\ComBranch;
 use App\Models\Ovtime;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimereq;
+use App\Services\DTR\OvertimeRegularScheduleService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -22,7 +23,8 @@ class OvertimeRequestController extends Controller
     private const MODULE_KEY = 'dtr_filling_overtime_request';
 
     public function __construct(
-        private readonly ActivityLogger $activityLogger
+        private readonly ActivityLogger $activityLogger,
+        private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService
     )
     {
         $this->middleware('permission:view overtime request transaction')
@@ -297,9 +299,23 @@ class OvertimeRequestController extends Controller
             ->select('id', 'code', 'name')
             ->findOrFail($validated['benefit_id']);
 
+        $employee = $row->employeeByDtr ?: $row->employee;
         $payableRanges = $this->validatedPayableRanges($validated['approved_payable_segments'] ?? []);
+        if ($employee) {
+            $payableRanges = $this->overtimeRegularScheduleService->clipRangesOutsideRegularSchedule($employee, $payableRanges);
+        }
+
+        if ($payableRanges === []) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'approved_payable_segments' => 'The approved payable OT time is within the employee regular schedule. Regular paytime cannot be processed as overtime.',
+            ]);
+        }
+
         $filedRanges = $this->requestRanges($row);
-        $approvedDiffers = $this->rangeSummary($payableRanges) !== $this->rangeSummary($filedRanges);
+        $filedPayableRanges = $employee
+            ? $this->overtimeRegularScheduleService->clipRangesOutsideRegularSchedule($employee, $filedRanges)
+            : $filedRanges;
+        $approvedDiffers = $this->rangeSummary($payableRanges) !== $this->rangeSummary($filedPayableRanges);
         if ($approvedDiffers && blank($validated['manual_adjustment_reason'] ?? null)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'manual_adjustment_reason' => 'Adjustment reason is required when approved payable OT time differs from filed OT time.',
@@ -307,8 +323,6 @@ class OvertimeRequestController extends Controller
         }
 
         $inclusiveHours = $this->rangeHours($payableRanges);
-
-        $employee = $row->employeeByDtr ?: $row->employee;
         $activity = '';
 
         DB::transaction(function () use ($row, $validated, $inclusiveHours, $benefit, $employee, $approvedDiffers, $payableRanges, &$activity) {

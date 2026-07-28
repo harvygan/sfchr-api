@@ -5,13 +5,19 @@ namespace App\Http\Controllers\Pages\Transactions\Employee;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
+use App\Models\CashAdvance;
+use App\Models\EmployeeAccountCharge;
+use App\Models\EmployeeIssuedItem;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRemarkModel;
 use App\Models\EmResignedModel;
+use App\Models\EmLoanModel;
+use App\Models\EmployeeRetentionSetting;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class ResignController extends Controller
 {
@@ -25,6 +31,7 @@ class ResignController extends Controller
             'show',
             'employees',
             'remarks',
+            'accountabilities',
         ]);
 
         $this->middleware('permission:create employee resign')->only([
@@ -241,6 +248,27 @@ class ResignController extends Controller
             'status' => true,
             'data' => [
                 ...$this->transformResignation($row),
+            ],
+        ]);
+    }
+
+    public function accountabilities(string $id): JsonResponse
+    {
+        $row = EmResignedModel::query()
+            ->with(['employee:id,ecode,fname,mname,lname'])
+            ->findOrFail((int) $id);
+
+        $employeeId = (int) $row->emid;
+        $items = $this->buildEmployeeAccountabilitySummary($employeeId);
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'resignation_id' => (int) $row->id,
+                'employee_id' => $employeeId,
+                'employee_name' => $this->employeeName($row->employee),
+                'has_pending' => collect($items)->sum(fn ($group) => count($group['items'] ?? [])) > 0,
+                'groups' => $items,
             ],
         ]);
     }
@@ -573,6 +601,197 @@ class ResignController extends Controller
         $value = preg_replace('/\s+/', ' ', $value) ?? $value;
 
         return '"' . $value . '"';
+    }
+
+    private function buildEmployeeAccountabilitySummary(int $employeeId): array
+    {
+        return [
+            [
+                'title' => 'Issued Items',
+                'items' => $this->pendingIssuedItems($employeeId),
+            ],
+            [
+                'title' => 'Vale / Cash Advance Requests',
+                'items' => $this->pendingCashAdvances($employeeId),
+            ],
+            [
+                'title' => 'Account Charges / Balances',
+                'items' => $this->pendingAccountCharges($employeeId),
+            ],
+            [
+                'title' => 'Loans',
+                'items' => $this->pendingLoans($employeeId),
+            ],
+            [
+                'title' => 'Retention',
+                'items' => $this->pendingRetention($employeeId),
+            ],
+        ];
+    }
+
+    private function pendingIssuedItems(int $employeeId): array
+    {
+        if (!Schema::hasTable('employee_issued_items')) {
+            return [];
+        }
+
+        return EmployeeIssuedItem::query()
+            ->with(['item:id,item_name,category'])
+            ->where('employee_id', $employeeId)
+            ->whereNotIn('status', ['returned', 'cancelled'])
+            ->orderByDesc('date_issued')
+            ->get()
+            ->filter(fn (EmployeeIssuedItem $item) => $item->active_quantity > 0)
+            ->map(fn (EmployeeIssuedItem $item) => [
+                'label' => trim(($item->item?->item_name ?? 'Issued Item') . (!empty($item->item?->category) ? ' (' . $item->item->category . ')' : '')),
+                'detail' => 'Issued: ' . optional($item->date_issued)->format('Y-m-d') . ' | Pending Qty: ' . $item->active_quantity,
+                'amount' => null,
+                'status' => $item->status ?? 'issued',
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function pendingCashAdvances(int $employeeId): array
+    {
+        if (!Schema::hasTable('cash_advances')) {
+            return [];
+        }
+
+        return CashAdvance::query()
+            ->with('employeeAccountCharge:id,source_type,source_id,remaining_balance,status')
+            ->where('employee_id', $employeeId)
+            ->whereNotIn('status', [
+                CashAdvance::STATUS_FULLY_PAID,
+                CashAdvance::STATUS_REJECTED,
+                CashAdvance::STATUS_CANCELLED,
+            ])
+            ->orderByDesc('requested_at')
+            ->get()
+            ->map(fn (CashAdvance $row) => [
+                'label' => 'Vale / Cash Advance #' . $row->id,
+                'detail' => trim(($row->purpose ?? 'No purpose') . ' | Requested: ' . optional($row->requested_at)->format('Y-m-d')),
+                'amount' => (float) ($row->employeeAccountCharge?->remaining_balance ?? $row->approved_amount ?? $row->requested_amount ?? 0),
+                'status' => $row->status ?? 'pending',
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function pendingAccountCharges(int $employeeId): array
+    {
+        if (!Schema::hasTable('employee_account_charges')) {
+            return [];
+        }
+
+        return EmployeeAccountCharge::query()
+            ->with('deduction:id,name')
+            ->where('employee_id', $employeeId)
+            ->where('remaining_balance', '>', 0)
+            ->whereIn('status', [
+                EmployeeAccountCharge::STATUS_PENDING,
+                EmployeeAccountCharge::STATUS_APPROVED,
+                EmployeeAccountCharge::STATUS_ACTIVE,
+                EmployeeAccountCharge::STATUS_ONGOING,
+            ])
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (EmployeeAccountCharge $row) => [
+                'label' => $this->accountChargeLabel((string) $row->source_type, $row->deduction?->name),
+                'detail' => 'Charge #' . $row->id . ' | Deduction/Payroll: ' . number_format((float) $row->deduction_per_payroll, 2),
+                'amount' => (float) $row->remaining_balance,
+                'status' => $row->status ?? 'active',
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function pendingLoans(int $employeeId): array
+    {
+        if (!Schema::hasTable('emloan')) {
+            return [];
+        }
+
+        $rows = EmLoanModel::query()
+            ->from('emloan as el')
+            ->leftJoin('deduction as d', 'd.id', '=', 'el.deduction')
+            ->select([
+                'el.id',
+                'el.accntno',
+                'el.loanamt',
+                'el.amortization',
+                'el.nomnth',
+                'el.loanstatus',
+                'el.ldate',
+                DB::raw('COALESCE(d.name, "Loan") as deduction_name'),
+                DB::raw("(
+                    el.nomnth - (
+                        SELECT COUNT(DISTINCT CONCAT(pr.lyr, '-', LPAD(pr.lmnth, 2, '0')))
+                        FROM payrelease pr
+                        WHERE pr.emid = el.employee
+                          AND pr.lnid = el.id
+                    )
+                ) as remaining_months"),
+            ])
+            ->where('el.employee', $employeeId)
+            ->orderByDesc('el.ldate')
+            ->get();
+
+        return $rows
+            ->filter(fn ($row) => (int) ($row->remaining_months ?? 0) > 0)
+            ->map(fn ($row) => [
+                'label' => (string) ($row->deduction_name ?? 'Loan') . (!empty($row->accntno) ? ' #' . $row->accntno : ''),
+                'detail' => 'Loan Date: ' . ($row->ldate ? (string) $row->ldate : '-') . ' | Remaining Months: ' . (int) ($row->remaining_months ?? 0),
+                'amount' => (float) ($row->loanamt ?? 0),
+                'status' => ((int) ($row->loanstatus ?? 0)) === 2 ? 'renew' : 'new',
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function pendingRetention(int $employeeId): array
+    {
+        if (!Schema::hasTable('employee_retention_settings')) {
+            return [];
+        }
+
+        return EmployeeRetentionSetting::query()
+            ->where('employee_id', $employeeId)
+            ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (EmployeeRetentionSetting $row) => [
+                'label' => 'Active Retention #' . $row->id,
+                'detail' => 'Started: ' . optional($row->started_at)->format('Y-m-d') . ' | Type: ' . ($row->deduction_type ?? 'fixed_amount'),
+                'amount' => (float) $row->deduction_amount,
+                'status' => $row->status,
+            ])
+            ->values()
+            ->all();
+    }
+
+    private function accountChargeLabel(string $sourceType, ?string $deductionName): string
+    {
+        $sourceLabel = match ($sourceType) {
+            EmployeeAccountCharge::SOURCE_CASH_ADVANCE => 'Vale / Cash Advance',
+            EmployeeAccountCharge::SOURCE_LOAN => 'Loan',
+            default => 'Account Charge',
+        };
+
+        return $deductionName ? $sourceLabel . ' - ' . $deductionName : $sourceLabel;
+    }
+
+    private function employeeName($employee): string
+    {
+        if (! $employee) {
+            return '';
+        }
+
+        return trim(
+            ($employee->lname ?? '') . ', ' .
+            ($employee->fname ?? '') .
+            (!empty($employee->mname) ? ' ' . $employee->mname : '')
+        );
     }
 
     private function transformResignation(EmResignedModel $row): array

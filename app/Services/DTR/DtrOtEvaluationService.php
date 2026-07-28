@@ -12,6 +12,11 @@ use Illuminate\Support\Facades\Schema;
 
 class DtrOtEvaluationService
 {
+    public function __construct(
+        private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService
+    ) {
+    }
+
     public function evaluateEmployeeOt(string $employeeId, string $from, string $to): void
     {
         if (!Schema::hasTable('evaltime')) {
@@ -189,7 +194,7 @@ class DtrOtEvaluationService
             }
         }
 
-        return $windows;
+        return $this->overtimeRegularScheduleService->timeWindowsOutsideRegularSchedule($employee, $date, $windows);
     }
 
     private function approvedPayableWindow(Ovtimerec $approval, string $date): ?array

@@ -335,6 +335,7 @@ window.pageConfig = {
         approveBase: @json(url('transaction/employee/resign')),
         disapproveBase: @json(url('transaction/employee/resign')),
         cancelBase: @json(url('transaction/employee/resign')),
+        accountabilityBase: @json(url('transaction/employee/resign')),
         employees: @json(route('transaction.employee.resign.employees')),
         remarks: @json(route('transaction.employee.resign.remarks'))
     },

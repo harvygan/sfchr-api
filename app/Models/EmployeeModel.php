@@ -131,6 +131,7 @@ class EmployeeModel extends Model
         return match ((string) ($this->employee_type ?? 'regular')) {
             'non_regularized' => 'Non-Regularized',
             'outsourced' => 'Outsourced',
+            'key_personnel' => 'Key Personnel',
             default => 'Regular',
         };
     }
@@ -149,7 +150,7 @@ class EmployeeModel extends Model
 
     public function getSalaryBasisAttribute(): string
     {
-        return ((string) ($this->employee_type ?? 'regular')) === 'outsourced'
+        return in_array((string) ($this->employee_type ?? 'regular'), ['outsourced', 'key_personnel'], true)
             ? 'Fixed'
             : 'Attendance-Based';
     }

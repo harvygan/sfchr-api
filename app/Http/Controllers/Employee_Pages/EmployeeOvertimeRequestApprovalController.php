@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\Ovtimereq;
+use App\Services\DTR\OvertimeRegularScheduleService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -18,8 +19,10 @@ class EmployeeOvertimeRequestApprovalController extends Controller
 {
     private const MODULE_KEY = 'overtime_request_approval';
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
-    {
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService
+    ) {
         $this->middleware('permission:employee approval overtime request')->only([
             'index',
             'list',
@@ -316,8 +319,16 @@ class EmployeeOvertimeRequestApprovalController extends Controller
     private function applyPayableAdjustment(Ovtimereq $row, EmployeeModel $approver, array $validated): void
     {
         $payableRanges = $this->validatedPayableRanges($validated['approved_payable_segments'] ?? []);
+        $payableRanges = $this->overtimeRegularScheduleService->clipRangesOutsideRegularSchedule($row->employee, $payableRanges);
+        if ($payableRanges === []) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'approved_payable_segments' => 'The approved payable OT time is within the employee regular schedule. Regular paytime cannot be approved as overtime.',
+            ]);
+        }
+
         $filedRanges = $this->requestRanges($row);
-        $differs = $this->rangeSummary($payableRanges) !== $this->rangeSummary($filedRanges);
+        $filedPayableRanges = $this->overtimeRegularScheduleService->clipRangesOutsideRegularSchedule($row->employee, $filedRanges);
+        $differs = $this->rangeSummary($payableRanges) !== $this->rangeSummary($filedPayableRanges);
 
         if ($differs && blank($validated['manual_adjustment_reason'] ?? null)) {
             throw \Illuminate\Validation\ValidationException::withMessages([

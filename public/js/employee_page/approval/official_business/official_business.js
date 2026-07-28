@@ -127,7 +127,7 @@ let isDisapproving = false;
         return `
             <div class="d-flex justify-content-end gap-1">
                 <button type="button" class="btn btn-primary btn-sm oba-action-btn btn-view-ob" data-id="${escapeHtml(row.id)}">
-                    <i class="bi bi-eye"></i>
+                    <i class="bi bi-eye"></i> View
                 </button>
             </div>
         `;

@@ -78,8 +78,7 @@ let isDisapproving = false;
     }
 
     function renderActions(row) {
-        const actionable = isActionable(row);
-        const label = actionable ? 'Review' : 'View';
+        const label = 'View';
         const buttonClass = 'btn-outline-primary';
         const iconClass = 'bi-eye';
 

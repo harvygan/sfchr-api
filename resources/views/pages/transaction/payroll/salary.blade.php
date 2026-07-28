@@ -109,6 +109,25 @@
             </select>
           </div>
 
+          <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6 payroll-filter-col">
+            <label class="form-label fw-semibold mb-1">Coverage Type</label>
+            <select id="payCoverageType" class="form-select">
+              <option value="cutoff">Regular Cutoff</option>
+              <option value="weekly">Weekly</option>
+              <option value="custom">Custom Date Range</option>
+            </select>
+          </div>
+
+          <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6 payroll-filter-col pay-coverage-range">
+            <label class="form-label fw-semibold mb-1">Coverage From</label>
+            <input type="date" id="payCoverageFrom" class="form-control">
+          </div>
+
+          <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6 payroll-filter-col pay-coverage-range">
+            <label class="form-label fw-semibold mb-1">Coverage To</label>
+            <input type="date" id="payCoverageTo" class="form-control">
+          </div>
+
           <div class="col-xl-1 col-lg-2 col-md-4 col-sm-6 payroll-filter-col payroll-filter-col-hold">
             <label class="form-label fw-semibold mb-1">On Hold</label>
             <div class="form-check payroll-filter-check">
@@ -172,13 +191,22 @@
         </div>
 
         <div class="row g-3 mb-3">
-          <div class="col-md-6">
-            <label class="form-label fw-semibold mb-1">Base Date From</label>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold mb-1">Coverage Type</label>
+            <select id="genPayCoverageType" class="form-select">
+              <option value="cutoff">Regular Cutoff</option>
+              <option value="weekly">Weekly</option>
+              <option value="custom">Custom Date Range</option>
+            </select>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label fw-semibold mb-1">Coverage Date From</label>
             <input type="date" id="baseDateFrom" class="form-control">
           </div>
 
-          <div class="col-md-6">
-            <label class="form-label fw-semibold mb-1">Base Date To</label>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold mb-1">Coverage Date To</label>
             <input type="date" id="baseDateTo" class="form-control">
           </div>
         </div>

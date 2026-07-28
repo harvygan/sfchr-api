@@ -69,7 +69,7 @@ class SalaryController extends Controller
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
-            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced'],
+            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced,key_personnel'],
             'work_category' => ['nullable', 'string', 'in:office,non_office'],
         ]);
 
@@ -132,7 +132,7 @@ class SalaryController extends Controller
                 'work_category_label' => $this->workCategoryLabel($employee->work_category),
                 'holiday_pay_eligible' => ($employee->work_category ?: 'office') !== 'non_office',
                 'holiday_pay_eligible_label' => ($employee->work_category ?: 'office') !== 'non_office' ? 'Yes' : 'No',
-                'salary_basis'      => ($employee->employee_type ?: 'regular') === 'outsourced' ? 'Fixed' : 'Attendance-Based',
+                'salary_basis'      => in_array(($employee->employee_type ?: 'regular'), ['outsourced', 'key_personnel'], true) ? 'Fixed' : 'Attendance-Based',
                 'salary_grade_id'   => $salaryGradeId ?: null,
                 'salary_grade_name' => $grade->code ?? '',
                 'on_hold'           => (int) ($emsalary->ohs ?? 0),
@@ -249,6 +249,7 @@ class SalaryController extends Controller
         return match ($value ?: 'regular') {
             'non_regularized' => 'Non-Regularized',
             'outsourced' => 'Outsourced',
+            'key_personnel' => 'Key Personnel',
             default => 'Regular',
         };
     }

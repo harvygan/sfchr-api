@@ -330,7 +330,7 @@ class DtrScheduleController extends Controller
             'employee_status' => ['nullable', 'string', 'in:active,inactive,all'],
             'branch_id' => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
-            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced'],
+            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced,key_personnel'],
             'work_category' => ['nullable', 'string', 'in:office,non_office'],
             'overwrite' => ['nullable', 'boolean'],
             'confirmed' => ['accepted'],
