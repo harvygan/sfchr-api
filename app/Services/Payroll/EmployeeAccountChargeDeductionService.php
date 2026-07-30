@@ -89,6 +89,68 @@ class EmployeeAccountChargeDeductionService
         }
     }
 
+    public function reversePostedDeductionsByScheduleIds(Collection|array $scheduleIds, ?int $actorUserId = null): void
+    {
+        $scheduleIds = collect($scheduleIds)
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($scheduleIds->isEmpty()) {
+            return;
+        }
+
+        $deductions = EmployeeAccountChargeDeduction::query()
+            ->with(['accountCharge', 'schedule'])
+            ->whereIn('employee_account_charge_schedule_id', $scheduleIds->all())
+            ->where('status', EmployeeAccountChargeDeduction::STATUS_POSTED)
+            ->get();
+
+        if ($deductions->isEmpty()) {
+            return;
+        }
+
+        $chargeIds = [];
+
+        foreach ($deductions as $deduction) {
+            $deduction->update([
+                'status' => EmployeeAccountChargeDeduction::STATUS_REVERSED,
+                'reversed_at' => now(),
+            ]);
+
+            if ($deduction->schedule) {
+                $this->refreshScheduleFromPostedDeductions($deduction->schedule);
+            }
+
+            if ($deduction->accountCharge) {
+                $chargeIds[] = (int) $deduction->accountCharge->id;
+
+                $this->accountChargeService->writeHistory(
+                    charge: $deduction->accountCharge,
+                    cashAdvance: $this->cashAdvanceForCharge($deduction->accountCharge),
+                    action: 'payroll_deduction_reversed',
+                    description: sprintf(
+                        'Reversed payroll deduction during flexible payroll regeneration: charge_id=%d, schedule_id=%d, amount=%s.',
+                        (int) $deduction->employee_account_charge_id,
+                        (int) $deduction->employee_account_charge_schedule_id,
+                        number_format((float) $deduction->amount, 2, '.', '')
+                    ),
+                    oldValues: null,
+                    newValues: $deduction->fresh()->toArray(),
+                    actorUserId: $actorUserId
+                );
+            }
+        }
+
+        foreach (array_unique($chargeIds) as $chargeId) {
+            $charge = EmployeeAccountCharge::find($chargeId);
+            if ($charge) {
+                $this->accountChargeService->recomputeChargeTotals($charge, $actorUserId);
+            }
+        }
+    }
+
     public function dueRowsForEmployee(int $employeeId, int $month, int $year, int $period): Collection
     {
         return EmployeeAccountChargeSchedule::query()

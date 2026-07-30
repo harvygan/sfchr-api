@@ -105,10 +105,6 @@ class ObligatoryDeductionController extends Controller
                 $join->on('ds.deducid', '=', 'd.id')
                     ->where('ds.schedtype', '=', $period);
             })
-            ->where(function ($query) {
-                $query->whereNull('d.deductype')
-                    ->orWhere('d.deductype', '<>', '4');
-            })
             ->orderBy('d.id')
             ->get([
                 'd.id',
@@ -225,10 +221,6 @@ class ObligatoryDeductionController extends Controller
                 ->join('deducsched as ds', function ($join) use ($period) {
                     $join->on('ds.deducid', '=', 'd.id')
                         ->where('ds.schedtype', '=', $period);
-                })
-                ->where(function ($query) {
-                    $query->whereNull('d.deductype')
-                        ->orWhere('d.deductype', '<>', '4');
                 })
                 ->orderBy('d.id')
                 ->get([
@@ -401,10 +393,6 @@ class ObligatoryDeductionController extends Controller
             ->join('deducsched as ds', function ($join) use ($period) {
                 $join->on('ds.deducid', '=', 'd.id')
                     ->where('ds.schedtype', '=', $period);
-            })
-            ->where(function ($query) {
-                $query->whereNull('d.deductype')
-                    ->orWhere('d.deductype', '<>', '4');
             })
             ->orderBy('d.id')
             ->get([
@@ -584,10 +572,6 @@ class ObligatoryDeductionController extends Controller
 
         $deductions = DeductionModel::query()
             ->select('id', 'code', 'name')
-            ->where(function ($query) {
-                $query->whereNull('deductype')
-                    ->orWhere('deductype', '<>', '4');
-            })
             ->orderBy('name')
             ->get()
             ->map(fn ($deduction) => [

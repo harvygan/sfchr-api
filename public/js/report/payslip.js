@@ -14,6 +14,7 @@ function initPayslipPage() {
     initPayslipSelect2();
     bindPayslipEvents();
     applyPayslipPermissions();
+    syncPayslipCoverageDates();
 
     if (!PERMISSIONS.view) {
         renderPayslipTable([]);
@@ -96,6 +97,11 @@ function initPayslipSelect2() {
         ...select2Config,
         minimumResultsForSearch: Infinity
     });
+
+    $('#filterCoverageType').select2({
+        ...select2Config,
+        minimumResultsForSearch: Infinity
+    });
 }
 
 function bindPayslipEvents() {
@@ -119,7 +125,7 @@ function bindPayslipEvents() {
         window.open(ROUTES.printAll + '?' + buildPayslipParams(), '_blank');
     });
 
-    $('#btnDownload').on('click', function () {
+    $(document).on('click', '.btn-download-payslip', function () {
         if (!PERMISSIONS.download) {
             return;
         }
@@ -130,10 +136,35 @@ function bindPayslipEvents() {
             return;
         }
 
-        window.location.href = ROUTES.download + '?' + buildPayslipParams();
+        const format = String($(this).data('format') || 'csv');
+        const downloadRoutes = {
+            csv: ROUTES.download,
+            excel: ROUTES.downloadExcel,
+            word: ROUTES.downloadWord
+        };
+        const route = downloadRoutes[format] || ROUTES.download;
+
+        if (!route) {
+            alert('Download route is not available.');
+            return;
+        }
+
+        window.location.href = route + '?' + buildPayslipParams();
     });
 
-    $('#filterBranch, #filterDepartment, #filterOnHold').on('change', function () {
+    $('#btnPayslipPrintSettings').on('click', function () {
+        openPayslipPrintSettings();
+    });
+
+    $('#btnSavePayslipPrintSettings').on('click', function () {
+        savePayslipPrintSettings();
+    });
+
+    $('#payslipLogoFile').on('change', function () {
+        previewPayslipLogo(this.files && this.files[0] ? this.files[0] : null);
+    });
+
+    $('#filterBranch, #filterDepartment, #filterOnHold, #filterCoverageFrom, #filterCoverageTo').on('change', function () {
         if (!PERMISSIONS.view) {
             return;
         }
@@ -144,6 +175,7 @@ function bindPayslipEvents() {
         if (!PERMISSIONS.view) {
             return;
         }
+        syncPayslipCoverageDates();
         loadPayslipPeriods();
     });
 
@@ -151,6 +183,15 @@ function bindPayslipEvents() {
         if (!PERMISSIONS.view) {
             return;
         }
+        syncPayslipCoverageDates();
+        loadPayslips();
+    });
+
+    $('#filterCoverageType').on('change', function () {
+        if (!PERMISSIONS.view) {
+            return;
+        }
+        syncPayslipCoverageDates();
         loadPayslips();
     });
 
@@ -166,7 +207,7 @@ function bindPayslipEvents() {
 
 function applyPayslipPermissions() {
     if (!PERMISSIONS.download) {
-        $('#btnDownload').hide();
+        $('#payslipDownloadGroup').hide();
     }
 
     if (!PERMISSIONS.view) {
@@ -177,6 +218,9 @@ function applyPayslipPermissions() {
         $('#filterMonth').prop('disabled', true).trigger('change.select2');
         $('#filterYear').prop('disabled', true).trigger('change.select2');
         $('#filterPeriod').prop('disabled', true).trigger('change.select2');
+        $('#filterCoverageType').prop('disabled', true).trigger('change.select2');
+        $('#filterCoverageFrom').prop('disabled', true);
+        $('#filterCoverageTo').prop('disabled', true);
         $('#filterOnHold').prop('disabled', true);
     }
 }
@@ -188,8 +232,54 @@ function buildPayslipParams() {
         month: $('#filterMonth').val(),
         year: $('#filterYear').val(),
         period_id: $('#filterPeriod').val(),
+        payroll_coverage_type: $('#filterCoverageType').val() || 'cutoff',
+        base_date_from: $('#filterCoverageFrom').val() || '',
+        base_date_to: $('#filterCoverageTo').val() || '',
         on_hold: $('#filterOnHold').is(':checked') ? 1 : 0
     });
+}
+
+function computePayslipCoverageDates() {
+    const month = parseInt($('#filterMonth').val(), 10);
+    const year = parseInt($('#filterYear').val(), 10);
+    const period = String($('#filterPeriod').val() || '1');
+    const coverageType = String($('#filterCoverageType').val() || 'cutoff');
+
+    if (!month || !year) {
+        return { fromDate: '', toDate: '' };
+    }
+
+    const monthPadded = String(month).padStart(2, '0');
+    const daysInMonth = new Date(year, month, 0).getDate();
+
+    if (coverageType === 'weekly') {
+        return { fromDate: `${year}-${monthPadded}-01`, toDate: `${year}-${monthPadded}-07` };
+    }
+
+    if (period === '1') {
+        return { fromDate: `${year}-${monthPadded}-01`, toDate: `${year}-${monthPadded}-15` };
+    }
+
+    if (period === '2') {
+        return { fromDate: `${year}-${monthPadded}-16`, toDate: `${year}-${monthPadded}-${String(daysInMonth).padStart(2, '0')}` };
+    }
+
+    return { fromDate: `${year}-${monthPadded}-01`, toDate: `${year}-${monthPadded}-${String(daysInMonth).padStart(2, '0')}` };
+}
+
+function syncPayslipCoverageDates() {
+    const coverageType = String($('#filterCoverageType').val() || 'cutoff');
+    const dates = computePayslipCoverageDates();
+
+    $('.payslip-coverage-range').toggle(coverageType !== 'cutoff');
+
+    if (coverageType !== 'custom' || !$('#filterCoverageFrom').val()) {
+        $('#filterCoverageFrom').val(dates.fromDate);
+    }
+
+    if (coverageType !== 'custom' || !$('#filterCoverageTo').val()) {
+        $('#filterCoverageTo').val(dates.toDate);
+    }
 }
 
 function loadPayslipPeriods() {
@@ -245,6 +335,7 @@ function renderPayslipPeriods(rows) {
     }
 
     $period.select2(select2Config);
+    syncPayslipCoverageDates();
 }
 
 function loadPayslips() {
@@ -264,6 +355,9 @@ function loadPayslips() {
             month: $('#filterMonth').val(),
             year: $('#filterYear').val(),
             period_id: periodId,
+            payroll_coverage_type: $('#filterCoverageType').val() || 'cutoff',
+            base_date_from: $('#filterCoverageFrom').val() || '',
+            base_date_to: $('#filterCoverageTo').val() || '',
             on_hold: $('#filterOnHold').is(':checked') ? 1 : 0
         },
         successCallback: function (response) {
@@ -322,6 +416,75 @@ function printPayslip(employeeId) {
     window.open(printUrl + '?' + buildPayslipParams(), '_blank');
 }
 
+function openPayslipPrintSettings() {
+    requestPayslipAjax({
+        method: 'GET',
+        url: ROUTES.printSettings,
+        successCallback: function (response) {
+            const data = response?.data || {};
+            const $form = $('#payslipPrintSettingsForm');
+
+            Object.keys(data).forEach(function (key) {
+                const $field = $form.find(`[name="${key}"]`);
+                if (!$field.length || key === 'show_logo' || key === 'logo_file') {
+                    return;
+                }
+                $field.val(data[key] ?? '');
+            });
+
+            $('#payslipLogoFile').val('');
+            $('#payslipLogoPreview').attr('src', data.logo_url || '');
+            $('#payslipCurrentLogoName').text(data.logo_file_name ? `Current: ${data.logo_file_name}` : '');
+            $('#payslipShowLogo').prop('checked', !!data.show_logo);
+            $('#payslipPrintSettingsModal').modal('show');
+        },
+        errorCallback: handlePayslipAjaxError
+    });
+}
+
+function savePayslipPrintSettings() {
+    const $button = $('#btnSavePayslipPrintSettings');
+    const originalHtml = $button.html();
+    const formData = new FormData(document.getElementById('payslipPrintSettingsForm'));
+    formData.set('show_logo', $('#payslipShowLogo').is(':checked') ? 1 : 0);
+    formData.set('_token', CSRF);
+
+    $button.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Saving...');
+
+    $.ajax({
+        type: 'POST',
+        url: ROUTES.savePrintSettings,
+        data: formData,
+        processData: false,
+        contentType: false,
+        headers: {
+            'X-CSRF-TOKEN': CSRF
+        },
+        success: function (response) {
+            $('#payslipPrintSettingsModal').modal('hide');
+            alert(response?.message || 'Payslip print settings saved.');
+            $button.prop('disabled', false).html(originalHtml);
+        },
+        error: function (xhr) {
+            handlePayslipAjaxError(xhr);
+            $button.prop('disabled', false).html(originalHtml);
+        }
+    });
+}
+
+function previewPayslipLogo(file) {
+    if (!file) {
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function (event) {
+        $('#payslipLogoPreview').attr('src', event.target.result || '');
+        $('#payslipCurrentLogoName').text(`Selected: ${file.name}`);
+    };
+    reader.readAsDataURL(file);
+}
+
 function requestPayslipAjax(options) {
     if (typeof ajaxRequest === 'function') {
         ajaxRequest(options);
@@ -343,6 +506,11 @@ function requestPayslipAjax(options) {
         error: function (xhr) {
             if (typeof options.errorCallback === 'function') {
                 options.errorCallback(xhr);
+            }
+        },
+        complete: function () {
+            if (typeof options.completeCallback === 'function') {
+                options.completeCallback();
             }
         }
     });

@@ -549,7 +549,8 @@
       </div>
 
       <div class="modal-body px-4 py-3">
-        <input type="file" name="file" id="importFile" class="form-control" required>
+        <input type="file" name="file" id="importFile" class="form-control" accept=".csv,.txt,.dat,.log" required>
+        <small class="text-muted d-block mt-2">Supported machine-log files: CSV, TXT, DAT, and LOG.</small>
       </div>
 
       <div class="modal-footer px-4 py-3 border-top">

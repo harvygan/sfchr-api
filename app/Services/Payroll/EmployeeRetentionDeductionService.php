@@ -54,13 +54,16 @@ class EmployeeRetentionDeductionService
         int $year,
         int $period,
         float $amount,
-        ?int $actorUserId = null
+        ?int $actorUserId = null,
+        bool $reverseExisting = true
     ): EmployeeRetentionTransaction {
         $actorUserId ??= Auth::id();
         $amount = round($amount, 2);
 
-        return DB::transaction(function () use ($employeeId, $month, $year, $period, $amount, $actorUserId) {
-            $this->reverseForPayrollScope([$employeeId], $month, $year, $period, $actorUserId);
+        return DB::transaction(function () use ($employeeId, $month, $year, $period, $amount, $actorUserId, $reverseExisting) {
+            if ($reverseExisting) {
+                $this->reverseForPayrollScope([$employeeId], $month, $year, $period, $actorUserId);
+            }
 
             return $this->retentionService->createTransaction(
                 employeeId: $employeeId,
@@ -79,6 +82,56 @@ class EmployeeRetentionDeductionService
                 payrollPeriod: $period,
                 actorUserId: $actorUserId
             );
+        });
+    }
+
+    public function reverseTransactionsByIds(Collection|array $transactionIds, ?int $actorUserId = null): void
+    {
+        $actorUserId ??= Auth::id();
+        $transactionIds = collect($transactionIds)
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($transactionIds->isEmpty()) {
+            return;
+        }
+
+        DB::transaction(function () use ($transactionIds, $actorUserId) {
+            $postedRows = EmployeeRetentionTransaction::query()
+                ->whereIn('id', $transactionIds->all())
+                ->where('transaction_type', EmployeeRetentionTransaction::TYPE_PAYROLL_DEDUCTION)
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($postedRows as $posted) {
+                $reversalReference = 'reversal:' . $posted->id;
+                $alreadyReversed = EmployeeRetentionTransaction::query()
+                    ->where('transaction_type', EmployeeRetentionTransaction::TYPE_REVERSAL)
+                    ->where('reference_no', $reversalReference)
+                    ->exists();
+
+                if ($alreadyReversed) {
+                    continue;
+                }
+
+                $this->retentionService->createTransaction(
+                    employeeId: (int) $posted->employee_id,
+                    type: EmployeeRetentionTransaction::TYPE_REVERSAL,
+                    amount: -1 * round((float) $posted->amount, 2),
+                    remarks: sprintf(
+                        'Reversed retention payroll deduction during flexible payroll regeneration: transaction_id=%d.',
+                        (int) $posted->id
+                    ),
+                    sourceType: 'payroll_regeneration',
+                    referenceNo: $reversalReference,
+                    payrollMonth: (int) $posted->payroll_month,
+                    payrollYear: (int) $posted->payroll_year,
+                    payrollPeriod: (int) $posted->payroll_period,
+                    actorUserId: $actorUserId
+                );
+            }
         });
     }
 

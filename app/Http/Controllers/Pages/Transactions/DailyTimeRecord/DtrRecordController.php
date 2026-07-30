@@ -24,6 +24,7 @@ use App\Models\Ovtimeset;
 use App\Models\SalaryGrade;
 use App\Models\SchedSpecial;
 use App\Services\DTR\DtrEvaluationService;
+use App\Services\DTR\DtrMachineLogParser;
 use App\Services\DTR\DtrOtEvaluationService;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
@@ -41,6 +42,7 @@ class DtrRecordController extends Controller
     public function __construct(
         private DtrEvaluationService $dtrEvaluationService,
         private DtrOtEvaluationService $dtrOtEvaluationService,
+        private DtrMachineLogParser $dtrMachineLogParser,
         private readonly ActivityLogger $activityLogger
     ) {
         $this->middleware('auth');
@@ -1613,9 +1615,16 @@ class DtrRecordController extends Controller
     public function import(Request $request): JsonResponse
     {
         $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt,dat'],
+            'file' => ['required', 'file', 'max:51200'],
         ]);
         $uploadedFile = $request->file('file');
+
+        if (! in_array(strtolower((string) $uploadedFile->getClientOriginalExtension()), ['csv', 'txt', 'dat', 'log'], true)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Unsupported file type. Please upload a CSV, TXT, DAT, or LOG machine-log file.',
+            ], 422);
+        }
 
         if (!Schema::hasTable('dtrmac')) {
             return response()->json([
@@ -1635,73 +1644,174 @@ class DtrRecordController extends Controller
                 ], 422);
             }
 
-            $inserted = 0;
-            DB::beginTransaction();
+            $lineCount = 0;
+            $blankCount = 0;
+            $invalidCount = 0;
+            $duplicateCount = 0;
+            $correctedCount = 0;
+            $records = [];
 
-            while (($row = fgets($handle)) !== false){
-                if ($row === '') continue;
-
-                preg_match_all('/\[(.*?)\]/', $row, $matches);
-
-                if (count($matches[1]) < 4) continue;
-
-                [$emid, $dateRaw, $timeRaw, $dtype] = $matches[1];
-
-                try {
-                    $dt = \Carbon\Carbon::createFromFormat('mdY Hi', $dateRaw . ' ' . $timeRaw);
-                } catch (\Exception $e) {
+            while (($line = fgets($handle)) !== false) {
+                $lineCount++;
+                if (trim($line) === '') {
+                    $blankCount++;
                     continue;
                 }
-                $dno = "";
 
-                $dtype = trim((string) $dtype);
-
-                // Convert letter O (or o) to zero
-                if (strtoupper($dtype) == 'O') {
-                    $dtype = 0;
-                }else{
-                    $dtype = 1;
+                $record = $this->dtrMachineLogParser->parseLine($line);
+                if ($record === null) {
+                    $invalidCount++;
+                    continue;
                 }
-                $ddate = $dt->format('Y-m-d');
-                $dtime = $dt->format('H:i:s');
 
-                $exists = DB::table('dtrmac')
-                    ->where('emid', $emid)
-                    ->where('ddate', $ddate)
-                    ->where('dtime', $dtime)
-                    ->where('dtype', $dtype)
-                    ->exists();
-
-                if (!$exists) {
-                    DB::table('dtrmac')->insert([
-                        'emid'  => $emid,
-                        'ddate' => $ddate,
-                        'dtime' => $dtime,
-                        'dno'   => $dno === '' ? 0 : $dno,
-                        'dtype' => $dtype === '' ? null : $dtype,
-                    ]);
-                    $inserted++;
+                $key = implode('|', [$record['emid'], $record['ddate'], $record['dtime']]);
+                if (isset($records[$key])) {
+                    if ($records[$key]['dtype'] === $record['dtype']) {
+                        $duplicateCount++;
+                    } else {
+                        // Two different punch types at the exact same second are
+                        // ambiguous, so retain the first and report the conflict.
+                        $invalidCount++;
+                    }
+                    continue;
                 }
+
+                $records[$key] = $record;
             }
 
             fclose($handle);
-            DB::commit();
+            $handle = null;
+
+            if ($records === []) {
+                return response()->json([
+                    'status' => false,
+                    'message' => "No valid machine logs were found. Read {$lineCount} line(s); {$invalidCount} line(s) had an unsupported ID/date/time/IN-OUT format.",
+                    'summary' => compact('lineCount', 'blankCount', 'invalidCount', 'duplicateCount'),
+                ], 422);
+            }
+
+            $employeeIds = EmployeeModel::query()
+                ->whereNotNull('dtrid')
+                ->pluck('dtrid')
+                ->map(fn ($value) => trim((string) $value))
+                ->filter(fn ($value) => $value !== '');
+            $canonicalIds = $employeeIds->mapWithKeys(
+                fn ($value) => [$this->dtrMachineLogParser->normalizeEmployeeIdKey($value) => $value]
+            );
+
+            $unmatchedIds = [];
+            $normalizedRecords = [];
+            foreach ($records as $record) {
+                $idKey = $this->dtrMachineLogParser->normalizeEmployeeIdKey($record['emid']);
+                if ($canonicalIds->has($idKey)) {
+                    $record['emid'] = (string) $canonicalIds->get($idKey);
+                } else {
+                    $unmatchedIds[$record['emid']] = true;
+                }
+
+                $key = implode('|', [$record['emid'], $record['ddate'], $record['dtime']]);
+                if (isset($normalizedRecords[$key])) {
+                    if ($normalizedRecords[$key]['dtype'] === $record['dtype']) {
+                        $duplicateCount++;
+                    } else {
+                        $invalidCount++;
+                    }
+                    continue;
+                }
+                $normalizedRecords[$key] = $record;
+            }
+
+            $records = $normalizedRecords;
+            $dates = array_column($records, 'ddate');
+            $existingKeys = [];
+            foreach (array_chunk(array_values(array_unique(array_column($records, 'emid'))), 500) as $idChunk) {
+                DB::table('dtrmac')
+                    ->whereIn('emid', $idChunk)
+                    ->whereBetween('ddate', [min($dates), max($dates)])
+                    ->get(['emid', 'ddate', 'dtime', 'dtype'])
+                    ->each(function ($row) use (&$existingKeys) {
+                        $date = $row->ddate instanceof \DateTimeInterface
+                            ? $row->ddate->format('Y-m-d')
+                            : date('Y-m-d', strtotime((string) $row->ddate));
+                        $time = date('H:i:s', strtotime((string) $row->dtime));
+                        $existingKeys[implode('|', [(string) $row->emid, $date, $time])] = (int) $row->dtype;
+                    });
+            }
+
+            $newRecords = [];
+            $correctedRecords = [];
+            foreach ($records as $key => $record) {
+                if (isset($existingKeys[$key])) {
+                    if ($existingKeys[$key] === $record['dtype']) {
+                        $duplicateCount++;
+                    } else {
+                        $correctedRecords[] = $record;
+                        $correctedCount++;
+                    }
+                    continue;
+                }
+                $newRecords[] = $record;
+            }
+
+            DB::transaction(function () use ($newRecords, $correctedRecords) {
+                foreach ($correctedRecords as $record) {
+                    DB::table('dtrmac')
+                        ->where('emid', $record['emid'])
+                        ->where('ddate', $record['ddate'])
+                        ->where('dtime', $record['dtime'])
+                        ->update([
+                            'dtype' => $record['dtype'],
+                            'dno' => $record['dno'],
+                        ]);
+                }
+
+                foreach (array_chunk($newRecords, 500) as $chunk) {
+                    DB::table('dtrmac')->insert($chunk);
+                }
+            });
+
+            $inserted = count($newRecords);
+            $unmatchedCount = count($unmatchedIds);
 
             $this->logActivity(
                 'create',
                 sprintf(
-                    'Imported DTR machine logs: file=%s, inserted_records=%d.',
+                    'Imported DTR machine logs: file=%s, lines=%d, inserted=%d, corrected=%d, duplicates=%d, invalid=%d, unmatched_employee_ids=%d.',
                     $this->formatAuditValue($uploadedFile?->getClientOriginalName()),
-                    $inserted
+                    $lineCount,
+                    $inserted,
+                    $correctedCount,
+                    $duplicateCount,
+                    $invalidCount,
+                    $unmatchedCount
                 )
             );
 
+            $message = "Import complete: {$inserted} new log(s), {$correctedCount} corrected punch type(s), {$duplicateCount} duplicate(s), {$invalidCount} invalid line(s).";
+            if ($unmatchedCount > 0) {
+                $message .= " {$unmatchedCount} DTR ID(s) do not match an employee in HRMIS.";
+            }
+            if ($inserted > 0 || $correctedCount > 0) {
+                $message .= ' Click Evaluate Raw Logs to update the employee DTR details.';
+            }
+
             return response()->json([
                 'status'  => true,
-                'message' => "Imported successfully. {$inserted} record(s) added.",
+                'message' => $message,
+                'summary' => [
+                    'lines' => $lineCount,
+                    'inserted' => $inserted,
+                    'corrected' => $correctedCount,
+                    'duplicates' => $duplicateCount,
+                    'invalid' => $invalidCount,
+                    'blank' => $blankCount,
+                    'unmatched_employee_ids' => array_keys($unmatchedIds),
+                ],
             ]);
         } catch (\Throwable $e) {
-            DB::rollBack();
+            if (isset($handle) && is_resource($handle)) {
+                fclose($handle);
+            }
 
             Log::error('DTR import failed', [
                 'message' => $e->getMessage(),
@@ -2248,7 +2358,13 @@ class DtrRecordController extends Controller
 
     public function latePostHistory(Request $request): JsonResponse
     {
-        $dtrid = (string) $request->input('dtrid');
+        $validated = $request->validate([
+            'dtrid' => ['required'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'cutoff' => ['required', 'in:1,2,3'],
+        ]);
+        $dtrid = (string) $validated['dtrid'];
 
         if ($dtrid === '' || !Schema::hasTable('laterecordpost')) {
             return response()->json(['data' => ['list' => []]]);
@@ -2257,6 +2373,9 @@ class DtrRecordController extends Controller
         $rows = DB::table('laterecordpost')
             ->selectRaw('MIN(id) as id, emid, COALESCE(SUM(nolate),0) as total_posted, recmon, recyr, rtype, crtype')
             ->where('emid', $dtrid)
+            ->where('recmon', str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT))
+            ->where('recyr', (string) $validated['year'])
+            ->where('rtype', (string) $validated['cutoff'])
             ->groupBy('emid', 'recmon', 'recyr', 'rtype', 'crtype')
             ->orderByDesc('recyr')
             ->orderByDesc('recmon')

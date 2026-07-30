@@ -228,6 +228,7 @@ class PayrollSalaryController extends Controller
 
     private function validatedFilters(Request $request, bool $includeBaseDates): array
     {
+        $coverageType = $request->input('payroll_coverage_type', 'cutoff');
         $rules = [
             'branch' => ['nullable', 'integer'],
             'department' => ['nullable', 'integer'],
@@ -239,7 +240,7 @@ class PayrollSalaryController extends Controller
             'on_hold' => ['nullable', 'integer', 'in:0,1'],
         ];
 
-        if ($includeBaseDates) {
+        if ($includeBaseDates || in_array($coverageType, ['weekly', 'custom'], true)) {
             $rules['base_date_from'] = ['required', 'date'];
             $rules['base_date_to'] = ['required', 'date', 'after_or_equal:base_date_from'];
             $rules['generate_branch'] = ['nullable', 'integer'];

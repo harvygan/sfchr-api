@@ -903,6 +903,14 @@ Route::prefix('report')
                     ->middleware('permission:report download payslip view')
                     ->name('download');
 
+                Route::get('download-excel', [PayslipController::class, 'downloadExcel'])
+                    ->middleware('permission:report download payslip view')
+                    ->name('downloadExcel');
+
+                Route::get('download-word', [PayslipController::class, 'downloadWord'])
+                    ->middleware('permission:report download payslip view')
+                    ->name('downloadWord');
+
                 Route::get('print/{employeeId}', [PayslipController::class, 'print'])
                     ->middleware('permission:report payslip view')
                     ->name('print');
@@ -910,6 +918,14 @@ Route::prefix('report')
                 Route::get('print-all', [PayslipController::class, 'printAll'])
                     ->middleware('permission:report payslip view')
                     ->name('printAll');
+
+                Route::get('print-settings/load', [PayslipController::class, 'printSettings'])
+                    ->middleware('permission:report payslip view')
+                    ->name('settings');
+
+                Route::post('print-settings/save', [PayslipController::class, 'savePrintSettings'])
+                    ->middleware('permission:report payslip view')
+                    ->name('settings.save');
             });
 
 

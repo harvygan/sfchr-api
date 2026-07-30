@@ -89,17 +89,26 @@ class PayrollSheetController extends Controller
     public function toggleHold(Request $request)
     {
         $allowedPeriods = array_keys($this->payPeriodOptions());
+        $coverageType = $request->input('payroll_coverage_type', 'cutoff');
 
-        $validated = $request->validate([
+        $rules = [
             'employee_id' => ['required', 'integer'],
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'cutoff' => ['required', 'integer', Rule::in($allowedPeriods)],
             'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly,custom'],
-            'base_date_from' => ['nullable', 'date'],
-            'base_date_to' => ['nullable', 'date', 'after_or_equal:base_date_from'],
             'on_hold' => ['required', 'integer', 'in:0,1'],
-        ]);
+        ];
+
+        if (in_array($coverageType, ['weekly', 'custom'], true)) {
+            $rules['base_date_from'] = ['required', 'date'];
+            $rules['base_date_to'] = ['required', 'date', 'after_or_equal:base_date_from'];
+        } else {
+            $rules['base_date_from'] = ['nullable', 'date'];
+            $rules['base_date_to'] = ['nullable', 'date', 'after_or_equal:base_date_from'];
+        }
+
+        $validated = $request->validate($rules);
 
         $employeeId = (int) $validated['employee_id'];
         $month = (int) $validated['month'];
@@ -551,18 +560,27 @@ class PayrollSheetController extends Controller
     private function validatedFilters(Request $request): array
     {
         $allowedPeriods = array_keys($this->payPeriodOptions());
+        $coverageType = $request->input('payroll_coverage_type', 'cutoff');
 
-        $validated = $request->validate([
+        $rules = [
             'branch' => ['nullable', 'integer'],
             'department' => ['nullable', 'integer'],
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'cutoff' => ['required', 'integer', Rule::in($allowedPeriods)],
             'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly,custom'],
-            'base_date_from' => ['nullable', 'date'],
-            'base_date_to' => ['nullable', 'date', 'after_or_equal:base_date_from'],
             'on_hold' => ['nullable', 'integer', 'in:0,1'],
-        ]);
+        ];
+
+        if (in_array($coverageType, ['weekly', 'custom'], true)) {
+            $rules['base_date_from'] = ['required', 'date'];
+            $rules['base_date_to'] = ['required', 'date', 'after_or_equal:base_date_from'];
+        } else {
+            $rules['base_date_from'] = ['nullable', 'date'];
+            $rules['base_date_to'] = ['nullable', 'date', 'after_or_equal:base_date_from'];
+        }
+
+        $validated = $request->validate($rules);
 
         return [
             'branch_id' => !empty($validated['branch']) ? (int) $validated['branch'] : null,

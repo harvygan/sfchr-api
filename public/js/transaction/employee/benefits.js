@@ -330,7 +330,7 @@ function loadDepartments() {
 
 function initBenefitsTable() {
     if ($.fn.dataTable.isDataTable('#benefitsTable')) {
-        $('#benefitsTable').DataTable().destroy();
+        $('#benefitsTable').DataTable().clear().destroy();
     }
 
     benefitsDT = $('#benefitsTable').DataTable({
@@ -360,6 +360,14 @@ function initBenefitsTable() {
     });
 
     applyTableSearch();
+}
+
+function resetBenefitsTableInstance() {
+    if ($.fn.dataTable.isDataTable('#benefitsTable')) {
+        $('#benefitsTable').DataTable().clear().destroy();
+    }
+
+    benefitsDT = null;
 }
 
 function applyTableSearch() {
@@ -397,36 +405,37 @@ function renderBenefits(payload) {
     const headers = payload.headers || [];
     const rows = payload.rows || [];
 
+    resetBenefitsTableInstance();
+
     const $theadRow = $('#headerRow');
     const $tbody = $('#benefitsTable tbody');
 
-    $theadRow.find('th.dynamic-col, th.total-col').remove();
+    let headerHtml = `
+        <th class="sticky-col-1 text-center">ID</th>
+        <th class="sticky-col-2">Name</th>
+    `;
 
     headers.forEach(function (header) {
-        $theadRow.append(`
+        headerHtml += `
             <th class="dynamic-col text-end">
                 <div class="head-benefit">
                     <span class="title">${escapeHtml(header.name)}</span>
                     <span class="meta">${escapeHtml(header.code || '')}</span>
                 </div>
             </th>
-        `);
+        `;
     });
 
-    $theadRow.append(`
+    headerHtml += `
         <th class="total-col text-end">
             <div class="head-benefit">
                 <span class="title">Total</span>
                 <span class="meta">Scheduled Benefits</span>
             </div>
         </th>
-    `);
+    `;
 
-    if ($.fn.dataTable.isDataTable('#benefitsTable')) {
-        $('#benefitsTable').DataTable().destroy();
-        benefitsDT = null;
-    }
-
+    $theadRow.html(headerHtml);
     $tbody.empty();
 
     rows.forEach(function (emp) {

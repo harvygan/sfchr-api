@@ -983,12 +983,11 @@ function submitImport() {
             console.log(res);
             if (res.status) {
                 Swal.fire({
-                    icon: 'success',
-                    title: 'Imported!',
-                    text: res.message || 'Import complete.',
-                    timer: 1200,
-                    showConfirmButton: false
-                });
+                      icon: 'success',
+                      title: 'Imported!',
+                      text: res.message || 'Import complete.',
+                      confirmButtonText: 'OK'
+                  });
                 importModal.hide();
                 loadDtrRecords();
             } else {
@@ -1913,16 +1912,26 @@ function openLatePostedList(dtrid, name) {
         return;
     }
 
+    const f = getFilters();
+    if (!f.month || !f.year || !f.cutoff) {
+        return;
+    }
+
     postListMode = 'late';
     $('#postListEmployeeName').text(name);
-    $('#postListTitle').text('Posted late records');
+    $('#postListTitle').text('Posted late records for the selected period');
     buildPostListTable('late');
     postListModal.show();
 
     request({
         method: 'GET',
         url: ROUTES.latePostHistory,
-        data: { dtrid: dtrid },
+        data: {
+            dtrid: dtrid,
+            month: f.month,
+            year: f.year,
+            cutoff: f.cutoff
+        },
         success: function (res) {
             const list = res.data?.list || [];
             const rows = list.map(function (r) {

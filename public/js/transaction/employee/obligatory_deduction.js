@@ -132,6 +132,9 @@ function initMainTable() {
         $('#obligTable').DataTable().destroy();
     }
 
+    $('#obligTable tbody').empty();
+    obligDT = null;
+
     obligDT = $('#obligTable').DataTable({
         paging: true,
         searching: true,
@@ -165,6 +168,9 @@ function initAdditionalTable() {
     if ($.fn.DataTable.isDataTable('#additionalTable')) {
         $('#additionalTable').DataTable().destroy();
     }
+
+    $('#additionalTable tbody').empty();
+    addDT = null;
 
     addDT = $('#additionalTable').DataTable({
         paging: true,
