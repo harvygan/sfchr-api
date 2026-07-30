@@ -412,8 +412,17 @@ class DtrRecordController extends Controller
                 $row->otdtr = $this->ghourmin($otMinutes);
             }
 
+            $row->_date_key = $date;
+            $row->_seq = 0;
+
             if ($processedRows !== []) {
-                $remainingProcessedRows = collect($processedRows);
+                $sortedOtRows = collect($processedRows)
+                    ->sortBy(function ($pRow) {
+                        return $this->normalizeNullableTime($pRow->otin ?? null)
+                            ?: $this->normalizeNullableTime($pRow->otout ?? null)
+                            ?: '99:99:99';
+                    })
+                    ->values();
 
                 if (
                     $this->isBlankDtrTime($row->amin ?? null)
@@ -423,43 +432,39 @@ class DtrRecordController extends Controller
                     $row->pmout = '';
                 }
 
-                $row->otin = '';
-                $row->otout = '';
-                $row->otdtr = '';
+                $firstOt = $sortedOtRows->first();
+                if ($firstOt) {
+                    if (! $this->isBlankDtrTime($firstOt->otin ?? null)) {
+                        $row->otin = $firstOt->otin;
+                    }
 
-                $overnightRows = $remainingProcessedRows->filter(function ($processedRow) {
-                    $hasOtIn = ! $this->isBlankDtrTime($processedRow->otin ?? null);
-                    $hasOtOut = ! $this->isBlankDtrTime($processedRow->otout ?? null);
+                    if (! $this->isBlankDtrTime($firstOt->otout ?? null)) {
+                        $row->otout = $firstOt->otout;
+                    }
 
-                    return $hasOtIn xor $hasOtOut;
+                    if (! empty($firstOt->otdtr)) {
+                        $row->otdtr = $firstOt->otdtr;
+                    }
+                }
+
+                $subRows = $sortedOtRows->slice(1)->values()->map(function ($pRow, $index) use ($date) {
+                    return (object) [
+                        '_date_key' => $date,
+                        '_seq' => $index + 1,
+                        'dtrdate' => '',
+                        'amin' => '',
+                        'amout' => '',
+                        'pmin' => '',
+                        'pmout' => '',
+                        'otin' => $pRow->otin ?? '',
+                        'otout' => $pRow->otout ?? '',
+                        'olev' => '',
+                        'cntprob' => '',
+                        'otdtr' => $pRow->otdtr ?? '',
+                    ];
                 });
 
-                foreach ($overnightRows as $processedRow) {
-                    if (! $this->isBlankDtrTime($processedRow->otin ?? null)) {
-                        $row->otin = $processedRow->otin;
-                    }
-
-                    if (! $this->isBlankDtrTime($processedRow->otout ?? null)) {
-                        $row->otout = $processedRow->otout;
-                    }
-
-                    if (! empty($processedRow->otdtr)) {
-                        $row->otdtr = $processedRow->otdtr;
-                    }
-                }
-
-                if ($overnightRows->isNotEmpty()) {
-                    $remainingProcessedRows = $remainingProcessedRows
-                        ->reject(function ($processedRow) {
-                            $hasOtIn = ! $this->isBlankDtrTime($processedRow->otin ?? null);
-                            $hasOtOut = ! $this->isBlankDtrTime($processedRow->otout ?? null);
-
-                            return $hasOtIn xor $hasOtOut;
-                        })
-                        ->values();
-                }
-
-                return collect([$row])->merge($remainingProcessedRows);
+                return collect([$row])->merge($subRows);
             }
 
             return collect([$row]);
@@ -467,16 +472,61 @@ class DtrRecordController extends Controller
 
         foreach ($processedOtRows as $date => $processedRowsForDate) {
             if (! isset($baseDates[$date])) {
-                $rows = $rows->merge($processedRowsForDate);
+                $sortedOtRows = collect($processedRowsForDate)
+                    ->sortBy(function ($pRow) {
+                        return $this->normalizeNullableTime($pRow->otin ?? null)
+                            ?: $this->normalizeNullableTime($pRow->otout ?? null)
+                            ?: '99:99:99';
+                    })
+                    ->values();
+
+                if ($sortedOtRows->isNotEmpty()) {
+                    $first = $sortedOtRows->first();
+                    $mainRow = (object) [
+                        '_date_key' => $date,
+                        '_seq' => 0,
+                        'dtrdate' => $date,
+                        'amin' => '',
+                        'amout' => '',
+                        'pmin' => '',
+                        'pmout' => '',
+                        'otin' => $first->otin ?? '',
+                        'otout' => $first->otout ?? '',
+                        'olev' => '',
+                        'cntprob' => '',
+                        'otdtr' => $first->otdtr ?? '',
+                    ];
+
+                    $subRows = $sortedOtRows->slice(1)->values()->map(function ($pRow, $index) use ($date) {
+                        return (object) [
+                            '_date_key' => $date,
+                            '_seq' => $index + 1,
+                            'dtrdate' => '',
+                            'amin' => '',
+                            'amout' => '',
+                            'pmin' => '',
+                            'pmout' => '',
+                            'otin' => $pRow->otin ?? '',
+                            'otout' => $pRow->otout ?? '',
+                            'olev' => '',
+                            'cntprob' => '',
+                            'otdtr' => $pRow->otdtr ?? '',
+                        ];
+                    });
+
+                    $rows = $rows->merge(collect([$mainRow])->merge($subRows));
+                }
             }
         }
 
         $rows = $rows
-            ->sortBy(fn ($row) => sprintf(
-                '%s %s',
-                $row->dtrdate ? date('Y-m-d', strtotime((string) $row->dtrdate)) : '',
-                $this->firstDetailSortTime($row)
-            ))
+            ->sortBy(function ($row) {
+                $dateKey = $row->_date_key ?? ($row->dtrdate ? date('Y-m-d', strtotime((string) $row->dtrdate)) : '9999-12-31');
+                $seqKey = sprintf('%05d', $row->_seq ?? 0);
+                $timeKey = $this->firstDetailSortTime($row);
+
+                return sprintf('%s_%s_%s', $dateKey, $seqKey, $timeKey);
+            })
             ->values();
 
         return response()->json([
@@ -1402,6 +1452,9 @@ class DtrRecordController extends Controller
             [$rangeStart, $rangeEnd] = [$rangeEnd, $rangeStart];
         }
 
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
+        $employeeId = $employee ? (int) $employee->id : 0;
+
         $table = $this->resolveDtrPrintTable();
         $records = [];
 
@@ -1420,11 +1473,15 @@ class DtrRecordController extends Controller
                         DB::raw($this->safeColumnSql($table, 'amout')),
                         DB::raw($this->safeColumnSql($table, 'pmin')),
                         DB::raw($this->safeColumnSql($table, 'pmout')),
+                        DB::raw($this->safeColumnSql($table, 'otin')),
+                        DB::raw($this->safeColumnSql($table, 'otout')),
                     ])
                     ->keyBy(fn ($row) => date('Y-m-d', strtotime((string) $row->dtrdate)))
                     ->all();
             }
         }
+
+        $processedOtRows = $this->loadProcessedOtDetailRows($dtrid, $from, $to);
 
         $rows = [];
         $day = 1;
@@ -1433,8 +1490,48 @@ class DtrRecordController extends Controller
             $weekday = date('D', strtotime($date));
             $record = $records[$date] ?? null;
 
+            $schedule = $employeeId > 0
+                ? $this->resolveEmployeeScheduleRow($employeeId, $date)
+                : ['sinam' => '00:00:00', 'soutam' => '00:00:00', 'sinpm' => '00:00:00', 'soutpm' => '00:00:00'];
+
+            $schedAmin = $this->normalizeNullableTime($schedule['sinam'] ?? null) ?? '';
+            $schedAmout = $this->normalizeNullableTime($schedule['soutam'] ?? null) ?? '';
+            $schedPmin = $this->normalizeNullableTime($schedule['sinpm'] ?? null) ?? '';
+            $schedPmout = $this->normalizeNullableTime($schedule['soutpm'] ?? null) ?? '';
+
+            $otRows = $processedOtRows[$date] ?? [];
+            $sortedOtRows = collect($otRows)
+                ->sortBy(fn ($pRow) => $this->normalizeNullableTime($pRow->otin ?? null) ?: '99:99:99')
+                ->values();
+
+            // '0' is the dtrprint default — treat it the same as blank/null
+            $rawOtIn  = trim((string) ($record->otin  ?? ''));
+            $rawOtOut = trim((string) ($record->otout ?? ''));
+            $recordHasRealOtIn  = $rawOtIn  !== '' && $rawOtIn  !== '0' && ! $this->isBlankDtrTime($rawOtIn);
+            $recordHasRealOtOut = $rawOtOut !== '' && $rawOtOut !== '0' && ! $this->isBlankDtrTime($rawOtOut);
+
+            $firstOtIn  = $recordHasRealOtIn  ? $rawOtIn  : '';
+            $firstOtOut = $recordHasRealOtOut ? $rawOtOut : '';
+
+            if ($sortedOtRows->isNotEmpty()) {
+                $firstOt = $sortedOtRows->first();
+                if (! $this->isBlankDtrTime($firstOt->otin ?? null)) {
+                    $firstOtIn = $firstOt->otin;
+                }
+                if (! $this->isBlankDtrTime($firstOt->otout ?? null)) {
+                    $firstOtOut = $firstOt->otout;
+                }
+            }
+
+            // Only mark as has_filed_ot when ovtimerec has rows OR the stored
+            // value is a real non-zero time (not the '0' default fill).
+            $hasFiledOt = $sortedOtRows->isNotEmpty()
+                || $recordHasRealOtIn
+                || $recordHasRealOtOut;
+
+            $mainDayNo = $day++;
             $rows[] = [
-                'day_no' => $day++,
+                'day_no' => $mainDayNo,
                 'date' => $date,
                 'weekday' => $weekday,
                 'record_id' => $record->id ?? null,
@@ -1442,7 +1539,38 @@ class DtrRecordController extends Controller
                 'amout' => $record->amout ?? '',
                 'pmin' => $record->pmin ?? '',
                 'pmout' => $record->pmout ?? '',
+                'otin' => $firstOtIn,
+                'otout' => $firstOtOut,
+                'sched_amin' => $schedAmin,
+                'sched_amout' => $schedAmout,
+                'sched_pmin' => $schedPmin,
+                'sched_pmout' => $schedPmout,
+                'is_subrow' => false,
+                'has_filed_ot' => $hasFiledOt,
             ];
+
+            if ($sortedOtRows->count() > 1) {
+                foreach ($sortedOtRows->slice(1)->values() as $index => $subOt) {
+                    $rows[] = [
+                        'day_no' => '',
+                        'date' => $date,
+                        'weekday' => '',
+                        'record_id' => null,
+                        'amin' => '',
+                        'amout' => '',
+                        'pmin' => '',
+                        'pmout' => '',
+                        'otin' => $subOt->otin ?? '',
+                        'otout' => $subOt->otout ?? '',
+                        'sched_amin' => '',
+                        'sched_amout' => '',
+                        'sched_pmin' => '',
+                        'sched_pmout' => '',
+                        'is_subrow' => true,
+                        'has_filed_ot' => true,
+                    ];
+                }
+            }
         }
 
         return response()->json([
@@ -1487,7 +1615,7 @@ class DtrRecordController extends Controller
             'record_id' => ['nullable'],
             'dtrid' => ['required'],
             'date' => ['required', 'date'],
-            'field' => ['required', 'in:amin,amout,pmin,pmout'],
+            'field' => ['required', 'in:amin,amout,pmin,pmout,otin,otout'],
             'value' => ['nullable', 'string', 'max:20'],
             'old_value' => ['nullable', 'string', 'max:20'],
         ]);

@@ -148,6 +148,7 @@ function renderEmployeeMemos() {
 
   const rows = employeeMemoRecords.map((memo, index) => {
     const canRespond = memo.requires_response && memo.effective_status !== 'suspended';
+    const isAwaiting = Boolean(memo.awaiting_hr_reply);
     const attachments = Array.isArray(memo.attachments) ? memo.attachments : [];
     const attachmentLink = attachments.length
       ? attachments.map(renderEmployeeMemoAttachmentLink).join(' ')
@@ -165,18 +166,20 @@ function renderEmployeeMemos() {
       ? `<div class="fw-semibold mb-1">${escapeHtml(capitalize(String(memo.decision.decision_type || '').replace(/_/g, ' ')))}</div><small class="d-block text-muted mt-1">${escapeHtml(memo.decision.decided_at_label || '')}</small>`
       : '<span class="text-muted">No admin decision recorded yet.</span>';
 
-    const actionHtml = `
+    let actionHtml = `
       <div class="d-flex gap-2 justify-content-center">
         <button type="button" class="btn btn-sm btn-outline-primary" onclick="openEmployeeMemoResponseModal(${memo.id})" title="View Details">
           <i class="fas fa-eye"></i>
-        </button>
-        ${canRespond ? `
-          <button type="button" class="btn btn-sm btn-primary" onclick="openEmployeeMemoResponseModal(${memo.id})">
-            <i class="fas fa-reply me-1"></i>${memo.effective_status === 'rejected' ? 'Respond Again' : 'Respond'}
-          </button>
-        ` : ''}
-      </div>
-    `;
+        </button>`;
+
+    if (!isAwaiting && canRespond) {
+      actionHtml += `
+        <button type="button" class="btn btn-sm btn-primary" onclick="openEmployeeMemoResponseModal(${memo.id})">
+          <i class="fas fa-reply me-1"></i>${memo.effective_status === 'rejected' ? 'Respond Again' : 'Respond'}
+        </button>`;
+    }
+
+    actionHtml += `</div>`;
 
     return [
       index + 1,
@@ -199,6 +202,10 @@ function openEmployeeMemoResponseModal(id) {
   const memo = employeeMemoRecords.find((item) => Number(item.id) === Number(id));
   if (!memo) return;
   const attachments = Array.isArray(memo.attachments) ? memo.attachments : [];
+  const isAwaiting = Boolean(memo.awaiting_hr_reply);
+  const isSuspended = memo.effective_status === 'suspended';
+  const isApproved = memo.effective_status === 'approved';
+  const isLocked = isAwaiting || isSuspended || isApproved;
 
   pendingMemoModalOpened = true;
   $('#employeeMemoResponseForm')[0].reset();
@@ -209,6 +216,47 @@ function openEmployeeMemoResponseModal(id) {
   $('#employeeMemoSubmittedAttachments').html('');
   $('#employeeMemoSelectedFiles').text('No files selected.');
   $('textarea[name="response_text"]').val('');
+
+  // Show or hide the response composer based on the conversation state
+  const $composer = $('#employeeMemoResponseModal .memo-chat-composer');
+  const $attachSection = $('#employeeMemoResponseModal .mt-3');
+  const $awaitingNotice = $('#employeeMemoAwaitingNotice');
+
+  if (isLocked) {
+    $composer.addClass('d-none');
+    $attachSection.addClass('d-none');
+    if (!$awaitingNotice.length) {
+      let noticeHtml;
+      if (isApproved) {
+        noticeHtml = `<div id="employeeMemoAwaitingNotice" class="alert alert-success d-flex align-items-center gap-2 mb-0 mt-3" role="alert">
+            <i class="fas fa-check-circle fa-lg"></i>
+            <div><strong>Memo Approved</strong> &mdash; This memo has been resolved. No further responses are needed.</div>
+           </div>`;
+      } else if (isAwaiting) {
+        noticeHtml = `<div id="employeeMemoAwaitingNotice" class="alert alert-warning d-flex align-items-center gap-2 mb-0 mt-3" role="alert">
+            <i class="fas fa-hourglass-half fa-lg"></i>
+            <div><strong>Awaiting HR Reply</strong> &mdash; Your response has been submitted. You can reply again once HR/Admin responds.</div>
+           </div>`;
+      } else {
+        noticeHtml = `<div id="employeeMemoAwaitingNotice" class="alert alert-danger d-flex align-items-center gap-2 mb-0 mt-3" role="alert">
+            <i class="fas fa-ban fa-lg"></i>
+            <div><strong>Account Restricted</strong> &mdash; Your account is currently suspended. Memo access is view-only.</div>
+           </div>`;
+      }
+      $composer.closest('.border').append(noticeHtml);
+    }
+  } else {
+    $composer.removeClass('d-none');
+    $attachSection.removeClass('d-none');
+    $awaitingNotice.remove();
+  }
+
+  // Scroll conversation to bottom
+  setTimeout(() => {
+    const chatBox = document.getElementById('employeeMemoConversation');
+    if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+  }, 80);
+
   $('#employeeMemoResponseModal').modal('show');
 }
 
@@ -246,18 +294,17 @@ function submitEmployeeMemoResponse(e) {
       loadEmployeeMemos(() => {
         const updatedMemo = employeeMemoRecords.find(m => Number(m.id) === Number(memoId));
         if (updatedMemo) {
-          $('#employeeMemoConversation').html(renderEmployeeMemoConversation(updatedMemo));
-          $('#employeeMemoSubmittedAttachments').html('');
-          // Scroll to bottom
-          const chatBox = document.getElementById('employeeMemoConversation');
-          if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+          // Re-open the modal view with the updated state (will show awaiting notice automatically)
+          openEmployeeMemoResponseModal(Number(memoId));
         }
       });
     },
     errorCallback: function (xhr) {
-      const message = xhr?.status === 422 && xhr.responseJSON?.errors
-        ? Object.values(xhr.responseJSON.errors).flat().join('\n')
-        : (xhr?.responseJSON?.message || 'Unable to submit memo response.');
+      const message = xhr?.status === 403
+        ? (xhr.responseJSON?.message || 'Action not allowed.')
+        : (xhr?.status === 422 && xhr.responseJSON?.errors
+            ? Object.values(xhr.responseJSON.errors).flat().join('\n')
+            : (xhr?.responseJSON?.message || 'Unable to submit memo response.'));
       Swal.fire('Error', message, 'error');
     }
   });

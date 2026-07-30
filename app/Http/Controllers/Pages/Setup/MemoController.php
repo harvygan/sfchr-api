@@ -500,13 +500,16 @@ class MemoController extends Controller
 
     private function setupDecisionThreadItems(Memo $memo): array
     {
-        if (! Schema::hasTable('memo_decision_messages') || ! $memo->decision) {
+        if (! Schema::hasTable('memo_decision_messages')) {
             return [];
         }
 
-        $messages = $memo->decision->relationLoaded('messages')
-            ? $memo->decision->messages
-            : $memo->decision->messages()->with('decidedBy')->get();
+        // Query directly by memo_id — do NOT depend on $memo->decision being loaded
+        // so orphaned messages (after rejection/deletion of parent decision) still appear.
+        $messages = MemoDecisionMessage::query()
+            ->with('decidedBy')
+            ->where('memo_id', $memo->id)
+            ->get();
 
         return $messages
             ->sortBy([

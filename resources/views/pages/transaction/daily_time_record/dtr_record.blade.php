@@ -668,12 +668,17 @@
 <div class="modal fade" id="adjustModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0 shadow-lg">
-      <div class="modal-header px-4 py-3">
+      <div class="modal-header px-4 py-3 d-flex justify-content-between align-items-center">
         <div>
           <h5 class="modal-title fw-semibold mb-1">Adjust Final DTR Record</h5>
           <small class="text-muted" id="adjustTitle">Manual correction to the final HR/payroll DTR record</small>
         </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <div class="d-flex align-items-center gap-2">
+          <button type="button" class="btn btn-outline-primary btn-sm px-3" id="btnAutoFillSchedule">
+            <i class="bi bi-magic me-1"></i> Auto Fill Missing Schedule
+          </button>
+          <button type="button" class="btn-close ms-1" data-bs-dismiss="modal"></button>
+        </div>
       </div>
 
       <div class="modal-body px-4 py-3 bg-light">
@@ -681,13 +686,15 @@
           <table class="table table-hover align-middle mb-0 w-100" id="adjustTable">
             <thead class="table-light text-uppercase small">
               <tr>
-                <th width="90">Day</th>
-                <th width="120">Date</th>
-                <th width="90">Weekday</th>
+                <th width="70">Day</th>
+                <th width="110">Date</th>
+                <th width="80">Weekday</th>
                 <th>AM In</th>
                 <th>AM Out</th>
                 <th>PM In</th>
                 <th>PM Out</th>
+                <th>OT In</th>
+                <th>OT Out</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -696,10 +703,10 @@
       </div>
 
       <div class="modal-footer px-4 py-3 border-top">
-        <button type="button" class="btn btn-primary" id="btnSaveAdjustments">
-          <i class="bi bi-save"></i> Save Changes
+        <button type="button" class="btn btn-primary px-4" id="btnSaveAdjustments">
+          <i class="bi bi-save me-1"></i> Save Changes
         </button>
-        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-outline-secondary ms-1" data-bs-dismiss="modal">Close</button>
       </div>
     </div>
   </div>
