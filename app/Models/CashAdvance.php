@@ -111,6 +111,6 @@ class CashAdvance extends Model
     public function employeeAccountCharge()
     {
         return $this->hasOne(EmployeeAccountCharge::class, 'source_id', 'id')
-            ->where('source_type', EmployeeAccountCharge::SOURCE_CASH_ADVANCE);
+            ->where('employee_account_charges.source_type', EmployeeAccountCharge::SOURCE_CASH_ADVANCE);
     }
 }

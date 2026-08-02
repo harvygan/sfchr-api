@@ -73,6 +73,8 @@ class RetentionRequestService
                 'employee_id' => (int) $employee->id,
                 'requested_by_user_id' => $actorUserId,
                 'status' => EmployeeRetentionRequest::STATUS_PENDING,
+                'operations_manager_status' => !empty($payload['operations_manager_employee_id']) ? 'pending' : null,
+                'employee_acknowledgment_status' => ($payload['request_origin'] ?? null) === EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED ? 'pending' : null,
             ]));
 
             $this->writeHistory(
@@ -261,6 +263,7 @@ class RetentionRequestService
         $startMonth = isset($data['start_month']) && $data['start_month'] !== '' ? (int) $data['start_month'] : null;
         $startYear = isset($data['start_year']) && $data['start_year'] !== '' ? (int) $data['start_year'] : null;
         $startPayPeriod = isset($data['start_pay_period']) && $data['start_pay_period'] !== '' ? (int) $data['start_pay_period'] : null;
+        $frequency = (string) ($data['deduction_frequency'] ?? 'semi_monthly');
 
         if ($deductionAmount <= 0) {
             throw ValidationException::withMessages(['deduction_amount' => 'Retention deduction amount must be greater than zero.']);
@@ -272,6 +275,10 @@ class RetentionRequestService
 
         if ($purpose === '') {
             throw ValidationException::withMessages(['purpose' => 'Retention purpose is required.']);
+        }
+
+        if (!in_array($frequency, ['semi_monthly', 'monthly_month_end', '15', '30'], true)) {
+            throw ValidationException::withMessages(['deduction_frequency' => 'Invalid retention deduction frequency.']);
         }
 
         if ($deductionType !== EmployeeRetentionRequest::TYPE_FIXED_AMOUNT) {
@@ -333,6 +340,7 @@ class RetentionRequestService
             'deduction_start_date' => filled($data['deduction_start_date'] ?? null)
                 ? Carbon::parse($data['deduction_start_date'])->toDateString()
                 : null,
+            'deduction_frequency' => $frequency === '30' ? 'monthly_month_end' : ($frequency === '15' ? 'semi_monthly' : $frequency),
             'deduction_end_date' => filled($data['deduction_end_date'] ?? null)
                 ? Carbon::parse($data['deduction_end_date'])->toDateString()
                 : null,

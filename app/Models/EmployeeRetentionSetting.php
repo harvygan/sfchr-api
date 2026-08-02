@@ -22,10 +22,15 @@ class EmployeeRetentionSetting extends Model
         'employee_id',
         'retention_request_id',
         'deduction_amount',
+        'deduction_frequency',
+        'deduction_start_date',
         'deduction_type',
         'status',
         'started_at',
         'ended_at',
+        'stopped_at',
+        'stopped_by',
+        'stop_request_id',
         'created_by',
         'updated_by',
     ];
@@ -35,8 +40,12 @@ class EmployeeRetentionSetting extends Model
         'employee_id' => 'integer',
         'retention_request_id' => 'integer',
         'deduction_amount' => 'float',
+        'deduction_start_date' => 'date',
         'started_at' => 'datetime',
         'ended_at' => 'datetime',
+        'stopped_at' => 'datetime',
+        'stopped_by' => 'integer',
+        'stop_request_id' => 'integer',
         'created_by' => 'integer',
         'updated_by' => 'integer',
     ];
@@ -59,5 +68,15 @@ class EmployeeRetentionSetting extends Model
     public function updatedBy()
     {
         return $this->belongsTo(UserModel::class, 'updated_by', 'id');
+    }
+
+    public function stopRequest()
+    {
+        return $this->hasOne(EmployeeRetentionStopRequest::class, 'retention_setting_id', 'id')->latestOfMany();
+    }
+
+    public function transactions()
+    {
+        return $this->hasMany(EmployeeRetentionTransaction::class, 'retention_setting_id', 'id');
     }
 }

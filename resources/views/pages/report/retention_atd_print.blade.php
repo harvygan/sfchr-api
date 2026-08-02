@@ -102,6 +102,7 @@
                     @endfor
                 </tbody>
             </table>
+            <div class="small text-muted">Frequency: {{ $retention['frequency'] }} | Start deduction date: {{ $retention['start_date'] }}</div>
 
             <section class="atd-purpose-box">
                 <div class="atd-purpose-label">Purpose:</div>
@@ -131,11 +132,12 @@
                     </div>
 
                     <div class="atd-signature-block">
-                        <strong>{{ $signatories['noted_by'] ?: 'Operations Manager' }}</strong>
+                        <strong>{{ $signatories['operations_manager'] ?: ($signatories['noted_by'] ?: 'Operations Manager') }}</strong>
                         @if($settings->show_signature_lines)
                             <div class="atd-signature-line"></div>
                         @endif
                         <div>{{ $signatories['noted_by_label'] }}</div>
+                        <div>Status: {{ $signatories['operations_manager_status'] ?: 'Pending' }}</div>
                     </div>
                 </div>
             </section>

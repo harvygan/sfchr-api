@@ -9,6 +9,8 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
 use App\Services\RetentionRequestService;
+use App\Services\RetentionStopService;
+use App\Models\EmployeeRetentionStopRequest;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +22,7 @@ class RetentionRequestController extends Controller
 {
     public function __construct(
         private readonly RetentionRequestService $retentionRequestService
+        ,private readonly RetentionStopService $stopService
     ) {
         $this->middleware('permission:transaction retention requests view')->only([
             'index',
@@ -35,6 +38,9 @@ class RetentionRequestController extends Controller
         $this->middleware('permission:transaction retention requests cancel')->only([
             'cancel',
         ]);
+        $this->middleware('permission:transaction retention stop requests view')->only(['stopList']);
+        $this->middleware('permission:transaction retention stop requests approve')->only(['stopApprove']);
+        $this->middleware('permission:transaction retention stop requests reject')->only(['stopReject']);
     }
 
     public function index(): View
@@ -126,14 +132,17 @@ class RetentionRequestController extends Controller
     {
         $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'operations_manager_employee_id' => ['required', 'integer', 'exists:employee,id'],
             'deduction_amount' => ['required', 'numeric', 'min:0.01'],
             'total_amount' => ['nullable', 'numeric', 'min:0.01'],
             'deduction_type' => ['nullable', 'in:fixed_amount'],
             'mode_of_payment' => ['nullable', 'in:payroll_deduction'],
             'payment_schedule' => ['nullable', 'string', 'max:255'],
-            'start_month' => ['required', 'integer', 'between:1,12'],
-            'start_year' => ['required', 'integer', 'between:2000,2100'],
-            'start_pay_period' => ['required', 'integer', 'in:1,2'],
+            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_month_end,15,30'],
+            'deduction_start_date' => ['required', 'date'],
+            'start_month' => ['nullable', 'integer', 'between:1,12'],
+            'start_year' => ['nullable', 'integer', 'between:2000,2100'],
+            'start_pay_period' => ['nullable', 'integer', 'in:1,2'],
             'purpose' => ['required', 'string', 'max:2000'],
         ]);
 
@@ -144,6 +153,12 @@ class RetentionRequestController extends Controller
         }
 
         $employee = EmployeeModel::query()->findOrFail((int) $validated['employee_id']);
+        $manager = EmployeeModel::query()->findOrFail((int) $validated['operations_manager_employee_id']);
+        if ((int) $manager->id === (int) $employee->id) {
+            throw ValidationException::withMessages(['operations_manager_employee_id' => 'Select a different Operations Manager.']);
+        }
+        $validated['request_origin'] = EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED;
+        $validated['operations_manager_snapshot'] = $manager->full_name;
 
         $retentionRequest = $this->retentionRequestService->createRequest(
             employee: $employee,
@@ -161,6 +176,24 @@ class RetentionRequestController extends Controller
                 'reference_no' => $retentionRequest->reference_no,
             ],
         ]);
+    }
+
+    public function stopList(): JsonResponse
+    {
+        $rows=EmployeeRetentionStopRequest::query()->with(['setting.retentionRequest','employee'])->where('status',EmployeeRetentionStopRequest::STATUS_PENDING_HR)->latest('id')->get();
+        return response()->json(['status'=>true,'data'=>$rows->map(fn($row)=>['id'=>(int)$row->id,'reference_no'=>$row->reference_no,'employee'=>$row->employee?->full_name,'retention_reference'=>$row->setting?->retentionRequest?->reference_no,'authorized_amount'=>(float)($row->setting?->retentionRequest?->total_amount ?? 0),'deduction_amount'=>(float)($row->setting?->deduction_amount ?? 0),'frequency'=>$row->setting?->deduction_frequency,'stop_reason'=>$row->stop_reason,'status'=>$row->status,'requested_at'=>optional($row->created_at)->format('Y-m-d H:i:s')])->values()]);
+    }
+
+    public function stopApprove(int $id): JsonResponse
+    {
+        $row=EmployeeRetentionStopRequest::query()->whereKey($id)->firstOrFail();
+        return response()->json(['status'=>true,'message'=>'Retention stopped successfully.','data'=>$this->stopService->hrApprove($row,Auth::id())]);
+    }
+
+    public function stopReject(Request $request, int $id): JsonResponse
+    {
+        $validated=$request->validate(['rejection_reason'=>['required','string','max:2000']]); $row=EmployeeRetentionStopRequest::query()->whereKey($id)->firstOrFail();
+        return response()->json(['status'=>true,'message'=>'Stop request rejected.','data'=>$this->stopService->hrReject($row,$validated['rejection_reason'],Auth::id())]);
     }
 
     public function cancel(Request $request, int $id): JsonResponse
@@ -230,6 +263,8 @@ class RetentionRequestController extends Controller
             'deduction_type' => $request->deduction_type,
             'mode_of_payment' => $request->mode_of_payment,
             'payment_schedule' => $request->payment_schedule,
+            'deduction_frequency' => $request->deduction_frequency,
+            'deduction_start_date' => optional($request->deduction_start_date)->format('Y-m-d'),
             'start_month' => $request->start_month,
             'start_year' => $request->start_year,
             'start_pay_period' => $request->start_pay_period,
@@ -239,6 +274,8 @@ class RetentionRequestController extends Controller
             'approval_date' => optional($request->employee_approved_at ?? $request->operations_manager_approved_at)->format('Y-m-d H:i:s'),
             'created_by' => $this->userName($request->requestedBy),
             'request_origin' => $request->request_origin,
+            'operations_manager_status' => $request->operations_manager_status,
+            'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
         ];
 
         if (!$withDetails) {

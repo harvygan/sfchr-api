@@ -9,6 +9,8 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Services\EmployeeRetentionService;
+use App\Services\RetentionBreakdownService;
+use App\Services\RetentionStopService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,6 +20,8 @@ class EmployeeRetentionController extends Controller
 {
     public function __construct(
         private readonly EmployeeRetentionService $retentionService
+        ,private readonly RetentionBreakdownService $breakdownService
+        ,private readonly RetentionStopService $stopService
     ) {
         $this->middleware('permission:view employee retention');
     }
@@ -30,8 +34,6 @@ class EmployeeRetentionController extends Controller
     public function summary(): JsonResponse
     {
         $employee = $this->currentEmployee();
-        $setting = $this->retentionService->activeSetting((int) $employee->id);
-
         $pendingRequests = EmployeeRetentionWithdrawalRequest::query()
             ->where('employee_id', (int) $employee->id)
             ->where('status', EmployeeRetentionWithdrawalRequest::STATUS_PENDING)
@@ -42,14 +44,16 @@ class EmployeeRetentionController extends Controller
             ->where('transaction_type', EmployeeRetentionTransaction::TYPE_WITHDRAWAL)
             ->sum('amount'));
 
+        $summary = $this->breakdownService->forEmployee((int) $employee->id)['summary'];
         return response()->json([
             'status' => true,
             'data' => [
-                'balance' => $this->retentionService->currentBalance((int) $employee->id),
-                'deduction_amount' => (float) ($setting?->deduction_amount ?? 0),
-                'deduction_status' => $setting?->status ?? 'inactive',
+                'balance' => $summary['available_balance'],
                 'pending_requests' => $pendingRequests,
                 'total_withdrawn' => round($totalWithdrawn, 2),
+                'configured_15th_amount' => $summary['configured_15th_amount'],
+                'configured_month_end_amount' => $summary['configured_month_end_amount'],
+                'active_authorizations' => $summary['active_authorizations'],
             ],
         ]);
     }
@@ -101,6 +105,44 @@ class EmployeeRetentionController extends Controller
             'status' => true,
             'data' => $rows,
         ]);
+    }
+
+    public function breakdown(): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+        return response()->json(['status' => true, 'data' => $this->breakdownService->forEmployee((int) $employee->id)]);
+    }
+
+    public function authorizations(): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+        return response()->json(['status' => true, 'data' => $this->breakdownService->forEmployee((int) $employee->id)['authorizations']]);
+    }
+
+    public function authorizationDetails(int $id): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+        $setting = \App\Models\EmployeeRetentionSetting::query()->where('employee_id', $employee->id)->whereKey($id)->firstOrFail();
+        return response()->json(['status' => true, 'data' => $this->breakdownService->forSetting($setting)]);
+    }
+
+    public function requestStop(Request $request, int $id): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+        $validated = $request->validate([
+            'stop_reason' => ['required', 'string', 'max:2000'],
+            'confirmed' => ['accepted'],
+        ]);
+        $stop = $this->stopService->create((int)$employee->id, $id, $validated['stop_reason'], Auth::id());
+        return response()->json([
+            'status' => true,
+            'message' => 'Stop Retention Request submitted.',
+            'data' => [
+                'id' => (int) $stop->id,
+                'reference_no' => $stop->reference_no,
+                'status' => $stop->status,
+            ],
+        ], 201);
     }
 
     public function storeWithdrawal(Request $request): JsonResponse

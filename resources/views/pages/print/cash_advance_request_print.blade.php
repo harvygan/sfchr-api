@@ -48,6 +48,13 @@
                     <div>
                         <div class="vale-payroll-value"><label>Approved VALE Amount:</label><span class="line">{{ $cashAdvance->approved_amount !== null ? number_format((float) $cashAdvance->approved_amount, 2) : '' }}</span></div>
                         <div class="vale-payroll-value"><label>Deduction Amount:</label><span class="line">{{ $cashAdvance->employeeAccountCharge ? number_format((float) $cashAdvance->employeeAccountCharge->deduction_per_payroll, 2) : '' }}</span></div>
+                        <div class="vale-payroll-value"><label>Planned Payments:</label><span class="line">{{ $charge?->number_of_payments ?: '' }}</span></div>
+                        <div class="vale-payroll-value"><label>Additional Deduction:</label><span class="line">{{ $charge && $charge->additional_recurring_deduction > 0 ? number_format((float) $charge->additional_recurring_deduction, 2) : '' }}</span></div>
+                        <div class="vale-payroll-value"><label>Effective Recurring Deduction:</label><span class="line">{{ $charge ? number_format((float) $charge->deduction_per_payroll + (float) $charge->additional_recurring_deduction, 2) : '' }}</span></div>
+                        <div class="vale-payroll-value"><label>Additional Effective Date:</label><span class="line">{{ optional($charge?->additional_deduction_effective_date)->format('F d, Y') }}</span></div>
+                        <div class="vale-payroll-value"><label>Start Deduction Date:</label><span class="line">{{ optional($charge?->start_deduction_date)->format('F d, Y') }}</span></div>
+                        <div class="vale-payroll-value"><label>Deduction Frequency:</label><span class="line">{{ $charge?->deductionFrequencyLabel() }}</span></div>
+                        <div class="vale-payroll-value"><label>Protected Take-Home:</label><span class="line">₱500.00 minimum; full deduction or skip</span></div>
                     </div>
                 </div>
             </section>

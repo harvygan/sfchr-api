@@ -1,0 +1,17 @@
+-- Read-only Retention deployment verification. MariaDB 10.5 compatible.
+SELECT DATABASE() AS database_name;
+SELECT IF(COUNT(*)=4,'PASS','FAIL') result,'retention baseline tables' check_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('employee_retention_requests','employee_retention_settings','employee_retention_transactions','payrelease');
+SELECT column_name, table_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_schema=DATABASE() AND ((table_name='employee_retention_requests' AND column_name IN ('deduction_frequency','operations_manager_status','employee_acknowledgment_status','activation_at')) OR (table_name='employee_retention_settings' AND column_name IN ('deduction_frequency','deduction_start_date')) OR (table_name='employee_retention_transactions' AND column_name IN ('payroll_run_key','payroll_coverage_type','payroll_coverage_from','payroll_coverage_to'))) ORDER BY table_name,column_name;
+SELECT table_name,index_name,GROUP_CONCAT(column_name ORDER BY seq_in_index) columns, non_unique FROM information_schema.statistics WHERE table_schema=DATABASE() AND index_name IN ('ret_req_manager_stage_idx','ers_frequency_idx','ert_payroll_run_key_idx','ert_coverage_idx') GROUP BY table_name,index_name,non_unique;
+SELECT IF(COUNT(*) > 0,'PASS','FAIL') result,'migration row' check_name FROM migrations WHERE migration='2026_08_02_000007_add_retention_frequency_and_approval_stages';
+SELECT IF(COUNT(*)=0,'PASS','FAIL') result,'invalid zero dates' check_name FROM employee_retention_requests WHERE deduction_start_date='0000-00-00' OR deduction_end_date='0000-00-00';
+SELECT employee_id,payroll_run_key,COUNT(*) duplicate_count FROM employee_retention_transactions WHERE transaction_type='payroll_deduction' AND payroll_run_key IS NOT NULL GROUP BY employee_id,payroll_run_key HAVING COUNT(*)>1;
+SELECT COUNT(*) AS retention_transaction_rows, COALESCE(SUM(amount),0) AS current_transaction_sum FROM employee_retention_transactions;
+SELECT COUNT(*) AS retention_payrelease_rows FROM payrelease WHERE retention_source_type IS NOT NULL OR employee_retention_transaction_id IS NOT NULL;
+SELECT name,guard_name FROM permissions WHERE name LIKE '%retention%' ORDER BY name;
+SELECT IF(COUNT(*)=0,'PASS','FAIL') result,'ordinary employee manager permissions removed' check_name
+FROM role_has_permissions rhp JOIN roles r ON r.id=rhp.role_id JOIN permissions p ON p.id=rhp.permission_id
+WHERE r.name='employee' AND r.guard_name='web' AND p.name IN ('operations manager retention approvals view','operations manager retention approvals approve','operations manager retention approvals reject');
+SELECT IF(COUNT(*)=1,'PASS','FAIL') result,'stop request table' check_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='employee_retention_stop_requests';
+SELECT table_name,column_name FROM information_schema.columns WHERE table_schema=DATABASE() AND ((table_name='employee_retention_transactions' AND column_name='retention_setting_id') OR (table_name='employee_retention_settings' AND column_name IN ('stopped_at','stopped_by','stop_request_id')));
+SELECT IF(COUNT(*)=0,'PASS','FAIL') result,'duplicate active payroll identity' check_name FROM employee_retention_transactions a JOIN employee_retention_transactions b ON b.id>a.id AND b.retention_setting_id=a.retention_setting_id AND b.payroll_run_key=a.payroll_run_key WHERE a.transaction_type='payroll_deduction' AND b.transaction_type='payroll_deduction' AND a.retention_setting_id IS NOT NULL;

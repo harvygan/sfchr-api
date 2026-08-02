@@ -9,6 +9,7 @@ use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
 use App\Models\EmployeeRetentionTransaction;
 use App\Services\RetentionPrintService;
+use App\Services\RetentionBreakdownService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,7 @@ class RetentionReportController extends Controller
 {
     public function __construct(
         private readonly RetentionPrintService $printService
+        ,private readonly RetentionBreakdownService $breakdownService
     ) {
         $this->middleware('permission:report retention view')->only([
             'index',
@@ -157,6 +159,12 @@ class RetentionReportController extends Controller
             'status' => true,
             'data' => $this->requestPayload($request),
         ]);
+    }
+
+    public function breakdown(int $id): JsonResponse
+    {
+        $request = EmployeeRetentionRequest::query()->with(['approvedSetting'])->findOrFail($id);
+        return response()->json(['status' => true, 'data' => $this->breakdownService->forRequest($request)]);
     }
 
     public function print(int $id): View

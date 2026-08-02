@@ -48,17 +48,12 @@ class RetentionPayrollSyncService
                 ]);
             }
 
-            $this->deactivateOtherActiveSettings(
-                employeeId: (int) $lockedRequest->employee_id,
-                actorUserId: $actorUserId,
-                excludeRequestId: (int) $lockedRequest->id,
-                reason: 'Replaced by approved retention request ' . $lockedRequest->reference_no . '.'
-            );
-
             $setting = EmployeeRetentionSetting::create([
                 'employee_id' => (int) $lockedRequest->employee_id,
                 'retention_request_id' => (int) $lockedRequest->id,
                 'deduction_amount' => round((float) $lockedRequest->deduction_amount, 2),
+                'deduction_frequency' => $lockedRequest->deduction_frequency ?: 'semi_monthly',
+                'deduction_start_date' => $lockedRequest->deduction_start_date,
                 'deduction_type' => $lockedRequest->deduction_type,
                 'status' => EmployeeRetentionSetting::STATUS_ACTIVE,
                 'started_at' => now(),
@@ -70,6 +65,7 @@ class RetentionPayrollSyncService
             $old = $lockedRequest->getOriginal();
             $lockedRequest->update([
                 'approved_setting_id' => (int) $setting->id,
+                'activation_at' => now(),
             ]);
 
             $this->writeHistory(

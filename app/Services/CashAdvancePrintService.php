@@ -46,6 +46,7 @@ class CashAdvancePrintService
             'approvedByEmployee',
             'approvedBy',
             'employeeAccountCharge',
+            'employeeAccountCharge.schedules',
         ]);
 
         $settings = $this->settings();
@@ -77,6 +78,7 @@ class CashAdvancePrintService
                 'hired_date' => $this->formatDate($employee?->entrydate),
             ],
             'existing_balance' => (float) $existingBalance,
+            'charge' => $cashAdvance->employeeAccountCharge,
             'verified_by' => $cashAdvance->approvedBy?->fullname ?? '',
             'operations_manager' => $cashAdvance->operationsManager?->full_name ?? '',
             'checked_by' => $cashAdvance->operationsManager?->full_name ?? '',

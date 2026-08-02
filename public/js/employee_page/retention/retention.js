@@ -3,6 +3,8 @@ const ROUTES = CFG.routes || {};
 const CSRF = CFG.csrfToken || '';
 let retentionTransactionsTable = null;
 let retentionWithdrawalsTable = null;
+let retentionProjectedTable = null;
+let retentionAuthorizationsTable = null;
 
 function money(value) {
     return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -13,8 +15,18 @@ function escapeHtml(value) {
 }
 
 function badge(status) {
-    const colors = { pending: 'warning', approved: 'info', rejected: 'danger', released: 'success', active: 'success', inactive: 'secondary' };
+    const colors = { pending: 'warning', approved: 'info', rejected: 'danger', released: 'success', active: 'success', inactive: 'secondary', posted: 'success', projected: 'secondary', stopped: 'dark' };
     return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(String(status || '').replaceAll('_', ' '))}</span>`;
+}
+
+function sourceLabel(value) {
+    return { admin_created: 'HR Filed', employee_filed: 'Employee Filed' }[value] || String(value || '-').replaceAll('_', ' ');
+}
+
+function adjustTable(table) {
+    if (!table) return;
+    table.columns.adjust();
+    if (table.responsive && typeof table.responsive.recalc === 'function') table.responsive.recalc();
 }
 
 function request(options) {
@@ -63,6 +75,38 @@ function initTables() {
         dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         language: { emptyTable: 'No withdrawal requests found.' }
     });
+    retentionProjectedTable = $('#retentionProjectedTable').DataTable({
+        paging: true, searching: false, ordering: false, autoWidth: false,
+        columns: [
+            { data: 'installment' },
+            { data: 'payroll_date' },
+            { data: 'cutoff_label' },
+            { data: 'semi_monthly_amount' },
+            { data: 'monthly_amount' },
+            { data: 'projected_total' },
+            { data: 'authorization_count' },
+            { data: 'status' }
+        ],
+        language: { emptyTable: 'No projected retention deductions available.' }
+    });
+    retentionAuthorizationsTable = $('#retentionAuthorizationsTable').DataTable({
+        paging: true,
+        searching: true,
+        ordering: false,
+        autoWidth: false,
+        columns: [
+            { data: 'reference' },
+            { data: 'source' },
+            { data: 'authorized' },
+            { data: 'deduction' },
+            { data: 'frequency' },
+            { data: 'contributed' },
+            { data: 'remaining' },
+            { data: 'status' },
+            { data: 'actions', orderable: false, searchable: false }
+        ],
+        language: { emptyTable: 'No Retention authorizations found.' }
+    });
 }
 
 function loadSummary() {
@@ -72,10 +116,11 @@ function loadSummary() {
         successCallback: function (response) {
             const row = response.data || {};
             $('#retentionBalance').text(money(row.balance));
-            $('#retentionDeduction').text(money(row.deduction_amount));
             $('#retentionPending').text(row.pending_requests || 0);
             $('#retentionWithdrawn').text(money(row.total_withdrawn));
-            $('#retentionSettingStatus').replaceWith(badge(row.deduction_status || 'inactive').replace('<span', '<span id="retentionSettingStatus"'));
+            $('#retentionExpected15th').text(money(row.configured_15th_amount));
+            $('#retentionExpectedMonthEnd').text(money(row.configured_month_end_amount));
+            $('#retentionActiveAuthorizations').text(row.active_authorizations || 0);
         }
     });
 }
@@ -121,14 +166,122 @@ function loadWithdrawals() {
     });
 }
 
+function loadBreakdown() {
+    request({ method: 'GET', url: ROUTES.breakdown, successCallback: function (response) {
+        const data = response.data || {};
+        $('#retentionProjectionSummary').text((data.projected || []).length ? 'Configured deductions aggregated across active Retention authorizations.' : 'No active Retention authorization with remaining balance.');
+        retentionProjectedTable.clear();
+        (data.projected || []).forEach((row, index) => retentionProjectedTable.row.add({
+            installment: index + 1,
+            payroll_date: escapeHtml(row.payroll_date || ''),
+            cutoff_label: escapeHtml(row.cutoff_label || ''),
+            semi_monthly_amount: money(row.semi_monthly_amount),
+            monthly_amount: money(row.monthly_amount),
+            projected_total: money(row.projected_total),
+            authorization_count: row.authorization_count || 0,
+            status: badge(row.status)
+        }));
+        retentionProjectedTable.draw();
+    }});
+}
+
+function loadAuthorizations() {
+    request({method:'GET',url:ROUTES.authorizations,successCallback:function(response){ retentionAuthorizationsTable.clear(); (response.data||[]).forEach(row=>retentionAuthorizationsTable.row.add({
+        reference: escapeHtml(row.reference_no || '-'),
+        source: escapeHtml(sourceLabel(row.request_origin)),
+        authorized: money(row.authorized_amount),
+        deduction: money(row.deduction_amount),
+        frequency: escapeHtml(row.deduction_frequency_label || '-'),
+        contributed: money(row.total_contributed),
+        remaining: money(row.remaining_authorized),
+        status: badge(row.stop_status === 'approved' ? 'stopped' : row.status),
+        actions: `<button type="button" class="btn btn-sm btn-outline-primary btn-retention-auth-details" data-id="${row.setting_id}">View Details</button>`
+    })); retentionAuthorizationsTable.draw(); }});
+}
+
+function showAuthorization(id) {
+    request({method:'GET',url:ROUTES.authorizationDetails.replace('__ID__',id),successCallback:function(response){const data=response.data||{};const a=data.authorization||{};const p=data.progress||{};const projected=(data.projected||[]).map(row=>`<tr><td>${row.installment}</td><td>${escapeHtml(row.scheduled_date)}</td><td>${escapeHtml(row.payroll_cutoff)}</td><td>${money(row.amount)}</td><td>${money(row.projected_remaining)}</td><td>${escapeHtml(row.status)}</td></tr>`).join('')||'<tr><td colspan="6">No projected deductions.</td></tr>';const stop=(a.status==='active'&&a.stop_status!=='pending_manager'&&a.stop_status!=='pending_hr')?`<button type="button" class="btn btn-warning btn-request-retention-stop" data-id="${id}">Request to Stop Retention</button>`:'';$('#retentionAuthorizationDetailsBody').html(`<div class="row g-3 mb-3">${[['Reference',a.reference_no],['Authorized',money(a.authorized_amount)],['Deduction',money(a.deduction_amount)],['Frequency',a.deduction_frequency_label],['Start Date',a.deduction_start_date],['Status',a.status],['Contributed',money(p.total_contributed)],['Remaining',money(p.remaining_authorized)],['Employee-wide Available',money(p.employee_available_balance)]].map(x=>`<div class="col-md-4"><small class="text-muted">${x[0]}</small><div class="fw-semibold">${escapeHtml(x[1])}</div></div>`).join('')}</div><h6>Projected Plan</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>No.</th><th>Date</th><th>Cutoff</th><th>Amount</th><th>Remaining</th><th>Status</th></tr></thead><tbody>${projected}</tbody></table></div><h6>Actual Payroll Deductions</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Date</th><th>Amount</th><th>Run</th><th>Balance</th></tr></thead><tbody>${(data.actual||[]).map(row=>`<tr><td>${escapeHtml(row.date)}</td><td>${money(row.amount)}</td><td>${escapeHtml(row.payroll_run_key||'')}</td><td>${money(row.running_balance)}</td></tr>`).join('')||'<tr><td colspan="4">No actual payroll deductions have been posted.</td></tr>'}</tbody></table></div>${stop}`);$('#retentionAuthorizationDetailsModal').modal('show');}});
+}
+
+function showStopRequest(id) {
+    request({ method: 'GET', url: ROUTES.authorizationDetails.replace('__ID__', id), successCallback: function (response) {
+        const data = response.data || {};
+        const a = data.authorization || {};
+        const p = data.progress || {};
+        $('#retentionStopSettingId').val(id);
+        $('#retentionStopReason').val('').removeClass('is-invalid');
+        $('#retentionStopConfirmed').prop('checked', false).removeClass('is-invalid');
+        $('#retentionStopReasonError, #retentionStopConfirmedError').text('');
+        $('#retentionStopRequestError').addClass('d-none').text('');
+        $('#retentionStopAuthorizationSummary').html([
+            ['Reference', a.reference_no], ['Authorized Amount', money(a.authorized_amount)],
+            ['Deduction Amount', money(a.deduction_amount)], ['Frequency', a.deduction_frequency_label],
+            ['Start Date', a.deduction_start_date], ['Total Contributed', money(p.total_contributed)],
+            ['Remaining Authorized', money(p.remaining_authorized)], ['Status', a.status],
+            ['Operations Manager', a.operations_manager || '-']
+        ].map(item => `<div class="col-md-4"><small class="text-muted">${escapeHtml(item[0])}</small><div class="fw-semibold">${escapeHtml(item[1] ?? '-')}</div></div>`).join(''));
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('retentionStopRequestModal')).show();
+    }, errorCallback: function (xhr) { validationError(xhr, 'Unable to load this Retention authorization.'); } });
+}
+
+function submitStopRequest(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = $('#retentionStopSubmitButton');
+    const reason = $('#retentionStopReason');
+    const confirmed = $('#retentionStopConfirmed');
+    reason.removeClass('is-invalid');
+    confirmed.removeClass('is-invalid');
+    $('#retentionStopReasonError, #retentionStopConfirmedError').text('');
+    if (!form.checkValidity()) {
+        if (!reason.val().trim()) { reason.addClass('is-invalid'); $('#retentionStopReasonError').text('A reason is required.'); }
+        if (!confirmed.prop('checked')) { confirmed.addClass('is-invalid'); $('#retentionStopConfirmedError').text('Please confirm your understanding.'); }
+        return;
+    }
+
+    button.prop('disabled', true).data('original-text', button.text()).html('<span class="spinner-border spinner-border-sm me-1"></span>Submitting...');
+    request({
+        method: 'POST',
+        url: ROUTES.requestStop.replace('__ID__', $('#retentionStopSettingId').val()),
+        data: { stop_reason: reason.val().trim(), confirmed: 1 },
+        successCallback: function () {
+            button.prop('disabled', false).text(button.data('original-text') || 'Submit Stop Retention Request');
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('retentionStopRequestModal')).hide();
+            Swal.fire('Submitted', 'Deductions continue until final HR approval.', 'success');
+            loadSummary();
+            loadAuthorizations();
+            showAuthorization($('#retentionStopSettingId').val());
+        },
+        errorCallback: function (xhr) {
+            button.prop('disabled', false).text(button.data('original-text') || 'Submit Stop Retention Request');
+            const errors = xhr.responseJSON?.errors || {};
+            if (errors.stop_reason?.[0]) { reason.addClass('is-invalid'); $('#retentionStopReasonError').text(errors.stop_reason[0]); }
+            if (errors.confirmed?.[0]) { confirmed.addClass('is-invalid'); $('#retentionStopConfirmedError').text(errors.confirmed[0]); }
+            if (xhr.status !== 422) validationError(xhr, 'Unable to submit Stop Retention Request.');
+        }
+    });
+}
+
 function reloadAll() {
     loadSummary();
     loadTransactions();
     loadWithdrawals();
+    loadBreakdown();
+    loadAuthorizations();
+    $(document).on('click','.btn-retention-auth-details',function(){showAuthorization($(this).data('id'));});
+    $(document).on('click', '.btn-request-retention-stop', function () { showStopRequest($(this).data('id')); });
+    $('#retentionStopRequestForm').on('submit', submitStopRequest);
 }
 
 $(function () {
     initTables();
     reloadAll();
+    $('#retentionTabs').on('shown.bs.tab', 'button[data-bs-toggle="tab"]', function (event) {
+        const target = $(event.target).data('bs-target');
+        const table = target === '#retentionTransactionsPane' ? retentionTransactionsTable
+            : target === '#retentionAuthorizationsPane' ? retentionAuthorizationsTable
+                : target === '#retentionWithdrawalsPane' ? retentionWithdrawalsTable : retentionProjectedTable;
+        window.setTimeout(() => adjustTable(table), 0);
+    });
 
 });

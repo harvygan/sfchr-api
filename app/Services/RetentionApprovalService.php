@@ -48,6 +48,15 @@ class RetentionApprovalService
             $this->assertEmployeeOwnsRequest($locked, $employee);
             $this->requestService->assertTransition((string) $locked->status, EmployeeRetentionRequest::STATUS_APPROVED);
 
+            if (
+                $locked->request_origin === EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED
+                && $locked->operations_manager_status !== 'approved'
+            ) {
+                throw ValidationException::withMessages([
+                    'approval' => 'Operations Manager approval is required before employee acknowledgment.',
+                ]);
+            }
+
             $old = $locked->getOriginal();
             $locked->update([
                 'status' => EmployeeRetentionRequest::STATUS_APPROVED,
@@ -57,6 +66,9 @@ class RetentionApprovalService
                 'employee_approval_ip' => $ipAddress,
                 'employee_approval_user_agent' => $userAgent,
                 'employee_approval_statement' => $approvalStatement,
+                'employee_acknowledgment_status' => 'approved',
+                'employee_acknowledged_at' => now(),
+                'employee_acknowledgment_user_id' => $actorUserId,
             ]);
 
             $setting = $this->payrollSyncService->createActiveSettingFromApprovedRequest(

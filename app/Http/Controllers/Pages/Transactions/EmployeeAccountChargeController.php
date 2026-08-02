@@ -40,7 +40,7 @@ class EmployeeAccountChargeController extends Controller
         $dateTo = $validated['date_to'] ?? now()->toDateString();
 
         $charges = EmployeeAccountCharge::query()
-            ->with(['employee', 'deduction'])
+            ->with(['employee', 'deduction', 'schedules', 'additionalDeductionRequests'])
             ->whereDate('created_at', '>=', $dateFrom)
             ->whereDate('created_at', '<=', $dateTo)
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
@@ -79,7 +79,7 @@ class EmployeeAccountChargeController extends Controller
     public function show(int $id): JsonResponse
     {
         $charge = EmployeeAccountCharge::query()
-            ->with(['employee', 'deduction', 'schedules', 'deductions', 'histories.actorUser'])
+            ->with(['employee', 'deduction', 'schedules', 'deductions', 'histories.actorUser', 'additionalDeductionRequests'])
             ->find($id);
 
         if (!$charge) {
@@ -138,7 +138,7 @@ class EmployeeAccountChargeController extends Controller
         return response()->json([
             'status' => true,
             'data' => $charge->schedules->map(fn ($schedule) => [
-                'period' => sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period),
+                'period' => $schedule->scheduled_deduction_date ? $schedule->scheduled_deduction_date->format('Y-m-d') : ($schedule->payroll_period ? sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period) : ''),
                 'scheduled_amount' => (float) $schedule->scheduled_amount,
                 'deducted_amount' => (float) $schedule->deducted_amount,
                 'remaining_after' => (float) $schedule->remaining_after,
@@ -150,12 +150,12 @@ class EmployeeAccountChargeController extends Controller
 
     public function deductions(int $id): JsonResponse
     {
-        $charge = EmployeeAccountCharge::query()->with('deductions')->findOrFail($id);
+        $charge = EmployeeAccountCharge::query()->with('deductions.schedule')->findOrFail($id);
 
         return response()->json([
             'status' => true,
             'data' => $charge->deductions->map(fn ($deduction) => [
-                'period' => sprintf('%04d-%02d / %d', (int) $deduction->payroll_year, (int) $deduction->payroll_month, (int) $deduction->payroll_period),
+                'period' => $deduction->payroll_period ? sprintf('%04d-%02d / %d', (int) $deduction->payroll_year, (int) $deduction->payroll_month, (int) $deduction->payroll_period) : '',
                 'amount' => (float) $deduction->amount,
                 'status' => $deduction->status,
                 'posted_at' => optional($deduction->posted_at)->format('Y-m-d H:i:s'),
@@ -181,9 +181,26 @@ class EmployeeAccountChargeController extends Controller
             'paid_amount' => (float) $charge->paid_amount,
             'remaining_balance' => (float) $charge->remaining_balance,
             'deduction_per_payroll' => (float) $charge->deduction_per_payroll,
+            'additional_recurring_deduction' => (float) ($charge->additional_recurring_deduction ?? 0),
+            'carryover_amount' => (float) ($charge->carryover_amount ?? 0),
+            'successful_deduction_count' => (int) ($charge->successful_deduction_count ?? 0),
+            'skipped_payroll_count' => (int) ($charge->skipped_payroll_count ?? 0),
+            'effective_recurring_deduction' => round((float) $charge->deduction_per_payroll + (float) ($charge->additional_recurring_deduction ?? 0), 2),
+            'additional_deduction_effective_date' => optional($charge->additional_deduction_effective_date)->format('Y-m-d'),
+            'projected_remaining_payment_count' => $charge->schedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count(),
+            'projected_completion_date' => optional($charge->schedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->sortByDesc('scheduled_deduction_date')->first()?->scheduled_deduction_date)->format('Y-m-d'),
+            'start_deduction_date' => optional($charge->start_deduction_date)->format('Y-m-d'),
             'status' => $charge->status,
-            'start_period' => $charge->start_year ? sprintf('%04d-%02d / %d', (int) $charge->start_year, (int) $charge->start_month, (int) $charge->start_pay_period) : '',
-            'end_period' => $charge->end_year ? sprintf('%04d-%02d / %d', (int) $charge->end_year, (int) $charge->end_month, (int) $charge->end_pay_period) : '',
+            'start_period' => $charge->source_type === EmployeeAccountCharge::SOURCE_CASH_ADVANCE && $charge->start_deduction_date ? $charge->start_deduction_date->format('Y-m-d') : ($charge->start_year ? sprintf('%04d-%02d / %d', (int) $charge->start_year, (int) $charge->start_month, (int) $charge->start_pay_period) : ''),
+            'end_period' => $charge->source_type === EmployeeAccountCharge::SOURCE_CASH_ADVANCE && $charge->schedules->isNotEmpty() ? optional($charge->schedules->sortByDesc('scheduled_deduction_date')->first()->scheduled_deduction_date)->format('Y-m-d') : ($charge->end_year ? sprintf('%04d-%02d / %d', (int) $charge->end_year, (int) $charge->end_month, (int) $charge->end_pay_period) : ''),
+            'deduction_interval_days' => (int) ($charge->deduction_interval_days ?? 0),
+            'deduction_frequency' => $charge->resolvedDeductionFrequency(),
+            'deduction_frequency_label' => $charge->deductionFrequencyLabel(),
+            'start_deduction_date' => optional($charge->start_deduction_date)->format('Y-m-d'),
+            'additional_recurring_deduction' => (float) ($charge->additional_recurring_deduction ?? 0),
+            'carryover_amount' => (float) ($charge->carryover_amount ?? 0),
+            'successful_deduction_count' => (int) ($charge->successful_deduction_count ?? 0),
+            'skipped_payroll_count' => (int) ($charge->skipped_payroll_count ?? 0),
         ];
 
         if (!$withDetails) {
@@ -191,8 +208,18 @@ class EmployeeAccountChargeController extends Controller
         }
 
         $payload['schedules'] = $charge->schedules->map(fn ($schedule) => [
-            'period' => sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period),
+            'period' => $schedule->scheduled_deduction_date
+                ? $schedule->scheduled_deduction_date->format('Y-m-d')
+                : ($schedule->payroll_period ? sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period) : ''),
+            'scheduled_date' => optional($schedule->scheduled_deduction_date)->format('Y-m-d'),
+            'payroll_cutoff_label' => $schedule->scheduled_deduction_date
+                ? ($schedule->scheduled_deduction_date->isLastOfMonth() ? 'Month-End Payroll' : '15th Payroll')
+                : '',
+            'installment_sequence' => $schedule->installment_sequence !== null ? (int) $schedule->installment_sequence + 1 : null,
             'scheduled_amount' => (float) $schedule->scheduled_amount,
+            'base_amount' => (float) $schedule->scheduled_amount,
+            'additional_amount' => (float) ($schedule->projected_additional_amount ?? 0),
+            'projected_total' => (float) (($schedule->projected_total_amount ?? 0) ?: ((float) $schedule->scheduled_amount + (float) ($schedule->projected_additional_amount ?? 0))),
             'deducted_amount' => (float) $schedule->deducted_amount,
             'remaining_after' => (float) $schedule->remaining_after,
             'status' => $schedule->status,
@@ -200,8 +227,14 @@ class EmployeeAccountChargeController extends Controller
         ])->values();
 
         $payload['deductions'] = $charge->deductions->map(fn ($deduction) => [
-            'period' => sprintf('%04d-%02d / %d', (int) $deduction->payroll_year, (int) $deduction->payroll_month, (int) $deduction->payroll_period),
+            'period' => $deduction->payroll_period ? sprintf('%04d-%02d / %d', (int) $deduction->payroll_year, (int) $deduction->payroll_month, (int) $deduction->payroll_period) : '',
+            'scheduled_date' => optional($deduction->schedule?->scheduled_deduction_date)->format('Y-m-d'),
+            'coverage' => trim(($deduction->payroll_coverage_from ?? '') . ' to ' . ($deduction->payroll_coverage_to ?? '')),
             'amount' => (float) $deduction->amount,
+            'base_due_amount' => (float) ($deduction->base_due_amount ?? 0),
+            'additional_due_amount' => (float) ($deduction->additional_due_amount ?? 0),
+            'carryover_amount' => (float) ($deduction->carryover_amount ?? 0),
+            'attempted_amount' => (float) ($deduction->attempted_amount ?? $deduction->amount),
             'status' => $deduction->status,
             'posted_at' => optional($deduction->posted_at)->format('Y-m-d H:i:s'),
             'reversed_at' => optional($deduction->reversed_at)->format('Y-m-d H:i:s'),
