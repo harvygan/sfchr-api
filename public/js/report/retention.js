@@ -201,8 +201,16 @@ function showDetails(id) {
                     <h6 class="fw-semibold mb-3">Audit History</h6>
                     ${historyTable(row.histories)}
                 </div>
+                <div class="retention-detail-panel"><h6 class="fw-semibold mb-3">Projected and Actual Breakdown</h6><div id="retentionBreakdownBody">Loading breakdown...</div></div>
             `);
             $('#retentionReportDetailsModal').modal('show');
+            request({ method: 'GET', url: ROUTES.breakdown.replace('__ID__', id), successCallback: function (breakdownResponse) {
+                const data = breakdownResponse.data || {};
+                const balances = data.balances || {};
+                const projected = (data.projected || []).map(item => `<tr><td>${item.installment}</td><td>${escapeHtml(item.scheduled_date)}</td><td>${escapeHtml(item.payroll_cutoff)}</td><td>${money(item.amount)}</td><td>${money(item.projected_remaining)}</td></tr>`).join('') || '<tr><td colspan="5">No projected deductions available.</td></tr>';
+                const actual = (data.actual || []).map(item => `<tr><td>${escapeHtml(item.date)}</td><td>${escapeHtml(item.type)}</td><td>${money(item.amount)}</td><td>${money(item.running_balance)}</td><td>${escapeHtml(item.payroll_run_key || item.reference_no || '')}</td></tr>`).join('') || '<tr><td colspan="5">No actual retention deductions have been posted.</td></tr>';
+                $('#retentionBreakdownBody').html(`<div class="row g-2 mb-3">${[['Authorized',balances.authorized_amount],['Actual Saved',balances.actual_saved],['Withdrawn',balances.withdrawn],['Available',balances.current_available],['Remaining Authorized',balances.remaining_authorized]].map(item => `<div class="col-md-2"><small class="text-muted">${item[0]}</small><div class="fw-semibold">${money(item[1])}</div></div>`).join('')}</div><h6>Projected Plan</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>No.</th><th>Payroll Date</th><th>Cutoff</th><th>Amount</th><th>Remaining</th></tr></thead><tbody>${projected}</tbody></table></div><h6 class="mt-3">Actual Payroll Deduction History</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Balance</th><th>Payroll Run</th></tr></thead><tbody>${actual}</tbody></table></div>`);
+            }});
         },
         errorCallback: function (xhr) {
             validationError(xhr, 'Failed to load retention request details.');

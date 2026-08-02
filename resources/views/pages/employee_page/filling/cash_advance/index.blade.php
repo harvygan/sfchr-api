@@ -128,6 +128,27 @@
         </div>
     </div>
 </div>
+
+<div class="modal fade" id="additionalDeductionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <form class="modal-content" id="additionalDeductionForm">
+            @csrf
+            <input type="hidden" id="additionalChargeId">
+            <div class="modal-header"><h5 class="modal-title fw-semibold">Request Additional Recurring Deduction</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-body">
+                <div class="alert alert-info small">This request modifies the amount added to future scheduled installments. It does not create a second schedule.</div>
+                <div class="row g-3">
+                    <div class="col-md-4"><label class="form-label fw-semibold">Requested Amount</label><input type="number" min="0.01" step="0.01" class="form-control" name="requested_amount" id="additionalRequestedAmount" required></div>
+                    <div class="col-md-4"><label class="form-label fw-semibold">Effective Date</label><input type="date" class="form-control" name="requested_effective_date" id="additionalEffectiveDate" required></div>
+                    <div class="col-md-4"><label class="form-label fw-semibold">Current Balance</label><div class="form-control-plaintext fw-semibold" id="additionalBalance"></div></div>
+                    <div class="col-12"><label class="form-label fw-semibold">Reason</label><textarea class="form-control" name="employee_reason" id="additionalEmployeeReason" rows="3" required></textarea></div>
+                    <div class="col-12 form-check ms-2"><input class="form-check-input" type="checkbox" name="authorization_confirmed" value="1" id="additionalAuthorization" required><label class="form-check-label" for="additionalAuthorization">I authorize this additional recurring salary deduction.</label></div>
+                </div>
+            </div>
+            <div class="modal-footer"><button type="submit" class="btn btn-primary" id="btnSubmitAdditionalDeduction">Submit Request</button><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button></div>
+        </form>
+    </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -139,6 +160,7 @@ window.pageConfig = {
         show: @json(route('employee_page.filling.cash_advance.show', ['id' => '__ID__']))
         ,employees: @json(route('employee_page.filling.cash_advance.employees'))
         ,print: @json(route('employee_page.filling.cash_advance.print', ['id' => '__ID__']))
+        ,additionalDeduction: @json(route('employee_page.filling.cash_advance.additional_deduction', ['id' => '__ID__']))
     },
     csrfToken: @json(csrf_token()),
     canFileCashAdvance: @json($canFileCashAdvance),

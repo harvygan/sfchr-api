@@ -677,27 +677,8 @@ class PayrollSalaryGenerationService
             }
         }
 
-        foreach ($this->accountChargeDeductionService()->dueRowsForEmployee($employeeId, $month, $year, $cutoff) as $row) {
-            $payId = (int) ($row->payid ?? 0);
-            $amount = round((float) ($row->amount ?? 0), 2);
-            $this->addReleaseRow(
-                rows: $releaseRows,
-                payType: EmployeeAccountChargeDeductionService::PAYTYPE_ACCOUNT_CHARGE,
-                payId: $payId,
-                eeAmount: $amount,
-                erAmount: 0,
-                lnid: 0,
-                employeeAccountChargeId: (int) ($row->employee_account_charge_id ?? 0),
-                employeeAccountChargeScheduleId: (int) ($row->employee_account_charge_schedule_id ?? 0),
-                chargeSourceType: (string) ($row->charge_source_type ?? '')
-            );
-            if ($amount > 0 && (int) ($row->ssscon ?? 0) === 1) {
-                $this->addBreakdownRow($breakdownRows, EmployeeAccountChargeDeductionService::PAYTYPE_ACCOUNT_CHARGE, $payId, $amount);
-            }
-        }
-
-        $retentionRow = $this->retentionDeductionService()->dueRowForEmployee($employeeId, $month, $year, $cutoff);
-        if ($retentionRow) {
+        $retentionRows = $this->retentionDeductionService()->dueRowsForEmployee($employeeId, $month, $year, $cutoff, $dateTo, $coverageType);
+        foreach ($retentionRows as $retentionRow) {
             $this->addReleaseRow(
                 rows: $releaseRows,
                 payType: EmployeeRetentionDeductionService::PAYTYPE_RETENTION,
@@ -705,7 +686,9 @@ class PayrollSalaryGenerationService
                 eeAmount: round((float) $retentionRow->amount, 2),
                 erAmount: 0,
                 lnid: 0,
-                retentionSourceType: (string) $retentionRow->retention_source_type
+                retentionSourceType: (string) $retentionRow->retention_source_type,
+                payrollRunKey: (string) $retentionRow->payroll_run_key,
+                retentionSettingId: (int) $retentionRow->setting_id
             );
         }
 
@@ -737,6 +720,42 @@ class PayrollSalaryGenerationService
             }
         }
 
+        $grossEarnings = round(collect($releaseRows)
+            ->filter(fn (array $row) => in_array((int) $row['paytype'], [1, 2, 3], true))
+            ->sum(fn (array $row) => (float) $row['eeamt']), 2);
+        $nonCashAdvanceDeductions = round(collect($releaseRows)
+            ->filter(fn (array $row) => in_array((int) $row['paytype'], [4, 5, 6, 7], true))
+            ->sum(fn (array $row) => (float) $row['eeamt']), 2);
+        $projectedNetBeforeCashAdvance = round($grossEarnings - $nonCashAdvanceDeductions, 2);
+        $payrollRunKey = sprintf('%04d-%02d-%d-%s-%s-%s', $year, $month, $cutoff, $coverageType, $dateFrom, $dateTo);
+        foreach ($this->accountChargeDeductionService()->dueRowsForEmployee(
+            employeeId: $employeeId,
+            month: $month,
+            year: $year,
+            period: $cutoff,
+            coverageType: $coverageType,
+            coverageFrom: $dateFrom,
+            coverageTo: $dateTo,
+            projectedNetBeforeCashAdvance: $projectedNetBeforeCashAdvance,
+            grossEarnings: $grossEarnings,
+            payrollRunKey: $payrollRunKey
+        ) as $row) {
+            $payId = (int) ($row->payid ?? 0);
+            $amount = round((float) ($row->amount ?? 0), 2);
+            $this->addReleaseRow(
+                rows: $releaseRows,
+                payType: EmployeeAccountChargeDeductionService::PAYTYPE_ACCOUNT_CHARGE,
+                payId: $payId,
+                eeAmount: $amount,
+                erAmount: 0,
+                lnid: 0,
+                employeeAccountChargeId: (int) ($row->employee_account_charge_id ?? 0),
+                employeeAccountChargeScheduleId: (int) ($row->employee_account_charge_schedule_id ?? 0),
+                chargeSourceType: (string) ($row->charge_source_type ?? ''),
+                payrollRunKey: $row->payroll_run_key ?? null
+            );
+        }
+
         foreach ($releaseRows as $row) {
             if (($row['retention_source_type'] ?? '') !== '') {
                 $retentionTransaction = $this->retentionDeductionService()->postPayrollDeduction(
@@ -746,6 +765,11 @@ class PayrollSalaryGenerationService
                     period: $cutoff,
                     amount: round((float) $row['eeamt'], 2),
                     reverseExisting: false
+                    ,coverageType: $coverageType
+                    ,coverageFrom: $dateFrom
+                    ,coverageTo: $dateTo
+                    ,payrollRunKey: $payrollRunKey
+                    ,retentionSettingId: (int) ($row['retention_setting_id'] ?? 0) ?: null
                 );
 
                 $row['employee_retention_transaction_id'] = (int) $retentionTransaction->id;
@@ -788,6 +812,10 @@ class PayrollSalaryGenerationService
 
             if (Schema::hasColumn('payrelease', 'charge_source_type')) {
                 $payload['charge_source_type'] = ($row['charge_source_type'] ?? '') !== '' ? (string) $row['charge_source_type'] : null;
+            }
+
+            if (Schema::hasColumn('payrelease', 'payroll_run_key')) {
+                $payload['payroll_run_key'] = ($row['payroll_run_key'] ?? '') !== '' ? (string) $row['payroll_run_key'] : null;
             }
 
             if (Schema::hasColumn('payrelease', 'employee_retention_transaction_id')) {
@@ -855,6 +883,10 @@ class PayrollSalaryGenerationService
                     amount: round((float) $row['eeamt'], 2),
                     chargeId: (int) $row['employee_account_charge_id'],
                     scheduleId: (int) $row['employee_account_charge_schedule_id']
+                    ,payrollRunKey: $row->payroll_run_key ?? null
+                    ,coverageType: $coverageType
+                    ,coverageFrom: $dateFrom
+                    ,coverageTo: $dateTo
                 );
             }
         }
@@ -2028,7 +2060,9 @@ class PayrollSalaryGenerationService
         int $employeeAccountChargeId = 0,
         int $employeeAccountChargeScheduleId = 0,
         string $chargeSourceType = '',
+        ?string $payrollRunKey = null,
         string $retentionSourceType = '',
+        int $retentionSettingId = 0,
         int $employeeDeductionId = 0,
         string $deductionSourceType = '',
         int $serviceChargeFilingId = 0,
@@ -2044,7 +2078,7 @@ class PayrollSalaryGenerationService
             return;
         }
 
-        $key = $payType . ':' . $payId . ':' . $lnid . ':' . $employeeAccountChargeId . ':' . $employeeAccountChargeScheduleId . ':' . $employeeDeductionId . ':' . $serviceChargeFilingId . ':' . $travelOrderId . ':' . $travelOrderSourceType;
+        $key = $payType . ':' . $payId . ':' . $lnid . ':' . $employeeAccountChargeId . ':' . $employeeAccountChargeScheduleId . ':' . $employeeDeductionId . ':' . $serviceChargeFilingId . ':' . $travelOrderId . ':' . $retentionSettingId . ':' . $travelOrderSourceType . ':' . ($payrollRunKey ?? '');
         if (!isset($rows[$key])) {
             $rows[$key] = [
                 'paytype' => $payType,
@@ -2055,8 +2089,10 @@ class PayrollSalaryGenerationService
                 'employee_account_charge_id' => $employeeAccountChargeId,
                 'employee_account_charge_schedule_id' => $employeeAccountChargeScheduleId,
                 'charge_source_type' => $chargeSourceType,
+                'payroll_run_key' => $payrollRunKey,
                 'employee_retention_transaction_id' => 0,
                 'retention_source_type' => $retentionSourceType,
+                'retention_setting_id' => $retentionSettingId,
                 'employee_deduction_id' => $employeeDeductionId,
                 'deduction_source_type' => $deductionSourceType,
                 'service_charge_filing_id' => $serviceChargeFilingId,

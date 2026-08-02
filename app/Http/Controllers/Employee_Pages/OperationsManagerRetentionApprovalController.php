@@ -8,6 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Services\OperationsManagerRetentionApprovalService;
+use App\Services\RetentionStopService;
+use App\Models\EmployeeRetentionStopRequest;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,10 +19,14 @@ class OperationsManagerRetentionApprovalController extends Controller
 {
     public function __construct(
         private readonly OperationsManagerRetentionApprovalService $approvalService
+        ,private readonly RetentionStopService $stopService
     ) {
         $this->middleware('permission:operations manager retention approvals view')->only(['index', 'list', 'show']);
         $this->middleware('permission:operations manager retention approvals approve')->only(['approve']);
         $this->middleware('permission:operations manager retention approvals reject')->only(['reject']);
+        $this->middleware('permission:operations manager retention stop approvals view')->only(['stopList','stopShow']);
+        $this->middleware('permission:operations manager retention stop approvals approve')->only(['stopApprove']);
+        $this->middleware('permission:operations manager retention stop approvals reject')->only(['stopReject']);
     }
 
     public function index(): View
@@ -34,8 +40,8 @@ class OperationsManagerRetentionApprovalController extends Controller
         $validated = $request->validate(['status' => ['nullable', 'string', 'max:30']]);
 
         $rows = EmployeeRetentionRequest::query()
-            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED)
             ->where('operations_manager_employee_id', (int) $manager->id)
+            ->where('operations_manager_status', 'pending')
             ->when(filled($validated['status'] ?? null) && $validated['status'] !== 'all', fn ($query) => $query->where('status', $validated['status']))
             ->orderByDesc('id')
             ->get()
@@ -82,11 +88,41 @@ class OperationsManagerRetentionApprovalController extends Controller
         return response()->json(['status' => true, 'message' => 'Employee retention request rejected.', 'data' => $this->payload($rejected)]);
     }
 
+    public function stopList(): JsonResponse
+    {
+        $manager = $this->currentEmployee();
+        $rows = EmployeeRetentionStopRequest::query()->with(['setting.retentionRequest','employee'])->where('operations_manager_employee_id',$manager->id)->where('status',EmployeeRetentionStopRequest::STATUS_PENDING_MANAGER)->latest('id')->get();
+        return response()->json(['status'=>true,'data'=>$rows->map(fn($row)=>$this->stopPayload($row))->values()]);
+    }
+
+    public function stopShow(int $id): JsonResponse
+    {
+        $manager=$this->currentEmployee(); $row=EmployeeRetentionStopRequest::query()->with(['setting.retentionRequest','employee'])->where('operations_manager_employee_id',$manager->id)->whereKey($id)->firstOrFail();
+        return response()->json(['status'=>true,'data'=>$this->stopPayload($row)]);
+    }
+
+    public function stopApprove(int $id): JsonResponse
+    {
+        $manager=$this->currentEmployee(); $row=EmployeeRetentionStopRequest::query()->where('operations_manager_employee_id',$manager->id)->whereKey($id)->firstOrFail();
+        return response()->json(['status'=>true,'message'=>'Stop request approved for HR review.','data'=>$this->stopPayload($this->stopService->managerApprove($row,(int)$manager->id,Auth::id()))]);
+    }
+
+    public function stopReject(Request $request, int $id): JsonResponse
+    {
+        $manager=$this->currentEmployee(); $validated=$request->validate(['rejection_reason'=>['required','string','max:2000']]); $row=EmployeeRetentionStopRequest::query()->where('operations_manager_employee_id',$manager->id)->whereKey($id)->firstOrFail();
+        return response()->json(['status'=>true,'message'=>'Stop request rejected.','data'=>$this->stopPayload($this->stopService->managerReject($row,(int)$manager->id,$validated['rejection_reason'],Auth::id()))]);
+    }
+
+    private function stopPayload(EmployeeRetentionStopRequest $row): array
+    {
+        return ['id'=>(int)$row->id,'reference_no'=>$row->reference_no,'employee'=>$row->employee?->full_name,'retention_reference'=>$row->setting?->retentionRequest?->reference_no,'deduction_amount'=>(float)($row->setting?->deduction_amount ?? 0),'frequency'=>$row->setting?->deduction_frequency,'stop_reason'=>$row->stop_reason,'status'=>$row->status,'requested_at'=>optional($row->created_at)->format('Y-m-d H:i:s')];
+    }
+
     private function assignedRequest(EmployeeModel $manager, int $id): EmployeeRetentionRequest
     {
         return EmployeeRetentionRequest::query()
-            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED)
             ->where('operations_manager_employee_id', (int) $manager->id)
+            ->where('operations_manager_status', 'pending')
             ->whereKey($id)
             ->firstOrFail();
     }
@@ -100,11 +136,13 @@ class OperationsManagerRetentionApprovalController extends Controller
             'deduction_amount' => (float) $request->deduction_amount,
             'retention_type' => $request->retention_type,
             'deduction_start_date' => optional($request->deduction_start_date)->format('Y-m-d'),
+            'deduction_frequency' => $request->deduction_frequency,
+            'operations_manager_status' => $request->operations_manager_status,
             'deduction_end_date' => optional($request->deduction_end_date)->format('Y-m-d'),
             'status' => $request->status,
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
-            'can_approve' => $request->status === EmployeeRetentionRequest::STATUS_PENDING,
-            'can_reject' => $request->status === EmployeeRetentionRequest::STATUS_PENDING,
+            'can_approve' => $request->status === EmployeeRetentionRequest::STATUS_PENDING && $request->operations_manager_status === 'pending',
+            'can_reject' => $request->status === EmployeeRetentionRequest::STATUS_PENDING && $request->operations_manager_status === 'pending',
         ];
 
         if ($withDetails) {

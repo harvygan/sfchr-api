@@ -54,6 +54,7 @@ class EmployeeRetentionApprovalController extends Controller
             ->with('requestedBy:id,fullname,username')
             ->where('employee_id', (int) $employee->id)
             ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
+            ->where(fn ($query) => $query->where('status', '!=', EmployeeRetentionRequest::STATUS_PENDING)->orWhere('operations_manager_status', 'approved'))
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
             })
@@ -160,10 +161,12 @@ class EmployeeRetentionApprovalController extends Controller
             'deduction_amount' => (float) $request->deduction_amount,
             'total_amount' => $request->total_amount !== null ? (float) $request->total_amount : null,
             'status' => $request->status,
+            'operations_manager_status' => $request->operations_manager_status,
+            'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
             'requested_by' => $this->userName($request->requestedBy),
-            'can_approve' => $request->status === EmployeeRetentionRequest::STATUS_PENDING,
-            'can_reject' => $request->status === EmployeeRetentionRequest::STATUS_PENDING,
+            'can_approve' => $request->status === EmployeeRetentionRequest::STATUS_PENDING && $request->operations_manager_status === 'approved',
+            'can_reject' => $request->status === EmployeeRetentionRequest::STATUS_PENDING && $request->operations_manager_status === 'approved',
         ];
 
         if (!$withDetails) {
@@ -171,6 +174,8 @@ class EmployeeRetentionApprovalController extends Controller
         }
 
         $payload['deduction_type'] = $request->deduction_type;
+        $payload['deduction_frequency'] = $request->deduction_frequency;
+        $payload['deduction_start_date'] = optional($request->deduction_start_date)->format('Y-m-d');
         $payload['mode_of_payment'] = $request->mode_of_payment;
         $payload['payment_schedule'] = $request->payment_schedule;
         $payload['start_month'] = $request->start_month;

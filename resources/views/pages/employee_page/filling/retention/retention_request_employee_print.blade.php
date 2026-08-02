@@ -48,6 +48,7 @@
                     <h2>DURATION</h2>
                     <div><span>DEDUCTION START DATE:</span><strong>{{ $retention['start_date'] }}</strong></div>
                     <div><span>DEDUCTION END DATE:</span><strong>{{ $retention['end_date'] }}</strong></div>
+                    <div><span>FREQUENCY:</span><strong>{{ $retention['frequency'] }}</strong></div>
                 </div>
             </section>
 
@@ -61,7 +62,7 @@
                         <div class="rrf-line"></div>
                         <div>OPERATIONS MANAGER</div>
                         <div>Signature Over Printed Name</div>
-                        <div>Date &amp; Time</div>
+                        <div>Status: {{ $signatories['operations_manager_status'] ?: 'Pending' }}</div>
                     </div>
                 </div>
                 <div>

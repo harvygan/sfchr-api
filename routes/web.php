@@ -442,6 +442,7 @@ Route::prefix('employee_page')
                         Route::get('/list', 'list')->name('list');
                         Route::get('/employees', 'employees')->middleware('permission:employee cash advance filing')->name('employees');
                         Route::post('/store', 'store')->middleware('permission:employee cash advance filing')->name('store');
+                        Route::post('/{id}/additional-deduction', 'requestAdditionalDeduction')->whereNumber('id')->middleware('permission:employee cash advance additional deduction request')->name('additional_deduction');
                         Route::get('/{id}/print', 'print')
                             ->whereNumber('id')
                             ->middleware('permission:employee cash advance print')
@@ -484,6 +485,7 @@ Route::prefix('employee_page')
                 Route::get('/list', 'list')->name('list');
                 Route::get('/loan/{id}', 'showLoan')->whereNumber('id')->name('show_loan');
                 Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+                Route::post('/{id}/additional-deduction', 'requestAdditionalDeduction')->whereNumber('id')->middleware('permission:employee cash advance additional deduction request')->name('additional_deduction');
             });
 
         Route::prefix('retention')
@@ -495,6 +497,10 @@ Route::prefix('employee_page')
                 Route::get('/summary', 'summary')->name('summary');
                 Route::get('/transactions', 'transactions')->name('transactions');
                 Route::get('/withdrawals', 'withdrawals')->name('withdrawals');
+                Route::get('/breakdown', 'breakdown')->name('breakdown');
+                Route::get('/authorizations', 'authorizations')->name('authorizations');
+                Route::get('/authorizations/{id}', 'authorizationDetails')->whereNumber('id')->name('authorization_details');
+                Route::post('/authorizations/{id}/stop', 'requestStop')->whereNumber('id')->middleware('permission:employee retention stop filing')->name('request_stop');
             });
 
         Route::prefix('filling/retention_withdrawal')
@@ -557,6 +563,10 @@ Route::prefix('employee_page')
                         Route::get('/{id}', 'show')->whereNumber('id')->name('show');
                         Route::post('/{id}/approve', 'approve')->whereNumber('id')->name('approve');
                         Route::post('/{id}/reject', 'reject')->whereNumber('id')->name('reject');
+                        Route::get('/stop-requests/list', 'stopList')->name('stop_requests.list');
+                        Route::get('/stop-requests/{id}', 'stopShow')->whereNumber('id')->name('stop_requests.show');
+                        Route::post('/stop-requests/{id}/approve', 'stopApprove')->whereNumber('id')->name('stop_requests.approve');
+                        Route::post('/stop-requests/{id}/reject', 'stopReject')->whereNumber('id')->name('stop_requests.reject');
                     });
 
                 Route::prefix('cash_advance_requests')
@@ -830,6 +840,11 @@ Route::prefix('report')
                 Route::get('/requests/{id}', 'show')
                     ->whereNumber('id')
                     ->name('show')
+                    ->middleware('permission:report retention view');
+
+                Route::get('/requests/{id}/breakdown', 'breakdown')
+                    ->whereNumber('id')
+                    ->name('breakdown')
                     ->middleware('permission:report retention view');
 
                 Route::get('/requests/{id}/print', 'print')
@@ -2234,6 +2249,10 @@ Route::prefix('transaction')
                 ->name('reject')
                 ->middleware('permission:transaction cash advance reject');
 
+            Route::get('/additional-deduction-requests', 'additionalDeductionRequests')->name('additional_deduction_requests')->middleware('permission:transaction cash advance');
+            Route::post('/additional-deduction-requests/{id}/approve', 'approveAdditionalDeduction')->whereNumber('id')->name('additional_deduction_approve')->middleware('permission:transaction cash advance additional deduction approve');
+            Route::post('/additional-deduction-requests/{id}/reject', 'rejectAdditionalDeduction')->whereNumber('id')->name('additional_deduction_reject')->middleware('permission:transaction cash advance additional deduction reject');
+
             Route::get('/{id}/schedule', 'schedule')
                 ->whereNumber('id')
                 ->name('schedule')
@@ -2358,6 +2377,10 @@ Route::prefix('transaction')
                 ->whereNumber('id')
                 ->name('cancel')
                 ->middleware('permission:transaction retention requests cancel');
+
+            Route::get('/stop-requests', 'stopList')->name('stop_requests.list');
+            Route::post('/stop-requests/{id}/approve', 'stopApprove')->whereNumber('id')->name('stop_requests.approve');
+            Route::post('/stop-requests/{id}/reject', 'stopReject')->whereNumber('id')->name('stop_requests.reject');
         });
 
 

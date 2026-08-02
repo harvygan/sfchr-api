@@ -4,6 +4,7 @@ const CSRF = CFG.csrfToken || '';
 const CAN_FILE_CASH_ADVANCE = Boolean(CFG.canFileCashAdvance);
 const CAN_PRINT = Boolean(CFG.canPrint);
 let cashAdvanceTable = null;
+let additionalRequestRow = null;
 
 function money(value) {
     return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -100,7 +101,7 @@ function loadRows() {
                     escapeHtml(row.requested_at || ''),
                     row.authorized_for_deduction ? '<span class="badge bg-success">Yes</span>' : '<span class="badge bg-danger">No</span>',
                     badge(row.status),
-                    `<div class="text-end d-flex gap-1 justify-content-end"><button type="button" class="btn btn-sm btn-outline-primary btn-view" data-id="${row.id}">View</button>${CAN_PRINT ? `<a target="_blank" class="btn btn-sm btn-outline-secondary" href="${ROUTES.print.replace('__ID__', row.id)}">Print</a>` : ''}</div>`
+                    `<div class="text-end d-flex gap-1 justify-content-end"><button type="button" class="btn btn-sm btn-outline-primary btn-view" data-id="${row.id}">View</button>${(row.status === 'approved' || row.status === 'ongoing') && !row.pending_additional_deduction_request ? `<button type="button" class="btn btn-sm btn-outline-warning btn-additional" data-id="${row.id}" title="Request additional recurring deduction">Additional</button>` : ''}${CAN_PRINT ? `<a target="_blank" class="btn btn-sm btn-outline-secondary" href="${ROUTES.print.replace('__ID__', row.id)}">Print</a>` : ''}</div>`
                 ]);
             });
             cashAdvanceTable.draw();
@@ -113,7 +114,8 @@ function loadRows() {
 
 function detailTable(title, rows, columns) {
     if (!rows || rows.length === 0) {
-        return `<h6 class="fw-semibold mt-3">${title}</h6><p class="text-muted">No records found.</p>`;
+        const empty = title === 'Actual Payroll Deduction History' ? 'No payroll deduction has been posted yet.' : 'No projected schedule is configured yet.';
+        return `<h6 class="fw-semibold mt-3">${title}</h6><p class="text-muted">${empty}</p>`;
     }
 
     return `
@@ -140,23 +142,33 @@ function showDetails(id) {
                     <div class="col-md-4"><small class="text-muted">Requested</small><div class="fw-semibold">${money(row.requested_amount)}</div></div>
                     <div class="col-md-4"><small class="text-muted">Approved</small><div class="fw-semibold">${money(row.approved_amount)}</div></div>
                     <div class="col-md-4"><small class="text-muted">Balance</small><div class="fw-semibold">${money(row.remaining_balance)}</div></div>
+                    <div class="col-md-4"><small class="text-muted">Effective Recurring Deduction</small><div class="fw-semibold">${money(row.effective_recurring_deduction)}</div></div>
+                    <div class="col-md-4"><small class="text-muted">Projected Remaining Payments</small><div class="fw-semibold">${escapeHtml(row.projected_remaining_payment_count || 0)}</div></div>
+                    <div class="col-md-4"><small class="text-muted">Projected Completion</small><div class="fw-semibold">${escapeHtml(row.projected_completion_date || '')}</div></div>
                     <div class="col-md-12"><small class="text-muted">Purpose</small><div>${escapeHtml(row.purpose)}</div></div>
                     <div class="col-md-12"><small class="text-muted">Preferred Terms</small><div>${escapeHtml(row.preferred_terms || '')}</div></div>
                     <div class="col-md-4"><small class="text-muted">Status</small><div>${badge(row.status)}</div></div>
                     <div class="col-md-4"><small class="text-muted">Authorized At</small><div>${escapeHtml(row.authorized_at || '')}</div></div>
                 </div>
-                ${detailTable('Amortization Schedule', row.schedule, [
-                    { key: 'period', label: 'Period' },
-                    { key: 'scheduled_amount', label: 'Scheduled' },
-                    { key: 'deducted_amount', label: 'Deducted' },
-                    { key: 'remaining_after', label: 'Remaining After' },
+                <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}. Start date: ${escapeHtml(row.start_deduction_date || '')}.</div>
+                ${detailTable('Projected Amortization Plan', row.schedule, [
+                    { key: 'installment_sequence', label: 'No.' },
+                    { key: 'scheduled_date', label: 'Scheduled Date' },
+                    { key: 'base_amount', label: 'Base Amount' },
+                    { key: 'additional_amount', label: 'Additional Amount' },
+                    { key: 'projected_total', label: 'Projected Total' },
+                    { key: 'remaining_after', label: 'Projected Remaining' },
                     { key: 'status', label: 'Status' }
                 ])}
-                ${detailTable('Payroll Deductions', row.deductions, [
-                    { key: 'period', label: 'Period' },
-                    { key: 'amount', label: 'Amount' },
+                ${detailTable('Actual Payroll Deduction History', row.deductions, [
+                    { key: 'coverage', label: 'Payroll Coverage' },
+                    { key: 'scheduled_date', label: 'Scheduled Installment' },
+                    { key: 'amount', label: 'Deducted Amount' },
                     { key: 'status', label: 'Status' },
                     { key: 'posted_at', label: 'Posted At' }
+                ])}
+                ${detailTable('Additional Deduction Request History', row.additional_deduction_requests, [
+                    { key: 'requested_effective_date', label: 'Effective Date' }, { key: 'requested_amount', label: 'Requested' }, { key: 'approved_amount', label: 'Approved' }, { key: 'status', label: 'Status' }, { key: 'rejection_reason', label: 'Review Notes' }
                 ])}
             `);
             $('#cashAdvanceDetailsModal').modal('show');
@@ -165,6 +177,19 @@ function showDetails(id) {
             validationError(xhr, 'Failed to load cash advance details.');
         }
     });
+}
+
+function openAdditional(id) {
+    additionalRequestRow = null;
+    request({ method: 'GET', url: ROUTES.show.replace('__ID__', id), successCallback: function (response) {
+        additionalRequestRow = response.data || {};
+        $('#additionalChargeId').val(additionalRequestRow.id);
+        $('#additionalBalance').text(money(additionalRequestRow.remaining_balance));
+        $('#additionalRequestedAmount').val('');
+        $('#additionalEffectiveDate').val(additionalRequestRow.start_deduction_date || new Date().toISOString().slice(0, 10));
+        $('#additionalEmployeeReason').val(''); $('#additionalAuthorization').prop('checked', false);
+        $('#additionalDeductionModal').modal('show');
+    }, errorCallback: xhr => validationError(xhr, 'Failed to load cash advance details.') });
 }
 
 $(function () {
@@ -219,5 +244,13 @@ $(function () {
 
     $(document).on('click', '.btn-view', function () {
         showDetails($(this).data('id'));
+    });
+    $(document).on('click', '.btn-additional', function () { openAdditional($(this).data('id')); });
+    $('#additionalDeductionForm').on('submit', function (event) {
+        event.preventDefault();
+        const id = $('#additionalChargeId').val();
+        request({ method: 'POST', url: ROUTES.additionalDeduction.replace('__ID__', id), data: new FormData(this), processData: false, contentType: false,
+            successCallback: response => { $('#additionalDeductionModal').modal('hide'); Swal.fire('Submitted', response.message || 'Additional deduction request submitted.', 'success'); loadRows(); },
+            errorCallback: xhr => validationError(xhr, 'Failed to submit additional deduction request.') });
     });
 });

@@ -7,6 +7,8 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\CashAdvance;
 use App\Models\EmployeeModel;
+use App\Models\EmployeeAccountCharge;
+use App\Services\CashAdvanceAdditionalDeductionService;
 use App\Services\Approval\ApprovalFlowResolver;
 use App\Services\EmployeeAccountChargeService;
 use App\Services\CashAdvancePrintService;
@@ -23,6 +25,7 @@ class EmployeeCashAdvanceController extends Controller
         private readonly EmployeeAccountChargeService $accountChargeService,
         private readonly CashAdvancePrintService $printService,
         private readonly ApprovalFlowResolver $approvalFlowResolver
+        ,private readonly CashAdvanceAdditionalDeductionService $additionalDeductionService
     ) {
         $this->middleware('permission:view employee cash advance');
     }
@@ -46,7 +49,7 @@ class EmployeeCashAdvanceController extends Controller
         ]);
 
         $rows = CashAdvance::query()
-            ->with(['employeeAccountCharge.schedules', 'employeeAccountCharge.deductions', 'operationsManager', 'approvedByEmployee'])
+            ->with(['employeeAccountCharge.schedules', 'employeeAccountCharge.deductions.schedule', 'employeeAccountCharge.additionalDeductionRequests', 'operationsManager', 'approvedByEmployee'])
             ->where('employee_id', $employee->id)
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
@@ -202,6 +205,20 @@ class EmployeeCashAdvanceController extends Controller
         return response()->json(['results' => $rows]);
     }
 
+    public function requestAdditionalDeduction(Request $request, int $id): JsonResponse
+    {
+        $employee = $this->currentEmployee();
+        $validated = $request->validate([
+            'requested_amount' => ['required', 'numeric', 'min:0.01'],
+            'requested_effective_date' => ['required', 'date'],
+            'authorization_confirmed' => ['accepted'],
+            'employee_reason' => ['required', 'string', 'max:4000'],
+        ]);
+        $charge = EmployeeAccountCharge::query()->whereKey($id)->firstOrFail();
+        $created = $this->additionalDeductionService->request($charge, (int) $employee->id, $validated);
+        return response()->json(['status' => true, 'message' => 'Additional deduction request submitted.', 'data' => $created]);
+    }
+
     public function print(int $id): View
     {
         $employee = $this->currentEmployee();
@@ -221,7 +238,8 @@ class EmployeeCashAdvanceController extends Controller
             ->with([
                 'employeeAccountCharge.deduction',
                 'employeeAccountCharge.schedules',
-                'employeeAccountCharge.deductions',
+                'employeeAccountCharge.deductions.schedule',
+                'employeeAccountCharge.additionalDeductionRequests',
                 'employeeAccountCharge.histories.actorUser',
                 'operationsManager',
                 'approvedByEmployee',
@@ -291,6 +309,19 @@ class EmployeeCashAdvanceController extends Controller
             'remaining_balance' => (float) ($charge?->remaining_balance ?? 0),
             'paid_amount' => (float) ($charge?->paid_amount ?? 0),
             'deduction_per_payroll' => (float) ($charge?->deduction_per_payroll ?? 0),
+            'additional_recurring_deduction' => (float) ($charge?->additional_recurring_deduction ?? 0),
+            'carryover_amount' => (float) ($charge?->carryover_amount ?? 0),
+            'successful_deduction_count' => (int) ($charge?->successful_deduction_count ?? 0),
+            'skipped_payroll_count' => (int) ($charge?->skipped_payroll_count ?? 0),
+            'start_deduction_date' => optional($charge?->start_deduction_date)->format('Y-m-d'),
+            'deduction_interval_days' => (int) ($charge?->deduction_interval_days ?? 0),
+            'deduction_frequency' => $charge?->resolvedDeductionFrequency(),
+            'deduction_frequency_label' => $charge?->deductionFrequencyLabel() ?? 'Legacy',
+            'effective_recurring_deduction' => round((float) ($charge?->deduction_per_payroll ?? 0) + (float) ($charge?->additional_recurring_deduction ?? 0), 2),
+            'additional_deduction_effective_date' => optional($charge?->additional_deduction_effective_date)->format('Y-m-d'),
+            'projected_remaining_payment_count' => $charge?->schedules?->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count() ?? 0,
+            'projected_completion_date' => optional($charge?->schedules?->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->sortByDesc('scheduled_deduction_date')->first()?->scheduled_deduction_date)->format('Y-m-d'),
+            'pending_additional_deduction_request' => (bool) $charge?->additionalDeductionRequests?->contains('status', 'pending'),
         ];
 
         if (!$withDetails) {
@@ -300,8 +331,18 @@ class EmployeeCashAdvanceController extends Controller
         $payload['schedule'] = $charge?->schedules
             ? $charge->schedules->map(fn ($schedule) => [
                 'id' => (int) $schedule->id,
-                'period' => sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period),
+                'period' => $schedule->scheduled_deduction_date
+                    ? $schedule->scheduled_deduction_date->format('Y-m-d')
+                    : ($schedule->payroll_period ? sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period) : ''),
+                'scheduled_date' => optional($schedule->scheduled_deduction_date)->format('Y-m-d'),
+                'payroll_cutoff_label' => $schedule->scheduled_deduction_date
+                    ? ($schedule->scheduled_deduction_date->isLastOfMonth() ? 'Month-End Payroll' : '15th Payroll')
+                    : '',
+                'installment_sequence' => $schedule->installment_sequence !== null ? (int) $schedule->installment_sequence + 1 : null,
                 'scheduled_amount' => (float) $schedule->scheduled_amount,
+                'base_amount' => (float) $schedule->scheduled_amount,
+                'additional_amount' => (float) ($schedule->projected_additional_amount ?? 0),
+                'projected_total' => (float) (($schedule->projected_total_amount ?? 0) ?: ((float) $schedule->scheduled_amount + (float) ($schedule->projected_additional_amount ?? 0))),
                 'deducted_amount' => (float) $schedule->deducted_amount,
                 'remaining_after' => (float) $schedule->remaining_after,
                 'status' => $schedule->status,
@@ -311,12 +352,25 @@ class EmployeeCashAdvanceController extends Controller
 
         $payload['deductions'] = $charge?->deductions
             ? $charge->deductions->map(fn ($deduction) => [
-                'period' => sprintf('%04d-%02d / %d', (int) $deduction->payroll_year, (int) $deduction->payroll_month, (int) $deduction->payroll_period),
+                'period' => $deduction->payroll_period ? sprintf('%04d-%02d / %d', (int) $deduction->payroll_year, (int) $deduction->payroll_month, (int) $deduction->payroll_period) : '',
+                'scheduled_date' => optional($deduction->schedule?->scheduled_deduction_date)->format('Y-m-d'),
+                'coverage' => trim(($deduction->payroll_coverage_from ?? '') . ' to ' . ($deduction->payroll_coverage_to ?? '')),
                 'amount' => (float) $deduction->amount,
+                'base_due_amount' => (float) ($deduction->base_due_amount ?? 0),
+                'additional_due_amount' => (float) ($deduction->additional_due_amount ?? 0),
+                'carryover_amount' => (float) ($deduction->carryover_amount ?? 0),
+                'attempted_amount' => (float) ($deduction->attempted_amount ?? $deduction->amount),
                 'status' => $deduction->status,
                 'posted_at' => optional($deduction->posted_at)->format('Y-m-d H:i:s'),
             ])->values()
             : [];
+
+        $payload['additional_deduction_requests'] = $charge?->additionalDeductionRequests?->map(fn ($item) => [
+            'id' => (int) $item->id, 'requested_amount' => (float) $item->requested_amount, 'approved_amount' => $item->approved_amount === null ? null : (float) $item->approved_amount,
+            'requested_effective_date' => optional($item->requested_effective_date)->format('Y-m-d'), 'approved_effective_date' => optional($item->approved_effective_date)->format('Y-m-d'),
+            'status' => $item->status, 'employee_reason' => $item->employee_reason, 'rejection_reason' => $item->rejection_reason, 'reviewer_remarks' => $item->reviewer_remarks,
+            'reviewed_at' => optional($item->reviewed_at)->format('Y-m-d H:i:s'),
+        ])->values()->all() ?? [];
 
         return $payload;
     }

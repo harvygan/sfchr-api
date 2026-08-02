@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use Carbon\Carbon;
+use Illuminate\Validation\ValidationException;
+
+final class CashAdvanceScheduleCalculator
+{
+    public const FREQUENCY_SEMI_MONTHLY = 'semi_monthly';
+    public const FREQUENCY_MONTHLY_MONTH_END = 'monthly_month_end';
+
+    public function dates(Carbon|string $startDate, int $intervalDays, int $payments): array
+    {
+        return $this->payrollDates($startDate, $this->frequencyFromInterval($intervalDays), $payments);
+    }
+
+    public function frequencyFromInterval(?int $intervalDays): string
+    {
+        return match ((int) $intervalDays) {
+            15 => self::FREQUENCY_SEMI_MONTHLY,
+            30 => self::FREQUENCY_MONTHLY_MONTH_END,
+            default => throw ValidationException::withMessages(['deduction_interval_days' => 'Deduction frequency must be every payroll or monthly month-end.']),
+        };
+    }
+
+    public function normalizeFrequency(?string $frequency, ?int $intervalDays = null): string
+    {
+        $frequency = strtolower(trim((string) $frequency));
+
+        if (in_array($frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_MONTH_END], true)) {
+            return $frequency;
+        }
+
+        return $this->frequencyFromInterval($intervalDays);
+    }
+
+    public function intervalFromFrequency(string $frequency): int
+    {
+        return $this->normalizeFrequency($frequency) === self::FREQUENCY_MONTHLY_MONTH_END ? 30 : 15;
+    }
+
+    public function payrollDates(Carbon|string $startDate, string $frequency, int $payments): array
+    {
+        if ($payments < 1) throw ValidationException::withMessages(['number_of_payments' => 'Planned number of payments must be positive.']);
+        $startDate = $startDate instanceof Carbon ? $startDate->copy()->startOfDay() : Carbon::parse($startDate)->startOfDay();
+        $frequency = $this->normalizeFrequency($frequency);
+        $dates = [];
+        $cursor = $startDate->copy()->startOfMonth();
+
+        while (count($dates) < $payments) {
+            $candidates = $frequency === self::FREQUENCY_MONTHLY_MONTH_END
+                ? [$cursor->copy()->endOfMonth()]
+                : [$cursor->copy()->day(15), $cursor->copy()->endOfMonth()];
+
+            foreach ($candidates as $candidate) {
+                if ($candidate->lt($startDate)) continue;
+                $dates[] = $candidate->startOfDay();
+                if (count($dates) >= $payments) break;
+            }
+
+            $cursor->addMonth()->startOfMonth();
+        }
+
+        return $dates;
+    }
+
+    public function nextPayrollDate(Carbon|string $afterDate, string $frequency): Carbon
+    {
+        $afterDate = $afterDate instanceof Carbon ? $afterDate->copy()->startOfDay() : Carbon::parse($afterDate)->startOfDay();
+        return $this->payrollDates($afterDate->copy()->addDay(), $frequency, 1)[0];
+    }
+
+    public function resolvePayrollCutoffSequence(
+        int $period,
+        string $coverageType = 'cutoff',
+        Carbon|string|null $coverageTo = null
+    ): ?string {
+        if ($coverageType === 'cutoff') {
+            return match ($period) {
+                1 => 'first_cutoff',
+                2 => 'month_end',
+                default => null,
+            };
+        }
+
+        if (!$coverageTo) return null;
+        $coverageTo = $coverageTo instanceof Carbon ? $coverageTo->copy() : Carbon::parse($coverageTo);
+        if ($coverageTo->isSameDay($coverageTo->copy()->endOfMonth())) return 'month_end';
+        if ($coverageTo->day <= 15) return 'first_cutoff';
+        return null;
+    }
+
+    public function isEligiblePayroll(
+        string $frequency,
+        int $period,
+        string $coverageType = 'cutoff',
+        Carbon|string|null $coverageTo = null
+    ): bool {
+        $sequence = $this->resolvePayrollCutoffSequence($period, $coverageType, $coverageTo);
+        $frequency = $this->normalizeFrequency($frequency);
+
+        return $sequence === 'month_end'
+            || ($sequence === 'first_cutoff' && $frequency === self::FREQUENCY_SEMI_MONTHLY);
+    }
+}

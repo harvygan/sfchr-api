@@ -1,0 +1,22 @@
+-- Guarded rollback plan. Do not run destructive statements after payroll use.
+-- Safest rollback: restore the pre-deployment backup, roll back application code,
+-- and reconcile any payroll transactions created after deployment.
+
+-- Safe only when confirmed unused:
+-- DELETE FROM role_has_permissions WHERE permission_id IN (SELECT id FROM permissions WHERE name IN (...new names...) AND guard_name='web');
+-- DELETE FROM permissions WHERE name IN (...new names...) AND guard_name='web'
+--   AND NOT EXISTS (SELECT 1 FROM role_has_permissions WHERE permission_id=permissions.id)
+--   AND NOT EXISTS (SELECT 1 FROM model_has_permissions WHERE permission_id=permissions.id);
+-- ALTER TABLE employee_retention_requests DROP INDEX ret_req_manager_stage_idx;
+-- ALTER TABLE employee_retention_settings DROP INDEX ers_frequency_idx;
+-- ALTER TABLE employee_retention_transactions DROP INDEX ert_payroll_run_key_idx;
+-- ALTER TABLE employee_retention_transactions DROP INDEX ert_coverage_idx;
+-- DELETE FROM migrations WHERE migration='2026_08_02_000007_add_retention_frequency_and_approval_stages';
+-- DELETE FROM migrations WHERE migration IN ('2026_08_02_000007_add_retention_frequency_and_approval_stages','2026_08_02_000008_remove_manager_permissions_from_employee_role');
+-- DELETE FROM migrations WHERE migration='2026_08_02_000009_add_retention_concurrency_and_stop_requests';
+
+-- MANUAL REVIEW REQUIRED — DATA LOSS RISK:
+-- Dropping the added columns would discard approval-stage, frequency, start-date,
+-- coverage, and payroll-run traceability data. Do not activate such statements.
+-- Never drop employee_retention_transactions, settings, requests, or payrelease
+-- retention columns after the feature has processed payroll.

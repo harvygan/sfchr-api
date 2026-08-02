@@ -84,6 +84,14 @@
                         <label class="form-label" for="deduction_end_date">Deduction End Date</label>
                         <input type="date" class="form-control" id="deduction_end_date" name="deduction_end_date" required>
                     </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="deduction_frequency">Deduction Frequency</label>
+                        <select class="form-select" id="deduction_frequency" name="deduction_frequency" required>
+                            <option value="semi_monthly">Every Payroll — 15th and Month-End</option>
+                            <option value="monthly_month_end">Monthly — Month-End Payroll Only</option>
+                        </select>
+                        <div class="form-text">The start date is an eligibility threshold, not a cutoff date.</div>
+                    </div>
                     <div class="col-12">
                         <label class="form-label">Operations Manager / Approver</label>
                         <div class="input-group">

@@ -17,22 +17,28 @@ class EmployeeRetentionTransaction extends Model
 
     protected $fillable = [
         'employee_id',
+        'retention_setting_id',
         'withdrawal_request_id',
         'payroll_month',
         'payroll_year',
         'payroll_period',
+        'payroll_coverage_type',
+        'payroll_coverage_from',
+        'payroll_coverage_to',
         'transaction_type',
         'amount',
         'running_balance',
         'remarks',
         'source_type',
         'reference_no',
+        'payroll_run_key',
         'created_by',
     ];
 
     protected $casts = [
         'id' => 'integer',
         'employee_id' => 'integer',
+        'retention_setting_id' => 'integer',
         'withdrawal_request_id' => 'integer',
         'payroll_month' => 'integer',
         'payroll_year' => 'integer',
@@ -40,6 +46,8 @@ class EmployeeRetentionTransaction extends Model
         'amount' => 'float',
         'running_balance' => 'float',
         'created_by' => 'integer',
+        'payroll_coverage_from' => 'date',
+        'payroll_coverage_to' => 'date',
     ];
 
     public function employee()
@@ -50,5 +58,10 @@ class EmployeeRetentionTransaction extends Model
     public function withdrawalRequest()
     {
         return $this->belongsTo(EmployeeRetentionWithdrawalRequest::class, 'withdrawal_request_id', 'id');
+    }
+
+    public function retentionSetting()
+    {
+        return $this->belongsTo(EmployeeRetentionSetting::class, 'retention_setting_id', 'id');
     }
 }
