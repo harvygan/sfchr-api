@@ -46,7 +46,7 @@
                         <i class="bi bi-clipboard-check me-2 text-primary"></i>
                         Review Travel Pass
                     </h5>
-                    <small class="text-muted">Review the request details before approving or rejecting.</small>
+                    <small class="text-muted">Review the request details before approving or disapproving.</small>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>

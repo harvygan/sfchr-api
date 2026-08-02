@@ -16,7 +16,7 @@
                         <option value="pending">Pending</option>
                         <option value="all">All</option>
                         <option value="approved">Approved</option>
-                        <option value="rejected">Rejected</option>
+                        <option value="rejected">Disapproved</option>
                     </select>
                 </div>
             </div>
@@ -43,13 +43,13 @@
 <div class="modal fade" id="retentionManagerRejectModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <form class="modal-content" id="retentionManagerRejectForm">
-            <div class="modal-header"><h5 class="modal-title">Reject Retention Request</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-header"><h5 class="modal-title">Disapprove Retention Request</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
             <div class="modal-body">
                 <input type="hidden" id="retentionManagerRejectId">
-                <label class="form-label" for="retentionManagerRejectReason">Rejection Reason</label>
+                <label class="form-label" for="retentionManagerRejectReason">Disapproval Reason</label>
                 <textarea class="form-control" id="retentionManagerRejectReason" rows="4" required></textarea>
             </div>
-            <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Close</button><button class="btn btn-danger" type="submit">Reject</button></div>
+            <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Close</button><button class="btn btn-danger" type="submit">Disapprove</button></div>
         </form>
     </div>
 </div>

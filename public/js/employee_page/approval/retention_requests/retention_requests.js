@@ -12,7 +12,7 @@
         if (!inModal) return buttons.join(' ');
         buttons.length = 0;
         if (row.can_approve && config.permissions.approve) buttons.push(`<button class="btn btn-sm btn-outline-success btn-approve-retention-manager" data-id="${row.id}">Approve</button>`);
-        if (row.can_reject && config.permissions.reject) buttons.push(`<button class="btn btn-sm btn-outline-danger btn-reject-retention-manager" data-id="${row.id}">Reject</button>`);
+        if (row.can_reject && config.permissions.reject) buttons.push(`<button class="btn btn-sm btn-outline-danger btn-reject-retention-manager" data-id="${row.id}">Disapprove</button>`);
         return buttons.join(' ');
     }
 

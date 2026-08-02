@@ -294,11 +294,11 @@ $(function () {
             headers: { 'X-CSRF-TOKEN': CSRF },
             success: function (response) {
                 $('#rejectCashAdvanceModal').modal('hide');
-                Swal.fire('Rejected', response.message || 'Cash advance rejected.', 'success');
+                Swal.fire('Disapproved', response.message || 'Cash advance disapproved.', 'success');
                 loadRows();
             },
             error: function (xhr) {
-                validationError(xhr, 'Failed to reject cash advance.');
+                validationError(xhr, 'Failed to disapprove cash advance.');
             }
         });
     });

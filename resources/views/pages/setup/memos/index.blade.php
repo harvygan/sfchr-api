@@ -438,7 +438,7 @@
                   <option value="approved">Approved</option>
                   <option value="under_review">Under Review</option>
                   <option value="suspended">Suspend Employee</option>
-                  <option value="rejected">Reject Response</option>
+                  <option value="rejected">Disapproved</option>
                 </select>
               </div>
               <div class="col-md-6">
@@ -465,7 +465,7 @@
             </div>
 
             <div class="memo-chat-composer">
-              <textarea class="form-control" name="remarks" rows="1" placeholder="Type your reply, rejection reason, or final decision message." required></textarea>
+              <textarea class="form-control" name="remarks" rows="1" placeholder="Type your reply, disapproval reason, or final decision message." required></textarea>
               <button type="submit" class="btn btn-primary px-4 memo-chat-send"><i class="fas fa-check-circle me-1"></i> Submit</button>
             </div>
           </div>

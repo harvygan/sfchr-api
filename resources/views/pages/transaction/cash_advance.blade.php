@@ -176,15 +176,15 @@
             @csrf
             <input type="hidden" id="rejectCashAdvanceId">
             <div class="modal-header">
-                <h5 class="modal-title fw-semibold">Reject Cash Advance</h5>
+                <h5 class="modal-title fw-semibold">Disapprove Cash Advance</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <label class="form-label fw-semibold">Rejection Reason</label>
+                <label class="form-label fw-semibold">Disapproval Reason</label>
                 <textarea class="form-control" id="rejectedReason" name="rejected_reason" rows="4" required></textarea>
             </div>
             <div class="modal-footer">
-                <button type="submit" class="btn btn-danger">Reject</button>
+                <button type="submit" class="btn btn-danger">Disapprove</button>
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </form>
