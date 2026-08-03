@@ -120,24 +120,40 @@ return new class extends Migration
 
     private function addAdditionalRequestTable(): void
     {
-        if (Schema::hasTable('cash_advance_additional_deduction_requests')) return;
-        Schema::create('cash_advance_additional_deduction_requests', function (Blueprint $table) {
-            $table->id();
-            $table->unsignedBigInteger('employee_account_charge_id')->index();
-            $table->unsignedInteger('employee_id')->index();
-            $table->decimal('requested_amount', 12, 2);
-            $table->decimal('approved_amount', 12, 2)->nullable();
-            $table->date('requested_effective_date');
-            $table->boolean('authorization_confirmed')->default(false);
-            $table->text('employee_reason')->nullable();
-            $table->string('status', 30)->default('pending')->index();
-            $table->text('rejection_reason')->nullable();
-            $table->unsignedInteger('reviewed_by_user_id')->nullable()->index();
-            $table->dateTime('reviewed_at')->nullable();
-            $table->timestamps();
-            $table->foreign('employee_account_charge_id')->references('id')->on('employee_account_charges')->cascadeOnDelete();
-            $table->index(['employee_id', 'status']);
-        });
+        $tableName = 'cash_advance_additional_deduction_requests';
+
+        if (!Schema::hasTable($tableName)) {
+            Schema::create($tableName, function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('employee_account_charge_id');
+                $table->unsignedInteger('employee_id');
+                $table->decimal('requested_amount', 12, 2);
+                $table->decimal('approved_amount', 12, 2)->nullable();
+                $table->date('requested_effective_date');
+                $table->boolean('authorization_confirmed')->default(false);
+                $table->text('employee_reason')->nullable();
+                $table->string('status', 30)->default('pending');
+                $table->text('rejection_reason')->nullable();
+                $table->unsignedInteger('reviewed_by_user_id')->nullable();
+                $table->dateTime('reviewed_at')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        // MariaDB limits identifiers to 64 characters. Explicit short names
+        // also let this migration safely repair a table left by a failed run.
+        $this->addIndexIfMissing($tableName, 'ca_add_req_charge_idx', ['employee_account_charge_id']);
+        $this->addIndexIfMissing($tableName, 'ca_add_req_employee_idx', ['employee_id']);
+        $this->addIndexIfMissing($tableName, 'ca_add_req_status_idx', ['status']);
+        $this->addIndexIfMissing($tableName, 'ca_add_req_reviewer_idx', ['reviewed_by_user_id']);
+        $this->addIndexIfMissing($tableName, 'ca_add_req_emp_status_idx', ['employee_id', 'status']);
+        $this->addForeignKeyIfMissing(
+            $tableName,
+            'employee_account_charge_id',
+            'employee_account_charges',
+            'id',
+            'ca_add_req_charge_fk'
+        );
     }
 
     private function addPermissions(): void
@@ -189,5 +205,30 @@ return new class extends Migration
     {
         if (!array_key_exists($name, $this->indexes($table))) return;
         Schema::table($table, fn (Blueprint $blueprint) => $blueprint->dropIndex($name));
+    }
+
+    private function addForeignKeyIfMissing(
+        string $table,
+        string $column,
+        string $referencedTable,
+        string $referencedColumn,
+        string $name
+    ): void {
+        $exists = DB::table('information_schema.KEY_COLUMN_USAGE')
+            ->whereRaw('TABLE_SCHEMA = DATABASE()')
+            ->where('TABLE_NAME', $table)
+            ->where('COLUMN_NAME', $column)
+            ->where('REFERENCED_TABLE_NAME', $referencedTable)
+            ->where('REFERENCED_COLUMN_NAME', $referencedColumn)
+            ->exists();
+
+        if ($exists) return;
+
+        Schema::table($table, function (Blueprint $blueprint) use ($column, $referencedTable, $referencedColumn, $name) {
+            $blueprint->foreign($column, $name)
+                ->references($referencedColumn)
+                ->on($referencedTable)
+                ->cascadeOnDelete();
+        });
     }
 };

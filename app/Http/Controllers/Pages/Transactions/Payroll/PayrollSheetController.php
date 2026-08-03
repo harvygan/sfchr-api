@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Pages\Transactions\Payroll;
 
+use App\Exceptions\ReleasedPayrollLockedException;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
+use App\Services\Payroll\PayrollReleaseGuard;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +16,8 @@ use Illuminate\Validation\Rule;
 class PayrollSheetController extends Controller
 {
     public function __construct(
-        private readonly ActivityLogger $activityLogger
+        private readonly ActivityLogger $activityLogger,
+        private readonly PayrollReleaseGuard $releaseGuard
     ) {
         $this->middleware('permission:view payroll sheet')
             ->only([
@@ -31,6 +34,7 @@ class PayrollSheetController extends Controller
         $this->middleware('permission:release payroll sheet')
             ->only([
                 'release',
+                'releaseAll',
             ]);
 
         $this->middleware('permission:download payroll sheet')
@@ -121,31 +125,46 @@ class PayrollSheetController extends Controller
             'base_date_to' => $validated['base_date_to'] ?? null,
         ];
 
-        $previousOnHoldQuery = DB::table('payrelease')
-            ->where('emid', $employeeId)
-            ->where('lmnth', $month)
-            ->where('lyr', $year)
-            ->where('payprd', $cutoff);
-
-        $this->applyCoverageScope($previousOnHoldQuery, $coverageFilters);
-        $previousOnHold = $previousOnHoldQuery->value('onhold');
-
-        DB::transaction(function () use ($employeeId, $month, $year, $cutoff, $onHold, $coverageFilters) {
-            $update = DB::table('payrelease')
-                ->where('emid', $employeeId)
-                ->where('lmnth', $month)
-                ->where('lyr', $year)
-                ->where('payprd', $cutoff);
-
-            $this->applyCoverageScope($update, $coverageFilters);
-            $update->update(['onhold' => $onHold]);
-
-            if (Schema::hasTable('emsalary') && Schema::hasColumn('emsalary', 'ohs')) {
-                DB::table('emsalary')
+        try {
+            $previousOnHold = DB::transaction(function () use ($employeeId, $month, $year, $cutoff, $onHold, $coverageFilters) {
+                $scope = DB::table('payrelease')
                     ->where('emid', $employeeId)
-                    ->update(['ohs' => $onHold]);
-            }
-        });
+                    ->where('lmnth', $month)
+                    ->where('lyr', $year)
+                    ->where('payprd', $cutoff);
+
+                $this->applyCoverageScope($scope, $coverageFilters);
+                $rows = $scope->lockForUpdate()->get(['onhold', 'payrel']);
+
+                $this->releaseGuard->assertDraft(
+                    $rows->map(fn ($row) => (object) ['emid' => $employeeId, 'payrel' => $row->payrel]),
+                    'change the hold status of'
+                );
+
+                $previousOnHold = $rows->first()?->onhold;
+                $update = DB::table('payrelease')
+                    ->where('emid', $employeeId)
+                    ->where('lmnth', $month)
+                    ->where('lyr', $year)
+                    ->where('payprd', $cutoff);
+
+                $this->applyCoverageScope($update, $coverageFilters);
+                $update->update(['onhold' => $onHold]);
+
+                if (Schema::hasTable('emsalary') && Schema::hasColumn('emsalary', 'ohs')) {
+                    DB::table('emsalary')
+                        ->where('emid', $employeeId)
+                        ->update(['ohs' => $onHold]);
+                }
+
+                return $previousOnHold;
+            });
+        } catch (ReleasedPayrollLockedException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => $e->getMessage(),
+            ], 409);
+        }
 
         $this->logActivity(
             actionKey: 'update',
@@ -169,36 +188,72 @@ class PayrollSheetController extends Controller
 
     public function release(Request $request)
     {
+        $releaseInput = $request->validate([
+            'employee_id' => ['required', 'integer', 'exists:employee,id'],
+        ]);
         $filters = $this->validatedFilters($request);
+        $employeeId = (int) $releaseInput['employee_id'];
 
-        $employeeIds = DB::table('employee as e')
-            ->join('emsalary as s', 's.emid', '=', 'e.id')
+        $employee = DB::table('employee as e')
+            ->leftJoin('emsalary as s', 's.emid', '=', 'e.id')
+            ->where('e.id', $employeeId)
             ->where('e.emrem', 1)
-            ->where('s.ohs', $filters['on_hold'])
             ->when($filters['branch_id'], fn ($q) => $q->where('e.branch', $filters['branch_id']))
             ->when($filters['department_id'], fn ($q) => $q->where('e.dept', $filters['department_id']))
-            ->orderBy('e.lname')
-            ->orderBy('e.fname')
-            ->orderBy('e.mname')
-            ->pluck('e.id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+            ->first([
+                'e.id',
+                'e.lname',
+                'e.fname',
+                'e.mname',
+                DB::raw('COALESCE(s.ohs, 0) as on_hold'),
+            ]);
 
-        if (empty($employeeIds)) {
+        if (!$employee) {
             return response()->json([
                 'status' => false,
-                'message' => 'No employees matched the selected release filters.',
+                'message' => 'The selected employee is inactive or does not match the payroll filters.',
             ], 422);
         }
 
-        $matchingRowsQuery = DB::table('payrelease')
-            ->whereIn('emid', $employeeIds)
-            ->where('lmnth', $filters['month'])
-            ->where('lyr', $filters['year'])
-            ->where('payprd', $filters['cutoff']);
+        if ((int) $employee->on_hold === 1) {
+            return response()->json([
+                'status' => false,
+                'message' => 'This employee is on hold. Remove the hold before releasing payroll.',
+            ], 409);
+        }
 
-        $this->applyCoverageScope($matchingRowsQuery, $filters);
-        $matchingRows = $matchingRowsQuery->count();
+        [$matchingRows, $releasedRows, $unreleasedRows] = DB::transaction(function () use ($employeeId, $filters) {
+            $matchingRowsQuery = DB::table('payrelease')
+                ->where('emid', $employeeId)
+                ->where('lmnth', $filters['month'])
+                ->where('lyr', $filters['year'])
+                ->where('payprd', $filters['cutoff'])
+                ->where('onhold', 0);
+
+            $this->applyCoverageScope($matchingRowsQuery, $filters);
+            $rows = $matchingRowsQuery->lockForUpdate()->get(['payrel']);
+            $matchingRows = $rows->count();
+            $releasedRows = $rows->filter(fn ($row) => (int) ($row->payrel ?? 0) === 1)->count();
+            $unreleasedRows = $rows->filter(fn ($row) => (int) ($row->payrel ?? 0) !== 1)->count();
+
+            if ($releasedRows === 0 && $unreleasedRows > 0) {
+                $releaseUpdate = DB::table('payrelease')
+                    ->where('emid', $employeeId)
+                    ->where('lmnth', $filters['month'])
+                    ->where('lyr', $filters['year'])
+                    ->where('payprd', $filters['cutoff'])
+                    ->where('onhold', 0)
+                    ->where(function ($query) {
+                        $query->whereNull('payrel')
+                            ->orWhere('payrel', '<>', 1);
+                    });
+
+                $this->applyCoverageScope($releaseUpdate, $filters);
+                $releaseUpdate->update(['payrel' => 1]);
+            }
+
+            return [$matchingRows, $releasedRows, $unreleasedRows];
+        });
 
         if ($matchingRows === 0) {
             return response()->json([
@@ -207,48 +262,148 @@ class PayrollSheetController extends Controller
             ], 422);
         }
 
-        $unreleasedRowsQuery = DB::table('payrelease')
-            ->whereIn('emid', $employeeIds)
-            ->where('lmnth', $filters['month'])
-            ->where('lyr', $filters['year'])
-            ->where('payprd', $filters['cutoff'])
-            ->where(function ($query) {
-                $query->whereNull('payrel')
-                    ->orWhere('payrel', '<>', 1);
-            });
-
-        $this->applyCoverageScope($unreleasedRowsQuery, $filters);
-        $unreleasedRows = $unreleasedRowsQuery->count();
-
-        if ($unreleasedRows === 0) {
+        if ($releasedRows === $matchingRows) {
             return response()->json([
                 'status' => true,
-                'message' => 'Payroll rows were already released.',
+                'message' => sprintf(
+                    'Payroll for %s was already released.',
+                    $this->formatEmployeeName($employee->lname, $employee->fname, $employee->mname)
+                ),
             ]);
         }
 
-        $releaseUpdate = DB::table('payrelease')
-            ->whereIn('emid', $employeeIds)
-            ->where('lmnth', $filters['month'])
-            ->where('lyr', $filters['year'])
-            ->where('payprd', $filters['cutoff']);
-
-        $this->applyCoverageScope($releaseUpdate, $filters);
-        $releaseUpdate->update(['payrel' => 1]);
+        if ($releasedRows > 0) {
+            return response()->json([
+                'status' => false,
+                'message' => 'This employee has a partially released payroll. Review the payroll rows before continuing.',
+            ], 409);
+        }
 
         $this->logActivity(
             actionKey: 'update',
             activity: sprintf(
-                'Released payroll sheet: %s, matched_rows=%d, released_rows=%d.',
+                'Released employee payroll: employee=%s, %s, matched_rows=%d, released_rows=%d.',
+                $this->formatEmployeeName($employee->lname, $employee->fname, $employee->mname),
                 $this->formatFilterAudit($filters),
                 $matchingRows,
                 $unreleasedRows
+            ),
+            employeeId: $employeeId
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => sprintf(
+                'Payroll for %s released successfully.',
+                $this->formatEmployeeName($employee->lname, $employee->fname, $employee->mname)
+            ),
+        ]);
+    }
+
+    public function releaseAll(Request $request)
+    {
+        $filters = $this->validatedFilters($request);
+
+        if ((int) $filters['on_hold'] === 1) {
+            return response()->json([
+                'status' => false,
+                'message' => 'On-hold payroll cannot be released. Switch off the On Hold filter first.',
+            ], 409);
+        }
+
+        $employeeIds = DB::table('employee as e')
+            ->join('emsalary as s', 's.emid', '=', 'e.id')
+            ->where('e.emrem', 1)
+            ->where('s.ohs', 0)
+            ->when($filters['branch_id'], fn ($q) => $q->where('e.branch', $filters['branch_id']))
+            ->when($filters['department_id'], fn ($q) => $q->where('e.dept', $filters['department_id']))
+            ->pluck('e.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if (empty($employeeIds)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'No eligible non-held employees match the selected payroll filters.',
+            ], 422);
+        }
+
+        [$releasedEmployeeCount, $releasedRowCount, $partialEmployeeCount] = DB::transaction(function () use ($employeeIds, $filters) {
+            $rowsQuery = DB::table('payrelease')
+                ->whereIn('emid', $employeeIds)
+                ->where('lmnth', $filters['month'])
+                ->where('lyr', $filters['year'])
+                ->where('payprd', $filters['cutoff'])
+                ->where('onhold', 0);
+
+            $this->applyCoverageScope($rowsQuery, $filters);
+            $rowsByEmployee = $rowsQuery
+                ->lockForUpdate()
+                ->get(['emid', 'payrel'])
+                ->groupBy('emid');
+
+            $eligibleEmployeeIds = [];
+            $releasedRowCount = 0;
+            $partialEmployeeCount = 0;
+
+            foreach ($rowsByEmployee as $employeeId => $rows) {
+                $releasedRows = $rows->filter(fn ($row) => (int) ($row->payrel ?? 0) === 1)->count();
+
+                if ($releasedRows === 0) {
+                    $eligibleEmployeeIds[] = (int) $employeeId;
+                    $releasedRowCount += $rows->count();
+                } elseif ($releasedRows < $rows->count()) {
+                    $partialEmployeeCount++;
+                }
+            }
+
+            if (!empty($eligibleEmployeeIds)) {
+                $releaseUpdate = DB::table('payrelease')
+                    ->whereIn('emid', $eligibleEmployeeIds)
+                    ->where('lmnth', $filters['month'])
+                    ->where('lyr', $filters['year'])
+                    ->where('payprd', $filters['cutoff'])
+                    ->where('onhold', 0)
+                    ->where(function ($query) {
+                        $query->whereNull('payrel')
+                            ->orWhere('payrel', '<>', 1);
+                    });
+
+                $this->applyCoverageScope($releaseUpdate, $filters);
+                $releaseUpdate->update(['payrel' => 1]);
+            }
+
+            return [count($eligibleEmployeeIds), $releasedRowCount, $partialEmployeeCount];
+        });
+
+        if ($releasedEmployeeCount === 0) {
+            return response()->json([
+                'status' => true,
+                'message' => $partialEmployeeCount > 0
+                    ? 'No complete draft payroll was released. Partially released employees require review.'
+                    : 'No draft employee payroll remains for the selected filters.',
+            ]);
+        }
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf(
+                'Released all eligible draft payroll: %s, employees=%d, rows=%d, partial_skipped=%d.',
+                $this->formatFilterAudit($filters),
+                $releasedEmployeeCount,
+                $releasedRowCount,
+                $partialEmployeeCount
             )
         );
 
         return response()->json([
             'status' => true,
-            'message' => 'Payroll released successfully.',
+            'message' => sprintf(
+                'Released payroll for %d %s (%d payroll rows).',
+                $releasedEmployeeCount,
+                $releasedEmployeeCount === 1 ? 'employee' : 'employees',
+                $releasedRowCount
+            ),
         ]);
     }
 
@@ -357,6 +512,26 @@ class PayrollSheetController extends Controller
                 DB::raw('SUM(COALESCE(pr.eeamt,0)) as amount'),
             ]);
 
+        $releaseStatusQuery = DB::table('payrelease as pr')
+            ->join('employee as e', 'e.id', '=', 'pr.emid')
+            ->where('pr.lmnth', $filters['month'])
+            ->where('pr.lyr', $filters['year'])
+            ->where('pr.payprd', $filters['cutoff'])
+            ->where('pr.onhold', $filters['on_hold'])
+            ->where('e.emrem', 1)
+            ->when($filters['branch_id'], fn ($q) => $q->where('e.branch', $filters['branch_id']))
+            ->when($filters['department_id'], fn ($q) => $q->where('e.dept', $filters['department_id']))
+            ->groupBy('pr.emid');
+
+        $this->applyCoverageScope($releaseStatusQuery, $filters, 'pr');
+        $releaseStatusByEmployee = $releaseStatusQuery
+            ->get([
+                'pr.emid',
+                DB::raw('COUNT(*) as payroll_row_count'),
+                DB::raw('SUM(CASE WHEN COALESCE(pr.payrel, 0) = 1 THEN 1 ELSE 0 END) as released_row_count'),
+            ])
+            ->keyBy('emid');
+
         $benefitMeta = $this->benefitMeta();
         $deductionMeta = $this->deductionMeta();
         $columns = $this->buildColumns($releaseRows, $benefitMeta, $deductionMeta);
@@ -368,6 +543,10 @@ class PayrollSheetController extends Controller
         }
         $totals['deduction_total'] = 0.0;
         $totals['total'] = 0.0;
+        $releaseSummary = [
+            'employee_count' => 0,
+            'payroll_row_count' => 0,
+        ];
 
         $rows = [];
         foreach ($employeeRows as $index => $employee) {
@@ -380,6 +559,23 @@ class PayrollSheetController extends Controller
             $deductionSssTotal = 0.0;
 
             $employeeReleaseRows = $rowsByEmployee->get($employeeId, collect());
+            $releaseStatus = $releaseStatusByEmployee->get($employeeId);
+            $payrollRowCount = (int) ($releaseStatus->payroll_row_count ?? 0);
+            $releasedRowCount = (int) ($releaseStatus->released_row_count ?? 0);
+
+            if ((int) $employee->ohs === 1) {
+                $releaseState = 'on_hold';
+            } elseif ($payrollRowCount === 0) {
+                $releaseState = 'no_payroll';
+            } elseif ($releasedRowCount === $payrollRowCount) {
+                $releaseState = 'released';
+            } elseif ($releasedRowCount > 0) {
+                $releaseState = 'partial';
+            } else {
+                $releaseState = 'draft';
+                $releaseSummary['employee_count']++;
+                $releaseSummary['payroll_row_count'] += $payrollRowCount;
+            }
 
             foreach ($employeeReleaseRows as $releaseRow) {
                 $payType = (int) $releaseRow->paytype;
@@ -440,6 +636,9 @@ class PayrollSheetController extends Controller
                 'acct_no' => $employee->bankacc,
                 'employee_name' => $this->formatEmployeeName($employee->lname, $employee->fname, $employee->mname),
                 'hold' => (int) $employee->ohs,
+                'release_state' => $releaseState,
+                'can_release' => $releaseState === 'draft',
+                'payroll_row_count' => $payrollRowCount,
                 'cells' => $cells,
                 'deduction_total' => round($deductionTotal, 2),
                 'total' => $netTotal,
@@ -450,6 +649,7 @@ class PayrollSheetController extends Controller
             'columns' => $columns,
             'rows' => $rows,
             'totals' => $totals,
+            'release_summary' => $releaseSummary,
             'month_label' => date('F', strtotime(sprintf('%04d-%02d-01', $filters['year'], $filters['month']))),
             'year' => $filters['year'],
             'cutoff' => $filters['cutoff'],

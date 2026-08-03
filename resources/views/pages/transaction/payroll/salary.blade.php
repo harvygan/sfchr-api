@@ -164,6 +164,14 @@
       <div class="modal-body px-4 py-3">
         <input type="hidden" id="genEmployeeId">
 
+        <div class="alert alert-info d-flex gap-2 align-items-start" role="alert">
+          <i class="bi bi-shield-lock-fill mt-1"></i>
+          <div>
+            <strong>Draft payroll only.</strong>
+            Generating again replaces matching draft rows. Released payroll is locked and will not be changed or deleted.
+          </div>
+        </div>
+
         <div id="generateSingleEmployeeWrap" class="text-center mb-3" style="display:none;">
           <div class="fs-2 fw-bold" id="generateSingleEmployeeName"></div>
         </div>

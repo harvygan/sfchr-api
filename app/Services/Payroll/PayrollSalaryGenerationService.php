@@ -13,6 +13,12 @@ class PayrollSalaryGenerationService
     private ?array $benefitMetaMap = null;
     private ?array $deductionMetaMap = null;
 
+    public function __construct(
+        private readonly PayrollAttendanceCalculator $attendanceCalculator,
+        private readonly PayrollReleaseGuard $releaseGuard
+    ) {
+    }
+
     public function employeeQuery(?int $branchId, ?int $departmentId, int $onHold = 0, ?int $employeeId = null)
     {
         $query = DB::table('employee as e')
@@ -89,6 +95,17 @@ class PayrollSalaryGenerationService
         DB::transaction(function () use ($employees, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo, $coverageType) {
             $employeeIds = $employees->pluck('id')->filter()->map(fn ($id) => (int) $id)->values();
 
+            $this->assertPayrollIsDraft(
+                $employeeIds,
+                $month,
+                $year,
+                $cutoff,
+                $coverageType,
+                $dateFrom,
+                $dateTo,
+                'regenerate'
+            );
+
             $this->reverseAccountChargeDeductions($employeeIds, $month, $year, $cutoff, $onHold, $coverageType, $dateFrom, $dateTo);
             $this->reverseRetentionDeductions($employeeIds, $month, $year, $cutoff, $onHold, $coverageType, $dateFrom, $dateTo);
 
@@ -163,6 +180,17 @@ class PayrollSalaryGenerationService
         $count = 0;
 
         DB::transaction(function () use (&$count, $employeeIds, $month, $year, $cutoff, $onHold, $dateFrom, $dateTo, $coverageType) {
+            $this->assertPayrollIsDraft(
+                $employeeIds,
+                $month,
+                $year,
+                $cutoff,
+                $coverageType,
+                $dateFrom,
+                $dateTo,
+                'delete'
+            );
+
             $deletePayrelease = DB::table('payrelease')
                 ->whereIn('emid', $employeeIds)
                 ->where('lmnth', $month)
@@ -458,6 +486,36 @@ class PayrollSalaryGenerationService
         if ($dateTo && Schema::hasColumn($table, 'payroll_coverage_to')) {
             $query->where("{$table}.payroll_coverage_to", $dateTo);
         }
+    }
+
+    private function assertPayrollIsDraft(
+        Collection $employeeIds,
+        int $month,
+        int $year,
+        int $cutoff,
+        string $coverageType,
+        ?string $dateFrom,
+        ?string $dateTo,
+        string $operation
+    ): void {
+        if (!Schema::hasColumn('payrelease', 'payrel')) {
+            throw new \RuntimeException('The payroll release-status column is missing; payroll changes are disabled for safety.');
+        }
+
+        $scope = DB::table('payrelease')
+            ->whereIn('emid', $employeeIds)
+            ->where('lmnth', $month)
+            ->where('lyr', $year)
+            ->where('payprd', $cutoff);
+
+        $this->applyCoverageScope($scope, $coverageType, $dateFrom, $dateTo);
+
+        $rows = $scope
+            ->lockForUpdate()
+            ->get(['emid', 'payrel'])
+            ->all();
+
+        $this->releaseGuard->assertDraft($rows, $operation);
     }
 
     private function reverseAccountChargeDeductions(
@@ -1042,7 +1100,6 @@ class PayrollSalaryGenerationService
 
     private function daysPresent(int $dtrId, string $dateFrom, string $dateTo): float
     {
-        $daysWorked = 0.0;
         if (Schema::hasTable('evaltime')) {
             $employeeColumn = $this->firstExistingColumn('evaltime', ['emdtrid', 'emid']);
             $dateColumn = $this->firstExistingColumn('evaltime', ['ddate', 'dtrdate', 'datefile']);
@@ -1054,23 +1111,11 @@ class PayrollSalaryGenerationService
                     ->orderBy($dateColumn)
                     ->get(['nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm']);
 
-                foreach ($rows as $row) {
-                    $am = (((int) ($row->nlateam ?? 0)) >= 0 && ((int) ($row->nlateam ?? 0)) < 240)
-                        && (((int) ($row->nlateoutam ?? 0)) >= 0 && ((int) ($row->nlateoutam ?? 0)) < 240);
-                    $pm = (((int) ($row->nlatepm ?? 0)) >= 0 && ((int) ($row->nlatepm ?? 0)) <= 240)
-                        && (((int) ($row->nlateoutpm ?? 0)) >= 0 && ((int) ($row->nlateoutpm ?? 0)) <= 240);
-
-                    if ($am) {
-                        $daysWorked += 0.5;
-                    }
-                    if ($pm) {
-                        $daysWorked += 0.5;
-                    }
-                }
+                return $this->attendanceCalculator->daysWorked($rows);
             }
         }
 
-        return $daysWorked;
+        return 0.0;
     }
 
     private function overtimeRows(int $dtrId, int $month, int $year, int $cutoff): Collection

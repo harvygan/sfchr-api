@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Pages\Transactions\Payroll;
 
+use App\Exceptions\ReleasedPayrollLockedException;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
@@ -91,6 +92,11 @@ class PayrollSalaryController extends Controller
                     (int) $result['employee_count']
                 ),
             ]);
+        } catch (ReleasedPayrollLockedException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => $e->getMessage(),
+            ], 409);
         } catch (\Throwable $e) {
             logger()->error('Payroll salary generation failed', [
                 'message' => $e->getMessage(),
@@ -101,7 +107,6 @@ class PayrollSalaryController extends Controller
             return response()->json([
                 'status' => false,
                 'message' => 'Payroll generation failed.',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
@@ -211,6 +216,11 @@ class PayrollSalaryController extends Controller
                 'status' => true,
                 'message' => 'Generated salary rows deleted successfully.',
             ]);
+        } catch (ReleasedPayrollLockedException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => $e->getMessage(),
+            ], 409);
         } catch (\Throwable $e) {
             logger()->error('Payroll salary delete failed', [
                 'message' => $e->getMessage(),
@@ -221,7 +231,6 @@ class PayrollSalaryController extends Controller
             return response()->json([
                 'status' => false,
                 'message' => 'Delete failed.',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }

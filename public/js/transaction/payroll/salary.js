@@ -92,7 +92,7 @@ function initEvents() {
     });
 
     $('#btnStorePayrollSalary').on('click', function () {
-        storePayrollSalary();
+        confirmPayrollGeneration();
     });
 
     $('#btnSalaryPrint').on('click', function () {
@@ -480,6 +480,8 @@ function storePayrollSalary() {
         return;
     }
 
+    $('#btnStorePayrollSalary').prop('disabled', true);
+
     doAjaxRequest({
         method: 'POST',
         url: ROUTES.store,
@@ -488,6 +490,7 @@ function storePayrollSalary() {
             ...getGenerateFilters()
         },
         successCallback: function (res) {
+            $('#btnStorePayrollSalary').prop('disabled', false);
             showAlert('Generated', res?.message || 'Payroll generated.', 'success');
             salaryGenerateModal.hide();
 
@@ -508,10 +511,35 @@ function storePayrollSalary() {
             viewPayrollSalary();
         },
         errorCallback: function (xhr) {
-            const serverMessage = xhr?.responseJSON?.error || xhr?.responseJSON?.message || 'Payroll generation failed.';
+            $('#btnStorePayrollSalary').prop('disabled', false);
+            const serverMessage = xhr?.responseJSON?.message || 'Payroll generation failed.';
             showAlert('Error', serverMessage, 'error');
         }
     });
+}
+
+function confirmPayrollGeneration() {
+    const message = 'Matching draft payroll rows will be recalculated and replaced. Released payroll remains locked.';
+
+    if (typeof Swal !== 'undefined' && Swal.fire) {
+        Swal.fire({
+            title: 'Generate draft payroll?',
+            text: message,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, generate',
+            cancelButtonText: 'Cancel'
+        }).then(function (result) {
+            if (result.isConfirmed) {
+                storePayrollSalary();
+            }
+        });
+        return;
+    }
+
+    if (window.confirm(message)) {
+        storePayrollSalary();
+    }
 }
 
 function openSalaryDetail(employeeId, columnKey) {
