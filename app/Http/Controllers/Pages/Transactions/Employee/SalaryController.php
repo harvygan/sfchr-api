@@ -38,7 +38,7 @@ class SalaryController extends Controller
     {
         $this->logActivity(
             actionKey: 'view',
-            activity: 'Viewed employee salary page for maintaining employee salary grade, hold status, and probationary status.'
+            activity: 'Viewed employee salary page for maintaining employee salary grade and hold status.'
         );
 
         return view('pages.transaction.employee.salary');
@@ -132,11 +132,10 @@ class SalaryController extends Controller
                 'work_category_label' => $this->workCategoryLabel($employee->work_category),
                 'holiday_pay_eligible' => ($employee->work_category ?: 'office') !== 'non_office',
                 'holiday_pay_eligible_label' => ($employee->work_category ?: 'office') !== 'non_office' ? 'Yes' : 'No',
-                'salary_basis'      => in_array(($employee->employee_type ?: 'regular'), ['outsourced', 'key_personnel'], true) ? 'Fixed' : 'Attendance-Based',
+                'salary_basis'      => $employee->salary_basis,
                 'salary_grade_id'   => $salaryGradeId ?: null,
                 'salary_grade_name' => $grade->code ?? '',
                 'on_hold'           => (int) ($emsalary->ohs ?? 0),
-                'probationary'      => (int) ($emsalary->emstat ?? 0),
                 'month'             => (float) ($grade->sgamount ?? 0),
                 'half_month'        => (float) ($grade->sghalf ?? 0),
                 'day'               => (float) ($grade->dayamt ?? 0),
@@ -163,7 +162,6 @@ class SalaryController extends Controller
             'employee_id'      => ['required', 'integer', 'exists:employee,id'],
             'salary_grade_id'  => ['nullable', 'integer'],
             'on_hold'          => ['nullable', 'integer', 'in:0,1'],
-            'probationary'     => ['nullable', 'integer', 'in:0,1'],
         ]);
 
         $employeeId = (int) $validated['employee_id'];
@@ -188,7 +186,6 @@ class SalaryController extends Controller
         $payload = [
             'salid'  => $newSalaryGradeId ?? 0,
             'ohs'    => (int) ($validated['on_hold'] ?? 0),
-            'emstat' => (int) ($validated['probationary'] ?? 0),
         ];
 
         $salaryGrades = SalaryGrade::query()
@@ -205,7 +202,9 @@ class SalaryController extends Controller
                 'emid'   => $employeeId,
                 'salid'  => $payload['salid'],
                 'ohs'    => $payload['ohs'],
-                'emstat' => $payload['emstat'],
+                // Keep the legacy column populated for databases where it has no default.
+                // Payroll salary calculation no longer reads this value.
+                'emstat' => 0,
             ]);
         }
 
@@ -220,11 +219,10 @@ class SalaryController extends Controller
                     $this->buildSalaryChangeSummary($existing, $payload, $salaryGrades)
                 )
                 : sprintf(
-                    'Created employee salary setup: employee=%s; salary_grade=%s; on_hold=%s; probationary=%s.',
+                    'Created employee salary setup: employee=%s; salary_grade=%s; on_hold=%s.',
                     $this->formatEmployeeReference($employee),
                     $this->formatSalaryGradeReference($newSalaryGradeId, $salaryGrades->get($newSalaryGradeId)),
-                    $this->formatBooleanStatus($payload['ohs']),
-                    $this->formatBooleanStatus($payload['emstat'])
+                    $this->formatBooleanStatus($payload['ohs'])
                 ),
             employeeId: $employeeId
         );
@@ -309,16 +307,6 @@ class SalaryController extends Controller
                 'on_hold: %s -> %s',
                 $this->formatBooleanStatus($oldOnHold),
                 $this->formatBooleanStatus($newOnHold)
-            );
-        }
-
-        $oldProbationary = (int) ($existing->emstat ?? 0);
-        $newProbationary = (int) ($payload['emstat'] ?? 0);
-        if ($oldProbationary !== $newProbationary) {
-            $changes[] = sprintf(
-                'probationary: %s -> %s',
-                $this->formatBooleanStatus($oldProbationary),
-                $this->formatBooleanStatus($newProbationary)
             );
         }
 

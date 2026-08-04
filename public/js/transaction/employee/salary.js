@@ -22,9 +22,9 @@ $(document).ready(function () {
         scrollX: false,
         dom: dtDom(),
         columnDefs: [
-            { targets: [0, 4, 7, 8], className: 'text-center' },
-            { targets: [9, 10, 11, 12, 13], className: 'text-end salary-num' },
-            { targets: [6, 7, 8], orderable: false, searchable: false }
+            { targets: [0, 4, 7], className: 'text-center' },
+            { targets: [8, 9, 10, 11, 12], className: 'text-end salary-num' },
+            { targets: [6, 7], orderable: false, searchable: false }
         ],
         language: {
             emptyTable: 'No salary setup records found.'
@@ -366,7 +366,6 @@ function renderSalary(rows) {
             escapeHtml(row.salary_basis ?? 'Attendance-Based'),
             makeSalarySelect(row),
             makeCheckbox(row, 'on_hold'),
-            makeCheckbox(row, 'probationary'),
             formatMoney(row.month ?? 0),
             formatMoney(row.half_month ?? 0),
             formatMoney(row.day ?? 0),
@@ -453,13 +452,11 @@ function saveSalary(employeeId) {
 
     const $salarySelect = $(`.salary-select[data-employee-id="${employeeId}"]`);
     const $onHold = $(`.salary-check[data-employee-id="${employeeId}"][data-check-type="on_hold"]`);
-    const $probationary = $(`.salary-check[data-employee-id="${employeeId}"][data-check-type="probationary"]`);
 
     const payload = {
         employee_id: employeeId,
         salary_grade_id: $salarySelect.val() || 0,
-        on_hold: $onHold.is(':checked') ? 1 : 0,
-        probationary: $probationary.is(':checked') ? 1 : 0
+        on_hold: $onHold.is(':checked') ? 1 : 0
     };
 
     saving = true;

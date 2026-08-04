@@ -2,6 +2,7 @@
 
 namespace App\Services\Payroll;
 
+use App\Models\EmployeeModel;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -15,7 +16,8 @@ class PayrollSalaryGenerationService
 
     public function __construct(
         private readonly PayrollAttendanceCalculator $attendanceCalculator,
-        private readonly PayrollReleaseGuard $releaseGuard
+        private readonly PayrollReleaseGuard $releaseGuard,
+        private readonly PayrollBasicSalaryCalculator $basicSalaryCalculator
     ) {
     }
 
@@ -980,49 +982,26 @@ class PayrollSalaryGenerationService
 
     private function computeBasicSalary(object $employee, object $salaryGrade, string $dateFrom, string $dateTo, int $cutoff, string $coverageType = 'cutoff'): float
     {
-        $halfSalary = (float) ($salaryGrade->sghalf ?? 0);
-        $monthSalary = (float) ($salaryGrade->sgamount ?? 0);
+        $salaryBasis = EmployeeModel::salaryBasisForEmployeeType($employee->employee_type ?? null);
         $dayRate = (float) ($salaryGrade->dayamt ?? 0);
-        $employmentStatus = (int) ($employee->emstat ?? 0);
+        $usesFixedSalary = $salaryBasis === EmployeeModel::SALARY_BASIS_FIXED;
+        $attendanceDays = $usesFixedSalary
+            ? 0.0
+            : $this->daysPresent((int) $employee->dtrid, $dateFrom, $dateTo);
+        $scheduledDays = $usesFixedSalary && $coverageType !== 'cutoff'
+            ? $this->scheduledPaidDays((int) $employee->id, $dateFrom, $dateTo)
+            : 0.0;
 
-        if ($coverageType !== 'cutoff') {
-            if ($this->isOutsourcedEmployee($employee)) {
-                return round($this->scheduledPaidDays((int) $employee->id, $dateFrom, $dateTo) * $dayRate, 2);
-            }
-
-            return round($this->daysPresent((int) $employee->dtrid, $dateFrom, $dateTo) * $dayRate, 2);
-        }
-
-        if ($this->isOutsourcedEmployee($employee)) {
-            return round($this->fixedSalaryForCutoff($salaryGrade, $cutoff), 2);
-        }
-
-        if ($cutoff === 3) {
-            return round($monthSalary, 2);
-        }
-
-        if ($employmentStatus !== 1) {
-            return round($halfSalary, 2);
-        }
-
-        return round($this->daysPresent((int) $employee->dtrid, $dateFrom, $dateTo) * $dayRate, 2);
-    }
-
-    private function isOutsourcedEmployee(object $employee): bool
-    {
-        return in_array((string) ($employee->employee_type ?? 'regular'), ['outsourced', 'key_personnel'], true);
-    }
-
-    private function fixedSalaryForCutoff(object $salaryGrade, int $cutoff): float
-    {
-        $monthSalary = (float) ($salaryGrade->sgamount ?? 0);
-        $halfSalary = (float) ($salaryGrade->sghalf ?? 0);
-
-        if ($cutoff === 3) {
-            return $monthSalary;
-        }
-
-        return $halfSalary > 0 ? $halfSalary : ($monthSalary / 2);
+        return $this->basicSalaryCalculator->calculate(
+            salaryBasis: $salaryBasis,
+            monthSalary: (float) ($salaryGrade->sgamount ?? 0),
+            halfSalary: (float) ($salaryGrade->sghalf ?? 0),
+            dayRate: $dayRate,
+            attendanceDays: $attendanceDays,
+            scheduledDays: $scheduledDays,
+            cutoff: $cutoff,
+            coverageType: $coverageType
+        );
     }
 
     private function scheduledPaidDays(int $employeeId, string $dateFrom, string $dateTo): float

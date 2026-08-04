@@ -86,7 +86,6 @@
                   <th>Salary Basis</th>
                   <th class="col-salary">Salary</th>
                   <th class="col-check text-center">On Hold</th>
-                  <th class="col-check text-center">Probationary</th>
                   <th class="col-amount text-end">Month</th>
                   <th class="col-amount text-end">Half Month</th>
                   <th class="col-small-amount text-end">Day</th>
