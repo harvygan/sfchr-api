@@ -197,7 +197,7 @@ function renderDetails(row) {
         footerButtons.unshift(`<button type="button" class="btn btn-success btn-open-approve-retention" data-id="${row.id}">Approve</button>`);
     }
     if (row.can_reject && PERMISSIONS.reject) {
-        footerButtons.unshift(`<button type="button" class="btn btn-outline-danger btn-open-reject-retention" data-id="${row.id}">Reject</button>`);
+        footerButtons.unshift(`<button type="button" class="btn btn-outline-danger btn-open-reject-retention" data-id="${row.id}">Disapprove</button>`);
     }
     $('#retentionApprovalDetailsFooter').html(footerButtons.join(''));
 }

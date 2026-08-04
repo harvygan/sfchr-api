@@ -38,19 +38,22 @@ class OperationsManagerRetentionApprovalService
 
             $old = $locked->getOriginal();
             $locked->update([
-                'status' => EmployeeRetentionRequest::STATUS_APPROVED,
+                'status' => $locked->request_origin === EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED
+                    ? EmployeeRetentionRequest::STATUS_PENDING
+                    : EmployeeRetentionRequest::STATUS_APPROVED,
+                'operations_manager_status' => 'approved',
                 'operations_manager_approved_at' => now(),
                 'operations_manager_action_user_id' => $actorUserId,
                 'operations_manager_action_ip' => $ipAddress,
                 'operations_manager_action_user_agent' => $userAgent,
             ]);
 
-            $setting = $this->payrollSyncService->createActiveSettingFromApprovedRequest(
-                request: $locked->fresh(),
-                actorUserId: $actorUserId,
-                ipAddress: $ipAddress,
-                userAgent: $userAgent
-            );
+            $setting = null;
+            if ($locked->request_origin !== EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED) {
+                $setting = $this->payrollSyncService->createActiveSettingFromApprovedRequest(
+                    request: $locked->fresh(), actorUserId: $actorUserId, ipAddress: $ipAddress, userAgent: $userAgent
+                );
+            }
 
             $fresh = $locked->fresh(['approvedSetting']);
 
@@ -58,9 +61,9 @@ class OperationsManagerRetentionApprovalService
                 request: $fresh,
                 action: 'approved',
                 description: sprintf(
-                    'Operations Manager approved employee-filed retention request: reference_no=%s, setting_id=%d, deduction_amount=%s.',
+                    'Operations Manager approved retention request: reference_no=%s, setting_id=%s, deduction_amount=%s.',
                     $fresh->reference_no,
-                    (int) $setting->id,
+                    $setting ? (string) $setting->id : 'pending employee acknowledgment',
                     number_format((float) $fresh->deduction_amount, 2, '.', '')
                 ),
                 oldValues: $old,
@@ -101,6 +104,7 @@ class OperationsManagerRetentionApprovalService
             $old = $locked->getOriginal();
             $locked->update([
                 'status' => EmployeeRetentionRequest::STATUS_REJECTED,
+                'operations_manager_status' => 'rejected',
                 'operations_manager_rejected_at' => now(),
                 'operations_manager_rejection_reason' => $reason,
                 'operations_manager_action_user_id' => $actorUserId,
@@ -132,8 +136,7 @@ class OperationsManagerRetentionApprovalService
     private function assertAssignedOperationsManager(EmployeeRetentionRequest $request, EmployeeModel $operationsManager): void
     {
         if (
-            $request->request_origin !== EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED
-            || (int) $request->operations_manager_employee_id !== (int) $operationsManager->id
+            (int) $request->operations_manager_employee_id !== (int) $operationsManager->id
         ) {
             throw ValidationException::withMessages([
                 'authorization' => 'You are not allowed to approve or reject this retention request.',

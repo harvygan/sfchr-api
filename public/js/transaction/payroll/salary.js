@@ -92,7 +92,7 @@ function initEvents() {
     });
 
     $('#btnStorePayrollSalary').on('click', function () {
-        storePayrollSalary();
+        confirmPayrollGeneration();
     });
 
     $('#btnSalaryPrint').on('click', function () {
@@ -229,6 +229,10 @@ function computeCoverageDates(month, year, cutoff, coverageType) {
 }
 
 function syncBaseDates() {
+    if (($('#genPayCoverageType').val() || 'cutoff') === 'custom') {
+        return;
+    }
+
     const dates = computeCoverageDates(
         $('#genPayMonth').val() || $('#payMonth').val(),
         $('#genPayYear').val() || $('#payYear').val(),
@@ -241,14 +245,21 @@ function syncBaseDates() {
 }
 
 function syncMainCoverageDates() {
+    const coverageType = $('#payCoverageType').val() || 'cutoff';
+
+    $('.pay-coverage-range').toggle(coverageType !== 'cutoff');
+
+    if (coverageType === 'custom') {
+        return;
+    }
+
     const dates = computeCoverageDates(
         $('#payMonth').val(),
         $('#payYear').val(),
         $('#payCutoff').val(),
-        $('#payCoverageType').val() || 'cutoff'
+        coverageType
     );
 
-    $('.pay-coverage-range').toggle(($('#payCoverageType').val() || 'cutoff') !== 'cutoff');
     $('#payCoverageFrom').val(dates.fromDate);
     $('#payCoverageTo').val(dates.toDate);
 }
@@ -469,6 +480,8 @@ function storePayrollSalary() {
         return;
     }
 
+    $('#btnStorePayrollSalary').prop('disabled', true);
+
     doAjaxRequest({
         method: 'POST',
         url: ROUTES.store,
@@ -477,25 +490,56 @@ function storePayrollSalary() {
             ...getGenerateFilters()
         },
         successCallback: function (res) {
+            $('#btnStorePayrollSalary').prop('disabled', false);
             showAlert('Generated', res?.message || 'Payroll generated.', 'success');
             salaryGenerateModal.hide();
 
             if (!$('#genEmployeeId').val()) {
-                setSelectValue('#payBranch', $('#genPayBranch').val());
-                setSelectValue('#payDept', $('#genPayDept').val());
+                setSelectUiValue('#payBranch', $('#genPayBranch').val());
+                setSelectUiValue('#payDept', $('#genPayDept').val());
             }
 
-            setSelectValue('#payMonth', $('#genPayMonth').val());
-            setSelectValue('#payYear', $('#genPayYear').val());
-            setSelectValue('#payCutoff', $('#genPayCutoff').val());
+            setSelectUiValue('#payMonth', $('#genPayMonth').val());
+            setSelectUiValue('#payYear', $('#genPayYear').val());
+            setSelectUiValue('#payCutoff', $('#genPayCutoff').val());
+            setSelectUiValue('#payCoverageType', $('#genPayCoverageType').val() || 'cutoff');
+            $('#payCoverageFrom').val($('#baseDateFrom').val() || '');
+            $('#payCoverageTo').val($('#baseDateTo').val() || '');
+            $('.pay-coverage-range').toggle(($('#payCoverageType').val() || 'cutoff') !== 'cutoff');
 
+            clearTimeout(salaryLoadTimer);
             viewPayrollSalary();
         },
         errorCallback: function (xhr) {
-            const serverMessage = xhr?.responseJSON?.error || xhr?.responseJSON?.message || 'Payroll generation failed.';
+            $('#btnStorePayrollSalary').prop('disabled', false);
+            const serverMessage = xhr?.responseJSON?.message || 'Payroll generation failed.';
             showAlert('Error', serverMessage, 'error');
         }
     });
+}
+
+function confirmPayrollGeneration() {
+    const message = 'Matching draft payroll rows will be recalculated and replaced. Released payroll remains locked.';
+
+    if (typeof Swal !== 'undefined' && Swal.fire) {
+        Swal.fire({
+            title: 'Generate draft payroll?',
+            text: message,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, generate',
+            cancelButtonText: 'Cancel'
+        }).then(function (result) {
+            if (result.isConfirmed) {
+                storePayrollSalary();
+            }
+        });
+        return;
+    }
+
+    if (window.confirm(message)) {
+        storePayrollSalary();
+    }
 }
 
 function openSalaryDetail(employeeId, columnKey) {
@@ -616,6 +660,14 @@ function setSelectValue(selector, value) {
     }
 
     $(selector).trigger('change');
+}
+
+function setSelectUiValue(selector, value) {
+    $(selector).val(value || '');
+
+    if ($(selector).hasClass('select2-hidden-accessible')) {
+        $(selector).trigger('change.select2');
+    }
 }
 
 function formatMoney(value) {

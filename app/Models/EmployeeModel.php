@@ -66,6 +66,9 @@ use App\Models\TravelPass;
 
 class EmployeeModel extends Model
 {
+    public const SALARY_BASIS_FIXED = 'Fixed';
+    public const SALARY_BASIS_ATTENDANCE_BASED = 'Attendance-Based';
+
     protected $table = 'employee';
     protected $primaryKey = 'id';
     public $timestamps = false;
@@ -150,9 +153,28 @@ class EmployeeModel extends Model
 
     public function getSalaryBasisAttribute(): string
     {
-        return in_array((string) ($this->employee_type ?? 'regular'), ['outsourced', 'key_personnel'], true)
-            ? 'Fixed'
-            : 'Attendance-Based';
+        return self::salaryBasisForEmployeeType($this->employee_type);
+    }
+
+    public static function salaryBasisForEmployeeType(?string $employeeType): string
+    {
+        return self::usesFixedSalary($employeeType)
+            ? self::SALARY_BASIS_FIXED
+            : self::SALARY_BASIS_ATTENDANCE_BASED;
+    }
+
+    public static function effectiveSalaryBasis(?string $employeeType, bool $isProbationary): string
+    {
+        if ($isProbationary) {
+            return self::SALARY_BASIS_ATTENDANCE_BASED;
+        }
+
+        return self::salaryBasisForEmployeeType($employeeType);
+    }
+
+    public static function usesFixedSalary(?string $employeeType): bool
+    {
+        return in_array((string) ($employeeType ?: 'regular'), ['outsourced', 'key_personnel'], true);
     }
 
     public function travelPasses()

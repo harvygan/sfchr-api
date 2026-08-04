@@ -95,6 +95,7 @@ class EmployeeRetentionFilingController extends Controller
             ])],
             'deduction_start_date' => ['required', 'date'],
             'deduction_end_date' => ['required', 'date', 'after_or_equal:deduction_start_date'],
+            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_month_end,15,30'],
             'operations_manager_employee_id' => ['required', 'integer', 'exists:employee,id'],
             'purpose' => ['nullable', 'string', 'max:2000'],
         ]);
@@ -122,6 +123,7 @@ class EmployeeRetentionFilingController extends Controller
                 'request_origin' => EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED,
                 'retention_type' => $validated['retention_type'],
                 'deduction_start_date' => $validated['deduction_start_date'],
+                'deduction_frequency' => $validated['deduction_frequency'],
                 'deduction_end_date' => $validated['deduction_end_date'],
                 'operations_manager_employee_id' => (int) $manager->id,
                 'operations_manager_snapshot' => $manager->full_name,
@@ -176,6 +178,8 @@ class EmployeeRetentionFilingController extends Controller
             'deduction_amount' => (float) $request->deduction_amount,
             'retention_type' => $request->retention_type,
             'deduction_start_date' => optional($request->deduction_start_date)->format('Y-m-d'),
+            'deduction_frequency' => $request->deduction_frequency,
+            'deduction_frequency_label' => app(\App\Services\RetentionScheduleCalculator::class)->label($request->deduction_frequency),
             'deduction_end_date' => optional($request->deduction_end_date)->format('Y-m-d'),
             'operations_manager' => $request->operations_manager_snapshot ?: $request->operationsManager?->full_name,
             'status' => $request->status,
@@ -185,6 +189,7 @@ class EmployeeRetentionFilingController extends Controller
         if ($withDetails) {
             $payload['purpose'] = $request->purpose;
             $payload['payroll_setting_status'] = $request->approvedSetting?->status;
+            $payload['operations_manager_status'] = $request->operations_manager_status;
             $payload['rejection_reason'] = $request->operations_manager_rejection_reason;
         }
 

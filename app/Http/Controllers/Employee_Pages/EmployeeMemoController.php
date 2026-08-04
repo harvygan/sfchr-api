@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Employee_Pages;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\Memo;
+use App\Models\MemoDecisionMessage;
 use App\Models\MemoOffenseCategory;
 use App\Models\MemoResponse;
 use App\Models\MemoSeverityLevel;
@@ -129,6 +130,14 @@ class EmployeeMemoController extends Controller
                 return response()->json([
                     'status' => false,
                     'message' => 'Your account is restricted. Memo access is view-only at this time.',
+                ], 403);
+            }
+
+            // Enforce turn-based conversation: employee cannot respond again until HR replies.
+            if ($this->isAwaitingHrReply($memo)) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Please wait for HR\/Admin to reply before submitting another response.',
                 ], 403);
             }
 
@@ -330,7 +339,9 @@ class EmployeeMemoController extends Controller
             'acknowledged_at' => optional($memo->acknowledged_at)?->timezone($timezone)?->format('Y-m-d H:i:s'),
             'assigned_by_name' => $memo->assignedBy?->fullname ?? $memo->assignedBy?->username ?? 'Admin',
             'response_status' => $memo->response_status,
-            'requires_response' => ! $memo->hasSubmittedResponse() || $memo->effective_status === 'rejected',
+            'awaiting_hr_reply' => $this->isAwaitingHrReply($memo),
+            'requires_response' => (! $memo->hasSubmittedResponse() || $memo->effective_status === 'rejected')
+                && ! $this->isAwaitingHrReply($memo),
             'response' => $memo->hasSubmittedResponse() ? [
                 'response_text' => $memo->response->response_text,
                 'attachments' => $this->employeeResponseAttachmentItems($memo),
@@ -438,13 +449,16 @@ class EmployeeMemoController extends Controller
 
     private function employeeDecisionThreadItems(Memo $memo): array
     {
-        if (! Schema::hasTable('memo_decision_messages') || ! $memo->decision) {
+        if (! Schema::hasTable('memo_decision_messages')) {
             return [];
         }
 
-        $messages = $memo->decision->relationLoaded('messages')
-            ? $memo->decision->messages
-            : $memo->decision->messages()->with('decidedBy')->get();
+        // Query directly by memo_id — do NOT depend on $memo->decision being loaded
+        // so orphaned messages (after rejection/deletion of parent decision) still appear.
+        $messages = MemoDecisionMessage::query()
+            ->with('decidedBy')
+            ->where('memo_id', $memo->id)
+            ->get();
 
         return $messages
             ->sortBy([
@@ -452,7 +466,7 @@ class EmployeeMemoController extends Controller
                 ['id', 'asc'],
             ])
             ->values()
-            ->map(function ($message) {
+            ->map(function (MemoDecisionMessage $message) {
                 return [
                     'id' => $message->id,
                     'decision_type' => $message->decision_type,
@@ -464,6 +478,47 @@ class EmployeeMemoController extends Controller
                 ];
             })
             ->all();
+    }
+
+    /**
+     * Returns true when the employee has already responded and must wait
+     * for HR to post a decision message before they can respond again.
+     * This enforces a strict alternating (turn-based) conversation.
+     */
+    private function isAwaitingHrReply(Memo $memo): bool
+    {
+        // No responses yet — employee can always submit the first one.
+        $responses = $memo->relationLoaded('responses')
+            ? $memo->responses
+            : $memo->responses()->get();
+
+        if ($responses->isEmpty()) {
+            return false;
+        }
+
+        // If the current decision is 'rejected', HR has just replied — allow re-response.
+        if ($memo->effective_status === 'rejected') {
+            return false;
+        }
+
+        $latestResponseAt = $responses->max('responded_at');
+
+        if (! Schema::hasTable('memo_decision_messages')) {
+            // Table doesn't exist yet — any existing response means awaiting HR.
+            return true;
+        }
+
+        $latestDecisionAt = MemoDecisionMessage::query()
+            ->where('memo_id', $memo->id)
+            ->max('decided_at');
+
+        if (! $latestDecisionAt) {
+            // Employee has responded but no HR decision message yet.
+            return true;
+        }
+
+        // Employee is awaiting if their last response is MORE RECENT than the last HR reply.
+        return $latestResponseAt > $latestDecisionAt;
     }
 
     private function storeResponseAttachments(Request $request): array

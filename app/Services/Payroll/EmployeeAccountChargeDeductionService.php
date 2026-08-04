@@ -9,6 +9,8 @@ use App\Models\EmployeeAccountCharge;
 use App\Models\EmployeeAccountChargeDeduction;
 use App\Models\EmployeeAccountChargeSchedule;
 use App\Services\EmployeeAccountChargeService;
+use App\Services\CashAdvanceScheduleCalculator;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -16,9 +18,12 @@ use Illuminate\Support\Facades\DB;
 class EmployeeAccountChargeDeductionService
 {
     public const PAYTYPE_ACCOUNT_CHARGE = 5;
+    public const MINIMUM_PROTECTED_TAKE_HOME = CashAdvanceDeductionPolicy::MINIMUM_PROTECTED_TAKE_HOME;
 
     public function __construct(
         private readonly EmployeeAccountChargeService $accountChargeService
+        ,private readonly CashAdvanceDeductionPolicy $deductionPolicy
+        ,private readonly CashAdvanceScheduleCalculator $scheduleCalculator
     ) {
     }
 
@@ -89,48 +94,203 @@ class EmployeeAccountChargeDeductionService
         }
     }
 
-    public function dueRowsForEmployee(int $employeeId, int $month, int $year, int $period): Collection
+    public function reversePostedDeductionsByScheduleIds(Collection|array $scheduleIds, ?int $actorUserId = null): void
     {
-        return EmployeeAccountChargeSchedule::query()
-            ->with(['accountCharge.deduction'])
-            ->where('payroll_month', $month)
-            ->where('payroll_year', $year)
-            ->where('payroll_period', $period)
-            ->whereIn('status', [
-                EmployeeAccountChargeSchedule::STATUS_PENDING,
-                EmployeeAccountChargeSchedule::STATUS_PARTIAL,
-            ])
-            ->whereHas('accountCharge', function ($query) use ($employeeId) {
-                $query->where('employee_id', $employeeId)
-                    ->where('authorized_for_deduction', true)
-                    ->where('remaining_balance', '>', 0)
-                    ->whereIn('status', [
-                        EmployeeAccountCharge::STATUS_APPROVED,
-                        EmployeeAccountCharge::STATUS_ACTIVE,
-                        EmployeeAccountCharge::STATUS_ONGOING,
-                    ]);
-            })
-            ->orderBy('id')
-            ->get()
-            ->map(function (EmployeeAccountChargeSchedule $schedule) {
-                $charge = $schedule->accountCharge;
-                $amount = min(
-                    round((float) $schedule->scheduled_amount - (float) $schedule->deducted_amount, 2),
-                    round((float) $charge->remaining_balance, 2)
-                );
+        $scheduleIds = collect($scheduleIds)
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
 
-                return (object) [
-                    'payid' => (int) $charge->deduction_id,
-                    'amount' => round(max(0, $amount), 2),
-                    'lnid' => 0,
+        if ($scheduleIds->isEmpty()) {
+            return;
+        }
+
+        $deductions = EmployeeAccountChargeDeduction::query()
+            ->with(['accountCharge', 'schedule'])
+            ->whereIn('employee_account_charge_schedule_id', $scheduleIds->all())
+            ->where('status', EmployeeAccountChargeDeduction::STATUS_POSTED)
+            ->get();
+
+        if ($deductions->isEmpty()) {
+            return;
+        }
+
+        $chargeIds = [];
+
+        foreach ($deductions as $deduction) {
+            $deduction->update([
+                'status' => EmployeeAccountChargeDeduction::STATUS_REVERSED,
+                'reversed_at' => now(),
+            ]);
+
+            if ($deduction->schedule) {
+                $this->refreshScheduleFromPostedDeductions($deduction->schedule);
+            }
+
+            if ($deduction->accountCharge) {
+                $chargeIds[] = (int) $deduction->accountCharge->id;
+
+                $this->accountChargeService->writeHistory(
+                    charge: $deduction->accountCharge,
+                    cashAdvance: $this->cashAdvanceForCharge($deduction->accountCharge),
+                    action: 'payroll_deduction_reversed',
+                    description: sprintf(
+                        'Reversed payroll deduction during flexible payroll regeneration: charge_id=%d, schedule_id=%d, amount=%s.',
+                        (int) $deduction->employee_account_charge_id,
+                        (int) $deduction->employee_account_charge_schedule_id,
+                        number_format((float) $deduction->amount, 2, '.', '')
+                    ),
+                    oldValues: null,
+                    newValues: $deduction->fresh()->toArray(),
+                    actorUserId: $actorUserId
+                );
+            }
+        }
+
+        foreach (array_unique($chargeIds) as $chargeId) {
+            $charge = EmployeeAccountCharge::find($chargeId);
+            if ($charge) {
+                $this->accountChargeService->recomputeChargeTotals($charge, $actorUserId);
+            }
+        }
+    }
+
+    public function dueRowsForEmployee(
+        int $employeeId,
+        int $month,
+        int $year,
+        int $period,
+        string $coverageType = 'cutoff',
+        ?string $coverageFrom = null,
+        ?string $coverageTo = null,
+        ?float $projectedNetBeforeCashAdvance = null,
+        ?float $grossEarnings = null,
+        ?string $payrollRunKey = null
+    ): Collection
+    {
+        $payrollRunKey ??= sprintf('%04d-%02d-%d-%s-%s-%s', $year, $month, $period, $coverageType, $coverageFrom ?? '', $coverageTo ?? '');
+        $coverageEnd = $coverageTo ?: Carbon::create($year, $month, 1)->endOfMonth()->toDateString();
+        $charges = EmployeeAccountCharge::query()
+            ->with(['deduction', 'additionalDeductionRequests'])
+            ->where('employee_id', $employeeId)
+            ->where('authorized_for_deduction', true)
+            ->where('remaining_balance', '>', 0)
+            ->whereIn('status', [EmployeeAccountCharge::STATUS_APPROVED, EmployeeAccountCharge::STATUS_ACTIVE, EmployeeAccountCharge::STATUS_ONGOING])
+            ->orderBy('approved_at')->orderBy('id')->get();
+
+        $rows = collect();
+        $availableNet = $projectedNetBeforeCashAdvance;
+        foreach ($charges as $charge) {
+            if ($charge->schedule_mode === 'run_aware') {
+                if ($charge->start_deduction_date && Carbon::parse($coverageEnd)->lt(Carbon::parse($charge->start_deduction_date))) continue;
+                $frequency = $this->scheduleCalculator->normalizeFrequency($charge->deduction_frequency ?? null, (int) $charge->deduction_interval_days);
+                if (!$this->scheduleCalculator->isEligiblePayroll($frequency, $period, $coverageType, $coverageEnd)) continue;
+                $this->ensureProjectedSchedule($charge);
+                $schedules = $charge->schedules()
+                    ->whereNotNull('installment_sequence')
+                    ->whereNotNull('scheduled_deduction_date')
+                    ->whereDate('scheduled_deduction_date', '<=', $coverageEnd)
+                    ->whereIn('status', [EmployeeAccountChargeSchedule::STATUS_PENDING, EmployeeAccountChargeSchedule::STATUS_PARTIAL])
+                    ->orderBy('installment_sequence')->get();
+            } else {
+                $schedules = $charge->schedules()->where('payroll_month', $month)->where('payroll_year', $year)->where('payroll_period', $period)
+                    ->whereIn('status', [EmployeeAccountChargeSchedule::STATUS_PENDING, EmployeeAccountChargeSchedule::STATUS_PARTIAL])->get();
+            }
+            if ($schedules->isEmpty()) continue;
+
+            $carryover = $charge->schedule_mode === 'run_aware' ? round((float) $charge->carryover_amount, 2) : 0.0;
+            $dueRows = collect();
+            foreach ($schedules as $index => $schedule) {
+                $scheduledDate = $schedule->scheduled_deduction_date ?: $schedule->due_date;
+                $additional = $this->additionalAmountForDate($charge, $scheduledDate);
+                $baseDue = round(max(0, (float) $schedule->scheduled_amount - (float) $schedule->deducted_amount), 2);
+                $amount = round($baseDue + $additional + ($index === 0 ? $carryover : 0), 2);
+                if ($amount > 0) $dueRows->push(['schedule' => $schedule, 'amount' => $amount, 'carryover' => $index === 0 ? $carryover : 0]);
+            }
+            $totalDue = round(min((float) $charge->remaining_balance, $dueRows->sum('amount')), 2);
+            if ($totalDue <= 0) continue;
+            $skipReason = $this->deductionPolicy->skipReason($availableNet, $grossEarnings, $totalDue);
+            if ($skipReason) {
+                foreach ($dueRows as $dueRow) $this->recordSkippedAttempt($charge, $dueRow['schedule'], round(max(0, $dueRow['amount'] - $dueRow['carryover']), 2), $skipReason);
+                continue;
+            }
+
+            $remainingToAllocate = $totalDue;
+            $availableNet = $availableNet === null ? null : round($availableNet - $totalDue, 2);
+            foreach ($dueRows as $dueRow) {
+                $amount = round(min($remainingToAllocate, $dueRow['amount']), 2);
+                if ($amount <= 0) continue;
+                $remainingToAllocate = round($remainingToAllocate - $amount, 2);
+                $rows->push((object) [
+                    'payid' => (int) $charge->deduction_id, 'amount' => $amount, 'lnid' => 0,
                     'ssscon' => (int) ($charge->deduction?->ssscon ?? 0),
                     'employee_account_charge_id' => (int) $charge->id,
-                    'employee_account_charge_schedule_id' => (int) $schedule->id,
+                    'employee_account_charge_schedule_id' => (int) $dueRow['schedule']->id,
                     'charge_source_type' => (string) $charge->source_type,
-                ];
-            })
-            ->filter(fn ($row) => (float) $row->amount > 0)
-            ->values();
+                    'payroll_run_key' => $payrollRunKey,
+                ]);
+            }
+        }
+        return $rows->values();
+    }
+
+    private function additionalAmountForDate(EmployeeAccountCharge $charge, $scheduledDate): float
+    {
+        if (!$scheduledDate) return 0.0;
+        $date = Carbon::parse($scheduledDate);
+        $approved = $charge->relationLoaded('additionalDeductionRequests')
+            ? $charge->additionalDeductionRequests->where('status', 'approved')->filter(fn ($request) => ($request->approved_effective_date ?: $request->requested_effective_date) && Carbon::parse($request->approved_effective_date ?: $request->requested_effective_date)->lte($date))->sortByDesc(fn ($request) => ($request->approved_effective_date ?: $request->requested_effective_date)->format('Y-m-d'))->first()
+            : null;
+        if ($approved) return (float) ($approved->approved_amount ?? 0);
+        if ($charge->additional_deduction_effective_date && $date->gte(Carbon::parse($charge->additional_deduction_effective_date))) return (float) $charge->additional_recurring_deduction;
+        return 0.0;
+    }
+
+    private function ensureProjectedSchedule(EmployeeAccountCharge $charge): void
+    {
+        if ($charge->schedules()->whereNotNull('installment_sequence')->exists()) return;
+        $startDate = $charge->start_deduction_date ?: optional($charge->approved_at)->toDateString();
+        if (!$startDate || (int) $charge->number_of_payments <= 0) return;
+        $frequency = $this->scheduleCalculator->normalizeFrequency($charge->deduction_frequency ?? null, (int) $charge->deduction_interval_days ?: 15);
+        $dates = $this->scheduleCalculator->payrollDates($startDate, $frequency, (int) $charge->number_of_payments);
+        $remaining = round((float) $charge->approved_amount, 2);
+        foreach ($dates as $sequence => $date) {
+            if ($remaining <= 0) break;
+            $amount = round(min((float) $charge->deduction_per_payroll, $remaining), 2);
+            $charge->schedules()->create([
+                'installment_sequence' => $sequence,
+                'scheduled_deduction_date' => $date->toDateString(),
+                'payroll_month' => $date->month,
+                'payroll_year' => $date->year,
+                'payroll_period' => null,
+                'scheduled_amount' => $amount,
+                'normal_amount' => $amount,
+                'deducted_amount' => 0,
+                'remaining_after' => round($remaining - $amount, 2),
+                'status' => EmployeeAccountChargeSchedule::STATUS_PENDING,
+                'due_date' => $date->toDateString(),
+            ]);
+            $remaining = round($remaining - $amount, 2);
+        }
+        $updates = [];
+        if (!$charge->deduction_interval_days) $updates['deduction_interval_days'] = $this->scheduleCalculator->intervalFromFrequency($frequency);
+        if (!$charge->deduction_frequency) $updates['deduction_frequency'] = $frequency;
+        if ($updates) $charge->update($updates);
+    }
+
+    private function recordSkippedAttempt(EmployeeAccountCharge $charge, EmployeeAccountChargeSchedule $schedule, float $amount, string $reason): void
+    {
+        DB::transaction(function () use ($charge, $schedule, $amount, $reason) {
+            $locked = EmployeeAccountCharge::query()->whereKey($charge->id)->lockForUpdate()->first();
+            $lockedSchedule = EmployeeAccountChargeSchedule::query()->whereKey($schedule->id)->lockForUpdate()->first();
+            if (!$locked || !$lockedSchedule || $lockedSchedule->status === EmployeeAccountChargeSchedule::STATUS_SKIPPED) return;
+            $lockedSchedule->update(['status' => EmployeeAccountChargeSchedule::STATUS_SKIPPED, 'skip_reason' => $reason]);
+            $locked->update([
+                'carryover_amount' => round((float) $locked->carryover_amount + $amount, 2),
+                'skipped_payroll_count' => (int) $locked->skipped_payroll_count + 1,
+            ]);
+        });
     }
 
     public function postDeduction(
@@ -142,6 +302,10 @@ class EmployeeAccountChargeDeductionService
         float $amount,
         int $chargeId,
         int $scheduleId,
+        ?string $payrollRunKey = null,
+        string $coverageType = 'cutoff',
+        ?string $coverageFrom = null,
+        ?string $coverageTo = null,
         ?int $actorUserId = null
     ): void {
         $actorUserId ??= Auth::id();
@@ -155,15 +319,18 @@ class EmployeeAccountChargeDeductionService
             $amount,
             $chargeId,
             $scheduleId,
+            $payrollRunKey,
+            $coverageType,
+            $coverageFrom,
+            $coverageTo,
             $actorUserId
         ) {
-            $ledger = EmployeeAccountChargeDeduction::query()->updateOrCreate(
-                [
-                    'employee_account_charge_id' => $chargeId,
-                    'payroll_month' => $month,
-                    'payroll_year' => $year,
-                    'payroll_period' => $period,
-                ],
+            $match = ['employee_account_charge_id' => $chargeId, 'payroll_month' => $month, 'payroll_year' => $year, 'payroll_period' => $period];
+            if ($payrollRunKey !== null) {
+                $match['employee_account_charge_schedule_id'] = $scheduleId;
+                $match['payroll_run_key'] = $payrollRunKey;
+            }
+            $ledger = EmployeeAccountChargeDeduction::query()->updateOrCreate($match,
                 [
                     'employee_account_charge_schedule_id' => $scheduleId,
                     'employee_id' => $employeeId,
@@ -172,6 +339,14 @@ class EmployeeAccountChargeDeductionService
                     'payrelease_emid' => $employeeId,
                     'payrelease_payid' => $deductionId,
                     'payrelease_paytype' => self::PAYTYPE_ACCOUNT_CHARGE,
+                    'payroll_run_key' => $payrollRunKey,
+                    'payroll_coverage_type' => $coverageType,
+                    'payroll_coverage_from' => $coverageFrom,
+                    'payroll_coverage_to' => $coverageTo,
+                    'base_due_amount' => $this->baseDueAmount($chargeId, $scheduleId, $amount),
+                    'additional_due_amount' => $this->additionalDueAmount($chargeId, $scheduleId, $amount),
+                    'carryover_amount' => $this->carryoverDueAmount($chargeId, $amount),
+                    'attempted_amount' => round($amount, 2),
                     'status' => EmployeeAccountChargeDeduction::STATUS_POSTED,
                     'posted_at' => now(),
                     'reversed_at' => null,
@@ -186,6 +361,11 @@ class EmployeeAccountChargeDeductionService
 
             $charge = EmployeeAccountCharge::find($chargeId);
             if ($charge) {
+                $charge->update([
+                    'successful_deduction_count' => (int) $charge->successful_deduction_count + 1,
+                    'carryover_amount' => max(0, round((float) $charge->carryover_amount - (float) $amount, 2)),
+                    'last_successful_deduction_date' => now()->toDateString(),
+                ]);
                 $this->accountChargeService->recomputeChargeTotals($charge, $actorUserId);
 
                 $this->accountChargeService->writeHistory(
@@ -226,6 +406,27 @@ class EmployeeAccountChargeDeductionService
             'deducted_amount' => $postedAmount,
             'status' => $status,
         ]);
+    }
+
+    private function baseDueAmount(int $chargeId, int $scheduleId, float $amount): float
+    {
+        $schedule = EmployeeAccountChargeSchedule::find($scheduleId);
+        return round(min($amount, max(0, (float) ($schedule?->scheduled_amount ?? $amount) - (float) ($schedule?->deducted_amount ?? 0))), 2);
+    }
+
+    private function additionalDueAmount(int $chargeId, int $scheduleId, float $amount): float
+    {
+        $charge = EmployeeAccountCharge::find($chargeId);
+        $schedule = EmployeeAccountChargeSchedule::find($scheduleId);
+        if (!$charge || !$schedule) return 0;
+        $date = $schedule->scheduled_deduction_date ?: $schedule->due_date;
+        if (!$date || ($charge->additional_deduction_effective_date && Carbon::parse($date)->lt(Carbon::parse($charge->additional_deduction_effective_date)))) return 0;
+        return round(min((float) $charge->additional_recurring_deduction, max(0, $amount - $this->baseDueAmount($chargeId, $scheduleId, $amount))), 2);
+    }
+
+    private function carryoverDueAmount(int $chargeId, float $amount): float
+    {
+        return round(min($amount, (float) (EmployeeAccountCharge::find($chargeId)?->carryover_amount ?? 0)), 2);
     }
 
     private function cashAdvanceForCharge(EmployeeAccountCharge $charge): ?CashAdvance

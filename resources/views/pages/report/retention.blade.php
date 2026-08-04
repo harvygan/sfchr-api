@@ -202,6 +202,7 @@ window.pageConfig = {
         printSettings: @json(route('report.retention.print_settings')),
         savePrintSettings: @json(route('report.retention.print_settings.save')),
         transactions: @json(route('report.retention.transactions', ['employeeId' => '__ID__']))
+        ,breakdown: @json(route('report.retention.breakdown', ['id' => '__ID__']))
     },
     permissions: {
         print: @json(auth()->user()?->can('report retention print') ?? false),

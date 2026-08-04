@@ -84,13 +84,14 @@ function loadRows() {
 }
 
 function detailTable(title, rows, columns) {
+    const emptyMessage = title.includes('Actual Payroll') ? 'No payroll deduction has been posted yet.' : 'No records found.';
     return `
         <h6 class="fw-semibold mt-3">${title}</h6>
         <div class="table-responsive">
             <table class="table table-sm table-bordered">
                 <thead><tr>${columns.map(col => `<th>${col.label}</th>`).join('')}</tr></thead>
                 <tbody>
-                    ${(rows || []).map(row => `<tr>${columns.map(col => `<td>${escapeHtml(row[col.key] ?? '')}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${columns.length}" class="text-muted">No records found.</td></tr>`}
+                    ${(rows || []).map(row => `<tr>${columns.map(col => `<td>${escapeHtml(row[col.key] ?? '')}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${columns.length}" class="text-muted">${emptyMessage}</td></tr>`}
                 </tbody>
             </table>
         </div>`;
@@ -111,16 +112,24 @@ function showCharge(id, type) {
                 <div class="col-md-3"><small class="text-muted">Paid</small><div class="fw-semibold">${money(row.paid_amount)}</div></div>
                 <div class="col-md-3"><small class="text-muted">Balance</small><div class="fw-semibold">${money(row.remaining_balance)}</div></div>
             </div>
-            ${detailTable('Schedule', row.schedules, [
-                { key: 'period', label: 'Period' },
-                { key: 'scheduled_amount', label: 'Scheduled' },
-                { key: 'deducted_amount', label: 'Deducted' },
-                { key: 'remaining_after', label: 'Remaining After' },
+            <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}; start date: ${escapeHtml(row.start_deduction_date || '')}.</div>
+            ${detailTable('Projected Amortization Plan', row.schedules, [
+                { key: 'installment_sequence', label: 'No.' },
+                { key: 'scheduled_date', label: 'Scheduled Date' },
+                { key: 'base_amount', label: 'Base Amount' },
+                { key: 'additional_amount', label: 'Additional Amount' },
+                { key: 'projected_total', label: 'Projected Total' },
+                { key: 'remaining_after', label: 'Projected Remaining' },
                 { key: 'status', label: 'Status' }
             ])}
-            ${detailTable('Payroll Deduction Ledger', row.deductions, [
-                { key: 'period', label: 'Period' },
-                { key: 'amount', label: 'Amount' },
+            ${detailTable('Actual Payroll Deduction History', row.deductions, [
+                { key: 'coverage', label: 'Payroll Coverage' },
+                { key: 'scheduled_date', label: 'Scheduled Installment' },
+                { key: 'base_due_amount', label: 'Base Due' },
+                { key: 'additional_due_amount', label: 'Additional Due' },
+                { key: 'carryover_amount', label: 'Carryover' },
+                { key: 'attempted_amount', label: 'Attempted' },
+                { key: 'amount', label: 'Deducted' },
                 { key: 'status', label: 'Status' },
                 { key: 'posted_at', label: 'Posted At' },
                 { key: 'reversed_at', label: 'Reversed At' }

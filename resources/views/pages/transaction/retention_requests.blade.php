@@ -88,6 +88,7 @@
                 <a href="{{ route('transaction.retention_withdrawals.index') }}" class="btn btn-outline-secondary btn-sm">
                     Withdrawal Requests
                 </a>
+                <button type="button" class="btn btn-outline-warning btn-sm" id="retentionStopToggle">Stop Retention Requests <span class="badge bg-warning text-dark" id="retentionStopCount">0</span></button>
                 @can('transaction retention requests create')
                 <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#retentionRequestModal">
                     <i class="bi bi-plus-circle"></i> New Retention Request
@@ -146,6 +147,7 @@
                     <tbody></tbody>
                 </table>
             </div>
+            <div class="d-none" id="retentionStopView"><div class="table-responsive"><table class="table table-hover align-middle w-100" id="retentionStopTable"><thead class="table-light"><tr><th>Reference</th><th>Employee</th><th>Retention</th><th>Authorized</th><th>Deduction</th><th>Reason</th><th>Requested</th><th>Actions</th></tr></thead><tbody></tbody></table></div></div>
         </div>
     </div>
 </div>
@@ -205,6 +207,11 @@
                                     <label class="form-label fw-semibold">Total Amount</label>
                                     <input type="number" class="form-control" id="totalAmount" name="total_amount" min="0.01" step="0.01" placeholder="Optional">
                                 </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold" for="retentionOperationsManagerSelect">Operations Manager / Approver</label>
+                                    <select class="form-select" id="retentionOperationsManagerSelect" name="operations_manager_employee_id" required></select>
+                                    <div class="form-text">Manager approval is required before the employee can acknowledge this HR-filed request.</div>
+                                </div>
                                 <div class="col-md-12">
                                     <label class="form-label fw-semibold">Purpose</label>
                                     <textarea class="form-control" id="purpose" name="purpose" rows="3" required placeholder="State the business reason and employee authorization context."></textarea>
@@ -215,28 +222,17 @@
                         <div class="retention-section mb-3">
                             <div class="retention-section-title">3. Payment Schedule</div>
                             <div class="row g-3">
-                                <div class="col-md-12">
-                                    <label class="form-label fw-semibold">Payment Schedule</label>
-                                    <input type="text" class="form-control" id="paymentSchedule" name="payment_schedule" placeholder="Example: Every payroll period until cancelled or completed">
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold" for="deductionStartDate">Start Deduction Date</label>
+                                    <input type="date" class="form-control" id="deductionStartDate" name="deduction_start_date" value="{{ now()->toDateString() }}" required>
                                 </div>
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Start Month</label>
-                                    <select class="form-select" id="startMonth" name="start_month" required>
-                                        @foreach(range(1, 12) as $month)
-                                            <option value="{{ $month }}" @selected($month === now()->month)>{{ DateTime::createFromFormat('!m', (string) $month)->format('F') }}</option>
-                                        @endforeach
+                                <div class="col-md-6">
+                                    <label class="form-label fw-semibold" for="deductionFrequency">Deduction Frequency</label>
+                                    <select class="form-select" id="deductionFrequency" name="deduction_frequency" required>
+                                        <option value="semi_monthly">Every Payroll — 15th and Month-End</option>
+                                        <option value="monthly_month_end">Monthly — Month-End Payroll Only</option>
                                     </select>
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Start Year</label>
-                                    <input type="number" class="form-control" id="startYear" name="start_year" value="{{ now()->year }}" min="2000" max="2100" required>
-                                </div>
-                                <div class="col-md-4">
-                                    <label class="form-label fw-semibold">Pay Period</label>
-                                    <select class="form-select" id="startPayPeriod" name="start_pay_period" required>
-                                        <option value="1">15th Payroll</option>
-                                        <option value="2">30th Payroll</option>
-                                    </select>
+                                    <div class="form-text">Every Payroll deducts during both cutoffs. Monthly deducts only during the month-end payroll.</div>
                                 </div>
                             </div>
                         </div>
@@ -285,6 +281,9 @@ window.pageConfig = {
         store: @json(route('transaction.retention_requests.store')),
         cancel: @json(route('transaction.retention_requests.cancel', ['id' => '__ID__'])),
         employees: @json(route('transaction.retention_requests.employees'))
+        ,stopList: @json(route('transaction.retention_requests.stop_requests.list'))
+        ,stopApprove: @json(route('transaction.retention_requests.stop_requests.approve',['id'=>'__ID__']))
+        ,stopReject: @json(route('transaction.retention_requests.stop_requests.reject',['id'=>'__ID__']))
     },
     permissions: {
         create: @json(auth()->user()?->can('transaction retention requests create') ?? false),

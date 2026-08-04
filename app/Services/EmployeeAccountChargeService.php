@@ -16,6 +16,13 @@ use Illuminate\Validation\ValidationException;
 
 class EmployeeAccountChargeService
 {
+    public function __construct(
+        private readonly CashAdvanceAmortizationCalculator $amortizationCalculator,
+        private readonly CashAdvanceScheduleCalculator $scheduleCalculator
+    )
+    {
+    }
+
     public function approveCashAdvance(CashAdvance $cashAdvance, array $data, ?int $actorUserId = null): EmployeeAccountCharge
     {
         $actorUserId ??= Auth::id();
@@ -42,11 +49,16 @@ class EmployeeAccountChargeService
         }
 
         $approvedAmount = round((float) $data['approved_amount'], 2);
-        $deductionPerPayroll = round((float) $data['deduction_per_payroll'], 2);
+        if ($approvedAmount > round((float) $cashAdvance->requested_amount, 2)) {
+            throw ValidationException::withMessages(['approved_amount' => 'Approved amount cannot exceed the requested amount.']);
+        }
+
+        $basis = (string) ($data['amortization_basis'] ?? 'deduction_amount');
+        $amortization = $this->amortizationCalculator->calculate($approvedAmount, $basis, isset($data['deduction_per_payroll']) ? (float) $data['deduction_per_payroll'] : null, isset($data['number_of_payments']) ? (int) $data['number_of_payments'] : null);
+        $approvedAmount = $amortization['approved_amount'];
+        $deductionPerPayroll = $amortization['deduction_per_payroll'];
+        $numberOfPayments = $amortization['number_of_payments'];
         $payrollAmortizedAmount = $approvedAmount;
-        $numberOfPayments = $deductionPerPayroll > 0
-            ? (int) ceil($payrollAmortizedAmount / $deductionPerPayroll)
-            : (int) $data['number_of_payments'];
 
         if ($approvedAmount <= 0 || $deductionPerPayroll <= 0 || $numberOfPayments <= 0 || $payrollAmortizedAmount <= 0) {
             throw ValidationException::withMessages([
@@ -55,9 +67,15 @@ class EmployeeAccountChargeService
         }
 
         $deductionId = (int) ($data['deduction_id'] ?? $this->cashAdvanceDeductionId());
-        $startMonth = (int) $data['start_month'];
-        $startYear = (int) $data['start_year'];
-        $startPayPeriod = (int) $data['start_pay_period'];
+        $startDate = Carbon::parse((string) $data['start_deduction_date'])->startOfDay();
+        $startMonth = (int) ($data['start_month'] ?? $startDate->month);
+        $startYear = (int) ($data['start_year'] ?? $startDate->year);
+        $startPayPeriod = (int) ($data['start_pay_period'] ?? 0);
+        $intervalDays = (int) ($data['deduction_interval_days'] ?? 0);
+        if (!in_array($intervalDays, [15, 30], true)) {
+            throw ValidationException::withMessages(['deduction_interval_days' => 'Deduction frequency must be every payroll or monthly month-end.']);
+        }
+        $frequency = $this->scheduleCalculator->normalizeFrequency($data['deduction_frequency'] ?? null, $intervalDays);
         $remarks = $data['remarks'] ?? null;
 
         return DB::transaction(function () use (
@@ -65,6 +83,10 @@ class EmployeeAccountChargeService
             $approvedAmount,
             $deductionPerPayroll,
             $numberOfPayments,
+            $basis,
+            $startDate,
+            $intervalDays,
+            $frequency,
             $payrollAmortizedAmount,
             $deductionId,
             $startMonth,
@@ -121,7 +143,16 @@ class EmployeeAccountChargeService
                 'paid_amount' => 0,
                 'remaining_balance' => $payrollAmortizedAmount,
                 'deduction_per_payroll' => $deductionPerPayroll,
+                'amortization_basis' => $basis,
                 'number_of_payments' => $numberOfPayments,
+                'successful_deduction_count' => 0,
+                'skipped_payroll_count' => 0,
+                'additional_recurring_deduction' => 0,
+                'carryover_amount' => 0,
+                'start_deduction_date' => $startDate->toDateString(),
+                'deduction_interval_days' => $intervalDays,
+                'deduction_frequency' => $frequency,
+                'schedule_mode' => 'run_aware',
                 'retention_amount' => 0,
                 'start_month' => $startMonth,
                 'start_year' => $startYear,
@@ -137,29 +168,7 @@ class EmployeeAccountChargeService
                 'updated_by' => $actorUserId,
             ]);
 
-            $this->generateSchedule(
-                charge: $charge,
-                startMonth: $startMonth,
-                startYear: $startYear,
-                startPayPeriod: $startPayPeriod,
-                payments: $numberOfPayments,
-                approvedAmount: $payrollAmortizedAmount,
-                deductionPerPayroll: $deductionPerPayroll
-            );
-
-            $lastSchedule = $charge->schedules()
-                ->orderByDesc('payroll_year')
-                ->orderByDesc('payroll_month')
-                ->orderByDesc('payroll_period')
-                ->first();
-
-            if ($lastSchedule) {
-                $charge->update([
-                    'end_month' => (int) $lastSchedule->payroll_month,
-                    'end_year' => (int) $lastSchedule->payroll_year,
-                    'end_pay_period' => (int) $lastSchedule->payroll_period,
-                ]);
-            }
+            $this->generateProjectedSchedule($charge, $startDate, $intervalDays, $numberOfPayments, $approvedAmount, $deductionPerPayroll);
 
             $this->writeHistory(
                 charge: $charge,
@@ -184,14 +193,12 @@ class EmployeeAccountChargeService
                 cashAdvance: $cashAdvance,
                 action: 'amortization_schedule_created',
                 description: sprintf(
-                    'Created amortization schedule for cash advance: charge_id=%d, start=%04d-%02d period=%d, end=%04d-%02d period=%d.',
+                    'Created cash-advance amortization plan: charge_id=%d, start_date=%s, frequency=%s, planned_payments=%d, projected_end_date=%s.',
                     (int) $charge->id,
-                    (int) $charge->start_year,
-                    (int) $charge->start_month,
-                    (int) $charge->start_pay_period,
-                    (int) $charge->end_year,
-                    (int) $charge->end_month,
-                    (int) $charge->end_pay_period
+                    $startDate->toDateString(),
+                    $frequency,
+                    $numberOfPayments,
+                    $this->scheduleCalculator->payrollDates($startDate, $frequency, $numberOfPayments)[max(0, $numberOfPayments - 1)]->toDateString()
                 ),
                 oldValues: null,
                 newValues: $charge->schedules()->get()->toArray(),
@@ -394,6 +401,32 @@ class EmployeeAccountChargeService
             ]);
 
             [$month, $year, $period] = $this->nextPayrollPeriod($month, $year, $period);
+        }
+    }
+
+    private function generateProjectedSchedule(EmployeeAccountCharge $charge, Carbon $startDate, int $intervalDays, int $payments, float $approvedAmount, float $deductionPerPayroll): void
+    {
+        $charge->schedules()->whereNull('payroll_run_key')->delete();
+        $remaining = round($approvedAmount, 2);
+        $frequency = $this->scheduleCalculator->normalizeFrequency($charge->deduction_frequency ?? null, $intervalDays);
+        foreach ($this->scheduleCalculator->payrollDates($startDate, $frequency, $payments) as $sequence => $scheduledDate) {
+            if ($remaining <= 0) break;
+            $amount = round(min($deductionPerPayroll, $remaining), 2);
+            EmployeeAccountChargeSchedule::create([
+                'employee_account_charge_id' => $charge->id,
+                'installment_sequence' => $sequence,
+                'scheduled_deduction_date' => $scheduledDate->toDateString(),
+                'payroll_month' => $scheduledDate->month,
+                'payroll_year' => $scheduledDate->year,
+                'payroll_period' => null,
+                'scheduled_amount' => $amount,
+                'normal_amount' => $amount,
+                'deducted_amount' => 0,
+                'remaining_after' => round($remaining - $amount, 2),
+                'status' => EmployeeAccountChargeSchedule::STATUS_PENDING,
+                'due_date' => $scheduledDate->toDateString(),
+            ]);
+            $remaining = round($remaining - $amount, 2);
         }
     }
 

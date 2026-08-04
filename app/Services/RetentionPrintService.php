@@ -88,12 +88,16 @@ class RetentionPrintService
                 'deduction_amount' => (float) $request->deduction_amount,
                 'purpose' => $request->purpose,
                 'start_date' => $this->startDateText($request),
+                'frequency' => app(RetentionScheduleCalculator::class)->label($request->deduction_frequency),
                 'pay_period' => $this->payPeriodLabel($request->start_pay_period),
             ],
             'signatories' => [
                 'employee_label' => $settings->employee_signature_label,
                 'noted_by_label' => $settings->noted_by_signature_label,
                 'noted_by' => $request->noted_by_snapshot ?: $settings->default_noted_by,
+                'operations_manager' => $request->operations_manager_status === 'approved' ? ($request->operations_manager_snapshot ?: 'Operations Manager') : 'Pending Operations Manager Approval',
+                'operations_manager_status' => $request->operations_manager_status,
+                'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
             ],
         ];
     }
@@ -163,6 +167,9 @@ class RetentionPrintService
 
     private function startDateText(EmployeeRetentionRequest $request): string
     {
+        if ($request->deduction_start_date) {
+            return $request->deduction_start_date->format('F d, Y');
+        }
         if (!$request->start_month || !$request->start_year) {
             return '-';
         }

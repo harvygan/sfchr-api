@@ -497,6 +497,25 @@
             <select class="form-select" id="filterPeriod"></select>
           </div>
 
+          <div class="col-lg-2 col-md-6">
+            <label class="form-label fw-semibold mb-1">Coverage Type</label>
+            <select class="form-select" id="filterCoverageType">
+              <option value="cutoff">Regular Cutoff</option>
+              <option value="weekly">Weekly</option>
+              <option value="custom">Custom Date Range</option>
+            </select>
+          </div>
+
+          <div class="col-lg-2 col-md-6 payroll-coverage-range">
+            <label class="form-label fw-semibold mb-1">Coverage From</label>
+            <input type="date" class="form-control" id="filterCoverageFrom">
+          </div>
+
+          <div class="col-lg-2 col-md-6 payroll-coverage-range">
+            <label class="form-label fw-semibold mb-1">Coverage To</label>
+            <input type="date" class="form-control" id="filterCoverageTo">
+          </div>
+
           <div class="col-lg-1 col-md-6">
             <label class="form-label fw-semibold mb-1">On Hold</label>
             <div class="form-check form-switch mt-2">

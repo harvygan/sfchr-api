@@ -24,6 +24,7 @@ use App\Models\Ovtimeset;
 use App\Models\SalaryGrade;
 use App\Models\SchedSpecial;
 use App\Services\DTR\DtrEvaluationService;
+use App\Services\DTR\DtrMachineLogParser;
 use App\Services\DTR\DtrOtEvaluationService;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
@@ -41,6 +42,7 @@ class DtrRecordController extends Controller
     public function __construct(
         private DtrEvaluationService $dtrEvaluationService,
         private DtrOtEvaluationService $dtrOtEvaluationService,
+        private DtrMachineLogParser $dtrMachineLogParser,
         private readonly ActivityLogger $activityLogger
     ) {
         $this->middleware('auth');
@@ -410,8 +412,17 @@ class DtrRecordController extends Controller
                 $row->otdtr = $this->ghourmin($otMinutes);
             }
 
+            $row->_date_key = $date;
+            $row->_seq = 0;
+
             if ($processedRows !== []) {
-                $remainingProcessedRows = collect($processedRows);
+                $sortedOtRows = collect($processedRows)
+                    ->sortBy(function ($pRow) {
+                        return $this->normalizeNullableTime($pRow->otin ?? null)
+                            ?: $this->normalizeNullableTime($pRow->otout ?? null)
+                            ?: '99:99:99';
+                    })
+                    ->values();
 
                 if (
                     $this->isBlankDtrTime($row->amin ?? null)
@@ -421,43 +432,39 @@ class DtrRecordController extends Controller
                     $row->pmout = '';
                 }
 
-                $row->otin = '';
-                $row->otout = '';
-                $row->otdtr = '';
+                $firstOt = $sortedOtRows->first();
+                if ($firstOt) {
+                    if (! $this->isBlankDtrTime($firstOt->otin ?? null)) {
+                        $row->otin = $firstOt->otin;
+                    }
 
-                $overnightRows = $remainingProcessedRows->filter(function ($processedRow) {
-                    $hasOtIn = ! $this->isBlankDtrTime($processedRow->otin ?? null);
-                    $hasOtOut = ! $this->isBlankDtrTime($processedRow->otout ?? null);
+                    if (! $this->isBlankDtrTime($firstOt->otout ?? null)) {
+                        $row->otout = $firstOt->otout;
+                    }
 
-                    return $hasOtIn xor $hasOtOut;
+                    if (! empty($firstOt->otdtr)) {
+                        $row->otdtr = $firstOt->otdtr;
+                    }
+                }
+
+                $subRows = $sortedOtRows->slice(1)->values()->map(function ($pRow, $index) use ($date) {
+                    return (object) [
+                        '_date_key' => $date,
+                        '_seq' => $index + 1,
+                        'dtrdate' => '',
+                        'amin' => '',
+                        'amout' => '',
+                        'pmin' => '',
+                        'pmout' => '',
+                        'otin' => $pRow->otin ?? '',
+                        'otout' => $pRow->otout ?? '',
+                        'olev' => '',
+                        'cntprob' => '',
+                        'otdtr' => $pRow->otdtr ?? '',
+                    ];
                 });
 
-                foreach ($overnightRows as $processedRow) {
-                    if (! $this->isBlankDtrTime($processedRow->otin ?? null)) {
-                        $row->otin = $processedRow->otin;
-                    }
-
-                    if (! $this->isBlankDtrTime($processedRow->otout ?? null)) {
-                        $row->otout = $processedRow->otout;
-                    }
-
-                    if (! empty($processedRow->otdtr)) {
-                        $row->otdtr = $processedRow->otdtr;
-                    }
-                }
-
-                if ($overnightRows->isNotEmpty()) {
-                    $remainingProcessedRows = $remainingProcessedRows
-                        ->reject(function ($processedRow) {
-                            $hasOtIn = ! $this->isBlankDtrTime($processedRow->otin ?? null);
-                            $hasOtOut = ! $this->isBlankDtrTime($processedRow->otout ?? null);
-
-                            return $hasOtIn xor $hasOtOut;
-                        })
-                        ->values();
-                }
-
-                return collect([$row])->merge($remainingProcessedRows);
+                return collect([$row])->merge($subRows);
             }
 
             return collect([$row]);
@@ -465,16 +472,61 @@ class DtrRecordController extends Controller
 
         foreach ($processedOtRows as $date => $processedRowsForDate) {
             if (! isset($baseDates[$date])) {
-                $rows = $rows->merge($processedRowsForDate);
+                $sortedOtRows = collect($processedRowsForDate)
+                    ->sortBy(function ($pRow) {
+                        return $this->normalizeNullableTime($pRow->otin ?? null)
+                            ?: $this->normalizeNullableTime($pRow->otout ?? null)
+                            ?: '99:99:99';
+                    })
+                    ->values();
+
+                if ($sortedOtRows->isNotEmpty()) {
+                    $first = $sortedOtRows->first();
+                    $mainRow = (object) [
+                        '_date_key' => $date,
+                        '_seq' => 0,
+                        'dtrdate' => $date,
+                        'amin' => '',
+                        'amout' => '',
+                        'pmin' => '',
+                        'pmout' => '',
+                        'otin' => $first->otin ?? '',
+                        'otout' => $first->otout ?? '',
+                        'olev' => '',
+                        'cntprob' => '',
+                        'otdtr' => $first->otdtr ?? '',
+                    ];
+
+                    $subRows = $sortedOtRows->slice(1)->values()->map(function ($pRow, $index) use ($date) {
+                        return (object) [
+                            '_date_key' => $date,
+                            '_seq' => $index + 1,
+                            'dtrdate' => '',
+                            'amin' => '',
+                            'amout' => '',
+                            'pmin' => '',
+                            'pmout' => '',
+                            'otin' => $pRow->otin ?? '',
+                            'otout' => $pRow->otout ?? '',
+                            'olev' => '',
+                            'cntprob' => '',
+                            'otdtr' => $pRow->otdtr ?? '',
+                        ];
+                    });
+
+                    $rows = $rows->merge(collect([$mainRow])->merge($subRows));
+                }
             }
         }
 
         $rows = $rows
-            ->sortBy(fn ($row) => sprintf(
-                '%s %s',
-                $row->dtrdate ? date('Y-m-d', strtotime((string) $row->dtrdate)) : '',
-                $this->firstDetailSortTime($row)
-            ))
+            ->sortBy(function ($row) {
+                $dateKey = $row->_date_key ?? ($row->dtrdate ? date('Y-m-d', strtotime((string) $row->dtrdate)) : '9999-12-31');
+                $seqKey = sprintf('%05d', $row->_seq ?? 0);
+                $timeKey = $this->firstDetailSortTime($row);
+
+                return sprintf('%s_%s_%s', $dateKey, $seqKey, $timeKey);
+            })
             ->values();
 
         return response()->json([
@@ -1400,6 +1452,9 @@ class DtrRecordController extends Controller
             [$rangeStart, $rangeEnd] = [$rangeEnd, $rangeStart];
         }
 
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
+        $employeeId = $employee ? (int) $employee->id : 0;
+
         $table = $this->resolveDtrPrintTable();
         $records = [];
 
@@ -1418,11 +1473,15 @@ class DtrRecordController extends Controller
                         DB::raw($this->safeColumnSql($table, 'amout')),
                         DB::raw($this->safeColumnSql($table, 'pmin')),
                         DB::raw($this->safeColumnSql($table, 'pmout')),
+                        DB::raw($this->safeColumnSql($table, 'otin')),
+                        DB::raw($this->safeColumnSql($table, 'otout')),
                     ])
                     ->keyBy(fn ($row) => date('Y-m-d', strtotime((string) $row->dtrdate)))
                     ->all();
             }
         }
+
+        $processedOtRows = $this->loadProcessedOtDetailRows($dtrid, $from, $to);
 
         $rows = [];
         $day = 1;
@@ -1431,8 +1490,48 @@ class DtrRecordController extends Controller
             $weekday = date('D', strtotime($date));
             $record = $records[$date] ?? null;
 
+            $schedule = $employeeId > 0
+                ? $this->resolveEmployeeScheduleRow($employeeId, $date)
+                : ['sinam' => '00:00:00', 'soutam' => '00:00:00', 'sinpm' => '00:00:00', 'soutpm' => '00:00:00'];
+
+            $schedAmin = $this->normalizeNullableTime($schedule['sinam'] ?? null) ?? '';
+            $schedAmout = $this->normalizeNullableTime($schedule['soutam'] ?? null) ?? '';
+            $schedPmin = $this->normalizeNullableTime($schedule['sinpm'] ?? null) ?? '';
+            $schedPmout = $this->normalizeNullableTime($schedule['soutpm'] ?? null) ?? '';
+
+            $otRows = $processedOtRows[$date] ?? [];
+            $sortedOtRows = collect($otRows)
+                ->sortBy(fn ($pRow) => $this->normalizeNullableTime($pRow->otin ?? null) ?: '99:99:99')
+                ->values();
+
+            // '0' is the dtrprint default — treat it the same as blank/null
+            $rawOtIn  = trim((string) ($record->otin  ?? ''));
+            $rawOtOut = trim((string) ($record->otout ?? ''));
+            $recordHasRealOtIn  = $rawOtIn  !== '' && $rawOtIn  !== '0' && ! $this->isBlankDtrTime($rawOtIn);
+            $recordHasRealOtOut = $rawOtOut !== '' && $rawOtOut !== '0' && ! $this->isBlankDtrTime($rawOtOut);
+
+            $firstOtIn  = $recordHasRealOtIn  ? $rawOtIn  : '';
+            $firstOtOut = $recordHasRealOtOut ? $rawOtOut : '';
+
+            if ($sortedOtRows->isNotEmpty()) {
+                $firstOt = $sortedOtRows->first();
+                if (! $this->isBlankDtrTime($firstOt->otin ?? null)) {
+                    $firstOtIn = $firstOt->otin;
+                }
+                if (! $this->isBlankDtrTime($firstOt->otout ?? null)) {
+                    $firstOtOut = $firstOt->otout;
+                }
+            }
+
+            // Only mark as has_filed_ot when ovtimerec has rows OR the stored
+            // value is a real non-zero time (not the '0' default fill).
+            $hasFiledOt = $sortedOtRows->isNotEmpty()
+                || $recordHasRealOtIn
+                || $recordHasRealOtOut;
+
+            $mainDayNo = $day++;
             $rows[] = [
-                'day_no' => $day++,
+                'day_no' => $mainDayNo,
                 'date' => $date,
                 'weekday' => $weekday,
                 'record_id' => $record->id ?? null,
@@ -1440,7 +1539,38 @@ class DtrRecordController extends Controller
                 'amout' => $record->amout ?? '',
                 'pmin' => $record->pmin ?? '',
                 'pmout' => $record->pmout ?? '',
+                'otin' => $firstOtIn,
+                'otout' => $firstOtOut,
+                'sched_amin' => $schedAmin,
+                'sched_amout' => $schedAmout,
+                'sched_pmin' => $schedPmin,
+                'sched_pmout' => $schedPmout,
+                'is_subrow' => false,
+                'has_filed_ot' => $hasFiledOt,
             ];
+
+            if ($sortedOtRows->count() > 1) {
+                foreach ($sortedOtRows->slice(1)->values() as $index => $subOt) {
+                    $rows[] = [
+                        'day_no' => '',
+                        'date' => $date,
+                        'weekday' => '',
+                        'record_id' => null,
+                        'amin' => '',
+                        'amout' => '',
+                        'pmin' => '',
+                        'pmout' => '',
+                        'otin' => $subOt->otin ?? '',
+                        'otout' => $subOt->otout ?? '',
+                        'sched_amin' => '',
+                        'sched_amout' => '',
+                        'sched_pmin' => '',
+                        'sched_pmout' => '',
+                        'is_subrow' => true,
+                        'has_filed_ot' => true,
+                    ];
+                }
+            }
         }
 
         return response()->json([
@@ -1485,7 +1615,7 @@ class DtrRecordController extends Controller
             'record_id' => ['nullable'],
             'dtrid' => ['required'],
             'date' => ['required', 'date'],
-            'field' => ['required', 'in:amin,amout,pmin,pmout'],
+            'field' => ['required', 'in:amin,amout,pmin,pmout,otin,otout'],
             'value' => ['nullable', 'string', 'max:20'],
             'old_value' => ['nullable', 'string', 'max:20'],
         ]);
@@ -1613,9 +1743,16 @@ class DtrRecordController extends Controller
     public function import(Request $request): JsonResponse
     {
         $request->validate([
-            'file' => ['required', 'file', 'mimes:csv,txt,dat'],
+            'file' => ['required', 'file', 'max:51200'],
         ]);
         $uploadedFile = $request->file('file');
+
+        if (! in_array(strtolower((string) $uploadedFile->getClientOriginalExtension()), ['csv', 'txt', 'dat', 'log'], true)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Unsupported file type. Please upload a CSV, TXT, DAT, or LOG machine-log file.',
+            ], 422);
+        }
 
         if (!Schema::hasTable('dtrmac')) {
             return response()->json([
@@ -1635,9 +1772,14 @@ class DtrRecordController extends Controller
                 ], 422);
             }
 
-            $inserted = 0;
-            DB::beginTransaction();
+            $lineCount = 0;
+            $blankCount = 0;
+            $invalidCount = 0;
+            $duplicateCount = 0;
+            $correctedCount = 0;
+            $records = [];
 
+<<<<<<< HEAD
             while (($row = fgets($handle)) !== false){
                 if ($row === '') continue;
 
@@ -1650,10 +1792,16 @@ class DtrRecordController extends Controller
                 try {
                     $dt = \Carbon\Carbon::createFromFormat('mdY Hi', $dateRaw . ' ' . $timeRaw);
                 } catch (\Exception $e) {
+=======
+            while (($line = fgets($handle)) !== false) {
+                $lineCount++;
+                if (trim($line) === '') {
+                    $blankCount++;
+>>>>>>> f5cc110fa1cd74c02e888764b8dca514c2fb63cc
                     continue;
                 }
-                $dno = "";
 
+<<<<<<< HEAD
 <<<<<<< HEAD
                 $dtype = trim($dtypesave);
                 $dtypes = trim($dtypesave);
@@ -1667,10 +1815,15 @@ class DtrRecordController extends Controller
                     $dtype = 1;
                 }else{
                     $dtype = 0;
+=======
+                $record = $this->dtrMachineLogParser->parseLine($line);
+                if ($record === null) {
+                    $invalidCount++;
+                    continue;
+>>>>>>> f5cc110fa1cd74c02e888764b8dca514c2fb63cc
                 }
-                $ddate = $dt->format('Y-m-d');
-                $dtime = $dt->format('H:i:s');
 
+<<<<<<< HEAD
                 $exists = DB::table('dtrmac')
                     ->where('emid', $emid)
                     ->where('ddate', $ddate)
@@ -1688,27 +1841,156 @@ class DtrRecordController extends Controller
                         'dtype' => $dtype === '' ? null : $dtype,
                     ]);
                     $inserted++;
+=======
+                $key = implode('|', [$record['emid'], $record['ddate'], $record['dtime']]);
+                if (isset($records[$key])) {
+                    if ($records[$key]['dtype'] === $record['dtype']) {
+                        $duplicateCount++;
+                    } else {
+                        // Two different punch types at the exact same second are
+                        // ambiguous, so retain the first and report the conflict.
+                        $invalidCount++;
+                    }
+                    continue;
+>>>>>>> f5cc110fa1cd74c02e888764b8dca514c2fb63cc
                 }
+
+                $records[$key] = $record;
             }
 
             fclose($handle);
-            DB::commit();
+            $handle = null;
+
+            if ($records === []) {
+                return response()->json([
+                    'status' => false,
+                    'message' => "No valid machine logs were found. Read {$lineCount} line(s); {$invalidCount} line(s) had an unsupported ID/date/time/IN-OUT format.",
+                    'summary' => compact('lineCount', 'blankCount', 'invalidCount', 'duplicateCount'),
+                ], 422);
+            }
+
+            $employeeIds = EmployeeModel::query()
+                ->whereNotNull('dtrid')
+                ->pluck('dtrid')
+                ->map(fn ($value) => trim((string) $value))
+                ->filter(fn ($value) => $value !== '');
+            $canonicalIds = $employeeIds->mapWithKeys(
+                fn ($value) => [$this->dtrMachineLogParser->normalizeEmployeeIdKey($value) => $value]
+            );
+
+            $unmatchedIds = [];
+            $normalizedRecords = [];
+            foreach ($records as $record) {
+                $idKey = $this->dtrMachineLogParser->normalizeEmployeeIdKey($record['emid']);
+                if ($canonicalIds->has($idKey)) {
+                    $record['emid'] = (string) $canonicalIds->get($idKey);
+                } else {
+                    $unmatchedIds[$record['emid']] = true;
+                }
+
+                $key = implode('|', [$record['emid'], $record['ddate'], $record['dtime']]);
+                if (isset($normalizedRecords[$key])) {
+                    if ($normalizedRecords[$key]['dtype'] === $record['dtype']) {
+                        $duplicateCount++;
+                    } else {
+                        $invalidCount++;
+                    }
+                    continue;
+                }
+                $normalizedRecords[$key] = $record;
+            }
+
+            $records = $normalizedRecords;
+            $dates = array_column($records, 'ddate');
+            $existingKeys = [];
+            foreach (array_chunk(array_values(array_unique(array_column($records, 'emid'))), 500) as $idChunk) {
+                DB::table('dtrmac')
+                    ->whereIn('emid', $idChunk)
+                    ->whereBetween('ddate', [min($dates), max($dates)])
+                    ->get(['emid', 'ddate', 'dtime', 'dtype'])
+                    ->each(function ($row) use (&$existingKeys) {
+                        $date = $row->ddate instanceof \DateTimeInterface
+                            ? $row->ddate->format('Y-m-d')
+                            : date('Y-m-d', strtotime((string) $row->ddate));
+                        $time = date('H:i:s', strtotime((string) $row->dtime));
+                        $existingKeys[implode('|', [(string) $row->emid, $date, $time])] = (int) $row->dtype;
+                    });
+            }
+
+            $newRecords = [];
+            $correctedRecords = [];
+            foreach ($records as $key => $record) {
+                if (isset($existingKeys[$key])) {
+                    if ($existingKeys[$key] === $record['dtype']) {
+                        $duplicateCount++;
+                    } else {
+                        $correctedRecords[] = $record;
+                        $correctedCount++;
+                    }
+                    continue;
+                }
+                $newRecords[] = $record;
+            }
+
+            DB::transaction(function () use ($newRecords, $correctedRecords) {
+                foreach ($correctedRecords as $record) {
+                    DB::table('dtrmac')
+                        ->where('emid', $record['emid'])
+                        ->where('ddate', $record['ddate'])
+                        ->where('dtime', $record['dtime'])
+                        ->update([
+                            'dtype' => $record['dtype'],
+                            'dno' => $record['dno'],
+                        ]);
+                }
+
+                foreach (array_chunk($newRecords, 500) as $chunk) {
+                    DB::table('dtrmac')->insert($chunk);
+                }
+            });
+
+            $inserted = count($newRecords);
+            $unmatchedCount = count($unmatchedIds);
 
             $this->logActivity(
                 'create',
                 sprintf(
-                    'Imported DTR machine logs: file=%s, inserted_records=%d.',
+                    'Imported DTR machine logs: file=%s, lines=%d, inserted=%d, corrected=%d, duplicates=%d, invalid=%d, unmatched_employee_ids=%d.',
                     $this->formatAuditValue($uploadedFile?->getClientOriginalName()),
-                    $inserted
+                    $lineCount,
+                    $inserted,
+                    $correctedCount,
+                    $duplicateCount,
+                    $invalidCount,
+                    $unmatchedCount
                 )
             );
 
+            $message = "Import complete: {$inserted} new log(s), {$correctedCount} corrected punch type(s), {$duplicateCount} duplicate(s), {$invalidCount} invalid line(s).";
+            if ($unmatchedCount > 0) {
+                $message .= " {$unmatchedCount} DTR ID(s) do not match an employee in HRMIS.";
+            }
+            if ($inserted > 0 || $correctedCount > 0) {
+                $message .= ' Click Evaluate Raw Logs to update the employee DTR details.';
+            }
+
             return response()->json([
                 'status'  => true,
-                'message' => "Imported successfully. {$inserted} record(s) added.",
+                'message' => $message,
+                'summary' => [
+                    'lines' => $lineCount,
+                    'inserted' => $inserted,
+                    'corrected' => $correctedCount,
+                    'duplicates' => $duplicateCount,
+                    'invalid' => $invalidCount,
+                    'blank' => $blankCount,
+                    'unmatched_employee_ids' => array_keys($unmatchedIds),
+                ],
             ]);
         } catch (\Throwable $e) {
-            DB::rollBack();
+            if (isset($handle) && is_resource($handle)) {
+                fclose($handle);
+            }
 
             Log::error('DTR import failed', [
                 'message' => $e->getMessage(),
@@ -2255,7 +2537,13 @@ class DtrRecordController extends Controller
 
     public function latePostHistory(Request $request): JsonResponse
     {
-        $dtrid = (string) $request->input('dtrid');
+        $validated = $request->validate([
+            'dtrid' => ['required'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'cutoff' => ['required', 'in:1,2,3'],
+        ]);
+        $dtrid = (string) $validated['dtrid'];
 
         if ($dtrid === '' || !Schema::hasTable('laterecordpost')) {
             return response()->json(['data' => ['list' => []]]);
@@ -2264,6 +2552,9 @@ class DtrRecordController extends Controller
         $rows = DB::table('laterecordpost')
             ->selectRaw('MIN(id) as id, emid, COALESCE(SUM(nolate),0) as total_posted, recmon, recyr, rtype, crtype')
             ->where('emid', $dtrid)
+            ->where('recmon', str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT))
+            ->where('recyr', (string) $validated['year'])
+            ->where('rtype', (string) $validated['cutoff'])
             ->groupBy('emid', 'recmon', 'recyr', 'rtype', 'crtype')
             ->orderByDesc('recyr')
             ->orderByDesc('recmon')

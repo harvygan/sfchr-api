@@ -342,6 +342,43 @@
   width:220px;
 }
 
+.ps-col-release-status{
+  min-width:110px;
+  width:110px;
+}
+
+#payroll_sheet .payroll-employee-pill{
+  display:inline-flex;
+  align-items:center;
+  justify-content:flex-start;
+  width:205px;
+  max-width:205px;
+  min-height:34px;
+  padding:0 12px;
+  border-radius:999px;
+  border:1px solid #bfdbfe;
+  background:#eff6ff;
+  color:#1d4ed8;
+  font-size:.84rem;
+  font-weight:700;
+  text-decoration:none;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  transition:background .15s ease,border-color .15s ease,color .15s ease;
+}
+
+#payroll_sheet button.payroll-employee-pill:hover{
+  background:#dbeafe;
+  border-color:#93c5fd;
+  color:#1e40af;
+}
+
+#payroll_sheet .payroll-employee-pill.is-static{
+  cursor:default;
+  opacity:.82;
+}
+
 .ps-col-salary{
   min-width:125px;
   width:125px;

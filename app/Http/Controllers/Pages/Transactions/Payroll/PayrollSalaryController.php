@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Pages\Transactions\Payroll;
 
+use App\Exceptions\ReleasedPayrollLockedException;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
@@ -91,6 +92,11 @@ class PayrollSalaryController extends Controller
                     (int) $result['employee_count']
                 ),
             ]);
+        } catch (ReleasedPayrollLockedException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => $e->getMessage(),
+            ], 409);
         } catch (\Throwable $e) {
             logger()->error('Payroll salary generation failed', [
                 'message' => $e->getMessage(),
@@ -101,7 +107,6 @@ class PayrollSalaryController extends Controller
             return response()->json([
                 'status' => false,
                 'message' => 'Payroll generation failed.',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
@@ -211,6 +216,11 @@ class PayrollSalaryController extends Controller
                 'status' => true,
                 'message' => 'Generated salary rows deleted successfully.',
             ]);
+        } catch (ReleasedPayrollLockedException $e) {
+            return response()->json([
+                'status' => false,
+                'message' => $e->getMessage(),
+            ], 409);
         } catch (\Throwable $e) {
             logger()->error('Payroll salary delete failed', [
                 'message' => $e->getMessage(),
@@ -221,13 +231,13 @@ class PayrollSalaryController extends Controller
             return response()->json([
                 'status' => false,
                 'message' => 'Delete failed.',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
 
     private function validatedFilters(Request $request, bool $includeBaseDates): array
     {
+        $coverageType = $request->input('payroll_coverage_type', 'cutoff');
         $rules = [
             'branch' => ['nullable', 'integer'],
             'department' => ['nullable', 'integer'],
@@ -239,7 +249,7 @@ class PayrollSalaryController extends Controller
             'on_hold' => ['nullable', 'integer', 'in:0,1'],
         ];
 
-        if ($includeBaseDates) {
+        if ($includeBaseDates || in_array($coverageType, ['weekly', 'custom'], true)) {
             $rules['base_date_from'] = ['required', 'date'];
             $rules['base_date_to'] = ['required', 'date', 'after_or_equal:base_date_from'];
             $rules['generate_branch'] = ['nullable', 'integer'];

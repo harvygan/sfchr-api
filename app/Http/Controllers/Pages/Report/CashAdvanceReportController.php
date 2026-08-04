@@ -36,7 +36,7 @@ class CashAdvanceReportController extends Controller
         ]);
 
         $rows = CashAdvance::query()
-            ->with(['employee', 'operationsManager'])
+            ->with(['employee', 'operationsManager', 'employeeAccountCharge.schedules'])
             ->when(filled($validated['status'] ?? null) && $validated['status'] !== 'all', fn ($query) => $query->where('status', $validated['status']))
             ->when(filled($validated['date_from'] ?? null), fn ($query) => $query->whereDate('requested_at', '>=', $validated['date_from']))
             ->when(filled($validated['date_to'] ?? null), fn ($query) => $query->whereDate('requested_at', '<=', $validated['date_to']))
@@ -47,6 +47,17 @@ class CashAdvanceReportController extends Controller
                 'employee' => trim(($cashAdvance->employee?->ecode ? $cashAdvance->employee->ecode . ' ' : '') . ($cashAdvance->employee?->full_name ?? '')),
                 'requested_amount' => (float) $cashAdvance->requested_amount,
                 'approved_amount' => (float) ($cashAdvance->approved_amount ?? 0),
+                'charge_id' => (int) ($cashAdvance->employeeAccountCharge?->id ?? 0),
+                'remaining_balance' => (float) ($cashAdvance->employeeAccountCharge?->remaining_balance ?? 0),
+                'base_deduction' => (float) ($cashAdvance->employeeAccountCharge?->deduction_per_payroll ?? 0),
+                'additional_recurring_deduction' => (float) ($cashAdvance->employeeAccountCharge?->additional_recurring_deduction ?? 0),
+                'effective_recurring_deduction' => round((float) ($cashAdvance->employeeAccountCharge?->deduction_per_payroll ?? 0) + (float) ($cashAdvance->employeeAccountCharge?->additional_recurring_deduction ?? 0), 2),
+                'start_deduction_date' => optional($cashAdvance->employeeAccountCharge?->start_deduction_date)->format('Y-m-d'),
+                'deduction_interval_days' => (int) ($cashAdvance->employeeAccountCharge?->deduction_interval_days ?? 0),
+                'deduction_frequency' => $cashAdvance->employeeAccountCharge?->resolvedDeductionFrequency(),
+                'deduction_frequency_label' => $cashAdvance->employeeAccountCharge?->deductionFrequencyLabel() ?? 'Legacy',
+                'projected_remaining_payment_count' => $cashAdvance->employeeAccountCharge?->schedules?->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count() ?? 0,
+                'projected_completion_date' => optional($cashAdvance->employeeAccountCharge?->schedules?->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->sortByDesc('scheduled_deduction_date')->first()?->scheduled_deduction_date)->format('Y-m-d'),
                 'operations_manager' => $cashAdvance->operationsManager?->full_name ?? '',
                 'operations_manager_status' => $cashAdvance->operations_manager_status,
                 'status' => $cashAdvance->status,

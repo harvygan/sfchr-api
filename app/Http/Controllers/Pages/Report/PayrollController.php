@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -115,10 +116,13 @@ class PayrollController extends Controller
             . ', period=id=' . $periodId . ', title=' . $periodTitle
             . ', branch=' . $this->formatBranchReference($filters['branch_id'])
             . ', department=' . $this->formatDepartmentReference($filters['department_id'])
-            . ', on_hold=' . $this->formatOnHoldLabel($filters['on_hold']) . '.'
+            . ', on_hold=' . $this->formatOnHoldLabel($filters['on_hold'])
+            . ', coverage=' . $this->coverageLabel($filters['payroll_coverage_type'])
+            . (($filters['payroll_coverage_type'] !== 'cutoff') ? ', from=' . ($filters['base_date_from'] ?? 'N/A') . ', to=' . ($filters['base_date_to'] ?? 'N/A') : '')
+            . '.'
         );
 
-        return response()->streamDownload(function () use ($payload, $periodTitle, $month, $year) {
+        return response()->streamDownload(function () use ($payload, $periodTitle, $month, $year, $filters) {
             $out = fopen('php://output', 'w');
             fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
@@ -126,6 +130,11 @@ class PayrollController extends Controller
             fputcsv($out, ['Month', $this->monthName($month)]);
             fputcsv($out, ['Year', $year]);
             fputcsv($out, ['Period', $periodTitle]);
+            fputcsv($out, ['Coverage Type', $this->coverageLabel($filters['payroll_coverage_type'])]);
+            if ($filters['payroll_coverage_type'] !== 'cutoff') {
+                fputcsv($out, ['Coverage From', $filters['base_date_from'] ?? '']);
+                fputcsv($out, ['Coverage To', $filters['base_date_to'] ?? '']);
+            }
             fputcsv($out, []);
 
             $header = ['No.', 'ID', 'Acct #', 'Name'];
@@ -181,12 +190,7 @@ class PayrollController extends Controller
 
         $employees = $this->employeeBatch($filters);
         $columns   = $this->buildColumns(
-            $filters['month'],
-            $filters['year'],
-            $filters['period_id'],
-            $filters['branch_id'],
-            $filters['department_id'],
-            $filters['on_hold']
+            $filters
         );
 
         if ($employees->isEmpty()) {
@@ -289,7 +293,19 @@ class PayrollController extends Controller
             'year'          => ['required', 'integer', 'between:2000,2100'],
             'period_id'     => ['required', 'integer'],
             'on_hold'       => ['nullable', 'integer', 'in:0,1'],
+            'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly,custom'],
+            'base_date_from' => ['nullable', 'date'],
+            'base_date_to' => ['nullable', 'date', 'after_or_equal:base_date_from'],
         ]);
+
+        $coverageType = $validated['payroll_coverage_type'] ?? 'cutoff';
+
+        if (in_array($coverageType, ['weekly', 'custom'], true)) {
+            $request->validate([
+                'base_date_from' => ['required', 'date'],
+                'base_date_to' => ['required', 'date', 'after_or_equal:base_date_from'],
+            ]);
+        }
 
         return [
             'branch_id'     => !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null,
@@ -298,6 +314,9 @@ class PayrollController extends Controller
             'year'          => (int) $validated['year'],
             'period_id'     => (int) $validated['period_id'],
             'on_hold'       => (int) ($validated['on_hold'] ?? 0),
+            'payroll_coverage_type' => $coverageType,
+            'base_date_from' => $validated['base_date_from'] ?? null,
+            'base_date_to' => $validated['base_date_to'] ?? null,
         ];
     }
 
@@ -345,11 +364,16 @@ class PayrollController extends Controller
             return [];
         }
 
-        $rows = DB::table('payrelease as pr')
+        $rowsQuery = DB::table('payrelease as pr')
             ->whereIn('pr.emid', $employeeIds)
             ->where('pr.lmnth', $filters['month'])
             ->where('pr.lyr', $filters['year'])
             ->where('pr.payprd', $filters['period_id'])
+            ->where('pr.onhold', $filters['on_hold']);
+
+        $this->applyCoverageScope($rowsQuery, $filters, 'pr');
+
+        $rows = $rowsQuery
             ->groupBy('pr.emid', 'pr.paytype', 'pr.payid')
             ->get([
                 'pr.emid',
@@ -380,20 +404,24 @@ class PayrollController extends Controller
         return $map;
     }
 
-    private function buildColumns(int $month, int $year, int $periodId, ?int $branchId, ?int $departmentId, int $onHold): array
+    private function buildColumns(array $filters): array
     {
-        $payTypes = DB::table('payrelease as pr')
+        $payTypesQuery = DB::table('payrelease as pr')
             ->join('employee as e', 'e.id', '=', 'pr.emid')
-            ->where('pr.lmnth', $month)
-            ->where('pr.lyr', $year)
-            ->where('pr.payprd', $periodId)
-            ->where('pr.onhold', $onHold)
-            ->when($branchId, static function ($query, $value) {
+            ->where('pr.lmnth', $filters['month'])
+            ->where('pr.lyr', $filters['year'])
+            ->where('pr.payprd', $filters['period_id'])
+            ->where('pr.onhold', $filters['on_hold'])
+            ->when($filters['branch_id'], static function ($query, $value) {
                 $query->where('e.branch', $value);
             })
-            ->when($departmentId, static function ($query, $value) {
+            ->when($filters['department_id'], static function ($query, $value) {
                 $query->where('e.dept', $value);
-            })
+            });
+
+        $this->applyCoverageScope($payTypesQuery, $filters, 'pr');
+
+        $payTypes = $payTypesQuery
             ->groupBy('pr.paytype')
             ->orderBy('pr.paytype')
             ->pluck('pr.paytype')
@@ -424,18 +452,22 @@ class PayrollController extends Controller
                 continue;
             }
 
-            $payIds = DB::table('payrelease as pr')
+            $payIdsQuery = DB::table('payrelease as pr')
                 ->join('employee as e', 'e.id', '=', 'pr.emid')
-                ->where('pr.lmnth', $month)
-                ->where('pr.lyr', $year)
-                ->where('pr.payprd', $periodId)
+                ->where('pr.lmnth', $filters['month'])
+                ->where('pr.lyr', $filters['year'])
+                ->where('pr.payprd', $filters['period_id'])
                 ->where('pr.paytype', $payType)
-                ->when($branchId, static function ($query, $value) {
+                ->when($filters['branch_id'], static function ($query, $value) {
                     $query->where('e.branch', $value);
                 })
-                ->when($departmentId, static function ($query, $value) {
+                ->when($filters['department_id'], static function ($query, $value) {
                     $query->where('e.dept', $value);
-                })
+                });
+
+            $this->applyCoverageScope($payIdsQuery, $filters, 'pr');
+
+            $payIds = $payIdsQuery
                 ->groupBy('pr.payid')
                 ->orderBy('pr.payid')
                 ->pluck('pr.payid')
@@ -485,6 +517,43 @@ class PayrollController extends Controller
         ];
 
         return $columns;
+    }
+
+    private function applyCoverageScope($query, array $filters, string $alias = 'payrelease'): void
+    {
+        if (!Schema::hasColumn('payrelease', 'payroll_coverage_type')) {
+            return;
+        }
+
+        $coverageType = $filters['payroll_coverage_type'] ?? 'cutoff';
+
+        if ($coverageType === 'cutoff') {
+            $query->where(function ($scope) use ($alias) {
+                $scope->whereNull("{$alias}.payroll_coverage_type")
+                    ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
+            });
+
+            return;
+        }
+
+        $query->where("{$alias}.payroll_coverage_type", $coverageType);
+
+        if (!empty($filters['base_date_from']) && Schema::hasColumn('payrelease', 'payroll_coverage_from')) {
+            $query->where("{$alias}.payroll_coverage_from", $filters['base_date_from']);
+        }
+
+        if (!empty($filters['base_date_to']) && Schema::hasColumn('payrelease', 'payroll_coverage_to')) {
+            $query->where("{$alias}.payroll_coverage_to", $filters['base_date_to']);
+        }
+    }
+
+    private function coverageLabel(string $coverageType): string
+    {
+        return match ($coverageType) {
+            'weekly' => 'Weekly',
+            'custom' => 'Custom Date Range',
+            default => 'Regular Cutoff',
+        };
     }
 
     private function emptyTotals(array $columns): array

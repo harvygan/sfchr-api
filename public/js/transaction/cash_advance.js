@@ -4,6 +4,9 @@ const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 let adminCashAdvanceTable = null;
 let selectedRequest = null;
+let additionalRequestTable = null;
+let selectedAdditional = null;
+let activeCashAdvanceView = 'cash_advances';
 
 function money(value) {
     return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -34,22 +37,6 @@ function initSelect2() {
             placeholder: 'All',
             allowClear: true,
             minimumResultsForSearch: Infinity
-        });
-    }
-
-    if (!$('#startMonth').hasClass('select2-hidden-accessible')) {
-        $('#startMonth').select2({
-            ...base,
-            minimumResultsForSearch: Infinity,
-            dropdownParent: $('#approveCashAdvanceModal')
-        });
-    }
-
-    if (!$('#startPayPeriod').hasClass('select2-hidden-accessible')) {
-        $('#startPayPeriod').select2({
-            ...base,
-            minimumResultsForSearch: Infinity,
-            dropdownParent: $('#approveCashAdvanceModal')
         });
     }
 
@@ -87,6 +74,56 @@ function initTable() {
     $('#adminCashAdvanceSearch').on('keyup', function () {
         adminCashAdvanceTable.search(this.value).draw();
     });
+}
+
+function initAdditionalRequestTable() {
+    if (additionalRequestTable || !$('#additionalDeductionRequestTable').length) return;
+    additionalRequestTable = $('#additionalDeductionRequestTable').DataTable({
+        paging: true,
+        searching: true,
+        ordering: false,
+        autoWidth: false,
+        scrollX: true,
+        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        language: { emptyTable: 'No additional deduction requests found.' }
+    });
+    $('#additionalRequestSearch').on('keyup', function () {
+        additionalRequestTable.search(this.value).draw();
+    });
+}
+
+function adjustVisibleTable() {
+    window.setTimeout(function () {
+        if (activeCashAdvanceView === 'cash_advances' && adminCashAdvanceTable) {
+            adminCashAdvanceTable.columns.adjust();
+            if (adminCashAdvanceTable.responsive) adminCashAdvanceTable.responsive.recalc();
+        }
+        if (activeCashAdvanceView === 'additional_deductions' && additionalRequestTable) {
+            additionalRequestTable.columns.adjust();
+            if (additionalRequestTable.responsive) additionalRequestTable.responsive.recalc();
+        }
+    }, 0);
+}
+
+function setCashAdvanceView(viewName) {
+    activeCashAdvanceView = viewName === 'additional_deductions' ? 'additional_deductions' : 'cash_advances';
+    const additional = activeCashAdvanceView === 'additional_deductions';
+    $('#cashAdvanceManagementView').toggleClass('d-none', additional).attr('aria-hidden', String(additional));
+    $('#additionalDeductionRequestsView').toggleClass('d-none', !additional).attr('aria-hidden', String(!additional));
+    $('#cashAdvanceMainOnlyControls, #cashAdvanceMainFilters').toggleClass('d-none', additional);
+    $('#cashAdvancePageTitle').text(additional ? 'Additional Deduction Requests' : 'Cash Advance Management');
+    $('#cashAdvancePageSubtitle').text(additional
+        ? 'Review and process employee requests for increased recurring deductions.'
+        : 'Review employee requests and configure amortization before approval.');
+    $('#cashAdvanceViewToggleLabel').text(additional ? 'Back to Cash Advances' : 'Additional Deduction Requests');
+    $('#cashAdvanceViewToggle i').attr('class', additional ? 'fas fa-arrow-left me-1' : 'fas fa-list me-1');
+    $('#cashAdvanceViewToggle').attr({
+        'aria-expanded': String(additional),
+        'aria-pressed': String(additional),
+        'aria-label': additional ? 'Return to cash advance management' : 'Show additional deduction requests'
+    });
+    adjustVisibleTable();
+    $('#cashAdvancePageTitle').trigger('focus');
 }
 
 function actionButtons(row) {
@@ -168,19 +205,42 @@ function loadDeductions() {
     });
 }
 
+function loadAdditionalRequests() {
+    $.get(ROUTES.additionalRequests, { status: $('#additionalRequestStatus').val() || 'pending' }, function (response) {
+        const rows = response.data || [];
+        initAdditionalRequestTable();
+        const status = $('#additionalRequestStatus').val() || 'pending';
+        additionalRequestTable.settings()[0].oLanguage.sEmptyTable = status === 'pending' ? 'No pending additional deduction requests.' : 'No additional deduction requests found.';
+        additionalRequestTable.clear();
+        rows.forEach((row, index) => additionalRequestTable.row.add([index + 1, `#${row.id}`, escapeHtml(row.employee_name || `Employee #${row.employee_id}`), `#${row.cash_advance_id || '-'}`, `#${row.charge_id || '-'}`, money(row.approved_cash_advance_amount), money(row.remaining_balance), money(row.base_deduction), money(row.current_additional_recurring_deduction), money(row.requested_amount), escapeHtml(row.requested_effective_date || ''), badge(row.status), escapeHtml(row.requested_at || ''), row.status === 'pending' ? `<button type="button" class="btn btn-sm btn-outline-primary btn-review-additional" data-id="${row.id}" data-amount="${row.requested_amount}" data-date="${row.requested_effective_date || ''}" data-name="${escapeHtml(row.employee_name || '')}">Review</button>` : '']));
+        additionalRequestTable.draw();
+        const pendingCount = Number(response.pending_count ?? (status === 'pending' ? rows.length : 0));
+        $('#additionalRequestCount').text(`${pendingCount} pending`);
+        $('#cashAdvancePendingBadge').text(pendingCount);
+    }).fail(xhr => validationError(xhr, 'Failed to load additional deduction requests.'));
+}
+
+function openAdditionalReview(button) {
+    selectedAdditional = $(button).data(); $('#reviewAdditionalId').val(selectedAdditional.id); $('#reviewAdditionalAmount').val(selectedAdditional.amount); $('#reviewAdditionalDate').val(selectedAdditional.date); $('#reviewAdditionalRemarks').val(''); $('#reviewAdditionalInfo').text(`${selectedAdditional.name || 'Employee'} requested ${money(selectedAdditional.amount)} effective ${selectedAdditional.date || 'date not provided'}.`); $('#reviewAdditionalDeductionModal').modal('show');
+}
+
 function amortizationPreview() {
     const approved = Number($('#approvedAmount').val() || 0);
+    const basis = $('#amortizationBasis').val();
     const perPayroll = Number($('#deductionPerPayroll').val() || 0);
-    const payrollAmount = Math.max(0, approved);
-    const payments = approved > 0 && perPayroll > 0 ? Math.max(1, Math.ceil(payrollAmount / perPayroll)) : 0;
+    const payments = Number($('#numberOfPayments').val() || 0);
+    if (basis === 'deduction_amount' && approved > 0 && perPayroll > 0) $('#numberOfPayments').val(Math.ceil(approved / perPayroll));
+    if (basis === 'number_of_payments' && approved > 0 && payments > 0) $('#deductionPerPayroll').val((approved / payments).toFixed(2));
+    const effectivePayments = Number($('#numberOfPayments').val() || 0);
+    const effectiveDeduction = Number($('#deductionPerPayroll').val() || 0);
+    const finalPayment = approved > 0 && effectiveDeduction > 0 && effectivePayments > 0 ? Math.max(0, approved - effectiveDeduction * Math.max(0, effectivePayments - 1)) : 0;
+    $('#amortizationPreview').text(`Base recurring deduction: ${money(effectiveDeduction)}. Planned successful payments: ${effectivePayments}. Estimated final balance-capped payment: ${money(finalPayment)}. Skipped installments carry forward and may combine with the next normal installment. Full deduction is skipped at ₱500.00 or below.`);
+    $('#deductionPerPayrollGroup').toggle(basis === 'deduction_amount');
+    $('#numberOfPaymentsGroup').toggle(basis === 'number_of_payments');
+}
 
-    if (payments > 0) {
-        $('#numberOfPayments').val(payments);
-    }
-
-    const total = perPayroll * payments;
-    const finalPayment = payrollAmount > 0 && perPayroll > 0 ? Math.max(0, payrollAmount - (perPayroll * Math.max(0, payments - 1))) : 0;
-    $('#amortizationPreview').text(`Payroll-amortized amount: ${money(payrollAmount)}. Configured payroll total: ${money(total)}. Final payment will be capped at remaining balance, estimated final payment: ${money(finalPayment)}.`);
+function syncDeductionFrequency() {
+    $('#deductionIntervalDays').val($('#deductionFrequency').val() === 'monthly_month_end' ? '30' : '15');
 }
 
 function openApprove(id) {
@@ -190,6 +250,9 @@ function openApprove(id) {
         $('#approvedAmount').val(selectedRequest.requested_amount || '');
         $('#deductionPerPayroll').val('');
         $('#numberOfPayments').val('');
+        $('#amortizationBasis').val('deduction_amount');
+        $('#startDeductionDate').val(new Date().toISOString().slice(0, 10));
+        $('#deductionFrequency').val('semi_monthly').trigger('change');
         $('#approvalRemarks').val('');
         $('#approveCashAdvanceInfo').html(`
             <strong>${escapeHtml(selectedRequest.employee_name)}</strong><br>
@@ -229,16 +292,23 @@ function showDetails(id) {
                 <div class="col-md-4"><small class="text-muted">Employee</small><div class="fw-semibold">${escapeHtml(row.employee_name)}</div></div>
                 <div class="col-md-4"><small class="text-muted">Requested</small><div class="fw-semibold">${money(row.requested_amount)}</div></div>
                 <div class="col-md-4"><small class="text-muted">Status</small><div>${badge(row.status)}</div></div>
+                <div class="col-md-4"><small class="text-muted">Effective Recurring Deduction</small><div class="fw-semibold">${money(row.effective_recurring_deduction)}</div></div>
+                <div class="col-md-4"><small class="text-muted">Projected Remaining Payments</small><div class="fw-semibold">${escapeHtml(row.projected_remaining_payment_count || 0)}</div></div>
+                <div class="col-md-4"><small class="text-muted">Projected Completion</small><div class="fw-semibold">${escapeHtml(row.projected_completion_date || '')}</div></div>
                 <div class="col-md-12"><small class="text-muted">Purpose</small><div>${escapeHtml(row.purpose)}</div></div>
                 <div class="col-md-12"><small class="text-muted">Preferred Terms</small><div>${escapeHtml(row.preferred_terms || '')}</div></div>
                 <div class="col-md-4"><small class="text-muted">Operations Manager</small><div>${escapeHtml(row.operations_manager_name || '')}</div></div>
                 <div class="col-md-4"><small class="text-muted">Manager Status</small><div>${badge(row.operations_manager_status || 'legacy')}</div></div>
             </div>
-            ${detailTable('Schedule', row.schedules, [
-                { key: 'period', label: 'Period' },
-                { key: 'scheduled_amount', label: 'Scheduled' },
-                { key: 'deducted_amount', label: 'Deducted' },
-                { key: 'remaining_after', label: 'Remaining After' },
+            <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}. Start date: ${escapeHtml(row.start_deduction_date || '')}.</div>
+            ${detailTable('Projected Amortization Plan', row.schedules, [
+                { key: 'installment_sequence', label: 'No.' },
+                { key: 'scheduled_date', label: 'Scheduled Date' },
+                { key: 'payroll_cutoff_label', label: 'Payroll Cutoff' },
+                { key: 'base_amount', label: 'Base Amount' },
+                { key: 'additional_amount', label: 'Additional Amount' },
+                { key: 'projected_total', label: 'Projected Total' },
+                { key: 'remaining_after', label: 'Projected Remaining' },
                 { key: 'status', label: 'Status' }
             ])}
             ${detailTable('Audit History', row.histories, [
@@ -255,15 +325,27 @@ function showDetails(id) {
 $(function () {
     initTable();
     initSelect2();
+    initAdditionalRequestTable();
     loadDeductions();
     loadRows();
+    loadAdditionalRequests();
+    setCashAdvanceView('cash_advances');
 
     $('#adminCashAdvanceStatus, #adminCashAdvanceDateFrom, #adminCashAdvanceDateTo').on('change', loadRows);
-    $('#approvedAmount, #deductionPerPayroll').on('input', amortizationPreview);
+    $('#additionalRequestStatus').on('change', loadAdditionalRequests);
+    $('#cashAdvanceViewToggle').on('click', function () {
+        setCashAdvanceView(activeCashAdvanceView === 'cash_advances' ? 'additional_deductions' : 'cash_advances');
+    });
+    $('#approvedAmount, #deductionPerPayroll, #numberOfPayments, #amortizationBasis').on('input change', amortizationPreview);
+    $('#deductionFrequency').on('change', syncDeductionFrequency);
 
     $(document).on('click', '.btn-approve-ca', function () { openApprove($(this).data('id')); });
     $(document).on('click', '.btn-reject-ca', function () { openReject($(this).data('id')); });
     $(document).on('click', '.btn-view-admin-ca', function () { showDetails($(this).data('id')); });
+    $(document).on('click', '.btn-review-additional', function () { openAdditionalReview(this); });
+    $('#reviewAdditionalDeductionForm').on('submit', function (event) { event.preventDefault(); if (!PERMISSIONS.additionalApprove) return; const id = $('#reviewAdditionalId').val(); $.ajax({ type: 'POST', url: ROUTES.additionalApprove.replace('__ID__', id), data: $(this).serialize(), headers: { 'X-CSRF-TOKEN': CSRF }, success: function (response) { $('#reviewAdditionalDeductionModal').modal('hide'); Swal.fire('Approved', response.message || 'Additional deduction approved.', 'success'); loadAdditionalRequests(); loadRows(); }, error: xhr => validationError(xhr, 'Failed to approve additional deduction.') }); });
+    $('#btnRejectAdditional').on('click', function () { $('#rejectAdditionalId').val($('#reviewAdditionalId').val()); $('#reviewAdditionalDeductionModal').modal('hide'); $('#rejectAdditionalDeductionModal').modal('show'); });
+    $('#rejectAdditionalDeductionForm').on('submit', function (event) { event.preventDefault(); if (!PERMISSIONS.additionalReject) return; const id = $('#rejectAdditionalId').val(); $.ajax({ type: 'POST', url: ROUTES.additionalReject.replace('__ID__', id), data: $(this).serialize(), headers: { 'X-CSRF-TOKEN': CSRF }, success: function (response) { $('#rejectAdditionalDeductionModal').modal('hide'); Swal.fire('Rejected', response.message || 'Additional deduction rejected.', 'success'); loadAdditionalRequests(); }, error: xhr => validationError(xhr, 'Failed to reject additional deduction.') }); });
 
     $('#approveCashAdvanceForm').on('submit', function (event) {
         event.preventDefault();
@@ -294,11 +376,11 @@ $(function () {
             headers: { 'X-CSRF-TOKEN': CSRF },
             success: function (response) {
                 $('#rejectCashAdvanceModal').modal('hide');
-                Swal.fire('Rejected', response.message || 'Cash advance rejected.', 'success');
+                Swal.fire('Disapproved', response.message || 'Cash advance disapproved.', 'success');
                 loadRows();
             },
             error: function (xhr) {
-                validationError(xhr, 'Failed to reject cash advance.');
+                validationError(xhr, 'Failed to disapprove cash advance.');
             }
         });
     });

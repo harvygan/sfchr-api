@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class EmployeeAccountCharge extends Model
 {
+    public const FREQUENCY_SEMI_MONTHLY = 'semi_monthly';
+    public const FREQUENCY_MONTHLY_MONTH_END = 'monthly_month_end';
     public const SOURCE_CASH_ADVANCE = 'cash_advance';
     public const SOURCE_LOAN = 'loan';
     public const SOURCE_OTHER = 'other';
@@ -34,11 +36,22 @@ class EmployeeAccountCharge extends Model
         'paid_amount',
         'remaining_balance',
         'deduction_per_payroll',
+        'amortization_basis',
         'number_of_payments',
+        'successful_deduction_count',
+        'skipped_payroll_count',
+        'additional_recurring_deduction',
+        'additional_deduction_effective_date',
+        'carryover_amount',
+        'last_successful_deduction_date',
         'retention_amount',
         'start_month',
         'start_year',
         'start_pay_period',
+        'start_deduction_date',
+        'deduction_interval_days',
+        'deduction_frequency',
+        'schedule_mode',
         'end_month',
         'end_year',
         'end_pay_period',
@@ -65,11 +78,21 @@ class EmployeeAccountCharge extends Model
         'paid_amount' => 'float',
         'remaining_balance' => 'float',
         'deduction_per_payroll' => 'float',
+        'amortization_basis' => 'string',
         'number_of_payments' => 'integer',
+        'successful_deduction_count' => 'integer',
+        'skipped_payroll_count' => 'integer',
+        'additional_recurring_deduction' => 'float',
+        'additional_deduction_effective_date' => 'date',
+        'carryover_amount' => 'float',
+        'last_successful_deduction_date' => 'date',
         'retention_amount' => 'float',
         'start_month' => 'integer',
         'start_year' => 'integer',
         'start_pay_period' => 'integer',
+        'start_deduction_date' => 'date',
+        'deduction_interval_days' => 'integer',
+        'deduction_frequency' => 'string',
         'end_month' => 'integer',
         'end_year' => 'integer',
         'end_pay_period' => 'integer',
@@ -87,6 +110,28 @@ class EmployeeAccountCharge extends Model
     public function employee()
     {
         return $this->belongsTo(EmployeeModel::class, 'employee_id', 'id');
+    }
+
+    public function resolvedDeductionFrequency(): ?string
+    {
+        if (in_array($this->deduction_frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_MONTH_END], true)) {
+            return $this->deduction_frequency;
+        }
+
+        return match ((int) $this->deduction_interval_days) {
+            15 => self::FREQUENCY_SEMI_MONTHLY,
+            30 => self::FREQUENCY_MONTHLY_MONTH_END,
+            default => null,
+        };
+    }
+
+    public function deductionFrequencyLabel(): string
+    {
+        return match ($this->resolvedDeductionFrequency()) {
+            self::FREQUENCY_SEMI_MONTHLY => 'Every Payroll — 15th and Month-End',
+            self::FREQUENCY_MONTHLY_MONTH_END => 'Monthly — Month-End Only',
+            default => 'Legacy',
+        };
     }
 
     public function deduction()
@@ -126,7 +171,14 @@ class EmployeeAccountCharge extends Model
 
     public function cashAdvance()
     {
-        return $this->belongsTo(CashAdvance::class, 'source_id', 'id')
-            ->where('source_type', self::SOURCE_CASH_ADVANCE);
+        // source_type belongs to this model's table and is enforced by the
+        // charge queries. A belongsTo relation query runs against cash_advances,
+        // so putting source_type here would incorrectly target that table.
+        return $this->belongsTo(CashAdvance::class, 'source_id', 'id');
+    }
+
+    public function additionalDeductionRequests()
+    {
+        return $this->hasMany(CashAdvanceAdditionalDeductionRequest::class, 'employee_account_charge_id');
     }
 }

@@ -95,6 +95,10 @@ const dtrAllTable = $('#dtrAllTable').DataTable({
     }
 });
 
+if (window.jQuery && $.fn.dataTable) {
+    $.fn.dataTable.ext.errMode = 'none';
+}
+
 const adjustTable = $('#adjustTable').DataTable({
     deferRender: true,
     processing: true,
@@ -106,6 +110,17 @@ const adjustTable = $('#adjustTable').DataTable({
     responsive: false,
     scrollX: true,
     dom: 't',
+    columns: [
+        { data: 0 },
+        { data: 1 },
+        { data: 2 },
+        { data: 3 },
+        { data: 4 },
+        { data: 5 },
+        { data: 6 },
+        { data: 7 },
+        { data: 8 }
+    ],
     language: {
         emptyTable: 'No adjustment records found.'
     }
@@ -253,6 +268,10 @@ function bindEvents() {
 
     $('#btnSaveAdjustments').on('click', function () {
         saveAllAdjustments();
+    });
+
+    $('#btnAutoFillSchedule').on('click', function () {
+        autoFillMissingSchedule();
     });
 
     $('#btnSubmitLateSalaryPost').on('click', function () {
@@ -983,12 +1002,11 @@ function submitImport() {
             console.log(res);
             if (res.status) {
                 Swal.fire({
-                    icon: 'success',
-                    title: 'Imported!',
-                    text: res.message || 'Import complete.',
-                    timer: 1200,
-                    showConfirmButton: false
-                });
+                      icon: 'success',
+                      title: 'Imported!',
+                      text: res.message || 'Import complete.',
+                      confirmButtonText: 'OK'
+                  });
                 importModal.hide();
                 loadDtrRecords();
             } else {
@@ -1079,9 +1097,19 @@ function openDtrAll(dtrid, name) {
         success: function (res) {
             const list = res.data?.list || [];
 
+            let lastDate = '';
             const rows = list.map(function (r) {
+                const currentDate = r.dtrdate ? String(r.dtrdate).trim() : '';
+                let displayDate = currentDate;
+
+                if (currentDate !== '' && currentDate === lastDate) {
+                    displayDate = '';
+                } else if (currentDate !== '') {
+                    lastDate = currentDate;
+                }
+
                 return [
-                    escapeHtml(r.dtrdate ?? ''),
+                    escapeHtml(displayDate),
                     escapeHtml(r.amin ?? ''),
                     escapeHtml(r.amout ?? ''),
                     escapeHtml(r.pmin ?? ''),
@@ -1510,15 +1538,40 @@ function openAdjustModal(dtrid, name) {
         success: function (res) {
             const list = res.data?.list || [];
 
+            let lastDate = '';
             const rows = list.map(function (r) {
+                if (r.is_subrow) {
+                    return [
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                        adjustmentInput(r, 'otin'),
+                        adjustmentInput(r, 'otout')
+                    ];
+                }
+
+                const currentDate = r.date ? String(r.date).trim() : '';
+                let displayDate = currentDate;
+                if (currentDate !== '' && currentDate === lastDate) {
+                    displayDate = '';
+                } else if (currentDate !== '') {
+                    lastDate = currentDate;
+                }
+
                 return [
                     escapeHtml(r.day_no ?? ''),
-                    escapeHtml(r.date ?? ''),
+                    escapeHtml(displayDate),
                     escapeHtml(r.weekday ?? ''),
                     adjustmentInput(r, 'amin'),
                     adjustmentInput(r, 'amout'),
                     adjustmentInput(r, 'pmin'),
-                    adjustmentInput(r, 'pmout')
+                    adjustmentInput(r, 'pmout'),
+                    adjustmentInput(r, 'otin'),
+                    adjustmentInput(r, 'otout')
                 ];
             });
 
@@ -1536,8 +1589,35 @@ function adjustmentInput(row, field) {
     const recordId = row.record_id ?? '';
     const dtrid = $('#adjustDtrid').val() || '';
     const date = row.date ?? '';
-    const value = row[field] ?? '';
-    const disabled = PERMISSIONS.adjust ? '' : 'disabled';
+    let value = row[field] ?? '';
+    const isOtField = field === 'otin' || field === 'otout';
+
+    if (isOtField && (value === '0' || value === '00:00:00')) {
+        value = '';
+    }
+
+    const hasFiledOt = Boolean(row.has_filed_ot);
+
+    // OT fields are read-only if the employee has no filed OT for this date
+    const isReadOnly = isOtField && !hasFiledOt;
+    const disabled = (!PERMISSIONS.adjust || isReadOnly) ? 'disabled' : '';
+
+    const schedKey = `sched_${field}`;
+    const schedVal = row[schedKey] ?? '';
+
+    if (isReadOnly) {
+        return `
+            <input
+                type="text"
+                class="form-control form-control-sm bg-light text-muted"
+                value=""
+                placeholder="No OT Filed"
+                disabled
+                title="No overtime filed for this date"
+                style="cursor:not-allowed; font-style:italic; font-size:0.78rem;"
+            >
+        `;
+    }
 
     return `
         <input
@@ -1549,10 +1629,41 @@ function adjustmentInput(row, field) {
             data-dtrid="${escapeHtml(dtrid)}"
             data-date="${escapeHtml(date)}"
             data-field="${escapeHtml(field)}"
+            data-sched="${escapeHtml(schedVal)}"
             ${disabled}
             oninput="markAdjustmentChanged(this)"
         >
     `;
+}
+
+function autoFillMissingSchedule() {
+    let filledCount = 0;
+
+    $('.adjust-input').each(function () {
+        const field = this.dataset.field || '';
+        if (['amin', 'amout', 'pmin', 'pmout'].includes(field)) {
+            const currentVal = (this.value || '').trim();
+            const schedVal = (this.dataset.sched || '').trim();
+
+            if ((currentVal === '' || currentVal === '00:00:00' || currentVal === '0') && schedVal !== '' && schedVal !== '00:00:00') {
+                this.value = schedVal;
+                markAdjustmentChanged(this);
+                filledCount++;
+            }
+        }
+    });
+
+    if (filledCount > 0) {
+        Swal.fire({
+            icon: 'success',
+            title: 'Auto Filled',
+            text: `Filled ${filledCount} missing schedule time slot(s). Click "Save Changes" to save.`,
+            timer: 2200,
+            showConfirmButton: false
+        });
+    } else {
+        Swal.fire('No Missing Times', 'No blank schedule time slots were found to auto fill.', 'info');
+    }
 }
 
 function markAdjustmentChanged(el) {
@@ -1913,16 +2024,26 @@ function openLatePostedList(dtrid, name) {
         return;
     }
 
+    const f = getFilters();
+    if (!f.month || !f.year || !f.cutoff) {
+        return;
+    }
+
     postListMode = 'late';
     $('#postListEmployeeName').text(name);
-    $('#postListTitle').text('Posted late records');
+    $('#postListTitle').text('Posted late records for the selected period');
     buildPostListTable('late');
     postListModal.show();
 
     request({
         method: 'GET',
         url: ROUTES.latePostHistory,
-        data: { dtrid: dtrid },
+        data: {
+            dtrid: dtrid,
+            month: f.month,
+            year: f.year,
+            cutoff: f.cutoff
+        },
         success: function (res) {
             const list = res.data?.list || [];
             const rows = list.map(function (r) {

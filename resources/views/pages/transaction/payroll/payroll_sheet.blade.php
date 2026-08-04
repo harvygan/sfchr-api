@@ -18,8 +18,8 @@
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end payroll-sheet-toolbar">
-        <button class="btn btn-warning btn-sm px-3" id="btnReleasePayrollSheet" type="button">
-          <i class="fas fa-paper-plane me-1"></i> Release
+        <button class="btn btn-warning btn-sm px-3" id="btnReleaseAllPayrollSheet" type="button">
+          <i class="fas fa-paper-plane me-1"></i> Release All
         </button>
 
         <div class="btn-group" id="payrollSheetDownloadGroup">
@@ -159,6 +159,7 @@ window.pageConfig = {
     routes: {
         load: @json(route('transaction.payroll.payroll_sheet.load')),
         release: @json(route('transaction.payroll.payroll_sheet.release')),
+        releaseAll: @json(route('transaction.payroll.payroll_sheet.release_all')),
         toggleHold: @json(route('transaction.payroll.payroll_sheet.toggle_hold')),
         print: @json(route('transaction.payroll.payroll_sheet.print')),
         download: @json(route('transaction.payroll.payroll_sheet.download', ['type' => '__TYPE__']))

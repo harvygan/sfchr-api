@@ -132,7 +132,10 @@ class SalaryController extends Controller
                 'work_category_label' => $this->workCategoryLabel($employee->work_category),
                 'holiday_pay_eligible' => ($employee->work_category ?: 'office') !== 'non_office',
                 'holiday_pay_eligible_label' => ($employee->work_category ?: 'office') !== 'non_office' ? 'Yes' : 'No',
-                'salary_basis'      => in_array(($employee->employee_type ?: 'regular'), ['outsourced', 'key_personnel'], true) ? 'Fixed' : 'Attendance-Based',
+                'salary_basis'      => EmployeeModel::effectiveSalaryBasis(
+                    $employee->employee_type,
+                    (int) ($emsalary->emstat ?? 0) === 1
+                ),
                 'salary_grade_id'   => $salaryGradeId ?: null,
                 'salary_grade_name' => $grade->code ?? '',
                 'on_hold'           => (int) ($emsalary->ohs ?? 0),

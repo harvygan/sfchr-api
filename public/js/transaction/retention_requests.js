@@ -3,6 +3,7 @@ const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 let retentionRequestsTable = null;
+let retentionStopTable = null;
 let selectedEmployee = null;
 
 function money(value) {
@@ -138,6 +139,14 @@ function loadRows() {
     });
 }
 
+function loadStopRows() {
+    request({ method:'GET', url: ROUTES.stopList, successCallback: function(response) {
+        retentionStopTable.clear();
+        (response.data||[]).forEach(row => retentionStopTable.row.add([escapeHtml(row.reference_no),escapeHtml(row.employee),escapeHtml(row.retention_reference),money(row.authorized_amount),money(row.deduction_amount),escapeHtml(row.stop_reason),escapeHtml(row.requested_at),`<button type="button" class="btn btn-sm btn-outline-success btn-hr-stop-approve" data-id="${row.id}">Approve</button> <button type="button" class="btn btn-sm btn-outline-danger btn-hr-stop-reject" data-id="${row.id}">Reject</button>`]));
+        retentionStopTable.draw(); $('#retentionStopCount').text((response.data||[]).length);
+    }});
+}
+
 function updateEmployeePreview(employee) {
     selectedEmployee = employee || null;
     $('#employeeCodePreview').text(employee?.employee_code || '-');
@@ -156,8 +165,8 @@ function updatePreview() {
         ['Deduction', money($('#deductionAmount').val())],
         ['Total Amount', totalAmount ? money(totalAmount) : 'Open-ended'],
         ['Mode', 'Payroll Deduction'],
-        ['Start', `${monthName($('#startMonth').val())} ${$('#startYear').val() || '-'} / ${payPeriodLabel($('#startPayPeriod').val())}`],
-        ['Schedule', $('#paymentSchedule').val() || 'Every payroll period']
+        ['Start Deduction Date', $('#deductionStartDate').val() || '-'],
+        ['Frequency', $('#deductionFrequency option:selected').text() || '-']
     ];
 
     $('#retentionRequestPreview').html(lines.map(item => `
@@ -178,7 +187,7 @@ function initSelects() {
         minimumResultsForSearch: Infinity
     });
 
-    $('#startMonth, #startPayPeriod').select2({
+    $('#deductionFrequency').select2({
         width: '100%',
         minimumResultsForSearch: Infinity,
         dropdownParent: $('#retentionRequestModal')
@@ -200,15 +209,28 @@ function initSelects() {
     }).on('select2:clear', function () {
         updateEmployeePreview(null);
     });
+
+    $('#retentionOperationsManagerSelect').select2({
+        width: '100%',
+        dropdownParent: $('#retentionRequestModal'),
+        placeholder: 'Search Operations Manager...',
+        ajax: {
+            url: ROUTES.employees,
+            dataType: 'json',
+            delay: 250,
+            data: params => ({ q: params.term || '' }),
+            processResults: data => data
+        }
+    });
 }
 
 function resetForm() {
     $('#retentionRequestForm')[0].reset();
     $('#retentionEmployeeSelect').val(null).trigger('change');
+    $('#retentionOperationsManagerSelect').val(null).trigger('change');
     updateEmployeePreview(null);
-    $('#startMonth').val(new Date().getMonth() + 1).trigger('change');
-    $('#startYear').val(new Date().getFullYear());
-    $('#startPayPeriod').val('1').trigger('change');
+    $('#deductionStartDate').val(new Date().toISOString().slice(0, 10));
+    $('#deductionFrequency').val('semi_monthly').trigger('change');
     updatePreview();
 }
 
@@ -351,9 +373,13 @@ function cancelRequest(id) {
 
 $(function () {
     initTable();
+    retentionStopTable = $('#retentionStopTable').DataTable({paging:true,searching:true,ordering:false,autoWidth:false,scrollX:true,language:{emptyTable:'No manager-approved stop requests.'}});
     initSelects();
     resetForm();
     loadRows();
+    $('#retentionStopToggle').on('click',function(){const stop=$('#retentionStopView').hasClass('d-none');$('#retentionStopView').toggleClass('d-none',!stop);$('#retentionRequestsTable').closest('.table-responsive').toggleClass('d-none',stop);if(stop){loadStopRows();retentionStopTable.columns.adjust();}});
+    $(document).on('click','.btn-hr-stop-approve',function(){request({method:'POST',url:ROUTES.stopApprove.replace('__ID__',$(this).data('id')),successCallback:function(){Swal.fire('Approved','Retention stopped.','success');loadStopRows();},errorCallback:function(xhr){validationError(xhr,'Unable to approve stop request.');}});});
+    $(document).on('click','.btn-hr-stop-reject',function(){const id=$(this).data('id');Swal.fire({title:'Reject stop request',input:'textarea',inputLabel:'Reason',showCancelButton:true}).then(result=>{if(!result.isConfirmed||!result.value)return;request({method:'POST',url:ROUTES.stopReject.replace('__ID__',id),data:{rejection_reason:result.value},successCallback:function(){Swal.fire('Rejected','Stop request rejected.','success');loadStopRows();},errorCallback:function(xhr){validationError(xhr,'Unable to reject stop request.');}});});});
 
     $('#retentionRequestStatus, #retentionRequestDateFrom, #retentionRequestDateTo').on('change', loadRows);
     $('#retentionRequestSearch').on('keyup', function () {

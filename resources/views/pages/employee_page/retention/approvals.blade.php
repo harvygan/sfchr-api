@@ -131,15 +131,15 @@
             @csrf
             <input type="hidden" id="rejectRequestId">
             <div class="modal-header">
-                <h5 class="modal-title fw-semibold">Reject Authorization Request</h5>
+                <h5 class="modal-title fw-semibold">Disapprove Authorization Request</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <label class="form-label fw-semibold">Rejection Reason</label>
+                <label class="form-label fw-semibold">Disapproval Reason</label>
                 <textarea class="form-control" name="rejection_reason" rows="4" required maxlength="2000"></textarea>
             </div>
             <div class="modal-footer">
-                <button type="submit" class="btn btn-danger" id="btnSubmitRejection">Reject Request</button>
+                <button type="submit" class="btn btn-danger" id="btnSubmitRejection">Disapprove Request</button>
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </form>

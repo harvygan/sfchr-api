@@ -22,11 +22,17 @@ class EmployeeRetentionService
 
     public function activeSetting(int $employeeId): ?EmployeeRetentionSetting
     {
+        return $this->activeSettings($employeeId)->first();
+    }
+
+    public function activeSettings(int $employeeId)
+    {
         return EmployeeRetentionSetting::query()
             ->where('employee_id', $employeeId)
             ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
-            ->orderByDesc('id')
-            ->first();
+            ->with(['retentionRequest', 'stopRequest'])
+            ->orderBy('id')
+            ->get();
     }
 
     public function createWithdrawalRequest(
@@ -223,7 +229,12 @@ class EmployeeRetentionService
         ?int $payrollMonth = null,
         ?int $payrollYear = null,
         ?int $payrollPeriod = null,
-        ?int $actorUserId = null
+        ?int $actorUserId = null,
+        ?int $retentionSettingId = null,
+        ?string $payrollRunKey = null,
+        ?string $payrollCoverageType = null,
+        ?string $payrollCoverageFrom = null,
+        ?string $payrollCoverageTo = null
     ): EmployeeRetentionTransaction {
         $actorUserId ??= Auth::id();
         $amount = round($amount, 2);
@@ -231,10 +242,15 @@ class EmployeeRetentionService
 
         return EmployeeRetentionTransaction::create([
             'employee_id' => $employeeId,
+            'retention_setting_id' => $retentionSettingId,
             'withdrawal_request_id' => $withdrawalRequestId,
             'payroll_month' => $payrollMonth,
             'payroll_year' => $payrollYear,
             'payroll_period' => $payrollPeriod,
+            'payroll_run_key' => $payrollRunKey,
+            'payroll_coverage_type' => $payrollCoverageType,
+            'payroll_coverage_from' => $payrollCoverageFrom,
+            'payroll_coverage_to' => $payrollCoverageTo,
             'transaction_type' => $type,
             'amount' => $amount,
             'running_balance' => $runningBalance,
