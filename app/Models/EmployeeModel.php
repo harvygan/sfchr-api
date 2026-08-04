@@ -163,6 +163,15 @@ class EmployeeModel extends Model
             : self::SALARY_BASIS_ATTENDANCE_BASED;
     }
 
+    public static function effectiveSalaryBasis(?string $employeeType, bool $isProbationary): string
+    {
+        if ($isProbationary) {
+            return self::SALARY_BASIS_ATTENDANCE_BASED;
+        }
+
+        return self::salaryBasisForEmployeeType($employeeType);
+    }
+
     public static function usesFixedSalary(?string $employeeType): bool
     {
         return in_array((string) ($employeeType ?: 'regular'), ['outsourced', 'key_personnel'], true);

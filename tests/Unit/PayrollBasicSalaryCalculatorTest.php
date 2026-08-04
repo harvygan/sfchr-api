@@ -53,6 +53,15 @@ class PayrollBasicSalaryCalculatorTest extends TestCase
         $this->assertSame(3035.0, $salary);
     }
 
+    public function test_probationary_outsourced_employee_uses_dtr_days(): void
+    {
+        $effectiveBasis = EmployeeModel::effectiveSalaryBasis('outsourced', true);
+
+        $salary = $this->calculate($effectiveBasis, 2.5, 0.0, 1);
+
+        $this->assertSame(1517.50, $salary);
+    }
+
     private function calculate(
         string $salaryBasis,
         float $attendanceDays,

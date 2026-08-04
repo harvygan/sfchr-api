@@ -26,4 +26,29 @@ class EmployeeSalaryBasisTest extends TestCase
             'legacy empty value' => [null, EmployeeModel::SALARY_BASIS_ATTENDANCE_BASED],
         ];
     }
+
+    #[DataProvider('fixedEmployeeTypes')]
+    public function test_probationary_overrides_fixed_employee_types_to_attendance_based(string $employeeType): void
+    {
+        $this->assertSame(
+            EmployeeModel::SALARY_BASIS_ATTENDANCE_BASED,
+            EmployeeModel::effectiveSalaryBasis($employeeType, true)
+        );
+    }
+
+    public static function fixedEmployeeTypes(): array
+    {
+        return [
+            'outsourced' => ['outsourced'],
+            'key personnel' => ['key_personnel'],
+        ];
+    }
+
+    public function test_unchecked_probationary_keeps_the_employee_type_basis(): void
+    {
+        $this->assertSame(
+            EmployeeModel::SALARY_BASIS_FIXED,
+            EmployeeModel::effectiveSalaryBasis('outsourced', false)
+        );
+    }
 }

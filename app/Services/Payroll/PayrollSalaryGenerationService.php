@@ -982,7 +982,10 @@ class PayrollSalaryGenerationService
 
     private function computeBasicSalary(object $employee, object $salaryGrade, string $dateFrom, string $dateTo, int $cutoff, string $coverageType = 'cutoff'): float
     {
-        $salaryBasis = EmployeeModel::salaryBasisForEmployeeType($employee->employee_type ?? null);
+        $salaryBasis = EmployeeModel::effectiveSalaryBasis(
+            $employee->employee_type ?? null,
+            (int) ($employee->emstat ?? 0) === 1
+        );
         $dayRate = (float) ($salaryGrade->dayamt ?? 0);
         $usesFixedSalary = $salaryBasis === EmployeeModel::SALARY_BASIS_FIXED;
         $attendanceDays = $usesFixedSalary
