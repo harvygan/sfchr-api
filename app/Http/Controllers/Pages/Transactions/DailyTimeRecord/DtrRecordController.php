@@ -1676,31 +1676,7 @@ class DtrRecordController extends Controller
             $print->{$field} = $normalizedNewValue === null ? '0' : $normalizedNewValue;
             $print->save();
 
-            $schedule = $this->resolveEmployeeScheduleRow((int) $employee->id, $date);
-            $eval = EvalTime::query()->firstOrNew([
-                'emdtrid' => $dtrid,
-                'ddate' => $date,
-            ]);
-            if (!$eval->exists) {
-                $eval->nlateam = 0;
-                $eval->nlateoutam = 0;
-                $eval->nlatepm = 0;
-                $eval->nlateoutpm = 0;
-                $eval->otime = 0;
-                $eval->nday = date('D', strtotime($date));
-            }
-
-            if ($field === 'amin') {
-                $eval->nlateam = $this->computeAdjustmentLate($value, (string) ($schedule['sinam'] ?? ''));
-            } elseif ($field === 'amout') {
-                $eval->nlateoutam = $this->computeAdjustmentUnder($value, (string) ($schedule['soutam'] ?? ''));
-            } elseif ($field === 'pmin') {
-                $eval->nlatepm = $this->computeAdjustmentLate($value, (string) ($schedule['sinpm'] ?? ''));
-            } elseif ($field === 'pmout') {
-                $eval->nlateoutpm = $this->computeAdjustmentUnder($value, (string) ($schedule['soutpm'] ?? ''));
-            }
-            $eval->otime = 0;
-            $eval->save();
+            $this->dtrEvaluationService->reevaluateStoredDay($dtrid, $date);
 
             if ($oldValue !== '' && Schema::hasTable('dtrmac')) {
                 DtrMac::query()
@@ -1792,15 +1768,9 @@ class DtrRecordController extends Controller
                     continue;
                 }
 
-                $key = implode('|', [$record['emid'], $record['ddate'], $record['dtime']]);
+                $key = $this->dtrMachineLogParser->identityKey($record);
                 if (isset($records[$key])) {
-                    if ($records[$key]['dtype'] === $record['dtype']) {
-                        $duplicateCount++;
-                    } else {
-                        // Two different punch types at the exact same second are
-                        // ambiguous, so retain the first and report the conflict.
-                        $invalidCount++;
-                    }
+                    $duplicateCount++;
                     continue;
                 }
 
@@ -1837,13 +1807,9 @@ class DtrRecordController extends Controller
                     $unmatchedIds[$record['emid']] = true;
                 }
 
-                $key = implode('|', [$record['emid'], $record['ddate'], $record['dtime']]);
+                $key = $this->dtrMachineLogParser->identityKey($record);
                 if (isset($normalizedRecords[$key])) {
-                    if ($normalizedRecords[$key]['dtype'] === $record['dtype']) {
-                        $duplicateCount++;
-                    } else {
-                        $invalidCount++;
-                    }
+                    $duplicateCount++;
                     continue;
                 }
                 $normalizedRecords[$key] = $record;
@@ -1862,37 +1828,25 @@ class DtrRecordController extends Controller
                             ? $row->ddate->format('Y-m-d')
                             : date('Y-m-d', strtotime((string) $row->ddate));
                         $time = date('H:i:s', strtotime((string) $row->dtime));
-                        $existingKeys[implode('|', [(string) $row->emid, $date, $time])] = (int) $row->dtype;
+                        $existingKeys[$this->dtrMachineLogParser->identityKey([
+                            'emid' => (string) $row->emid,
+                            'ddate' => $date,
+                            'dtime' => $time,
+                            'dtype' => (int) $row->dtype,
+                        ])] = true;
                     });
             }
 
             $newRecords = [];
-            $correctedRecords = [];
             foreach ($records as $key => $record) {
                 if (isset($existingKeys[$key])) {
-                    if ($existingKeys[$key] === $record['dtype']) {
-                        $duplicateCount++;
-                    } else {
-                        $correctedRecords[] = $record;
-                        $correctedCount++;
-                    }
+                    $duplicateCount++;
                     continue;
                 }
                 $newRecords[] = $record;
             }
 
-            DB::transaction(function () use ($newRecords, $correctedRecords) {
-                foreach ($correctedRecords as $record) {
-                    DB::table('dtrmac')
-                        ->where('emid', $record['emid'])
-                        ->where('ddate', $record['ddate'])
-                        ->where('dtime', $record['dtime'])
-                        ->update([
-                            'dtype' => $record['dtype'],
-                            'dno' => $record['dno'],
-                        ]);
-                }
-
+            DB::transaction(function () use ($newRecords) {
                 foreach (array_chunk($newRecords, 500) as $chunk) {
                     DB::table('dtrmac')->insert($chunk);
                 }
