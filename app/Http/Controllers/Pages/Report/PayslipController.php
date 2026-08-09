@@ -55,28 +55,17 @@ class PayslipController extends Controller
 
     public function periods(Request $request): JsonResponse
     {
-        $validated = $request->validate([
+        $request->validate([
             'month' => ['required', 'integer', 'between:1,12'],
             'year'  => ['required', 'integer', 'between:2000,2100'],
         ]);
 
-        $month = (int) $validated['month'];
-        $year  = (int) $validated['year'];
-
-        $rowsQuery = DB::table('payrelease as pr')
-            ->join('payperiordrec as pp', 'pp.id', '=', 'pr.payprd')
-            ->where('pr.lmnth', $month)
-            ->where('pr.lyr', $year);
-
-        $this->applyReleasedScope($rowsQuery, 'pr');
-
-        $rows = $rowsQuery
-            ->groupBy('pr.payprd', 'pp.title')
-            ->orderBy('pr.payprd', 'asc')
-            ->get([
-                'pr.payprd as id',
-                'pp.title',
-            ])
+        // Periods are configuration records, not payroll results. Loading them
+        // from payrelease made an otherwise valid period disappear until that
+        // month's payroll had already been released.
+        $rows = DB::table('payperiordrec')
+            ->orderBy('id')
+            ->get(['id', 'title'])
             ->map(function ($row) {
                 return [
                     'id' => (int) $row->id,
