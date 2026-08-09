@@ -70,6 +70,7 @@ class EnhancementPermissionSeeder extends Seeder
         $adminNames = [
             'report payroll compliance view',
             'report payroll compliance export',
+            'report payroll ub replenishment settings manage',
             'transaction retention requests view',
             'transaction retention requests create',
             'transaction retention requests cancel',
@@ -419,6 +420,8 @@ class EnhancementPermissionSeeder extends Seeder
         return [
             ['name' => 'report payroll compliance view', 'fname' => 'Payroll Compliance Export', 'sub_name' => 'Payroll Compliance Export', 'group' => 'report', 'sub_group' => 'Page'],
             ['name' => 'report payroll compliance export', 'fname' => 'Export Payroll Compliance', 'sub_name' => 'Payroll Compliance Export', 'group' => 'report', 'sub_group' => 'Permission'],
+            ['name' => 'report payroll compliance settings manage', 'fname' => 'Manage Payroll Compliance Settings', 'sub_name' => 'Payroll Compliance Export', 'group' => 'report', 'sub_group' => 'Permission'],
+            ['name' => 'report payroll ub replenishment settings manage', 'fname' => 'Manage UB Replenishment Settings', 'sub_name' => 'Payroll', 'group' => 'report', 'sub_group' => 'Permission'],
 
             ['name' => 'view employee retention', 'fname' => 'Retention / Savings', 'sub_name' => 'Retention / Savings', 'group' => 'retention', 'sub_group' => 'Page'],
             ['name' => 'transaction retention requests view', 'fname' => 'Retention Requests', 'sub_name' => 'Retention Requests', 'group' => 'transaction', 'sub_group' => 'Page'],

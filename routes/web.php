@@ -869,6 +869,10 @@ Route::prefix('report')
                     ->middleware('permission:report payroll view')
                     ->name('periods');
 
+                Route::get('coverage-runs', [PayrollController::class, 'coverageRuns'])
+                    ->middleware('permission:report payroll view')
+                    ->name('coverage-runs');
+
                 Route::get('list', [PayrollController::class, 'list'])
                     ->middleware('permission:report payroll view')
                     ->name('list');
@@ -876,6 +880,22 @@ Route::prefix('report')
                 Route::get('download', [PayrollController::class, 'download'])
                     ->middleware('permission:report download payroll view')
                     ->name('download');
+
+                Route::get('download-ub-replenishment', [PayrollController::class, 'downloadUbReplenishment'])
+                    ->middleware('permission:report download payroll view')
+                    ->name('download-ub-replenishment');
+
+                Route::get('print-ub-replenishment', [PayrollController::class, 'printUbReplenishment'])
+                    ->middleware('permission:report payroll view')
+                    ->name('print-ub-replenishment');
+
+                Route::get('ub-replenishment-settings', [PayrollController::class, 'ubReplenishmentSettings'])
+                    ->middleware('permission:report payroll ub replenishment settings manage')
+                    ->name('ub-replenishment-settings');
+
+                Route::post('ub-replenishment-settings', [PayrollController::class, 'saveUbReplenishmentSettings'])
+                    ->middleware('permission:report payroll ub replenishment settings manage')
+                    ->name('ub-replenishment-settings.save');
 
                 Route::prefix('compliance')
                     ->name('compliance.')
@@ -889,9 +909,21 @@ Route::prefix('report')
                             ->middleware('permission:report payroll compliance view')
                             ->name('preview');
 
+                        Route::get('coverage-runs', 'coverageRuns')
+                            ->middleware('permission:report payroll compliance view')
+                            ->name('coverage-runs');
+
                         Route::get('export', 'export')
                             ->middleware('permission:report payroll compliance export')
                             ->name('export');
+
+                        Route::get('settings', 'settings')
+                            ->middleware('permission:report payroll compliance settings manage')
+                            ->name('settings');
+
+                        Route::post('settings', 'saveSettings')
+                            ->middleware('permission:report payroll compliance settings manage')
+                            ->name('settings.save');
                     });
             });
 

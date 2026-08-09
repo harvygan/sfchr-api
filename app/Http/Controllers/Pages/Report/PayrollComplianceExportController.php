@@ -7,28 +7,39 @@ namespace App\Http\Controllers\Pages\Report;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
+use App\Models\PayrollComplianceSetting;
+use App\Services\Report\PayrollComplianceWorkbookService;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class PayrollComplianceExportController extends Controller
 {
     private const MODULE_KEY = 'payroll_compliance_export';
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
-    {
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly PayrollComplianceWorkbookService $workbookService
+    ) {
         $this->middleware('permission:report payroll compliance view')->only([
             'index',
+            'coverageRuns',
             'preview',
         ]);
 
         $this->middleware('permission:report payroll compliance export')->only([
             'export',
+        ]);
+
+        $this->middleware('permission:report payroll compliance settings manage')->only([
+            'settings',
+            'saveSettings',
         ]);
     }
 
@@ -40,21 +51,9 @@ class PayrollComplianceExportController extends Controller
             ->get();
 
         $departments = DepartmentModel::query()
-            ->select('id', 'name')
+            ->select('id', 'name', 'combranch')
             ->orderBy('name')
             ->get();
-
-        $employees = DB::table('employee')
-            ->select('id', 'ecode', 'lname', 'fname', 'mname')
-            ->orderBy('lname')
-            ->orderBy('fname')
-            ->limit(1000)
-            ->get()
-            ->map(fn ($row) => [
-                'id' => (int) $row->id,
-                'name' => $this->formatEmployeeName($row->lname, $row->fname, $row->mname),
-                'code' => $row->ecode ?? '',
-            ]);
 
         $periods = $this->payPeriodOptions();
 
@@ -66,7 +65,6 @@ class PayrollComplianceExportController extends Controller
         return view('pages.report.payroll_compliance_export', compact(
             'branches',
             'departments',
-            'employees',
             'periods'
         ));
     }
@@ -82,8 +80,7 @@ class PayrollComplianceExportController extends Controller
                 'Previewed payroll compliance export: %s; records=%d.',
                 $this->formatFilterAudit($filters),
                 count($payload['rows'])
-            ),
-            employeeId: $filters['employee_id']
+            )
         );
 
         return response()->json([
@@ -95,106 +92,276 @@ class PayrollComplianceExportController extends Controller
         ]);
     }
 
-    public function export(Request $request): StreamedResponse
-    {
-        $filters = $this->validatedFilters($request);
-        $payload = $this->buildPayload($filters);
-        $filename = 'payroll_compliance_export_' . now()->format('Ymd_His') . '.csv';
-
-        $this->logActivity(
-            actionKey: 'download',
-            activity: sprintf(
-                'Exported payroll compliance CSV: %s; records=%d.',
-                $this->formatFilterAudit($filters),
-                count($payload['rows'])
-            ),
-            employeeId: $filters['employee_id']
-        );
-
-        return response()->streamDownload(function () use ($payload, $filters) {
-            $out = fopen('php://output', 'w');
-            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
-
-            fputcsv($out, ['Payroll Compliance Export']);
-            fputcsv($out, ['Payroll Period', $payload['period_label']]);
-            fputcsv($out, ['Attendance Coverage', $payload['coverage_label']]);
-            fputcsv($out, ['Branch', $payload['branch_label']]);
-            fputcsv($out, ['Department', $payload['department_label']]);
-            fputcsv($out, ['Employee Type', $this->employeeTypeLabel($filters['employee_type'])]);
-            fputcsv($out, ['Work Category', $this->workCategoryLabel($filters['work_category'])]);
-            fputcsv($out, ['Employment Status', ucfirst($filters['employment_status'])]);
-            fputcsv($out, ['Exported By', auth()->user()?->fullname ?? auth()->user()?->username ?? auth()->user()?->uname ?? '']);
-            fputcsv($out, ['Exported Date', now()->format('Y-m-d H:i:s')]);
-            fputcsv($out, []);
-
-            fputcsv($out, $this->exportHeadings());
-
-            foreach ($payload['rows'] as $row) {
-                fputcsv($out, $this->mapExportRow($row));
-            }
-
-            fputcsv($out, []);
-            fputcsv($out, ['Summary']);
-            foreach ($payload['summary'] as $key => $value) {
-                fputcsv($out, [$value['label'], $value['formatted']]);
-            }
-
-            fclose($out);
-        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
-    }
-
-    private function validatedFilters(Request $request): array
+    public function coverageRuns(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'period_id' => ['required', 'integer'],
-            'date_from' => ['nullable', 'date'],
-            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+        ]);
+
+        $hasCoverageColumns = Schema::hasColumn('payrelease', 'payroll_coverage_type')
+            && Schema::hasColumn('payrelease', 'payroll_coverage_from')
+            && Schema::hasColumn('payrelease', 'payroll_coverage_to');
+
+        if (! $hasCoverageColumns) {
+            return response()->json([
+                'status' => true,
+                'data' => [[
+                    'type' => 'cutoff',
+                    'from' => null,
+                    'to' => null,
+                    'label' => 'Regular Cutoff',
+                    'employee_count' => 0,
+                ]],
+            ]);
+        }
+
+        $runs = DB::table('payrelease')
+            ->where('lmnth', (int) $validated['month'])
+            ->where('lyr', (int) $validated['year'])
+            ->where('payprd', (int) $validated['period_id'])
+            ->groupBy('payroll_coverage_type', 'payroll_coverage_from', 'payroll_coverage_to')
+            ->get([
+                'payroll_coverage_type',
+                'payroll_coverage_from',
+                'payroll_coverage_to',
+                DB::raw('COUNT(DISTINCT emid) as employee_count'),
+            ])
+            ->map(function ($row) {
+                $type = strtolower(trim((string) ($row->payroll_coverage_type ?: 'cutoff')));
+                $type = in_array($type, ['cutoff', 'weekly', 'custom'], true) ? $type : 'cutoff';
+                $from = $type === 'cutoff' ? null : (string) $row->payroll_coverage_from;
+                $to = $type === 'cutoff' ? null : (string) $row->payroll_coverage_to;
+                $count = (int) $row->employee_count;
+
+                return [
+                    'type' => $type,
+                    'from' => $from,
+                    'to' => $to,
+                    'label' => $type === 'cutoff'
+                        ? 'Regular Cutoff'
+                        : sprintf(
+                            '%s: %s - %s (%d employees)',
+                            $this->coverageTypeLabel($type),
+                            Carbon::parse($from)->format('M j, Y'),
+                            Carbon::parse($to)->format('M j, Y'),
+                            $count
+                        ),
+                    'employee_count' => $count,
+                ];
+            })
+            ->sortBy([
+                ['employee_count', 'desc'],
+                ['to', 'desc'],
+                ['from', 'desc'],
+            ])
+            ->values();
+
+        return response()->json([
+            'status' => true,
+            'data' => $runs,
+        ]);
+    }
+
+    public function export(Request $request): BinaryFileResponse
+    {
+        $filters = $this->validatedFilters($request);
+        $payload = $this->buildPayload($filters);
+        $coverageSuffix = $filters['payroll_coverage_type'] === 'cutoff'
+            ? 'cutoff'
+            : $filters['payroll_coverage_type'] . '_' . str_replace('-', '', $filters['base_date_from']) . '_' . str_replace('-', '', $filters['base_date_to']);
+        $filename = sprintf(
+            'payroll_compliance_detailed_%04d_%02d_period_%d_%s.xlsx',
+            $filters['year'],
+            $filters['month'],
+            $filters['period_id'],
+            $coverageSuffix
+        );
+
+        $this->logActivity(
+            actionKey: 'download',
+            activity: sprintf(
+                'Exported payroll compliance Detailed XLSX: %s; records=%d.',
+                $this->formatFilterAudit($filters),
+                count($payload['rows'])
+            )
+        );
+
+        $file = $this->workbookService->create($payload);
+
+        return response()->download($file, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'max-age=0, no-cache, must-revalidate, proxy-revalidate',
+            'Pragma' => 'public',
+        ])->deleteFileAfterSend(true);
+    }
+
+    public function settings(): JsonResponse
+    {
+        return response()->json([
+            'status' => true,
+            'data' => $this->complianceSettings(),
+        ]);
+    }
+
+    public function saveSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'company_name' => ['required', 'string', 'max:255'],
+            'register_title' => ['required', 'string', 'max:255'],
+            'payout_offset_days' => ['required', 'integer', 'between:0,31'],
+            'prepared_by_name' => ['nullable', 'string', 'max:255'],
+            'prepared_by_position' => ['nullable', 'string', 'max:255'],
+            'verified_by_name' => ['nullable', 'string', 'max:255'],
+            'verified_by_position' => ['nullable', 'string', 'max:255'],
+            'approved_by_name' => ['nullable', 'string', 'max:255'],
+            'approved_by_position' => ['nullable', 'string', 'max:255'],
+            'remarks' => ['nullable', 'string', 'max:500'],
+            'show_logo' => ['nullable', 'boolean'],
+            'logo_path' => ['nullable', 'string', 'max:255'],
+            'logo_file' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:2048'],
+            'show_account_number' => ['nullable', 'boolean'],
+            'show_tagging' => ['nullable', 'boolean'],
+        ]);
+
+        if (! Schema::hasTable('payroll_compliance_settings')) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Please run the payroll compliance settings migration first.',
+            ], 422);
+        }
+
+        $validated['show_account_number'] = $request->boolean('show_account_number');
+        $validated['show_tagging'] = $request->boolean('show_tagging');
+        $validated['show_logo'] = $request->boolean('show_logo');
+        $existing = PayrollComplianceSetting::query()->first();
+
+        if ($request->hasFile('logo_file')) {
+            $path = $request->file('logo_file')->store('payroll-compliance/logos', 'public');
+            $validated['logo_path'] = 'storage/' . $path;
+        } elseif (empty($validated['logo_path'])) {
+            $validated['logo_path'] = $existing?->logo_path ?: $this->defaultComplianceSettings()['logo_path'];
+        }
+
+        unset($validated['logo_file']);
+
+        $setting = PayrollComplianceSetting::query()->updateOrCreate(
+            ['id' => $existing?->id ?? 1],
+            array_merge($validated, [
+                'created_by' => $existing?->created_by ?: $request->user()?->id,
+                'updated_by' => $request->user()?->id,
+            ])
+        );
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: 'Updated payroll compliance workbook settings.'
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Payroll compliance settings saved.',
+            'data' => $this->normalizeComplianceSettings($setting->toArray()),
+        ]);
+    }
+
+    private function validatedFilters(Request $request): array
+    {
+        $coverageType = (string) $request->input('payroll_coverage_type', 'cutoff');
+        $rules = [
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'period_id' => ['required', 'integer'],
+            'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly,custom'],
             'branch_id' => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
-            'employee_id' => ['nullable', 'integer'],
-            'employee_type' => ['nullable', 'string', 'in:regular,non_regularized,outsourced,key_personnel'],
-            'work_category' => ['nullable', 'string', 'in:office,non_office'],
-            'employment_status' => ['nullable', 'string', 'in:active,inactive,all'],
-        ]);
+        ];
+
+        if (in_array($coverageType, ['weekly', 'custom'], true)) {
+            $rules['base_date_from'] = ['required', 'date'];
+            $rules['base_date_to'] = ['required', 'date', 'after_or_equal:base_date_from'];
+        } else {
+            $rules['base_date_from'] = ['nullable', 'date'];
+            $rules['base_date_to'] = ['nullable', 'date', 'after_or_equal:base_date_from'];
+        }
+
+        $validated = $request->validate($rules);
 
         return [
             'month' => (int) $validated['month'],
             'year' => (int) $validated['year'],
             'period_id' => (int) $validated['period_id'],
-            'date_from' => $validated['date_from'] ?? null,
-            'date_to' => $validated['date_to'] ?? null,
+            'payroll_coverage_type' => $validated['payroll_coverage_type'] ?? 'cutoff',
+            'base_date_from' => $validated['base_date_from'] ?? null,
+            'base_date_to' => $validated['base_date_to'] ?? null,
             'branch_id' => ! empty($validated['branch_id']) ? (int) $validated['branch_id'] : null,
             'department_id' => ! empty($validated['department_id']) ? (int) $validated['department_id'] : null,
-            'employee_id' => ! empty($validated['employee_id']) ? (int) $validated['employee_id'] : null,
-            'employee_type' => $validated['employee_type'] ?? null,
-            'work_category' => $validated['work_category'] ?? null,
-            'employment_status' => $validated['employment_status'] ?? 'active',
         ];
     }
 
     private function buildPayload(array $filters): array
     {
+        $settings = $this->complianceSettings();
         [$coverageStart, $coverageEnd] = $this->resolveCoverageDates($filters);
         $employees = $this->employeeRows($filters);
         $employeeIds = $employees->pluck('employee_id')->all();
         $amounts = $this->amountMap($filters, $employeeIds);
         $attendance = $this->attendanceSummary($employees, $coverageStart, $coverageEnd);
+        $leaveSummaries = $this->leaveSummaries($employees, $coverageStart, $coverageEnd, $filters['year']);
         $rows = [];
 
         foreach ($employees as $employee) {
             $employeeId = (int) $employee->employee_id;
             $amount = $amounts[$employeeId] ?? $this->emptyAmountBuckets();
             $att = $attendance[(int) ($employee->dtrid ?? 0)] ?? $this->emptyAttendance();
+            $leave = $leaveSummaries[$employeeId] ?? [
+                'paid_days' => 0.0,
+                'total_credit' => 0.0,
+                'remaining_credit' => 0.0,
+            ];
 
-            $gross = round($amount['basic_salary'] + $amount['overtime_pay'] + $amount['holiday_pay'] + $amount['benefits'] + $amount['allowances'] + $amount['service_charge'] + $amount['other_earnings'], 2);
-            $totalDeductions = round($amount['late_deduction'] + $amount['undertime_deduction'] + $amount['absence_deduction'] + $amount['sss'] + $amount['philhealth'] + $amount['pagibig'] + $amount['withholding_tax'] + $amount['cash_advance'] + $amount['loans'] + $amount['retention'] + $amount['other_deductions'], 2);
-            $netPay = round($gross - $totalDeductions, 2);
+            $basicDeductions = round(
+                $amount['late_deduction'] + $amount['undertime_deduction'] + $amount['absence_deduction'],
+                2
+            );
+            $semiNetBasicPay = round($amount['basic_salary'] - $basicDeductions, 2);
+            $gross = round(
+                $semiNetBasicPay
+                + $amount['regular_overtime']
+                + $amount['rest_day_overtime']
+                + $amount['rest_day_duty']
+                + $amount['regular_holiday']
+                + $amount['regular_holiday_overtime']
+                + $amount['special_holiday']
+                + $amount['special_holiday_overtime']
+                + $amount['regular_holiday_rest_day']
+                + $amount['special_holiday_rest_day']
+                + $amount['night_shift']
+                + $amount['night_shift_overtime']
+                + $amount['meal_allowance']
+                + $amount['adjustment']
+                + $amount['benefits']
+                + $amount['service_charge']
+                + $amount['other_earnings'],
+                2
+            );
+            $registerDeductions = round(
+                $amount['sss'] + $amount['philhealth'] + $amount['pagibig'] + $amount['withholding_tax']
+                + $amount['sss_salary_loan'] + $amount['sss_calamity_loan']
+                + $amount['hdmf_salary_loan'] + $amount['hdmf_calamity_loan']
+                + $amount['jewelry'] + $amount['vale'] + $amount['retention'] + $amount['charges']
+                + $amount['improper_uniform'] + $amount['other_deductions'],
+                2
+            );
+            $totalDeductions = round($basicDeductions + $registerDeductions, 2);
+            $netBeforeAllowance = round($gross - $registerDeductions, 2);
+            $netPay = round($netBeforeAllowance + $amount['allowances'], 2);
 
             $rows[] = array_merge([
                 'employee_id' => $employee->employee_code ?? '',
                 'employee_db_id' => $employeeId,
+                'account_no' => $employee->bank_account ?? '',
                 'last_name' => $employee->lname ?? '',
                 'first_name' => $employee->fname ?? '',
                 'middle_name' => $employee->mname ?? '',
@@ -211,8 +378,14 @@ class PayrollComplianceExportController extends Controller
                 'payroll_date' => '',
                 'salary_grade' => $employee->salary_grade ?? '',
                 'monthly_salary' => round((float) ($employee->monthly_salary ?? 0), 2),
+                'semi_monthly_salary' => round((float) ($employee->semi_monthly_salary ?? 0), 2),
+                'daily_rate' => round((float) ($employee->daily_rate ?? 0), 2),
                 'base_days' => round((float) ($employee->base_days ?? 22), 2),
                 'salary_basis' => in_array((string) ($employee->employee_type ?? 'regular'), ['outsourced', 'key_personnel'], true) ? 'Fixed' : 'Attendance-Based',
+                'tagging' => in_array((string) ($employee->employee_type ?? 'regular'), ['outsourced', 'key_personnel'], true) ? 'M' : 'D',
+                'expected_days' => (int) $filters['period_id'] === 3
+                    ? round((float) ($employee->base_days ?? 22), 2)
+                    : round(((float) ($employee->base_days ?? 22)) / 2, 2),
                 'days_present' => $att['days_present'],
                 'days_absent' => $att['days_absent'],
                 'late_minutes' => $att['late_minutes'],
@@ -220,9 +393,29 @@ class PayrollComplianceExportController extends Controller
                 'overtime_hours' => $att['overtime_hours'],
                 'holiday_hours' => '',
                 'rest_day_hours' => '',
+                'paid_leave_days' => $leave['paid_days'],
+                'paid_leave_amount' => round($leave['paid_days'] * (float) ($employee->daily_rate ?? 0), 2),
+                'total_paid_leaves' => $leave['total_credit'],
+                'remaining_leaves' => $leave['remaining_credit'],
+                'days_worked_adjustment' => 0,
+                'days_worked_adjustment_amount' => 0,
+                'rest_day_overtime_hours' => 0,
+                'regular_holiday_days' => 0,
+                'regular_holiday_overtime_hours' => 0,
+                'special_holiday_days' => 0,
+                'special_holiday_overtime_hours' => 0,
+                'regular_holiday_rest_day_days' => 0,
+                'special_holiday_rest_day_days' => 0,
+                'night_shift_hours' => 0,
+                'night_shift_overtime_hours' => 0,
+                'travel_allowance' => 0,
+                'special_vale' => 0,
             ], $amount, [
+                'semi_net_monthly_basic_pay' => $semiNetBasicPay,
                 'gross_pay' => $gross,
                 'total_deductions' => $totalDeductions,
+                'register_deductions' => $registerDeductions,
+                'net_pay_before_allowance' => $netBeforeAllowance,
                 'net_pay' => $netPay,
                 'generated_by' => '',
                 'generated_date' => '',
@@ -237,9 +430,28 @@ class PayrollComplianceExportController extends Controller
             'preview_rows' => $this->previewRows($rows),
             'summary' => $this->summary($rows),
             'period_label' => $this->periodLabel($filters),
+            'register_period_label' => Carbon::parse($coverageStart)->format('F j')
+                . '-' . Carbon::parse($coverageEnd)->format('j, Y'),
             'coverage_label' => $coverageStart . ' to ' . $coverageEnd,
+            'coverage_start' => $coverageStart,
+            'coverage_end' => $coverageEnd,
+            'report_year' => $filters['year'],
+            'pay_out_period' => Carbon::parse($coverageEnd)->addDays($settings['payout_offset_days'])->format('F j, Y'),
             'branch_label' => $this->branchLabel($filters['branch_id']),
             'department_label' => $this->departmentLabel($filters['department_id']),
+            'company_name' => $settings['company_name'],
+            'register_title' => $settings['register_title'],
+            'prepared_by_name' => $settings['prepared_by_name'],
+            'prepared_by_position' => $settings['prepared_by_position'],
+            'verified_by_name' => $settings['verified_by_name'],
+            'verified_by_position' => $settings['verified_by_position'],
+            'approved_by_name' => $settings['approved_by_name'],
+            'approved_by_position' => $settings['approved_by_position'],
+            'remarks' => $settings['remarks'],
+            'show_logo' => $settings['show_logo'],
+            'logo_path' => $settings['logo_path'],
+            'show_account_number' => $settings['show_account_number'],
+            'show_tagging' => $settings['show_tagging'],
         ];
     }
 
@@ -248,7 +460,7 @@ class PayrollComplianceExportController extends Controller
         return DB::table('employee as e')
             ->leftJoin('combranch as b', 'b.id', '=', 'e.branch')
             ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
-            ->leftJoin('emprevdesig as p', 'p.id', '=', 'e.designation')
+            ->leftJoin('emposition as p', 'p.id', '=', 'e.empos')
             ->leftJoin('emsalary as es', 'es.emid', '=', 'e.id')
             ->leftJoin('salarygrade as sg', 'sg.id', '=', 'es.salid')
             ->whereExists(function ($query) use ($filters) {
@@ -258,22 +470,18 @@ class PayrollComplianceExportController extends Controller
                     ->where('pr.lmnth', $filters['month'])
                     ->where('pr.lyr', $filters['year'])
                     ->where('pr.payprd', $filters['period_id']);
+
+                $this->applyCoverageScope($query, $filters, 'pr');
             })
             ->when($filters['branch_id'], fn ($query, $value) => $query->where('e.branch', $value))
             ->when($filters['department_id'], fn ($query, $value) => $query->where('e.dept', $value))
-            ->when($filters['employee_id'], fn ($query, $value) => $query->where('e.id', $value))
-            ->when($filters['employee_type'], fn ($query, $value) => $query->where('e.employee_type', $value))
-            ->when($filters['work_category'], fn ($query, $value) => $query->where('e.work_category', $value))
-            ->when($filters['employment_status'] === 'active', fn ($query) => $query->where('e.emrem', 1))
-            ->when($filters['employment_status'] === 'inactive', fn ($query) => $query->where(function ($q) {
-                $q->whereNull('e.emrem')->orWhere('e.emrem', '<>', 1);
-            }))
             ->orderBy('e.lname')
             ->orderBy('e.fname')
             ->get([
                 'e.id as employee_id',
                 'e.dtrid',
                 'e.ecode as employee_code',
+                'e.bankacc as bank_account',
                 'e.lname',
                 'e.fname',
                 'e.mname',
@@ -282,11 +490,79 @@ class PayrollComplianceExportController extends Controller
                 DB::raw("COALESCE(e.work_category, 'office') as work_category"),
                 'b.name as branch_name',
                 'd.name as department_name',
-                DB::raw('COALESCE(p.name, "") as position_name'),
+                DB::raw('COALESCE(p.title, "") as position_name'),
                 DB::raw('COALESCE(sg.code, "") as salary_grade'),
                 DB::raw('COALESCE(sg.sgamount, 0) as monthly_salary'),
+                DB::raw('COALESCE(sg.sghalf, 0) as semi_monthly_salary'),
+                DB::raw('COALESCE(sg.dayamt, 0) as daily_rate'),
                 DB::raw('COALESCE(sg.base_days, 22) as base_days'),
             ]);
+    }
+
+    /**
+     * Return paid leave used in the selected cutoff together with the employee's
+     * annual credit and balance. Employee leave setup is keyed by DTR ID, while
+     * leaveconsume is keyed by the employee table ID.
+     */
+    private function leaveSummaries(Collection $employees, string $coverageStart, string $coverageEnd, int $year): array
+    {
+        if ($employees->isEmpty()) {
+            return [];
+        }
+
+        $employeeIds = $employees->pluck('employee_id')->filter()->unique()->values();
+        $dtrIds = $employees->pluck('dtrid')->filter()->unique()->values();
+
+        $paidDays = collect();
+        if (Schema::hasTable('leaveconsume')) {
+            $paidDays = DB::table('leaveconsume')
+                ->whereIn('emid', $employeeIds)
+                ->whereBetween('dateeffect', [$coverageStart, $coverageEnd])
+                ->selectRaw('emid, COALESCE(SUM(sl), 0) + COALESCE(SUM(vl), 0) as paid_days')
+                ->groupBy('emid')
+                ->pluck('paid_days', 'emid');
+        }
+
+        $credits = collect();
+        if (Schema::hasTable('emleaverec') && $dtrIds->isNotEmpty()) {
+            $credits = DB::table('emleaverec')
+                ->where('yrleave', $year)
+                ->whereIn('emid', $dtrIds)
+                ->get(['emid', 'remvleave', 'remsleave', 'vacleave', 'sickleave'])
+                ->keyBy('emid');
+        }
+
+        $usedCredits = collect();
+        if (Schema::hasTable('leavecreditrec') && $dtrIds->isNotEmpty()) {
+            $usedCredits = DB::table('leavecreditrec')
+                ->where('yrlv', $year)
+                ->whereIn('emdtrid', $dtrIds)
+                ->selectRaw('emdtrid, COALESCE(SUM(vacrec), 0) + COALESCE(SUM(sickrec), 0) as used_credit')
+                ->groupBy('emdtrid')
+                ->pluck('used_credit', 'emdtrid');
+        }
+
+        $result = [];
+        foreach ($employees as $employee) {
+            $employeeId = (int) $employee->employee_id;
+            $dtrId = (int) ($employee->dtrid ?? 0);
+            $credit = $credits->get($dtrId);
+            $annualCredit = round(
+                (float) ($credit->remvleave ?? 0)
+                + (float) ($credit->remsleave ?? 0)
+                + (((float) ($credit->vacleave ?? 0) + (float) ($credit->sickleave ?? 0)) * 12),
+                3
+            );
+            $usedCredit = round((float) $usedCredits->get($dtrId, 0), 3);
+
+            $result[$employeeId] = [
+                'paid_days' => round((float) $paidDays->get($employeeId, 0), 3),
+                'total_credit' => $annualCredit,
+                'remaining_credit' => max(round($annualCredit - $usedCredit, 3), 0),
+            ];
+        }
+
+        return $result;
     }
 
     private function amountMap(array $filters, array $employeeIds): array
@@ -303,7 +579,11 @@ class PayrollComplianceExportController extends Controller
             ->whereIn('pr.emid', $employeeIds)
             ->where('pr.lmnth', $filters['month'])
             ->where('pr.lyr', $filters['year'])
-            ->where('pr.payprd', $filters['period_id'])
+            ->where('pr.payprd', $filters['period_id']);
+
+        $this->applyCoverageScope($rows, $filters, 'pr');
+
+        $rows = $rows
             ->groupBy('pr.emid', 'pr.paytype', 'pr.payid', 'pr.charge_source_type', 'pr.retention_source_type')
             ->get([
                 'pr.emid',
@@ -393,8 +673,20 @@ class PayrollComplianceExportController extends Controller
     {
         return [
             'basic_salary' => 0.0,
-            'overtime_pay' => 0.0,
-            'holiday_pay' => 0.0,
+            'regular_overtime' => 0.0,
+            'rest_day_overtime' => 0.0,
+            'rest_day_duty' => 0.0,
+            'regular_holiday' => 0.0,
+            'regular_holiday_overtime' => 0.0,
+            'special_holiday' => 0.0,
+            'special_holiday_overtime' => 0.0,
+            'regular_holiday_rest_day' => 0.0,
+            'special_holiday_rest_day' => 0.0,
+            'night_shift' => 0.0,
+            'night_shift_overtime' => 0.0,
+            'meal_allowance' => 0.0,
+            'adjustment' => 0.0,
+            'thirteenth_month' => 0.0,
             'benefits' => 0.0,
             'allowances' => 0.0,
             'service_charge' => 0.0,
@@ -406,9 +698,15 @@ class PayrollComplianceExportController extends Controller
             'philhealth' => 0.0,
             'pagibig' => 0.0,
             'withholding_tax' => 0.0,
-            'cash_advance' => 0.0,
-            'loans' => 0.0,
+            'sss_salary_loan' => 0.0,
+            'sss_calamity_loan' => 0.0,
+            'hdmf_salary_loan' => 0.0,
+            'hdmf_calamity_loan' => 0.0,
+            'jewelry' => 0.0,
+            'vale' => 0.0,
             'retention' => 0.0,
+            'charges' => 0.0,
+            'improper_uniform' => 0.0,
             'other_deductions' => 0.0,
         ];
     }
@@ -429,10 +727,27 @@ class PayrollComplianceExportController extends Controller
         $lower = strtolower($name);
 
         return match (true) {
-            str_contains($lower, 'overtime') || str_contains($lower, ' ot') => 'overtime_pay',
-            str_contains($lower, 'holiday') => 'holiday_pay',
-            str_contains($lower, 'allowance') => 'allowances',
+            str_contains($lower, '13th') => 'thirteenth_month',
+            (str_contains($lower, 'regular holiday') || str_contains($lower, 'rh '))
+                && str_contains($lower, 'rest') => 'regular_holiday_rest_day',
+            (str_contains($lower, 'special') || str_contains($lower, 'snw'))
+                && str_contains($lower, 'rest') => 'special_holiday_rest_day',
+            (str_contains($lower, 'regular holiday') || str_contains($lower, 'rh '))
+                && str_contains($lower, 'overtime') => 'regular_holiday_overtime',
+            (str_contains($lower, 'special') || str_contains($lower, 'snw'))
+                && str_contains($lower, 'overtime') => 'special_holiday_overtime',
+            str_contains($lower, 'night') && str_contains($lower, 'overtime') => 'night_shift_overtime',
+            str_contains($lower, 'night') => 'night_shift',
+            str_contains($lower, 'rest day') && str_contains($lower, 'overtime') => 'rest_day_overtime',
+            str_contains($lower, 'rest day') => 'rest_day_duty',
+            str_contains($lower, 'regular holiday') || str_contains($lower, 'rh worked') => 'regular_holiday',
+            str_contains($lower, 'special') || str_contains($lower, 'snw') => 'special_holiday',
+            str_contains($lower, 'regular day') && str_contains($lower, 'overtime') => 'regular_overtime',
+            str_contains($lower, 'overtime') || str_contains($lower, ' ot') => 'regular_overtime',
+            str_contains($lower, 'meal') => 'meal_allowance',
             str_contains($lower, 'service charge') => 'service_charge',
+            str_contains($lower, 'adjustment') => 'adjustment',
+            str_contains($lower, 'allowance') => 'allowances',
             str_contains($lower, 'benefit') => 'benefits',
             default => 'other_earnings',
         };
@@ -446,14 +761,21 @@ class PayrollComplianceExportController extends Controller
             str_contains($lower, 'late') => 'late_deduction',
             str_contains($lower, 'under') => 'undertime_deduction',
             str_contains($lower, 'absent') || str_contains($lower, 'absence') => 'absence_deduction',
+            str_contains($lower, 'improper') && str_contains($lower, 'uniform') => 'improper_uniform',
+            str_contains($lower, 'sss') && str_contains($lower, 'calamity') => 'sss_calamity_loan',
+            str_contains($lower, 'sss') && (str_contains($lower, 'loan') || str_contains($lower, 'multi-purpose') || str_contains($lower, 'emergency')) => 'sss_salary_loan',
+            (str_contains($lower, 'hdmf') || str_contains($lower, 'pag-ibig') || str_contains($lower, 'pagibig'))
+                && str_contains($lower, 'calamity') => 'hdmf_calamity_loan',
+            (str_contains($lower, 'hdmf') || str_contains($lower, 'pag-ibig') || str_contains($lower, 'pagibig'))
+                && (str_contains($lower, 'loan') || str_contains($lower, 'multi-purpose')) => 'hdmf_salary_loan',
             str_contains($lower, 'sss') => 'sss',
             str_contains($lower, 'phil') => 'philhealth',
             str_contains($lower, 'pag') || str_contains($lower, 'ibig') => 'pagibig',
             str_contains($lower, 'withholding') || str_contains($lower, 'tax') => 'withholding_tax',
-            str_contains($lower, 'cash') || str_contains($lower, 'vale') => 'cash_advance',
-            str_contains($lower, 'loan') => 'loans',
+            str_contains($lower, 'jewelry') => 'jewelry',
+            str_contains($lower, 'cash') || str_contains($lower, 'vale') || str_contains($lower, 'bale') => 'vale',
             str_contains($lower, 'retention') => 'retention',
-            str_contains($lower, 'account_charge') || str_contains($lower, 'account charge') => 'other_deductions',
+            str_contains($lower, 'account_charge') || str_contains($lower, 'account charge') || str_contains($lower, 'charge') => 'charges',
             default => 'other_deductions',
         };
     }
@@ -464,11 +786,64 @@ class PayrollComplianceExportController extends Controller
             'employee_id' => $row['employee_id'],
             'employee_name' => $row['full_name'],
             'department' => $row['department'],
-            'payroll_period' => $row['payroll_period'],
-            'basic_salary' => $row['basic_salary'],
+            'position' => $row['position'],
+            'monthly_salary' => $row['monthly_salary'],
+            'semi_monthly_salary' => $row['semi_monthly_salary'],
+            'daily_rate' => $row['daily_rate'],
+            'expected_days' => $row['expected_days'],
+            'days_present' => $row['days_present'],
+            'late_minutes' => $row['late_minutes'],
+            'late_deduction' => -(float) $row['late_deduction'],
+            'undertime_minutes' => $row['undertime_minutes'],
+            'undertime_deduction' => -(float) $row['undertime_deduction'],
+            'paid_leave_days' => $row['paid_leave_days'],
+            'paid_leave_amount' => $row['paid_leave_amount'],
+            'total_paid_leaves' => $row['total_paid_leaves'],
+            'remaining_leaves' => $row['remaining_leaves'],
+            'days_worked_adjustment' => $row['days_worked_adjustment'],
+            'days_worked_adjustment_amount' => $row['days_worked_adjustment_amount'],
+            'semi_net_monthly_basic_pay' => $row['semi_net_monthly_basic_pay'],
+            'overtime_hours' => $row['overtime_hours'],
+            'regular_overtime' => $row['regular_overtime'],
+            'rest_day_overtime_hours' => $row['rest_day_overtime_hours'],
+            'rest_day_overtime' => (float) $row['rest_day_overtime'] + (float) $row['rest_day_duty'],
+            'regular_holiday_days' => $row['regular_holiday_days'],
+            'regular_holiday' => $row['regular_holiday'],
+            'regular_holiday_overtime_hours' => $row['regular_holiday_overtime_hours'],
+            'regular_holiday_overtime' => $row['regular_holiday_overtime'],
+            'special_holiday_days' => $row['special_holiday_days'],
+            'special_holiday' => $row['special_holiday'],
+            'special_holiday_overtime_hours' => $row['special_holiday_overtime_hours'],
+            'special_holiday_overtime' => $row['special_holiday_overtime'],
+            'regular_holiday_rest_day_days' => $row['regular_holiday_rest_day_days'],
+            'regular_holiday_rest_day' => $row['regular_holiday_rest_day'],
+            'special_holiday_rest_day_days' => $row['special_holiday_rest_day_days'],
+            'special_holiday_rest_day' => $row['special_holiday_rest_day'],
+            'night_shift_hours' => $row['night_shift_hours'],
+            'night_shift' => $row['night_shift'],
+            'night_shift_overtime_hours' => $row['night_shift_overtime_hours'],
+            'night_shift_overtime' => $row['night_shift_overtime'],
+            'service_charge' => $row['service_charge'],
+            'meal_allowance' => $row['meal_allowance'],
+            'adjustment' => (float) $row['adjustment'] + (float) $row['benefits'] + (float) $row['other_earnings'],
             'gross_pay' => $row['gross_pay'],
-            'total_deductions' => $row['total_deductions'],
+            'sss' => -(float) $row['sss'],
+            'philhealth' => -(float) $row['philhealth'],
+            'pagibig' => -(float) $row['pagibig'],
+            'sss_salary_loan' => -(float) $row['sss_salary_loan'],
+            'sss_calamity_loan' => -(float) $row['sss_calamity_loan'],
+            'hdmf_salary_loan' => -(float) $row['hdmf_salary_loan'],
+            'hdmf_calamity_loan' => -(float) $row['hdmf_calamity_loan'],
+            'jewelry' => -(float) $row['jewelry'],
+            'vale' => -(float) $row['vale'],
+            'retention' => -(float) $row['retention'],
+            'charges' => -(float) ($row['charges'] + $row['withholding_tax'] + $row['other_deductions']),
+            'improper_uniform' => -(float) $row['improper_uniform'],
+            'net_pay_before_allowance' => $row['net_pay_before_allowance'],
+            'allowance' => $row['allowances'],
+            'special_vale' => -(float) $row['special_vale'],
             'net_pay' => $row['net_pay'],
+            'thirteenth_month' => $row['thirteenth_month'],
         ], $rows);
     }
 
@@ -477,7 +852,15 @@ class PayrollComplianceExportController extends Controller
         $items = [
             'total_employees' => ['label' => 'Total Employees', 'value' => count($rows), 'money' => false],
             'total_basic_salary' => ['label' => 'Total Basic Salary', 'value' => $this->sum($rows, 'basic_salary'), 'money' => true],
-            'total_overtime_pay' => ['label' => 'Total Overtime Pay', 'value' => $this->sum($rows, 'overtime_pay'), 'money' => true],
+            'total_overtime_pay' => [
+                'label' => 'Total Overtime Pay',
+                'value' => $this->sum($rows, 'regular_overtime')
+                    + $this->sum($rows, 'rest_day_overtime')
+                    + $this->sum($rows, 'regular_holiday_overtime')
+                    + $this->sum($rows, 'special_holiday_overtime')
+                    + $this->sum($rows, 'night_shift_overtime'),
+                'money' => true,
+            ],
             'total_benefits_allowances' => ['label' => 'Total Benefits / Allowances', 'value' => $this->sum($rows, 'benefits') + $this->sum($rows, 'allowances'), 'money' => true],
             'total_gross_pay' => ['label' => 'Total Gross Pay', 'value' => $this->sum($rows, 'gross_pay'), 'money' => true],
             'total_deductions' => ['label' => 'Total Deductions', 'value' => $this->sum($rows, 'total_deductions'), 'money' => true],
@@ -486,7 +869,7 @@ class PayrollComplianceExportController extends Controller
             'total_philhealth' => ['label' => 'Total PhilHealth', 'value' => $this->sum($rows, 'philhealth'), 'money' => true],
             'total_pagibig' => ['label' => 'Total Pag-IBIG', 'value' => $this->sum($rows, 'pagibig'), 'money' => true],
             'total_withholding_tax' => ['label' => 'Total Withholding Tax', 'value' => $this->sum($rows, 'withholding_tax'), 'money' => true],
-            'total_cash_advance' => ['label' => 'Total Cash Advance', 'value' => $this->sum($rows, 'cash_advance'), 'money' => true],
+            'total_cash_advance' => ['label' => 'Total Cash Advance', 'value' => $this->sum($rows, 'vale'), 'money' => true],
         ];
 
         foreach ($items as $key => $item) {
@@ -543,8 +926,8 @@ class PayrollComplianceExportController extends Controller
 
     private function resolveCoverageDates(array $filters): array
     {
-        if (! empty($filters['date_from']) && ! empty($filters['date_to'])) {
-            return [$filters['date_from'], $filters['date_to']];
+        if (in_array($filters['payroll_coverage_type'] ?? 'cutoff', ['weekly', 'custom'], true)) {
+            return [(string) $filters['base_date_from'], (string) $filters['base_date_to']];
         }
 
         $month = (int) $filters['month'];
@@ -555,6 +938,33 @@ class PayrollComplianceExportController extends Controller
             2 => [sprintf('%04d-%02d-16', $year, $month), date('Y-m-t', strtotime(sprintf('%04d-%02d-01', $year, $month)))],
             default => [sprintf('%04d-%02d-01', $year, $month), date('Y-m-t', strtotime(sprintf('%04d-%02d-01', $year, $month)))],
         };
+    }
+
+    private function applyCoverageScope($query, array $filters, string $alias = 'payrelease'): void
+    {
+        if (! Schema::hasColumn('payrelease', 'payroll_coverage_type')) {
+            return;
+        }
+
+        $coverageType = $filters['payroll_coverage_type'] ?? 'cutoff';
+        if ($coverageType === 'cutoff') {
+            $query->where(function ($scope) use ($alias) {
+                $scope->whereNull("{$alias}.payroll_coverage_type")
+                    ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
+            });
+
+            return;
+        }
+
+        $query->where("{$alias}.payroll_coverage_type", $coverageType);
+
+        if (! empty($filters['base_date_from']) && Schema::hasColumn('payrelease', 'payroll_coverage_from')) {
+            $query->whereDate("{$alias}.payroll_coverage_from", $filters['base_date_from']);
+        }
+
+        if (! empty($filters['base_date_to']) && Schema::hasColumn('payrelease', 'payroll_coverage_to')) {
+            $query->whereDate("{$alias}.payroll_coverage_to", $filters['base_date_to']);
+        }
     }
 
     private function payPeriodOptions(): array
@@ -624,17 +1034,68 @@ class PayrollComplianceExportController extends Controller
         [$coverageStart, $coverageEnd] = $this->resolveCoverageDates($filters);
 
         return sprintf(
-            'period=%s, coverage=%s to %s, branch=%s, department=%s, employee=%s, employee_type=%s, work_category=%s, employment_status=%s',
+            'period=%s, coverage_type=%s, coverage=%s to %s, branch=%s, department=%s',
             $this->periodLabel($filters),
+            $this->coverageTypeLabel($filters['payroll_coverage_type']),
             $coverageStart,
             $coverageEnd,
             $this->branchLabel($filters['branch_id']),
-            $this->departmentLabel($filters['department_id']),
-            $filters['employee_id'] ?: 'All Employees',
-            $this->employeeTypeLabel($filters['employee_type']),
-            $this->workCategoryLabel($filters['work_category']),
-            $filters['employment_status']
+            $this->departmentLabel($filters['department_id'])
         );
+    }
+
+    private function coverageTypeLabel(string $coverageType): string
+    {
+        return match ($coverageType) {
+            'weekly' => 'Weekly',
+            'custom' => 'Custom Date Range',
+            default => 'Regular Cutoff',
+        };
+    }
+
+    private function complianceSettings(): array
+    {
+        if (! Schema::hasTable('payroll_compliance_settings')) {
+            return $this->defaultComplianceSettings();
+        }
+
+        $setting = PayrollComplianceSetting::query()->first();
+
+        return $this->normalizeComplianceSettings($setting?->toArray() ?? []);
+    }
+
+    private function defaultComplianceSettings(): array
+    {
+        return [
+            'company_name' => 'A&D GROUP INCORPORATED',
+            'register_title' => 'Payroll Register',
+            'payout_offset_days' => 2,
+            'prepared_by_name' => 'MA. SOCORRO G. SOBERANO, RPm',
+            'prepared_by_position' => 'HR/PAYROLL - TEAM LEAD',
+            'verified_by_name' => 'ATTY. ALYSSA DANICA L. TAN, CPA',
+            'verified_by_position' => 'ADGI CHO - MANAGING DIRECTOR',
+            'approved_by_name' => 'AR. ARMANDO S. TAN/MS EDINA L. TAN',
+            'approved_by_position' => 'PRESIDENT/VICE PRESIDENT',
+            'remarks' => 'Mandatory Contributions Alignment',
+            'show_logo' => true,
+            'logo_path' => 'images/company-logo/dgi logo.png',
+            'show_account_number' => false,
+            'show_tagging' => false,
+        ];
+    }
+
+    private function normalizeComplianceSettings(array $settings): array
+    {
+        $normalized = array_merge($this->defaultComplianceSettings(), $settings);
+        $normalized['payout_offset_days'] = min(max((int) $normalized['payout_offset_days'], 0), 31);
+        $normalized['show_logo'] = (bool) $normalized['show_logo'];
+        $normalized['show_account_number'] = (bool) $normalized['show_account_number'];
+        $normalized['show_tagging'] = (bool) $normalized['show_tagging'];
+        $logoPath = trim((string) ($normalized['logo_path'] ?? ''));
+        $normalized['logo_url'] = $logoPath !== '' ? asset($logoPath) : '';
+        $normalized['logo_file_name'] = $logoPath !== '' ? basename($logoPath) : '';
+
+        return $normalized;
     }
 
     private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
