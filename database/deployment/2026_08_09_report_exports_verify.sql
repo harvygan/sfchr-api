@@ -46,3 +46,30 @@ SELECT CASE WHEN EXISTS (SELECT 1 FROM migrations WHERE migration = '2026_08_10_
 SELECT CASE WHEN EXISTS (SELECT 1 FROM permissions WHERE name = 'report retention report settings manage' AND guard_name = 'web') THEN 'PASS: Retention report settings permission exists' ELSE 'FAIL: Retention report settings permission missing' END AS result;
 SELECT CASE WHEN EXISTS (SELECT 1 FROM role_has_permissions rhp JOIN permissions p ON p.id = rhp.permission_id JOIN roles r ON r.id = rhp.role_id WHERE p.name = 'report retention report settings manage' AND p.guard_name = 'web' AND r.guard_name = 'web' AND (r.name LIKE '%admin%' OR r.name LIKE '%super%' OR r.name LIKE '%payroll%' OR r.name LIKE '%hr%')) THEN 'PASS: Retention permission assigned to eligible role' ELSE 'FAIL: Retention permission role assignment missing' END AS result;
 SELECT CASE WHEN EXISTS (SELECT 1 FROM migrations WHERE migration = '2026_08_11_000007_add_retention_report_settings_permission') THEN 'PASS: Retention permission migration recorded' ELSE 'FAIL: Retention permission migration missing' END AS result;
+SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM permissions
+    WHERE name = 'report leave credit monitoring settings manage'
+      AND fname = 'Report Leave Print Settings'
+      AND sub_name = 'Leave Credit Monitoring'
+      AND `group` = 'reports'
+      AND sub_group = 'Permission'
+      AND guard_name = 'web'
+) THEN 'PASS: Leave permission metadata matches' ELSE 'MISMATCH: Leave permission metadata' END AS result;
+SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM permissions
+    WHERE name = 'report payroll letter settings manage'
+      AND fname = 'Letter Report Print Settings'
+      AND sub_name = 'Payroll'
+      AND `group` = 'reports'
+      AND sub_group = 'Permission'
+      AND guard_name = 'web'
+) THEN 'PASS: Payroll Letter permission metadata matches' ELSE 'MISMATCH: Payroll Letter permission metadata' END AS result;
+SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM permissions
+    WHERE name = 'report retention report settings manage'
+      AND fname = 'Retention Report Print Settings'
+      AND sub_name = 'Retention Savings'
+      AND `group` = 'reports'
+      AND sub_group = 'Permission'
+      AND guard_name = 'web'
+) THEN 'PASS: Retention permission metadata matches' ELSE 'MISMATCH: Retention permission metadata' END AS result;
