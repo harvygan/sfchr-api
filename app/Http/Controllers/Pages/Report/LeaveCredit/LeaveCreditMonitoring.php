@@ -8,6 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
+use App\Services\Report\LeaveReportDataService;
+use App\Services\Report\LeaveTemplateWorkbookService;
+use App\Services\Report\ReportExportSettingsService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -16,12 +19,18 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 class LeaveCreditMonitoring extends Controller
 {
     private const MODULE_KEY = 'leave_credit_monitoring_report';
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly LeaveReportDataService $leaveReportData,
+        private readonly LeaveTemplateWorkbookService $leaveWorkbook,
+        private readonly ReportExportSettingsService $reportSettings
+    )
     {
         $this->middleware('auth');
     }
@@ -523,6 +532,46 @@ class LeaveCreditMonitoring extends Controller
         return response()->json([
             'data' => $this->dailyRows($request, 'VL'),
         ]);
+    }
+
+    public function reportExcel(Request $request)
+    {
+        $payload = $this->exportPayload($request);
+        $file = $this->leaveWorkbook->create($payload);
+        return response()->download($file, 'leave_credit_monitoring.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->deleteFileAfterSend(true);
+    }
+
+    public function reportPdf(Request $request)
+    {
+        $payload = $this->exportPayload($request);
+        return Pdf::loadView('pages.report.exports.leave', $payload)->setPaper([0, 0, 936, 612], 'landscape')->download('leave_credit_monitoring.pdf');
+    }
+
+    private function exportPayload(Request $request): array
+    {
+        $validated = $request->validate([
+            'date_from' => ['required', 'date'], 'date_to' => ['required', 'date', 'after_or_equal:date_from'],
+            'branch_id' => ['nullable', 'integer', 'exists:combranch,id'], 'department_id' => ['nullable', 'integer'], 'employee' => ['nullable', 'string', 'max:100'],
+        ]);
+        $rows = collect($this->leaveReportData->rows($validated));
+        $maxPaid = max(1, (int) $rows->max(function (array $row): int {
+            return count($this->leaveReportData->normalizePaidLeave($row['paid_leave'] ?? null));
+        }));
+        $headers = ['ID-NO.', 'Name', 'YEARS OF SERVICE'];
+        for ($i = 1; $i <= $maxPaid; $i++) $headers[] = 'PAID LEAVE ' . $i;
+        $headers[] = 'LEAVE';
+        $headers[] = 'LEAVE WITH PAY LEFT';
+        $tableRows = $rows->map(function (array $row) use ($maxPaid): array {
+            $dates = $this->leaveReportData->normalizePaidLeave($row['paid_leave'] ?? null);
+            $dates = array_pad($dates, $maxPaid, '');
+            return array_merge([$row['employee_no'], $row['employee_name'], $row['years_of_service'] ?? ''], array_slice($dates, 0, $maxPaid), [$this->formatLeaveAmount($row['leave_entitlement']), $this->formatLeaveAmount($row['leave_with_pay_left'])]);
+        })->values()->all();
+        return ['company_name' => (string) ($this->reportSettings->resolve(ReportExportSettingsService::LEAVE, !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null)['company_name'] ?? 'A&D GROUP INCORPORATED - CORPORATE HEAD OFFICE'), 'headers' => $headers, 'rows' => $tableRows, 'date_from' => $validated['date_from'], 'date_to' => $validated['date_to'], 'settings' => $this->reportSettings->resolve(ReportExportSettingsService::LEAVE, !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null)];
+    }
+
+    private function formatLeaveAmount(float $amount): string
+    {
+        return rtrim(rtrim(number_format($amount, 2, '.', ''), '0'), '.');
     }
 
     public function download(Request $request)

@@ -35,6 +35,11 @@ function payPeriodLabel(period) {
     return String(period || '') === '1' ? '15th Payroll' : '30th Payroll';
 }
 
+function retentionTypeLabel(value) {
+    const labels = { mandatory: 'Mandatory', discretionary: 'Discretionary' };
+    return labels[String(value || '').toLowerCase()] || 'Unspecified';
+}
+
 function request(options) {
     if (typeof ajaxRequest === 'function') {
         return ajaxRequest(options);
@@ -163,6 +168,7 @@ function updatePreview() {
         ['Employee', selectedEmployee?.employee_name || '-'],
         ['Employee Code', selectedEmployee?.employee_code || '-'],
         ['Deduction', money($('#deductionAmount').val())],
+        ['Retention Type', retentionTypeLabel($('#retentionType').val())],
         ['Total Amount', totalAmount ? money(totalAmount) : 'Open-ended'],
         ['Mode', 'Payroll Deduction'],
         ['Start Deduction Date', $('#deductionStartDate').val() || '-'],
@@ -228,6 +234,7 @@ function resetForm() {
     $('#retentionRequestForm')[0].reset();
     $('#retentionEmployeeSelect').val(null).trigger('change');
     $('#retentionOperationsManagerSelect').val(null).trigger('change');
+    $('#retentionType').val('');
     updateEmployeePreview(null);
     $('#deductionStartDate').val(new Date().toISOString().slice(0, 10));
     $('#deductionFrequency').val('semi_monthly').trigger('change');
@@ -297,6 +304,7 @@ function showDetails(id) {
                     { label: 'Created By', value: row.created_by },
                     { label: 'Deduction Amount', value: money(row.deduction_amount) },
                     { label: 'Total Amount', value: row.total_amount ? money(row.total_amount) : 'Open-ended' },
+                    { label: 'Retention Type', value: row.retention_type_label || retentionTypeLabel(row.retention_type) },
                     { label: 'Purpose', value: row.purpose, w: 12 }
                 ])}
                 ${detailBlock('Employee Snapshot', [

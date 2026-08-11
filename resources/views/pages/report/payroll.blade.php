@@ -439,6 +439,9 @@
         <button class="btn btn-outline-primary btn-sm px-3 fw-semibold" id="btnUbReplenishmentSettings" type="button">
           <i class="bi bi-gear"></i> UB Settings
         </button>
+        <button class="btn btn-outline-primary btn-sm px-3 fw-semibold" id="btnPayrollLetterSettings" type="button">
+          <i class="bi bi-envelope-paper"></i> Letter Settings
+        </button>
 
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrintPage" type="button">
           <i class="bi bi-printer"></i> Print All
@@ -460,6 +463,8 @@
                 <i class="bi bi-file-earmark-spreadsheet me-2"></i>UB Replenishment XLSX
               </button>
             </li>
+            <li><a class="dropdown-item" id="btnDownloadPayrollLetter" href="#"><i class="bi bi-file-earmark-excel me-2"></i>Payroll Approval Letter XLSX</a></li>
+            <li><a class="dropdown-item" id="btnDownloadPayrollLetterPdf" href="#"><i class="bi bi-filetype-pdf me-2"></i>Payroll Approval Letter PDF</a></li>
           </ul>
         </div>
       </div>
@@ -655,6 +660,26 @@
     </form>
   </div>
 </div>
+
+<div class="modal fade" id="payrollLetterSettingsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><form class="modal-content" id="payrollLetterSettingsForm" enctype="multipart/form-data">
+    @csrf
+    <div class="modal-header"><h5 class="modal-title">Payroll Approval Letter Settings</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body"><div id="payrollLetterSettingsErrors" class="alert alert-danger d-none"></div>
+      <div class="mb-3"><label class="form-label fw-semibold">Settings Scope</label><div><label class="me-3"><input type="radio" name="letter_settings_scope" value="global" checked> Global</label><label><input type="radio" name="letter_settings_scope" value="branch"> Branch</label></div></div>
+      <div class="mb-3 d-none" id="payrollLetterBranchWrap"><label class="form-label">Branch</label><select class="form-select" id="payrollLetterBranch" name="branch_id"><option value="">Select Branch</option>@foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach</select></div>
+      <div class="row g-3">
+        <div class="col-md-6"><label class="form-label">Company Name</label><input class="form-control" name="company_name" id="letterSettingCompanyName"></div><div class="col-md-6"><label class="form-label">Recipient / To</label><input class="form-control" name="recipient" id="letterSettingRecipient"></div>
+        <div class="col-12"><label class="form-label">Subject Template</label><input class="form-control" name="subject" id="letterSettingSubject"><small class="text-muted">Placeholders: {company_name}, {period}, {month}, {year}, {date}, {coverage_from}, {coverage_to}</small></div>
+        <div class="col-12"><label class="form-label">Opening / Body Text</label><textarea class="form-control" name="body" id="letterSettingBody" rows="3"></textarea></div><div class="col-12"><label class="form-label">Closing Text</label><textarea class="form-control" name="closing" id="letterSettingClosing" rows="2"></textarea></div>
+        <div class="col-md-3"><label class="form-label">Bank Payment Label / Thru</label><input class="form-control" name="bank_payment_label" id="letterSettingBankLabel"></div><div class="col-md-3"><label class="form-label">Address</label><input class="form-control" name="address" id="letterSettingAddress"></div><div class="col-md-3"><label class="form-label">Contact Number</label><input class="form-control" name="contact_number" id="letterSettingContact"></div><div class="col-md-3"><label class="form-label">Email</label><input class="form-control" type="email" name="email" id="letterSettingEmail"></div>
+        <div class="col-12"><label class="form-label">Logo</label><div id="payrollLetterLogoPreview" class="mb-2"></div><input class="form-control" type="file" name="logo" accept="image/png,image/jpeg,image/gif"></div>
+        @foreach(['prepared','reviewed','approved'] as $signatory)<div class="col-12"><hr><h6>{{ ucfirst($signatory) }} Signatory</h6></div><div class="col-md-4"><label class="form-label">Label</label><input class="form-control" name="{{ $signatory }}_by_label"></div><div class="col-md-4"><label class="form-label">Name</label><input class="form-control" name="{{ $signatory }}_by_name"></div><div class="col-md-4"><label class="form-label">Position</label><input class="form-control" name="{{ $signatory }}_by_position"></div>@endforeach
+        <div class="col-md-3"><label><input type="hidden" name="show_logo" value="0"><input type="checkbox" name="show_logo" value="1" id="letterSettingShowLogo"> Show Logo</label></div><div class="col-md-3"><label><input type="hidden" name="show_address" value="0"><input type="checkbox" name="show_address" value="1" id="letterSettingShowAddress"> Show Address</label></div><div class="col-md-3"><label><input type="hidden" name="show_email" value="0"><input type="checkbox" name="show_email" value="1" id="letterSettingShowEmail"> Show Email</label></div>
+      </div>
+    </div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" id="btnSavePayrollLetterSettings" type="submit">Save Settings</button></div>
+  </form></div>
+</div>
 @endsection
 
 @push('scripts')
@@ -665,16 +690,21 @@
             coverageRuns: @json(route('report.payroll.coverage-runs')),
             list: @json(route('report.payroll.list')),
             download: @json(route('report.payroll.download')),
+            downloadPayrollLetter: @json(route('report.payroll.download-payroll-letter')),
+            downloadPayrollLetterPdf: @json(route('report.payroll.download-payroll-letter-pdf')),
             downloadUbReplenishment: @json(route('report.payroll.download-ub-replenishment')),
             printUbReplenishment: @json(route('report.payroll.print-ub-replenishment')),
             ubSettings: @json(route('report.payroll.ub-replenishment-settings')),
-            saveUbSettings: @json(route('report.payroll.ub-replenishment-settings.save'))
+            saveUbSettings: @json(route('report.payroll.ub-replenishment-settings.save')),
+            letterSettings: @json(route('report.payroll.payroll-letter-settings')),
+            saveLetterSettings: @json(route('report.payroll.payroll-letter-settings.save'))
         },
         csrfToken: @json(csrf_token()),
         permissions: {
             view: @json(auth()->user()?->can('report payroll view') ?? false),
             download: @json(auth()->user()?->can('report download payroll view') ?? false),
-            manageUbSettings: @json(auth()->user()?->can('report payroll ub replenishment settings manage') ?? false)
+            manageUbSettings: @json(auth()->user()?->can('report payroll ub replenishment settings manage') ?? false),
+            manageLetterSettings: @json(auth()->user()?->can('report payroll letter settings manage') ?? false)
         }
     };
 </script>

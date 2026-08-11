@@ -10,17 +10,29 @@ use App\Models\EmployeeRetentionRequestHistory;
 use App\Models\EmployeeRetentionTransaction;
 use App\Services\RetentionPrintService;
 use App\Services\RetentionBreakdownService;
+use App\Services\Report\DynamicReportWorkbookService;
+use App\Services\Report\ReportExportSettingsService;
+use App\Services\Report\RetentionPayrollSummaryReportDataService;
+use App\Services\Report\RetentionAuthorizationReportDataService;
+use App\Services\Report\RetentionReportWorkbookService;
+use App\Services\Report\RetentionReportLayoutSpec;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 class RetentionReportController extends Controller
 {
     public function __construct(
-        private readonly RetentionPrintService $printService
-        ,private readonly RetentionBreakdownService $breakdownService
+        private readonly RetentionPrintService $printService,
+        private readonly RetentionBreakdownService $breakdownService,
+        private readonly RetentionPayrollSummaryReportDataService $summaryData,
+        private readonly DynamicReportWorkbookService $reportWorkbook,
+        private readonly RetentionAuthorizationReportDataService $authorizationData,
+        private readonly RetentionReportWorkbookService $retentionWorkbook,
+        private readonly ReportExportSettingsService $reportSettings
     ) {
         $this->middleware('permission:report retention view')->only([
             'index',
@@ -230,6 +242,62 @@ class RetentionReportController extends Controller
             'status' => true,
             'data' => $rows,
         ]);
+    }
+
+    public function payrollSummary(Request $request): JsonResponse
+    {
+        return response()->json(['status' => true, 'data' => $this->summaryPayload($request)]);
+    }
+
+    public function payrollSummaryExcel(Request $request)
+    {
+        $payload = $this->summaryPayload($request);
+        $headers = ['EMPLOYEE NO.', 'NAME', 'TYPE OF RETENTION', 'RETENTION AMOUNT'];
+        $rows = array_map(static fn (array $r) => [$r['employee_no'], $r['employee_name'], $r['retention_type'], $r['amount']], $payload['rows']);
+        $settings = $this->reportSettings->resolve(ReportExportSettingsService::RETENTION_SUMMARY, $request->integer('branch_id') ?: null);
+        $settings['prepared_label'] ??= 'Prepared by:';
+        $file = $this->retentionWorkbook->create($payload['coverage_title'], $headers, $rows, $settings, $payload['total']);
+        return response()->download($file, 'retention_payroll_deduction_summary.xlsx')->deleteFileAfterSend(true);
+    }
+
+    public function payrollSummaryPdf(Request $request)
+    {
+        $payload = $this->summaryPayload($request);
+        $settings = $this->reportSettings->resolve(ReportExportSettingsService::RETENTION_SUMMARY, $request->integer('branch_id') ?: null);
+        $settings['report_title'] = $payload['coverage_title'];
+        return Pdf::loadView('pages.report.exports.retention_summary', [
+            ...$payload,
+            'headers' => ['EMPLOYEE NO.', 'NAME', 'TYPE OF RETENTION', 'RETENTION AMOUNT'],
+            'settings' => $settings,
+            'layout' => RetentionReportLayoutSpec::asArray(),
+        ])->setPaper('letter', 'portrait')->download('retention_payroll_deduction_summary.pdf');
+    }
+
+    public function authorizationExcel(Request $request)
+    {
+        $payload = $this->authorizationData->build($this->authorizationFilters($request));
+        $headers = ['Reference No.', 'Employee No.', 'Employee Name', 'Department', 'Retention Type', 'Source', 'Frequency', 'Deduction Amount', 'Authorized Total', 'Status', 'Approval Date'];
+        $rows = array_map(static fn (array $r) => [$r['reference_no'], $r['employee_code'], $r['employee_name'], $r['department'], $r['retention_type'], $r['source'], $r['frequency'], $r['deduction_amount'], $r['total_amount'], $r['status'], $r['approval_date']], $payload['rows']);
+        $file = $this->retentionWorkbook->create('Retention Authorization Report', $headers, $rows, $this->reportSettings->resolve(ReportExportSettingsService::RETENTION_SUMMARY), $payload['total_deduction']);
+        return response()->download($file, 'retention_authorization_report.xlsx')->deleteFileAfterSend(true);
+    }
+
+    public function authorizationPdf(Request $request)
+    {
+        $payload = $this->authorizationData->build($this->authorizationFilters($request));
+        $settings = $this->reportSettings->resolve(ReportExportSettingsService::RETENTION_SUMMARY);
+        return Pdf::loadView('pages.report.exports.retention_authorization', compact('payload', 'settings'))->setPaper('letter', 'landscape')->download('retention_authorization_report.pdf');
+    }
+
+    private function summaryPayload(Request $request): array
+    {
+        $filters = $request->validate(['month' => ['required', 'integer', 'between:1,12'], 'year' => ['required', 'integer', 'between:2000,2100'], 'period_id' => ['nullable', 'integer'], 'run_key' => ['nullable', 'string', 'max:150'], 'branch_id' => ['nullable', 'integer'], 'department_id' => ['nullable', 'integer'], 'date_from' => ['nullable', 'date'], 'date_to' => ['nullable', 'date', 'after_or_equal:date_from']]);
+        return $this->summaryData->build($filters);
+    }
+
+    private function authorizationFilters(Request $request): array
+    {
+        return $request->validate(['employee' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', 'string', 'max:30'], 'date_from' => ['nullable', 'date'], 'date_to' => ['nullable', 'date', 'after_or_equal:date_from']]);
     }
 
     private function employeeName(?string $firstName, ?string $middleName, ?string $lastName): string

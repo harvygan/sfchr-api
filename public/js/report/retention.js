@@ -26,6 +26,22 @@ function payPeriodLabel(period) {
     return String(period || '') === '1' ? '15th Payroll' : '30th Payroll';
 }
 
+function retentionSummaryParams() {
+    return new URLSearchParams({month: $('#retentionSummaryMonth').val() || '', year: $('#retentionSummaryYear').val() || '', period_id: $('#retentionSummaryPeriod').val() || '', branch_id: $('#retentionSummaryBranch').val() || '', department_id: $('#retentionSummaryDepartment').val() || '', date_from: $('#retentionSummaryDateFrom').val() || '', date_to: $('#retentionSummaryDateTo').val() || ''}).toString();
+}
+
+function authorizationParams() { return new URLSearchParams(filters()).toString(); }
+
+function activeExportParams() { return $('#retentionReportMode').val() === 'summary' ? retentionSummaryParams() : authorizationParams(); }
+
+function loadRetentionPayrollSummary() {
+    request({method: 'GET', url: ROUTES.payrollSummary, data: Object.fromEntries(new URLSearchParams(retentionSummaryParams())), successCallback: function (response) {
+        const body = $('#retentionPayrollSummaryTable tbody').empty();
+        (response.data?.rows || []).forEach(row => body.append(`<tr><td>${escapeHtml(row.employee_no)}</td><td>${escapeHtml(row.employee_name)}</td><td>${escapeHtml(row.retention_type)}</td><td class="text-end">${money(row.amount)}</td></tr>`));
+        $('#retentionPayrollSummaryTotal').text(money(response.data?.total));
+    }, errorCallback: function (xhr) { validationError(xhr, 'Failed to load retention payroll summary.'); }});
+}
+
 function request(options) {
     if (typeof ajaxRequest === 'function') {
         return ajaxRequest(options);
@@ -251,6 +267,28 @@ $(function () {
     initTable();
     loadRows();
 
+    function setRetentionMode(mode) {
+        const summary = mode === 'summary';
+        $('#retentionAuthorizationPanel').toggleClass('d-none', summary);
+        $('#retentionPayrollSummaryPanel').toggleClass('d-none', !summary);
+        $('#retentionAuthorizationFilters').toggleClass('d-none', summary);
+        $('#btnRetentionPrintSettings').toggleClass('d-none', summary);
+        $('#retentionReportSearch').toggleClass('d-none', summary);
+        $('#retentionReportTitle').text(summary ? 'Retention Payroll Deduction Summary' : 'Retention Authorization Report');
+        $('#retentionReportSubtitle').text(summary ? 'Actual posted retention payroll deductions only.' : 'Monitor Authorization to Deduct requests and print historical ATD forms from snapshots.');
+        if (retentionReportTable) retentionReportTable.columns.adjust().draw(false);
+        if (summary) loadRetentionPayrollSummary();
+    }
+    $('#retentionReportMode').on('change', function () { setRetentionMode(this.value); });
+    $('#btnRetentionExportExcel, #btnRetentionExportPdf').on('click', function () {
+        const summary = $('#retentionReportMode').val() === 'summary';
+        const pdf = this.id.endsWith('Pdf');
+        const route = summary ? (pdf ? ROUTES.payrollSummaryPdf : ROUTES.payrollSummaryExcel) : (pdf ? ROUTES.authorizationPdf : ROUTES.authorizationExcel);
+        window.location.href = route + '?' + activeExportParams();
+    });
+    $('#btnRetentionSummaryExcel, #btnRetentionSummaryPdf').on('click', function () { const route = this.id.endsWith('Excel') ? ROUTES.payrollSummaryExcel : ROUTES.payrollSummaryPdf; window.location.href = route + '?' + retentionSummaryParams(); });
+    $('#retentionSummaryMonth, #retentionSummaryYear, #retentionSummaryPeriod, #retentionSummaryDateFrom, #retentionSummaryDateTo').on('change', function () { if (!$('#retentionPayrollSummaryPanel').hasClass('d-none')) loadRetentionPayrollSummary(); });
+
     $('#retentionReportStatus, #retentionReportDateFrom, #retentionReportDateTo').on('change', loadRows);
 
     $(document).on('click', '.btn-view-retention-request', function () {
@@ -259,6 +297,18 @@ $(function () {
 
     if (PERMISSIONS.managePrintSettings) {
         $('#btnRetentionPrintSettings').on('click', openPrintSettings);
+    }
+    setRetentionMode($('#retentionReportMode').val() || 'authorization');
+
+    if (PERMISSIONS.manageReportSettings) {
+        $('#btnRetentionReportSettings').on('click', function () {
+            request({method: 'GET', url: ROUTES.reportSettings, successCallback: function (response) {
+                const s = response.data || {};
+                const signature = (prefix, label) => `<div class="col-md-6"><label class="form-label">${label} Label</label><input class="form-control mb-1" name="${prefix}_label" value="${escapeHtml(s[`${prefix}_label`] || label + ' by:')}"><input class="form-control mb-1" name="${prefix}_name" placeholder="Name" value="${escapeHtml(s[`${prefix}_name`] || '')}"><input class="form-control" name="${prefix}_position" placeholder="Position / Title" value="${escapeHtml(s[`${prefix}_position`] || '')}"></div>`;
+                const html = `<div class="modal fade" id="retentionReportSettingsModal" tabindex="-1"><div class="modal-dialog modal-lg"><form class="modal-content" id="retentionReportSettingsForm"><div class="modal-header"><h5 class="modal-title">Retention Report Settings</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="row g-3"><div class="col-md-6"><label class="form-label">Company Name</label><input class="form-control" name="company_name" value="${escapeHtml(s.company_name || '')}"></div><div class="col-md-6"><label class="form-label">Report Title</label><input class="form-control" name="report_title" value="${escapeHtml(s.report_title || '')}"></div><div class="col-md-12"><label class="form-label">Subtitle</label><input class="form-control" name="subtitle" value="${escapeHtml(s.subtitle || '')}"></div>${signature('prepared', 'Prepared')}${signature('checked', 'Checked')}${signature('reviewed', 'Reviewed')}${signature('approved', 'Approved')}<input type="hidden" name="settings_scope" value="global"></div></div><div class="modal-footer"><button class="btn btn-primary">Save</button></div></form></div></div>`;
+                $('#retentionReportSettingsModal').remove(); $('body').append(html); const modal = new bootstrap.Modal(document.getElementById('retentionReportSettingsModal')); modal.show(); $('#retentionReportSettingsForm').on('submit', function (event) { event.preventDefault(); request({method: 'POST', url: ROUTES.saveReportSettings, data: $(this).serialize(), successCallback: () => { modal.hide(); Swal.fire('Saved', 'Retention report settings saved.', 'success'); }, errorCallback: xhr => validationError(xhr, 'Unable to save Retention report settings.')}); });
+            }, errorCallback: function (xhr) { validationError(xhr, 'Failed to load Retention report settings.'); }});
+        });
     }
 
     $('#retentionPrintSettingsForm').on('submit', function (event) {

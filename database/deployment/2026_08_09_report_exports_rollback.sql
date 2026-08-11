@@ -1,0 +1,15 @@
+-- Guarded rollback plan. Review report_export_settings first.
+-- Safe only if no configured report settings or uploaded logos are needed:
+-- DROP TABLE `report_export_settings`;
+-- DELETE FROM `migrations` WHERE `migration` = '2026_08_09_000004_create_report_export_settings_table';
+-- MANUAL REVIEW REQUIRED: remove the Leave settings permission only after confirming it is unused:
+-- DELETE FROM `role_has_permissions` WHERE `permission_id` IN (SELECT id FROM permissions WHERE name = 'report leave credit monitoring settings manage' AND guard_name = 'web');
+-- DELETE FROM `permissions` WHERE name = 'report leave credit monitoring settings manage' AND guard_name = 'web';
+-- DELETE FROM `migrations` WHERE `migration` = '2026_08_09_000005_add_leave_report_settings_permission';
+-- MANUAL REVIEW REQUIRED: remove Payroll Letter settings permission only after confirming it is unused:
+-- DELETE FROM `role_has_permissions` WHERE `permission_id` IN (SELECT id FROM permissions WHERE name = 'report payroll letter settings manage' AND guard_name = 'web');
+-- DELETE FROM `permissions` WHERE name = 'report payroll letter settings manage' AND guard_name = 'web';
+-- DELETE FROM `migrations` WHERE `migration` = '2026_08_10_000006_add_payroll_letter_settings_permission';
+-- MANUAL REVIEW REQUIRED: dropping this table removes configured headings,
+-- signatories, branch overrides, and logo paths. Do not execute after use
+-- without exporting the rows and confirming application rollback.

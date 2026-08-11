@@ -9,6 +9,10 @@ use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\PayrollUbReplenishmentSetting;
 use App\Services\Report\PayrollUbReplenishmentWorkbookService;
+use App\Services\Report\PayrollLetterReportDataService;
+use App\Services\Report\PayrollLetterLayoutSpec;
+use App\Services\Report\PayrollLetterTemplateWorkbookService;
+use App\Services\Report\ReportExportSettingsService;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,9 +20,11 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 class PayrollController extends Controller
 {
@@ -26,7 +32,10 @@ class PayrollController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
-        private readonly PayrollUbReplenishmentWorkbookService $ubReplenishmentWorkbookService
+        private readonly PayrollUbReplenishmentWorkbookService $ubReplenishmentWorkbookService,
+        private readonly PayrollLetterReportDataService $payrollLetterData,
+        private readonly PayrollLetterTemplateWorkbookService $payrollLetterWorkbook,
+        private readonly ReportExportSettingsService $reportSettings
     ) {
         $this->middleware('permission:report payroll view')->only([
             'index',
@@ -134,31 +143,55 @@ class PayrollController extends Controller
             ]);
         }
 
-        $runs = DB::table('payrelease')
+        $normalizedCoverageType = "CASE
+                WHEN LOWER(TRIM(COALESCE(payroll_coverage_type, ''))) IN ('weekly', 'custom')
+                    THEN LOWER(TRIM(payroll_coverage_type))
+                ELSE 'cutoff'
+            END";
+        $normalizedCoverageFrom = "CASE
+                WHEN NULLIF(TRIM(payroll_coverage_from), '') IS NULL THEN NULL
+                ELSE payroll_coverage_from
+            END";
+        $normalizedCoverageTo = "CASE
+                WHEN NULLIF(TRIM(payroll_coverage_to), '') IS NULL THEN NULL
+                ELSE payroll_coverage_to
+            END";
+
+        $normalizedRuns = DB::table('payrelease')
             ->where('lmnth', (int) $validated['month'])
             ->where('lyr', (int) $validated['year'])
             ->where('payprd', (int) $validated['period_id'])
             ->where('onhold', (int) ($validated['on_hold'] ?? 0))
-            ->groupBy('payroll_coverage_type', 'payroll_coverage_from', 'payroll_coverage_to')
+            ->select([
+                'emid',
+                DB::raw($normalizedCoverageType . ' as coverage_type'),
+                DB::raw($normalizedCoverageFrom . ' as coverage_from'),
+                DB::raw($normalizedCoverageTo . ' as coverage_to'),
+            ]);
+
+        $runs = DB::query()
+            ->fromSub($normalizedRuns, 'normalized_payroll_runs')
+            ->groupBy('coverage_type', 'coverage_from', 'coverage_to')
             ->get([
-                'payroll_coverage_type',
-                'payroll_coverage_from',
-                'payroll_coverage_to',
+                'coverage_type as payroll_coverage_type',
+                'coverage_from as payroll_coverage_from',
+                'coverage_to as payroll_coverage_to',
                 DB::raw('COUNT(DISTINCT emid) as employee_count'),
             ])
             ->map(function ($row): array {
                 $type = strtolower(trim((string) ($row->payroll_coverage_type ?: 'cutoff')));
                 $type = in_array($type, ['cutoff', 'weekly', 'custom'], true) ? $type : 'cutoff';
-                $from = $type === 'cutoff' ? null : (string) $row->payroll_coverage_from;
-                $to = $type === 'cutoff' ? null : (string) $row->payroll_coverage_to;
+                $from = $row->payroll_coverage_from !== null ? (string) $row->payroll_coverage_from : null;
+                $to = $row->payroll_coverage_to !== null ? (string) $row->payroll_coverage_to : null;
                 $employeeCount = (int) $row->employee_count;
-
-                return [
-                    'type' => $type,
-                    'from' => $from,
-                    'to' => $to,
-                    'employee_count' => $employeeCount,
-                    'label' => $type === 'cutoff'
+                $label = $type === 'cutoff' && $from !== null && $to !== null
+                    ? sprintf(
+                        'Regular Cutoff: %s - %s (%d employees)',
+                        Carbon::parse($from)->format('M j, Y'),
+                        Carbon::parse($to)->format('M j, Y'),
+                        $employeeCount
+                    )
+                    : ($type === 'cutoff'
                         ? 'Regular Cutoff (' . $employeeCount . ' employees)'
                         : sprintf(
                             '%s: %s - %s (%d employees)',
@@ -166,7 +199,14 @@ class PayrollController extends Controller
                             Carbon::parse($from)->format('M j, Y'),
                             Carbon::parse($to)->format('M j, Y'),
                             $employeeCount
-                        ),
+                        ));
+
+                return [
+                    'type' => $type,
+                    'from' => $from,
+                    'to' => $to,
+                    'employee_count' => $employeeCount,
+                    'label' => $label,
                 ];
             })
             ->sortBy([
@@ -270,6 +310,59 @@ class PayrollController extends Controller
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    public function downloadPayrollLetter(Request $request): BinaryFileResponse
+    {
+        $payload = $this->payrollLetterPayload($request);
+        $file = $this->payrollLetterWorkbook->create($payload);
+        return response()->download($file, 'Payroll_Approval_Letter_' . $payload['period_slug'] . '.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->deleteFileAfterSend(true);
+    }
+
+    public function downloadPayrollLetterPdf(Request $request)
+    {
+        return Pdf::loadView('pages.report.exports.payroll_letter', $this->payrollLetterPayload($request))->setPaper('letter', 'portrait')->download('payroll_approval_letter.pdf');
+    }
+
+    private function payrollLetterPayload(Request $request): array
+    {
+        $filters = $this->validatedFilters($request);
+        $data = $this->payrollLetterData->build($filters);
+        $settings = $this->reportSettings->resolve(ReportExportSettingsService::PAYROLL_LETTER, $filters['branch_id']);
+        $settings['logo_data_uri'] = $this->payrollLetterLogoDataUri($settings);
+        $period = $this->monthName($filters['month']) . ' ' . $filters['year'] . ' / period ' . $filters['period_id'];
+        if ($data['employee_count'] === 0) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['payroll' => 'No qualifying bank-credit employees were found for the selected payroll run.']);
+        }
+        $placeholders = ['company_name' => $settings['company_name'] ?? '', 'branch' => $filters['branch_id'] ?? '', 'period' => $period, 'month' => $this->monthName($filters['month']), 'year' => $filters['year'], 'date' => now()->format('F j, Y'), 'coverage_from' => $filters['base_date_from'] ?? '', 'coverage_to' => $filters['base_date_to'] ?? ''];
+        $subject = $this->reportSettings->interpolate($settings['subject'] ?? ($settings['report_title'] ?? ''), $placeholders);
+        $body = $this->reportSettings->interpolate($settings['body'] ?? '', $placeholders);
+        $letterDateValue = $filters['base_date_to'] ?? sprintf('%04d-%02d-%02d', $filters['year'], $filters['month'], $filters['period_id'] === 1 ? 15 : Carbon::create($filters['year'], $filters['month'], 1)->endOfMonth()->day);
+        $letterDate = Carbon::parse($letterDateValue)->format('F j, Y');
+        $periodSlug = sprintf('%04d-%02d-period-%d', $filters['year'], $filters['month'], $filters['period_id']);
+        return array_merge($data, ['settings' => $settings, 'period' => $period, 'period_slug' => $periodSlug, 'letter_date' => $letterDate, 'subject' => $subject, 'body' => $body, 'thru' => $settings['bank_payment_label'] ?? ($settings['payment_channel'] ?? 'ATM'), 'layout' => PayrollLetterLayoutSpec::definition()]);
+    }
+
+    private function payrollLetterLogoDataUri(array $settings): ?string
+    {
+        if (! ($settings['show_logo'] ?? true)) {
+            return null;
+        }
+
+        $path = $settings['logo_path'] ?? null;
+        if (! $path || ! Storage::disk('public')->exists($path)) {
+            $fallback = public_path('images/company-logo/dgi logo.png');
+            $path = is_file($fallback) ? $fallback : null;
+        } else {
+            $path = Storage::disk('public')->path($path);
+        }
+
+        if (! $path || ! is_readable($path)) {
+            return null;
+        }
+
+        $mime = mime_content_type($path) ?: 'image/png';
+        return 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($path));
     }
 
     public function downloadUbReplenishment(Request $request): BinaryFileResponse
@@ -841,6 +934,14 @@ class PayrollController extends Controller
                 $scope->whereNull("{$alias}.payroll_coverage_type")
                     ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
             });
+
+            if (! empty($filters['base_date_from']) && Schema::hasColumn('payrelease', 'payroll_coverage_from')) {
+                $query->where("{$alias}.payroll_coverage_from", $filters['base_date_from']);
+            }
+
+            if (! empty($filters['base_date_to']) && Schema::hasColumn('payrelease', 'payroll_coverage_to')) {
+                $query->where("{$alias}.payroll_coverage_to", $filters['base_date_to']);
+            }
 
             return;
         }

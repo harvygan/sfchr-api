@@ -67,7 +67,7 @@ function initializeSelect2() {
 
 function applyPermissionUI() {
     if (!PERMISSIONS.download) {
-        $('#btnDownload').prop('disabled', true).hide();
+        $('#btnLeaveReportDownload').prop('disabled', true).hide();
     }
 
     if (!PERMISSIONS.view) {
@@ -77,7 +77,7 @@ function applyPermissionUI() {
 
 function disableViewUI() {
     $('#btnView').prop('disabled', true).addClass('disabled');
-    $('#btnDownload').prop('disabled', true).addClass('disabled');
+    $('#btnLeaveReportDownload').prop('disabled', true).addClass('disabled');
     $('#lcmSearch').prop('disabled', true);
     $('#filterBranch, #filterDepartment, #filterMonth, #filterYear').prop('disabled', true);
 
@@ -86,7 +86,63 @@ function disableViewUI() {
     }
 }
 
+function leaveSettingsScope() {
+    return $('input[name="settings_scope"]:checked').val() || 'global';
+}
+
+function loadLeaveSettings() {
+    const branchId = leaveSettingsScope() === 'branch' ? $('#leaveSettingsBranch').val() : '';
+    $.get(ROUTES.settings, {branch_id: branchId}, function (response) {
+        const data = response.data || {};
+        $('#leaveSettingCompanyName').val(data.company_name || '');
+        $('#leaveSettingTitle').val(data.report_title || '');
+        $('#leaveSettingSubtitle').val(data.subtitle || '');
+        $('#leaveSettingFooter').val(data.footer_notes || '');
+        $('#leaveSettingAddress').val(data.address || '');
+        $('#leaveSettingEmail').val(data.email || '');
+        $('#leaveSettingContact').val(data.contact_number || '');
+        $('#leaveSettingShowLogo').prop('checked', !!data.show_logo);
+        $('#leaveSettingShowAddress').prop('checked', !!data.show_address);
+        $('#leaveSettingShowEmail').prop('checked', !!data.show_email);
+        $('#leaveSettingShowContact').prop('checked', !!data.show_contact_number);
+        $('#leaveSettingLogoPreview').html(data.logo_url ? `<img src="${escapeHtml(data.logo_url)}" alt="Current logo" style="max-height:48px;max-width:180px">` : '<span class="text-muted small">No logo configured</span>');
+        $('#leaveSettingsErrors').addClass('d-none').empty();
+        $('#leaveReportSettingsModal').modal('show');
+    }).fail(function (xhr) { showLeaveSettingsError(xhr); });
+}
+
+function showLeaveSettingsError(xhr) {
+    const errors = xhr.responseJSON?.errors || {};
+    const text = Object.values(errors).flat().join(' ') || xhr.responseJSON?.message || 'Unable to load or save Leave Report Settings.';
+    $('#leaveSettingsErrors').removeClass('d-none').text(text);
+}
+
 function bindEvents() {
+    $('#btnLeaveReportSettings').on('click', function () { if (PERMISSIONS.manageSettings) loadLeaveSettings(); });
+    $('input[name="settings_scope"]').on('change', function () {
+        const branch = leaveSettingsScope() === 'branch';
+        $('#leaveSettingsBranchWrap').toggleClass('d-none', !branch);
+        $('#leaveSettingsBranch').prop('required', branch);
+        if (branch && !$('#leaveSettingsBranch').val()) $('#leaveSettingsBranch').focus();
+        if ($('#leaveReportSettingsModal').hasClass('show')) loadLeaveSettings();
+    });
+    $('#leaveSettingsBranch').on('change', function () { if ($('#leaveReportSettingsModal').hasClass('show')) loadLeaveSettings(); });
+    $('#leaveReportSettingsForm').on('submit', function (event) {
+        event.preventDefault();
+        const form = this;
+        const data = new FormData(form);
+        data.delete('settings_scope');
+        data.set('show_logo', $('#leaveSettingShowLogo').is(':checked') ? '1' : '0');
+        data.set('show_address', $('#leaveSettingShowAddress').is(':checked') ? '1' : '0');
+        data.set('show_email', $('#leaveSettingShowEmail').is(':checked') ? '1' : '0');
+        data.set('show_contact_number', $('#leaveSettingShowContact').is(':checked') ? '1' : '0');
+        if (leaveSettingsScope() === 'global') data.delete('branch_id');
+        $('#btnSaveLeaveReportSettings').prop('disabled', true);
+        $.ajax({url: ROUTES.saveSettings, method: 'POST', data, processData: false, contentType: false, headers: {'X-CSRF-TOKEN': CSRF}}).done(function () {
+            $('#leaveReportSettingsModal').modal('hide');
+            if (window.Swal) Swal.fire('Saved', 'Leave Report Settings saved successfully.', 'success');
+        }).fail(showLeaveSettingsError).always(function () { $('#btnSaveLeaveReportSettings').prop('disabled', false); });
+    });
     $('#lcmSearch').on('keyup', function () {
         const dt = activeTable();
         if (dt) {
@@ -112,28 +168,20 @@ function bindEvents() {
         loadAll();
     });
 
-    $('#btnDownload').on('click', function () {
-        if (!PERMISSIONS.download) return;
-
-        const activeId = document.querySelector('#lcTabs .nav-link.active')?.id;
-        let tab = 'summary';
-
-        if (activeId === 'tab-sl') {
-            tab = 'sl';
-        } else if (activeId === 'tab-vl') {
-            tab = 'vl';
-        }
-
+    function exportLeaveReport(route) {
+        const month = String($('#filterMonth').val()).padStart(2, '0');
+        const year = $('#filterYear').val();
         const params = new URLSearchParams({
             branch_id: $('#filterBranch').val() || '',
             department_id: $('#filterDepartment').val() || '',
-            month: $('#filterMonth').val() || '',
-            year: $('#filterYear').val() || '',
-            tab: tab
+            date_from: $('#reportDateFrom').val() || `${year}-${month}-01`,
+            date_to: $('#reportDateTo').val() || `${year}-${month}-${daysInMonth(month, year)}`,
+            employee: $('#lcmSearch').val() || ''
         });
-
-        window.location.href = `${ROUTES.download}?${params.toString()}`;
-    });
+        window.location.href = `${route}?${params.toString()}`;
+    }
+    $('#btnLeaveReportExcel').on('click', () => { if (PERMISSIONS.download) exportLeaveReport(ROUTES.reportExcel); });
+    $('#btnLeaveReportPdf').on('click', () => { if (PERMISSIONS.download) exportLeaveReport(ROUTES.reportPdf); });
 }
 
 function bindResizeEvents() {
