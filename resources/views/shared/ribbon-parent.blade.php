@@ -104,7 +104,9 @@
     ])->filter(fn ($value) => filled($value))->implode(', ');
 @endphp
 
-<header class="rb {{ $hasRibbonPage ? '' : 'rb--menu-closed' }}">
+<header
+    class="rb {{ $hasRibbonPage ? '' : 'rb--menu-closed' }}"
+    data-active-ribbon="{{ $activeRibbon }}">
 
     <div class="rb-top">
         <a class="rb-brand" href="{{ url('/dashboard') }}">

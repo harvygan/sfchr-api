@@ -9,6 +9,11 @@
         width: 280px;
     }
 
+    #retentionReportPage .retention-report-toolbar {
+        flex: 0 1 auto;
+        min-height: 0;
+    }
+
     .retention-report-filters {
         background: #f8fafc;
         border: 1px solid rgba(15, 23, 42, .08);
@@ -45,6 +50,11 @@
         #retentionReportSearch {
             width: 100%;
         }
+
+        #retentionReportPage .retention-report-toolbar {
+            width: 100%;
+            justify-content: flex-start !important;
+        }
     }
 </style>
 @endpush
@@ -54,20 +64,20 @@
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
-                <h5 class="mb-0 fw-semibold">Retention Authorization Report</h5>
-                <small class="text-muted">Monitor Authorization to Deduct requests and print historical ATD forms from snapshots.</small>
+                <h5 class="mb-0 fw-semibold" id="retentionReportTitle">Retention Authorization Report</h5>
+                <small class="text-muted" id="retentionReportSubtitle">Monitor Authorization to Deduct requests and print historical ATD forms from snapshots.</small>
             </div>
-            <div class="d-flex gap-2 align-items-center flex-wrap">
-                @can('report retention print settings manage')
-                <button type="button" class="btn btn-outline-primary btn-sm" id="btnRetentionPrintSettings">
-                    <i class="bi bi-printer"></i> Print Settings
-                </button>
-                @endcan
+            <div class="retention-report-toolbar d-flex gap-2 align-items-center justify-content-end flex-wrap">
+                <select class="form-select form-select-sm w-auto" id="retentionReportMode" aria-label="Report mode"><option value="authorization">Authorization Report</option><option value="summary">Payroll Deduction Summary</option></select>
+                <div class="dropdown"><button class="btn btn-outline-success btn-sm dropdown-toggle" data-bs-toggle="dropdown" type="button"><i class="bi bi-download"></i> Download</button><ul class="dropdown-menu dropdown-menu-end"><li><button class="dropdown-item" type="button" id="btnRetentionExportExcel">Excel</button></li><li><button class="dropdown-item" type="button" id="btnRetentionExportPdf">PDF</button></li></ul></div>
+                @can('report retention report settings manage')<button type="button" class="btn btn-outline-primary btn-sm" id="btnRetentionReportSettings"><i class="bi bi-gear"></i> Report Settings</button>@endcan
+                @can('report retention print settings manage')<button type="button" class="btn btn-outline-primary btn-sm" id="btnRetentionPrintSettings"><i class="bi bi-printer"></i> Print Settings</button>@endcan
                 <input type="text" class="form-control form-control-sm table-search" id="retentionReportSearch" placeholder="Search reference or employee...">
             </div>
         </div>
         <div class="card-body p-3">
-            <div class="retention-report-filters">
+<div id="retentionAuthorizationPanel">
+            <div class="retention-report-filters" id="retentionAuthorizationFilters">
                 <div class="row g-3 align-items-end">
                     <div class="col-lg-4 col-md-6">
                         <label class="form-label fw-semibold mb-1">Status</label>
@@ -107,6 +117,10 @@
                     <tbody></tbody>
                 </table>
             </div>
+        </div>
+        <div class="d-none" id="retentionPayrollSummaryPanel">
+            <div class="retention-report-filters"><div class="row g-3 align-items-end"><div class="col-xl-2 col-lg-3 col-md-6"><label class="form-label fw-semibold mb-1">Month</label><input class="form-control" type="number" id="retentionSummaryMonth" min="1" max="12" value="{{ now()->month }}"></div><div class="col-xl-2 col-lg-3 col-md-6"><label class="form-label fw-semibold mb-1">Year</label><input class="form-control" type="number" id="retentionSummaryYear" value="{{ now()->year }}"></div><div class="col-xl-3 col-lg-3 col-md-6"><label class="form-label fw-semibold mb-1">Payroll Period / Cutoff</label><select class="form-select" id="retentionSummaryPeriod"><option value="1">15th Payroll</option><option value="2">Month-End Payroll</option></select></div><div class="col-xl-2 col-lg-3 col-md-6"><label class="form-label fw-semibold mb-1">Coverage From</label><input class="form-control" type="date" id="retentionSummaryDateFrom"></div><div class="col-xl-2 col-lg-3 col-md-6"><label class="form-label fw-semibold mb-1">Coverage To</label><input class="form-control" type="date" id="retentionSummaryDateTo"></div></div></div><div class="table-responsive"><table class="table table-sm" id="retentionPayrollSummaryTable"><thead><tr><th>EMPLOYEE NO.</th><th>NAME</th><th>TYPE OF RETENTION</th><th class="text-end">RETENTION AMOUNT</th></tr></thead><tbody></tbody><tfoot><tr><th colspan="3" class="text-end">TOTAL</th><th class="text-end" id="retentionPayrollSummaryTotal">0.00</th></tr></tfoot></table></div>
+        </div>
         </div>
     </div>
 </div>
@@ -203,10 +217,18 @@ window.pageConfig = {
         savePrintSettings: @json(route('report.retention.print_settings.save')),
         transactions: @json(route('report.retention.transactions', ['employeeId' => '__ID__']))
         ,breakdown: @json(route('report.retention.breakdown', ['id' => '__ID__']))
+        ,payrollSummary: @json(route('report.retention.payroll_summary'))
+        ,payrollSummaryExcel: @json(route('report.retention.payroll_summary.excel'))
+        ,payrollSummaryPdf: @json(route('report.retention.payroll_summary.pdf'))
+        ,authorizationExcel: @json(route('report.retention.authorization.excel'))
+        ,authorizationPdf: @json(route('report.retention.authorization.pdf'))
+        ,reportSettings: @json(route('report.retention.payroll_summary.settings'))
+        ,saveReportSettings: @json(route('report.retention.payroll_summary.settings.save'))
     },
     permissions: {
         print: @json(auth()->user()?->can('report retention print') ?? false),
         managePrintSettings: @json(auth()->user()?->can('report retention print settings manage') ?? false)
+        ,manageReportSettings: @json(auth()->user()?->can('report retention report settings manage') ?? false)
     },
     csrfToken: @json(csrf_token())
 };

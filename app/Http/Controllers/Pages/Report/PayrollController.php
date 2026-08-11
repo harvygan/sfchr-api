@@ -7,29 +7,52 @@ namespace App\Http\Controllers\Pages\Report;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
+use App\Models\PayrollUbReplenishmentSetting;
+use App\Services\Report\PayrollUbReplenishmentWorkbookService;
+use App\Services\Report\PayrollLetterReportDataService;
+use App\Services\Report\PayrollLetterLayoutSpec;
+use App\Services\Report\PayrollLetterTemplateWorkbookService;
+use App\Services\Report\ReportExportSettingsService;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 class PayrollController extends Controller
 {
     private const MODULE_KEY = 'payroll_report';
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
-    {
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly PayrollUbReplenishmentWorkbookService $ubReplenishmentWorkbookService,
+        private readonly PayrollLetterReportDataService $payrollLetterData,
+        private readonly PayrollLetterTemplateWorkbookService $payrollLetterWorkbook,
+        private readonly ReportExportSettingsService $reportSettings
+    ) {
         $this->middleware('permission:report payroll view')->only([
             'index',
             'periods',
+            'coverageRuns',
             'list',
+            'printUbReplenishment',
         ]);
 
         $this->middleware('permission:report download payroll view')->only([
             'download',
+            'downloadUbReplenishment',
+        ]);
+
+        $this->middleware('permission:report payroll ub replenishment settings manage')->only([
+            'ubReplenishmentSettings',
+            'saveUbReplenishmentSettings',
         ]);
     }
 
@@ -91,6 +114,111 @@ class PayrollController extends Controller
         return response()->json([
             'success' => true,
             'data'    => $payload,
+        ]);
+    }
+
+    public function coverageRuns(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'period_id' => ['required', 'integer'],
+            'on_hold' => ['nullable', 'integer', 'in:0,1'],
+        ]);
+
+        $hasCoverageColumns = Schema::hasColumn('payrelease', 'payroll_coverage_type')
+            && Schema::hasColumn('payrelease', 'payroll_coverage_from')
+            && Schema::hasColumn('payrelease', 'payroll_coverage_to');
+
+        if (! $hasCoverageColumns) {
+            return response()->json([
+                'success' => true,
+                'data' => [[
+                    'type' => 'cutoff',
+                    'from' => null,
+                    'to' => null,
+                    'employee_count' => 0,
+                    'label' => 'Regular Cutoff',
+                ]],
+            ]);
+        }
+
+        $normalizedCoverageType = "CASE
+                WHEN LOWER(TRIM(COALESCE(payroll_coverage_type, ''))) IN ('weekly', 'custom')
+                    THEN LOWER(TRIM(payroll_coverage_type))
+                ELSE 'cutoff'
+            END";
+        $normalizedCoverageFrom = "CASE
+                WHEN NULLIF(TRIM(payroll_coverage_from), '') IS NULL THEN NULL
+                ELSE payroll_coverage_from
+            END";
+        $normalizedCoverageTo = "CASE
+                WHEN NULLIF(TRIM(payroll_coverage_to), '') IS NULL THEN NULL
+                ELSE payroll_coverage_to
+            END";
+
+        $normalizedRuns = DB::table('payrelease')
+            ->where('lmnth', (int) $validated['month'])
+            ->where('lyr', (int) $validated['year'])
+            ->where('payprd', (int) $validated['period_id'])
+            ->where('onhold', (int) ($validated['on_hold'] ?? 0))
+            ->select([
+                'emid',
+                DB::raw($normalizedCoverageType . ' as coverage_type'),
+                DB::raw($normalizedCoverageFrom . ' as coverage_from'),
+                DB::raw($normalizedCoverageTo . ' as coverage_to'),
+            ]);
+
+        $runs = DB::query()
+            ->fromSub($normalizedRuns, 'normalized_payroll_runs')
+            ->groupBy('coverage_type', 'coverage_from', 'coverage_to')
+            ->get([
+                'coverage_type as payroll_coverage_type',
+                'coverage_from as payroll_coverage_from',
+                'coverage_to as payroll_coverage_to',
+                DB::raw('COUNT(DISTINCT emid) as employee_count'),
+            ])
+            ->map(function ($row): array {
+                $type = strtolower(trim((string) ($row->payroll_coverage_type ?: 'cutoff')));
+                $type = in_array($type, ['cutoff', 'weekly', 'custom'], true) ? $type : 'cutoff';
+                $from = $row->payroll_coverage_from !== null ? (string) $row->payroll_coverage_from : null;
+                $to = $row->payroll_coverage_to !== null ? (string) $row->payroll_coverage_to : null;
+                $employeeCount = (int) $row->employee_count;
+                $label = $type === 'cutoff' && $from !== null && $to !== null
+                    ? sprintf(
+                        'Regular Cutoff: %s - %s (%d employees)',
+                        Carbon::parse($from)->format('M j, Y'),
+                        Carbon::parse($to)->format('M j, Y'),
+                        $employeeCount
+                    )
+                    : ($type === 'cutoff'
+                        ? 'Regular Cutoff (' . $employeeCount . ' employees)'
+                        : sprintf(
+                            '%s: %s - %s (%d employees)',
+                            $this->coverageLabel($type),
+                            Carbon::parse($from)->format('M j, Y'),
+                            Carbon::parse($to)->format('M j, Y'),
+                            $employeeCount
+                        ));
+
+                return [
+                    'type' => $type,
+                    'from' => $from,
+                    'to' => $to,
+                    'employee_count' => $employeeCount,
+                    'label' => $label,
+                ];
+            })
+            ->sortBy([
+                ['employee_count', 'desc'],
+                ['to', 'desc'],
+                ['from', 'desc'],
+            ])
+            ->values();
+
+        return response()->json([
+            'success' => true,
+            'data' => $runs,
         ]);
     }
 
@@ -184,6 +312,166 @@ class PayrollController extends Controller
         ]);
     }
 
+    public function downloadPayrollLetter(Request $request): BinaryFileResponse
+    {
+        $payload = $this->payrollLetterPayload($request);
+        $file = $this->payrollLetterWorkbook->create($payload);
+        return response()->download($file, 'Payroll_Approval_Letter_' . $payload['period_slug'] . '.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->deleteFileAfterSend(true);
+    }
+
+    public function downloadPayrollLetterPdf(Request $request)
+    {
+        return Pdf::loadView('pages.report.exports.payroll_letter', $this->payrollLetterPayload($request))->setPaper('letter', 'portrait')->download('payroll_approval_letter.pdf');
+    }
+
+    private function payrollLetterPayload(Request $request): array
+    {
+        $filters = $this->validatedFilters($request);
+        $data = $this->payrollLetterData->build($filters);
+        $settings = $this->reportSettings->resolve(ReportExportSettingsService::PAYROLL_LETTER, $filters['branch_id']);
+        $settings['logo_data_uri'] = $this->payrollLetterLogoDataUri($settings);
+        $period = $this->monthName($filters['month']) . ' ' . $filters['year'] . ' / period ' . $filters['period_id'];
+        if ($data['employee_count'] === 0) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['payroll' => 'No qualifying bank-credit employees were found for the selected payroll run.']);
+        }
+        $placeholders = ['company_name' => $settings['company_name'] ?? '', 'branch' => $filters['branch_id'] ?? '', 'period' => $period, 'month' => $this->monthName($filters['month']), 'year' => $filters['year'], 'date' => now()->format('F j, Y'), 'coverage_from' => $filters['base_date_from'] ?? '', 'coverage_to' => $filters['base_date_to'] ?? ''];
+        $subject = $this->reportSettings->interpolate($settings['subject'] ?? ($settings['report_title'] ?? ''), $placeholders);
+        $body = $this->reportSettings->interpolate($settings['body'] ?? '', $placeholders);
+        $letterDateValue = $filters['base_date_to'] ?? sprintf('%04d-%02d-%02d', $filters['year'], $filters['month'], $filters['period_id'] === 1 ? 15 : Carbon::create($filters['year'], $filters['month'], 1)->endOfMonth()->day);
+        $letterDate = Carbon::parse($letterDateValue)->format('F j, Y');
+        $periodSlug = sprintf('%04d-%02d-period-%d', $filters['year'], $filters['month'], $filters['period_id']);
+        return array_merge($data, ['settings' => $settings, 'period' => $period, 'period_slug' => $periodSlug, 'letter_date' => $letterDate, 'subject' => $subject, 'body' => $body, 'thru' => $settings['bank_payment_label'] ?? ($settings['payment_channel'] ?? 'ATM'), 'layout' => PayrollLetterLayoutSpec::definition()]);
+    }
+
+    private function payrollLetterLogoDataUri(array $settings): ?string
+    {
+        if (! ($settings['show_logo'] ?? true)) {
+            return null;
+        }
+
+        $path = $settings['logo_path'] ?? null;
+        if (! $path || ! Storage::disk('public')->exists($path)) {
+            $fallback = public_path('images/company-logo/dgi logo.png');
+            $path = is_file($fallback) ? $fallback : null;
+        } else {
+            $path = Storage::disk('public')->path($path);
+        }
+
+        if (! $path || ! is_readable($path)) {
+            return null;
+        }
+
+        $mime = mime_content_type($path) ?: 'image/png';
+        return 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($path));
+    }
+
+    public function downloadUbReplenishment(Request $request): BinaryFileResponse
+    {
+        ['filters' => $filters, 'payload' => $payload] = $this->buildUbReplenishmentPayload($request);
+
+        $coverageSuffix = $filters['payroll_coverage_type'] === 'cutoff'
+            ? 'cutoff'
+            : $filters['payroll_coverage_type'] . '_' . str_replace('-', '', (string) $filters['base_date_from'])
+                . '_' . str_replace('-', '', (string) $filters['base_date_to']);
+        $filename = sprintf(
+            'ub_replenishment_%04d_%02d_period_%d_%s.xlsx',
+            $filters['year'],
+            $filters['month'],
+            $filters['period_id'],
+            $coverageSuffix
+        );
+
+        $this->writeActivityLog(
+            actionKey: 'download',
+            activity: 'Downloaded UB replenishment XLSX: month=' . $this->monthName($filters['month'])
+                . ' ' . $filters['year']
+                . ', period=id=' . $filters['period_id']
+                . ', branch=' . $this->formatBranchReference($filters['branch_id'])
+                . ', department=' . $this->formatDepartmentReference($filters['department_id'])
+                . ', on_hold=' . $this->formatOnHoldLabel($filters['on_hold'])
+                . ', coverage=' . $this->coverageLabel($filters['payroll_coverage_type'])
+                . ', eligible_bank_records=' . count($payload['rows'])
+                . ', transfer_total=' . number_format((float) $payload['payroll_total'], 2, '.', '') . '.'
+        );
+
+        $file = $this->ubReplenishmentWorkbookService->create($payload);
+
+        return response()->download($file, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'max-age=0, no-cache, must-revalidate, proxy-revalidate',
+            'Pragma' => 'public',
+        ])->deleteFileAfterSend(true);
+    }
+
+    public function printUbReplenishment(Request $request): View
+    {
+        ['filters' => $filters, 'payload' => $payload] = $this->buildUbReplenishmentPayload($request);
+
+        $this->writeActivityLog(
+            actionKey: 'print',
+            activity: 'Printed UB replenishment: month=' . $this->monthName($filters['month'])
+                . ' ' . $filters['year']
+                . ', period=id=' . $filters['period_id']
+                . ', coverage=' . $this->coverageLabel($filters['payroll_coverage_type'])
+                . ', eligible_bank_records=' . count($payload['rows'])
+                . ', transfer_total=' . number_format((float) $payload['payroll_total'], 2, '.', '') . '.'
+        );
+
+        return view('pages.report.payroll_ub_replenishment_print', $payload);
+    }
+
+    public function ubReplenishmentSettings(): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'data' => $this->payrollUbReplenishmentSettings(),
+        ]);
+    }
+
+    public function saveUbReplenishmentSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'company_name' => ['required', 'string', 'max:255'],
+            'prepared_by_name' => ['nullable', 'string', 'max:255'],
+            'prepared_by_position' => ['nullable', 'string', 'max:255'],
+            'released_by_name' => ['nullable', 'string', 'max:255'],
+            'released_by_position' => ['nullable', 'string', 'max:255'],
+            'reviewed_by_name' => ['nullable', 'string', 'max:255'],
+            'reviewed_by_position' => ['nullable', 'string', 'max:255'],
+            'approved_by_name' => ['nullable', 'string', 'max:255'],
+            'approved_by_position' => ['nullable', 'string', 'max:255'],
+            'show_hold_salary_row' => ['nullable', 'boolean'],
+        ]);
+
+        if (! Schema::hasTable('payroll_ub_replenishment_settings')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please run the UB replenishment settings migration first.',
+            ], 422);
+        }
+
+        $validated['show_hold_salary_row'] = $request->boolean('show_hold_salary_row');
+        $existing = PayrollUbReplenishmentSetting::query()->first();
+        $setting = PayrollUbReplenishmentSetting::query()->updateOrCreate(
+            ['id' => $existing?->id ?? 1],
+            array_merge($validated, [
+                'created_by' => $existing?->created_by ?: $request->user()?->id,
+                'updated_by' => $request->user()?->id,
+            ])
+        );
+
+        $this->writeActivityLog(
+            actionKey: 'update',
+            activity: 'Updated UB replenishment workbook and print settings.'
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'UB replenishment settings saved.',
+            'data' => $this->normalizeUbReplenishmentSettings($setting->toArray()),
+        ]);
+    }
+
     private function buildPayload(Request $request): array
     {
         $filters = $this->validatedFilters($request);
@@ -206,6 +494,9 @@ class PayrollController extends Controller
         }
 
         $amountMap = $this->amountMap($filters, $employees->pluck('employee_id')->all());
+        $employees = $employees
+            ->filter(static fn (array $employee): bool => isset($amountMap[(int) $employee['employee_id']]))
+            ->values();
         $rows      = [];
         $totals    = $this->emptyTotals($columns);
         $index     = 1;
@@ -258,6 +549,8 @@ class PayrollController extends Controller
                 'employee_code'   => $employee['employee_code'],
                 'acct_no'         => $employee['acct_no'],
                 'employee_name'   => $employee['employee_name'],
+                'department'      => $employee['department'],
+                'position'        => $employee['position'],
                 'cells'           => $employeeCells,
                 'total_deduction' => $totalDeduction,
                 'total'           => $total,
@@ -324,6 +617,8 @@ class PayrollController extends Controller
     {
         return DB::table('employee as e')
             ->join('emsalary as es', 'es.emid', '=', 'e.id')
+            ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
+            ->leftJoin('emposition as p', 'p.id', '=', 'e.empos')
             ->where('e.emrem', 1)
             ->where('es.ohs', $filters['on_hold'])
             ->when($filters['branch_id'], static function ($query, $branchId) {
@@ -339,6 +634,8 @@ class PayrollController extends Controller
                 'e.id as employee_id',
                 'e.ecode as employee_code',
                 'e.bankacc as acct_no',
+                'd.name as department_name',
+                'p.title as position_title',
                 'e.lname',
                 'e.fname',
                 'e.mname',
@@ -348,6 +645,8 @@ class PayrollController extends Controller
                     'employee_id'   => (int) $row->employee_id,
                     'employee_code' => $row->employee_code ?? '',
                     'acct_no'       => $row->acct_no ?? '',
+                    'department'    => $row->department_name ?? 'Unassigned',
+                    'position'      => $row->position_title ?? '',
                     'employee_name' => $this->formatEmployeeName(
                         $row->lname ?? '',
                         $row->fname ?? '',
@@ -356,6 +655,109 @@ class PayrollController extends Controller
                 ];
             })
             ->values();
+    }
+
+    /** @return array<string, mixed> */
+    private function payrollUbReplenishmentSettings(): array
+    {
+        if (! Schema::hasTable('payroll_ub_replenishment_settings')) {
+            return $this->defaultUbReplenishmentSettings();
+        }
+
+        $setting = PayrollUbReplenishmentSetting::query()->first();
+
+        return $this->normalizeUbReplenishmentSettings($setting?->toArray() ?? []);
+    }
+
+    /** @return array<string, mixed> */
+    private function defaultUbReplenishmentSettings(): array
+    {
+        return [
+            'company_name' => 'A&D GROUP INCORPORATED',
+            'prepared_by_name' => 'MA. SOCORRO G. SOBERANO, RPm',
+            'prepared_by_position' => 'HR/PAYROLL - TEAM LEAD',
+            'released_by_name' => 'ERICKA C. VILLANUEVA',
+            'released_by_position' => 'TREASURY & FINANCE - TEAM LEAD',
+            'reviewed_by_name' => 'ATTY. ALYSSA L. DANICA TAN, CPA',
+            'reviewed_by_position' => 'ADGI CHO - MANAGING DIRECTOR',
+            'approved_by_name' => 'AR. ARMANDO S. TAN/MS EDINA L. TAN',
+            'approved_by_position' => 'PRESIDENT/VICE PRESIDENT',
+            'show_hold_salary_row' => false,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function normalizeUbReplenishmentSettings(array $settings): array
+    {
+        $normalized = array_merge($this->defaultUbReplenishmentSettings(), $settings);
+        $normalized['show_hold_salary_row'] = (bool) $normalized['show_hold_salary_row'];
+
+        return $normalized;
+    }
+
+    /** @return array{filters: array<string, mixed>, payload: array<string, mixed>} */
+    private function buildUbReplenishmentPayload(Request $request): array
+    {
+        $filters = $this->validatedFilters($request);
+        $payroll = $this->buildPayload($request);
+        $rows = collect($payroll['rows'])
+            ->filter(static fn (array $row): bool => trim((string) ($row['acct_no'] ?? '')) !== ''
+                && (float) ($row['total'] ?? 0) > 0)
+            ->sortBy([
+                ['department', 'asc'],
+                ['employee_name', 'asc'],
+            ], SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->all();
+        $settings = $this->payrollUbReplenishmentSettings();
+        $payrollTotal = round((float) collect($rows)->sum('total'), 2);
+
+        return [
+            'filters' => $filters,
+            'payload' => array_merge($settings, [
+                'period_label' => $this->ubPeriodLabel($filters),
+                'on_hold' => $filters['on_hold'],
+                'rows' => $rows,
+                'payroll_total' => $payrollTotal,
+                'regular_salary_total' => $filters['on_hold'] === 0 ? $payrollTotal : 0.0,
+                'hold_salary_total' => $filters['on_hold'] === 1 ? $payrollTotal : 0.0,
+            ]),
+        ];
+    }
+
+    private function ubPeriodLabel(array $filters): string
+    {
+        if ($filters['payroll_coverage_type'] !== 'cutoff'
+            && $filters['base_date_from'] !== null
+            && $filters['base_date_to'] !== null) {
+            return $this->formatDateRange($filters['base_date_from'], $filters['base_date_to']);
+        }
+
+        $year = $filters['year'];
+        $month = $filters['month'];
+        $lastDay = Carbon::create($year, $month, 1)->endOfMonth()->day;
+        [$startDay, $endDay] = match ($filters['period_id']) {
+            1 => [1, 15],
+            2 => [16, $lastDay],
+            default => [1, $lastDay],
+        };
+
+        return $this->formatDateRange(
+            sprintf('%04d-%02d-%02d', $year, $month, $startDay),
+            sprintf('%04d-%02d-%02d', $year, $month, $endDay)
+        );
+    }
+
+    private function formatDateRange(string $from, string $to): string
+    {
+        $start = Carbon::parse($from);
+        $end = Carbon::parse($to);
+
+        if ($start->year === $end->year && $start->month === $end->month) {
+            return $start->format('F j') . '-' . $end->format('j, Y');
+        }
+
+        return $start->format('F j, Y') . ' - ' . $end->format('F j, Y');
     }
 
     private function amountMap(array $filters, array $employeeIds): array
@@ -532,6 +934,14 @@ class PayrollController extends Controller
                 $scope->whereNull("{$alias}.payroll_coverage_type")
                     ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
             });
+
+            if (! empty($filters['base_date_from']) && Schema::hasColumn('payrelease', 'payroll_coverage_from')) {
+                $query->where("{$alias}.payroll_coverage_from", $filters['base_date_from']);
+            }
+
+            if (! empty($filters['base_date_to']) && Schema::hasColumn('payrelease', 'payroll_coverage_to')) {
+                $query->where("{$alias}.payroll_coverage_to", $filters['base_date_to']);
+            }
 
             return;
         }

@@ -20,6 +20,9 @@
       </div>
 
       <div class="lcm-toolbar">
+        @can('report leave credit monitoring settings manage')
+        <button class="btn btn-outline-primary btn-sm" id="btnLeaveReportSettings" type="button"><i class="bi bi-gear"></i> Report Settings</button>
+        @endcan
         <input type="text"
                id="lcmSearch"
                class="form-control form-control-sm table-search"
@@ -29,9 +32,15 @@
           <i class="bi bi-arrow-repeat"></i> View
         </button>
 
-        <button class="btn btn-warning btn-sm px-3 fw-semibold" id="btnDownload" type="button">
-          <i class="bi bi-download"></i> Download
-        </button>
+        <div class="btn-group">
+          <button class="btn btn-warning btn-sm px-3 fw-semibold dropdown-toggle" id="btnLeaveReportDownload" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+            <i class="bi bi-download"></i> Download
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="btnLeaveReportDownload">
+            <li><button class="dropdown-item" id="btnLeaveReportExcel" type="button"><i class="bi bi-file-earmark-excel me-2"></i>Excel</button></li>
+            <li><button class="dropdown-item" id="btnLeaveReportPdf" type="button"><i class="bi bi-filetype-pdf me-2"></i>PDF</button></li>
+          </ul>
+        </div>
       </div>
     </div>
 
@@ -88,6 +97,9 @@
           </div>
 
           <div class="col-lg-2 col-md-12"></div>
+
+          <div class="col-lg-3 col-md-6"><label class="form-label fw-semibold mb-1">Date From</label><input type="date" class="form-control" id="reportDateFrom"></div>
+          <div class="col-lg-3 col-md-6"><label class="form-label fw-semibold mb-1">Date To</label><input type="date" class="form-control" id="reportDateTo"></div>
 
         </div>
       </div>
@@ -160,6 +172,19 @@
   </div>
 
 </div>
+
+<div class="modal fade" id="leaveReportSettingsModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable"><form class="modal-content" id="leaveReportSettingsForm" enctype="multipart/form-data">
+    @csrf
+    <div class="modal-header"><h5 class="modal-title">Leave Report Settings</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body"><div id="leaveSettingsErrors" class="alert alert-danger d-none"></div>
+      <div class="mb-3"><label class="form-label fw-semibold">Settings Scope</label><div><label class="me-3"><input type="radio" name="settings_scope" value="global" checked> Global</label><label><input type="radio" name="settings_scope" value="branch"> Branch</label></div></div>
+      <div class="mb-3 d-none" id="leaveSettingsBranchWrap"><label class="form-label">Branch</label><select class="form-select" id="leaveSettingsBranch" name="branch_id"><option value="">Select Branch</option>@foreach($branches as $branch)<option value="{{ $branch->id }}">{{ $branch->name }}</option>@endforeach</select></div>
+      <div class="row g-3"><div class="col-md-6"><label class="form-label">Company Name</label><input class="form-control" name="company_name" id="leaveSettingCompanyName"></div><div class="col-md-6"><label class="form-label">Report Heading</label><input class="form-control" name="report_title" id="leaveSettingTitle" placeholder="Optional"></div><div class="col-12"><label class="form-label">Optional Subtitle</label><input class="form-control" name="subtitle" id="leaveSettingSubtitle"></div><div class="col-12"><label class="form-label">Footer Notes</label><textarea class="form-control" name="footer_notes" id="leaveSettingFooter" rows="2"></textarea></div><div class="col-md-4"><label class="form-label">Address</label><input class="form-control" name="address" id="leaveSettingAddress"></div><div class="col-md-4"><label class="form-label">Email</label><input class="form-control" type="email" name="email" id="leaveSettingEmail"></div><div class="col-md-4"><label class="form-label">Contact Number</label><input class="form-control" name="contact_number" id="leaveSettingContact"></div><div class="col-12"><label class="form-label">Logo</label><div id="leaveSettingLogoPreview" class="mb-2"></div><input class="form-control" type="file" name="logo" accept="image/png,image/jpeg,image/gif"></div></div>
+      <div class="mt-3 row g-2"><div class="col-md-3"><label><input type="hidden" name="show_logo" value="0"><input type="checkbox" name="show_logo" value="1" id="leaveSettingShowLogo"> Show Logo</label></div><div class="col-md-3"><label><input type="hidden" name="show_address" value="0"><input type="checkbox" name="show_address" value="1" id="leaveSettingShowAddress"> Show Address</label></div><div class="col-md-3"><label><input type="hidden" name="show_email" value="0"><input type="checkbox" name="show_email" value="1" id="leaveSettingShowEmail"> Show Email</label></div><div class="col-md-3"><label><input type="hidden" name="show_contact_number" value="0"><input type="checkbox" name="show_contact_number" value="1" id="leaveSettingShowContact"> Show Contact</label></div></div>
+    </div><div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" id="btnSaveLeaveReportSettings" type="submit">Save Settings</button></div>
+  </form></div>
+</div>
 @endsection
 
 @push('scripts')
@@ -170,12 +195,17 @@
             summary: @json(route('report.LeaveCredit.monitoring.summary')),
             sick: @json(route('report.LeaveCredit.monitoring.sick')),
             vacation: @json(route('report.LeaveCredit.monitoring.vacation')),
-            download: @json(route('report.LeaveCredit.monitoring.download'))
+            download: @json(route('report.LeaveCredit.monitoring.download')),
+            reportExcel: @json(route('report.LeaveCredit.monitoring.report-excel')),
+            reportPdf: @json(route('report.LeaveCredit.monitoring.report-pdf'))
+            ,settings: @json(route('report.LeaveCredit.monitoring.export-settings'))
+            ,saveSettings: @json(route('report.LeaveCredit.monitoring.export-settings.save'))
         },
         csrfToken: @json(csrf_token()),
         permissions: {
             view: @json(auth()->user()?->can('report leave credit monitoring') ?? false),
             download: @json(auth()->user()?->can('report download leave credit monitoring') ?? false)
+            ,manageSettings: @json(auth()->user()?->can('report leave credit monitoring settings manage') ?? false)
         }
     };
 </script>

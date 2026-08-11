@@ -85,6 +85,36 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         }
     }
 
+    /**
+     * Recalculate evaluation values from the already saved DTR row without
+     * rebuilding that row from raw machine logs. This keeps a manual
+     * correction intact while clearing stale missing-punch penalties in the
+     * other evaluation columns.
+     */
+    public function reevaluateStoredDay(string $dtrid, string $date): void
+    {
+        if (!Schema::hasTable('dtrrec') || !Schema::hasTable('evaltime')) {
+            throw new \RuntimeException('DTR evaluation tables not found.');
+        }
+
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
+        if (!$employee) {
+            return;
+        }
+
+        $row = $this->resolveCurrentDtrRow($dtrid, $date);
+        if (!$row) {
+            return;
+        }
+
+        $schedule = $this->resolveScheduleForDate((int) $employee->id, $dtrid, $date);
+        $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
+        $specialType = $special !== null ? (int) ($special['typerec'] ?? 0) : null;
+        $payload = $this->buildEvalPayload($employee, $date, $row, $schedule, $specialType);
+
+        $this->persistEvalRow($dtrid, $date, $payload);
+    }
+
     private function resolveApprovedSpecialRecord(string $dtrid, string $date): ?array
     {
         if (!Schema::hasTable('obtimerec')) {
@@ -421,52 +451,82 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         $inLogs = $logs
             ->filter(fn ($log) => ($log['type'] ?? null) === 'in')
             ->pluck('time')
-            ->values();
+            ->values()
+            ->all();
         $outLogs = $logs
             ->filter(fn ($log) => ($log['type'] ?? null) === 'out')
             ->pluck('time')
-            ->values();
+            ->values()
+            ->all();
 
-        if ($inLogs->isEmpty() && $outLogs->isEmpty()) {
+        if ($inLogs === [] && $outLogs === []) {
             return null;
         }
 
-        if ($inLogs->count() === 1 && $outLogs->count() === 1) {
-            $in = $inLogs->first();
-            $out = $outLogs->first();
+        $row = [
+            'amin' => null,
+            'amout' => null,
+            'pmin' => null,
+            'pmout' => null,
+        ];
 
-            if ($this->minutesOfDay($in) >= ($this->minutesOfDay($schedule['pm_in']) - 90)) {
-                return [
-                    'amin' => null,
-                    'amout' => null,
-                    'pmin' => $in,
-                    'pmout' => $out,
-                ];
-            }
+        // Do not rely on "first two INs / first two OUTs". Devices can emit
+        // an OUT and an IN at the same minute, and noisy logs can contain more
+        // than four punches. Match each type to the closest scheduled slot.
+        $usedIn = [];
+        $usedOut = [];
 
-            if ($this->shouldSingleOutBePmIn($out, $schedule)) {
-                return [
-                    'amin' => $in,
-                    'amout' => null,
-                    'pmin' => $out,
-                    'pmout' => null,
-                ];
-            }
+        $row['amin'] = $this->takeBestTypedPunch(
+            $inLogs,
+            $usedIn,
+            $schedule['am_in'],
+            $this->slotWindow($schedule['am_in'], 180, 180),
+            'earliest'
+        );
+        $row['pmin'] = $this->takeBestTypedPunch(
+            $inLogs,
+            $usedIn,
+            $schedule['pm_in'],
+            $this->slotWindow($schedule['pm_in'], 90, 180),
+            'earliest'
+        );
+        $row['amout'] = $this->takeBestTypedPunch(
+            $outLogs,
+            $usedOut,
+            $schedule['am_out'],
+            $this->slotWindow($schedule['am_out'], 180, 90),
+            'latest'
+        );
+        $row['pmout'] = $this->takeBestTypedPunch(
+            $outLogs,
+            $usedOut,
+            $schedule['pm_out'],
+            $this->slotWindow($schedule['pm_out'], 180, 300),
+            'latest'
+        );
 
-            return [
-                'amin' => $in,
-                'amout' => $this->shouldSingleOutBeAmOut($out, $schedule) ? $out : null,
-                'pmin' => null,
-                'pmout' => $this->shouldSingleOutBeAmOut($out, $schedule) ? null : $out,
-            ];
+        return $row;
+    }
+
+    private function takeBestTypedPunch(
+        array $times,
+        array &$used,
+        string $scheduleTime,
+        array $window,
+        string $prefer
+    ): ?string {
+        if ($this->minutesOfDay($scheduleTime) <= 0) {
+            return null;
         }
 
-        return [
-            'amin' => $inLogs->get(0),
-            'amout' => $outLogs->get(0),
-            'pmin' => $inLogs->get(1),
-            'pmout' => $outLogs->get(1),
-        ];
+        $index = $this->bestPunchIndexForSlot($times, $used, $scheduleTime, $window, $prefer);
+        if ($index === null) {
+            return null;
+        }
+
+        $used[$index] = true;
+
+        return $times[$index];
     }
 
     private function shouldSingleOutBeAmOut(string $out, array $schedule): bool

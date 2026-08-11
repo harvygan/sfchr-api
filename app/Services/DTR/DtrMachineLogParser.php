@@ -7,6 +7,22 @@ use DateTimeImmutable;
 class DtrMachineLogParser
 {
     /**
+     * Machine devices may emit an OUT and an IN at the same minute (most
+     * commonly at lunch). The punch type is therefore part of the identity.
+     *
+     * @param array{emid:mixed,ddate:mixed,dtime:mixed,dtype:mixed} $record
+     */
+    public function identityKey(array $record): string
+    {
+        return implode('|', [
+            trim((string) ($record['emid'] ?? '')),
+            trim((string) ($record['ddate'] ?? '')),
+            trim((string) ($record['dtime'] ?? '')),
+            (string) ((int) ($record['dtype'] ?? -1)),
+        ]);
+    }
+
+    /**
      * Parse the bracket format produced by the biometric device and the
      * comma/tab/semicolon-delimited format used by older exports.
      *

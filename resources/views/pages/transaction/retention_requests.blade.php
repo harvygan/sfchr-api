@@ -204,6 +204,14 @@
                                     <input type="number" class="form-control" id="deductionAmount" name="deduction_amount" min="0.01" step="0.01" required>
                                 </div>
                                 <div class="col-md-6">
+                                    <label class="form-label fw-semibold" for="retentionType">Retention Type <span class="text-danger">*</span></label>
+                                    <select class="form-select" id="retentionType" name="retention_type" required>
+                                        <option value="">Select Retention Type</option>
+                                        <option value="mandatory">Mandatory</option>
+                                        <option value="discretionary">Discretionary</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
                                     <label class="form-label fw-semibold">Total Amount</label>
                                     <input type="number" class="form-control" id="totalAmount" name="total_amount" min="0.01" step="0.01" placeholder="Optional">
                                 </div>

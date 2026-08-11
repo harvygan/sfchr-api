@@ -298,6 +298,9 @@ class RetentionRequestService
         }
 
         $retentionType = filled($data['retention_type'] ?? null) ? trim((string) $data['retention_type']) : null;
+        if ($requestOrigin === EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED && $retentionType === null) {
+            throw ValidationException::withMessages(['retention_type' => 'Retention type is required for HR-filed requests.']);
+        }
         if ($retentionType !== null && !in_array($retentionType, [
             EmployeeRetentionRequest::RETENTION_TYPE_MANDATORY,
             EmployeeRetentionRequest::RETENTION_TYPE_DISCRETIONARY,

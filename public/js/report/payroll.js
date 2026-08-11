@@ -7,6 +7,7 @@ let payrollTable = null;
 let payrollColumns = [];
 let payrollTotals = {};
 let stickySyncFrame = null;
+let payrollCoverageRuns = [];
 
 $(document).ready(function () {
     initPayrollPage();
@@ -82,6 +83,11 @@ function initSelect2() {
         ...select2Config,
         minimumResultsForSearch: Infinity
     });
+
+    $('#filterCoverageRun').select2({
+        ...select2Config,
+        minimumResultsForSearch: Infinity
+    });
 }
 
 function bindPayrollEvents() {
@@ -102,8 +108,23 @@ function bindPayrollEvents() {
             return;
         }
 
-        window.print();
+        window.open(ROUTES.printUbReplenishment + '?' + buildPayrollParams(), '_blank');
     });
+
+    $('#btnUbReplenishmentSettings').on('click', openUbReplenishmentSettings);
+    $('#ubReplenishmentSettingsForm').on('submit', function (event) {
+        event.preventDefault();
+        saveUbReplenishmentSettings();
+    });
+    $('#btnPayrollLetterSettings').on('click', openPayrollLetterSettings);
+    $('input[name="letter_settings_scope"]').on('change', function () {
+        const branch = $('input[name="letter_settings_scope"]:checked').val() === 'branch';
+        $('#payrollLetterBranchWrap').toggleClass('d-none', !branch);
+        $('#payrollLetterBranch').prop('required', branch);
+        if ($('#payrollLetterSettingsModal').hasClass('show')) loadPayrollLetterSettings();
+    });
+    $('#payrollLetterBranch').on('change', function () { if ($('#payrollLetterSettingsModal').hasClass('show')) loadPayrollLetterSettings(); });
+    $('#payrollLetterSettingsForm').on('submit', function (event) { event.preventDefault(); savePayrollLetterSettings(); });
 
     $('#btnDownload').on('click', function () {
         if (!PERMISSIONS.download) {
@@ -119,9 +140,37 @@ function bindPayrollEvents() {
         window.location.href = ROUTES.download + '?' + buildPayrollParams();
     });
 
-    $('#filterBranch, #filterDepartment, #filterOnHold, #filterCoverageFrom, #filterCoverageTo').on('change', function () {
+    $('#btnDownloadUbReplenishment').on('click', function () {
+        if (!PERMISSIONS.download) {
+            return;
+        }
+
+        const periodId = $('#filterPeriod').val();
+        if (!periodId) {
+            alert('Please select a payroll period first.');
+            return;
+        }
+
+        window.location.href = ROUTES.downloadUbReplenishment + '?' + buildPayrollParams();
+    });
+
+    $('#btnDownloadPayrollLetter, #btnDownloadPayrollLetterPdf').on('click', function (event) {
+        event.preventDefault();
+        if (!PERMISSIONS.download || !$('#filterPeriod').val()) {
+            alert('Please select a payroll period first.');
+            return;
+        }
+        const route = this.id === 'btnDownloadPayrollLetter' ? ROUTES.downloadPayrollLetter : ROUTES.downloadPayrollLetterPdf;
+        window.location.href = route + '?' + buildPayrollParams();
+    });
+
+    $('#filterBranch, #filterDepartment, #filterCoverageFrom, #filterCoverageTo').on('change', function () {
         if (!PERMISSIONS.view) {
             return;
+        }
+        if (this.id === 'filterCoverageFrom' || this.id === 'filterCoverageTo') {
+            $('#filterCoverageRun').val('').trigger('change.select2');
+            $('#payrollCoverageRunNote').html('<i class="bi bi-info-circle me-1"></i>Using the manually selected payroll coverage.');
         }
         loadPayroll();
     });
@@ -134,11 +183,37 @@ function bindPayrollEvents() {
         loadPeriods();
     });
 
+    $('#filterOnHold').on('change', function () {
+        if (!PERMISSIONS.view) {
+            return;
+        }
+        loadCoverageRuns();
+    });
+
+    $('#filterCoverageRun').on('change', function () {
+        if (!PERMISSIONS.view) {
+            return;
+        }
+
+        const selectedIndex = $(this).val();
+        if (selectedIndex === '') {
+            syncPayrollReportCoverageDates();
+            $('#payrollCoverageRunNote').html('<i class="bi bi-info-circle me-1"></i>Using the manually selected payroll coverage.');
+            loadPayroll();
+            return;
+        }
+
+        applyCoverageRun(payrollCoverageRuns[Number(selectedIndex)]);
+        loadPayroll();
+    });
+
     $('#filterCoverageType').on('change', function () {
         if (!PERMISSIONS.view) {
             return;
         }
         syncPayrollReportCoverageDates();
+        $('#filterCoverageRun').val('').trigger('change.select2');
+        $('#payrollCoverageRunNote').html('<i class="bi bi-info-circle me-1"></i>Using the manually selected payroll coverage.');
         loadPayroll();
     });
 
@@ -152,7 +227,15 @@ function bindPayrollEvents() {
 
 function applyPermissionUI() {
     if (!PERMISSIONS.download) {
-        $('#btnDownload').hide();
+        $('#payrollDownloadGroup').hide();
+    }
+
+    if (!PERMISSIONS.manageUbSettings) {
+        $('#btnUbReplenishmentSettings').hide();
+    }
+
+    if (!PERMISSIONS.manageLetterSettings) {
+        $('#btnPayrollLetterSettings').hide();
     }
 
     if (!PERMISSIONS.view) {
@@ -164,24 +247,30 @@ function applyPermissionUI() {
         $('#filterYear').prop('disabled', true).trigger('change.select2');
         $('#filterPeriod').prop('disabled', true).trigger('change.select2');
         $('#filterCoverageType').prop('disabled', true).trigger('change.select2');
+        $('#filterCoverageRun').prop('disabled', true).trigger('change.select2');
         $('#filterCoverageFrom').prop('disabled', true);
         $('#filterCoverageTo').prop('disabled', true);
         $('#filterOnHold').prop('disabled', true);
+        $('#btnUbReplenishmentSettings').hide();
     }
 }
 
-function buildPayrollParams() {
-    return $.param({
-        branch_id: $('#filterBranch').val(),
-        department_id: $('#filterDepartment').val(),
-        month: $('#filterMonth').val(),
-        year: $('#filterYear').val(),
-        period_id: $('#filterPeriod').val(),
+function getPayrollReportFilters() {
+    return {
+        branch_id: $('#filterBranch').val() || '',
+        department_id: $('#filterDepartment').val() || '',
+        month: $('#filterMonth').val() || '',
+        year: $('#filterYear').val() || '',
+        period_id: $('#filterPeriod').val() || '',
         payroll_coverage_type: $('#filterCoverageType').val() || 'cutoff',
         base_date_from: $('#filterCoverageFrom').val() || '',
         base_date_to: $('#filterCoverageTo').val() || '',
         on_hold: $('#filterOnHold').is(':checked') ? 1 : 0
-    });
+    };
+}
+
+function buildPayrollParams() {
+    return $.param(getPayrollReportFilters());
 }
 
 function computePayrollReportCoverageDates() {
@@ -215,14 +304,15 @@ function computePayrollReportCoverageDates() {
 function syncPayrollReportCoverageDates() {
     const coverageType = String($('#filterCoverageType').val() || 'cutoff');
     const dates = computePayrollReportCoverageDates();
+    const manualSelection = $('#filterCoverageRun').val() === '';
 
-    $('.payroll-coverage-range').toggle(coverageType !== 'cutoff');
+    $('.payroll-coverage-range').toggle(manualSelection || coverageType !== 'cutoff');
 
-    if (coverageType !== 'custom' || !$('#filterCoverageFrom').val()) {
+    if (!manualSelection && !$('#filterCoverageFrom').val()) {
         $('#filterCoverageFrom').val(dates.fromDate);
     }
 
-    if (coverageType !== 'custom' || !$('#filterCoverageTo').val()) {
+    if (!manualSelection && !$('#filterCoverageTo').val()) {
         $('#filterCoverageTo').val(dates.toDate);
     }
 }
@@ -559,11 +649,197 @@ function renderPeriods(rows) {
     syncPayrollReportCoverageDates();
 
     $period.on('change.payrollPeriod select2:select.payrollPeriod', function () {
-        syncPayrollReportCoverageDates();
-        loadPayroll();
+        loadCoverageRuns();
     });
 
-    loadPayroll();
+    loadCoverageRuns();
+}
+
+function loadCoverageRuns() {
+    const periodId = $('#filterPeriod').val();
+
+    if (!periodId || !ROUTES.coverageRuns) {
+        renderPayrollTable([], [], {});
+        renderExpenseSummary([]);
+        return;
+    }
+
+    $('#payrollCoverageRunNote').html('<i class="bi bi-hourglass-split me-1"></i>Finding available released payroll coverage...');
+
+    payrollAjax({
+        method: 'GET',
+        url: ROUTES.coverageRuns,
+        data: {
+            month: $('#filterMonth').val(),
+            year: $('#filterYear').val(),
+            period_id: periodId,
+            on_hold: $('#filterOnHold').is(':checked') ? 1 : 0
+        },
+        successCallback: function (response) {
+            const runs = Array.isArray(response?.data) ? response.data : [];
+            payrollCoverageRuns = runs;
+            renderCoverageRunOptions(runs);
+
+            if (!runs.length) {
+                $('#filterCoverageType').val('cutoff').trigger('change.select2');
+                $('#filterCoverageFrom, #filterCoverageTo').val('');
+                syncPayrollReportCoverageDates();
+                $('#payrollCoverageRunNote').html('<i class="bi bi-exclamation-circle me-1"></i>No released payroll coverage is available for this period.');
+                loadPayroll();
+                return;
+            }
+
+            $('#filterCoverageRun').val('0').trigger('change.select2');
+            applyCoverageRun(runs[0]);
+            loadPayroll();
+        },
+        errorCallback: function (xhr) {
+            $('#payrollCoverageRunNote').html('<i class="bi bi-exclamation-circle me-1"></i>Unable to determine the available payroll coverage.');
+            handlePayrollAjaxError(xhr);
+        }
+    });
+}
+
+function renderCoverageRunOptions(runs) {
+    const $run = $('#filterCoverageRun');
+
+    if ($.fn.select2 && $run.hasClass('select2-hidden-accessible')) {
+        $run.select2('destroy');
+    }
+
+    $run.empty().append($('<option>', { value: '', text: 'Manual Selection' }));
+    runs.forEach(function (run, index) {
+        $run.append($('<option>', { value: String(index), text: run.label || `Released payroll ${index + 1}` }));
+    });
+
+    if ($.fn.select2) {
+        $run.select2({
+            width: 'resolve',
+            dropdownAutoWidth: false,
+            minimumResultsForSearch: Infinity
+        });
+    }
+}
+
+function applyCoverageRun(run) {
+    if (!run) {
+        return;
+    }
+
+    $('#filterCoverageType').val(run.type || 'cutoff').trigger('change.select2');
+    $('#filterCoverageFrom').val(run.from || '');
+    $('#filterCoverageTo').val(run.to || '');
+    syncPayrollReportCoverageDates();
+    $('#payrollCoverageRunNote').html(`<i class="bi bi-check-circle me-1 text-success"></i>Available payroll selected: ${escapeHtml(run.label || 'Released payroll')}.`);
+}
+
+function openUbReplenishmentSettings() {
+    if (!PERMISSIONS.manageUbSettings || !ROUTES.ubSettings) {
+        return;
+    }
+
+    $.ajax({
+        method: 'GET',
+        url: ROUTES.ubSettings,
+        headers: { Accept: 'application/json' },
+        success: function (response) {
+            const data = response?.data || {};
+            const $form = $('#ubReplenishmentSettingsForm');
+
+            Object.keys(data).forEach(function (key) {
+                if (key === 'show_hold_salary_row') {
+                    return;
+                }
+                $form.find(`[name="${key}"]`).val(data[key] ?? '');
+            });
+
+            $('#ubShowHoldSalaryRow').prop('checked', !!data.show_hold_salary_row);
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('ubReplenishmentSettingsModal')).show();
+        },
+        error: function (xhr) {
+            showPayrollMessage(xhr?.responseJSON?.message || 'Unable to load UB replenishment settings.', 'error');
+        }
+    });
+}
+
+function saveUbReplenishmentSettings() {
+    if (!PERMISSIONS.manageUbSettings || !ROUTES.saveUbSettings) {
+        return;
+    }
+
+    const $button = $('#btnSaveUbReplenishmentSettings');
+    const originalHtml = $button.html();
+    const data = $('#ubReplenishmentSettingsForm').serializeArray()
+        .filter(function (item) { return item.name !== 'show_hold_salary_row'; });
+    data.push({ name: 'show_hold_salary_row', value: $('#ubShowHoldSalaryRow').is(':checked') ? 1 : 0 });
+
+    $button.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Saving...');
+
+    $.ajax({
+        method: 'POST',
+        url: ROUTES.saveUbSettings,
+        data: $.param(data),
+        headers: {
+            Accept: 'application/json',
+            'X-CSRF-TOKEN': CSRF
+        },
+        success: function (response) {
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('ubReplenishmentSettingsModal')).hide();
+            showPayrollMessage(response?.message || 'UB replenishment settings saved.', 'success');
+        },
+        error: function (xhr) {
+            const errors = xhr?.responseJSON?.errors;
+            const firstError = errors ? Object.values(errors).flat()[0] : null;
+            showPayrollMessage(firstError || xhr?.responseJSON?.message || 'Unable to save UB replenishment settings.', 'error');
+        },
+        complete: function () {
+            $button.prop('disabled', false).html(originalHtml);
+        }
+    });
+}
+
+function loadPayrollLetterSettings() {
+    if (!PERMISSIONS.manageLetterSettings || !ROUTES.letterSettings) return;
+    const branchId = $('input[name="letter_settings_scope"]:checked').val() === 'branch' ? $('#payrollLetterBranch').val() : '';
+    $.get(ROUTES.letterSettings, {branch_id: branchId}, function (response) {
+        const data = response?.data || {}; const $form = $('#payrollLetterSettingsForm');
+        Object.keys(data).forEach(function (key) { const $field = $form.find(`[name="${key}"]`); if ($field.length && $field.attr('type') !== 'checkbox' && key !== 'logo_url' && key !== 'logo_path') $field.val(data[key] ?? ''); });
+        $('#letterSettingShowLogo').prop('checked', !!data.show_logo); $('#letterSettingShowAddress').prop('checked', !!data.show_address); $('#letterSettingShowEmail').prop('checked', !!data.show_email);
+        $('#payrollLetterLogoPreview').html(data.logo_url ? `<img src="${escapeHtml(data.logo_url)}" alt="Current logo" style="max-height:48px;max-width:180px">` : '<span class="text-muted small">No logo configured</span>');
+        $('#payrollLetterSettingsErrors').addClass('d-none').empty(); bootstrap.Modal.getOrCreateInstance(document.getElementById('payrollLetterSettingsModal')).show();
+    }).fail(function (xhr) { showPayrollLetterSettingsError(xhr); });
+}
+
+function showPayrollLetterSettingsError(xhr) {
+    const errors = xhr?.responseJSON?.errors || {}; const message = Object.values(errors).flat()[0] || xhr?.responseJSON?.message || 'Unable to load Payroll Letter settings.';
+    $('#payrollLetterSettingsErrors').removeClass('d-none').text(message);
+}
+
+function savePayrollLetterSettings() {
+    if (!PERMISSIONS.manageLetterSettings || !ROUTES.saveLetterSettings) return;
+    const $button = $('#btnSavePayrollLetterSettings'); const original = $button.html(); const data = $('#payrollLetterSettingsForm').serializeArray();
+    data.push({name: 'settings_scope', value: $('input[name="letter_settings_scope"]:checked').val() || 'global'});
+    if ($('input[name="letter_settings_scope"]:checked').val() === 'global') data.push({name: 'branch_id', value: ''});
+    ['show_logo', 'show_address', 'show_email'].forEach(function (name) { data.push({name, value: $('#' + (name === 'show_logo' ? 'letterSettingShowLogo' : name === 'show_address' ? 'letterSettingShowAddress' : 'letterSettingShowEmail')).is(':checked') ? 1 : 0}); });
+    $button.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Saving...');
+    $.ajax({method: 'POST', url: ROUTES.saveLetterSettings, data: $.param(data), headers: {'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF}}).done(function (response) { bootstrap.Modal.getOrCreateInstance(document.getElementById('payrollLetterSettingsModal')).hide(); showPayrollMessage(response?.message || 'Payroll Letter settings saved.', 'success'); }).fail(showPayrollLetterSettingsError).always(function () { $button.prop('disabled', false).html(original); });
+}
+
+function showPayrollMessage(message, type) {
+    if (typeof Swal !== 'undefined') {
+        Swal.fire(type === 'success' ? 'Saved' : 'Error', message, type);
+        return;
+    }
+
+    alert(message);
+}
+
+function openPayrollLetterSettings() {
+    if (!PERMISSIONS.manageLetterSettings || !ROUTES.letterSettings) {
+        return;
+    }
+
+    loadPayrollLetterSettings();
 }
 
 function loadPayroll() {
@@ -578,17 +854,7 @@ function loadPayroll() {
     payrollAjax({
         method: 'GET',
         url: ROUTES.list,
-        data: {
-            branch_id: $('#filterBranch').val(),
-            department_id: $('#filterDepartment').val(),
-            month: $('#filterMonth').val(),
-            year: $('#filterYear').val(),
-            period_id: periodId,
-            payroll_coverage_type: $('#filterCoverageType').val() || 'cutoff',
-            base_date_from: $('#filterCoverageFrom').val() || '',
-            base_date_to: $('#filterCoverageTo').val() || '',
-            on_hold: $('#filterOnHold').is(':checked') ? 1 : 0
-        },
+        data: getPayrollReportFilters(),
         successCallback: function (response) {
             const ok = response?.success === true || response?.status === true;
 

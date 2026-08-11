@@ -17,6 +17,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Rule;
 
 class RetentionRequestController extends Controller
 {
@@ -144,6 +145,10 @@ class RetentionRequestController extends Controller
             'start_year' => ['nullable', 'integer', 'between:2000,2100'],
             'start_pay_period' => ['nullable', 'integer', 'in:1,2'],
             'purpose' => ['required', 'string', 'max:2000'],
+            'retention_type' => ['required', Rule::in([
+                EmployeeRetentionRequest::RETENTION_TYPE_MANDATORY,
+                EmployeeRetentionRequest::RETENTION_TYPE_DISCRETIONARY,
+            ])],
         ]);
 
         if (!empty($validated['total_amount']) && (float) $validated['total_amount'] < (float) $validated['deduction_amount']) {
@@ -260,6 +265,8 @@ class RetentionRequestController extends Controller
             'employee_name' => $request->employee_name_snapshot ?: ($employee?->full_name ?? ''),
             'deduction_amount' => (float) $request->deduction_amount,
             'total_amount' => $request->total_amount !== null ? (float) $request->total_amount : null,
+            'retention_type' => $request->retention_type,
+            'retention_type_label' => $this->retentionTypeLabel($request->retention_type),
             'deduction_type' => $request->deduction_type,
             'mode_of_payment' => $request->mode_of_payment,
             'payment_schedule' => $request->payment_schedule,
@@ -330,6 +337,15 @@ class RetentionRequestController extends Controller
             ->values();
 
         return $payload;
+    }
+
+    private function retentionTypeLabel(?string $type): string
+    {
+        return match ($type) {
+            EmployeeRetentionRequest::RETENTION_TYPE_MANDATORY => 'Mandatory',
+            EmployeeRetentionRequest::RETENTION_TYPE_DISCRETIONARY => 'Discretionary',
+            default => 'Unspecified',
+        };
     }
 
     private function userName($user): string

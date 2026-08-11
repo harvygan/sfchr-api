@@ -106,6 +106,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const path = window.location.pathname;
 
   const detectKeyFromUrl = () => {
+    // Blade already knows which ribbon owns the current route. Prefer that
+    // server-rendered value so client-side route detection cannot select a
+    // different submenu (for example, Utilities pages under /report).
+    const serverActiveRibbon = rb?.dataset.activeRibbon;
+    if (serverActiveRibbon) return serverActiveRibbon;
+
     if (path === "/dashboard" || path === "/") return null;
     if (
       path.startsWith("/report/payroll") ||

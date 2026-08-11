@@ -1,0 +1,376 @@
+:root{
+  --pc-border:#e9ecef;
+  --pc-soft:#f8fafc;
+  --pc-text:#1f2937;
+  --pc-muted:#64748b;
+  --pc-primary:#0d6efd;
+}
+
+#payrollComplianceExport .card-body{
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+}
+
+#payrollComplianceSearch{
+  width:260px;
+  max-width:100%;
+  height:38px;
+}
+
+#payrollComplianceExport .page-filters{
+  background:var(--pc-soft);
+  border:1px solid rgba(15,23,42,.08);
+  border-radius:12px;
+  padding:12px;
+}
+
+#payrollComplianceExport .page-filters .form-control,
+#payrollComplianceExport .page-filters .form-select,
+#payrollComplianceExport .page-filters .select2-selection--single{
+  min-height:38px;
+}
+
+#payrollComplianceExport .pc-filter-note{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  color:var(--pc-muted);
+  font-size:13px;
+}
+
+#payrollComplianceSettingsModal .pc-logo-preview-box{
+  width:96px;
+  height:76px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+
+#payrollComplianceLogoPreview{
+  display:block;
+  max-width:78px;
+  max-height:58px;
+  object-fit:contain;
+}
+
+#payrollComplianceExport .table-shell{
+  display:flex;
+  flex-direction:column;
+  flex:1 1 auto;
+  min-height:0;
+  min-width:0;
+  width:100%;
+  max-width:100%;
+  overflow:hidden;
+}
+
+#payrollComplianceExport .table-responsive{
+  display:flex;
+  flex-direction:column;
+  flex:1 1 auto;
+  min-height:0;
+  min-width:0;
+  width:100%;
+  max-width:100%;
+  overflow:hidden;
+  border-radius:10px 10px 0 0;
+}
+
+#payrollComplianceExport .table-scroll{
+  position:relative;
+  flex:1 1 auto;
+  min-height:360px;
+  max-height:62vh;
+  overflow:auto;
+  background:#fff;
+  border:1px solid var(--pc-border);
+  border-bottom:0;
+  border-radius:10px 10px 0 0;
+  scrollbar-gutter:stable;
+  -webkit-overflow-scrolling:touch;
+  isolation:isolate;
+}
+
+#payrollComplianceExport .dataTables_wrapper{
+  display:flex;
+  flex-direction:column;
+  min-height:100%;
+  width:max-content;
+  min-width:100%;
+  overflow:visible;
+}
+
+#payrollComplianceExport .dt-scroll{
+  display:block;
+  width:max-content;
+  min-width:100%;
+  overflow:visible;
+}
+
+#payrollComplianceTable{
+  table-layout:auto;
+  border-collapse:separate;
+  border-spacing:0;
+  width:max-content !important;
+  min-width:100% !important;
+  margin:0 !important;
+}
+
+#payrollComplianceTable th,
+#payrollComplianceTable td{
+  vertical-align:middle;
+  white-space:nowrap;
+}
+
+#payrollComplianceTable thead th{
+  position:sticky;
+  padding:.55rem .65rem;
+  font-size:12px;
+  font-weight:700;
+  line-height:1.2;
+  text-transform:uppercase;
+  text-align:center;
+  background:#f8fafc;
+  background-clip:padding-box;
+  box-shadow:inset 0 -1px 0 rgba(15,23,42,.08);
+}
+
+#payrollComplianceTable thead .pc-column-groups th{
+  top:0;
+  z-index:42;
+  height:36px;
+  padding:0 12px;
+  color:#174f91;
+  text-align:left;
+  vertical-align:middle;
+  background:linear-gradient(180deg,#edf4ff 0%,#e6f0ff 100%);
+  border-right:2px solid #cbdcf2;
+  border-bottom:1px solid #bfd2eb;
+  box-shadow:inset 0 -1px 0 rgba(23,79,145,.08);
+}
+
+#payrollComplianceTable thead .pc-group-title{
+  position:sticky;
+  left:12px;
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  min-height:26px;
+  white-space:nowrap;
+  font-size:11px;
+  font-weight:800;
+  letter-spacing:.035em;
+}
+
+#payrollComplianceTable thead .pc-group-title::before{
+  content:"";
+  display:inline-block;
+  width:3px;
+  height:15px;
+  border-radius:999px;
+  background:#2b6cb0;
+}
+
+#payrollComplianceTable thead .pc-column-labels th{
+  top:36px;
+  z-index:41;
+  min-width:112px;
+  max-width:150px;
+  height:52px;
+  padding:.5rem .65rem;
+  white-space:normal;
+  color:#172033;
+  vertical-align:middle;
+  background:#f8fafc;
+  border-right:1px solid #edf0f4;
+}
+
+#payrollComplianceTable thead .pc-column-labels th.pc-group-start{
+  border-left:2px solid #cbdcf2;
+}
+
+#payrollComplianceTable thead .pc-column-labels th.pc-group-start:first-child{
+  border-left:0;
+}
+
+#payrollComplianceTable thead .pc-detail-heading span{
+  display:block;
+  width:100%;
+}
+
+#payrollComplianceTable thead .pc-column-labels th:nth-child(1){
+  min-width:120px;
+}
+
+#payrollComplianceTable thead .pc-column-labels th:nth-child(2){
+  min-width:230px;
+}
+
+#payrollComplianceTable thead .pc-column-labels th:nth-child(3),
+#payrollComplianceTable thead .pc-column-labels th:nth-child(4){
+  min-width:190px;
+}
+
+#payrollComplianceTable tbody td{
+  padding:.62rem .65rem;
+  font-size:13px;
+  line-height:1.3;
+  background:#fff;
+  border-color:#edf0f3;
+}
+
+#payrollComplianceTable tbody tr:nth-child(even) td{
+  background:#fcfcfd;
+}
+
+#payrollComplianceTable tbody tr:hover td{
+  background:#f4f8ff;
+}
+
+#payrollComplianceTable td.text-end,
+#payrollComplianceTable th.text-end{
+  text-align:right !important;
+}
+
+#payrollComplianceExport .dt-bottom-host{
+  flex:0 0 auto;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  background:#fff;
+  border:1px solid var(--pc-border);
+  border-top:1px solid rgba(15,23,42,.08);
+  border-radius:0 0 10px 10px;
+  overflow:hidden;
+}
+
+#payrollComplianceExport .dt-bottom-host:empty{
+  display:none;
+}
+
+#payrollComplianceExport .dt-bottom{
+  display:grid;
+  grid-template-columns:max-content 1fr max-content;
+  align-items:center;
+  column-gap:16px;
+  row-gap:8px;
+  width:100%;
+  min-width:0;
+  padding:8px 10px;
+  background:#fff;
+}
+
+#payrollComplianceExport .dt-footer__length{
+  justify-self:start;
+}
+
+#payrollComplianceExport .dt-footer__label{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  margin:0;
+  color:#374151;
+  font-size:13px;
+  font-weight:500;
+  white-space:nowrap;
+}
+
+#payrollComplianceExport .dt-footer__select{
+  width:70px;
+  min-width:70px;
+  height:38px;
+  padding:0 30px 0 12px;
+  border:1px solid rgba(15,23,42,.14);
+  border-radius:8px;
+  background-color:#fff;
+  box-shadow:none !important;
+  font-size:14px;
+  font-weight:500;
+}
+
+#payrollComplianceExport .dt-footer__info{
+  min-width:0;
+  text-align:center;
+  color:#374151;
+  font-size:14px;
+  font-weight:500;
+  white-space:nowrap;
+}
+
+#payrollComplianceExport .dt-footer__paginate{
+  justify-self:end;
+  display:flex;
+  align-items:center;
+  gap:4px;
+  white-space:nowrap;
+}
+
+#payrollComplianceExport .dt-page-btn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:34px;
+  height:38px;
+  padding:0 10px;
+  border:1px solid transparent;
+  border-radius:8px;
+  background:#fff;
+  color:#475569;
+  font-size:14px;
+  font-weight:500;
+  line-height:1;
+  cursor:pointer;
+  transition:background .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease;
+}
+
+#payrollComplianceExport .dt-page-btn:hover:not(.is-disabled):not(.is-active){
+  color:#111827;
+  background:#f8fafc;
+  border-color:rgba(15,23,42,.10);
+}
+
+#payrollComplianceExport .dt-page-btn.is-active{
+  color:#111827;
+  border-color:rgba(15,23,42,.14);
+  box-shadow:0 1px 2px rgba(15,23,42,.06);
+}
+
+#payrollComplianceExport .dt-page-btn.is-disabled{
+  opacity:.45;
+  cursor:not-allowed;
+}
+
+@media (max-width:991.98px){
+  #payrollComplianceExport .card-header{
+    align-items:stretch !important;
+  }
+
+  #payrollComplianceExport .card-header > div:last-child,
+  #payrollComplianceSearch{
+    width:100%;
+  }
+}
+
+@media (max-width:767.98px){
+  #payrollComplianceExport .dt-bottom{
+    grid-template-columns:1fr;
+    gap:.65rem;
+  }
+
+  #payrollComplianceExport .dt-footer__length,
+  #payrollComplianceExport .dt-footer__info,
+  #payrollComplianceExport .dt-footer__paginate{
+    justify-self:stretch;
+  }
+
+  #payrollComplianceExport .dt-footer__info{
+    text-align:left;
+    white-space:normal;
+  }
+
+  #payrollComplianceExport .dt-footer__paginate{
+    justify-self:start;
+    flex-wrap:wrap;
+  }
+}

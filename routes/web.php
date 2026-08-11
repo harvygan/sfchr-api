@@ -74,6 +74,7 @@ use App\Http\Controllers\Pages\Report\PayrollController;
 use App\Http\Controllers\Pages\Report\PayrollComplianceExportController;
 use App\Http\Controllers\Pages\Report\PayslipController;
 use App\Http\Controllers\Pages\Report\RetentionReportController;
+use App\Http\Controllers\Pages\Report\ReportExportSettingsController;
 use App\Http\Controllers\Pages\Report\CashAdvanceReportController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionWithdrawalFilingController;
 use App\Http\Controllers\Employee_Pages\OperationsManagerRetentionWithdrawalApprovalController;
@@ -856,6 +857,29 @@ Route::prefix('report')
                     ->whereNumber('employeeId')
                     ->name('transactions')
                     ->middleware('permission:report retention view');
+
+                Route::get('/payroll-summary', 'payrollSummary')
+                    ->name('payroll_summary')
+                    ->middleware('permission:report retention view');
+
+                Route::get('/payroll-summary/excel', 'payrollSummaryExcel')
+                    ->name('payroll_summary.excel')
+                    ->middleware('permission:report retention view');
+
+                Route::get('/payroll-summary/pdf', 'payrollSummaryPdf')
+                    ->name('payroll_summary.pdf')
+                    ->middleware('permission:report retention view');
+
+                Route::get('/authorization/excel', 'authorizationExcel')
+                    ->name('authorization.excel')
+                    ->middleware('permission:report retention view');
+
+                Route::get('/authorization/pdf', 'authorizationPdf')
+                    ->name('authorization.pdf')
+                    ->middleware('permission:report retention view');
+
+                Route::get('/payroll-summary-settings', [ReportExportSettingsController::class, 'show'])->defaults('reportKey', 'retention_summary')->middleware('permission:report retention report settings manage')->name('payroll_summary.settings');
+                Route::post('/payroll-summary-settings', [ReportExportSettingsController::class, 'save'])->defaults('reportKey', 'retention_summary')->middleware('permission:report retention report settings manage')->name('payroll_summary.settings.save');
             });
 
         Route::prefix('payroll')
@@ -869,6 +893,10 @@ Route::prefix('report')
                     ->middleware('permission:report payroll view')
                     ->name('periods');
 
+                Route::get('coverage-runs', [PayrollController::class, 'coverageRuns'])
+                    ->middleware('permission:report payroll view')
+                    ->name('coverage-runs');
+
                 Route::get('list', [PayrollController::class, 'list'])
                     ->middleware('permission:report payroll view')
                     ->name('list');
@@ -876,6 +904,33 @@ Route::prefix('report')
                 Route::get('download', [PayrollController::class, 'download'])
                     ->middleware('permission:report download payroll view')
                     ->name('download');
+
+                Route::get('download-payroll-letter', [PayrollController::class, 'downloadPayrollLetter'])
+                    ->middleware('permission:report download payroll view')
+                    ->name('download-payroll-letter');
+
+                Route::get('download-payroll-letter-pdf', [PayrollController::class, 'downloadPayrollLetterPdf'])
+                    ->middleware('permission:report download payroll view')
+                    ->name('download-payroll-letter-pdf');
+
+                Route::get('payroll-letter-settings', [ReportExportSettingsController::class, 'show'])->defaults('reportKey', 'payroll_letter')->middleware('permission:report payroll letter settings manage')->name('payroll-letter-settings');
+                Route::post('payroll-letter-settings', [ReportExportSettingsController::class, 'save'])->defaults('reportKey', 'payroll_letter')->middleware('permission:report payroll letter settings manage')->name('payroll-letter-settings.save');
+
+                Route::get('download-ub-replenishment', [PayrollController::class, 'downloadUbReplenishment'])
+                    ->middleware('permission:report download payroll view')
+                    ->name('download-ub-replenishment');
+
+                Route::get('print-ub-replenishment', [PayrollController::class, 'printUbReplenishment'])
+                    ->middleware('permission:report payroll view')
+                    ->name('print-ub-replenishment');
+
+                Route::get('ub-replenishment-settings', [PayrollController::class, 'ubReplenishmentSettings'])
+                    ->middleware('permission:report payroll ub replenishment settings manage')
+                    ->name('ub-replenishment-settings');
+
+                Route::post('ub-replenishment-settings', [PayrollController::class, 'saveUbReplenishmentSettings'])
+                    ->middleware('permission:report payroll ub replenishment settings manage')
+                    ->name('ub-replenishment-settings.save');
 
                 Route::prefix('compliance')
                     ->name('compliance.')
@@ -889,9 +944,21 @@ Route::prefix('report')
                             ->middleware('permission:report payroll compliance view')
                             ->name('preview');
 
+                        Route::get('coverage-runs', 'coverageRuns')
+                            ->middleware('permission:report payroll compliance view')
+                            ->name('coverage-runs');
+
                         Route::get('export', 'export')
                             ->middleware('permission:report payroll compliance export')
                             ->name('export');
+
+                        Route::get('settings', 'settings')
+                            ->middleware('permission:report payroll compliance settings manage')
+                            ->name('settings');
+
+                        Route::post('settings', 'saveSettings')
+                            ->middleware('permission:report payroll compliance settings manage')
+                            ->name('settings.save');
                     });
             });
 
@@ -1258,6 +1325,17 @@ Route::prefix('DTRPost')
                 Route::get('download', [LeaveCreditMonitoring::class, 'download'])
                     ->middleware('permission:report download leave credit monitoring')
                     ->name('download');
+
+                Route::get('report-excel', [LeaveCreditMonitoring::class, 'reportExcel'])
+                    ->middleware('permission:report download leave credit monitoring')
+                    ->name('report-excel');
+
+                Route::get('report-pdf', [LeaveCreditMonitoring::class, 'reportPdf'])
+                    ->middleware('permission:report download leave credit monitoring')
+                    ->name('report-pdf');
+
+                Route::get('export-settings', [ReportExportSettingsController::class, 'show'])->defaults('reportKey', 'leave')->middleware('permission:report leave credit monitoring settings manage')->name('export-settings');
+                Route::post('export-settings', [ReportExportSettingsController::class, 'save'])->defaults('reportKey', 'leave')->middleware('permission:report leave credit monitoring settings manage')->name('export-settings.save');
         });
 
         // ========= LEAVE CREDIT INDIVIDUAL =========
