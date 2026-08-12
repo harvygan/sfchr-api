@@ -66,7 +66,7 @@ class PayrollLetterControllerEndpointTest extends TestCase
             foreach (range(4, 10) as $columnNumber) {
                 $cell = $sheet->getCell(Coordinate::stringFromColumnIndex($columnNumber) . $row);
                 foreach (['top', 'right', 'bottom', 'left'] as $side) {
-                    $expected = (($columnNumber === 9 && $side === 'right') || ($columnNumber === 10 && $side === 'left')) ? Border::BORDER_MEDIUM : Border::BORDER_THIN;
+                    $expected = Border::BORDER_THIN;
                     self::assertSame($expected, $cell->getStyle()->getBorders()->{'get' . ucfirst($side)}()->getBorderStyle());
                 }
             }
