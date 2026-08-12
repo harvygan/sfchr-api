@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('memo_responses')) {
+            return;
+        }
+
         Schema::create('memo_responses', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('memo_id')->unique();

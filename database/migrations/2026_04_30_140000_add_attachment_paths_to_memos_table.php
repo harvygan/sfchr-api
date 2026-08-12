@@ -9,9 +9,15 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('memos', function (Blueprint $table) {
-            $table->json('attachment_paths')->nullable()->after('attachment_path');
-        });
+        if (! Schema::hasTable('memos')) {
+            return;
+        }
+
+        if (! Schema::hasColumn('memos', 'attachment_paths')) {
+            Schema::table('memos', function (Blueprint $table) {
+                $table->json('attachment_paths')->nullable()->after('attachment_path');
+            });
+        }
 
         DB::table('memos')
             ->whereNotNull('attachment_path')
@@ -32,6 +38,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (! Schema::hasTable('memos') || ! Schema::hasColumn('memos', 'attachment_paths')) {
+            return;
+        }
+
         Schema::table('memos', function (Blueprint $table) {
             $table->dropColumn('attachment_paths');
         });

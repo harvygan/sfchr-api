@@ -9,10 +9,20 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (! Schema::hasTable('employee_issued_items')) {
+            return;
+        }
+
         Schema::table('employee_issued_items', function (Blueprint $table) {
-            $table->unsignedInteger('returned_quantity')->default(0)->after('quantity');
-            $table->unsignedInteger('lost_quantity')->default(0)->after('returned_quantity');
-            $table->unsignedInteger('damaged_quantity')->default(0)->after('lost_quantity');
+            if (! Schema::hasColumn('employee_issued_items', 'returned_quantity')) {
+                $table->unsignedInteger('returned_quantity')->default(0)->after('quantity');
+            }
+            if (! Schema::hasColumn('employee_issued_items', 'lost_quantity')) {
+                $table->unsignedInteger('lost_quantity')->default(0)->after('returned_quantity');
+            }
+            if (! Schema::hasColumn('employee_issued_items', 'damaged_quantity')) {
+                $table->unsignedInteger('damaged_quantity')->default(0)->after('lost_quantity');
+            }
         });
 
         DB::table('employee_issued_items')
@@ -34,8 +44,16 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (! Schema::hasTable('employee_issued_items')) {
+            return;
+        }
+
         Schema::table('employee_issued_items', function (Blueprint $table) {
-            $table->dropColumn(['returned_quantity', 'lost_quantity', 'damaged_quantity']);
+            foreach (['returned_quantity', 'lost_quantity', 'damaged_quantity'] as $column) {
+                if (Schema::hasColumn('employee_issued_items', $column)) {
+                    $table->dropColumn($column);
+                }
+            }
         });
     }
 };

@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('memos')) {
+            return;
+        }
+
         Schema::create('memos', function (Blueprint $table) {
             $table->id();
             $table->uuid('batch_key')->nullable()->index();
