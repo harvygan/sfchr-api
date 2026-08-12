@@ -153,10 +153,18 @@ function bindPayslipEvents() {
     });
 
     $('#btnPayslipPrintSettings').on('click', function () {
+        if (!PERMISSIONS.managePrintSettings) {
+            return;
+        }
+
         openPayslipPrintSettings();
     });
 
     $('#btnSavePayslipPrintSettings').on('click', function () {
+        if (!PERMISSIONS.managePrintSettings) {
+            return;
+        }
+
         savePayslipPrintSettings();
     });
 
@@ -206,6 +214,10 @@ function bindPayslipEvents() {
 }
 
 function applyPayslipPermissions() {
+    if (!PERMISSIONS.managePrintSettings) {
+        $('#btnPayslipPrintSettings').hide();
+    }
+
     if (!PERMISSIONS.download) {
         $('#payslipDownloadGroup').hide();
     }
@@ -417,6 +429,10 @@ function printPayslip(employeeId) {
 }
 
 function openPayslipPrintSettings() {
+    if (!PERMISSIONS.managePrintSettings || !ROUTES.printSettings) {
+        return;
+    }
+
     requestPayslipAjax({
         method: 'GET',
         url: ROUTES.printSettings,
@@ -443,6 +459,10 @@ function openPayslipPrintSettings() {
 }
 
 function savePayslipPrintSettings() {
+    if (!PERMISSIONS.managePrintSettings || !ROUTES.savePrintSettings) {
+        return;
+    }
+
     const $button = $('#btnSavePayslipPrintSettings');
     const originalHtml = $button.html();
     const formData = new FormData(document.getElementById('payslipPrintSettingsForm'));
