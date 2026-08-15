@@ -37,9 +37,11 @@
                class="form-control form-control-sm table-search"
                placeholder="Search...">
 
-        <button class="btn btn-outline-primary btn-sm px-3 fw-semibold" id="btnPayslipPrintSettings" type="button">
-          <i class="bi bi-gear"></i> Print Settings
-        </button>
+        @can('report payslip print settings manage')
+          <button class="btn btn-outline-primary btn-sm px-3 fw-semibold" id="btnPayslipPrintSettings" type="button">
+            <i class="bi bi-gear"></i> Print Settings
+          </button>
+        @endcan
 
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnPrintPage" type="button">
           <i class="bi bi-printer"></i> Print All
@@ -285,7 +287,8 @@
         csrfToken: @json(csrf_token()),
         permissions: {
             view: @json(auth()->user()?->can('report payslip view') ?? false),
-            download: @json(auth()->user()?->can('report download payslip view') ?? false)
+            download: @json(auth()->user()?->can('report download payslip view') ?? false),
+            managePrintSettings: @json(auth()->user()?->can('report payslip print settings manage') ?? false)
         }
     };
 </script>

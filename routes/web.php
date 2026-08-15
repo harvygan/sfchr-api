@@ -1002,11 +1002,11 @@ Route::prefix('report')
                     ->name('printAll');
 
                 Route::get('print-settings/load', [PayslipController::class, 'printSettings'])
-                    ->middleware('permission:report payslip view')
+                    ->middleware('permission:report payslip print settings manage')
                     ->name('settings');
 
                 Route::post('print-settings/save', [PayslipController::class, 'savePrintSettings'])
-                    ->middleware('permission:report payslip view')
+                    ->middleware('permission:report payslip print settings manage')
                     ->name('settings.save');
             });
 

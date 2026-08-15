@@ -225,6 +225,29 @@
 
 @push('scripts')
     <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            window.requestAnimationFrame(() => {
+                const ribbonRoot = document.querySelector('.rb[data-active-ribbon]');
+                const activeRibbon = ribbonRoot?.dataset.activeRibbon;
+
+                if (!activeRibbon) {
+                    return;
+                }
+
+                document.querySelectorAll('.rb-tab[data-ribbon]').forEach((tab) => {
+                    tab.classList.toggle('is-active', tab.dataset.ribbon === activeRibbon);
+                });
+                document.querySelectorAll('.rb-page[data-ribbon-page]').forEach((page) => {
+                    page.classList.toggle('is-active', page.dataset.ribbonPage === activeRibbon);
+                });
+
+                ribbonRoot.classList.remove('rb--menu-closed');
+                document.querySelector('.rb-ribbon')?.classList.remove('is-closed');
+                document.documentElement.style.setProperty('--rb-fixed-h', `${ribbonRoot.offsetHeight}px`);
+                localStorage.setItem('rb.active', activeRibbon);
+            });
+        });
+
         window.changePasswordConfig = {
             csrfToken: @json(csrf_token()),
             route: @json(route('change-password.update'))

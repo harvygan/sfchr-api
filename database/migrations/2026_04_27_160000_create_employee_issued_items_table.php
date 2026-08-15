@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('employee_issued_items')) {
+            return;
+        }
+
         Schema::create('employee_issued_items', function (Blueprint $table) {
             $table->id();
             $table->integer('employee_id');

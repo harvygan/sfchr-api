@@ -30,6 +30,9 @@ class PayslipController extends Controller
             'list',
             'print',
             'printAll',
+        ]);
+
+        $this->middleware('permission:report payslip print settings manage')->only([
             'printSettings',
             'savePrintSettings',
         ]);

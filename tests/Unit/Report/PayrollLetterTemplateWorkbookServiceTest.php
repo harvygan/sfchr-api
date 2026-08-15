@@ -187,7 +187,7 @@ class PayrollLetterTemplateWorkbookServiceTest extends TestCase
         $zip = new ZipArchive(); self::assertSame(true, $zip->open($file));
         $workbook = (string) $zip->getFromName('xl/workbook.xml');
         $sheet = $this->letterWorksheetXml($zip);
-        self::assertStringContainsString("'LETTER'!\$D\$2:\$J\$60", $workbook);
+        self::assertStringContainsString("'LETTER'!\$D\$2:\$J\$59", $workbook);
         self::assertStringContainsString('<mergeCell ref="G41:H41"/>', $sheet);
         self::assertStringContainsString('<mergeCell ref="G42:H42"/>', $sheet);
         $loaded = IOFactory::load($file);
@@ -195,6 +195,52 @@ class PayrollLetterTemplateWorkbookServiceTest extends TestCase
         self::assertSame('GRAND TOTAL SALARY', $loaded->getActiveSheet()->getCell('G41')->getValue());
         $this->assertEmployeeRowsComplete($loaded->getActiveSheet(), range(19, 40));
         $zip->close(); @unlink($file);
+    }
+
+    public function test_large_letter_fits_one_page_wide_without_forcing_one_page_tall(): void
+    {
+        $rows = [];
+        for ($index = 1; $index <= 63; $index++) {
+            $rows[] = [
+                'employee_no' => (string) $index,
+                'employee_name' => 'Employee ' . $index,
+                'department' => 'Department A',
+                'position' => 'Staff',
+                'account_no' => (string) $index,
+                'amount' => 100,
+            ];
+        }
+        $file = (new PayrollLetterTemplateWorkbookService())->create([
+            'settings' => ['company_name' => 'Company', 'show_logo' => false],
+            'letter_date' => 'August 10, 2026', 'subject' => 'Approval', 'body' => 'Body', 'thru' => 'ATM',
+            'rows' => $rows, 'total' => 6300,
+        ]);
+        $sheet = IOFactory::load($file)->getActiveSheet();
+
+        self::assertSame('D2:J100', $sheet->getPageSetup()->getPrintArea());
+        self::assertTrue($sheet->getPageSetup()->getFitToPage());
+        self::assertSame(1, $sheet->getPageSetup()->getFitToWidth());
+        self::assertSame(0, $sheet->getPageSetup()->getFitToHeight());
+        self::assertSame(100, $sheet->getPageSetup()->getScale());
+        self::assertSame([17, 17], $sheet->getPageSetup()->getRowsToRepeatAtTop());
+        self::assertSame(['A49' => \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet::BREAK_ROW], $sheet->getBreaks());
+        self::assertSame('GRAND TOTAL SALARY', $sheet->getCell('G82')->getValue());
+        self::assertSame('TOTAL ATM SALARY', $sheet->getCell('G83')->getValue());
+        self::assertSame('Thank you.', $sheet->getCell('D88')->getValue());
+        self::assertSame('Prepared by:', $sheet->getCell('D90')->getValue());
+        self::assertSame('Reviewed by:', $sheet->getCell('D96')->getValue());
+        self::assertSame('Approved by:', $sheet->getCell('G96')->getValue());
+        foreach (range(79, 81) as $row) {
+            foreach (['D', 'E', 'F', 'G', 'H', 'I', 'J'] as $column) {
+                foreach (['top', 'right', 'bottom', 'left'] as $side) {
+                    self::assertSame(Border::BORDER_THIN, $sheet->getStyle($column . $row)->getBorders()->{'get' . ucfirst($side)}()->getBorderStyle());
+                }
+            }
+        }
+        $zip = new ZipArchive(); self::assertSame(true, $zip->open($file));
+        self::assertStringNotContainsString('scale=', $this->letterWorksheetXml($zip));
+        $zip->close();
+        @unlink($file);
     }
 
     public function test_reference_capacity_keeps_original_print_area(): void
@@ -232,9 +278,11 @@ class PayrollLetterTemplateWorkbookServiceTest extends TestCase
         $workbook = IOFactory::load($file);
         $sheet = $workbook->getActiveSheet();
         self::assertSame('D2:J58', $sheet->getPageSetup()->getPrintArea());
-        self::assertSame(73, $sheet->getPageSetup()->getScale());
+        self::assertSame(100, $sheet->getPageSetup()->getScale());
+        self::assertTrue($sheet->getPageSetup()->getFitToPage());
         self::assertSame(1, $sheet->getPageSetup()->getFitToWidth());
-        self::assertSame(1, $sheet->getPageSetup()->getFitToHeight());
+        self::assertSame(0, $sheet->getPageSetup()->getFitToHeight());
+        self::assertSame([17, 17], $sheet->getPageSetup()->getRowsToRepeatAtTop());
         self::assertTrue($sheet->getPageSetup()->getHorizontalCentered());
         self::assertFalse($sheet->getPageSetup()->getVerticalCentered());
         self::assertSame(0.25, $sheet->getPageMargins()->getLeft());
@@ -259,7 +307,7 @@ class PayrollLetterTemplateWorkbookServiceTest extends TestCase
         foreach ([17, 19] as $row) {
             foreach (['D', 'E', 'F', 'G', 'H', 'I', 'J'] as $column) {
                 foreach (['top', 'right', 'bottom', 'left'] as $side) {
-                    $expected = ($row !== 17 && (($column === 'I' && $side === 'right') || ($column === 'J' && $side === 'left'))) ? Border::BORDER_MEDIUM : Border::BORDER_THIN;
+                    $expected = Border::BORDER_THIN;
                     self::assertSame($expected, $sheet->getStyle($column . $row)->getBorders()->{'get' . ucfirst($side)}()->getBorderStyle(), $column . $row . ' is missing its ' . $side . ' border');
                 }
             }
@@ -292,13 +340,13 @@ class PayrollLetterTemplateWorkbookServiceTest extends TestCase
         $this->assertIsolatedTotals($sheet, 22, 23);
         foreach (['D', 'E', 'F', 'G', 'H', 'I', 'J'] as $column) {
             foreach (['top', 'right', 'bottom', 'left'] as $side) {
-                $expected = (($column === 'I' && $side === 'right') || ($column === 'J' && $side === 'left')) ? Border::BORDER_MEDIUM : Border::BORDER_THIN;
+                $expected = Border::BORDER_THIN;
                 self::assertSame($expected, $sheet->getStyle($column . '21')->getBorders()->{'get' . ucfirst($side)}()->getBorderStyle(), $column . '21 is missing its ' . $side . ' border');
             }
         }
         foreach (['E', 'F', 'G', 'H', 'I'] as $column) {
             self::assertSame(Border::BORDER_THIN, $sheet->getStyle($column . '21')->getBorders()->getLeft()->getBorderStyle());
-            self::assertSame($column === 'I' ? Border::BORDER_MEDIUM : Border::BORDER_THIN, $sheet->getStyle($column . '21')->getBorders()->getRight()->getBorderStyle());
+            self::assertSame(Border::BORDER_THIN, $sheet->getStyle($column . '21')->getBorders()->getRight()->getBorderStyle());
         }
         self::assertSame('#,##0.00', $sheet->getStyle('I22')->getNumberFormat()->getFormatCode());
         self::assertSame('#,##0.00', $sheet->getStyle('I23')->getNumberFormat()->getFormatCode());
@@ -357,7 +405,7 @@ class PayrollLetterTemplateWorkbookServiceTest extends TestCase
         foreach ($rows as $row) {
             foreach (['D', 'E', 'F', 'G', 'H', 'I', 'J'] as $column) {
                 foreach (['top', 'right', 'bottom', 'left'] as $side) {
-                    $expected = (($column === 'I' && $side === 'right') || ($column === 'J' && $side === 'left')) ? Border::BORDER_MEDIUM : Border::BORDER_THIN;
+                    $expected = Border::BORDER_THIN;
                     self::assertSame($expected, $sheet->getStyle($column . $row)->getBorders()->{'get' . ucfirst($side)}()->getBorderStyle(), $column . $row . ' missing ' . $side);
                 }
             }

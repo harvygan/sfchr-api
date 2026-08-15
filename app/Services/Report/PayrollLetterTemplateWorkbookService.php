@@ -10,6 +10,7 @@ use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
@@ -40,8 +41,16 @@ class PayrollLetterTemplateWorkbookService
         $this->populateTotalsAndSignatures($sheet, $payload, $layout);
         $this->replaceConfiguredLogo($sheet, $payload['settings'] ?? []);
 
-        $printLastRow = max(58, 58 + $layout['extraRows']);
+        $printLastRow = max(58, (int) $layout['footerStartRow'] + 12);
+        $pageSetup = $sheet->getPageSetup();
+        $referenceScale = $pageSetup->getScale() ?? 100;
+        $pageSetup->setScale(null, false)
+            ->setFitToWidth(1)
+            ->setFitToHeight(0)
+            ->setFitToPage(true)
+            ->setRowsToRepeatAtTopByStartAndEnd(17, 17);
         $sheet->getPageSetup()->setPrintArea('D2:J' . $printLastRow);
+        $this->reserveFinalClosingPage($sheet, $layout, $referenceScale);
         $sheet->getSheetView()->setView('normal');
         $sheet->setShowGridlines(false);
         $sheet->setSelectedCell('D2');
@@ -70,6 +79,7 @@ class PayrollLetterTemplateWorkbookService
 
     private function populateDynamicRows(Worksheet $sheet, array $payload): array
     {
+        $this->normalizeEmployeeTemplateRow($sheet);
         $groups = [];
         foreach (array_values($payload['rows'] ?? []) as $row) {
             $groups[(string) ($row['department'] ?? 'Unassigned')][] = $row;
@@ -111,11 +121,15 @@ class PayrollLetterTemplateWorkbookService
             $this->setString($sheet, "G{$rowNumber}", (string) ($row['position'] ?? ''));
             $this->setString($sheet, "H{$rowNumber}", (string) ($row['account_no'] ?? ''));
             $this->setNumeric($sheet, "I{$rowNumber}", (float) ($row['amount'] ?? 0));
-            $sheet->getStyle("I{$rowNumber}")->getNumberFormat()->setFormatCode('#,##0.00');
             $this->setString($sheet, "J{$rowNumber}", (string) ($payload['thru'] ?? 'ATM'));
             $this->adjustLongDetailRow($sheet, $rowNumber, $row);
             $usedRows[$rowNumber] = 'employee';
             $rowNumber++;
+        }
+
+        if ($rowNumber > self::DYNAMIC_START_ROW) {
+            $sheet->getStyle("I" . self::DYNAMIC_START_ROW . ":I" . ($rowNumber - 1))
+                ->getNumberFormat()->setFormatCode('#,##0.00');
         }
 
         $protectedRows = [$rowNumber, $rowNumber + 1];
@@ -303,9 +317,7 @@ class PayrollLetterTemplateWorkbookService
     private function copyApprovedRowStyle(Worksheet $sheet, int $sourceRow, int $targetRow): void
     {
         if ($sourceRow === $targetRow) return;
-        foreach (['D', 'E', 'F', 'G', 'H', 'I', 'J'] as $column) {
-            $sheet->duplicateStyle($sheet->getStyle($column . $sourceRow), $column . $targetRow);
-        }
+        $sheet->duplicateStyle($sheet->getStyle("D{$sourceRow}:J{$sourceRow}"), "D{$targetRow}:J{$targetRow}");
         $height = $sheet->getRowDimension($sourceRow)->getRowHeight();
         if ($height > 0) $sheet->getRowDimension($targetRow)->setRowHeight($height);
     }
@@ -342,31 +354,115 @@ class PayrollLetterTemplateWorkbookService
 
     private function applyDetailRowBorders(Worksheet $sheet, int $row): void
     {
-        foreach (['D', 'E', 'F', 'G', 'H', 'I', 'J'] as $column) {
-            $this->setAllThinBorders($sheet, $column . $row);
+        // Employee rows inherit the complete approved style from row 19.
+        // Long values are sized during population; no per-row normalization is
+        // needed after the source style has been normalized once.
+    }
+
+    private function normalizeEmployeeTemplateRow(Worksheet $sheet): void
+    {
+        if ($sheet->getRowDimension(19)->getRowHeight() < 18) {
+            $sheet->getRowDimension(19)->setRowHeight(18);
         }
-        $this->setBorder($sheet, 'I' . $row, 'right', Border::BORDER_MEDIUM);
-        $this->setBorder($sheet, 'J' . $row, 'left', Border::BORDER_MEDIUM);
-        $alignments = [
-            'D' => Alignment::HORIZONTAL_CENTER,
-            'E' => Alignment::HORIZONTAL_CENTER,
-            'F' => Alignment::HORIZONTAL_LEFT,
-            'G' => Alignment::HORIZONTAL_LEFT,
-            'H' => Alignment::HORIZONTAL_CENTER,
-            'I' => Alignment::HORIZONTAL_RIGHT,
-            'J' => Alignment::HORIZONTAL_CENTER,
-        ];
-        foreach ($alignments as $column => $horizontal) {
-            $alignment = $sheet->getStyle($column . $row)->getAlignment()
-                ->setHorizontal($horizontal)
-                ->setVertical(Alignment::VERTICAL_CENTER)
-                ->setIndent(0);
-            $alignment->setWrapText(in_array($column, ['F', 'G', 'J'], true));
-            $alignment->setShrinkToFit($column === 'H');
+        $sheet->getStyle('D19:E19')->getAlignment()
+            ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+            ->setVertical(Alignment::VERTICAL_CENTER)
+            ->setWrapText(false)
+            ->setShrinkToFit(false)
+            ->setIndent(0);
+        $sheet->getStyle('F19:G19')->getAlignment()
+            ->setHorizontal(Alignment::HORIZONTAL_LEFT)
+            ->setVertical(Alignment::VERTICAL_CENTER)
+            ->setWrapText(true)
+            ->setShrinkToFit(false)
+            ->setIndent(0);
+        $sheet->getStyle('H19')->getAlignment()
+            ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+            ->setVertical(Alignment::VERTICAL_CENTER)
+            ->setWrapText(false)
+            ->setShrinkToFit(true)
+            ->setIndent(0);
+        $sheet->getStyle('I19')->getAlignment()
+            ->setHorizontal(Alignment::HORIZONTAL_RIGHT)
+            ->setVertical(Alignment::VERTICAL_CENTER)
+            ->setWrapText(false)
+            ->setShrinkToFit(false)
+            ->setIndent(0);
+        $sheet->getStyle('J19')->getAlignment()
+            ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+            ->setVertical(Alignment::VERTICAL_CENTER)
+            ->setWrapText(true)
+            ->setShrinkToFit(false)
+            ->setIndent(0);
+    }
+
+    private function reserveFinalClosingPage(Worksheet $sheet, array $layout, int $referenceScale): void
+    {
+        $lastContentRow = (int) $layout['footerStartRow'] + 12;
+        $lastDataRow = (int) $layout['lastDataRow'];
+        if ($lastDataRow < self::DYNAMIC_START_ROW || $lastContentRow <= 17) {
+            return;
         }
-        if ($sheet->getRowDimension($row)->getRowHeight() < 18) {
-            $sheet->getRowDimension($row)->setRowHeight(18);
+
+        $pageSetup = $sheet->getPageSetup();
+        $margins = $sheet->getPageMargins();
+        $paperHeight = $pageSetup->getOrientation() === PageSetup::ORIENTATION_LANDSCAPE ? 8.5 : 11.0;
+        $printableHeight = ($paperHeight - $margins->getTop() - $margins->getBottom()) * 72;
+        $workbookHeight = $printableHeight / max(0.1, $referenceScale / 100);
+
+        $totalDocumentHeight = $this->rowHeightSum($sheet, 2, $lastContentRow);
+        if ($totalDocumentHeight <= $workbookHeight) {
+            return;
         }
+
+        $closingHeight = $this->rowHeightSum($sheet, (int) $layout['totalsStartRow'], $lastContentRow);
+        $finalPageBudget = $workbookHeight - $this->rowHeight($sheet, 17) - $closingHeight;
+        if ($finalPageBudget <= 0) {
+            return;
+        }
+
+        $employeeHeight = 0.0;
+        $finalPageStart = $lastDataRow + 1;
+        for ($row = $lastDataRow; $row >= self::DYNAMIC_START_ROW; $row--) {
+            $nextHeight = $employeeHeight + $this->rowHeight($sheet, $row);
+            if ($nextHeight > $finalPageBudget) {
+                break;
+            }
+            $employeeHeight = $nextHeight;
+            $finalPageStart = $row;
+        }
+
+        if (($layout['usedRows'][$finalPageStart] ?? null) === 'employee'
+            && ($layout['usedRows'][$finalPageStart - 1] ?? null) === 'department'
+            && $employeeHeight + $this->rowHeight($sheet, $finalPageStart - 1) <= $finalPageBudget) {
+            $finalPageStart--;
+        } elseif (($layout['usedRows'][$finalPageStart] ?? null) === 'employee'
+            && ($layout['usedRows'][$finalPageStart - 1] ?? null) === 'department'
+            && $finalPageStart < $lastDataRow) {
+            // Keep at least one employee with a department heading when the
+            // heading itself cannot fit in the reserved final-page budget.
+            $finalPageStart++;
+        }
+
+        if ($finalPageStart > self::DYNAMIC_START_ROW) {
+            // A row break is written as the last row on the preceding page.
+            $sheet->setBreak('A' . ($finalPageStart - 1), Worksheet::BREAK_ROW);
+        }
+    }
+
+    private function rowHeightSum(Worksheet $sheet, int $startRow, int $endRow): float
+    {
+        $height = 0.0;
+        for ($row = $startRow; $row <= $endRow; $row++) {
+            $height += $this->rowHeight($sheet, $row);
+        }
+        return $height;
+    }
+
+    private function rowHeight(Worksheet $sheet, int $row): float
+    {
+        $height = $sheet->getRowDimension($row)->getRowHeight();
+        return $height > 0 ? $height : 15.0;
     }
 
     private function applyDepartmentRowBorders(Worksheet $sheet, int $row): void
