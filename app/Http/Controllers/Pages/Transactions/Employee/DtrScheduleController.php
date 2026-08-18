@@ -119,6 +119,7 @@ class DtrScheduleController extends Controller
                 [
                     'emid' => $employeeId,
                     'sday' => $day,
+                    'effective_date' => null,
                 ],
                 [
                     'sinam' => '08:00',
@@ -131,10 +132,10 @@ class DtrScheduleController extends Controller
             );
         }
 
-        $rows = EmSched::query()
-            ->where('emid', $employeeId)
-            ->orderBy('sday')
-            ->get([
+        $rows = EmSched::effectiveWeeklySchedule(
+            $employeeId,
+            now(),
+            [
                 'id',
                 'emid',
                 'sday',
@@ -146,7 +147,8 @@ class DtrScheduleController extends Controller
                 'soutot',
                 'effective_date',
                 'end_date',
-            ]);
+            ]
+        );
 
         $mapped = $rows->map(function ($row) {
             return [
@@ -336,10 +338,10 @@ class DtrScheduleController extends Controller
             'confirmed' => ['accepted'],
         ]);
 
-        $sourceRows = EmSched::query()
-            ->where('emid', (int) $validated['schedule_employee_id'])
-            ->orderBy('sday')
-            ->get();
+        $sourceRows = EmSched::effectiveWeeklySchedule(
+            (int) $validated['schedule_employee_id'],
+            $validated['effective_date']
+        );
 
         if ($sourceRows->isEmpty()) {
             return response()->json([

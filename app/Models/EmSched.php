@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use App\Models\EmployeeModel;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
+use Carbon\CarbonImmutable;
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 
 class EmSched extends Model
 {
@@ -31,6 +34,66 @@ class EmSched extends Model
         'emid' => 'integer',
         'sday' => 'integer',
     ];
+
+    /**
+     * Return one schedule row per weekday that is effective on the given date.
+     *
+     * Dated schedules take priority over legacy undated schedules. Keeping the
+     * history in the table is intentional; callers should not render every
+     * historical version as another weekday row.
+     */
+    public static function effectiveWeeklySchedule(
+        int $employeeId,
+        string|DateTimeInterface $date,
+        array $columns = ['*']
+    ): Collection {
+        $rows = static::query()
+            ->where('emid', $employeeId)
+            ->get($columns);
+
+        return static::selectEffectiveWeeklySchedule($rows, $date);
+    }
+
+    /**
+     * Select the effective weekly rows from an employee's schedule history.
+     */
+    public static function selectEffectiveWeeklySchedule(
+        Collection $rows,
+        string|DateTimeInterface $date
+    ): Collection {
+        $onDate = CarbonImmutable::parse($date)->startOfDay();
+
+        return $rows
+            ->filter(function (self $row) use ($onDate): bool {
+                $startsOn = $row->effective_date
+                    ? CarbonImmutable::parse($row->effective_date)->startOfDay()
+                    : null;
+                $endsOn = $row->end_date
+                    ? CarbonImmutable::parse($row->end_date)->startOfDay()
+                    : null;
+
+                return ($startsOn === null || $startsOn->lessThanOrEqualTo($onDate))
+                    && ($endsOn === null || $endsOn->greaterThanOrEqualTo($onDate));
+            })
+            ->sort(function (self $left, self $right): int {
+                $dayComparison = (int) $left->sday <=> (int) $right->sday;
+                if ($dayComparison !== 0) {
+                    return $dayComparison;
+                }
+
+                $leftEffective = $left->effective_date
+                    ? CarbonImmutable::parse($left->effective_date)->getTimestamp()
+                    : PHP_INT_MIN;
+                $rightEffective = $right->effective_date
+                    ? CarbonImmutable::parse($right->effective_date)->getTimestamp()
+                    : PHP_INT_MIN;
+
+                return ($rightEffective <=> $leftEffective)
+                    ?: ((int) $right->id <=> (int) $left->id);
+            })
+            ->unique('sday')
+            ->values();
+    }
 
     public function employee()
     {
