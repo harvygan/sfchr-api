@@ -774,9 +774,10 @@ class PayrollSalaryGenerationService
         if ($sssId) {
             $sssBase = $this->sssBaseFromBreakdown($breakdownRows);
             [$sssEe, $sssEr] = $this->sssContributionFromBase($sssId, $sssBase);
-            if ($sssEe > 0 || $sssEr > 0) {
+            $sssPayrollEe = round($sssEe + $this->employeeDeductionAdditional($employeeId, $sssId, $cutoff), 2);
+            if ($sssPayrollEe > 0 || $sssEr > 0) {
                 $this->upsertEmployeeDeduction($employeeId, $sssId, $cutoff, $sssEe, $sssEr);
-                $this->addReleaseRow($releaseRows, 4, $sssId, $sssEe, $sssEr, 0);
+                $this->addReleaseRow($releaseRows, 4, $sssId, $sssPayrollEe, $sssEr, 0);
             }
         }
 
@@ -1481,6 +1482,7 @@ class PayrollSalaryGenerationService
 
         $eeColumn = $this->firstExistingColumn('emdeduc', ['amt', 'eeamt', 'amount']);
         $erColumn = $this->firstExistingColumn('emdeduc', ['ermt', 'eramt', 'er_amount']);
+        $extraColumn = $this->firstExistingColumn('emdeduc', ['dextra']);
         $periodColumn = $this->firstExistingColumn('emdeduc', ['dperiod', 'period', 'payprd']);
         $scheduleDeducId = $this->firstExistingColumn('deducsched', ['deducid', 'deductionid']);
 
@@ -1489,6 +1491,7 @@ class PayrollSalaryGenerationService
         }
 
         $erSelect = $erColumn ? "COALESCE(ed.{$erColumn},0)" : '0';
+        $extraSelect = $extraColumn ? "COALESCE(ed.{$extraColumn},0)" : '0';
 
         $query = DB::table('emdeduc as ed')
             ->join('deduction as d', 'd.id', '=', 'ed.deducid')
@@ -1496,16 +1499,16 @@ class PayrollSalaryGenerationService
                 $join->on("ds.{$scheduleDeducId}", '=', 'd.id')->where('ds.schedtype', '=', $cutoff);
             })
             ->where('ed.emid', $employeeId)
-            ->where("ed.{$periodColumn}", $cutoff);
+            ->where("ed.{$periodColumn}", $cutoff)
+            ->where('d.obliga', '1');
 
         if (Schema::hasTable('taxtableno')) {
             $query->leftJoin('taxtableno as tt', 'tt.deduction', '=', 'd.id')
-                ->whereNull('tt.deduction')
-                ->where('d.obliga', '1');
+                ->whereNull('tt.deduction');
         }
 
         return $query
-            ->selectRaw("d.id as payid, COALESCE(ed.{$eeColumn},0) as eeamt, {$erSelect} as eramt, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon")
+            ->selectRaw("d.id as payid, (COALESCE(ed.{$eeColumn},0) + {$extraSelect}) as eeamt, {$erSelect} as eramt, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->eeamt != 0.0 || (float) $row->eramt != 0.0)
             ->values();
@@ -2246,6 +2249,38 @@ class PayrollSalaryGenerationService
         }
 
         return [0.0, 0.0];
+    }
+
+    private function employeeDeductionAdditional(int $employeeId, int $deductionId, int $cutoff): float
+    {
+        if (
+            !Schema::hasTable('emdeduc')
+            || !Schema::hasTable('deduction')
+            || !Schema::hasTable('deducsched')
+            || !Schema::hasColumn('emdeduc', 'dextra')
+        ) {
+            return 0.0;
+        }
+
+        $periodColumn = $this->firstExistingColumn('emdeduc', ['dperiod', 'period', 'payprd']);
+        $scheduleDeducId = $this->firstExistingColumn('deducsched', ['deducid', 'deductionid']);
+        if (!$periodColumn || !$scheduleDeducId) {
+            return 0.0;
+        }
+
+        $amount = DB::table('emdeduc as ed')
+            ->join('deduction as d', 'd.id', '=', 'ed.deducid')
+            ->join('deducsched as ds', function ($join) use ($cutoff, $scheduleDeducId) {
+                $join->on("ds.{$scheduleDeducId}", '=', 'd.id')
+                    ->where('ds.schedtype', '=', $cutoff);
+            })
+            ->where('ed.emid', $employeeId)
+            ->where('ed.deducid', $deductionId)
+            ->where("ed.{$periodColumn}", $cutoff)
+            ->where('d.obliga', '1')
+            ->value('ed.dextra');
+
+        return round((float) ($amount ?? 0), 2);
     }
 
     private function upsertEmployeeDeduction(int $employeeId, int $deductionId, int $cutoff, float $eeAmount, float $erAmount): void
