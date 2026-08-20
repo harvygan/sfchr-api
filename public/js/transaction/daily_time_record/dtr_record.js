@@ -2042,7 +2042,9 @@ function openLatePostedList(dtrid, name) {
             dtrid: dtrid,
             month: f.month,
             year: f.year,
-            cutoff: f.cutoff
+            cutoff: f.cutoff,
+            base_from: f.base_from,
+            base_to: f.base_to
         },
         success: function (res) {
             const list = res.data?.list || [];
@@ -2054,7 +2056,7 @@ function openLatePostedList(dtrid, name) {
                     escapeHtml(r.remark ?? ''),
                     `<div class="text-center">
                         ${PERMISSIONS.postLate ? `
-                            <button type="button" class="btn btn-outline-danger" onclick="deleteLatePosted('${escapeJs(dtrid)}','${escapeJs(r.recmon)}','${escapeJs(r.recyr)}','${escapeJs(r.rtype)}','${escapeJs(r.crtype)}')">
+                            <button type="button" class="btn btn-outline-danger" onclick="deleteLatePosted('${escapeJs(dtrid)}','${escapeJs(r.recmon)}','${escapeJs(r.recyr)}','${escapeJs(r.rtype)}','${escapeJs(r.crtype)}','${escapeJs(r.basedatefr)}','${escapeJs(r.basedateto)}')">
                                 <i class="fas fa-trash"></i>
                             </button>
                         ` : ''}
@@ -2115,7 +2117,7 @@ function openOtPostedList(dtrid, name) {
     });
 }
 
-function deleteLatePosted(dtrid, recmon, recyr, rtype, crtype) {
+function deleteLatePosted(dtrid, recmon, recyr, rtype, crtype, baseFrom, baseTo) {
     if (!PERMISSIONS.postLate) {
         return;
     }
@@ -2139,7 +2141,9 @@ function deleteLatePosted(dtrid, recmon, recyr, rtype, crtype) {
                 recmon: recmon,
                 recyr: recyr,
                 rtype: rtype,
-                crtype: crtype
+                crtype: crtype,
+                base_from: baseFrom,
+                base_to: baseTo
             },
             success: function (res) {
                 if (res.status) {

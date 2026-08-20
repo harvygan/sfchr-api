@@ -66,6 +66,15 @@ class DtrEvaluationService
 
             $logs = $this->resolveMachineLogsForDate($dtrid, $date);
             if ($logs->isEmpty()) {
+                $existingRow = $this->resolveCurrentDtrRow($dtrid, $date);
+
+                if ($existingRow && $this->rowHasAnyTime($existingRow)) {
+                    $eval = $this->buildEvalPayload($employee, $date, $existingRow, $schedule, null);
+                    $this->persistEvalRow($dtrid, $date, $eval);
+                } else {
+                    $this->clearOrphanedEvaluationDate($dtrid, $date, $existingRow);
+                }
+
                 continue;
             }
 
@@ -715,6 +724,52 @@ class DtrEvaluationService
             ],
             $payload
         );
+    }
+
+    /**
+     * Remove stale late/undertime values when their source DTR no longer exists.
+     * An independently evaluated OT amount is preserved, but can never carry a
+     * full-day missing-punch penalty without a final attendance row.
+     */
+    private function clearOrphanedEvaluationDate(string $dtrid, string $date, ?DtrRec $emptyDtrRow = null): void
+    {
+        $emptyDtrRow?->delete();
+
+        DtrRecPrint::query()
+            ->where('emid', $dtrid)
+            ->where('dtrdate', $date)
+            ->delete();
+
+        $evaluation = EvalTime::query()
+            ->where('emdtrid', $dtrid)
+            ->where('ddate', $date)
+            ->first();
+
+        if (! $evaluation) {
+            return;
+        }
+
+        if ((int) ($evaluation->otime ?? 0) > 0) {
+            $evaluation->fill([
+                'nlateam' => 0,
+                'nlateoutam' => 0,
+                'nlatepm' => 0,
+                'nlateoutpm' => 0,
+                'nday' => date('D', strtotime($date)),
+            ])->save();
+
+            return;
+        }
+
+        $evaluation->delete();
+    }
+
+    private function rowHasAnyTime(DtrRec $row): bool
+    {
+        return $this->normalizeNullableTime($row->amin) !== null
+            || $this->normalizeNullableTime($row->amout) !== null
+            || $this->normalizeNullableTime($row->pmin) !== null
+            || $this->normalizeNullableTime($row->pmout) !== null;
     }
 
     private function isHoliday(string $date, int $branchId): bool

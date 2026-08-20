@@ -1078,5 +1078,5 @@ window.pageConfig = {
   }
 };
 </script>
-<script src="{{ asset('js/transaction/daily_time_record/dtr_record.js') }}"></script>
+<script src="{{ asset('js/transaction/daily_time_record/dtr_record.js') }}?v={{ filemtime(public_path('js/transaction/daily_time_record/dtr_record.js')) }}"></script>
 @endpush

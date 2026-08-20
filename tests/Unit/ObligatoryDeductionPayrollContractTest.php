@@ -32,6 +32,14 @@ class ObligatoryDeductionPayrollContractTest extends TestCase
             $service
         );
         self::assertStringContainsString(
+            '$this->deductionScheduleRates($sssId, $cutoff)',
+            $service
+        );
+        self::assertStringContainsString(
+            '$this->contributionScheduleShareCalculator->allocate(',
+            $service
+        );
+        self::assertStringContainsString(
             '$this->upsertEmployeeDeduction($employeeId, $sssId, $cutoff, $sssEe, $sssEr);',
             $service
         );

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use App\Models\DtrRec;
 use App\Models\DtrRecPrint;
 use App\Models\Obtimerec;
@@ -43,6 +44,19 @@ class EvalTime extends Model
     public function employee()
     {
         return $this->belongsTo(EmployeeModel::class, 'emdtrid', 'dtrid');
+    }
+
+    /**
+     * Ignore stale evaluation rows that no longer have a final DTR record.
+     */
+    public function scopeBackedByFinalDtr(Builder $query): Builder
+    {
+        return $query->whereExists(function ($subquery) {
+            $subquery->selectRaw('1')
+                ->from('dtrrec')
+                ->whereColumn('dtrrec.emid', 'evaltime.emdtrid')
+                ->whereColumn('dtrrec.dtrdate', 'evaltime.ddate');
+        });
     }
 
     public function getAmLateMinutesAttribute(): int

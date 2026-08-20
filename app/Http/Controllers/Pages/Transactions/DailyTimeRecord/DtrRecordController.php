@@ -211,6 +211,8 @@ class DtrRecordController extends Controller
                 ->where('recmon', str_pad((string) $month, 2, '0', STR_PAD_LEFT))
                 ->where('recyr', (string) $year)
                 ->where('rtype', $cutoff)
+                ->whereDate('basedatefr', $from)
+                ->whereDate('basedateto', $to)
                 ->groupBy('emid')
                 ->get();
 
@@ -749,6 +751,8 @@ class DtrRecordController extends Controller
                     'recyr' => $sourceYear,
                     'rtype' => $sourceCutoff,
                     'crtype' => 1,
+                    'basedatefr' => $basefrom,
+                    'basedateto' => $baseto,
                 ],
                 [
                     'nolate' => $totalMinutes,
@@ -981,6 +985,8 @@ class DtrRecordController extends Controller
                         'recyr' => $sourceYear,
                         'rtype' => $sourceCutoff,
                         'crtype' => 1,
+                        'basedatefr' => $basefrom,
+                        'basedateto' => $baseto,
                     ],
                     [
                         'nolate' => $remainingLate,
@@ -1020,6 +1026,8 @@ class DtrRecordController extends Controller
             'vl_days' => ['nullable', 'numeric', 'min:0'],
             'vl_hours' => ['nullable', 'numeric', 'min:0'],
             'vl_minutes' => ['nullable', 'numeric', 'min:0'],
+            'base_from' => ['required', 'date'],
+            'base_to' => ['required', 'date', 'after_or_equal:base_from'],
         ]);
 
         $employee = EmployeeModel::query()->where('dtrid', (string) $validated['dtrid'])->first();
@@ -1069,6 +1077,8 @@ class DtrRecordController extends Controller
         $sourceMonth = str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT);
         $sourceYear = (string) $validated['year'];
         $sourceCutoff = (string) $validated['cutoff'];
+        $basefrom = $validated['base_from'];
+        $baseto = $validated['base_to'];
 
         DB::transaction(function () use (
             $employee,
@@ -1078,7 +1088,9 @@ class DtrRecordController extends Controller
             $totalMinutes,
             $sourceMonth,
             $sourceYear,
-            $sourceCutoff
+            $sourceCutoff,
+            $basefrom,
+            $baseto
         ) {
             $post = LateRecordPost::query()->firstOrNew([
                 'emid' => (string) $employee->dtrid,
@@ -1086,6 +1098,8 @@ class DtrRecordController extends Controller
                 'recyr' => $sourceYear,
                 'rtype' => $sourceCutoff,
                 'crtype' => 2,
+                'basedatefr' => $basefrom,
+                'basedateto' => $baseto,
             ]);
 
             $post->fill([
@@ -2445,6 +2459,8 @@ class DtrRecordController extends Controller
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'cutoff' => ['required', 'in:1,2,3'],
+            'base_from' => ['required', 'date'],
+            'base_to' => ['required', 'date', 'after_or_equal:base_from'],
         ]);
         $dtrid = (string) $validated['dtrid'];
 
@@ -2453,12 +2469,14 @@ class DtrRecordController extends Controller
         }
 
         $rows = DB::table('laterecordpost')
-            ->selectRaw('MIN(id) as id, emid, COALESCE(SUM(nolate),0) as total_posted, recmon, recyr, rtype, crtype')
+            ->selectRaw('MIN(id) as id, emid, COALESCE(SUM(nolate),0) as total_posted, recmon, recyr, rtype, crtype, basedatefr, basedateto')
             ->where('emid', $dtrid)
             ->where('recmon', str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT))
             ->where('recyr', (string) $validated['year'])
             ->where('rtype', (string) $validated['cutoff'])
-            ->groupBy('emid', 'recmon', 'recyr', 'rtype', 'crtype')
+            ->whereDate('basedatefr', $validated['base_from'])
+            ->whereDate('basedateto', $validated['base_to'])
+            ->groupBy('emid', 'recmon', 'recyr', 'rtype', 'crtype', 'basedatefr', 'basedateto')
             ->orderByDesc('recyr')
             ->orderByDesc('recmon')
             ->orderByDesc('rtype')
@@ -2475,6 +2493,8 @@ class DtrRecordController extends Controller
                 'recyr' => (string) $row->recyr,
                 'rtype' => (string) $row->rtype,
                 'crtype' => (string) $row->crtype,
+                'basedatefr' => (string) $row->basedatefr,
+                'basedateto' => (string) $row->basedateto,
             ];
         });
 
@@ -2489,6 +2509,8 @@ class DtrRecordController extends Controller
             'recyr' => ['required'],
             'rtype' => ['required'],
             'crtype' => ['required'],
+            'base_from' => ['required', 'date'],
+            'base_to' => ['required', 'date', 'after_or_equal:base_from'],
         ]);
         $dtrid = (string) $validated['dtrid'];
         $recmon = str_pad((string) $validated['recmon'], 2, '0', STR_PAD_LEFT);
@@ -2503,6 +2525,8 @@ class DtrRecordController extends Controller
             $recyr = (string) $validated['recyr'];
             $rtype = (string) $validated['rtype'];
             $crtype = (string) $validated['crtype'];
+            $basefrom = (string) $validated['base_from'];
+            $baseto = (string) $validated['base_to'];
 
             $ids = DB::table('laterecordpost')
                 ->where('emid', $dtrid)
@@ -2510,6 +2534,8 @@ class DtrRecordController extends Controller
                 ->where('recyr', $recyr)
                 ->where('rtype', $rtype)
                 ->where('crtype', $crtype)
+                ->whereDate('basedatefr', $basefrom)
+                ->whereDate('basedateto', $baseto)
                 ->pluck('id')
                 ->all();
 
@@ -2519,6 +2545,8 @@ class DtrRecordController extends Controller
                     ->where('paymon', $recmon)
                     ->where('payyr', $recyr)
                     ->where('paytype', $rtype)
+                    ->whereDate('basedatefr', $basefrom)
+                    ->whereDate('basedateto', $baseto)
                     ->delete();
             }
 
@@ -2536,6 +2564,8 @@ class DtrRecordController extends Controller
                 ->where('recyr', $recyr)
                 ->where('rtype', $rtype)
                 ->where('crtype', $crtype)
+                ->whereDate('basedatefr', $basefrom)
+                ->whereDate('basedateto', $baseto)
                 ->delete();
         });
 
@@ -2854,6 +2884,7 @@ class DtrRecordController extends Controller
         }
 
         return EvalTime::query()
+            ->backedByFinalDtr()
             ->selectRaw("{$employeeColumn} as emdtrid, COALESCE(SUM(nlateam),0) + COALESCE(SUM(nlateoutam),0) + COALESCE(SUM(nlatepm),0) + COALESCE(SUM(nlateoutpm),0) AS nolate")
             ->whereIn($employeeColumn, $dtrIds)
             ->whereBetween($dateColumn, [$from, $to])
@@ -3339,6 +3370,12 @@ class DtrRecordController extends Controller
             }
             if (Schema::hasColumn('laterecordpost', 'rtype')) {
                 $query->where('rtype', $cutoff);
+            }
+            if (Schema::hasColumn('laterecordpost', 'basedatefr')) {
+                $query->whereDate('basedatefr', $from);
+            }
+            if (Schema::hasColumn('laterecordpost', 'basedateto')) {
+                $query->whereDate('basedateto', $to);
             }
 
             $posted = (int) $query->sum(Schema::hasColumn('laterecordpost', 'nolate') ? 'nolate' : DB::raw('0'));
