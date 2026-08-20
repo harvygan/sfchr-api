@@ -4,6 +4,10 @@ const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 
 let dtrAutoTimer = null;
+let dtrOperationProgressTimer = null;
+let dtrOperationProgressValue = 0;
+let dtrOperationStartedAt = 0;
+let dtrOperationControls = '';
 let importModal = null;
 let monthlyModal = null;
 let dtrAllModal = null;
@@ -406,6 +410,104 @@ function request(options) {
         success: options.success,
         error: options.error
     });
+}
+
+function startDtrOperationProgress(title, message, controls) {
+    stopDtrOperationProgressTimer();
+    dtrOperationProgressValue = 6;
+    dtrOperationStartedAt = Date.now();
+    dtrOperationControls = controls || '';
+
+    if (dtrOperationControls) {
+        $(dtrOperationControls).prop('disabled', true);
+    }
+
+    Swal.fire({
+        title: title,
+        html: `
+            <div class="dtr-operation-progress" role="status" aria-live="polite">
+                <div class="dtr-operation-progress__icon" aria-hidden="true">
+                    <i class="bi bi-arrow-repeat"></i>
+                </div>
+                <p class="dtr-operation-progress__message" id="dtrOperationProgressMessage">${escapeHtml(message)}</p>
+                <div class="dtr-operation-progress__track"
+                     id="dtrOperationProgressTrack"
+                     role="progressbar"
+                     aria-label="${escapeHtml(title)}"
+                     aria-valuemin="0"
+                     aria-valuemax="100"
+                     aria-valuenow="6">
+                    <div class="dtr-operation-progress__bar" id="dtrOperationProgressBar" style="width:6%"></div>
+                </div>
+                <div class="dtr-operation-progress__meta">
+                    <span id="dtrOperationProgressPercent">6%</span>
+                    <span id="dtrOperationProgressElapsed">Elapsed: 0s</span>
+                </div>
+                <small class="dtr-operation-progress__hint">Please keep this page open.</small>
+            </div>
+        `,
+        showConfirmButton: false,
+        allowOutsideClick: false,
+        allowEscapeKey: false,
+        didOpen: function () {
+            dtrOperationProgressTimer = window.setInterval(function () {
+                const step = dtrOperationProgressValue < 55 ? 3 : (dtrOperationProgressValue < 80 ? 2 : 1);
+                updateDtrOperationProgress(Math.min(92, dtrOperationProgressValue + step));
+            }, 700);
+        }
+    });
+}
+
+function updateDtrOperationProgress(percent, message) {
+    dtrOperationProgressValue = Math.max(dtrOperationProgressValue, Math.min(100, Math.round(Number(percent) || 0)));
+
+    const bar = document.getElementById('dtrOperationProgressBar');
+    const track = document.getElementById('dtrOperationProgressTrack');
+    const percentLabel = document.getElementById('dtrOperationProgressPercent');
+    const messageLabel = document.getElementById('dtrOperationProgressMessage');
+    const elapsedLabel = document.getElementById('dtrOperationProgressElapsed');
+
+    if (bar) bar.style.width = `${dtrOperationProgressValue}%`;
+    if (track) track.setAttribute('aria-valuenow', String(dtrOperationProgressValue));
+    if (percentLabel) percentLabel.textContent = `${dtrOperationProgressValue}%`;
+    if (messageLabel && message) messageLabel.textContent = message;
+    if (elapsedLabel) elapsedLabel.textContent = `Elapsed: ${Math.max(0, Math.floor((Date.now() - dtrOperationStartedAt) / 1000))}s`;
+}
+
+function stopDtrOperationProgressTimer() {
+    if (dtrOperationProgressTimer !== null) {
+        window.clearInterval(dtrOperationProgressTimer);
+        dtrOperationProgressTimer = null;
+    }
+}
+
+function releaseDtrOperationControls() {
+    if (dtrOperationControls) {
+        $(dtrOperationControls).prop('disabled', false);
+        dtrOperationControls = '';
+    }
+}
+
+function finishDtrOperationProgress(title, message) {
+    stopDtrOperationProgressTimer();
+    updateDtrOperationProgress(100, 'Completed successfully.');
+    releaseDtrOperationControls();
+
+    window.setTimeout(function () {
+        Swal.fire({
+            icon: 'success',
+            title: title,
+            text: message,
+            confirmButtonText: 'OK',
+            allowOutsideClick: false
+        });
+    }, 450);
+}
+
+function failDtrOperationProgress(message) {
+    stopDtrOperationProgressTimer();
+    releaseDtrOperationControls();
+    Swal.fire('Error', message, 'error');
 }
 
 function autoLoadDtr() {
@@ -987,39 +1089,43 @@ function submitImport() {
         data: fd,
         processData: false,
         contentType: false,
-         beforeSend: function() {
-                Swal.fire({
-                title: 'DTR Record',
-                text: 'Please wait while importing...',
-                allowOutsideClick: false,
-                allowEscapeKey: false,
-                didOpen: () => {
-                    Swal.showLoading();
-                }
-            });
-            },
+        xhr: function () {
+            const xhr = $.ajaxSettings.xhr();
+            if (xhr.upload) {
+                xhr.upload.addEventListener('progress', function (event) {
+                    if (event.lengthComputable) {
+                        const uploadProgress = Math.round((event.loaded / event.total) * 64) + 6;
+                        const uploadedPercent = Math.round((event.loaded / event.total) * 100);
+                        updateDtrOperationProgress(
+                            uploadProgress,
+                            uploadedPercent < 100
+                                ? `Uploading ${file.name} (${uploadedPercent}%)...`
+                                : 'Upload complete. Reading and saving machine logs...'
+                        );
+                    }
+                });
+            }
+            return xhr;
+        },
+        beforeSend: function () {
+            startDtrOperationProgress(
+                'Importing Raw Machine Logs',
+                `Preparing ${file.name}...`,
+                '#btnSubmitImport, #btnImportDtr, #importModal [data-bs-dismiss="modal"]'
+            );
+        },
         success: function (res) {
-            console.log(res);
             if (res.status) {
-                Swal.fire({
-                      icon: 'success',
-                      title: 'Imported!',
-                      text: res.message || 'Import complete.',
-                      confirmButtonText: 'OK'
-                  });
                 importModal.hide();
                 loadDtrRecords();
+                finishDtrOperationProgress('Import successful!', res.message || 'Import complete.');
             } else {
-                Swal.fire('Error', res.message || 'Import failed.', 'error');
+                failDtrOperationProgress(res.message || 'Import failed.');
             }
         },
         error: function (xhr) {
-            console.log('ERROR:', xhr);
-            Swal.fire('Error', xhr?.responseJSON?.message || 'Import failed.', 'error');
-        },
-        complete: function() {
-            Swal.close();
-            }
+            failDtrOperationProgress(xhr?.responseJSON?.message || 'Import failed.');
+        }
     });
 }
 
@@ -1778,20 +1884,26 @@ function evaluateDtrAll() {
     }).then(function (r) {
         if (!r.isConfirmed) return;
 
+        startDtrOperationProgress(
+            'Evaluating Raw Logs',
+            `Building employee DTR records for ${f.base_from} to ${f.base_to}...`,
+            '#btnEvaluateDtrAll, #btnImportDtr'
+        );
+
         request({
             method: 'POST',
             url: ROUTES.evaluate,
             data: Object.assign({ _token: CSRF }, f),
             success: function (res) {
                 if (res.status) {
-                    Swal.fire({ icon: 'success', title: 'Evaluated!', timer: 1200, showConfirmButton: false });
                     loadDtrRecords();
+                    finishDtrOperationProgress('Evaluation successful!', res.message || 'DTR evaluation completed.');
                 } else {
-                    Swal.fire('Error', res.message || 'Evaluate failed.', 'error');
+                    failDtrOperationProgress(res.message || 'Evaluate failed.');
                 }
             },
             error: function (xhr) {
-                Swal.fire('Error', xhr?.responseJSON?.message || 'Evaluate failed.', 'error');
+                failDtrOperationProgress(xhr?.responseJSON?.message || 'Evaluate failed.');
             }
         });
     });

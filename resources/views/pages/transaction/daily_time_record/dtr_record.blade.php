@@ -175,6 +175,86 @@
     text-decoration:none;
   }
 
+  .dtr-operation-progress{
+    padding:4px 4px 2px;
+    text-align:left;
+  }
+
+  .dtr-operation-progress__icon{
+    width:54px;
+    height:54px;
+    margin:0 auto 14px;
+    border-radius:50%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color:#0d6efd;
+    background:#eaf3ff;
+    font-size:1.8rem;
+  }
+
+  .dtr-operation-progress__icon i{
+    animation:dtr-progress-spin 1.1s linear infinite;
+  }
+
+  .dtr-operation-progress__message{
+    min-height:24px;
+    margin:0 0 12px;
+    color:#475569;
+    text-align:center;
+  }
+
+  .dtr-operation-progress__track{
+    position:relative;
+    height:14px;
+    overflow:hidden;
+    border-radius:999px;
+    background:#e9eef5;
+    box-shadow:inset 0 1px 2px rgba(15,23,42,.1);
+  }
+
+  .dtr-operation-progress__bar{
+    position:relative;
+    height:100%;
+    min-width:6px;
+    border-radius:inherit;
+    background:linear-gradient(90deg,#0d6efd,#38bdf8,#0d6efd);
+    background-size:200% 100%;
+    transition:width .35s ease;
+    animation:dtr-progress-shimmer 1.25s linear infinite;
+  }
+
+  .dtr-operation-progress__meta{
+    display:flex;
+    justify-content:space-between;
+    margin-top:8px;
+    color:#334155;
+    font-size:.84rem;
+    font-weight:600;
+  }
+
+  .dtr-operation-progress__hint{
+    display:block;
+    margin-top:10px;
+    color:#94a3b8;
+    text-align:center;
+  }
+
+  @keyframes dtr-progress-spin{
+    to{transform:rotate(360deg)}
+  }
+
+  @keyframes dtr-progress-shimmer{
+    to{background-position:-200% 0}
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    .dtr-operation-progress__icon i,
+    .dtr-operation-progress__bar{
+      animation:none;
+    }
+  }
+
   .dtr-header-post-btn{
     border:1px solid #bfdbfe;
     background:#eff6ff;

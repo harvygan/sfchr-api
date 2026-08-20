@@ -53,8 +53,10 @@
         return 0.0;
     };
 
-    $lineCells = function (string $label, $value = null, bool $mark = true) use ($money) {
-        $display = is_numeric($value) ? $money($value) : (trim((string) ($value ?? '')) ?: '#N/A');
+    $lineCells = function (string $label, $value = null, bool $mark = true, bool $showNumericZero = false) use ($money) {
+        $display = is_numeric($value)
+            ? ($showNumericZero ? number_format((float) $value, 2) : $money($value))
+            : (trim((string) ($value ?? '')) ?: '#N/A');
         return '<td>' . e($label) . '</td><td>:</td><td class="green-mark">' . ($mark ? "'" : '') . '</td><td class="line-amount">' . e($display) . '</td>';
     };
 @endphp
@@ -107,7 +109,7 @@
     <tr>
         {!! $lineCells('Cut-off Period', $slip['cutoff_period'] ?? null, false) !!}
         {!! $lineCells('Semi Monthly Basic Pay', $salary) !!}
-        {!! $lineCells('SSS Contribution', $amountFor($deductions, ['sss contribution'])) !!}
+        {!! $lineCells('SSS Contribution', $amountFor($deductions, ['sss contribution', 'sss contri'])) !!}
     </tr>
     <tr>
         {!! $lineCells('Monthly Salary', $slip['monthly_salary'] ?? 0) !!}
@@ -130,32 +132,32 @@
         {!! $lineCells('SSS Calamity Loan', $amountFor($deductions, ['sss calamity'])) !!}
     </tr>
     <tr>
-        {!! $lineCells('Days Worked') !!}
+        {!! $lineCells('Days Worked', $slip['attendance']['days_worked'] ?? 0, true, true) !!}
         {!! $lineCells('Night Shift Overtime Pay') !!}
         {!! $lineCells('HDMF Salary Loan', $amountFor($deductions, ['hdmf salary'])) !!}
     </tr>
     <tr>
-        {!! $lineCells('Leave Used') !!}
+        {!! $lineCells('Leave Used', $slip['attendance']['leave_used'] ?? 0, true, true) !!}
         {!! $lineCells('Regular Holiday Pay') !!}
         {!! $lineCells('HDMF Calamity Loan', $amountFor($deductions, ['hdmf calamity'])) !!}
     </tr>
     <tr>
-        {!! $lineCells('Overtime per Hour') !!}
+        {!! $lineCells('Overtime per Hour', $slip['attendance']['overtime_per_hour'] ?? 0, true, true) !!}
         {!! $lineCells('SNW Holiday Pay') !!}
         {!! $lineCells('Jewelry', $amountFor($deductions, ['jewelry'])) !!}
     </tr>
     <tr>
-        {!! $lineCells('RD - Overtime per Hour') !!}
+        {!! $lineCells('RD - Overtime per Hour', $slip['attendance']['rest_day_overtime_per_hour'] ?? 0, true, true) !!}
         {!! $lineCells('R - Holiday Overtime Pay') !!}
         {!! $lineCells('Vale', $amountFor($deductions, ['vale'])) !!}
     </tr>
     <tr>
-        {!! $lineCells('Night Shift') !!}
+        {!! $lineCells('Night Shift', $slip['attendance']['night_shift_hours'] ?? 0, true, true) !!}
         {!! $lineCells('SNW - Holiday Overtime Pay') !!}
         {!! $lineCells('Retention', $amountFor($deductions, ['retention'])) !!}
     </tr>
     <tr>
-        {!! $lineCells('Night Shift Overtime') !!}
+        {!! $lineCells('Night Shift Overtime', $slip['attendance']['night_shift_overtime_hours'] ?? 0, true, true) !!}
         {!! $lineCells('RH x Rest Day Pay') !!}
         {!! $lineCells('Charge', $amountFor($deductions, ['charge'])) !!}
     </tr>

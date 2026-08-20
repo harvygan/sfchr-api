@@ -241,8 +241,13 @@
                     page.classList.toggle('is-active', page.dataset.ribbonPage === activeRibbon);
                 });
 
-                ribbonRoot.classList.remove('rb--menu-closed');
-                document.querySelector('.rb-ribbon')?.classList.remove('is-closed');
+                const activeRibbonPage = ribbonRoot.querySelector(
+                    `.rb-page[data-ribbon-page="${CSS.escape(activeRibbon)}"]`
+                );
+                const hasRibbonPage = Boolean(activeRibbonPage);
+
+                ribbonRoot.classList.toggle('rb--menu-closed', !hasRibbonPage);
+                ribbonRoot.querySelector('.rb-ribbon')?.classList.toggle('is-closed', !hasRibbonPage);
                 document.documentElement.style.setProperty('--rb-fixed-h', `${ribbonRoot.offsetHeight}px`);
                 localStorage.setItem('rb.active', activeRibbon);
             });

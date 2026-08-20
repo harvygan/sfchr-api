@@ -278,8 +278,10 @@ body{
         return 0.0;
     };
 
-    $line = function (string $label, $value = null, bool $mark = true) use ($money) {
-        $display = is_numeric($value) ? $money($value) : (trim((string) ($value ?? '')) ?: '#N/A');
+    $line = function (string $label, $value = null, bool $mark = true, bool $showNumericZero = false) use ($money) {
+        $display = is_numeric($value)
+            ? ($showNumericZero ? number_format((float) $value, 2) : $money($value))
+            : (trim((string) ($value ?? '')) ?: '#N/A');
         return '<div class="line-row"><span>' . e($label) . '</span><span class="line-separator">:</span><span class="amount">' . e($display) . '</span></div>';
     };
 @endphp
@@ -345,12 +347,12 @@ body{
             {!! $line('Daily Rate', $slip['daily_rate'] ?? 0) !!}
 
             <div class="section-title">Regular Days</div>
-            {!! $line('Days Worked') !!}
-            {!! $line('Leave Used') !!}
-            {!! $line('Overtime per Hour') !!}
-            {!! $line('RD - Overtime per Hour') !!}
-            {!! $line('Night Shift') !!}
-            {!! $line('Night Shift Overtime') !!}
+            {!! $line('Days Worked', $slip['attendance']['days_worked'] ?? 0, true, true) !!}
+            {!! $line('Leave Used', $slip['attendance']['leave_used'] ?? 0, true, true) !!}
+            {!! $line('Overtime per Hour', $slip['attendance']['overtime_per_hour'] ?? 0, true, true) !!}
+            {!! $line('RD - Overtime per Hour', $slip['attendance']['rest_day_overtime_per_hour'] ?? 0, true, true) !!}
+            {!! $line('Night Shift', $slip['attendance']['night_shift_hours'] ?? 0, true, true) !!}
+            {!! $line('Night Shift Overtime', $slip['attendance']['night_shift_overtime_hours'] ?? 0, true, true) !!}
 
             <div class="section-title">Holidays</div>
             {!! $line('Regular Holiday Worked') !!}
@@ -396,7 +398,7 @@ body{
 
         <div>
             <div class="section-title">DEDUCTIONS</div>
-            {!! $line('SSS Contribution', $amountFor($deductions, ['sss contribution'])) !!}
+            {!! $line('SSS Contribution', $amountFor($deductions, ['sss contribution', 'sss contri'])) !!}
             {!! $line('PHILHEALTH Contribution', $amountFor($deductions, ['philhealth'])) !!}
             {!! $line('PAGIBIG Contribution', $amountFor($deductions, ['pagibig', 'pag-ibig'])) !!}
             {!! $line('SSS Salary Loan', $amountFor($deductions, ['sss salary loan'])) !!}

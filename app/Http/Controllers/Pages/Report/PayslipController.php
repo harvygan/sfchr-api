@@ -15,14 +15,19 @@ use Illuminate\View\View;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeePositionModel;
+use App\Models\EvalTime;
 use App\Models\PayslipPrintSetting;
+use App\Services\Payroll\PayrollAttendanceCalculator;
 
 class PayslipController extends Controller
 {
     private const MODULE_KEY = 'payslip_report';
     private const XLSX_COLUMN_OFFSET = 3;
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly PayrollAttendanceCalculator $attendanceCalculator,
+    )
     {
         $this->middleware('permission:report payslip view')->only([
             'index',
@@ -477,6 +482,7 @@ class PayslipController extends Controller
     {
         $plain = fn ($value, string $fallback = '#N/A') => trim((string) ($value ?? '')) !== '' ? trim((string) $value) : $fallback;
         $money = fn ($value) => abs((float) ($value ?? 0)) < 0.00001 ? '#N/A' : number_format((float) $value, 2, '.', ',');
+        $number = fn ($value) => number_format((float) ($value ?? 0), 2, '.', ',');
         $earnings = $slip['earnings'] ?? [];
         $deductions = $slip['deductions'] ?? [];
         $otherCharges = $slip['other_charges'] ?? [];
@@ -533,12 +539,12 @@ class PayslipController extends Controller
             ['Basic Pay (Semi-monthly)', $money($slip['semi_monthly_salary'] ?? 0), true],
             ['Daily Rate', $money($slip['daily_rate'] ?? 0), true],
             ['Regular Days', '', false, 2],
-            ['Days Worked', '#N/A', true],
-            ['Leave Used', '#N/A', true],
-            ['Overtime per Hour', '#N/A', true],
-            ['RD - Overtime per Hour', '#N/A', true],
-            ['Night Shift', '#N/A', true],
-            ['Night Shift Overtime', '#N/A', true],
+            ['Days Worked', $number($slip['attendance']['days_worked'] ?? 0), true],
+            ['Leave Used', $number($slip['attendance']['leave_used'] ?? 0), true],
+            ['Overtime per Hour', $number($slip['attendance']['overtime_per_hour'] ?? 0), true],
+            ['RD - Overtime per Hour', $number($slip['attendance']['rest_day_overtime_per_hour'] ?? 0), true],
+            ['Night Shift', $number($slip['attendance']['night_shift_hours'] ?? 0), true],
+            ['Night Shift Overtime', $number($slip['attendance']['night_shift_overtime_hours'] ?? 0), true],
             ['Holidays', '', false, 2],
             ['Regular Holiday Worked', '#N/A', true],
             ['SNW - Holiday Worked', '#N/A', true],
@@ -570,7 +576,7 @@ class PayslipController extends Controller
         ];
 
         $deductionRows = [
-            ['SSS Contribution', $money($this->amountForPayslipLines($deductions, ['sss contribution'])), true],
+            ['SSS Contribution', $money($this->amountForPayslipLines($deductions, ['sss contribution', 'sss contri'])), true],
             ['PHILHEALTH Contribution', $money($this->amountForPayslipLines($deductions, ['philhealth'])), true],
             ['PAGIBIG Contribution', $money($this->amountForPayslipLines($deductions, ['pagibig', 'pag-ibig'])), true],
             ['SSS Salary Loan', $money($this->amountForPayslipLines($deductions, ['sss salary loan'])), true],
@@ -1173,6 +1179,7 @@ class PayslipController extends Controller
         }
 
         [$coverageFrom, $coverageTo] = $this->resolveCoverageDates($filters, $month, $year, $periodId);
+        $attendance = $this->buildAttendanceMetrics($employee, $coverageFrom, $coverageTo);
 
         $slip = [
             'employee_id' => (int) $employee->id,
@@ -1186,6 +1193,7 @@ class PayslipController extends Controller
             'semi_monthly_salary' => round((float) ($employee->sghalf ?? 0), 2),
             'daily_rate' => round((float) ($employee->dayamt ?? 0), 2),
             'base_days' => round((float) ($employee->base_days ?? 0), 2),
+            'attendance' => $attendance,
             'pay_out_period' => $this->formatDateShort($coverageTo ?: now()->toDateString()),
             'cutoff_period' => $this->formatDateRange($coverageFrom, $coverageTo),
             'period_display' => $periodDisplay,
@@ -1203,6 +1211,56 @@ class PayslipController extends Controller
             'slip' => $slip,
             'settings' => $this->payslipPrintSettings(),
         ];
+    }
+
+    private function buildAttendanceMetrics(object $employee, ?string $coverageFrom, ?string $coverageTo): array
+    {
+        $dateFrom = $coverageFrom ?: now()->startOfMonth()->toDateString();
+        $dateTo = $coverageTo ?: now()->endOfMonth()->toDateString();
+        $daysWorked = 0.0;
+
+        if (Schema::hasTable('evaltime') && Schema::hasTable('dtrrec')) {
+            $evaluationRows = EvalTime::query()
+                ->backedByFinalDtr()
+                ->where('emdtrid', (int) ($employee->dtrid ?? 0))
+                ->whereBetween('ddate', [$dateFrom, $dateTo])
+                ->get(['nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm']);
+
+            $daysWorked = $this->attendanceCalculator->daysWorked($evaluationRows);
+        }
+
+        $leaveUsed = 0.0;
+        if (Schema::hasTable('leaveconsume')) {
+            $leaveUsed = (float) DB::table('leaveconsume')
+                ->where('emid', (int) ($employee->id ?? 0))
+                ->whereBetween('dateeffect', [$dateFrom, $dateTo])
+                ->selectRaw('COALESCE(SUM(sl), 0) + COALESCE(SUM(vl), 0) as used')
+                ->value('used');
+        }
+
+        $hourlyRate = round(((float) ($employee->dayamt ?? 0)) / 8, 4);
+
+        return [
+            'days_worked' => round($daysWorked, 2),
+            'leave_used' => round($leaveUsed, 2),
+            'overtime_per_hour' => $this->benefitHourlyRate($hourlyRate, ['R-OT']),
+            'rest_day_overtime_per_hour' => $this->benefitHourlyRate($hourlyRate, ['RD-OT']),
+            'night_shift_hours' => 0.0,
+            'night_shift_overtime_hours' => 0.0,
+        ];
+    }
+
+    private function benefitHourlyRate(float $hourlyRate, array $codes): float
+    {
+        if ($hourlyRate <= 0 || !Schema::hasTable('benefit')) {
+            return 0.0;
+        }
+
+        $ratePercent = (float) DB::table('benefit')
+            ->whereIn('code', $codes)
+            ->value('ratebeni');
+
+        return round($hourlyRate * ($ratePercent / 100), 2);
     }
 
     private function pushLine(array &$bucket, string $label, float $amount): void
