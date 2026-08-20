@@ -5,6 +5,7 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/officialbusinessapproval.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/approval-actions.css') }}">
 @endpush
 
 @section('content')

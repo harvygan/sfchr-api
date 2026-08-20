@@ -44,7 +44,7 @@
 
         if (modal) {
             return '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>' +
-                '<button type="button" class="btn btn-outline-danger btn-reject" data-id="' + row.id + '"><i class="bi bi-x-circle"></i> Reject</button>' +
+                '<button type="button" class="btn btn-outline-danger btn-reject" data-id="' + row.id + '"><i class="bi bi-x-circle"></i> Disapprove</button>' +
                 '<button type="button" class="btn btn-success btn-approve" data-id="' + row.id + '"><i class="bi bi-check-circle"></i> Approve</button>';
         }
 
@@ -130,7 +130,7 @@
             })
             .always(function () {
                 isProcessing[id] = false;
-                btn.prop('disabled', false).html(btn.hasClass('btn-approve') ? '<i class="bi bi-check-circle"></i> Approve' : '<i class="bi bi-x-circle"></i> Reject');
+                btn.prop('disabled', false).html(btn.hasClass('btn-approve') ? '<i class="bi bi-check-circle"></i> Approve' : '<i class="bi bi-x-circle"></i> Disapprove');
             });
     }
 
@@ -203,7 +203,7 @@
                 inputLabel: 'Rejection reason',
                 inputValidator: function (value) { return value ? undefined : 'A rejection reason is required.'; },
                 showCancelButton: true,
-                confirmButtonText: 'Reject',
+                confirmButtonText: 'Disapprove',
                 confirmButtonColor: '#dc3545'
             }).then(function (result) {
                 if (result.isConfirmed) submitAction(btn, C.reject, { _token: C.csrf, reason: result.value });
