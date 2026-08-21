@@ -25,6 +25,8 @@ class LateRecordPost extends Model
         'postdate',
         'postad',
         'postype',
+        'basedatefr',
+        'basedateto',
     ];
 
     protected $casts = [
@@ -39,6 +41,8 @@ class LateRecordPost extends Model
         'postad'   => 'integer',
         'postype'  => 'integer',
         'postdate' => 'date',
+        'basedatefr' => 'date',
+        'basedateto' => 'date',
     ];
 
     public function leaveCreditRecords()

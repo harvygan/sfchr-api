@@ -1,0 +1,8 @@
+/* Shared sizing for approval-table actions that include an icon and label. */
+.la-action-btn,
+.oba-action-btn {
+  width: auto;
+  min-width: 72px;
+  padding: 0 10px;
+  white-space: nowrap;
+}

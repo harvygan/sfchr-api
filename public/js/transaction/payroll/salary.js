@@ -10,8 +10,19 @@ let salaryDT = null;
 let salaryLoadTimer = null;
 let salaryRequestCounter = 0;
 let salaryColumns = [];
+let salaryGenerationTimer = null;
+let salaryGenerationStartedAt = 0;
+let salaryGenerationActive = false;
 const TABLE_IDS = ['salaryTable'];
 const stickySyncFrames = {};
+const SALARY_GENERATE_BUTTON_HTML = '<i class="bi bi-lightning-charge"></i> Generate';
+const SALARY_GENERATION_STEPS = [
+    { after: 0, message: 'Preparing employee payroll records…' },
+    { after: 4, message: 'Calculating attendance and basic salary…' },
+    { after: 9, message: 'Applying benefits and deductions…' },
+    { after: 15, message: 'Finalizing payroll totals…' },
+    { after: 25, message: 'Still working… Large payroll batches can take a little longer.' }
+];
 
 $(document).ready(function () {
     salaryGenerateModal = new bootstrap.Modal(document.getElementById('salaryGenerateModal'));
@@ -114,6 +125,16 @@ function initEvents() {
     $('#salaryGenerateModal').on('shown.bs.modal', function () {
         $('#baseDateFrom').val($('#baseDateFrom').val() || $('#payCoverageFrom').val() || '');
         $('#baseDateTo').val($('#baseDateTo').val() || $('#payCoverageTo').val() || '');
+    });
+
+    $('#salaryGenerateModal').on('hide.bs.modal', function (event) {
+        if (salaryGenerationActive) {
+            event.preventDefault();
+        }
+    });
+
+    $('#salaryGenerateModal').on('hidden.bs.modal', function () {
+        resetSalaryGenerationProgress();
     });
 }
 
@@ -270,6 +291,7 @@ function openSalaryGenerateModal(employeeId = '', employeeName = '') {
         return;
     }
 
+    resetSalaryGenerationProgress();
     syncGenerateModalWithMainFilters();
 
     $('#genEmployeeId').val(employeeId || '');
@@ -480,42 +502,136 @@ function storePayrollSalary() {
         return;
     }
 
-    $('#btnStorePayrollSalary').prop('disabled', true);
+    const generateFilters = getGenerateFilters();
+    startSalaryGenerationProgress();
 
     doAjaxRequest({
         method: 'POST',
         url: ROUTES.store,
         data: {
             _token: CSRF,
-            ...getGenerateFilters()
+            ...generateFilters
         },
         successCallback: function (res) {
-            $('#btnStorePayrollSalary').prop('disabled', false);
-            showAlert('Generated', res?.message || 'Payroll generated.', 'success');
-            salaryGenerateModal.hide();
+            finishSalaryGenerationProgress(true);
 
-            if (!$('#genEmployeeId').val()) {
-                setSelectUiValue('#payBranch', $('#genPayBranch').val());
-                setSelectUiValue('#payDept', $('#genPayDept').val());
-            }
+            window.setTimeout(function () {
+                salaryGenerateModal.hide();
+                showAlert('Generated', res?.message || 'Payroll generated.', 'success');
 
-            setSelectUiValue('#payMonth', $('#genPayMonth').val());
-            setSelectUiValue('#payYear', $('#genPayYear').val());
-            setSelectUiValue('#payCutoff', $('#genPayCutoff').val());
-            setSelectUiValue('#payCoverageType', $('#genPayCoverageType').val() || 'cutoff');
-            $('#payCoverageFrom').val($('#baseDateFrom').val() || '');
-            $('#payCoverageTo').val($('#baseDateTo').val() || '');
-            $('.pay-coverage-range').toggle(($('#payCoverageType').val() || 'cutoff') !== 'cutoff');
+                if (!generateFilters.generate_employee_id) {
+                    setSelectUiValue('#payBranch', generateFilters.generate_branch);
+                    setSelectUiValue('#payDept', generateFilters.generate_department);
+                }
 
-            clearTimeout(salaryLoadTimer);
-            viewPayrollSalary();
+                setSelectUiValue('#payMonth', generateFilters.month);
+                setSelectUiValue('#payYear', generateFilters.year);
+                setSelectUiValue('#payCutoff', generateFilters.cutoff);
+                setSelectUiValue('#payCoverageType', generateFilters.payroll_coverage_type || 'cutoff');
+                $('#payCoverageFrom').val(generateFilters.base_date_from || '');
+                $('#payCoverageTo').val(generateFilters.base_date_to || '');
+                $('.pay-coverage-range').toggle((generateFilters.payroll_coverage_type || 'cutoff') !== 'cutoff');
+
+                clearTimeout(salaryLoadTimer);
+                viewPayrollSalary();
+            }, 500);
         },
         errorCallback: function (xhr) {
-            $('#btnStorePayrollSalary').prop('disabled', false);
             const serverMessage = xhr?.responseJSON?.message || 'Payroll generation failed.';
+            finishSalaryGenerationProgress(false, serverMessage);
             showAlert('Error', serverMessage, 'error');
         }
     });
+}
+
+function startSalaryGenerationProgress() {
+    salaryGenerationActive = true;
+    salaryGenerationStartedAt = Date.now();
+
+    const $modal = $('#salaryGenerateModal');
+    const $progress = $('#salaryGenerationProgress');
+
+    $modal.attr('aria-busy', 'true');
+    $modal.find('input, select, button').prop('disabled', true);
+    $('#btnStorePayrollSalary').html('<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Generating…');
+
+    $progress
+        .prop('hidden', false)
+        .removeClass('is-complete is-error');
+    $progress.find('.salary-generation-progress__visual .bi')
+        .attr('class', 'bi bi-calculator-fill');
+    $('#salaryGenerationProgressTitle').text('Generating payroll');
+    $('#salaryGenerationProgressMessage').text(SALARY_GENERATION_STEPS[0].message);
+    $('#salaryGenerationElapsed').text('0:00');
+
+    updateSalaryGenerationProgress();
+    clearInterval(salaryGenerationTimer);
+    salaryGenerationTimer = window.setInterval(updateSalaryGenerationProgress, 1000);
+}
+
+function updateSalaryGenerationProgress() {
+    if (!salaryGenerationActive) {
+        return;
+    }
+
+    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - salaryGenerationStartedAt) / 1000));
+    const minutes = Math.floor(elapsedSeconds / 60);
+    const seconds = String(elapsedSeconds % 60).padStart(2, '0');
+    let currentStep = SALARY_GENERATION_STEPS[0];
+
+    SALARY_GENERATION_STEPS.forEach(function (step) {
+        if (elapsedSeconds >= step.after) {
+            currentStep = step;
+        }
+    });
+
+    $('#salaryGenerationElapsed').text(`${minutes}:${seconds}`);
+    $('#salaryGenerationProgressMessage').text(currentStep.message);
+}
+
+function finishSalaryGenerationProgress(success, errorMessage = '') {
+    salaryGenerationActive = false;
+    clearInterval(salaryGenerationTimer);
+    salaryGenerationTimer = null;
+
+    const $modal = $('#salaryGenerateModal');
+    const $progress = $('#salaryGenerationProgress');
+    const elapsedText = $('#salaryGenerationElapsed').text();
+
+    $modal.attr('aria-busy', 'false');
+    $progress.toggleClass('is-complete', success).toggleClass('is-error', !success);
+
+    if (success) {
+        $progress.find('.salary-generation-progress__visual .bi').attr('class', 'bi bi-check-lg');
+        $('#salaryGenerationProgressTitle').text('Payroll generated');
+        $('#salaryGenerationProgressMessage').text('The draft payroll totals are ready.');
+        $('#salaryGenerationElapsed').text(elapsedText);
+        return;
+    }
+
+    $progress.find('.salary-generation-progress__visual .bi').attr('class', 'bi bi-exclamation-lg');
+    $('#salaryGenerationProgressTitle').text('Generation stopped');
+    $('#salaryGenerationProgressMessage').text(errorMessage || 'Payroll generation could not be completed.');
+    $modal.find('input, select, button').prop('disabled', false);
+    $('#btnStorePayrollSalary').html(SALARY_GENERATE_BUTTON_HTML);
+}
+
+function resetSalaryGenerationProgress() {
+    salaryGenerationActive = false;
+    clearInterval(salaryGenerationTimer);
+    salaryGenerationTimer = null;
+
+    const $modal = $('#salaryGenerateModal');
+    $modal.attr('aria-busy', 'false');
+    $modal.find('input, select, button').prop('disabled', false);
+
+    $('#salaryGenerationProgress')
+        .prop('hidden', true)
+        .removeClass('is-complete is-error');
+    $('#salaryGenerationProgressTitle').text('Generating payroll');
+    $('#salaryGenerationProgressMessage').text(SALARY_GENERATION_STEPS[0].message);
+    $('#salaryGenerationElapsed').text('0:00');
+    $('#btnStorePayrollSalary').html(SALARY_GENERATE_BUTTON_HTML);
 }
 
 function confirmPayrollGeneration() {

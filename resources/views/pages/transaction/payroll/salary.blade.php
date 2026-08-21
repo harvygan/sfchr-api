@@ -5,7 +5,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/transaction/payroll/salary.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/payroll/salary.css') }}?v={{ filemtime(public_path('assets/css/transaction/payroll/salary.css')) }}">
 @endpush
 
 @section('content')
@@ -172,6 +172,32 @@
           </div>
         </div>
 
+        <div id="salaryGenerationProgress" class="salary-generation-progress mb-3" role="status" aria-live="polite" hidden>
+          <div class="salary-generation-progress__visual" aria-hidden="true">
+            <span class="salary-generation-progress__ring salary-generation-progress__ring--outer"></span>
+            <span class="salary-generation-progress__ring salary-generation-progress__ring--inner"></span>
+            <i class="bi bi-calculator-fill"></i>
+          </div>
+
+          <div class="salary-generation-progress__content">
+            <div class="d-flex justify-content-between align-items-start gap-3">
+              <div>
+                <div class="salary-generation-progress__title" id="salaryGenerationProgressTitle">Generating payroll</div>
+                <div class="salary-generation-progress__message" id="salaryGenerationProgressMessage">Preparing employee payroll records…</div>
+              </div>
+              <span class="salary-generation-progress__time" id="salaryGenerationElapsed">0:00</span>
+            </div>
+
+            <div class="salary-generation-progress__track mt-3" aria-hidden="true">
+              <span class="salary-generation-progress__bar"></span>
+            </div>
+
+            <div class="salary-generation-progress__hint mt-2">
+              Please keep this window open. Large payroll batches may take a little longer.
+            </div>
+          </div>
+        </div>
+
         <div id="generateSingleEmployeeWrap" class="text-center mb-3" style="display:none;">
           <div class="fs-2 fw-bold" id="generateSingleEmployeeName"></div>
         </div>
@@ -328,5 +354,5 @@
     }
   };
 </script>
-<script src="{{ asset('js/transaction/payroll/salary.js') }}"></script>
+<script src="{{ asset('js/transaction/payroll/salary.js') }}?v={{ filemtime(public_path('js/transaction/payroll/salary.js')) }}"></script>
 @endpush

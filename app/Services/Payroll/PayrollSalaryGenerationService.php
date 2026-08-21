@@ -3,6 +3,7 @@
 namespace App\Services\Payroll;
 
 use App\Models\EmployeeModel;
+use App\Models\EvalTime;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -17,7 +18,8 @@ class PayrollSalaryGenerationService
     public function __construct(
         private readonly PayrollAttendanceCalculator $attendanceCalculator,
         private readonly PayrollReleaseGuard $releaseGuard,
-        private readonly PayrollBasicSalaryCalculator $basicSalaryCalculator
+        private readonly PayrollBasicSalaryCalculator $basicSalaryCalculator,
+        private readonly ContributionScheduleShareCalculator $contributionScheduleShareCalculator
     ) {
     }
 
@@ -771,12 +773,24 @@ class PayrollSalaryGenerationService
             }
         }
 
-        if ($sssId) {
+        $sssScheduleRates = $sssId
+            ? $this->deductionScheduleRates($sssId, $cutoff)
+            : null;
+
+        if ($sssId && $sssScheduleRates !== null) {
             $sssBase = $this->sssBaseFromBreakdown($breakdownRows);
-            [$sssEe, $sssEr] = $this->sssContributionFromBase($sssId, $sssBase);
-            if ($sssEe > 0 || $sssEr > 0) {
-                $this->upsertEmployeeDeduction($employeeId, $sssId, $cutoff, $sssEe, $sssEr);
-                $this->addReleaseRow($releaseRows, 4, $sssId, $sssEe, $sssEr, 0);
+            [$sssTableEe, $sssTableEr] = $this->sssContributionFromBase($sssId, $sssBase);
+            [$sssEe, $sssEr] = $this->contributionScheduleShareCalculator->allocate(
+                $sssTableEe,
+                $sssTableEr,
+                $sssScheduleRates['employee'],
+                $sssScheduleRates['employer']
+            );
+            $sssPayrollEe = round($sssEe + $this->employeeDeductionAdditional($employeeId, $sssId, $cutoff), 2);
+
+            $this->upsertEmployeeDeduction($employeeId, $sssId, $cutoff, $sssEe, $sssEr);
+            if ($sssPayrollEe > 0 || $sssEr > 0) {
+                $this->addReleaseRow($releaseRows, 4, $sssId, $sssPayrollEe, $sssEr, 0);
             }
         }
 
@@ -1087,7 +1101,8 @@ class PayrollSalaryGenerationService
             $dateColumn = $this->firstExistingColumn('evaltime', ['ddate', 'dtrdate', 'datefile']);
 
             if ($employeeColumn && $dateColumn) {
-                $rows = DB::table('evaltime')
+                $rows = EvalTime::query()
+                    ->backedByFinalDtr()
                     ->where($employeeColumn, $dtrId)
                     ->whereBetween($dateColumn, [$dateFrom, $dateTo])
                     ->orderBy($dateColumn)
@@ -1481,6 +1496,7 @@ class PayrollSalaryGenerationService
 
         $eeColumn = $this->firstExistingColumn('emdeduc', ['amt', 'eeamt', 'amount']);
         $erColumn = $this->firstExistingColumn('emdeduc', ['ermt', 'eramt', 'er_amount']);
+        $extraColumn = $this->firstExistingColumn('emdeduc', ['dextra']);
         $periodColumn = $this->firstExistingColumn('emdeduc', ['dperiod', 'period', 'payprd']);
         $scheduleDeducId = $this->firstExistingColumn('deducsched', ['deducid', 'deductionid']);
 
@@ -1489,6 +1505,7 @@ class PayrollSalaryGenerationService
         }
 
         $erSelect = $erColumn ? "COALESCE(ed.{$erColumn},0)" : '0';
+        $extraSelect = $extraColumn ? "COALESCE(ed.{$extraColumn},0)" : '0';
 
         $query = DB::table('emdeduc as ed')
             ->join('deduction as d', 'd.id', '=', 'ed.deducid')
@@ -1496,16 +1513,16 @@ class PayrollSalaryGenerationService
                 $join->on("ds.{$scheduleDeducId}", '=', 'd.id')->where('ds.schedtype', '=', $cutoff);
             })
             ->where('ed.emid', $employeeId)
-            ->where("ed.{$periodColumn}", $cutoff);
+            ->where("ed.{$periodColumn}", $cutoff)
+            ->where('d.obliga', '1');
 
         if (Schema::hasTable('taxtableno')) {
             $query->leftJoin('taxtableno as tt', 'tt.deduction', '=', 'd.id')
-                ->whereNull('tt.deduction')
-                ->where('d.obliga', '1');
+                ->whereNull('tt.deduction');
         }
 
         return $query
-            ->selectRaw("d.id as payid, COALESCE(ed.{$eeColumn},0) as eeamt, {$erSelect} as eramt, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon")
+            ->selectRaw("d.id as payid, (COALESCE(ed.{$eeColumn},0) + {$extraSelect}) as eeamt, {$erSelect} as eramt, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->eeamt != 0.0 || (float) $row->eramt != 0.0)
             ->values();
@@ -2246,6 +2263,65 @@ class PayrollSalaryGenerationService
         }
 
         return [0.0, 0.0];
+    }
+
+    /**
+     * Return the configured EE/ER percentages for this exact payroll period.
+     * A missing schedule means the contribution is not due in this payroll.
+     *
+     * @return array{employee: int, employer: int}|null
+     */
+    private function deductionScheduleRates(int $deductionId, int $cutoff): ?array
+    {
+        if (!Schema::hasTable('deducsched')) {
+            return null;
+        }
+
+        $row = DB::table('deducsched')
+            ->where('deducid', $deductionId)
+            ->where('schedtype', $cutoff)
+            ->first(['econtri', 'emcontri']);
+
+        if (!$row) {
+            return null;
+        }
+
+        return [
+            'employee' => (int) ($row->econtri ?? 0),
+            'employer' => (int) ($row->emcontri ?? 0),
+        ];
+    }
+
+    private function employeeDeductionAdditional(int $employeeId, int $deductionId, int $cutoff): float
+    {
+        if (
+            !Schema::hasTable('emdeduc')
+            || !Schema::hasTable('deduction')
+            || !Schema::hasTable('deducsched')
+            || !Schema::hasColumn('emdeduc', 'dextra')
+        ) {
+            return 0.0;
+        }
+
+        $periodColumn = $this->firstExistingColumn('emdeduc', ['dperiod', 'period', 'payprd']);
+        $scheduleDeducId = $this->firstExistingColumn('deducsched', ['deducid', 'deductionid']);
+        if (!$periodColumn || !$scheduleDeducId) {
+            return 0.0;
+        }
+
+        $amount = DB::table('emdeduc as ed')
+            ->join('deduction as d', 'd.id', '=', 'ed.deducid')
+            ->join('deducsched as ds', function ($join) use ($cutoff, $scheduleDeducId) {
+                $join->on("ds.{$scheduleDeducId}", '=', 'd.id')
+                    ->where('ds.schedtype', '=', $cutoff);
+            })
+            ->where('ed.emid', $employeeId)
+            ->where('ed.deducid', $deductionId)
+            ->where("ed.{$periodColumn}", $cutoff)
+            ->where('d.obliga', '1')
+            ->value('ed.dextra');
+
+        return round((float) ($amount ?? 0), 2);
     }
 
     private function upsertEmployeeDeduction(int $employeeId, int $deductionId, int $cutoff, float $eeAmount, float $erAmount): void

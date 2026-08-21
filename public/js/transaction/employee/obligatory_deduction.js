@@ -824,7 +824,7 @@ function saveAdditional() {
                 additionalModal.hide();
             }
 
-            loadObligatory();
+            autoUpdateAndLoad();
         },
         errorCallback: function (xhr) {
             Swal.fire({

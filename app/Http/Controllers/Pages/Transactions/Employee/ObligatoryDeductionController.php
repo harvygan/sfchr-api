@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ObligatoryDeductionController extends Controller
 {
@@ -105,6 +106,7 @@ class ObligatoryDeductionController extends Controller
                 $join->on('ds.deducid', '=', 'd.id')
                     ->where('ds.schedtype', '=', $period);
             })
+            ->where('d.obliga', '1')
             ->orderBy('d.id')
             ->get([
                 'd.id',
@@ -222,6 +224,7 @@ class ObligatoryDeductionController extends Controller
                     $join->on('ds.deducid', '=', 'd.id')
                         ->where('ds.schedtype', '=', $period);
                 })
+                ->where('d.obliga', '1')
                 ->orderBy('d.id')
                 ->get([
                     'd.id',
@@ -283,11 +286,7 @@ class ObligatoryDeductionController extends Controller
                         $salaryBase = $monthlySalary;
                     }
 
-                    $contri = DB::table('deductablecontri')
-                        ->where('deduction', $deductionId)
-                        ->where('sgrage1', '<=', $salaryBase)
-                        ->orderByDesc('sgrage1')
-                        ->first();
+                    $contri = $this->contributionBracket($deductionId, $salaryBase);
 
                     $employeeContribution = 0;
                     $employerContribution = 0;
@@ -394,6 +393,7 @@ class ObligatoryDeductionController extends Controller
                 $join->on('ds.deducid', '=', 'd.id')
                     ->where('ds.schedtype', '=', $period);
             })
+            ->where('d.obliga', '1')
             ->orderBy('d.id')
             ->get([
                 'd.id',
@@ -474,9 +474,30 @@ class ObligatoryDeductionController extends Controller
             'items'               => ['required', 'array'],
             'items.*.employee_id' => ['required', 'integer'],
             'items.*.values'      => ['required', 'array'],
+            'items.*.values.*'    => ['required', 'numeric', 'min:0'],
         ]);
 
         $period = $this->normalizePeriod((string) $validated['period']);
+
+        $allowedDeductionIds = DB::table('deduction as d')
+            ->join('deducsched as ds', function ($join) use ($period) {
+                $join->on('ds.deducid', '=', 'd.id')
+                    ->where('ds.schedtype', '=', $period);
+            })
+            ->where('d.obliga', '1')
+            ->pluck('d.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        foreach ($validated['items'] as $item) {
+            foreach (array_keys($item['values']) as $deductionId) {
+                if (!in_array((int) $deductionId, $allowedDeductionIds, true)) {
+                    throw ValidationException::withMessages([
+                        'items' => 'Additional amounts can only be saved for scheduled obligatory deductions.',
+                    ]);
+                }
+            }
+        }
 
         DB::beginTransaction();
 
@@ -741,6 +762,45 @@ class ObligatoryDeductionController extends Controller
             '30' => '2',
             default => $period,
         };
+    }
+
+    private function contributionBracket(int $deductionId, float $salaryBase): ?object
+    {
+        $query = DB::table('deductablecontri')
+            ->where('deduction', $deductionId);
+
+        $matchingBracket = (clone $query)
+            ->where('sgrage1', '<=', $salaryBase)
+            ->where(function ($range) use ($salaryBase) {
+                $range->where('sgrage2', '>=', $salaryBase)
+                    ->orWhereNull('sgrage2')
+                    ->orWhere(function ($openEnded) {
+                        $openEnded->where('sgrage1', '>', 0)
+                            ->where('sgrage2', 0);
+                    });
+            })
+            ->orderByDesc('sgrage1')
+            ->first();
+
+        if ($matchingBracket) {
+            return $matchingBracket;
+        }
+
+        $highestBracket = (clone $query)
+            ->where('sgrage1', '>', 0)
+            ->orderByDesc('sgrage1')
+            ->first();
+
+        if (!$highestBracket) {
+            return null;
+        }
+
+        $highestRangeEnd = (float) ($highestBracket->sgrage2 ?? 0);
+        if ($salaryBase > max((float) $highestBracket->sgrage1, $highestRangeEnd)) {
+            return $highestBracket;
+        }
+
+        return null;
     }
 
     private function employeeName($employee): string
