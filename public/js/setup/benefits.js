@@ -27,6 +27,10 @@ $(document).ready(function () {
     toggleBenefitRate();
   });
 
+  $('#BenefitForm select[name="computation_type"]').on('change', function () {
+    toggleBenefitHalfDayMode();
+  });
+
   $('#BenefitTable tbody').on('click', '.btn-edit-benefit', function () {
     const benefitData = $(this).attr('data-benefit');
     const benefit = JSON.parse(benefitData);
@@ -221,17 +225,26 @@ function openBenefitModal(Benefit = null) {
     $('#BenefitForm select[name="typebeni"]').val(Benefit.typebeni);
     $('#BenefitForm input[name="ratebeni"]').val(Benefit.ratebeni);
     $('#BenefitForm select[name="computation_type"]').val(Benefit.computation_type || 'fixed');
+    $('#BenefitForm select[name="per_day_half_day_mode"]').val(Benefit.per_day_half_day_mode || 'half');
 
     toggleBenefitRate();
+    toggleBenefitHalfDayMode();
   } else {
     $('#BenefitModalTitle').text('Add Benefit');
     $('#BenefitModalSubmit').html('<i class="fas fa-save me-1"></i> Save Benefit');
     $('#BenefitForm input[name="id"]').val('');
     $('#BenefitForm select[name="computation_type"]').val('fixed');
+    $('#BenefitForm select[name="per_day_half_day_mode"]').val('half');
     toggleBenefitRate();
+    toggleBenefitHalfDayMode();
   }
 
   $('#benefitModal').modal('show');
+}
+
+function toggleBenefitHalfDayMode() {
+  const isPerDayPresent = String($('#BenefitForm select[name="computation_type"]').val()) === 'per_day_present';
+  $('#BenefitHalfDayWrapper').toggle(isPerDayPresent);
 }
 
 function toggleBenefitRate() {

@@ -4,7 +4,7 @@
       @csrf
       <div class="modal-header">
         <div>
-          <h5 class="modal-title fw-semibold mb-0">Field Work Form Print Settings</h5>
+          <h5 class="modal-title fw-semibold mb-0">Official Business Print Settings</h5>
           <small class="text-muted">Company header and default signatory details for Official Business printouts.</small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>

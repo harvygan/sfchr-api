@@ -78,12 +78,19 @@ class DtrEvaluationService
                 continue;
             }
 
-            $row = $this->buildRegularRowFromLogs($logs, $schedule);
-            $row = $this->applyApprovedOtFallbackToRow($employee, $date, $row);
+            $rawRow = $this->buildRegularRowFromLogs($logs, $schedule);
+            $approvedOtWindows = $this->approvedOtWindowsForDate($employee, $date);
+            $row = $this->normalizeRegularAndOtPunches($rawRow, $schedule, $approvedOtWindows);
             $this->persistRegularRow($dtrid, $date, $row);
 
             $dtrRow = $this->resolveCurrentDtrRow($dtrid, $date);
             $eval = $this->buildEvalPayload($employee, $date, $dtrRow, $schedule, null);
+            $eval['otime'] = $this->computeApprovedOtMinutes(
+                $employee,
+                $date,
+                $this->dtrRowFromArray($rawRow),
+                false
+            );
             $this->persistEvalRow($dtrid, $date, $eval);
         }
     }
@@ -277,25 +284,61 @@ class DtrEvaluationService
         return $this->classifyPunchesBySchedule($logs, $schedule);
     }
 
-    private function applyApprovedOtFallbackToRow(EmployeeModel $employee, string $date, array $row): array
+    private function normalizeRegularAndOtPunches(array $row, array $schedule, array $approvedWindows): array
     {
-        if (! empty($row['pmout']) || empty($row['pmin'])) {
-            return $row;
+        $row['otin'] = null;
+        $row['otout'] = null;
+
+        $actualPmOut = $this->normalizeNullableTime($row['pmout'] ?? null);
+        $scheduledPmOut = $this->normalizeNullableTime($schedule['pm_out'] ?? null);
+
+        if (
+            $actualPmOut !== null
+            && $scheduledPmOut !== null
+            && $this->minutesOfDay($actualPmOut) > $this->minutesOfDay($scheduledPmOut)
+        ) {
+            $row['pmout'] = $scheduledPmOut;
         }
 
-        foreach ($this->approvedOtWindowsForDate($employee, $date) as $window) {
+        foreach ($approvedWindows as $window) {
             [$start, $end] = $window;
-            if ($this->minutesOfDay($end) <= $this->minutesOfDay($start)) {
+            $start = $this->normalizeNullableTime($start);
+            $end = $this->normalizeNullableTime($end);
+            if ($start === null || $end === null || $this->minutesOfDay($end) <= $this->minutesOfDay($start)) {
                 continue;
             }
 
-            if ($this->timeDiffMinutes($row['pmin'], $start) >= 0) {
-                $row['pmout'] = $end;
+            if ($actualPmOut !== null) {
+                $otEnd = $this->minutesOfDay($actualPmOut) < $this->minutesOfDay($end)
+                    ? $actualPmOut
+                    : $end;
+
+                if ($this->minutesOfDay($otEnd) > $this->minutesOfDay($start)) {
+                    $row['otin'] = $start;
+                    $row['otout'] = $otEnd;
+                    break;
+                }
+            } elseif (count($approvedWindows) === 1) {
+                $row['otin'] = $start;
+                $row['otout'] = $end;
                 break;
             }
         }
 
         return $row;
+    }
+
+    private function dtrRowFromArray(array $row): DtrRec
+    {
+        $dtr = new DtrRec();
+        $dtr->amin = $row['amin'] ?? null;
+        $dtr->amout = $row['amout'] ?? null;
+        $dtr->pmin = $row['pmin'] ?? null;
+        $dtr->pmout = $row['pmout'] ?? null;
+        $dtr->otin = $row['otin'] ?? null;
+        $dtr->otout = $row['otout'] ?? null;
+
+        return $dtr;
     }
 
     private function classifyPunchesBySchedule(Collection $logs, array $schedule): array
@@ -610,8 +653,8 @@ class DtrEvaluationService
         $dtr->amout = $row['amout'];
         $dtr->pmin = $row['pmin'];
         $dtr->pmout = $row['pmout'];
-        $dtr->otin = null;
-        $dtr->otout = null;
+        $dtr->otin = $row['otin'] ?? null;
+        $dtr->otout = $row['otout'] ?? null;
         $dtr->olev = 0;
         $dtr->cntprob = 1;
         $dtr->otdtr = 0;
@@ -625,8 +668,8 @@ class DtrEvaluationService
         $print->amout = $row['amout'] ?: '0';
         $print->pmin = $row['pmin'] ?: '0';
         $print->pmout = $row['pmout'] ?: '0';
-        $print->otin = '0';
-        $print->otout = '0';
+        $print->otin = $row['otin'] ?? '0';
+        $print->otout = $row['otout'] ?? '0';
         $print->olev = 0;
         $print->cntprob = 1;
         $print->save();
@@ -680,7 +723,9 @@ class DtrEvaluationService
 
         if ($this->isSingleAmInPmInRow($row)) {
             $amOut = 0;
-            $pmIn = $this->lateFromIn($row->pmin, $schedule['pm_in']);
+            // A PM IN without a PM OUT does not prove that the PM half was
+            // completed. Preserve the established missing-half marker.
+            $pmIn = 120;
             $pmOut = 120;
         }
 
@@ -800,7 +845,14 @@ class DtrEvaluationService
         foreach ($approvedWindows as $window) {
             $windowTotal = 0;
 
-            if ($row) {
+            if (
+                $row
+                && $this->normalizeNullableTime($row->otin ?? null) !== null
+                && $this->normalizeNullableTime($row->otout ?? null) !== null
+            ) {
+                [$payableStart, $payableEnd] = $window;
+                $windowTotal += $this->overlapMinutes($row->otin, $row->otout, $payableStart, $payableEnd);
+            } elseif ($row) {
                 [$payableStart, $payableEnd] = $window;
                 $windowTotal += $this->overlapMinutes($row->amin, $row->amout, $payableStart, $payableEnd);
                 $windowTotal += $this->overlapMinutes($row->pmin, $row->pmout, $payableStart, $payableEnd);

@@ -112,9 +112,11 @@ class BenefitController extends Controller
                 'typebeni' => 'required',
                 'ratebeni' => 'required_if:typebeni,2',
                 'computation_type' => 'nullable|in:fixed,per_day_present',
+                'per_day_half_day_mode' => 'nullable|in:exclude,half,whole',
             ]);
 
             $validated['computation_type'] = $validated['computation_type'] ?? 'fixed';
+            $validated['per_day_half_day_mode'] = $validated['per_day_half_day_mode'] ?? 'half';
 
             if (BenefitModel::where('code', $validated['code'])->exists()) {
                 return response()->json([
@@ -166,9 +168,11 @@ class BenefitController extends Controller
                 'typebeni' => 'required',
                 'ratebeni' => 'required_if:typebeni,2',
                 'computation_type' => 'nullable|in:fixed,per_day_present',
+                'per_day_half_day_mode' => 'nullable|in:exclude,half,whole',
             ]);
 
             $validated['computation_type'] = $validated['computation_type'] ?? 'fixed';
+            $validated['per_day_half_day_mode'] = $validated['per_day_half_day_mode'] ?? 'half';
 
             if (
                 BenefitModel::where('code', $validated['code'])
@@ -270,13 +274,14 @@ class BenefitController extends Controller
     private function describeBenefit(BenefitModel $benefit): string
     {
         return sprintf(
-            'id=%d, code=%s, name=%s, typebeni=%s, ratebeni=%s, computation_type=%s, contribution=%s, tax=%s, sss_contribution=%s',
+            'id=%d, code=%s, name=%s, typebeni=%s, ratebeni=%s, computation_type=%s, half_day_mode=%s, contribution=%s, tax=%s, sss_contribution=%s',
             (int) $benefit->id,
             $this->formatAuditValue($benefit->code),
             $this->formatAuditValue($benefit->name),
             $this->formatAuditValue($benefit->typebeni),
             $this->formatAuditValue($benefit->ratebeni),
             $this->formatAuditValue($benefit->computation_type ?? 'fixed'),
+            $this->formatAuditValue($benefit->per_day_half_day_mode ?? 'half'),
             $this->formatToggleValue($benefit->contri ?? null),
             $this->formatToggleValue($benefit->tax ?? null),
             $this->formatToggleValue($benefit->ssscon ?? null)
@@ -285,7 +290,7 @@ class BenefitController extends Controller
 
     private function buildBenefitChangeSummary(array $old, BenefitModel $benefit): string
     {
-        $fields = ['code', 'name', 'typebeni', 'ratebeni', 'computation_type'];
+        $fields = ['code', 'name', 'typebeni', 'ratebeni', 'computation_type', 'per_day_half_day_mode'];
         $changes = [];
 
         foreach ($fields as $field) {

@@ -9,8 +9,6 @@
 #tpModal .modal-body .passenger-table-wrap table { min-width: 820px; }
 #tpModal .modal-body .passenger-table-wrap table th { white-space: nowrap; }
 #tpModal .modal-body .passenger-table-wrap table td { vertical-align: middle; }
-.travel-allowance-section { background: #f8fafc; border-radius: 12px; padding: 16px; margin-top: 12px; border: 1px solid #e9ecef; }
-.travel-allowance-section h6 { font-weight: 700; color: #344054; margin-bottom: 2px; }
 .empty-state { text-align: center; padding: 40px 20px; color: #6c757d; }
 .empty-state i { font-size: 48px; color: #dee2e6; margin-bottom: 12px; display: block; }
 </style>
@@ -35,7 +33,6 @@
                         <th>Driver</th>
                         <th>Vehicle &amp; Plate #</th>
                         <th>Operations Manager</th>
-                        <th>Allowance</th>
                         <th>Status</th>
                         <th class="text-center">Action</th>
                     </tr>
@@ -114,52 +111,6 @@
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Purpose</label>
                         <textarea class="form-control" name="purpose" placeholder="State the purpose of travel" rows="3" required></textarea>
-                    </div>
-                </div>
-
-                <div class="travel-allowance-section">
-                    <div class="d-flex align-items-start gap-2 mb-3">
-                        <i class="bi bi-cash-coin text-success fs-5"></i>
-                        <div>
-                            <h6>Travel / Field Work Allowance</h6>
-                            <small class="text-muted">Allowance is added to payroll only after this Travel Pass is approved.</small>
-                        </div>
-                    </div>
-
-                    <div class="row g-3">
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">Payrollable Allowance?</label>
-                            <select class="form-select travel-allowance-input" name="is_payrollable" id="tpIsPayrollable">
-                                <option value="0">No</option>
-                                <option value="1">Yes</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4 travel-allowance-field">
-                            <label class="form-label fw-semibold">Allowance Type</label>
-                            <select class="form-select travel-allowance-input" name="allowance_type" id="tpAllowanceType">
-                                <option value="none">None</option>
-                                <option value="fixed">Fixed</option>
-                                <option value="per_day">Per Day</option>
-                                <option value="per_travel_order">Per Travel Pass</option>
-                                <option value="custom">Custom</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4 travel-allowance-field">
-                            <label class="form-label fw-semibold">Allowance Rate</label>
-                            <input type="number" step="0.01" min="0" class="form-control travel-allowance-input" name="allowance_rate" id="tpAllowanceRate" value="0">
-                        </div>
-                        <div class="col-md-4 travel-allowance-field">
-                            <label class="form-label fw-semibold">Allowance Days</label>
-                            <input type="number" step="0.01" min="0" class="form-control travel-allowance-input" name="allowance_days" id="tpAllowanceDays">
-                        </div>
-                        <div class="col-md-4 travel-allowance-field">
-                            <label class="form-label fw-semibold">Allowance Amount</label>
-                            <input type="number" step="0.01" min="0" class="form-control travel-allowance-input" name="allowance_amount" id="tpAllowanceAmount" value="0" readonly>
-                        </div>
-                        <div class="col-md-4 travel-allowance-field">
-                            <label class="form-label fw-semibold">Allowance Remarks</label>
-                            <input type="text" class="form-control" name="allowance_remarks" id="tpAllowanceRemarks" maxlength="1000">
-                        </div>
                     </div>
                 </div>
 

@@ -34,9 +34,11 @@ class DtrOtEvaluationService
                 ->where('dtrdate', $date)
                 ->first();
 
-            if (!$row) {
-                $row = $this->buildDtrRowFromMachineLogs($employeeId, $date);
-            }
+            // Re-read raw punches when available. The final DTR may cap an
+            // unapproved late PM OUT at the regular schedule, while OT
+            // approval still needs the original punch for overlap.
+            $rawRow = $this->buildDtrRowFromMachineLogs($employeeId, $date);
+            $row = $rawRow ?: $row;
 
             $otMinutes = $this->computeApprovedOtMinutes($employee, $date, $row);
 

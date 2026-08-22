@@ -10,7 +10,7 @@
     @unless(request()->boolean('preview'))
         <div class="atd-toolbar">
             <button type="button" class="atd-button secondary" onclick="window.close()">Close</button>
-            <button type="button" class="atd-button" onclick="window.print()">Print ATD</button>
+            <button type="button" class="atd-button" onclick="window.print()">Print Authorization to Deduct</button>
         </div>
     @endunless
 
@@ -44,7 +44,7 @@
                 </div>
             </header>
 
-            <h1 class="atd-title">AUTHORIZATION TO DEDUCT (ATD)</h1>
+            <h1 class="atd-title">AUTHORIZATION TO DEDUCT</h1>
 
             <div class="atd-date-row">
                 <div class="atd-line-field">

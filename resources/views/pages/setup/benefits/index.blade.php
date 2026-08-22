@@ -108,6 +108,16 @@
             <div class="form-text">Per Day Present means the amount is multiplied by the employee's actual days present in the selected payroll period.</div>
           </div>
 
+          <div class="col-12" id="BenefitHalfDayWrapper" style="display:none;">
+            <label class="form-label">Half-Day Treatment</label>
+            <select class="form-select" name="per_day_half_day_mode">
+              <option value="half">Count half-day as 0.5 day</option>
+              <option value="exclude">Do not count half-days</option>
+              <option value="whole">Count half-day as 1 full day</option>
+            </select>
+            <div class="form-text">Used only for Per Day Present benefits.</div>
+          </div>
+
         </div>
       </div>
 

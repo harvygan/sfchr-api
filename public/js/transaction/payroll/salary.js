@@ -3,6 +3,7 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
+const SALARY_FILTER_STATE_KEY = 'hrmis.payroll-salary.filter-state.v1';
 
 let salaryGenerateModal = null;
 let salaryDetailModal = null;
@@ -13,6 +14,7 @@ let salaryColumns = [];
 let salaryGenerationTimer = null;
 let salaryGenerationStartedAt = 0;
 let salaryGenerationActive = false;
+let payrollPeriodAutoUpdating = false;
 const TABLE_IDS = ['salaryTable'];
 const stickySyncFrames = {};
 const SALARY_GENERATE_BUTTON_HTML = '<i class="bi bi-lightning-charge"></i> Generate';
@@ -29,13 +31,16 @@ $(document).ready(function () {
     salaryDetailModal = new bootstrap.Modal(document.getElementById('salaryDetailModal'));
 
     initSelect2();
+    restoreSalaryFilterState();
     initEvents();
     bindResizeEvents();
     applyPermissionControls();
     adjustVisibleTables();
     queueAllTableSync();
     syncMainCoverageDates();
+    autoDetectPayrollPeriodFromCoverage();
     syncGenerateModalWithMainFilters();
+    saveSalaryFilterState();
 
     if (PERMISSIONS.view) {
         viewPayrollSalary();
@@ -91,6 +96,10 @@ function initEvents() {
         if (['payMonth', 'payYear', 'payCutoff', 'payCoverageType'].includes(this.id)) {
             syncMainCoverageDates();
         }
+        if (['payCoverageType', 'payCoverageFrom', 'payCoverageTo'].includes(this.id)) {
+            autoDetectPayrollPeriodFromCoverage();
+        }
+        saveSalaryFilterState();
         autoLoadPayrollSalary();
     });
 
@@ -205,6 +214,72 @@ function getGenerateFilters() {
     };
 }
 
+function restoreSalaryFilterState() {
+    let saved;
+
+    try {
+        saved = JSON.parse(window.localStorage.getItem(SALARY_FILTER_STATE_KEY) || 'null');
+    } catch (error) {
+        return false;
+    }
+
+    if (!saved || typeof saved !== 'object') {
+        return false;
+    }
+
+    const selectValues = {
+        '#payBranch': saved.branch,
+        '#payDept': saved.department,
+        '#payMonth': saved.month,
+        '#payYear': saved.year,
+        '#payCutoff': saved.cutoff,
+        '#payCoverageType': saved.coverageType
+    };
+
+    Object.entries(selectValues).forEach(function ([selector, value]) {
+        const $select = $(selector);
+        const hasOption = value !== undefined && value !== null && $select.find('option').filter(function () {
+            return String(this.value) === String(value);
+        }).length > 0;
+
+        if (hasOption) {
+            setSelectUiValue(selector, value);
+        }
+    });
+
+    if (typeof saved.coverageFrom === 'string' && (!saved.coverageFrom || parseCoverageDate(saved.coverageFrom))) {
+        $('#payCoverageFrom').val(saved.coverageFrom);
+    }
+
+    if (typeof saved.coverageTo === 'string' && (!saved.coverageTo || parseCoverageDate(saved.coverageTo))) {
+        $('#payCoverageTo').val(saved.coverageTo);
+    }
+
+    if (saved.onHold !== undefined) {
+        $('#payOnHold').prop('checked', saved.onHold === true || saved.onHold === 1 || saved.onHold === '1');
+    }
+
+    return true;
+}
+
+function saveSalaryFilterState() {
+    try {
+        window.localStorage.setItem(SALARY_FILTER_STATE_KEY, JSON.stringify({
+            branch: String($('#payBranch').val() || ''),
+            department: String($('#payDept').val() || ''),
+            month: String($('#payMonth').val() || ''),
+            year: String($('#payYear').val() || ''),
+            cutoff: String($('#payCutoff').val() || ''),
+            coverageType: String($('#payCoverageType').val() || 'cutoff'),
+            coverageFrom: String($('#payCoverageFrom').val() || ''),
+            coverageTo: String($('#payCoverageTo').val() || ''),
+            onHold: $('#payOnHold').is(':checked')
+        }));
+    } catch (error) {
+        // The Salary page remains usable when browser storage is unavailable.
+    }
+}
+
 function syncGenerateModalWithMainFilters() {
     setSelectValue('#genPayBranch', $('#payBranch').val());
     setSelectValue('#genPayDept', $('#payDept').val());
@@ -283,6 +358,95 @@ function syncMainCoverageDates() {
 
     $('#payCoverageFrom').val(dates.fromDate);
     $('#payCoverageTo').val(dates.toDate);
+}
+
+/**
+ * Parse an HTML date input as a local calendar date. Using the local
+ * constructor avoids the UTC conversion that can move a date by one day.
+ */
+function parseCoverageDate(value) {
+    const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) {
+        return null;
+    }
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const date = new Date(year, month - 1, day);
+
+    if (
+        date.getFullYear() !== year ||
+        date.getMonth() !== month - 1 ||
+        date.getDate() !== day
+    ) {
+        return null;
+    }
+
+    return date;
+}
+
+/**
+ * Infer the payroll period from a custom coverage range:
+ * - a range ending on the 12th (including the usual previous-month start)
+ *   belongs to the 15th payroll;
+ * - a same-month range from the 13th through the 27th belongs to the 30th;
+ * - a complete calendar month belongs to the combined 15th & 30th period.
+ *
+ * Ambiguous custom ranges intentionally return an empty value so a user's
+ * explicit period choice is not unexpectedly replaced.
+ */
+function inferPayrollPeriodFromCoverageDates(fromValue, toValue) {
+    const from = parseCoverageDate(fromValue);
+    const to = parseCoverageDate(toValue);
+
+    if (!from || !to || to < from) {
+        return '';
+    }
+
+    const fromDay = from.getDate();
+    const toDay = to.getDate();
+    const sameMonth = from.getFullYear() === to.getFullYear() && from.getMonth() === to.getMonth();
+    const lastDayOfToMonth = new Date(to.getFullYear(), to.getMonth() + 1, 0).getDate();
+
+    if (sameMonth && fromDay === 1 && toDay === lastDayOfToMonth) {
+        return '3';
+    }
+
+    if (toDay <= 12) {
+        return '1';
+    }
+
+    if (sameMonth && fromDay >= 13 && fromDay <= 27 && toDay >= 13 && toDay <= 27) {
+        return '2';
+    }
+
+    return '';
+}
+
+function autoDetectPayrollPeriodFromCoverage() {
+    if (payrollPeriodAutoUpdating || ($('#payCoverageType').val() || 'cutoff') !== 'custom') {
+        return;
+    }
+
+    const inferredCutoff = inferPayrollPeriodFromCoverageDates(
+        $('#payCoverageFrom').val(),
+        $('#payCoverageTo').val()
+    );
+
+    if (!inferredCutoff || String($('#payCutoff').val() || '') === inferredCutoff) {
+        return;
+    }
+
+    payrollPeriodAutoUpdating = true;
+    try {
+        // Update the visible Select2 controls without firing another filter
+        // change event; the date-change handler will perform one reload.
+        setSelectUiValue('#payCutoff', inferredCutoff);
+        setSelectUiValue('#genPayCutoff', inferredCutoff);
+    } finally {
+        payrollPeriodAutoUpdating = false;
+    }
 }
 
 function openSalaryGenerateModal(employeeId = '', employeeName = '') {
@@ -530,6 +694,8 @@ function storePayrollSalary() {
                 setSelectUiValue('#payCoverageType', generateFilters.payroll_coverage_type || 'cutoff');
                 $('#payCoverageFrom').val(generateFilters.base_date_from || '');
                 $('#payCoverageTo').val(generateFilters.base_date_to || '');
+                autoDetectPayrollPeriodFromCoverage();
+                saveSalaryFilterState();
                 $('.pay-coverage-range').toggle((generateFilters.payroll_coverage_type || 'cutoff') !== 'cutoff');
 
                 clearTimeout(salaryLoadTimer);

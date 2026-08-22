@@ -311,7 +311,7 @@
                 return;
             }
 
-            window.openPrintPreview(routeWithId(OB_ROUTES.fieldWorkPrint, $(this).data('id')), 'Field Work Form Preview');
+            window.openPrintPreview(routeWithId(OB_ROUTES.fieldWorkPrint, $(this).data('id')), 'Official Business Preview');
         });
 
         $(window).on('resize orientationchange', debounce(function () {
@@ -376,7 +376,7 @@
                     <button type="button"
                             class="btn btn-sm btn-outline-primary btn-print-field-work"
                             data-id="${escapeHtml(row.id ?? '')}"
-                            title="Print Field Work Form">
+                            title="Print Official Business">
                         <i class="bi bi-printer"></i>
                     </button>
                 `

@@ -3,14 +3,14 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Field Work Form - OB #{{ $officialBusiness->id }}</title>
+    <title>Official Business - OB #{{ $officialBusiness->id }}</title>
     <link rel="stylesheet" href="{{ asset('css/print/field-work-form.css') }}">
 </head>
 <body>
     @unless(request()->boolean('preview'))
         <div class="fwf-toolbar">
             <button type="button" class="fwf-button secondary" onclick="window.close()">Close</button>
-            <button type="button" class="fwf-button" onclick="window.print()">Print Field Work Form</button>
+            <button type="button" class="fwf-button" onclick="window.print()">Print Official Business</button>
         </div>
     @endunless
 
@@ -37,7 +37,7 @@
                 </div>
             </header>
 
-            <h1 class="fwf-title"><span>FIELD WORK FORM</span></h1>
+            <h1 class="fwf-title"><span>OFFICIAL BUSINESS</span></h1>
 
             <section class="fwf-employee-grid">
                 <div class="fwf-field">

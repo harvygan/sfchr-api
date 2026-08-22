@@ -27,6 +27,7 @@ class BenefitModel extends Model
         'typebeni',
         'ratebeni',
         'computation_type',
+        'per_day_half_day_mode',
         'ssscon',
     ];
 

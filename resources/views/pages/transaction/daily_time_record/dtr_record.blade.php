@@ -975,13 +975,14 @@
                 <th width="140">No of Hr</th>
                 <th width="120">% Rate</th>
                 <th width="140">Rate per Hr</th>
+                <th width="220">Benefit</th>
                 <th width="140">Total</th>
               </tr>
             </thead>
             <tbody></tbody>
             <tfoot>
               <tr>
-                <th colspan="5" class="text-end">Total</th>
+                <th colspan="6" class="text-end">Total</th>
                 <th id="otPostGrandTotal">0.00</th>
               </tr>
             </tfoot>
@@ -1003,10 +1004,6 @@
               <option value="1">15th of the Month</option>
               <option value="2">30th of the Month</option>
             </select>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">Type of Benefit</label>
-            <select class="form-select" id="otPostBenefitType"></select>
           </div>
           <div class="col-md-2">
             <div class="text-muted small mb-1">Total</div>

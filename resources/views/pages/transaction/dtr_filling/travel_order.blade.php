@@ -198,7 +198,7 @@
             </div>
 
             <div class="col-md-4">
-              <label class="form-label">Payrollable Allowance?</label>
+              <label class="form-label">Per diem allowance?</label>
               <select class="form-select travel-allowance-input" name="is_payrollable" id="to_is_payrollable">
                 <option value="0">No</option>
                 <option value="1">Yes</option>

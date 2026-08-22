@@ -66,6 +66,87 @@ class DtrEvaluationServiceTest extends TestCase
         $this->assertSame(240, $method->invoke($this->service, null, '08:00:00'));
     }
 
+    public function test_late_pm_out_is_capped_and_approved_ot_is_kept_separately(): void
+    {
+        $method = new ReflectionMethod($this->service, 'normalizeRegularAndOtPunches');
+
+        $row = $method->invoke(
+            $this->service,
+            [
+                'amin' => '09:20:00',
+                'amout' => '12:00:00',
+                'pmin' => '14:00:00',
+                'pmout' => '19:00:00',
+            ],
+            [
+                'am_in' => '08:00:00',
+                'am_out' => '12:00:00',
+                'pm_in' => '13:00:00',
+                'pm_out' => '17:00:00',
+            ],
+            [['17:00:00', '19:00:00']]
+        );
+
+        $this->assertSame('17:00:00', $row['pmout']);
+        $this->assertSame('17:00:00', $row['otin']);
+        $this->assertSame('19:00:00', $row['otout']);
+    }
+
+    public function test_missing_pm_out_keeps_pm_half_missing_but_preserves_approved_ot(): void
+    {
+        $method = new ReflectionMethod($this->service, 'normalizeRegularAndOtPunches');
+
+        $row = $method->invoke(
+            $this->service,
+            [
+                'amin' => '09:20:00',
+                'amout' => '12:00:00',
+                'pmin' => '14:00:00',
+                'pmout' => null,
+            ],
+            [
+                'am_in' => '08:00:00',
+                'am_out' => '12:00:00',
+                'pm_in' => '13:00:00',
+                'pm_out' => '17:00:00',
+            ],
+            [['17:00:00', '19:00:00']]
+        );
+
+        $this->assertNull($row['pmout']);
+        $this->assertSame('17:00:00', $row['otin']);
+        $this->assertSame('19:00:00', $row['otout']);
+    }
+
+    public function test_am_in_only_keeps_regular_day_absent_while_ot_can_still_be_saved(): void
+    {
+        $method = new ReflectionMethod($this->service, 'normalizeRegularAndOtPunches');
+
+        $row = $method->invoke(
+            $this->service,
+            [
+                'amin' => '09:20:00',
+                'amout' => null,
+                'pmin' => null,
+                'pmout' => null,
+            ],
+            [
+                'am_in' => '08:00:00',
+                'am_out' => '12:00:00',
+                'pm_in' => '13:00:00',
+                'pm_out' => '17:00:00',
+            ],
+            [['17:00:00', '19:00:00']]
+        );
+
+        $this->assertSame('09:20:00', $row['amin']);
+        $this->assertNull($row['amout']);
+        $this->assertNull($row['pmin']);
+        $this->assertNull($row['pmout']);
+        $this->assertSame('17:00:00', $row['otin']);
+        $this->assertSame('19:00:00', $row['otout']);
+    }
+
     private function classify(array $logs): array
     {
         $method = new ReflectionMethod($this->service, 'classifyPunchesBySchedule');

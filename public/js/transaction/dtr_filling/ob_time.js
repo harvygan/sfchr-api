@@ -205,7 +205,7 @@ function bindEvents() {
             return;
         }
 
-        window.openPrintPreview(routeWithId(ROUTES.fieldWorkPrint, $(this).data('id')), 'Field Work Form Preview');
+        window.openPrintPreview(routeWithId(ROUTES.fieldWorkPrint, $(this).data('id')), 'Official Business Preview');
     });
 
     $('#employeeModal').on('shown.bs.modal', function () {
@@ -474,7 +474,7 @@ function loadObTime() {
 
                 if (PERMISSIONS.print) {
                     actionHtml += `
-                        <button type="button" class="btn btn-sm btn-outline-primary ob-action-btn btn-print-field-work" data-id="${escapeAttr(row.id)}" title="Print Field Work Form">
+                        <button type="button" class="btn btn-sm btn-outline-primary ob-action-btn btn-print-field-work" data-id="${escapeAttr(row.id)}" title="Print Official Business">
                             <i class="bi bi-printer"></i>
                         </button>
                     `;
@@ -534,7 +534,7 @@ function editOb(id) {
             $('#noted_by_id').val(row.noted_by_id || '');
             $('#noted_by_name').val(row.noted_by || '');
 
-            $('#obModalTitle').text('Edit Official Business Time');
+            $('#obModalTitle').text('Edit Official Business');
             obModalInstance.show();
         },
         errorCallback: function (xhr) {
@@ -761,7 +761,7 @@ function resetObForm() {
     $('#ob_am_out').val('12:00');
     $('#ob_pm_in').val('13:00');
     $('#ob_pm_out').val('17:00');
-    $('#obModalTitle').text('Official Business Time');
+    $('#obModalTitle').text('Official Business');
 }
 
 function openObModal() {

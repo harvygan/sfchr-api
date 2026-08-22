@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Official Business Time')
+@section('title', 'Official Business')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
@@ -13,7 +13,7 @@
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
-        <h5 class="mb-0 fw-semibold">Official Business Time</h5>
+        <h5 class="mb-0 fw-semibold">Official Business</h5>
         <small class="text-muted">Manage official business requests and reflected DTR hours.</small>
       </div>
 
@@ -83,7 +83,7 @@
             <i class="bi bi-briefcase"></i>
           </div>
           <div>
-            <h4 class="modal-title fw-semibold mb-0" id="obModalLabel">Official Business Time</h4>
+            <h4 class="modal-title fw-semibold mb-0" id="obModalLabel">Official Business</h4>
             <small>Create or update an official business record.</small>
           </div>
         </div>
@@ -148,14 +148,14 @@
                 </div>
                 <div>
                   <h6>Approval Routing</h6>
-                  <small>Assign employee who will note this request</small>
+                  <small>Assign the employee who will approve this request</small>
                 </div>
               </div>
 
               <div class="ob-card-body">
                 <div class="ob-routing-grid">
                   <div class="ob-input-block">
-                    <label class="form-label">Noted By</label>
+                    <label class="form-label">Approved By</label>
                     <div class="input-group ob-picker-group">
                       <input type="hidden" name="noted_by_id" id="noted_by_id" value="{{ $supervisorId ?? '' }}">
                       <input type="text"
@@ -254,8 +254,57 @@
                 </div>
               </div>
             </div>
-          </div>
 
+            <div class="ob-card">
+              <div class="ob-card-head">
+                <div class="ob-card-head-icon">
+                  <i class="bi bi-cash-coin"></i>
+                </div>
+                <div>
+                  <h6>Per diem allowance</h6>
+                  <small>Added to payroll after Official Business approval</small>
+                </div>
+              </div>
+
+              <div class="ob-card-body">
+                <div class="row g-3">
+                  <div class="col-md-4">
+                    <label class="form-label">Per diem allowance?</label>
+                    <select class="form-select ob-allowance-input" name="is_payrollable" id="obIsPayrollable">
+                      <option value="0">No</option>
+                      <option value="1">Yes</option>
+                    </select>
+                  </div>
+                  <div class="col-md-4 ob-allowance-field">
+                    <label class="form-label">Allowance Type</label>
+                    <select class="form-select ob-allowance-input" name="allowance_type" id="obAllowanceType">
+                      <option value="none">None</option>
+                      <option value="fixed">Fixed</option>
+                      <option value="per_day">Per Day</option>
+                      <option value="custom">Custom</option>
+                    </select>
+                  </div>
+                  <div class="col-md-4 ob-allowance-field">
+                    <label class="form-label">Allowance Rate</label>
+                    <input type="number" step="0.01" min="0" class="form-control ob-allowance-input" name="allowance_rate" id="obAllowanceRate" value="0">
+                  </div>
+                  <div class="col-md-4 ob-allowance-field">
+                    <label class="form-label">Allowance Days</label>
+                    <input type="number" step="0.01" min="0" class="form-control ob-allowance-input" name="allowance_days" id="obAllowanceDays">
+                  </div>
+                  <div class="col-md-4 ob-allowance-field">
+                    <label class="form-label">Allowance Amount</label>
+                    <input type="number" step="0.01" min="0" class="form-control ob-allowance-input" name="allowance_amount" id="obAllowanceAmount" value="0" readonly>
+                  </div>
+                  <div class="col-md-4 ob-allowance-field">
+                    <label class="form-label">Allowance Remarks</label>
+                    <input type="text" maxlength="1000" class="form-control ob-allowance-input" name="allowance_remarks" id="obAllowanceRemarks">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div>
         </div>
       </div>
 
@@ -283,7 +332,7 @@
       <div class="modal-header">
         <div>
           <h5 class="modal-title fw-bold mb-0" id="employeeModalLabel">Employee List</h5>
-          <small class="text-muted">Choose an employee for noted by</small>
+          <small class="text-muted">Choose the approving employee</small>
         </div>
 
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

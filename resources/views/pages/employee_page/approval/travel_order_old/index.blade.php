@@ -228,7 +228,7 @@
                         <div class="toa-card-body">
                             <div class="toa-info-grid toa-info-grid-2">
                                 <div class="toa-info-item">
-                                    <span class="toa-info-label">Payrollable</span>
+                                    <span class="toa-info-label">Per diem allowance</span>
                                     <div class="toa-info-value" id="view_is_payrollable"></div>
                                 </div>
                                 <div class="toa-info-item">

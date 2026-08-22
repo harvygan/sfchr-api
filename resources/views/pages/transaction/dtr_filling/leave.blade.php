@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Leave Filling')
+@section('title', 'Leave Filing')
 
 @php
     $today = now()->format('Y-m-d');
@@ -18,7 +18,7 @@
 
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
-                <h5 class="mb-0 fw-semibold">Leave Filling</h5>
+                <h5 class="mb-0 fw-semibold">Leave Filing</h5>
                 <small class="text-muted">Manage leave filings, approvals, and dis-approvals.</small>
             </div>
 
@@ -49,7 +49,7 @@
                         type="button"
                         role="tab"
                     >
-                        Leave Filling
+                        Leave Filing
                     </button>
                 </li>
 

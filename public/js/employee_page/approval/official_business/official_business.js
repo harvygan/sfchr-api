@@ -159,6 +159,7 @@ let isDisapproving = false;
         $('#view_pm_out').text('');
         $('#view_destination').text('');
         $('#view_purpose').text('');
+        $('#view_allowance').text('');
         $('#disapprove_reason').val('');
         $('#btnNoteOB').prop('disabled', false);
         $('#btnDisapproveOB').prop('disabled', false);
@@ -183,6 +184,10 @@ let isDisapproving = false;
         $('#view_pm_out').text(time12(row.pm_out || ''));
         $('#view_destination').text(row.destination || '');
         $('#view_purpose').text(row.purpose || '');
+        const allowance = row.is_payrollable
+            ? `${Number(row.allowance_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${String(row.allowance_type || 'custom').replaceAll('_', ' ')})`
+            : 'None';
+        $('#view_allowance').text(allowance);
         $('#view_status').text(row.status || '');
         $('#disapprove_reason').val(row.reason || '');
         setActionState(row);
@@ -262,9 +267,9 @@ let isDisapproving = false;
 
         Swal.fire({
             icon: 'question',
-            title: 'Mark this official business request as noted?',
+            title: 'Approve this official business request?',
             showCancelButton: true,
-            confirmButtonText: 'Noted',
+            confirmButtonText: 'Approve',
             cancelButtonText: 'Cancel'
         }).then(function (result) {
             if (!result.isConfirmed) {
@@ -284,15 +289,15 @@ let isDisapproving = false;
                 success: function (response) {
                     if (response?.success || response?.status) {
                         approvalModalInstance.hide();
-                        showAlert('success', 'Success', response.message || 'Official business noted successfully.');
+                        showAlert('success', 'Success', response.message || 'Official business approved successfully.');
                         loadApprovals();
                         return;
                     }
 
-                    showAlert('error', 'Error', response?.message || 'Noted action failed.');
+                        showAlert('error', 'Error', response?.message || 'Approval failed.');
                 },
                 error: function (xhr) {
-                    showAlert('error', 'Error', xhr.responseJSON?.message || 'Noted action failed.');
+                    showAlert('error', 'Error', xhr.responseJSON?.message || 'Approval failed.');
                 },
                 complete: function () {
                     isNoting = false;

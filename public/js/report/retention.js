@@ -275,7 +275,7 @@ $(function () {
         $('#btnRetentionPrintSettings').toggleClass('d-none', summary);
         $('#retentionReportSearch').toggleClass('d-none', summary);
         $('#retentionReportTitle').text(summary ? 'Retention Payroll Deduction Summary' : 'Retention Authorization Report');
-        $('#retentionReportSubtitle').text(summary ? 'Actual posted retention payroll deductions only.' : 'Monitor Authorization to Deduct requests and print historical ATD forms from snapshots.');
+        $('#retentionReportSubtitle').text(summary ? 'Actual posted retention payroll deductions only.' : 'Monitor Authorization to Deduct requests and print historical Authorization to Deduct forms from snapshots.');
         if (retentionReportTable) retentionReportTable.columns.adjust().draw(false);
         if (summary) loadRetentionPayrollSummary();
     }

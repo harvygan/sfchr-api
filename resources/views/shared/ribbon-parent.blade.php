@@ -83,6 +83,7 @@
         str_starts_with($path, 'employee_page/memos') => 'employee-others',
         str_starts_with($path, 'employee_page/announcements') => 'employee-others',
         str_starts_with($path, 'employee_page/approval') => 'approval',
+        str_starts_with($path, 'employee_page/retention-approvals') => 'approval',
         str_starts_with($path, 'employee_page/issued-items') => 'employee-others',
         str_starts_with($path, 'employee_page/employee-pay-slip') => 'employee-others',
         str_starts_with($path, 'employee_page/payables') => 'employee-others',
@@ -152,7 +153,7 @@
             </button>
 
             <button class="rb-tab {{ $activeRibbon === 'filling' ? 'is-active' : '' }}" type="button" data-ribbon="filling" role="tab">
-              <span class="rb-tab-label rb-tab-label--full">Filling</span>
+              <span class="rb-tab-label rb-tab-label--full">Filing</span>
               <span class="rb-tab-label rb-tab-label--short">File</span>
             </button>
 

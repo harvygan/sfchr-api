@@ -11,7 +11,7 @@
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
-                <h5 class="mb-0 fw-semibold">Cash Advance / Bale</h5>
+                <h5 class="mb-0 fw-semibold">Cash Advance</h5>
                 <small class="text-muted">Submit cash advance requests and monitor deduction status.</small>
             </div>
             <button

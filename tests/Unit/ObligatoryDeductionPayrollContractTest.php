@@ -66,6 +66,36 @@ class ObligatoryDeductionPayrollContractTest extends TestCase
         self::assertStringContainsString('autoUpdateAndLoad();', $saveFunction);
     }
 
+    public function test_combined_period_benefits_are_available_on_each_half_month_payroll(): void
+    {
+        $service = $this->source('app/Services/Payroll/PayrollSalaryGenerationService.php');
+
+        self::assertStringContainsString(
+            '$schedulePeriods = $cutoff === 3 ? [3] : [$cutoff, 3];',
+            $service
+        );
+        self::assertStringContainsString(
+            "->whereIn('bs.schedtype', \$schedulePeriods)",
+            $service
+        );
+        self::assertStringContainsString(
+            "->groupBy('payid')",
+            $service
+        );
+    }
+
+    public function test_benefit_setup_exposes_a_half_day_policy_for_per_day_benefits(): void
+    {
+        $controller = $this->source('app/Http/Controllers/Pages/Setup/BenefitController.php');
+        $view = $this->source('resources/views/pages/setup/benefits/index.blade.php');
+        $script = $this->source('public/js/setup/benefits.js');
+
+        self::assertStringContainsString("'per_day_half_day_mode' => 'nullable|in:exclude,half,whole'", $controller);
+        self::assertStringContainsString('id="BenefitHalfDayWrapper"', $view);
+        self::assertStringContainsString('name="per_day_half_day_mode"', $view);
+        self::assertStringContainsString('toggleBenefitHalfDayMode()', $script);
+    }
+
     private function source(string $relativePath): string
     {
         $source = file_get_contents(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath));

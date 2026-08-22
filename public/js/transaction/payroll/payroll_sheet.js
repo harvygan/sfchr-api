@@ -3,6 +3,7 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
+const PAYROLL_SHEET_FILTER_STATE_KEY = 'hrmis.payroll-sheet.filter-state.v1';
 
 let payrollSheetTable = null;
 let payrollSheetRequestSequence = 0;
@@ -12,10 +13,12 @@ const stickySyncFrames = {};
 
 $(document).ready(function () {
     initPayrollSheetSelect2();
+    restorePayrollSheetFilterState();
     bindPayrollSheetEvents();
     bindResizeEvents();
     applyPayrollSheetPermissions();
     syncPayrollSheetCoverageDates();
+    savePayrollSheetFilterState();
     adjustVisibleTables();
     queueAllTableSync();
 
@@ -57,6 +60,7 @@ function bindPayrollSheetEvents() {
             syncPayrollSheetCoverageDates();
         }
 
+        savePayrollSheetFilterState();
         loadPayrollSheet();
     });
 
@@ -181,6 +185,75 @@ function getPayrollSheetFilters() {
     };
 }
 
+function restorePayrollSheetFilterState() {
+    let saved;
+
+    try {
+        saved = JSON.parse(window.localStorage.getItem(PAYROLL_SHEET_FILTER_STATE_KEY) || 'null');
+    } catch (error) {
+        return false;
+    }
+
+    if (!saved || typeof saved !== 'object') {
+        return false;
+    }
+
+    const selectValues = {
+        '#psBranch': saved.branch,
+        '#psDept': saved.department,
+        '#psMonth': saved.month,
+        '#psYear': saved.year,
+        '#psCutoff': saved.cutoff,
+        '#psCoverageType': saved.coverageType
+    };
+
+    Object.entries(selectValues).forEach(function ([selector, value]) {
+        const $select = $(selector);
+        const hasOption = value !== undefined && value !== null && $select.find('option').filter(function () {
+            return String(this.value) === String(value);
+        }).length > 0;
+
+        if (hasOption) {
+            $select.val(value);
+            if ($select.hasClass('select2-hidden-accessible')) {
+                $select.trigger('change.select2');
+            }
+        }
+    });
+
+    if (typeof saved.coverageFrom === 'string') {
+        $('#psCoverageFrom').val(saved.coverageFrom);
+    }
+
+    if (typeof saved.coverageTo === 'string') {
+        $('#psCoverageTo').val(saved.coverageTo);
+    }
+
+    if (saved.onHold !== undefined) {
+        $('#psOnHold').prop('checked', saved.onHold === true || saved.onHold === 1 || saved.onHold === '1');
+    }
+
+    return true;
+}
+
+function savePayrollSheetFilterState() {
+    try {
+        window.localStorage.setItem(PAYROLL_SHEET_FILTER_STATE_KEY, JSON.stringify({
+            branch: String($('#psBranch').val() || ''),
+            department: String($('#psDept').val() || ''),
+            month: String($('#psMonth').val() || ''),
+            year: String($('#psYear').val() || ''),
+            cutoff: String($('#psCutoff').val() || ''),
+            coverageType: String($('#psCoverageType').val() || 'cutoff'),
+            coverageFrom: String($('#psCoverageFrom').val() || ''),
+            coverageTo: String($('#psCoverageTo').val() || ''),
+            onHold: $('#psOnHold').is(':checked')
+        }));
+    } catch (error) {
+        // Payroll Sheet remains usable when browser storage is unavailable.
+    }
+}
+
 function computePayrollSheetCoverageDates() {
     const month = parseInt($('#psMonth').val(), 10);
     const year = parseInt($('#psYear').val(), 10);
@@ -210,8 +283,14 @@ function computePayrollSheetCoverageDates() {
 }
 
 function syncPayrollSheetCoverageDates() {
+    const coverageType = $('#psCoverageType').val() || 'cutoff';
+    $('.ps-coverage-range').toggle(coverageType !== 'cutoff');
+
+    if (coverageType === 'custom') {
+        return;
+    }
+
     const dates = computePayrollSheetCoverageDates();
-    $('.ps-coverage-range').toggle(($('#psCoverageType').val() || 'cutoff') !== 'cutoff');
     $('#psCoverageFrom').val(dates.fromDate);
     $('#psCoverageTo').val(dates.toDate);
 }

@@ -42,4 +42,21 @@ class PayrollAttendanceCalculatorTest extends TestCase
 
         $this->assertSame(0.5, $calculator->daysWorked($rows));
     }
+
+    public function test_per_day_benefits_can_ignore_or_promote_a_worked_half_day(): void
+    {
+        $calculator = new PayrollAttendanceCalculator();
+        $rows = [
+            (object) [
+                'nlateam' => 0,
+                'nlateoutam' => 0,
+                'nlatepm' => 120,
+                'nlateoutpm' => 120,
+            ],
+        ];
+
+        $this->assertSame(0.5, $calculator->daysWorked($rows, 'half'));
+        $this->assertSame(0.0, $calculator->daysWorked($rows, 'exclude'));
+        $this->assertSame(1.0, $calculator->daysWorked($rows, 'whole'));
+    }
 }
