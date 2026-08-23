@@ -12,7 +12,7 @@ class EmployeeAccountRestrictionController extends Controller
     public function __construct(
         private readonly MemoRestrictionService $memoRestrictionService
     ) {
-        $this->middleware(['auth', 'role:employee']);
+        $this->middleware(['auth']);
     }
 
     public function index()

@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Permission;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -14,6 +15,10 @@ class EnhancementPermissionSeeder extends Seeder
 
     public function run(): void
     {
+        if (! Schema::hasColumn('roles', 'is_employee_role') || ! Schema::hasColumn('permissions', 'permission_context')) {
+            throw new \RuntimeException('Stage 1 authorization context schema is required before seeding roles and permissions.');
+        }
+
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         DB::transaction(function (): void {
@@ -46,6 +51,12 @@ class EnhancementPermissionSeeder extends Seeder
                     $payload[$column] = $permission[$column];
                 }
             }
+
+            $payload['permission_context'] = in_array($permission['name'], PermissionContextSeeder::SHARED_PERMISSIONS, true)
+                ? Permission::CONTEXT_SHARED
+                : (in_array($permission['name'], PermissionContextSeeder::EMPLOYEE_PERMISSIONS, true)
+                    ? Permission::CONTEXT_EMPLOYEE
+                    : Permission::CONTEXT_ADMIN);
 
             if (! DB::table('permissions')
                 ->where('name', $permission['name'])
@@ -154,40 +165,43 @@ class EnhancementPermissionSeeder extends Seeder
             'employee service charge approval disapprove',
         ];
 
-        $this->assignPermissionsToMatchingRoles(
-            ['%admin%', '%super%', '%hr%', '%payroll%', '%accounting%'],
-            array_values(array_unique(array_merge($adminNames, $managerNames)))
+        $this->assignPermissionsToNamedRoles(
+            ['admin', 'administrator', 'super-admin', 'hr', 'hr_head', 'payroll', 'accounting_department'],
+            $adminNames,
+            false
         );
 
-        $this->assignPermissionsToMatchingRoles(
-            ['%employee%', '%user%'],
-            $employeeNames
+        $this->assignPermissionsToNamedRoles(
+            [(string) config('authorization.default_employee_role', 'employee')],
+            $employeeNames,
+            true
         );
 
-        $this->assignPermissionsToMatchingRoles(
-            ['%manager%', '%gm%', '%head%', '%supervisor%', '%operations%'],
-            $managerNames
-        );
+        // Manager approvals run inside Employee Pages. They are intentionally not
+        // assigned by role-name pattern; Employee-context manager roles receive
+        // them explicitly through Role Privileges.
     }
 
-    private function assignPermissionsToMatchingRoles(array $rolePatterns, array $permissionNames): void
+    private function assignPermissionsToNamedRoles(array $roleNames, array $permissionNames, bool $employeeContext): void
     {
+        $allowedContexts = $employeeContext
+            ? [Permission::CONTEXT_EMPLOYEE, Permission::CONTEXT_SHARED]
+            : [Permission::CONTEXT_ADMIN, Permission::CONTEXT_SHARED];
+
         $permissionIds = DB::table('permissions')
             ->where('guard_name', $this->guard)
             ->whereIn('name', $permissionNames)
+            ->whereIn('permission_context', $allowedContexts)
             ->pluck('id');
 
         if ($permissionIds->isEmpty()) {
             return;
         }
 
-        $roles = DB::table('roles')->where('guard_name', $this->guard);
-
-        $roles->where(function ($query) use ($rolePatterns): void {
-            foreach ($rolePatterns as $pattern) {
-                $query->orWhere('name', 'like', $pattern);
-            }
-        });
+        $roles = DB::table('roles')
+            ->where('guard_name', $this->guard)
+            ->whereIn('name', $roleNames)
+            ->where('is_employee_role', $employeeContext);
 
         foreach ($roles->pluck('id') as $roleId) {
             foreach ($permissionIds as $permissionId) {
@@ -262,8 +276,23 @@ class EnhancementPermissionSeeder extends Seeder
                 continue;
             }
 
+            $targetContext = DB::table('permissions')->where('id', $targetId)->value('permission_context');
+
             if (Schema::hasTable('role_has_permissions')) {
                 foreach (DB::table('role_has_permissions')->where('permission_id', $sourceId)->pluck('role_id') as $roleId) {
+                    $role = DB::table('roles')->where('id', $roleId)->first(['is_employee_role']);
+                    if ($role === null || $role->is_employee_role === null || $targetContext === null) {
+                        continue;
+                    }
+
+                    $compatible = $targetContext === Permission::CONTEXT_SHARED
+                        || ($targetContext === Permission::CONTEXT_EMPLOYEE && (bool) $role->is_employee_role)
+                        || ($targetContext === Permission::CONTEXT_ADMIN && ! (bool) $role->is_employee_role);
+
+                    if (! $compatible) {
+                        continue;
+                    }
+
                     DB::table('role_has_permissions')->updateOrInsert([
                         'permission_id' => $targetId,
                         'role_id' => $roleId,
@@ -271,15 +300,8 @@ class EnhancementPermissionSeeder extends Seeder
                 }
             }
 
-            if (Schema::hasTable('model_has_permissions')) {
-                foreach (DB::table('model_has_permissions')->where('permission_id', $sourceId)->get() as $row) {
-                    DB::table('model_has_permissions')->updateOrInsert([
-                        'permission_id' => $targetId,
-                        'model_type' => $row->model_type,
-                        'model_id' => $row->model_id,
-                    ]);
-                }
-            }
+            // Direct model permissions are not propagated. Account access is
+            // intentionally managed through one context-compatible role.
         }
     }
 

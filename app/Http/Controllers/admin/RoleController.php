@@ -3,9 +3,10 @@
 namespace App\Http\Controllers\admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Role;
+use App\Models\Permission;
 use Illuminate\Http\Request;
-use Spatie\Permission\Models\Role;
-use Spatie\Permission\Models\Permission;
+use Illuminate\Support\Facades\DB;
 
 class RoleController extends Controller
 {
@@ -23,14 +24,31 @@ class RoleController extends Controller
     {
         $request->validate([
             'name' => 'required|string|unique:roles,name',
+            'is_employee_role' => 'required|boolean',
             'permissions' => 'array',
+            'permissions.*' => 'integer|exists:permissions,id',
         ]);
 
-        $role = Role::create(['name' => $request->name]);
+        $role = DB::transaction(function () use ($request): Role {
+            $role = Role::create([
+                'name' => $request->name,
+                'guard_name' => 'web',
+                'is_employee_role' => $request->boolean('is_employee_role'),
+            ]);
+            $permissions = Permission::query()
+                ->whereIn('id', $request->input('permissions', []))
+                ->where('guard_name', 'web')
+                ->allowedForRole($role)
+                ->get();
 
-        if ($request->has('permissions')) {
-            $role->syncPermissions($request->permissions);
-        }
+            if ($permissions->count() !== count(array_unique($request->input('permissions', [])))) {
+                abort(422, 'One or more permissions are invalid for this role context.');
+            }
+
+            $role->syncPermissions($permissions);
+
+            return $role;
+        });
 
         return response()->json(['status' => 'success', 'role' => $role]);
     }

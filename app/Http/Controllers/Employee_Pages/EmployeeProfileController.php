@@ -17,7 +17,7 @@ class EmployeeProfileController extends Controller
 {
     public function __construct()
     {
-        $this->middleware(['role:employee']);
+        $this->middleware(['auth']);
     }
 
     public function updatePhoto(Request $request): JsonResponse

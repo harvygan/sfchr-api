@@ -60,6 +60,7 @@
                             <th>Username</th>
                             <th>Full Name</th>
                             <th>Position</th>
+                            <th>Context</th>
                             <th>Role</th>
                             <th class="text-end">Action</th>
                         </tr>
@@ -98,6 +99,12 @@
 
                 <div class="modal-body pt-4">
                     <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label">Account Context</label>
+                            <div><span class="badge bg-secondary" id="u_context_badge">Back Office</span></div>
+                            <small class="text-muted">Context is stored on the account and cannot be edited through Username Management.</small>
+                        </div>
+
                         <div class="col-12">
                             <label class="form-label">User Role</label>
                             <select class="form-select" name="role_name" id="u_role" required

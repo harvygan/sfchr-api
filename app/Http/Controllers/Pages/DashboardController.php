@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -17,12 +16,8 @@ class DashboardController extends Controller
         $this->middleware('auth');
     }
 
-    public function index(): View|RedirectResponse
+    public function index(): View
     {
-        if (auth()->user()?->hasRole('employee')) {
-            return redirect()->route('employee_page.dashboard');
-        }
-
         $totalEmployees = EmployeeModel::count();
         $totalBranches = ComBranch::count();
         $totalDepartments = DepartmentModel::count();

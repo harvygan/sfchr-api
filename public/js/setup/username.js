@@ -22,7 +22,7 @@ $(document).ready(function () {
         pageLength: 10,
         columnDefs: [
             { targets: 0, orderable: false, searchable: false, className: 'text-center' },
-            { targets: 5, orderable: false, searchable: false, className: 'text-end' }
+            { targets: 6, orderable: false, searchable: false, className: 'text-end' }
         ],
         drawCallback: function () {
             const api = this.api();
@@ -86,17 +86,21 @@ function loadUsers() {
             USER_CACHE = res.data?.users || [];
             USER_ROLES = res.data?.levels || [];
 
-            fillRoles(USER_ROLES);
+            fillRoles(USER_ROLES, 'backoffice');
             renderUsers(USER_CACHE);
         }
     });
 }
 
-function fillRoles(roles) {
+function fillRoles(roles, context = 'backoffice') {
     const $sel = $('#u_role');
     $sel.empty().append('<option value="" disabled selected>Select user role</option>');
 
-    roles.forEach(r => {
+    roles.filter(r => {
+        if (context === 'employee') return r.is_employee_role === true || r.is_employee_role === 1;
+        if (context === 'backoffice') return r.is_employee_role === false || r.is_employee_role === 0;
+        return false;
+    }).forEach(r => {
         $sel.append(`<option value="${escapeHtml(r.name)}">${escapeHtml(r.name)}</option>`);
     });
 }
@@ -109,6 +113,11 @@ function renderUsers(rows) {
         const fullname = escapeHtml(r.fullname);
         const position = escapeHtml(r.position);
         const roleName = escapeHtml(r.role_name);
+        const context = r.account_context === 'employee'
+            ? '<span class="badge bg-primary">Employee Pages</span>'
+            : (r.account_context === 'backoffice'
+                ? '<span class="badge bg-secondary">Back Office</span>'
+                : '<span class="badge bg-warning text-dark">Unresolved</span>');
 
         let actions = `<div class="d-flex justify-content-end gap-1">`;
 
@@ -135,6 +144,7 @@ function renderUsers(rows) {
             username,
             fullname,
             position,
+            context,
             roleName,
             actions
         ];
@@ -146,9 +156,17 @@ function renderUsers(rows) {
 function openUserModal(row = null) {
     $('#userForm')[0].reset();
     $('#u_id').val('');
-    fillRoles(USER_ROLES);
+    const accountContext = row ? row.account_context : 'backoffice';
+    fillRoles(USER_ROLES, accountContext);
+    $('#u_context_badge')
+        .toggleClass('bg-primary', accountContext === 'employee')
+        .toggleClass('bg-secondary', accountContext === 'backoffice')
+        .toggleClass('bg-warning text-dark', accountContext !== 'employee' && accountContext !== 'backoffice')
+        .text(accountContext === 'employee' ? 'Employee Pages' : (accountContext === 'backoffice' ? 'Back Office' : 'Unresolved'));
 
     const isEdit = !!row;
+    const isResolved = accountContext === 'employee' || accountContext === 'backoffice';
+    $('#userModalSubmit').prop('disabled', isEdit && !isResolved);
 
     if (isEdit) {
         $('#userModalTitle').text('Edit Record');
@@ -162,12 +180,17 @@ function openUserModal(row = null) {
         $('#u_pass').prop('required', false);
         $('#u_pass2').prop('required', false);
 
-        if (!PERM.assign) {
+        if (!isResolved) {
+            $('#u_role').prop('disabled', true);
+            $('#userModalSubmit').prop('disabled', true);
+        } else if (!PERM.assign) {
             $('#u_role').prop('disabled', true);
         } else {
             $('#u_role').prop('disabled', false);
+            $('#userModalSubmit').prop('disabled', false);
         }
     } else {
+        $('#userModalSubmit').prop('disabled', false);
         $('#userModalTitle').text('Add Record');
         $('#pwNote').hide();
 
@@ -234,6 +257,11 @@ function saveUser() {
             if (xhr.status === 422 && xhr.responseJSON?.errors) {
                 const errs = xhr.responseJSON.errors;
                 Swal.fire('Validation', errs[Object.keys(errs)[0]][0], 'warning');
+                return;
+            }
+
+            if (xhr.status === 422) {
+                Swal.fire('Validation', xhr.responseJSON?.message || 'Validation failed.', 'warning');
                 return;
             }
 

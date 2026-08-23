@@ -18,6 +18,8 @@ use App\Models\PositionModel;
 use App\Models\Sex;
 use App\Models\TaxTableNameModel;
 use App\Models\UserManagement\UserModel;
+use App\Services\Employee\EmployeeAccountLifecycleService;
+use App\Services\Employee\EmployeeAccountResolution;
 use App\Services\System\ActivityLogger;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
@@ -35,7 +37,8 @@ class EmployeeController extends Controller
     private const MODULE_KEY = 'employee';
 
     public function __construct(
-        private readonly ActivityLogger $activityLogger
+        private readonly ActivityLogger $activityLogger,
+        private readonly EmployeeAccountLifecycleService $employeeAccounts
     ) {
         $this->middleware('auth');
     }
@@ -125,20 +128,22 @@ class EmployeeController extends Controller
         return implode(' ', $parts);
     }
 
-    private function syncEmployeeToUser(EmployeeModel $employee): UserModel
+    private function syncEmployeeToUser(
+        EmployeeModel $employee,
+        ?EmployeeAccountResolution $resolution = null,
+        array $accountOverrides = []
+    ): EmployeeAccountResolution
     {
         $fullname = $this->buildEmployeeFullname($employee);
-
-        $user = UserModel::firstOrNew([
-            'employee_id' => $employee->id,
-        ]);
+        $resolution ??= $this->employeeAccounts->resolveForProvisioning($employee);
+        $user = $resolution->account;
 
         $user->fullname = $fullname;
         $user->dept = $employee->dept;
         $user->position = $employee->empos;
-        $user->role_type = 5;
 
-        if (! $user->exists) {
+        if ($resolution->wasCreated()) {
+            $user->role_type = 5;
             $user->levid = 5;
             $user->username = $employee->accname ?: null;
             $user->uname = $employee->accname ?: null;
@@ -148,13 +153,17 @@ class EmployeeController extends Controller
             }
         }
 
-        $user->save();
+        foreach ($accountOverrides as $attribute => $value) {
+            if (! in_array($attribute, ['username', 'uname', 'spassword'], true)) {
+                continue;
+            }
 
-        if (! $user->hasRole('employee')) {
-            $user->assignRole('employee');
+            $user->{$attribute} = $value;
         }
 
-        return $user;
+        $user->save();
+
+        return $resolution;
     }
 
     public function loadEmployee(): JsonResponse
@@ -230,7 +239,9 @@ class EmployeeController extends Controller
             ], 404);
         }
 
-        $user = UserModel::where('employee_id', $id)->first();
+        $user = UserModel::where('employee_id', $id)
+            ->where('account_context', UserModel::CONTEXT_EMPLOYEE)
+            ->first();
 
         return response()->json([
             'status' => true,
@@ -248,6 +259,8 @@ class EmployeeController extends Controller
         try {
             abort_unless(auth()->user()?->can('update employee'), 403);
 
+            DB::beginTransaction();
+
             $employee = EmployeeModel::with([
                 'department:id,name',
                 'branchDetail:id,name',
@@ -255,10 +268,11 @@ class EmployeeController extends Controller
                 'taxExemption:id,taxtitle',
                 'remark:id,title',
                 'supervisor:id,ecode,lname,fname,mname',
-            ])->findOrFail($request->id);
+            ])->lockForUpdate()->findOrFail($request->id);
 
-            $existingUser = UserModel::where('employee_id', $employee->id)->first();
-            $oldUsername = $existingUser?->username ?? $employee->accname;
+            $resolution = $this->employeeAccounts->resolveForProvisioning($employee);
+            $existingUser = $resolution->account;
+            $oldUsername = $existingUser->username ?? $employee->accname;
 
             $validated = $request->validate([
                 'id' => ['required', 'integer', 'exists:employee,id'],
@@ -267,10 +281,7 @@ class EmployeeController extends Controller
                     'string',
                     'max:100',
                     Rule::unique('employee', 'accname')->ignore($request->id, 'id'),
-                    Rule::unique('muser', 'username')->ignore(
-                        UserModel::where('employee_id', $request->id)->value('id'),
-                        'id'
-                    ),
+                    Rule::unique('muser', 'username')->ignore($existingUser->id, 'id'),
                 ],
                 'accpass' => [
                     $employee->accpass ? 'nullable' : 'required',
@@ -278,8 +289,6 @@ class EmployeeController extends Controller
                     'max:100',
                 ],
             ]);
-
-            DB::beginTransaction();
 
             $employee->accname = $validated['accname'];
 
@@ -292,30 +301,16 @@ class EmployeeController extends Controller
 
             $employee->save();
 
-            $user = UserModel::firstOrNew([
-                'employee_id' => $employee->id,
-            ]);
-
-            $user->fullname = $this->buildEmployeeFullname($employee);
-            $user->dept = $employee->dept;
-            $user->position = $employee->empos;
-            $user->role_type = 5;
-            $user->username = $validated['accname'];
-            $user->uname = $validated['accname'];
-
+            $accountOverrides = [
+                'username' => $validated['accname'],
+                'uname' => $validated['accname'],
+            ];
             if ($hashedPassword !== null) {
-                $user->spassword = $hashedPassword;
+                $accountOverrides['spassword'] = $hashedPassword;
             }
 
-            if (! $user->exists) {
-                $user->levid = 5;
-            }
-
-            $user->save();
-
-            if (! $user->hasRole('employee')) {
-                $user->assignRole('employee');
-            }
+            $resolution = $this->syncEmployeeToUser($employee, $resolution, $accountOverrides);
+            $user = $resolution->account;
 
             DB::commit();
 
@@ -337,7 +332,9 @@ class EmployeeController extends Controller
                 'message' => 'Employee account saved successfully.',
             ]);
         } catch (ValidationException $e) {
-            DB::rollBack();
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
 
             return response()->json([
                 'status' => false,
@@ -345,11 +342,15 @@ class EmployeeController extends Controller
                 'errors' => $e->errors(),
             ], 422);
         } catch (\Throwable $e) {
-            DB::rollBack();
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
+
+            report($e);
 
             return response()->json([
                 'status' => false,
-                'message' => $e->getMessage(),
+                'message' => 'Employee account provisioning could not be completed. Please try again or contact an administrator.',
             ], 500);
         }
     }
@@ -420,11 +421,25 @@ class EmployeeController extends Controller
             }
 
             $employeeSummary = $this->describeEmployee($employee);
-            $hadLinkedUser = UserModel::where('employee_id', $employee->id)->exists();
+            try {
+                $this->employeeAccounts->assertEmployeeDeletionAllowed($employee);
+            } catch (\RuntimeException $exception) {
+                DB::rollBack();
+
+                return response()->json([
+                    'status' => false,
+                    'code' => 409,
+                    'message' => $exception->getMessage(),
+                ], 409);
+            }
+
+            $hadLinkedUser = UserModel::where('employee_id', $employee->id)
+                ->where('account_context', UserModel::CONTEXT_EMPLOYEE)
+                ->exists();
             $photoPath = $employee->eminfo?->image;
             $documentPaths = $employee->employee201Documents->pluck('file_path')->filter()->values()->all();
 
-            UserModel::where('employee_id', $employee->id)->delete();
+            $this->employeeAccounts->deleteEmployeeAccount($employee);
             Employee201Document::where('employee_id', $employee->id)->delete();
 
             $employee->delete();
@@ -567,7 +582,7 @@ class EmployeeController extends Controller
             $oldEmployee = null;
 
             if ($id) {
-                $employee = EmployeeModel::findOrFail($id);
+                $employee = EmployeeModel::query()->lockForUpdate()->findOrFail($id);
                 $oldEmployee = $employee->getOriginal();
                 $employee->fill($employeePayload);
                 $employee->save();
@@ -740,7 +755,9 @@ class EmployeeController extends Controller
                 ],
             ]);
         } catch (ValidationException $e) {
-            DB::rollBack();
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
 
             return response()->json([
                 'status' => false,
@@ -748,13 +765,15 @@ class EmployeeController extends Controller
                 'errors' => $e->errors(),
             ], 422);
         } catch (\Throwable $e) {
-            DB::rollBack();
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
+
+            report($e);
 
             return response()->json([
                 'status' => false,
-                'message' => $e->getMessage(),
-                'line' => $e->getLine(),
-                'file' => $e->getFile(),
+                'message' => 'Employee information could not be saved. Please try again or contact an administrator.',
             ], 500);
         }
     }

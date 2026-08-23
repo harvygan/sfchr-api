@@ -1,12 +1,16 @@
 @php
     $path = request()->path();
     $authUser = Auth::user();
+    $isEmployeeContext = $authUser instanceof \App\Models\UserManagement\UserModel
+        && $authUser->hasValidEmployeeContext();
+    $isBackOfficeContext = $authUser instanceof \App\Models\UserManagement\UserModel
+        && $authUser->hasValidBackOfficeContext();
     $userFullname = trim((string) ($authUser->fullname ?? 'User'));
     $userInitials = collect(preg_split('/\s+/', $userFullname, -1, PREG_SPLIT_NO_EMPTY))
         ->take(2)
         ->map(fn ($part) => strtoupper(substr($part, 0, 1)))
         ->implode('') ?: 'U';
-    $userPhotoUrl = $authUser?->employee?->eminfo?->photo_url;
+    $userPhotoUrl = null;
     $employeeAnnouncementHasUnseen = false;
     $employeeApprovalHasPending = false;
     $employeeProfile = null;
@@ -24,7 +28,7 @@
         'total' => 0,
     ];
 
-    if ($authUser?->hasRole('employee')) {
+    if ($isEmployeeContext) {
         $employeeRecord = \App\Models\EmployeeModel::query()
             ->with([
                 'eminfo.sexDetail',
@@ -34,9 +38,7 @@
                 'branchDetail',
                 'supervisor',
             ])
-            ->where('id', $authUser->employee_id ?? 0)
-            ->orWhere('accname', $authUser->username ?? '')
-            ->first();
+            ->find($authUser->employee_id);
 
         if ($employeeRecord) {
             $employeeProfile = $employeeRecord;
@@ -110,11 +112,12 @@
     data-active-ribbon="{{ $activeRibbon }}">
 
     <div class="rb-top">
-        <a class="rb-brand" href="{{ url('/dashboard') }}">
+        <a class="rb-brand" href="{{ $isEmployeeContext ? route('employee_page.dashboard') : url('/dashboard') }}">
             <span class="rb-brand-text">HR MANAGEMENT</span>
         </a>
 
         <nav class="rb-tabs" role="tablist" aria-label="Ribbon Tabs">
+            @if($isBackOfficeContext)
             @can('setup')
                 <button class="rb-tab {{ $activeRibbon === 'setup' ? 'is-active' : '' }}" type="button" data-ribbon="setup" role="tab">
                     <span>Setup</span>
@@ -138,10 +141,11 @@
                   <span>Utilities</span>
                 </button>
             @endcanany
+            @endif
 
 
 
-            @hasrole('employee')
+            @if($isEmployeeContext)
             <button
                 class="rb-tab {{ request()->routeIs('employee_page.dashboard') ? 'is-active' : '' }}"
                 type="button"
@@ -172,7 +176,7 @@
                   <span class="rb-tab-dot" aria-label="Unread announcements"></span>
               @endif
             </button>
-            @endhasrole
+            @endif
         </nav>
 
         <div class="rb-right">

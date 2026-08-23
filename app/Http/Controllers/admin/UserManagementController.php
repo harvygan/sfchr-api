@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Role;
 use App\Models\UserManagement\UserModel;
 use Illuminate\Http\Request;
-use Spatie\Permission\Models\Role;
 
 class UserManagementController extends Controller
 {
@@ -29,6 +29,7 @@ class UserManagementController extends Controller
             'dept'     => $request->dept,
             'position' => $request->position,
             'spassword'=> bcrypt($request->password),
+            'account_context' => UserModel::CONTEXT_BACK_OFFICE,
         ]);
 
         return redirect()->back()->with('success', 'User added successfully');

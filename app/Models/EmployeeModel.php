@@ -408,9 +408,21 @@ class EmployeeModel extends Model
         return $this->hasMany(Ovtimereq::class, 'appro', 'id');
     }
 
-    public function userAccount()
+    public function userAccounts()
     {
-        return $this->hasOne(UserModel::class, 'employee_id', 'id');
+        return $this->hasMany(UserModel::class, 'employee_id', 'id');
+    }
+
+    public function employeeAccount()
+    {
+        return $this->hasOne(UserModel::class, 'employee_id', 'id')
+            ->where('account_context', UserModel::CONTEXT_EMPLOYEE);
+    }
+
+    public function backOfficeAccounts()
+    {
+        return $this->hasMany(UserModel::class, 'employee_id', 'id')
+            ->where('account_context', UserModel::CONTEXT_BACK_OFFICE);
     }
     
     public function evalTimes()

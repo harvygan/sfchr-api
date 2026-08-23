@@ -25,7 +25,7 @@ class EmployeeMyDTRController extends Controller
         private readonly ActivityLogger $activityLogger
     )
     {
-        $this->middleware(['role:employee', 'permission:employee_page.mydtr.view']);
+        $this->middleware(['auth', 'permission:employee_page.mydtr.view']);
     }
 
     public function index(): View

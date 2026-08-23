@@ -16,7 +16,7 @@ class EmployeeAnnouncementController extends Controller
 {
     public function __construct()
     {
-        $this->middleware(['auth', 'role:employee']);
+        $this->middleware(['auth']);
     }
 
     public function index(): View

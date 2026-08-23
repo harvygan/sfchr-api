@@ -21,7 +21,7 @@ class EmployeeIssuedItemsController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger
     ) {
-        $this->middleware(['role:employee']);
+        $this->middleware(['auth']);
     }
 
     public function index(): View

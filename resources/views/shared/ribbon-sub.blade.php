@@ -1,6 +1,6 @@
 <div class="rb-ribbon {{ $hasRibbonPage ? '' : 'is-closed' }}">
   <div class="rb-pages">
-    @unlessrole('employee')
+    @if($isBackOfficeContext)
     <section class="rb-page {{ $activeRibbon === 'reports' ? 'is-active' : '' }}" data-ribbon-page="reports">
 
       <div class="rb-group rb-group--balanced">
@@ -403,9 +403,9 @@
       </div>
       @endcanany
     </section>
-    @endunlessrole
+    @endif
 
-    @hasrole('employee')
+    @if($isEmployeeContext)
     <section class="rb-page {{ $activeRibbon === 'filling' ? 'is-active' : '' }}" data-ribbon-page="filling">
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">Leave</div>
@@ -605,6 +605,6 @@
         </div>
       </div>
     </section>
-    @endhasrole
+    @endif
   </div>
 </div>

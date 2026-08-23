@@ -156,6 +156,7 @@
             <tr>
               <th width="80">ID</th>
               <th>Role Name</th>
+              <th width="150">Context</th>
               <th width="140" class="text-end">Action</th>
             </tr>
           </thead>
@@ -174,6 +175,8 @@
     <form id="levelForm" class="modal-content border-0 shadow-lg rounded-3">
       @csrf
       <input type="hidden" name="role_id" id="role_id">
+      <input type="hidden" name="is_employee_role" value="0">
+      <input type="hidden" name="confirm_context_change" id="confirm_context_change" value="0">
 
       <div class="modal-header border-0 pb-0">
         <div>
@@ -192,6 +195,13 @@
             <label class="form-label">Role Name</label>
             <input type="text" class="form-control" name="code" id="role_name" placeholder="e.g. ADMIN, HR, STAFF" required>
             <div class="invalid-feedback">Role name is required</div>
+          </div>
+          <div class="col-12">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" name="is_employee_role" value="1" id="is_employee_role">
+              <label class="form-check-label fw-semibold" for="is_employee_role">Employee Pages role</label>
+            </div>
+            <small class="text-muted">Employee Pages roles can be assigned only to accounts explicitly classified for Employee Pages and may receive only Employee or shared permissions.</small>
           </div>
         </div>
       </div>
@@ -224,6 +234,7 @@
       </div>
 
       <div class="modal-body">
+        <div class="alert alert-danger d-none" id="privIntegrityWarning" role="alert"></div>
         <ul class="nav nav-tabs mb-0" id="privTabs">
           <li class="nav-item">
             <button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-pages">

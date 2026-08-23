@@ -11,12 +11,18 @@ use App\Models\CashAdvance;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Models\TravelPass;
 use App\Models\UserManagement\UserModel;
+use App\Services\Authorization\AccountContextService;
 
 class ApprovalNotificationService
 {
+    public function __construct(
+        private readonly AccountContextService $accountContext
+    ) {
+    }
+
     public function pendingApprovalCounts(?UserModel $user): array
     {
-        if (! $user || ! $user->hasRole('employee')) {
+        if (! $user || ! $this->accountContext->isEmployee($user)) {
             return $this->emptyCounts();
         }
 
@@ -56,10 +62,7 @@ class ApprovalNotificationService
         }
 
         return EmployeeModel::query()
-            ->where('id', $user->employee_id ?? 0)
-            ->orWhere('accname', $user->username ?? '')
-            ->orWhere('accname', $user->uname ?? '')
-            ->first();
+            ->find($user->employee_id);
     }
 
     private function pendingLeaveApprovalsCount(UserModel $user, EmployeeModel $employee): int

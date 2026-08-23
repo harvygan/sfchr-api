@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Exceptions\AuthorizationContextNotReadyException;
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Services\System\ActivityLogger;
 use App\Services\Memo\MemoRestrictionService;
 use App\Models\UserManagement\UserModel;
+use App\Services\Authorization\AccountContextService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,7 +21,8 @@ class LoginController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
-        private readonly MemoRestrictionService $memoRestrictionService
+        private readonly MemoRestrictionService $memoRestrictionService,
+        private readonly AccountContextService $accountContext
     ) {
     }
 
@@ -53,6 +56,41 @@ class LoginController extends Controller
             ], 401);
         }
 
+        try {
+            $context = $this->accountContext->validate($user);
+        } catch (AuthorizationContextNotReadyException $exception) {
+            report($exception);
+
+            return response()->json([
+                'status' => 503,
+                'success' => false,
+                'message' => 'The application is temporarily unavailable while access configuration is being completed. Please try again later.',
+            ], 503);
+        } catch (\Throwable $exception) {
+            $roleSummary = $user->roles()
+                ->get(['roles.id', 'roles.name', 'roles.guard_name'])
+                ->map(fn ($role) => sprintf('%d:%s[%s]', $role->id, $role->name, $role->guard_name))
+                ->implode(', ');
+
+            $this->logActivity(
+                'login_denied',
+                sprintf(
+                    'Login denied for invalid account context: user_id=%d, employee_id=%s, roles=%s, reason=%s.',
+                    (int) $user->id,
+                    $this->formatAuditValue($user->employee_id),
+                    $roleSummary !== '' ? $roleSummary : '(none)',
+                    $exception->getMessage()
+                ),
+                $user->employee_id ? (int) $user->employee_id : null
+            );
+
+            return response()->json([
+                'status' => 403,
+                'success' => false,
+                'message' => 'This account is not configured for this application area. Please contact an administrator.',
+            ], 403);
+        }
+
         Auth::login($user);
         $request->session()->regenerate();
 
@@ -73,7 +111,7 @@ class LoginController extends Controller
             'status' => 200,
             'success' => true,
             'message' => 'Login successful',
-            'redirect' => $this->resolveRedirectRoute($user, $employee),
+            'redirect' => $this->resolveRedirectRoute($context, $employee),
         ]);
     }
 
@@ -121,16 +159,7 @@ class LoginController extends Controller
             }
         }
 
-        $accountName = trim((string) ($user->username ?? $user->uname ?? ''));
-
-        if ($accountName === '') {
-            return null;
-        }
-
-        return EmployeeModel::query()
-            ->select(['id', 'ecode', 'fname', 'mname', 'lname', 'accname'])
-            ->where('accname', $accountName)
-            ->first();
+        return null;
     }
 
     private function formatEmployeeReference(?EmployeeModel $employee): string
@@ -174,9 +203,9 @@ class LoginController extends Controller
         return (string) $value;
     }
 
-    private function resolveRedirectRoute(UserModel $user, ?EmployeeModel $employee): string
+    private function resolveRedirectRoute(string $context, ?EmployeeModel $employee): string
     {
-        if ($user->hasRole('employee')) {
+        if ($context === AccountContextService::EMPLOYEE) {
             if ($this->memoRestrictionService->employeeIsSuspended($employee)) {
                 return route('employee_page.account-restricted');
             }

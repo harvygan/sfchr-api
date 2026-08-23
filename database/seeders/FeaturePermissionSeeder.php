@@ -3,14 +3,21 @@
 namespace Database\Seeders;
 
 use App\Models\Permission;
+use Database\Seeders\Concerns\ResolvesContextualRoles;
 use Illuminate\Database\Seeder;
-use Spatie\Permission\Models\Role;
+use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 use Spatie\Permission\PermissionRegistrar;
 
 class FeaturePermissionSeeder extends Seeder
 {
+    use ResolvesContextualRoles;
+
     public function run(): void
     {
+        if (! Schema::hasColumn('roles', 'is_employee_role') || ! Schema::hasColumn('permissions', 'permission_context')) {
+            throw new RuntimeException('Stage 1 authorization context schema is required before seeding roles and permissions.');
+        }
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $guard = 'web';
@@ -197,6 +204,11 @@ class FeaturePermissionSeeder extends Seeder
                     'group' => $attributes['group'],
                     'sub_group' => $attributes['sub_group'],
                     'sub_name' => $attributes['sub_name'],
+                    'permission_context' => in_array($attributes['name'], PermissionContextSeeder::SHARED_PERMISSIONS, true)
+                        ? Permission::CONTEXT_SHARED
+                        : (in_array($attributes['name'], PermissionContextSeeder::EMPLOYEE_PERMISSIONS, true)
+                            ? Permission::CONTEXT_EMPLOYEE
+                            : Permission::CONTEXT_ADMIN),
                 ]
             );
         }
@@ -208,11 +220,14 @@ class FeaturePermissionSeeder extends Seeder
             ->all();
 
         foreach (['admin', 'administrator'] as $roleName) {
-            $role = Role::findOrCreate($roleName, $guard);
+            $role = $this->resolveAuthoritativeRole($roleName, false, $guard);
             $role->givePermissionTo($adminPermissions);
         }
 
-        $employeeRole = Role::findOrCreate('employee', $guard);
+        $employeeRole = $this->resolveConfiguredEmployeeRole(
+            (string) config('authorization.default_employee_role', 'employee'),
+            $guard
+        );
         $employeeRole->givePermissionTo([
             'memos',
             'view employee memos',
