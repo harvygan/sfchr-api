@@ -78,6 +78,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
                 continue;
             }
+<<<<<<< HEAD
             dd($schedule);
             $row = $this->buildRegularRowFromLogs($logs, $schedule);
 <<<<<<< HEAD
@@ -85,11 +86,26 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 =======
             $row = $this->applyApprovedOtFallbackToRow($employee, $date, $row);
 >>>>>>> ac9e6eb2f2407348568f8c431267d5074f66173a
+=======
+
+            $rawRow = $this->buildRegularRowFromLogs($logs, $schedule);
+            $approvedOtWindows = $this->approvedOtWindowsForDate($employee, $date);
+            $row = $this->normalizeRegularAndOtPunches($rawRow, $schedule, $approvedOtWindows);
+>>>>>>> 1875a5428b19e9225816014b4ef8f67f5b45d3e5
             $this->persistRegularRow($dtrid, $date, $row);
             //dd($row);
             $dtrRow = $this->resolveCurrentDtrRow($dtrid, $date);
             $eval = $this->buildEvalPayload($employee, $date, $dtrRow, $schedule, null);
+<<<<<<< HEAD
 
+=======
+            $eval['otime'] = $this->computeApprovedOtMinutes(
+                $employee,
+                $date,
+                $this->dtrRowFromArray($rawRow),
+                false
+            );
+>>>>>>> 1875a5428b19e9225816014b4ef8f67f5b45d3e5
             $this->persistEvalRow($dtrid, $date, $eval);
         }
     }
@@ -293,25 +309,61 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         return $this->classifyPunchesBySchedule($logs, $schedule);
     }
 
-    private function applyApprovedOtFallbackToRow(EmployeeModel $employee, string $date, array $row): array
+    private function normalizeRegularAndOtPunches(array $row, array $schedule, array $approvedWindows): array
     {
-        if (! empty($row['pmout']) || empty($row['pmin'])) {
-            return $row;
+        $row['otin'] = null;
+        $row['otout'] = null;
+
+        $actualPmOut = $this->normalizeNullableTime($row['pmout'] ?? null);
+        $scheduledPmOut = $this->normalizeNullableTime($schedule['pm_out'] ?? null);
+
+        if (
+            $actualPmOut !== null
+            && $scheduledPmOut !== null
+            && $this->minutesOfDay($actualPmOut) > $this->minutesOfDay($scheduledPmOut)
+        ) {
+            $row['pmout'] = $scheduledPmOut;
         }
 
-        foreach ($this->approvedOtWindowsForDate($employee, $date) as $window) {
+        foreach ($approvedWindows as $window) {
             [$start, $end] = $window;
-            if ($this->minutesOfDay($end) <= $this->minutesOfDay($start)) {
+            $start = $this->normalizeNullableTime($start);
+            $end = $this->normalizeNullableTime($end);
+            if ($start === null || $end === null || $this->minutesOfDay($end) <= $this->minutesOfDay($start)) {
                 continue;
             }
 
-            if ($this->timeDiffMinutes($row['pmin'], $start) >= 0) {
-                $row['pmout'] = $end;
+            if ($actualPmOut !== null) {
+                $otEnd = $this->minutesOfDay($actualPmOut) < $this->minutesOfDay($end)
+                    ? $actualPmOut
+                    : $end;
+
+                if ($this->minutesOfDay($otEnd) > $this->minutesOfDay($start)) {
+                    $row['otin'] = $start;
+                    $row['otout'] = $otEnd;
+                    break;
+                }
+            } elseif (count($approvedWindows) === 1) {
+                $row['otin'] = $start;
+                $row['otout'] = $end;
                 break;
             }
         }
 
         return $row;
+    }
+
+    private function dtrRowFromArray(array $row): DtrRec
+    {
+        $dtr = new DtrRec();
+        $dtr->amin = $row['amin'] ?? null;
+        $dtr->amout = $row['amout'] ?? null;
+        $dtr->pmin = $row['pmin'] ?? null;
+        $dtr->pmout = $row['pmout'] ?? null;
+        $dtr->otin = $row['otin'] ?? null;
+        $dtr->otout = $row['otout'] ?? null;
+
+        return $dtr;
     }
 
     private function classifyPunchesBySchedule(Collection $logs, array $schedule): array
@@ -660,12 +712,21 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             'emid' => $dtrid,
             'dtrdate' => $date,
         ]);
+<<<<<<< HEAD
         $dtr->amin = $row['amin']?->dtime ?: '0';
         $dtr->amout = $row['amout']?->dtime ?: '0';
         $dtr->pmin = $row['pmin']?->dtime ?: '0';
         $dtr->pmout = $row['pmout']?->dtime ?: '0';
         $dtr->otin = null;
         $dtr->otout = null;
+=======
+        $dtr->amin = $row['amin'];
+        $dtr->amout = $row['amout'];
+        $dtr->pmin = $row['pmin'];
+        $dtr->pmout = $row['pmout'];
+        $dtr->otin = $row['otin'] ?? null;
+        $dtr->otout = $row['otout'] ?? null;
+>>>>>>> 1875a5428b19e9225816014b4ef8f67f5b45d3e5
         $dtr->olev = 0;
         $dtr->cntprob = 1;
         $dtr->otdtr = 0;
@@ -675,12 +736,21 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             'emid' => $dtrid,
             'dtrdate' => $date,
         ]);
+<<<<<<< HEAD
         $print->amin = $row['amin']?->dtime ?: '0';
         $print->amout = $row['amout']?->dtime ?: '0';
         $print->pmin = $row['pmin']?->dtime ?: '0';
         $print->pmout = $row['pmout']?->dtime ?: '0';
         $print->otin = '0';
         $print->otout = '0';
+=======
+        $print->amin = $row['amin'] ?: '0';
+        $print->amout = $row['amout'] ?: '0';
+        $print->pmin = $row['pmin'] ?: '0';
+        $print->pmout = $row['pmout'] ?: '0';
+        $print->otin = $row['otin'] ?? '0';
+        $print->otout = $row['otout'] ?? '0';
+>>>>>>> 1875a5428b19e9225816014b4ef8f67f5b45d3e5
         $print->olev = 0;
         $print->cntprob = 1;
         $print->save();
@@ -735,7 +805,9 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
         if ($this->isSingleAmInPmInRow($row)) {
             $amOut = 0;
-            $pmIn = $this->lateFromIn($row->pmin, $schedule['pm_in']);
+            // A PM IN without a PM OUT does not prove that the PM half was
+            // completed. Preserve the established missing-half marker.
+            $pmIn = 120;
             $pmOut = 120;
         }
 
@@ -855,7 +927,14 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         foreach ($approvedWindows as $window) {
             $windowTotal = 0;
 
-            if ($row) {
+            if (
+                $row
+                && $this->normalizeNullableTime($row->otin ?? null) !== null
+                && $this->normalizeNullableTime($row->otout ?? null) !== null
+            ) {
+                [$payableStart, $payableEnd] = $window;
+                $windowTotal += $this->overlapMinutes($row->otin, $row->otout, $payableStart, $payableEnd);
+            } elseif ($row) {
                 [$payableStart, $payableEnd] = $window;
                 $windowTotal += $this->overlapMinutes($row->amin, $row->amout, $payableStart, $payableEnd);
                 $windowTotal += $this->overlapMinutes($row->pmin, $row->pmout, $payableStart, $payableEnd);

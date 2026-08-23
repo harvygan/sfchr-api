@@ -110,6 +110,12 @@ class EmployeeOfficialBusinessController extends Controller
                     'pm_out'        => $this->normalizeTime($row->toutpm),
                     'noted_by_id'   => $row->noteid,
                     'noted_by'      => $row->notedEmployee?->full_name ?? '',
+                    'is_payrollable' => (bool) $row->is_payrollable,
+                    'allowance_type' => $row->allowance_type ?? 'none',
+                    'allowance_rate' => $row->allowance_rate,
+                    'allowance_days' => $row->allowance_days,
+                    'allowance_amount' => $row->allowance_amount,
+                    'allowance_remarks' => $row->allowance_remarks,
                     'status'        => $this->resolveStatus($row),
                     'can_edit'      => $this->canEdit($row),
                     'can_delete'    => $this->canDelete($row),
@@ -158,6 +164,12 @@ class EmployeeOfficialBusinessController extends Controller
                 'pm_out'        => $this->normalizeTime($row->toutpm),
                 'noted_by_id'   => $row->noteid,
                 'noted_by'      => $row->notedEmployee?->full_name ?? '',
+                'is_payrollable' => (bool) $row->is_payrollable,
+                'allowance_type' => $row->allowance_type ?? 'none',
+                'allowance_rate' => $row->allowance_rate,
+                'allowance_days' => $row->allowance_days,
+                'allowance_amount' => $row->allowance_amount,
+                'allowance_remarks' => $row->allowance_remarks,
                 'status'        => $this->resolveStatus($row),
                 'can_edit'      => $this->canEdit($row),
                 'can_delete'    => $this->canDelete($row),
@@ -181,13 +193,21 @@ class EmployeeOfficialBusinessController extends Controller
             'pm_in'        => ['required', 'date_format:H:i'],
             'pm_out'       => ['required', 'date_format:H:i'],
             'noted_by_id'  => ['required', 'integer', 'exists:employee,id'],
+            'is_payrollable' => ['nullable', 'boolean'],
+            'allowance_type' => ['nullable', 'in:none,fixed,per_day,custom'],
+            'allowance_rate' => ['nullable', 'numeric', 'min:0'],
+            'allowance_days' => ['nullable', 'numeric', 'min:0'],
+            'allowance_amount' => ['nullable', 'numeric', 'min:0'],
+            'allowance_remarks' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        $allowancePayload = $this->computedAllowancePayload($validated);
 
         $employee = $this->currentEmployee();
 
         if ((int) $validated['noted_by_id'] === (int) $employee->id) {
             throw ValidationException::withMessages([
-                'noted_by_id' => 'You must select a different employee as Noted By.',
+                'noted_by_id' => 'You must select a different employee as Approved By.',
             ]);
         }
 
@@ -210,7 +230,7 @@ class EmployeeOfficialBusinessController extends Controller
             $originalSummary = $this->officialBusinessAuditSummary($existingRecord, $employee);
         }
 
-        $ob = DB::transaction(function () use ($validated, $employee, $notedBy): OBTime {
+        $ob = DB::transaction(function () use ($validated, $employee, $notedBy, $allowancePayload): OBTime {
             if (!empty($validated['id'])) {
                 $ob = OBTime::query()
                     ->officialBusiness()
@@ -250,6 +270,15 @@ class EmployeeOfficialBusinessController extends Controller
             $ob->noday = $this->computeNumberOfDays($validated['travel_from'], $validated['travel_to']);
             $ob->noteid = $notedBy->id;
             $ob->noteapp = 1;
+            $ob->fill($allowancePayload);
+            $ob->approved_allowance_amount = null;
+            $ob->allowance_approval_remarks = null;
+            $ob->allowance_approved_by = null;
+            $ob->allowance_approved_at = null;
+            $ob->allowance_applied_to_payroll = false;
+            $ob->allowance_payroll_id = null;
+            $ob->allowance_payrelease_id = null;
+            $ob->allowance_applied_at = null;
             $ob->save();
 
             $ob->dailyRecords()->delete();
@@ -476,8 +505,47 @@ class EmployeeOfficialBusinessController extends Controller
             . ', pm_in=' . ($this->normalizeTime($row->tinpm) ?? 'N/A')
             . ', pm_out=' . ($this->normalizeTime($row->toutpm) ?? 'N/A')
             . ', no_of_days=' . (float) ($row->noday ?? 0)
+            . ', per_diem=' . ((bool) $row->is_payrollable ? (($row->allowance_type ?? 'none') . ':' . (float) ($row->allowance_amount ?? 0)) : 'none')
             . ', noted_by=' . $this->formatApproverReference($row->notedEmployee, $row->noteid)
             . ', status=' . $this->resolveStatus($row);
+    }
+
+    private function computedAllowancePayload(array $validated): array
+    {
+        $enabled = (bool) ($validated['is_payrollable'] ?? false);
+        $type = $enabled ? (string) ($validated['allowance_type'] ?? 'none') : 'none';
+        $rate = round((float) ($validated['allowance_rate'] ?? 0), 2);
+        $days = $validated['allowance_days'] ?? null;
+        $days = $days === null || $days === '' ? null : round((float) $days, 2);
+        $amount = round((float) ($validated['allowance_amount'] ?? 0), 2);
+
+        if (!$enabled || $type === 'none') {
+            return [
+                'is_payrollable' => false,
+                'allowance_type' => 'none',
+                'allowance_rate' => 0,
+                'allowance_days' => null,
+                'allowance_amount' => 0,
+                'allowance_remarks' => null,
+            ];
+        }
+
+        if ($type === 'per_day') {
+            $days ??= $this->computeNumberOfDays($validated['travel_from'], $validated['travel_to']);
+            $amount = round($rate * $days, 2);
+        } elseif ($type === 'fixed') {
+            $days = 1;
+            $amount = $rate;
+        }
+
+        return [
+            'is_payrollable' => true,
+            'allowance_type' => $type,
+            'allowance_rate' => $rate,
+            'allowance_days' => $days,
+            'allowance_amount' => $amount,
+            'allowance_remarks' => trim((string) ($validated['allowance_remarks'] ?? '')) ?: null,
+        ];
     }
 
     private function writeActivityLog(

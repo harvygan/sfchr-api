@@ -261,7 +261,7 @@
               <div class="travel-card-body">
                 <div class="row g-3">
                   <div class="col-md-6">
-                    <label class="form-label">Payrollable Allowance?</label>
+                    <label class="form-label">Per diem allowance?</label>
                     <select class="form-select travel-allowance-input" name="is_payrollable" id="is_payrollable">
                       <option value="0">No</option>
                       <option value="1">Yes</option>

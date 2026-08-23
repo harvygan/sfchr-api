@@ -34,7 +34,7 @@
       </div>
 
       <div class="rb-group rb-group--hero">
-        <div class="rb-group-title">DTR Filling</div>
+        <div class="rb-group-title">DTR Filing</div>
         <div class="rb-group-items">
           <a class="rb-tile" href="{{ url('/report/DTRFilling/leave') }}">
             <i class="fi-rr-calendar-day" data-rb-icon="/images/transaction-icons/leave.png"></i><span>Leave</span>
@@ -519,9 +519,9 @@
         <div class="rb-group-items">
           @can('employee retention approvals view')
           <a class="rb-tile" href="{{ route('employee_page.retention_approvals.index') }}">
-            <i class="fi-rr-file-signature" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>ATD Authorization</span>
+            <i class="fi-rr-file-signature" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Authorization to Deduct</span>
             @if(($employeeApprovalCounts['atd_authorization'] ?? 0) > 0)
-              <span class="rb-tile-dot" aria-label="Pending ATD authorizations"></span>
+              <span class="rb-tile-dot" aria-label="Pending Authorization to Deduct requests"></span>
             @endif
           </a>
           @endcan

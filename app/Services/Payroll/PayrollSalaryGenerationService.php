@@ -918,7 +918,7 @@ class PayrollSalaryGenerationService
 
             DB::table('payrelease')->insert($payload);
 
-            if (!empty($row['travel_order_id']) && in_array(($row['travel_order_source_type'] ?? ''), ['travel_order_allowance', 'travel_pass_allowance'], true)) {
+            if (!empty($row['travel_order_id']) && in_array(($row['travel_order_source_type'] ?? ''), ['travel_order_allowance', 'official_business_allowance', 'travel_pass_allowance'], true)) {
                 $this->markTravelOrderAllowanceApplied((int) $row['travel_order_id'], (string) $row['travel_order_source_type']);
             }
 
@@ -1094,7 +1094,7 @@ class PayrollSalaryGenerationService
         return false;
     }
 
-    private function daysPresent(int $dtrId, string $dateFrom, string $dateTo): float
+    private function daysPresent(int $dtrId, string $dateFrom, string $dateTo, string $halfDayMode = 'half'): float
     {
         if (Schema::hasTable('evaltime')) {
             $employeeColumn = $this->firstExistingColumn('evaltime', ['emdtrid', 'emid']);
@@ -1108,7 +1108,7 @@ class PayrollSalaryGenerationService
                     ->orderBy($dateColumn)
                     ->get(['nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm']);
 
-                return $this->attendanceCalculator->daysWorked($rows);
+                return $this->attendanceCalculator->daysWorked($rows, $halfDayMode);
             }
         }
 
@@ -1160,25 +1160,47 @@ class PayrollSalaryGenerationService
         $computationType = Schema::hasColumn('benefit', 'computation_type')
             ? "COALESCE(b.computation_type, 'fixed')"
             : "'fixed'";
+        $halfDayMode = Schema::hasColumn('benefit', 'per_day_half_day_mode')
+            ? "COALESCE(b.per_day_half_day_mode, 'half')"
+            : "'half'";
+
+        // A benefit scheduled for "15th and 30th" (period 3) applies to
+        // either half-month payroll. If a benefit has both a specific
+        // schedule and a combined schedule, prefer the specific schedule
+        // so it is released only once and uses its configured share.
+        $schedulePeriods = $cutoff === 3 ? [3] : [$cutoff, 3];
 
         $rows = DB::table('benesched as bs')
             ->join('benefit as b', 'b.id', '=', "bs.{$scheduleBenefitId}")
             ->join('embenefit as eb', function ($join) use ($employeeId, $employeeBenefitId) {
                 $join->on("eb.{$employeeBenefitId}", '=', 'b.id')->where('eb.emid', '=', $employeeId);
             })
-            ->where('bs.schedtype', $cutoff)
-            ->selectRaw("b.id as payid, COALESCE(eb.{$embenefitAmtCol},0) as base_amount, COALESCE(bs.{$scheduleShare},0) as benefit_share, {$computationType} as computation_type, COALESCE(b.tax,0) as tax, COALESCE(b.ssscon,0) as ssscon")
+            ->whereIn('bs.schedtype', $schedulePeriods)
+            ->orderByRaw('CASE WHEN bs.schedtype = ? THEN 0 ELSE 1 END', [$cutoff])
+            ->orderBy('bs.id')
+            ->selectRaw("b.id as payid, COALESCE(eb.{$embenefitAmtCol},0) as base_amount, COALESCE(bs.{$scheduleShare},0) as benefit_share, {$computationType} as computation_type, {$halfDayMode} as per_day_half_day_mode, COALESCE(b.tax,0) as tax, COALESCE(b.ssscon,0) as ssscon")
             ->get();
 
-        $daysPresent = null;
+        $rows = $rows
+            ->groupBy('payid')
+            ->map(fn (Collection $matches) => $matches->first())
+            ->values();
+
+        $daysPresentByMode = [];
 
         return $rows
-            ->map(function ($row) use (&$daysPresent, $dtrId, $dateFrom, $dateTo) {
+            ->map(function ($row) use (&$daysPresentByMode, $dtrId, $dateFrom, $dateTo) {
                 $baseAmount = (float) ($row->base_amount ?? 0);
 
                 if ((string) ($row->computation_type ?? 'fixed') === 'per_day_present') {
-                    $daysPresent ??= $this->daysPresent($dtrId, $dateFrom, $dateTo);
-                    $baseAmount *= $daysPresent;
+                    $halfDayMode = (string) ($row->per_day_half_day_mode ?? 'half');
+                    $daysPresentByMode[$halfDayMode] ??= $this->daysPresent(
+                        $dtrId,
+                        $dateFrom,
+                        $dateTo,
+                        $halfDayMode
+                    );
+                    $baseAmount *= $daysPresentByMode[$halfDayMode];
                 }
 
                 $row->amount = round($baseAmount * (((float) ($row->benefit_share ?? 0)) / 100), 2);
@@ -1344,6 +1366,36 @@ class PayrollSalaryGenerationService
                         return $row;
                     })
             );
+
+            $rows = $rows->merge(
+                DB::table('obtime')
+                    ->where('typerec', 1)
+                    ->where('obtype', 1)
+                    ->where('dtremid', $dtrId)
+                    ->where('saplv', 0)
+                    ->where('is_payrollable', true)
+                    ->where(function ($query) {
+                        $query->whereNull('allowance_applied_to_payroll')
+                            ->orWhere('allowance_applied_to_payroll', false)
+                            ->orWhere('allowance_applied_to_payroll', 0);
+                    })
+                    ->whereDate('dfdate', '<=', $dateTo)
+                    ->whereDate('dtdate', '>=', $dateFrom)
+                    ->where(function ($query) {
+                        $query->where('approved_allowance_amount', '>', 0)
+                            ->orWhere(function ($q) {
+                                $q->whereNull('approved_allowance_amount')
+                                    ->where('allowance_amount', '>', 0);
+                            });
+                    })
+                    ->orderBy('dfdate')
+                    ->orderBy('id')
+                    ->get(['id', 'allowance_amount', 'approved_allowance_amount'])
+                    ->map(function ($row) {
+                        $row->source_type = 'official_business_allowance';
+                        return $row;
+                    })
+            );
         }
 
         if (Schema::hasTable('travel_passes') && Schema::hasColumn('travel_passes', 'is_payrollable')) {
@@ -1433,6 +1485,25 @@ class PayrollSalaryGenerationService
                         'allowance_applied_at' => null,
                     ]);
             }
+
+            $officialBusinessIds = $releaseScope('official_business_allowance')
+                ->pluck('travel_order_id')
+                ->filter()
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values();
+
+            if (!$officialBusinessIds->isEmpty()) {
+                DB::table('obtime')
+                    ->whereIn('id', $officialBusinessIds)
+                    ->where('typerec', 1)
+                    ->update([
+                        'allowance_applied_to_payroll' => false,
+                        'allowance_payroll_id' => null,
+                        'allowance_payrelease_id' => null,
+                        'allowance_applied_at' => null,
+                    ]);
+            }
         }
 
         if (Schema::hasTable('travel_passes') && Schema::hasColumn('travel_passes', 'allowance_applied_to_payroll')) {
@@ -1481,7 +1552,7 @@ class PayrollSalaryGenerationService
 
         DB::table('obtime')
             ->where('id', $travelOrderId)
-            ->where('typerec', 3)
+            ->where('typerec', $sourceType === 'official_business_allowance' ? 1 : 3)
             ->update([
                 'allowance_applied_to_payroll' => true,
                 'allowance_applied_at' => now(),
@@ -2483,6 +2554,8 @@ class PayrollSalaryGenerationService
         if (Schema::hasColumn('benefit', 'code')) {
             $query->where(function ($q) {
                 $q->where('code', 'TRAVEL_ALLOWANCE')
+                    ->orWhere('code', 'PER_DIEM_ALLOWANCE')
+                    ->orWhere('name', 'Per diem allowance')
                     ->orWhere('name', 'Travel Order / Field Work Allowance');
             });
         } else {

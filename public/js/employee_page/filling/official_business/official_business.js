@@ -223,7 +223,7 @@ $(function () {
                 <button type="button"
                         class="btn btn-sm btn-outline-primary ob-action-btn btn-print-ob"
                         data-id="${row.id}"
-                        title="Print Field Work Form">
+                        title="Print Official Business">
                     <i class="bi bi-printer"></i>
                 </button>
             `;
@@ -261,7 +261,7 @@ $(function () {
                             data-pick="1"
                             data-id="${escapeHtml(empId)}"
                             data-name="${escapeHtml(name)}"
-                            ${isSelf ? 'disabled title="You cannot select yourself as Noted By."' : ''}>
+                            ${isSelf ? 'disabled title="You cannot select yourself as Approved By."' : ''}>
                         ${isSelf ? 'Self' : 'Select'}
                     </button>
                 `
@@ -345,6 +345,13 @@ $(function () {
         $('#purpose').val('');
         $('#destination_from').val('');
         $('#destination').val('');
+        $('#obIsPayrollable').val('0');
+        $('#obAllowanceType').val('none');
+        $('#obAllowanceRate').val('0');
+        $('#obAllowanceDays').val('');
+        $('#obAllowanceAmount').val('0');
+        $('#obAllowanceRemarks').val('');
+        syncAllowanceFields();
         pickerTarget = null;
 
         resetEmployeePickerFilters();
@@ -352,8 +359,42 @@ $(function () {
 
     function openOBModal() {
         resetOBForm();
-        $('#obModalLabel').text('Official Business Time');
+        $('#obModalLabel').text('Official Business');
         obModalInstance.show();
+    }
+
+    function daysBetweenInclusive(from, to) {
+        if (!from || !to) return 0;
+        const start = new Date(`${from}T00:00:00`);
+        const end = new Date(`${to}T00:00:00`);
+        if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return 0;
+        return Math.floor((end - start) / 86400000) + 1;
+    }
+
+    function syncAllowanceFields() {
+        const enabled = String($('#obIsPayrollable').val() || '0') === '1';
+        let type = String($('#obAllowanceType').val() || 'none');
+        // Choosing Yes should immediately expose the normal per-day workflow.
+        // The user enters the rate (and dates determine the days); the amount is
+        // calculated automatically below.
+        if (enabled && type === 'none') {
+            type = 'per_day';
+            $('#obAllowanceType').val(type);
+        }
+        $('.ob-allowance-field').toggle(enabled);
+        $('#obAllowanceAmount').prop('readonly', type !== 'custom');
+        if (!enabled || type === 'none') {
+            $('#obAllowanceRate, #obAllowanceDays, #obAllowanceAmount').val(type === 'none' ? '0' : '');
+            return;
+        }
+        if (type === 'per_day') {
+            const days = daysBetweenInclusive($('#travel_from').val(), $('#travel_to').val());
+            if (!$('#obAllowanceDays').val() || Number($('#obAllowanceDays').val()) <= 0) $('#obAllowanceDays').val(days || '');
+            $('#obAllowanceAmount').val((Number($('#obAllowanceRate').val() || 0) * Number($('#obAllowanceDays').val() || 0)).toFixed(2));
+        } else if (type === 'fixed') {
+            $('#obAllowanceDays').val('1');
+            $('#obAllowanceAmount').val(Number($('#obAllowanceRate').val() || 0).toFixed(2));
+        }
     }
 
     function editOB(id) {
@@ -388,8 +429,15 @@ $(function () {
                 $('#noted_by_id').val(row.noted_by_id ?? '');
                 $('#noted_by').val(row.noted_by ?? '');
                 $('#employee_name').val(row.employee_name ?? DEFAULTS.employeeName ?? '');
+                $('#obIsPayrollable').val(row.is_payrollable ? '1' : '0');
+                $('#obAllowanceType').val(row.allowance_type ?? 'none');
+                $('#obAllowanceRate').val(row.allowance_rate ?? '0');
+                $('#obAllowanceDays').val(row.allowance_days ?? '');
+                $('#obAllowanceAmount').val(row.allowance_amount ?? '0');
+                $('#obAllowanceRemarks').val(row.allowance_remarks ?? '');
+                syncAllowanceFields();
 
-                $('#obModalLabel').text('Edit Official Business Time');
+                $('#obModalLabel').text('Edit Official Business');
                 obModalInstance.show();
             })
             .fail(function (xhr) {
@@ -399,7 +447,7 @@ $(function () {
 
     function submitOBForm() {
         if (String($('#noted_by_id').val() || '') === String(DEFAULTS.employeeId || '')) {
-            Swal.fire('Invalid Noted By', 'Please select a different employee as Noted By.', 'warning');
+            Swal.fire('Invalid Approved By', 'Please select a different employee as Approved By.', 'warning');
             return;
         }
 
@@ -551,7 +599,7 @@ $(function () {
                 return;
             }
 
-            window.openPrintPreview(apiUrl(ROUTES.print, $(this).data('id')), 'Field Work Form Preview');
+            window.openPrintPreview(apiUrl(ROUTES.print, $(this).data('id')), 'Official Business Preview');
         });
 
         $obForm.on('submit', function (e) {
@@ -563,6 +611,9 @@ $(function () {
 
             submitOBForm();
         });
+
+        $('.ob-allowance-input').on('change keyup', syncAllowanceFields);
+        $('#travel_from, #travel_to').on('change', syncAllowanceFields);
 
         $(employeeModalEl).on('shown.bs.modal', function () {
             employeeModalTable.columns.adjust().draw(false);

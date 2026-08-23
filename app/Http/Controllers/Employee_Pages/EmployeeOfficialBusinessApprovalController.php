@@ -101,6 +101,12 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 'am_out'        => $this->normalizeTime($row->toutam),
                 'pm_in'         => $this->normalizeTime($row->tinpm),
                 'pm_out'        => $this->normalizeTime($row->toutpm),
+                'is_payrollable' => (bool) $row->is_payrollable,
+                'allowance_type' => $row->allowance_type ?? 'none',
+                'allowance_rate' => $row->allowance_rate,
+                'allowance_days' => $row->allowance_days,
+                'allowance_amount' => $row->allowance_amount,
+                'allowance_remarks' => $row->allowance_remarks,
                 'status'        => $this->resolveStatus($row),
                 'can_approve'   => in_array((int) $row->noteapp, [1, 2], true),
                 'can_disapprove'=> in_array((int) $row->noteapp, [1, 2], true),
@@ -155,6 +161,12 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 'pm_in'         => $this->normalizeTime($row->tinpm),
                 'pm_out'        => $this->normalizeTime($row->toutpm),
                 'noted_by'      => $row->notedEmployee?->full_name ?? '',
+                'is_payrollable' => (bool) $row->is_payrollable,
+                'allowance_type' => $row->allowance_type ?? 'none',
+                'allowance_rate' => $row->allowance_rate,
+                'allowance_days' => $row->allowance_days,
+                'allowance_amount' => $row->allowance_amount,
+                'allowance_remarks' => $row->allowance_remarks,
                 'status'        => $this->resolveStatus($row),
             ],
         ]);
@@ -177,7 +189,7 @@ class EmployeeOfficialBusinessApprovalController extends Controller
             ->first();
 
         abort_if(!$row, 404, 'Official business record not found.');
-        abort_if(!in_array((int) $row->noteapp, [1, 2], true), 422, 'Only pending official business records can be noted.');
+        abort_if(!in_array((int) $row->noteapp, [1, 2], true), 422, 'Only pending official business records can be approved.');
 
         DB::transaction(function () use ($row, $approver) {
             $row->noteapp = 0;
@@ -186,6 +198,15 @@ class EmployeeOfficialBusinessApprovalController extends Controller
             $row->obtype = 1;
             $row->superid = 0;
             $row->suppapp = $approver->id;
+            if ((bool) $row->is_payrollable) {
+                $row->approved_allowance_amount = round((float) ($row->allowance_amount ?? 0), 2);
+                $row->allowance_approved_by = $approver->id;
+                $row->allowance_approved_at = now();
+            } else {
+                $row->approved_allowance_amount = null;
+                $row->allowance_approved_by = null;
+                $row->allowance_approved_at = null;
+            }
             $row->save();
 
             DB::table('obtimerec')
@@ -219,7 +240,7 @@ class EmployeeOfficialBusinessApprovalController extends Controller
 
         return response()->json([
             'status'  => true,
-            'message' => 'Official business noted successfully.',
+            'message' => 'Official business approved successfully.',
         ]);
     }
 

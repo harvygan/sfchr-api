@@ -65,7 +65,7 @@
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
                 <h5 class="mb-0 fw-semibold" id="retentionReportTitle">Retention Authorization Report</h5>
-                <small class="text-muted" id="retentionReportSubtitle">Monitor Authorization to Deduct requests and print historical ATD forms from snapshots.</small>
+                <small class="text-muted" id="retentionReportSubtitle">Monitor Authorization to Deduct requests and print historical Authorization to Deduct forms from snapshots.</small>
             </div>
             <div class="retention-report-toolbar d-flex gap-2 align-items-center justify-content-end flex-wrap">
                 <select class="form-select form-select-sm w-auto" id="retentionReportMode" aria-label="Report mode"><option value="authorization">Authorization Report</option><option value="summary">Payroll Deduction Summary</option></select>
@@ -142,7 +142,7 @@
         <form class="modal-content" id="retentionPrintSettingsForm">
             @csrf
             <div class="modal-header">
-                <h5 class="modal-title fw-semibold">Retention ATD Print Settings</h5>
+                <h5 class="modal-title fw-semibold">Retention Authorization to Deduct Print Settings</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">

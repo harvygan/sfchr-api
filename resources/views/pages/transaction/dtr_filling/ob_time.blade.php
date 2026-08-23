@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Official Business Time')
+@section('title', 'Official Business')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
@@ -12,7 +12,7 @@
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
-                <h5 class="mb-0 fw-semibold">Official Business Time</h5>
+                <h5 class="mb-0 fw-semibold">Official Business</h5>
                 <small class="text-muted">Manage official business time records.</small>
             </div>
 
@@ -99,7 +99,7 @@
                         <i class="bi bi-briefcase"></i>
                     </div>
                     <div>
-                        <h4 class="modal-title fw-semibold mb-0" id="obModalTitle">Official Business Time</h4>
+                        <h4 class="modal-title fw-semibold mb-0" id="obModalTitle">Official Business</h4>
                         <small class="text-muted">Fill in the official business details below.</small>
                     </div>
                 </div>
@@ -117,7 +117,7 @@
                                 </div>
                                 <div>
                                     <h6>Basic Information</h6>
-                                    <small>Employee, noted by, and filing details</small>
+                                    <small>Employee, approving employee, and filing details</small>
                                 </div>
                             </div>
 
@@ -142,7 +142,7 @@
                                     </div>
 
                                     <div class="col-12">
-                                        <label class="form-label" for="noted_by_name">Noted By</label>
+                                        <label class="form-label" for="noted_by_name">Approved By</label>
                                         <div class="input-group">
                                             <input type="text" class="form-control" id="noted_by_name" placeholder="Select employee..." readonly required>
                                             <button class="btn btn-outline-primary" type="button" id="btnPickNotedBy">

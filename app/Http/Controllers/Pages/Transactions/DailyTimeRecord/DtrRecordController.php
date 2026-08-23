@@ -1196,7 +1196,6 @@ class DtrRecordController extends Controller
             'post_month' => ['required'],
             'post_year' => ['required'],
             'post_cutoff' => ['required', 'in:1,2'],
-            'benefit_id' => ['required', 'integer', 'exists:benefit,id'],
             'rows' => ['required', 'string'],
         ]);
 
@@ -1216,9 +1215,32 @@ class DtrRecordController extends Controller
             ], 422);
         }
 
-        $amount = round(collect($rows)->sum(function ($row) {
-            return (float) ($row['total'] ?? 0);
-        }), 2);
+        $benefitTotals = collect($rows)
+            ->map(function ($row) {
+                return [
+                    'benefit_id' => (int) ($row['benefit_id'] ?? 0),
+                    'amount' => round((float) ($row['total'] ?? 0), 2),
+                ];
+            });
+
+        if ($benefitTotals->contains(fn ($row) => $row['amount'] > 0 && $row['benefit_id'] <= 0)) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Select a benefit for every OT row before posting.',
+            ], 422);
+        }
+
+        $benefitTotals = $benefitTotals
+            ->filter(fn ($row) => $row['amount'] > 0 && $row['benefit_id'] > 0)
+            ->groupBy('benefit_id')
+            ->map(fn ($items) => round($items->sum('amount'), 2));
+
+        if ($benefitTotals->isEmpty()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'No OT amount to post.',
+            ], 422);
+        }
 
         $sourceMonth = str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT);
         $sourceYear = (string) $validated['year'];
@@ -1226,34 +1248,65 @@ class DtrRecordController extends Controller
         $postMonth = str_pad((string) $validated['post_month'], 2, '0', STR_PAD_LEFT);
         $postYear = (string) $validated['post_year'];
         $postCutoff = (string) $validated['post_cutoff'];
-        $benefit = BenefitModel::query()->select('id', 'code', 'name')->findOrFail((int) $validated['benefit_id']);
+        $benefits = BenefitModel::query()
+            ->select('id', 'code', 'name')
+            ->whereIn('id', $benefitTotals->keys()->all())
+            ->get()
+            ->keyBy('id');
 
-        DB::table('emotadd')->updateOrInsert(
-            [
-                'emdtrid' => (string) $employee->dtrid,
-                'monot' => $sourceMonth,
-                'yrot' => $sourceYear,
-                'typeot' => $sourceCutoff,
-            ],
-            [
-                'emid' => (int) $employee->id,
-                'paymon' => $postMonth,
-                'payyr' => $postYear,
-                'paytype' => $postCutoff,
-                'payeeamt' => $amount,
-                'payrelease' => 0,
-                'benid' => (int) $validated['benefit_id'],
-            ]
-        );
+        if ($benefits->count() !== $benefitTotals->count()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'One or more selected benefits are invalid.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($benefitTotals, $employee, $sourceMonth, $sourceYear, $sourceCutoff, $postMonth, $postYear, $postCutoff) {
+            // Re-posting a draft source period replaces its previous un-released OT split.
+            DB::table('emotadd')
+                ->where('emdtrid', (string) $employee->dtrid)
+                ->where('monot', $sourceMonth)
+                ->where('yrot', $sourceYear)
+                ->where('typeot', $sourceCutoff)
+                ->where(function ($query) {
+                    $query->where('payrelease', 0)->orWhereNull('payrelease');
+                })
+                ->delete();
+
+            foreach ($benefitTotals as $benefitId => $amount) {
+                DB::table('emotadd')->updateOrInsert(
+                    [
+                        'emdtrid' => (string) $employee->dtrid,
+                        'monot' => $sourceMonth,
+                        'yrot' => $sourceYear,
+                        'typeot' => $sourceCutoff,
+                        'benid' => (int) $benefitId,
+                    ],
+                    [
+                        'emid' => (int) $employee->id,
+                        'paymon' => $postMonth,
+                        'payyr' => $postYear,
+                        'paytype' => $postCutoff,
+                        'payeeamt' => $amount,
+                        'payrelease' => 0,
+                    ]
+                );
+            }
+        });
+
+        $amount = round($benefitTotals->sum(), 2);
+        $benefitSummary = $benefitTotals->keys()->map(function ($benefitId) use ($benefits) {
+            return $this->formatBenefitReference((int) $benefitId, $benefits->get((int) $benefitId));
+        })->implode(', ');
 
         $this->logActivity(
             'create',
             sprintf(
-                'Posted overtime amount: employee=%s, source_period=%s, post_period=%s, benefit=%s, row_count=%d, total_amount=%s.',
+                'Posted overtime amount: employee=%s, source_period=%s, post_period=%s, benefits=%s, row_count=%d, total_amount=%s.',
                 $this->formatEmployeeReference($employee),
                 $this->formatPeriodLabel($sourceMonth, $sourceYear, $sourceCutoff),
                 $this->formatPeriodLabel($postMonth, $postYear, $postCutoff),
-                $this->formatBenefitReference((int) $validated['benefit_id'], $benefit),
+                $benefitSummary,
                 count($rows),
                 $this->formatDecimal($amount)
             ),
@@ -1401,24 +1454,47 @@ class DtrRecordController extends Controller
                     continue;
                 }
 
-                $amount = round(collect($rows)->sum(fn ($row) => (float) ($row['total'] ?? 0)), 2);
-                DB::table('emotadd')->updateOrInsert(
-                    [
-                        'emdtrid' => (string) $employee->dtrid,
-                        'monot' => $sourceMonth,
-                        'yrot' => $sourceYear,
-                        'typeot' => $sourceCutoff,
-                    ],
-                    [
-                        'emid' => (int) $employee->id,
-                        'paymon' => $postMonth,
-                        'payyr' => $postYear,
-                        'paytype' => $postCutoff,
-                        'payeeamt' => $amount,
-                        'payrelease' => 0,
-                        'benid' => (int) $validated['benefit_id'],
-                    ]
-                );
+                $benefitTotals = collect($rows)
+                    ->map(function ($row) use ($validated) {
+                        return [
+                            'benefit_id' => (int) ($row['benefit_id'] ?? $validated['benefit_id']),
+                            'amount' => round((float) ($row['total'] ?? 0), 2),
+                        ];
+                    })
+                    ->filter(fn ($row) => $row['amount'] > 0)
+                    ->groupBy('benefit_id')
+                    ->map(fn ($items) => round($items->sum('amount'), 2));
+
+                $amount = round($benefitTotals->sum(), 2);
+                DB::table('emotadd')
+                    ->where('emdtrid', (string) $employee->dtrid)
+                    ->where('monot', $sourceMonth)
+                    ->where('yrot', $sourceYear)
+                    ->where('typeot', $sourceCutoff)
+                    ->where(function ($query) {
+                        $query->where('payrelease', 0)->orWhereNull('payrelease');
+                    })
+                    ->delete();
+
+                foreach ($benefitTotals as $benefitId => $benefitAmount) {
+                    DB::table('emotadd')->updateOrInsert(
+                        [
+                            'emdtrid' => (string) $employee->dtrid,
+                            'monot' => $sourceMonth,
+                            'yrot' => $sourceYear,
+                            'typeot' => $sourceCutoff,
+                            'benid' => (int) $benefitId,
+                        ],
+                        [
+                            'emid' => (int) $employee->id,
+                            'paymon' => $postMonth,
+                            'payyr' => $postYear,
+                            'paytype' => $postCutoff,
+                            'payeeamt' => $benefitAmount,
+                            'payrelease' => 0,
+                        ]
+                    );
+                }
 
                 $posted++;
                 $totalAmount += $amount;
@@ -3623,6 +3699,7 @@ class DtrRecordController extends Controller
                     'rate_percent_text' => number_format($ratePercent, 2),
                     'rate_per_hour' => round($hourlyRate, 2),
                     'rate_per_hour_text' => number_format($hourlyRate, 2),
+                    'benefit_id' => $benefitId > 0 ? $benefitId : null,
                     'total' => $total,
                     'total_text' => number_format($total, 2),
                 ];
@@ -3667,6 +3744,7 @@ class DtrRecordController extends Controller
                 'rate_percent_text' => number_format($ratePercent, 2),
                 'rate_per_hour' => round($hourlyRate, 2),
                 'rate_per_hour_text' => number_format($hourlyRate, 2),
+                'benefit_id' => null,
                 'total' => $total,
                 'total_text' => number_format($total, 2),
             ];

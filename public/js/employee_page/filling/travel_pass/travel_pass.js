@@ -90,18 +90,6 @@
         return amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
-    function allowanceText(row) {
-        if (!row || !row.is_payrollable) {
-            return '<span class="text-muted">None</span>';
-        }
-
-        var amount = row.approved_allowance_amount ?? row.allowance_amount ?? 0;
-        var type = String(row.allowance_type || 'custom').replaceAll('_', ' ');
-        var applied = row.allowance_applied_to_payroll ? ' <span class="badge bg-success ms-1">Applied</span>' : '';
-
-        return '<span class="fw-semibold">' + money(amount) + '</span><div class="small text-muted">' + escapeHtml(type) + '</div>' + applied;
-    }
-
     function load() {
         $.get(C.list, function (response) {
             var table = $('#tpTable').DataTable();
@@ -113,7 +101,6 @@
                     escapeHtml(x.driver || ''),
                     escapeHtml(x.vehicle_plate || ''),
                     escapeHtml(x.operations_manager ? x.operations_manager.full_name || '' : ''),
-                    allowanceText(x),
                     badge(x.status),
                     '<div class="d-flex gap-1 justify-content-center">' +
                         '<a target="_blank" class="btn btn-sm btn-outline-primary" href="' + C.print.replace('__ID__', x.id) + '">' +
@@ -144,42 +131,6 @@
         $('#tpForm .btn-primary').prop('disabled', false).html('Submit');
         $('#tpForm .is-invalid').removeClass('is-invalid');
         $('#tpForm .invalid-feedback').remove();
-        syncAllowanceFields();
-    }
-
-    function syncAllowanceFields() {
-        var enabled = String($('#tpIsPayrollable').val() || '0') === '1';
-        var type = $('#tpAllowanceType').val() || 'none';
-        var rate = Number($('#tpAllowanceRate').val() || 0);
-        var days = Number($('#tpAllowanceDays').val() || 0);
-        var amount = Number($('#tpAllowanceAmount').val() || 0);
-
-        $('.travel-allowance-field').toggle(enabled);
-
-        if (!enabled) {
-            $('#tpAllowanceType').val('none');
-            $('#tpAllowanceRate').val('0');
-            $('#tpAllowanceDays').val('');
-            $('#tpAllowanceAmount').val('0');
-            $('#tpAllowanceAmount').prop('readonly', true);
-            $('#tpAllowanceDays').prop('disabled', true);
-            return;
-        }
-
-        if (type === 'per_day') {
-            amount = rate * days;
-            $('#tpAllowanceAmount').val(amount.toFixed(2)).prop('readonly', true);
-            $('#tpAllowanceDays').prop('disabled', false);
-        } else if (type === 'fixed' || type === 'per_travel_order') {
-            $('#tpAllowanceAmount').val(rate.toFixed(2)).prop('readonly', true);
-            $('#tpAllowanceDays').val('').prop('disabled', true);
-        } else if (type === 'custom') {
-            $('#tpAllowanceAmount').prop('readonly', false);
-            $('#tpAllowanceDays').prop('disabled', false);
-        } else {
-            $('#tpAllowanceAmount').val('0').prop('readonly', true);
-            $('#tpAllowanceDays').val('').prop('disabled', true);
-        }
     }
 
     $(function () {
@@ -201,8 +152,6 @@
         }
 
         $('#tpDriverEmployee').on('change', syncDriverName);
-        $('.travel-allowance-input').on('change keyup', syncAllowanceFields);
-        syncAllowanceFields();
 
         for (var i = 0; i < 5; i++) add(i === 0 ? C.employeeId : null);
 

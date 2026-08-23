@@ -177,7 +177,7 @@
                         <div class="oba-card-body">
                             <div class="oba-info-grid oba-info-grid-2">
                                 <div class="oba-info-item">
-                                    <span class="oba-info-label">Noted By</span>
+                                    <span class="oba-info-label">Approved By</span>
                                     <div class="oba-info-value" id="view_noted_by"></div>
                                 </div>
 
@@ -211,6 +211,11 @@
                                 <label class="form-label">Purpose</label>
                                 <div id="view_purpose" class="oba-content-box"></div>
                             </div>
+
+                            <div class="mt-3">
+                                <label class="form-label">Per diem allowance</label>
+                                <div id="view_allowance" class="oba-content-box"></div>
+                            </div>
                         </div>
                     </div>
 
@@ -241,7 +246,7 @@
                 </button>
 
                 <button type="button" class="btn btn-success modal-btn" id="btnNoteOB">
-                    <i class="bi bi-check-circle"></i> Noted
+                    <i class="bi bi-check-circle"></i> Approve
                 </button>
 
                 <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">

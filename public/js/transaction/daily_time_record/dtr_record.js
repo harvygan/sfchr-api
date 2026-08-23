@@ -2,6 +2,7 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
+const DTR_DATE_STATE_KEY = 'hrmis.dtr-record.date-state.v1';
 
 let dtrAutoTimer = null;
 let dtrOperationProgressTimer = null;
@@ -19,6 +20,7 @@ let bulkPostModal = null;
 let postListModal = null;
 let postListMode = 'late';
 let dtrLoadedRows = [];
+let otBenefitOptions = [];
 
 let latePostState = {
     dtrid: '',
@@ -210,12 +212,19 @@ function bindEvents() {
         dtrTable.search(this.value).draw();
     });
 
-    $('#branch, #department, #baseDateFrom, #baseDateTo').on('change', function () {
+    $('#branch, #department').on('change', function () {
+        saveDtrDateState();
+        autoLoadDtr();
+    });
+
+    $('#baseDateFrom, #baseDateTo').on('change', function () {
+        saveDtrDateState();
         autoLoadDtr();
     });
 
     $('#periodMonth, #periodYear, #periodCutoff').on('change', function () {
         syncLegacyBaseDates();
+        saveDtrDateState();
         autoLoadDtr();
     });
 
@@ -374,7 +383,7 @@ function initSelect2() {
         dropdownParent: $('#latePostModal')
     });
 
-    $('#otPostMonth, #otPostYear, #otPostCutoff, #otPostBenefitType').select2({
+    $('#otPostMonth, #otPostYear, #otPostCutoff').select2({
         ...s2Base,
         dropdownParent: $('#otPostModal')
     });
@@ -525,12 +534,102 @@ function initPage() {
         loadDeductions(),
         loadBenefits()
     ]).then(function () {
-        syncLegacyBaseDates();
+        initializeBaseDateState();
         loadDtrRecords();
     }).catch(function () {
-        syncLegacyBaseDates();
+        initializeBaseDateState();
         loadDtrRecords();
     });
+}
+
+function initializeBaseDateState() {
+    if (!restoreDtrDateState()) {
+        syncLegacyBaseDates();
+        saveDtrDateState();
+    }
+}
+
+function restoreDtrDateState() {
+    let saved;
+
+    try {
+        saved = JSON.parse(window.localStorage.getItem(DTR_DATE_STATE_KEY) || 'null');
+    } catch (error) {
+        return false;
+    }
+
+    if (!saved || !isIsoDate(saved.baseFrom) || !isIsoDate(saved.baseTo) || saved.baseFrom > saved.baseTo) {
+        return false;
+    }
+
+    const month = String(saved.month || '');
+    const year = String(saved.year || '');
+    const cutoff = String(saved.cutoff || '');
+
+    const branch = String(saved.branch || '');
+    const department = String(saved.department || '');
+
+    if (branch && $('#branch option').filter(function () {
+        return String(this.value) === branch;
+    }).length) {
+        $('#branch').val(branch);
+    }
+
+    if (department && $('#department option').filter(function () {
+        return String(this.value) === department;
+    }).length) {
+        $('#department').val(department);
+    }
+
+    if (month && $('#periodMonth option[value="' + month + '"]').length) {
+        $('#periodMonth').val(month);
+    }
+
+    if (year && $('#periodYear option[value="' + year + '"]').length) {
+        $('#periodYear').val(year);
+    }
+
+    if (cutoff && $('#periodCutoff option[value="' + cutoff + '"]').length) {
+        $('#periodCutoff').val(cutoff);
+    }
+
+    $('#baseDateFrom').val(saved.baseFrom);
+    $('#baseDateTo').val(saved.baseTo);
+
+    return true;
+}
+
+function saveDtrDateState() {
+    const baseFrom = String($('#baseDateFrom').val() || '');
+    const baseTo = String($('#baseDateTo').val() || '');
+
+    if (!isIsoDate(baseFrom) || !isIsoDate(baseTo) || baseFrom > baseTo) {
+        return;
+    }
+
+    try {
+        window.localStorage.setItem(DTR_DATE_STATE_KEY, JSON.stringify({
+            baseFrom: baseFrom,
+            baseTo: baseTo,
+            branch: String($('#branch').val() || ''),
+            department: String($('#department').val() || ''),
+            month: String($('#periodMonth').val() || ''),
+            year: String($('#periodYear').val() || ''),
+            cutoff: String($('#periodCutoff').val() || '')
+        }));
+    } catch (error) {
+        // The DTR remains usable when browser storage is unavailable.
+    }
+}
+
+function isIsoDate(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) {
+        return false;
+    }
+
+    const date = new Date(value + 'T00:00:00');
+
+    return !Number.isNaN(date.getTime()) && toIsoDate(date) === value;
 }
 
 function initPeriodDropdowns() {
@@ -735,18 +834,19 @@ function loadBenefits() {
             url: ROUTES.benefits,
             success: function (res) {
                 const rows = res.data || [];
-                const $el = $('#otPostBenefitType, #bulkOtBenefitType');
-                $el.empty().append('<option value="">Select Benefit Type</option>');
-
-                rows.forEach(function (row) {
-                    const label = row.code ? `${row.code} - ${row.name || ''}` : (row.name || '');
-                    $el.append(`<option value="${row.id}">${escapeHtml(label)}</option>`);
+                otBenefitOptions = rows.map(function (row) {
+                    return {
+                        id: String(row.id),
+                        label: row.code ? `${row.code} - ${row.name || ''}` : (row.name || '')
+                    };
                 });
 
-                const selectedBenefitId = otPostState.payload?.default_benefit_id;
-                if (selectedBenefitId) {
-                    $('#otPostBenefitType').val(String(selectedBenefitId)).trigger('change.select2');
-                }
+                const $el = $('#bulkOtBenefitType');
+                $el.empty().append('<option value="">Select Benefit Type</option>');
+
+                otBenefitOptions.forEach(function (option) {
+                    $el.append(`<option value="${escapeHtml(option.id)}">${escapeHtml(option.label)}</option>`);
+                });
 
                 const bulkSelectedBenefitId = bulkPostState.payload?.default_benefit_id;
                 if (bulkSelectedBenefitId) {
@@ -756,7 +856,8 @@ function loadBenefits() {
                 resolve();
             },
             error: function () {
-                $('#otPostBenefitType, #bulkOtBenefitType').empty().append('<option value="">Select Benefit Type</option>');
+                otBenefitOptions = [];
+                $('#bulkOtBenefitType').empty().append('<option value="">Select Benefit Type</option>');
                 resolve();
             }
         });
@@ -1475,12 +1576,24 @@ function fillOtPostModal(data) {
     const rows = data.rows || [];
 
     const tableRows = rows.map(function (r, idx) {
+        const selectedBenefitId = r.benefit_id ?? data.default_benefit_id ?? '';
+        if (!r.benefit_id && selectedBenefitId) {
+            r.benefit_id = parseInt(selectedBenefitId, 10);
+        }
+        const benefitOptions = ['<option value="">Select Benefit</option>'].concat(
+            otBenefitOptions.map(function (option) {
+                const selected = String(option.id) === String(selectedBenefitId) ? ' selected' : '';
+                return `<option value="${escapeHtml(option.id)}"${selected}>${escapeHtml(option.label)}</option>`;
+            })
+        ).join('');
+
         return [
             r.no ?? (idx + 1),
             escapeHtml(String(r.date ?? '').slice(0, 10)),
             `<input type="number" min="0" step="0.01" class="form-control form-control-sm text-end" value="${escapeHtml(r.hours ?? 0)}" onchange="updateOtRow(${idx}, this.value)">`,
             escapeHtml(r.rate_percent_text ?? '130.00'),
             escapeHtml(r.rate_per_hour_text ?? '0.00'),
+            `<select class="form-select form-select-sm" onchange="updateOtRowBenefit(${idx}, this.value)">${benefitOptions}</select>`,
             escapeHtml(r.total_text ?? '0.00')
         ];
     });
@@ -1489,9 +1602,19 @@ function fillOtPostModal(data) {
     $('#otPostGrandTotal').text(data.grand_total_text ?? '0.00');
     $('#otPostSummaryAmount').text(data.grand_total_text ?? '0.00');
 
-    if (data.default_benefit_id) {
-        $('#otPostBenefitType').val(String(data.default_benefit_id)).trigger('change.select2');
+}
+
+function updateOtRowBenefit(index, benefitId) {
+    if (!PERMISSIONS.postOt) {
+        return;
     }
+
+    if (!otPostState.payload || !otPostState.payload.rows || !otPostState.payload.rows[index]) {
+        return;
+    }
+
+    otPostState.payload.rows[index].benefit_id = benefitId ? parseInt(benefitId, 10) : null;
+    fillOtPostModal(otPostState.payload);
 }
 
 function updateOtRow(index, hoursValue) {
@@ -1523,6 +1646,15 @@ function submitOtPost() {
     }
 
     const f = getFilters();
+    const rows = otPostState.payload?.rows || [];
+    const missingBenefit = rows.some(function (row) {
+        return parseFloat(row.total || 0) > 0 && !row.benefit_id;
+    });
+
+    if (missingBenefit) {
+        Swal.fire('Validation', 'Please select a benefit for each OT row.', 'warning');
+        return;
+    }
 
     request({
         method: 'POST',
@@ -1538,8 +1670,7 @@ function submitOtPost() {
             post_month: $('#otPostMonth').val(),
             post_year: $('#otPostYear').val(),
             post_cutoff: $('#otPostCutoff').val(),
-            benefit_id: $('#otPostBenefitType').val(),
-            rows: JSON.stringify(otPostState.payload?.rows || [])
+            rows: JSON.stringify(rows)
         },
         success: function (res) {
             if (res.status) {

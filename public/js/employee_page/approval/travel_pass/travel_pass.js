@@ -71,7 +71,7 @@
             '<div class="col-12"><div class="text-muted">Purpose</div><div class="border rounded p-2 bg-light">' + escapeHtml(row.purpose || '') + '</div></div>' +
             '<div class="col-12"><div class="fw-semibold mb-2">Travel / Field Work Allowance</div><div class="border rounded p-3 bg-light">' +
                 '<div class="row g-2">' +
-                    '<div class="col-md-3"><div class="text-muted">Payrollable</div><div class="fw-semibold">' + (row.is_payrollable ? 'Yes' : 'No') + '</div></div>' +
+                    '<div class="col-md-3"><div class="text-muted">Per diem allowance</div><div class="fw-semibold">' + (row.is_payrollable ? 'Yes' : 'No') + '</div></div>' +
                     '<div class="col-md-3"><div class="text-muted">Type</div><div class="fw-semibold">' + escapeHtml(String(row.allowance_type || 'none').replaceAll('_', ' ')) + '</div></div>' +
                     '<div class="col-md-3"><div class="text-muted">Rate</div><div class="fw-semibold">' + money(row.allowance_rate || 0) + '</div></div>' +
                     '<div class="col-md-3"><div class="text-muted">Days</div><div class="fw-semibold">' + escapeHtml(row.allowance_days || '') + '</div></div>' +
