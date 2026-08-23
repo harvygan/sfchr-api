@@ -12,10 +12,14 @@ use App\Models\EmployeeRetentionSetting;
 use App\Models\Memo;
 use App\Models\MemoDecision;
 use App\Models\System\LogHistory;
+use App\Services\Authorization\AccountContextService;
 
 class UserModel extends Authenticatable
 {
     use HasRoles;
+
+    public const CONTEXT_EMPLOYEE = 'employee';
+    public const CONTEXT_BACK_OFFICE = 'backoffice';
 
     protected $guard_name = 'web';
     protected $table = 'muser';
@@ -33,6 +37,7 @@ class UserModel extends Authenticatable
         'puid',
         'role_type',
         'employee_id',
+        'account_context',
     ];
 
     public $timestamps = false;
@@ -40,6 +45,31 @@ class UserModel extends Authenticatable
     public function getAuthPassword()
     {
         return $this->spassword;
+    }
+
+    public function isEmployeeAccount(): bool
+    {
+        return $this->account_context === self::CONTEXT_EMPLOYEE;
+    }
+
+    public function isBackOfficeAccount(): bool
+    {
+        return $this->account_context === self::CONTEXT_BACK_OFFICE;
+    }
+
+    public function hasResolvedAccountContext(): bool
+    {
+        return $this->isEmployeeAccount() || $this->isBackOfficeAccount();
+    }
+
+    public function hasValidEmployeeContext(): bool
+    {
+        return app(AccountContextService::class)->isEmployee($this);
+    }
+
+    public function hasValidBackOfficeContext(): bool
+    {
+        return app(AccountContextService::class)->isBackOffice($this);
     }
 
     public function employee()

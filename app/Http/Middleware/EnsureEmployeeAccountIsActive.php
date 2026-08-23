@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\EmployeeModel;
+use App\Models\UserManagement\UserModel;
 use App\Services\Memo\MemoRestrictionService;
 use Closure;
 use Illuminate\Http\Request;
@@ -18,17 +19,14 @@ class EnsureEmployeeAccountIsActive
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
-
-        if (! $user || ! $user->hasRole('employee')) {
-            return $next($request);
-        }
+        abort_unless($user instanceof UserModel, 403, 'Employee account context is invalid.');
 
         $employee = $user->employee instanceof EmployeeModel
             ? $user->employee
             : EmployeeModel::query()
-                ->where('id', $user->employee_id ?? 0)
-                ->orWhere('accname', $user->username ?? '')
-                ->first();
+                ->find($user->employee_id);
+
+        abort_unless($employee, 403, 'Employee account linkage is invalid.');
 
         if (! $this->memoRestrictionService->employeeIsSuspended($employee)) {
             if ($this->memoRestrictionService->employeeNeedsAttention($employee)) {

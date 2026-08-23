@@ -15,6 +15,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
             'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
             'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
+            'employee.context' => \App\Http\Middleware\EnsureEmployeeContext::class,
+            'backoffice.context' => \App\Http\Middleware\EnsureBackOfficeContext::class,
             'employee.account.access' => \App\Http\Middleware\EnsureEmployeeAccountIsActive::class,
         ]);
     })

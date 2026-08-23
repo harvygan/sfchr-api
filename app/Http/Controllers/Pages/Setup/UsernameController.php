@@ -5,22 +5,26 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Pages\Setup;
 
 use App\Http\Controllers\Controller;
+use App\Models\Role;
 use App\Models\UserManagement\UserModel;
+use App\Services\Authorization\AccountContextService;
+use App\Services\Authorization\RoleAssignmentService;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
-use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
+use RuntimeException;
 
 class UsernameController extends Controller
 {
     private const MODULE_KEY = 'username';
 
     public function __construct(
-        private readonly ActivityLogger $activityLogger
+        private readonly ActivityLogger $activityLogger,
+        private readonly AccountContextService $accountContext,
+        private readonly RoleAssignmentService $roleAssignment
     ) {
         $this->middleware('auth');
     }
@@ -42,7 +46,7 @@ class UsernameController extends Controller
         abort_unless(auth()->user()?->can('view users'), 403);
 
         $users = UserModel::with('roles:name')
-            ->select(['id', 'username', 'fullname', 'position'])
+            ->select(['id', 'username', 'fullname', 'position', 'employee_id', 'account_context'])
             ->orderBy('id')
             ->get()
             ->map(fn ($user) => [
@@ -51,9 +55,13 @@ class UsernameController extends Controller
                 'fullname' => $user->fullname,
                 'position' => $user->position,
                 'role_name' => $user->roles->first()->name ?? '',
+                'employee_id' => $user->employee_id,
+                'account_context' => $this->resolveContextLabel($user),
             ]);
 
-        $roles = Role::orderBy('name')->get(['name']);
+        $roles = Role::where('guard_name', 'web')
+            ->orderBy('name')
+            ->get(['name', 'is_employee_role']);
 
         return response()->json([
             'success' => true,
@@ -69,11 +77,18 @@ class UsernameController extends Controller
         abort_unless(auth()->user()?->can('create users') && auth()->user()?->can('assign roles'), 403);
 
         $request->validate([
-            'role_name' => 'required|string|exists:roles,name',
+            'role_name' => [
+                'required',
+                'string',
+                Rule::exists('roles', 'name')->where(fn ($query) => $query
+                    ->where('guard_name', 'web')
+                    ->where('is_employee_role', false)),
+            ],
             'fullname' => 'required|string|max:255',
             'position' => 'nullable|string|max:255',
             'username' => 'required|string|max:255|unique:muser,username',
             'password' => 'required|string|min:4|confirmed',
+            'account_context' => 'prohibited',
         ]);
 
         $user = null;
@@ -85,11 +100,15 @@ class UsernameController extends Controller
                 'uname' => $request->username,
                 'position' => $request->position ?? '',
                 'spassword' => Hash::make($request->password),
+                'account_context' => UserModel::CONTEXT_BACK_OFFICE,
             ]);
 
-            $user->assignRole($request->role_name);
+            $role = Role::backOfficeContext()
+                ->where('guard_name', 'web')
+                ->where('name', $request->role_name)
+                ->firstOrFail();
 
-            app(PermissionRegistrar::class)->forgetCachedPermissions();
+            $user = $this->roleAssignment->assign($user, $role);
         });
 
         $this->logActivity(
@@ -113,7 +132,7 @@ class UsernameController extends Controller
 
         $request->validate([
             'id' => 'required|integer|exists:muser,id',
-            'role_name' => 'required|string|exists:roles,name',
+            'role_name' => 'required|string',
             'fullname' => 'required|string|max:255',
             'position' => 'nullable|string|max:255',
             'username' => [
@@ -123,14 +142,43 @@ class UsernameController extends Controller
                 Rule::unique('muser', 'username')->ignore($request->id),
             ],
             'password' => 'nullable|string|min:4|confirmed',
+            'account_context' => 'prohibited',
         ]);
 
         $user = UserModel::with('roles:name')->findOrFail($request->id);
+
+        if (! $user->hasResolvedAccountContext()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This account is unresolved and requires approved administrative remediation.',
+            ], 409);
+        }
+
+        $role = Role::query()
+            ->where('name', $request->role_name)
+            ->where('guard_name', 'web')
+            ->first();
+
+        if (! $role) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The selected role is invalid.',
+            ], 422);
+        }
+
+        try {
+            $this->accountContext->assertRoleMatchesAccount($user, $role);
+        } catch (RuntimeException $exception) {
+            return response()->json([
+                'success' => false,
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
         $old = $user->getOriginal();
         $oldRoleName = $user->roles->first()->name ?? null;
         $passwordUpdated = false;
 
-        DB::transaction(function () use ($request, $user, &$passwordUpdated) {
+        DB::transaction(function () use ($request, $user, $role, &$passwordUpdated) {
             $data = [
                 'fullname' => $request->fullname,
                 'username' => $request->username,
@@ -144,9 +192,7 @@ class UsernameController extends Controller
             }
 
             $user->update($data);
-            $user->syncRoles([$request->role_name]);
-
-            app(PermissionRegistrar::class)->forgetCachedPermissions();
+            $this->roleAssignment->assign($user, $role);
         });
 
         $user->load('roles:name');
@@ -208,6 +254,13 @@ class UsernameController extends Controller
         } catch (\Throwable) {
             // Keep logging non-blocking so username management actions still work.
         }
+    }
+
+    private function resolveContextLabel(UserModel $user): string
+    {
+        return $user->hasResolvedAccountContext()
+            ? (string) $user->account_context
+            : 'unresolved';
     }
 
     private function describeUser(UserModel $user): string

@@ -154,7 +154,9 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware('auth')->group(function () {
-    Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('dashboard', [DashboardController::class, 'index'])
+        ->middleware('backoffice.context')
+        ->name('dashboard');
     Route::post('logout', [LoginController::class, 'logout'])->name('api-get-logout');
 
 
@@ -163,7 +165,7 @@ Route::middleware('auth')->group(function () {
 
 Route::prefix('employee_page')
     ->name('employee_page.')
-    ->middleware('role:employee')
+    ->middleware('employee.context')
     ->group(function () {
 
     Route::get('account-restricted', [EmployeeAccountRestrictionController::class, 'index'])->name('account-restricted');
@@ -742,6 +744,8 @@ Route::prefix('employee_page')
 
     });
     });
+
+Route::middleware('backoffice.context')->group(function () {
 
 Route::prefix('report')
     ->name('report.')
@@ -3353,6 +3357,7 @@ Route::prefix('setup')
         ->middleware('permission:view employee');
 });
 
+});
 
 });
 

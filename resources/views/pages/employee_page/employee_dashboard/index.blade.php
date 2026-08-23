@@ -10,7 +10,6 @@
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee_dashboard.css') }}">
 @endpush
 
-@hasrole('employee')
 @section('content')
 <div class="page-section" id="employee_dashboard_page" role="tabpanel">
     <div class="empdash-dashboard" id="empdashDashboard">
@@ -398,7 +397,6 @@
 </div>
 @endif
 @endsection
-@endhasrole
 
 @push('scripts')
 <script src="{{ asset('js/employee_page/employee_dashboard/employee_dashboard.js') }}"></script>

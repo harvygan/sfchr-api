@@ -24,7 +24,7 @@ class EmployeeMemoController extends Controller
         private readonly MemoRestrictionService $memoRestrictionService,
         private readonly ActivityLogger $activityLogger
     ) {
-        $this->middleware(['auth', 'role:employee']);
+        $this->middleware(['auth']);
     }
 
     public function index()

@@ -2,19 +2,25 @@
 
 namespace Database\Seeders;
 
+use App\Models\Permission;
+use App\Models\Role;
+use Database\Seeders\Concerns\ResolvesContextualRoles;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
+use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 use Spatie\Permission\PermissionRegistrar;
-
-// ✅ Use YOUR user model (you are using muser)
-use App\Models\UserManagement\UserModel;
 
 class RoutePermissionsSeeder extends Seeder
 {
+    use ResolvesContextualRoles;
+
     public function run(): void
     {
+        if (! Schema::hasColumn('roles', 'is_employee_role') || ! Schema::hasColumn('permissions', 'permission_context')) {
+            throw new RuntimeException('Stage 1 authorization context schema is required before seeding roles and permissions.');
+        }
+
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $guard = 'web';
@@ -88,31 +94,22 @@ class RoutePermissionsSeeder extends Seeder
 
             // 1) Create/ensure permissions
             foreach ($permissions as $name) {
-                Permission::firstOrCreate([
-                    'name'       => $name,
+                Permission::updateOrCreate([
+                    'name' => $name,
                     'guard_name' => $guard,
-                ]);
+                ], ['permission_context' => Permission::CONTEXT_ADMIN]);
             }
 
             // 2) Create baseline roles
-            $admin = Role::firstOrCreate([
-                'name'       => 'admin',
-                'guard_name' => $guard,
-            ]);
-
-            $hr = Role::firstOrCreate([
-                'name'       => 'hr',
-                'guard_name' => $guard,
-            ]);
-
-            $viewer = Role::firstOrCreate([
-                'name'       => 'viewer',
-                'guard_name' => $guard,
-            ]);
+            $admin = $this->resolveAuthoritativeRole('admin', false, $guard);
+            $hr = $this->resolveAuthoritativeRole('hr', false, $guard);
+            $viewer = $this->resolveAuthoritativeRole('viewer', false, $guard);
 
             // 3) Role permissions (edit as you like)
             // Admin gets everything
-            $admin->syncPermissions(Permission::where('guard_name', $guard)->pluck('name')->toArray());
+            $admin->syncPermissions(Permission::where('guard_name', $guard)
+                ->whereIn('permission_context', [Permission::CONTEXT_ADMIN, Permission::CONTEXT_SHARED])
+                ->pluck('name')->toArray());
 
             // HR: setup + users + payroll view/edit (typical HR)
             $hr->syncPermissions([
@@ -166,17 +163,6 @@ class RoutePermissionsSeeder extends Seeder
                 'view employee transactions',
             ]);
 
-            /**
-             * ✅ OPTIONAL: Assign admin role to a user so you never lock yourself out.
-             * Put RBAC_ADMIN_USER_ID=1 in .env (use your actual muser id)
-             */
-            $adminUserId = env('43');
-            if ($adminUserId) {
-                $user = UserModel::find($adminUserId);
-                if ($user) {
-                    $user->syncRoles(['admin']);
-                }
-            }
         });
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();

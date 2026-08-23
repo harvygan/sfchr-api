@@ -21,7 +21,7 @@ $(document).ready(function () {
   pageLength: 10,
   columnDefs: [
     { targets: 0, orderable: false, searchable: false, className: 'text-center' },
-    { targets: 2, orderable: false, searchable: false, className: 'text-end' }
+    { targets: 3, orderable: false, searchable: false, className: 'text-end' }
   ],
   drawCallback: function () {
     const api = this.api();
@@ -132,6 +132,8 @@ function renderRoles(rows) {
   ulTable.clear().draw();
 
   const data = rows.map(r => {
+    const resolved = r.is_employee_role === true || r.is_employee_role === false
+      || r.is_employee_role === 1 || r.is_employee_role === 0;
     const actions = `
       <div class="d-flex justify-content-end gap-1">
         ${UL_PERMS.editRoles ? `
@@ -141,7 +143,7 @@ function renderRoles(rows) {
           </button>
         ` : ''}
 
-        ${UL_PERMS.assignPermissions ? `
+        ${UL_PERMS.assignPermissions && resolved ? `
           <button class="btn btn-sm btn-outline-primary action-btn" title="Privileges"
             onclick="openPrivileges(${r.id}, '${String(r.name ?? '').replace(/'/g, "\\'")}')">
             <i class="fas fa-user-shield"></i>
@@ -159,7 +161,12 @@ function renderRoles(rows) {
 
     return [
       '',
-      r.name,
+      escapeHtml(r.name),
+      !resolved
+        ? '<span class="badge bg-warning text-dark">Unresolved</span>'
+        : (r.is_employee_role
+          ? '<span class="badge bg-primary">Employee Pages</span>'
+          : '<span class="badge bg-secondary">Back Office</span>'),
       actions
     ];
   });
@@ -170,11 +177,14 @@ function renderRoles(rows) {
 function openLevelModal(row = null) {
   $('#levelForm')[0].reset();
   $('#role_id').val('');
+  $('#confirm_context_change').val('0');
+  $('#is_employee_role').prop('checked', false);
   $('#levelModalTitle').text(row ? 'Edit Role' : 'Add Role');
 
   if (row) {
     $('#role_id').val(row.id);
     $('#role_name').val(row.name ?? '');
+    $('#is_employee_role').prop('checked', Boolean(row.is_employee_role));
   }
 
   $('#levelModal').modal('show');
@@ -204,14 +214,36 @@ function saveRole() {
       loadRoles();
     },
     errorCallback: function (xhr) {
+      if (xhr.status === 409 && xhr.responseJSON?.requires_confirmation) {
+        const items = xhr.responseJSON?.incompatible_permissions || [];
+        const names = items.slice(0, 10).map(p => escapeHtml(p.name)).join('<br>');
+        Swal.fire({
+          icon: 'warning',
+          title: 'Change role context?',
+          html: `${escapeHtml(xhr.responseJSON.message || '')}${names ? `<hr><small>${names}</small>` : ''}`,
+          showCancelButton: true,
+          confirmButtonText: 'Change context and remove permissions'
+        }).then(result => {
+          if (!result.isConfirmed) return;
+          $('#confirm_context_change').val('1');
+          saveRole();
+        });
+        return;
+      }
+
       if (xhr.status === 409) {
-        Swal.fire('Duplicate', xhr.responseJSON?.message || 'Duplicate role', 'warning');
+        Swal.fire('Conflict', xhr.responseJSON?.message || 'Role context conflict', 'warning');
         return;
       }
 
       if (xhr.status === 422 && xhr.responseJSON?.errors) {
         const k = Object.keys(xhr.responseJSON.errors)[0];
         Swal.fire('Validation', xhr.responseJSON.errors[k][0], 'warning');
+        return;
+      }
+
+      if (xhr.status === 422) {
+        Swal.fire('Validation', xhr.responseJSON?.message || 'Validation failed', 'warning');
         return;
       }
 
@@ -267,9 +299,28 @@ function openPrivileges(role_id, name) {
 
       const assigned = new Set(res.data.assigned || []);
       const perms = res.data.permissions || [];
+      const incompatible = res.data.incompatible_assigned || [];
+      const unresolved = res.data.unresolved_permissions || [];
 
       $('#priv_role_id').val(role_id);
       $('#privTitle').text(`Privileges - ${name}`);
+      $('#privSub').text(res.data.role_context === 'employee'
+        ? 'Employee Pages role: Employee and shared permissions'
+        : 'Back Office role: Admin and shared permissions');
+
+      if (incompatible.length || unresolved.length) {
+        const incompatibleNames = incompatible.map(p => escapeHtml(p.fname || p.name)).join(', ');
+        const unresolvedNames = unresolved.map(p => escapeHtml(p.fname || p.name)).join(', ');
+        const details = [
+          incompatible.length ? `${incompatible.length} incompatible assigned permission(s): ${incompatibleNames}` : '',
+          unresolved.length ? `${unresolved.length} unresolved permission(s) are unavailable for assignment: ${unresolvedNames}` : ''
+        ].filter(Boolean).join('<br>');
+        $('#privIntegrityWarning')
+          .removeClass('d-none')
+          .html(`<strong>Integrity warning:</strong> ${details}`);
+      } else {
+        $('#privIntegrityWarning').addClass('d-none').empty();
+      }
 
       $('#pages-sections').empty();
       $('#perms-sections').empty();
@@ -282,15 +333,21 @@ function openPrivileges(role_id, name) {
           label: p.fname || p.sub_name || p.name || p.group
         }));
 
-      const uniqueHeaders = Array.from(new Map(headers.map(h => [h.group, h])).values());
+      const headerMap = new Map(headers.map(h => [h.group, h]));
+      perms.forEach(p => {
+        const group = normalizeKey(p.group);
+        if (!group || headerMap.has(group)) return;
+        headerMap.set(group, {
+          id: null,
+          group,
+          label: p.group || p.sub_name || 'Other'
+        });
+      });
+      const uniqueHeaders = Array.from(headerMap.values());
 
       uniqueHeaders.forEach(h => {
-        const checked = assigned.has(h.id) ? 'checked' : '';
-
-        $('#pages-sections').append(`
-          <div class="priv-section" data-group="${escapeHtml(h.group)}">
-            <div class="priv-title">
-              <div class="header-perm">
+        const checked = h.id && assigned.has(h.id) ? 'checked' : '';
+        const headerControl = h.id ? `
                 <input class="form-check-input header-checkbox-master"
                   type="checkbox"
                   name="permissions[]"
@@ -299,6 +356,13 @@ function openPrivileges(role_id, name) {
                   id="header_pages_${h.id}"
                   ${checked}>
                 <label for="header_pages_${h.id}">${escapeHtml(h.label)}</label>
+        ` : `<span>${escapeHtml(h.label)}</span>`;
+
+        $('#pages-sections').append(`
+          <div class="priv-section" data-group="${escapeHtml(h.group)}">
+            <div class="priv-title">
+              <div class="header-perm">
+                ${headerControl}
               </div>
 
               <div class="priv-actions">
@@ -444,7 +508,13 @@ function savePrivileges() {
         Swal.fire('Error', res.message || 'Failed', 'error');
       }
     },
-    errorCallback: function () {
+    errorCallback: function (xhr) {
+      if (xhr.status === 422) {
+        const details = xhr.responseJSON?.incompatible_permissions || [];
+        const names = details.map(p => escapeHtml(p.name)).join('<br>');
+        Swal.fire('Invalid permissions', `${escapeHtml(xhr.responseJSON?.message || 'Validation failed')}${names ? `<hr>${names}` : ''}`, 'warning');
+        return;
+      }
       Swal.fire('Error', 'Failed to save privileges', 'error');
     }
   });

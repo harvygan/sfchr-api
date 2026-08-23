@@ -19,7 +19,7 @@ class EmployeeDashboardController extends Controller
         private readonly MemoRestrictionService $memoRestrictionService
     )
     {
-        $this->middleware(['auth', 'role:employee']);
+        $this->middleware(['auth']);
     }
 
     public function index(Request $request): View
