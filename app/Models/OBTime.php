@@ -58,6 +58,7 @@ class OBTime extends Model
         'allowance_days',
         'allowance_amount',
         'allowance_remarks',
+        'disapproval_reason',
         'is_payrollable',
         'approved_allowance_amount',
         'allowance_approval_remarks',

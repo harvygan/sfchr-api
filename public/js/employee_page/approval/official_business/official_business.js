@@ -44,6 +44,22 @@ let isDisapproving = false;
         window.alert(text || title);
     }
 
+    function confirmDisapproval() {
+        if (typeof Swal !== 'undefined' && typeof Swal.fire === 'function') {
+            return Swal.fire({
+                icon: 'warning',
+                title: 'Disapprove this official business request?',
+                showCancelButton: true,
+                confirmButtonText: 'Disapprove',
+                cancelButtonText: 'Cancel'
+            });
+        }
+
+        return Promise.resolve({
+            isConfirmed: window.confirm('Disapprove this official business request?')
+        });
+    }
+
     function normalizeRows(response) {
         if (Array.isArray(response)) {
             return response;
@@ -157,6 +173,7 @@ let isDisapproving = false;
         $('#view_am_out').text('');
         $('#view_pm_in').text('');
         $('#view_pm_out').text('');
+        $('#view_destination_from').text('');
         $('#view_destination').text('');
         $('#view_purpose').text('');
         $('#view_allowance').text('');
@@ -182,6 +199,7 @@ let isDisapproving = false;
         $('#view_am_out').text(time12(row.am_out || ''));
         $('#view_pm_in').text(time12(row.pm_in || ''));
         $('#view_pm_out').text(time12(row.pm_out || ''));
+        $('#view_destination_from').text(row.destination_from || '');
         $('#view_destination').text(row.destination || '');
         $('#view_purpose').text(row.purpose || '');
         const allowance = row.is_payrollable
@@ -314,13 +332,7 @@ let isDisapproving = false;
             return;
         }
 
-        Swal.fire({
-            icon: 'warning',
-            title: 'Disapprove this official business request?',
-            showCancelButton: true,
-            confirmButtonText: 'Disapprove',
-            cancelButtonText: 'Cancel'
-        }).then(function (result) {
+        confirmDisapproval().then(function (result) {
             if (!result.isConfirmed) {
                 return;
             }

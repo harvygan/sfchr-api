@@ -94,6 +94,7 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 'employee_name' => $row->employee?->full_name ?? '',
                 'filing_date'   => $row->filingdate ? Carbon::parse($row->filingdate)->format('Y-m-d') : '',
                 'purpose'       => $row->lpurpos ?? '',
+                'destination_from' => $row->destination_from ?? '',
                 'destination'   => $row->placevisit ?? '',
                 'travel_from'   => $row->dfdate ? Carbon::parse($row->dfdate)->format('Y-m-d') : '',
                 'travel_to'     => $row->dtdate ? Carbon::parse($row->dtdate)->format('Y-m-d') : '',
@@ -107,6 +108,7 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 'allowance_days' => $row->allowance_days,
                 'allowance_amount' => $row->allowance_amount,
                 'allowance_remarks' => $row->allowance_remarks,
+                'reason'        => $row->disapproval_reason ?? '',
                 'status'        => $this->resolveStatus($row),
                 'can_approve'   => in_array((int) $row->noteapp, [1, 2], true),
                 'can_disapprove'=> in_array((int) $row->noteapp, [1, 2], true),
@@ -153,6 +155,7 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 'branch'        => $row->employee?->branchDetail?->name ?? '',
                 'filing_date'   => $row->filingdate ? Carbon::parse($row->filingdate)->format('Y-m-d') : '',
                 'purpose'       => $row->lpurpos ?? '',
+                'destination_from' => $row->destination_from ?? '',
                 'destination'   => $row->placevisit ?? '',
                 'travel_from'   => $row->dfdate ? Carbon::parse($row->dfdate)->format('Y-m-d') : '',
                 'travel_to'     => $row->dtdate ? Carbon::parse($row->dtdate)->format('Y-m-d') : '',
@@ -167,6 +170,7 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 'allowance_days' => $row->allowance_days,
                 'allowance_amount' => $row->allowance_amount,
                 'allowance_remarks' => $row->allowance_remarks,
+                'reason'        => $row->disapproval_reason ?? '',
                 'status'        => $this->resolveStatus($row),
             ],
         ]);
@@ -267,10 +271,13 @@ class EmployeeOfficialBusinessApprovalController extends Controller
         abort_if(!$row, 404, 'Official business record not found.');
         abort_if(!in_array((int) $row->noteapp, [1, 2], true), 422, 'Only pending official business records can be disapproved.');
 
-        DB::transaction(function () use ($row) {
+        DB::transaction(function () use ($row, $request) {
+            $disapprovalStage = ((int) $row->saplv === 2) ? 9 : 8;
             $row->obtype = 9;
             $row->superid = 0;
-            $row->saplv = ((int) $row->saplv === 2) ? 9 : 8;
+            $row->saplv = $disapprovalStage;
+            $row->noteapp = $disapprovalStage;
+            $row->disapproval_reason = trim((string) $request->input('reason', '')) ?: null;
             $row->save();
         });
 

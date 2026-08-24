@@ -186,7 +186,7 @@ $(function () {
             return '<span class="badge bg-warning text-dark">Pending</span>';
         }
 
-        if (value === 'disapproved' || value === 'rejected') {
+        if (value === 'disapproved' || value === 'rejected' || value.includes('disapproved')) {
             return '<span class="badge bg-danger">Disapproved</span>';
         }
 
@@ -225,6 +225,17 @@ $(function () {
                         data-id="${row.id}"
                         title="Print Official Business">
                     <i class="bi bi-printer"></i>
+                </button>
+            `;
+        }
+
+        if (String(row.status || '').toLowerCase().includes('disapproved')) {
+            buttons += `
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger ob-action-btn btn-view-ob-reason"
+                        data-id="${row.id}"
+                        title="View disapproval reason">
+                    <i class="bi bi-chat-left-text"></i>
                 </button>
             `;
         }
@@ -445,6 +456,30 @@ $(function () {
             });
     }
 
+    function viewDisapprovalReason(id) {
+        ajaxRequest({
+            url: apiUrl(ROUTES.show, id),
+            method: 'GET'
+        })
+            .done(function (res) {
+                const reason = String(res?.data?.reason || '').trim();
+
+                if (typeof Swal !== 'undefined' && typeof Swal.fire === 'function') {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Disapproved',
+                        text: reason || 'No disapproval reason was provided.'
+                    });
+                    return;
+                }
+
+                window.alert(reason || 'No disapproval reason was provided.');
+            })
+            .fail(function (xhr) {
+                showError(getErrorMessage(xhr, 'Unable to load the disapproval reason.'));
+            });
+    }
+
     function submitOBForm() {
         if (String($('#noted_by_id').val() || '') === String(DEFAULTS.employeeId || '')) {
             Swal.fire('Invalid Approved By', 'Please select a different employee as Approved By.', 'warning');
@@ -600,6 +635,10 @@ $(function () {
             }
 
             window.openPrintPreview(apiUrl(ROUTES.print, $(this).data('id')), 'Official Business Preview');
+        });
+
+        $obTableBody.on('click', '.btn-view-ob-reason', function () {
+            viewDisapprovalReason($(this).data('id'));
         });
 
         $obForm.on('submit', function (e) {

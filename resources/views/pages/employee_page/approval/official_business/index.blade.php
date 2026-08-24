@@ -102,137 +102,180 @@
 
             <div class="modal-body">
                 <div class="oba-layout">
-                    <div class="oba-card oba-card-full">
-                        <div class="oba-card-head">
-                            <div class="oba-card-head-icon">
-                                <i class="bi bi-person-badge"></i>
+                    <div class="oba-column">
+                        <div class="oba-card">
+                            <div class="oba-card-head">
+                                <div class="oba-card-head-icon">
+                                    <i class="bi bi-person-badge"></i>
+                                </div>
+                                <div>
+                                    <h6>Basic Information</h6>
+                                    <small>Employee and filing details</small>
+                                </div>
                             </div>
-                            <div>
-                                <h6>Employee Information</h6>
-                                <small>Employee and filing details</small>
-                            </div>
-                        </div>
 
-                        <div class="oba-card-body">
-                            <div class="oba-info-grid">
-                                <div class="oba-info-item">
-                                    <span class="oba-info-label">Employee</span>
-                                    <div class="oba-info-value" id="view_employee_name"></div>
-                                </div>
+                            <div class="oba-card-body">
+                                <div class="oba-info-grid oba-info-grid-2">
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">Employee</span>
+                                        <div class="oba-info-value" id="view_employee_name"></div>
+                                    </div>
 
-                                <div class="oba-info-item">
-                                    <span class="oba-info-label">Code</span>
-                                    <div class="oba-info-value" id="view_employee_code"></div>
-                                </div>
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">Employee Code</span>
+                                        <div class="oba-info-value" id="view_employee_code"></div>
+                                    </div>
 
-                                <div class="oba-info-item">
-                                    <span class="oba-info-label">Status</span>
-                                    <div class="oba-info-value" id="view_status"></div>
-                                </div>
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">Filing Date</span>
+                                        <div class="oba-info-value" id="view_filing_date"></div>
+                                    </div>
 
-                                <div class="oba-info-item">
-                                    <span class="oba-info-label">Designation</span>
-                                    <div class="oba-info-value" id="view_designation"></div>
-                                </div>
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">Status</span>
+                                        <div class="oba-info-value" id="view_status"></div>
+                                    </div>
 
-                                <div class="oba-info-item">
-                                    <span class="oba-info-label">Department</span>
-                                    <div class="oba-info-value" id="view_department"></div>
-                                </div>
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">Designation</span>
+                                        <div class="oba-info-value" id="view_designation"></div>
+                                    </div>
 
-                                <div class="oba-info-item">
-                                    <span class="oba-info-label">Branch</span>
-                                    <div class="oba-info-value" id="view_branch"></div>
-                                </div>
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">Department</span>
+                                        <div class="oba-info-value" id="view_department"></div>
+                                    </div>
 
-                                <div class="oba-info-item">
-                                    <span class="oba-info-label">Filing Date</span>
-                                    <div class="oba-info-value" id="view_filing_date"></div>
-                                </div>
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">Branch</span>
+                                        <div class="oba-info-value" id="view_branch"></div>
+                                    </div>
 
-                                <div class="oba-info-item">
-                                    <span class="oba-info-label">Date From</span>
-                                    <div class="oba-info-value" id="view_travel_from"></div>
-                                </div>
-
-                                <div class="oba-info-item">
-                                    <span class="oba-info-label">Date To</span>
-                                    <div class="oba-info-value" id="view_travel_to"></div>
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">Approved By</span>
+                                        <div class="oba-info-value" id="view_noted_by"></div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                    </div>
 
-                    <div class="oba-card">
-                        <div class="oba-card-head">
-                            <div class="oba-card-head-icon">
-                                <i class="bi bi-clock-history"></i>
-                            </div>
-                            <div>
-                                <h6>Official Business Details</h6>
-                                <small>Schedule, destination and purpose</small>
-                            </div>
-                        </div>
-
-                        <div class="oba-card-body">
-                            <div class="oba-info-grid oba-info-grid-2">
-                                <div class="oba-info-item">
-                                    <span class="oba-info-label">Approved By</span>
-                                    <div class="oba-info-value" id="view_noted_by"></div>
+                        <div class="oba-card">
+                            <div class="oba-card-head">
+                                <div class="oba-card-head-icon">
+                                    <i class="bi bi-clock-history"></i>
                                 </div>
-
-                                <div class="oba-info-item">
-                                    <span class="oba-info-label">AM In</span>
-                                    <div class="oba-info-value" id="view_am_in"></div>
-                                </div>
-
-                                <div class="oba-info-item">
-                                    <span class="oba-info-label">AM Out</span>
-                                    <div class="oba-info-value" id="view_am_out"></div>
-                                </div>
-
-                                <div class="oba-info-item">
-                                    <span class="oba-info-label">PM In</span>
-                                    <div class="oba-info-value" id="view_pm_in"></div>
-                                </div>
-
-                                <div class="oba-info-item">
-                                    <span class="oba-info-label">PM Out</span>
-                                    <div class="oba-info-value" id="view_pm_out"></div>
+                                <div>
+                                    <h6>Hour Schedule</h6>
+                                    <small>24-hour time entries for reflected DTR</small>
                                 </div>
                             </div>
 
-                            <div class="mt-3">
-                                <label class="form-label">Destination</label>
-                                <div id="view_destination" class="oba-content-box"></div>
-                            </div>
+                            <div class="oba-card-body">
+                                <div class="oba-time-format-note">
+                                    <span>24-hour format</span>
+                                    <em>Entered time will reflect to official DTR records.</em>
+                                </div>
 
-                            <div class="mt-3">
-                                <label class="form-label">Purpose</label>
-                                <div id="view_purpose" class="oba-content-box"></div>
-                            </div>
+                                <div class="oba-info-grid oba-info-grid-2">
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">AM In</span>
+                                        <div class="oba-info-value" id="view_am_in"></div>
+                                    </div>
 
-                            <div class="mt-3">
-                                <label class="form-label">Per diem allowance</label>
-                                <div id="view_allowance" class="oba-content-box"></div>
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">AM Out</span>
+                                        <div class="oba-info-value" id="view_am_out"></div>
+                                    </div>
+
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">PM In</span>
+                                        <div class="oba-info-value" id="view_pm_in"></div>
+                                    </div>
+
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">PM Out</span>
+                                        <div class="oba-info-value" id="view_pm_out"></div>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="oba-card">
-                        <div class="oba-card-head">
-                            <div class="oba-card-head-icon">
-                                <i class="bi bi-chat-left-text"></i>
+                    <div class="oba-column">
+                        <div class="oba-card">
+                            <div class="oba-card-head">
+                                <div class="oba-card-head-icon">
+                                    <i class="bi bi-file-earmark-text"></i>
+                                </div>
+                                <div>
+                                    <h6>Official Business Details</h6>
+                                    <small>Purpose, destination and date range</small>
+                                </div>
                             </div>
-                            <div>
-                                <h6>Review Remarks</h6>
-                                <small>Provide reason when disapproving the request</small>
+
+                            <div class="oba-card-body">
+                                <div class="oba-info-grid oba-info-grid-2">
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">Date From</span>
+                                        <div class="oba-info-value" id="view_travel_from"></div>
+                                    </div>
+
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">Date To</span>
+                                        <div class="oba-info-value" id="view_travel_to"></div>
+                                    </div>
+                                </div>
+
+                                <div class="oba-info-grid oba-info-grid-2 mt-3">
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">Destination From</span>
+                                        <div class="oba-info-value" id="view_destination_from"></div>
+                                    </div>
+
+                                    <div class="oba-info-item">
+                                        <span class="oba-info-label">Destination To</span>
+                                        <div class="oba-info-value" id="view_destination"></div>
+                                    </div>
+                                </div>
+
+                                <div class="mt-3">
+                                    <label class="form-label">Purpose</label>
+                                    <div id="view_purpose" class="oba-content-box"></div>
+                                </div>
                             </div>
                         </div>
 
-                        <div class="oba-card-body">
-                            <label class="form-label" for="disapprove_reason">Disapproval Reason</label>
-                            <textarea class="form-control" rows="8" id="disapprove_reason" placeholder="Enter disapproval reason"></textarea>
+                        <div class="oba-card">
+                            <div class="oba-card-head">
+                                <div class="oba-card-head-icon">
+                                    <i class="bi bi-cash-coin"></i>
+                                </div>
+                                <div>
+                                    <h6>Per Diem Allowance</h6>
+                                    <small>Allowance included after approval</small>
+                                </div>
+                            </div>
+
+                            <div class="oba-card-body">
+                                <div id="view_allowance" class="oba-content-box oba-content-box-compact"></div>
+                            </div>
+                        </div>
+
+                        <div class="oba-card">
+                            <div class="oba-card-head">
+                                <div class="oba-card-head-icon">
+                                    <i class="bi bi-chat-left-text"></i>
+                                </div>
+                                <div>
+                                    <h6>Review Remarks</h6>
+                                    <small>Provide a reason when disapproving the request</small>
+                                </div>
+                            </div>
+
+                            <div class="oba-card-body">
+                                <label class="form-label" for="disapprove_reason">Disapproval Reason</label>
+                                <textarea class="form-control" rows="6" id="disapprove_reason" placeholder="Enter disapproval reason"></textarea>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -277,5 +320,5 @@
         }
     };
 </script>
-<script src="{{ asset('js/employee_page/approval/official_business/official_business.js') }}"></script>
+<script src="{{ asset('js/employee_page/approval/official_business/official_business.js') }}?v={{ filemtime(public_path('js/employee_page/approval/official_business/official_business.js')) }}"></script>
 @endpush

@@ -116,6 +116,7 @@ class EmployeeOfficialBusinessController extends Controller
                     'allowance_days' => $row->allowance_days,
                     'allowance_amount' => $row->allowance_amount,
                     'allowance_remarks' => $row->allowance_remarks,
+                    'reason'        => $row->disapproval_reason ?? '',
                     'status'        => $this->resolveStatus($row),
                     'can_edit'      => $this->canEdit($row),
                     'can_delete'    => $this->canDelete($row),
@@ -126,6 +127,32 @@ class EmployeeOfficialBusinessController extends Controller
             'status' => true,
             'data'   => $rows,
         ]);
+    }
+
+    public function employees(Request $request): JsonResponse
+    {
+        $request->validate([
+            'branch_id' => ['nullable', 'integer'],
+            'department_id' => ['nullable', 'integer'],
+        ]);
+
+        // Resolve the logged-in employee first so this endpoint remains inside
+        // the Employee Pages context and does not use the Back Office report
+        // employee endpoint.
+        $this->currentEmployee();
+
+        $rows = DB::table('employee as e')
+            ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
+            ->leftJoin('combranch as b', 'b.id', '=', 'e.branch')
+            ->leftJoin('emposition as p', 'p.id', '=', 'e.empos')
+            ->selectRaw("\n                e.id,\n                e.ecode as code,\n                TRIM(CONCAT(COALESCE(e.lname,''), ', ', COALESCE(e.fname,''), IFNULL(CONCAT(' ', e.mname), ''))) as employee_name,\n                p.title as designation,\n                d.name as department_name,\n                b.name as branch_name\n            ")
+            ->when($request->filled('branch_id'), fn ($query) => $query->where('e.branch', $request->integer('branch_id')))
+            ->when($request->filled('department_id'), fn ($query) => $query->where('e.dept', $request->integer('department_id')))
+            ->orderBy('e.lname')
+            ->limit(2000)
+            ->get();
+
+        return response()->json(['data' => $rows]);
     }
 
     public function show(int $id): JsonResponse
@@ -170,6 +197,7 @@ class EmployeeOfficialBusinessController extends Controller
                 'allowance_days' => $row->allowance_days,
                 'allowance_amount' => $row->allowance_amount,
                 'allowance_remarks' => $row->allowance_remarks,
+                'reason'        => $row->disapproval_reason ?? '',
                 'status'        => $this->resolveStatus($row),
                 'can_edit'      => $this->canEdit($row),
                 'can_delete'    => $this->canDelete($row),

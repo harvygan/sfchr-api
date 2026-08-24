@@ -154,7 +154,7 @@ let postListTable = null;
 function buildPostListTable(mode) {
     const headHtml = mode === 'late'
         ? `<tr><th width="70">No.</th><th>Period</th><th width="160">No of Late</th><th width="160">Remark</th><th width="90"></th></tr>`
-        : `<tr><th width="70">No.</th><th>Source Period</th><th>Post Period</th><th width="140">Total</th><th>Benefit</th><th width="90"></th></tr>`;
+        : `<tr><th width="70">No.</th><th>Source Period</th><th width="140">Total</th><th>Benefit</th><th width="90"></th></tr>`;
 
     $('#postListTableWrap').html(`
         <table class="table table-hover align-middle mb-0 w-100" id="postListTable">
@@ -305,6 +305,17 @@ function bindEvents() {
 
     $('#btnCancelOtPost').on('click', function () {
         cancelOtPost();
+    });
+
+    $('#otPostedTab').on('shown.bs.tab', function () {
+        $('#otPostControls').addClass('d-none');
+        $('#btnSubmitOtPost, #btnCancelOtPost').addClass('d-none');
+        loadOtPostedTab();
+    });
+
+    $('#otToPostTab').on('shown.bs.tab', function () {
+        $('#otPostControls').removeClass('d-none');
+        $('#btnSubmitOtPost, #btnCancelOtPost').removeClass('d-none');
     });
 }
 
@@ -837,7 +848,10 @@ function loadBenefits() {
                 otBenefitOptions = rows.map(function (row) {
                     return {
                         id: String(row.id),
-                        label: row.code ? `${row.code} - ${row.name || ''}` : (row.name || '')
+                        label: row.code ? `${row.code} - ${row.name || ''}` : (row.name || ''),
+                        rate_percent: row.ratebeni !== null && row.ratebeni !== '' && !Number.isNaN(Number(row.ratebeni))
+                            ? Number(row.ratebeni)
+                            : null
                     };
                 });
 
@@ -911,7 +925,7 @@ function loadDtrRecords() {
                         : `<span class="click-pill disabled">${escapeHtml(late)}</span>`);
 
                 const otHtml = postedOtCount > 0
-                    ? `<span class="click-pill posted" onclick="openOtPostedList('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(postedOtLabel)}</span>`
+                    ? `<span class="click-pill posted" onclick="openOtPostedList('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(postedOtLabel)}</span>${PERMISSIONS.postOt && otMinutes > 0 ? ` <button type="button" class="btn btn-sm btn-outline-primary ms-1" title="Post remaining OT rows" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')"><i class="bi bi-plus"></i></button>` : ''}`
                     : (otMinutes > 0
                         ? (PERMISSIONS.postOt
                             ? `<span class="click-pill" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(ot)}</span>`
@@ -1283,6 +1297,31 @@ function openMonthlyModal() {
     });
 }
 
+function hasOtDuration(value) {
+    const raw = String(value ?? '').trim().toLowerCase();
+
+    if (!raw || raw === '0' || raw === '0h' || raw === '0h 0m' || raw === '0:00:00') {
+        return false;
+    }
+
+    const numbers = raw.match(/\d+(?:\.\d+)?/g) || [];
+    return numbers.some(function (number) {
+        return Number(number) > 0;
+    });
+}
+
+function displayEvaluatedOtTime(value, row) {
+    const text = value == null ? '' : String(value).trim();
+
+    // TIME values use 00:00:00 for midnight. For an overnight OT span,
+    // show midnight as 24:00:00 so the boundary is unambiguous to users.
+    if (/^00:00(?::00)?$/.test(text) && hasOtDuration(row?.otdtr)) {
+        return '24:00:00';
+    }
+
+    return value ?? '';
+}
+
 function openDtrAll(dtrid, name) {
     if (!PERMISSIONS.view) {
         return;
@@ -1321,8 +1360,8 @@ function openDtrAll(dtrid, name) {
                     escapeHtml(r.amout ?? ''),
                     escapeHtml(r.pmin ?? ''),
                     escapeHtml(r.pmout ?? ''),
-                    escapeHtml(r.otin ?? ''),
-                    escapeHtml(r.otout ?? ''),
+                    escapeHtml(displayEvaluatedOtTime(r.otin, r)),
+                    escapeHtml(displayEvaluatedOtTime(r.otout, r)),
                     escapeHtml(r.olev ?? ''),
                     escapeHtml(r.cntprob ?? ''),
                     escapeHtml(r.otdtr ?? '')
@@ -1552,16 +1591,28 @@ function openOtPostModal(dtrid, name) {
     otPostState.payload = null;
 
     $('#otPostEmployeeName').text(name);
+    if (window.bootstrap?.Tab) {
+        bootstrap.Tab.getOrCreateInstance(document.getElementById('otToPostTab')).show();
+    }
+    $('#otPostControls').removeClass('d-none');
+    $('#btnSubmitOtPost, #btnCancelOtPost').removeClass('d-none');
+    $('#otPostedTableBody').html('<tr><td colspan="6" class="text-center text-muted py-4">Select the Posted tab to load records.</td></tr>');
     $('#otPostMonth').val(f.month);
     $('#otPostYear').val(f.year);
     $('#otPostCutoff').val(['1', '2'].includes(String(f.cutoff)) ? String(f.cutoff) : '1');
 
     otPostModal.show();
 
+    loadOtPostForm();
+}
+
+function loadOtPostForm() {
+    const f = getFilters();
+
     request({
         method: 'GET',
         url: ROUTES.otPostForm,
-        data: Object.assign({ dtrid: dtrid }, f),
+        data: Object.assign({ dtrid: otPostState.dtrid }, f),
         success: function (res) {
             otPostState.payload = res.data || null;
             fillOtPostModal(res.data || {});
@@ -1576,9 +1627,17 @@ function fillOtPostModal(data) {
     const rows = data.rows || [];
 
     const tableRows = rows.map(function (r, idx) {
+        r.selected = r.posted ? false : r.selected !== false;
         const selectedBenefitId = r.benefit_id ?? data.default_benefit_id ?? '';
         if (!r.benefit_id && selectedBenefitId) {
             r.benefit_id = parseInt(selectedBenefitId, 10);
+        }
+        const selectedBenefit = otBenefitOptions.find(function (option) {
+            return String(option.id) === String(selectedBenefitId);
+        });
+        if (selectedBenefit && selectedBenefit.rate_percent !== null) {
+            r.rate_percent = selectedBenefit.rate_percent;
+            recalculateOtRow(r);
         }
         const benefitOptions = ['<option value="">Select Benefit</option>'].concat(
             otBenefitOptions.map(function (option) {
@@ -1588,20 +1647,94 @@ function fillOtPostModal(data) {
         ).join('');
 
         return [
+            r.posted
+                ? '<span class="badge bg-success-subtle text-success">Posted</span>'
+                : `<input type="checkbox" class="form-check-input" ${r.selected ? 'checked' : ''} onchange="toggleOtRow(${idx}, this.checked)" aria-label="Post OT row ${idx + 1}">`,
             r.no ?? (idx + 1),
             escapeHtml(String(r.date ?? '').slice(0, 10)),
-            `<input type="number" min="0" step="0.01" class="form-control form-control-sm text-end" value="${escapeHtml(r.hours ?? 0)}" onchange="updateOtRow(${idx}, this.value)">`,
+            escapeHtml(formatOtTimeRange(r.time_from, r.time_to)),
+            `<input type="number" min="0" step="0.01" class="form-control form-control-sm text-end" value="${escapeHtml(r.hours ?? 0)}" onchange="updateOtRow(${idx}, this.value)"><small class="text-muted d-block text-center">${escapeHtml(r.duration_text || formatOtDuration(r.minutes))}</small>`,
             escapeHtml(r.rate_percent_text ?? '130.00'),
             escapeHtml(r.rate_per_hour_text ?? '0.00'),
-            `<select class="form-select form-select-sm" onchange="updateOtRowBenefit(${idx}, this.value)">${benefitOptions}</select>`,
+            `<select class="form-select form-select-sm ot-row-benefit" data-row-index="${idx}"${r.posted ? ' disabled' : ''}>${benefitOptions}</select>`,
             escapeHtml(r.total_text ?? '0.00')
         ];
     });
 
     otPostTable.clear().rows.add(tableRows).draw(false);
-    $('#otPostGrandTotal').text(data.grand_total_text ?? '0.00');
-    $('#otPostSummaryAmount').text(data.grand_total_text ?? '0.00');
+    initOtBenefitSelect2();
+    refreshOtPostTotals(false);
 
+}
+
+function initOtBenefitSelect2() {
+    if (!$.fn.select2) {
+        return;
+    }
+
+    $('#otPostTable select.ot-row-benefit').each(function () {
+        const $select = $(this);
+        if (!$select.hasClass('select2-hidden-accessible')) {
+            $select.select2({
+                width: 'resolve',
+                dropdownParent: $('#otPostModal')
+            });
+        }
+        $select.off('change.otBenefit').on('change.otBenefit', function () {
+            updateOtRowBenefit(Number($select.data('row-index')), $select.val());
+        });
+    });
+}
+
+function formatOtTimeRange(from, to) {
+    const start = String(from || '').slice(0, 5);
+    let end = String(to || '').slice(0, 5);
+    if (end === '00:00' && start) {
+        end = '24:00';
+    }
+    return start && end ? `${start} - ${end}` : 'Not available';
+}
+
+function formatOtDuration(minutes) {
+    const totalMinutes = Math.max(0, Math.round(Number(minutes || 0)));
+    return `${Math.floor(totalMinutes / 60)}:${String(totalMinutes % 60).padStart(2, '0')}`;
+}
+
+function recalculateOtRow(row) {
+    const hasMinutes = row.minutes !== undefined && row.minutes !== null && row.minutes !== '';
+    const hours = hasMinutes ? Number(row.minutes) / 60 : parseFloat(row.hours || 0);
+    const ratePercent = parseFloat(row.rate_percent || 0);
+    row.total = hours * parseFloat(row.rate_per_hour || 0) * (ratePercent / 100);
+    row.total_text = formatMoney(row.total);
+    row.rate_percent_text = Number(ratePercent || 0).toFixed(2);
+    return row;
+}
+
+function refreshOtPostTotals(redraw) {
+    const rows = otPostState.payload?.rows || [];
+    const total = rows.reduce(function (sum, row) {
+        return row.selected !== false ? sum + parseFloat(row.total || 0) : sum;
+    }, 0);
+    if (otPostState.payload) {
+        otPostState.payload.grand_total = total;
+        otPostState.payload.grand_total_text = formatMoney(total);
+    }
+    $('#otPostGrandTotal').text(formatMoney(total));
+    $('#otPostSummaryAmount').text(formatMoney(total));
+    if (redraw) {
+        fillOtPostModal(otPostState.payload || {});
+    }
+}
+
+function toggleOtRow(index, selected) {
+    if (!otPostState.payload?.rows?.[index]) {
+        return;
+    }
+    if (otPostState.payload.rows[index].posted) {
+        return;
+    }
+    otPostState.payload.rows[index].selected = Boolean(selected);
+    refreshOtPostTotals(false);
 }
 
 function updateOtRowBenefit(index, benefitId) {
@@ -1613,8 +1746,22 @@ function updateOtRowBenefit(index, benefitId) {
         return;
     }
 
-    otPostState.payload.rows[index].benefit_id = benefitId ? parseInt(benefitId, 10) : null;
-    fillOtPostModal(otPostState.payload);
+    const row = otPostState.payload.rows[index];
+    const selectedBenefit = otBenefitOptions.find(function (option) {
+        return String(option.id) === String(benefitId);
+    });
+    if (row.posted) {
+        return;
+    }
+    row.benefit_id = benefitId ? parseInt(benefitId, 10) : null;
+    if (selectedBenefit && selectedBenefit.rate_percent !== null) {
+        row.rate_percent = selectedBenefit.rate_percent;
+    }
+    recalculateOtRow(row);
+    otPostState.payload.rows[index] = row;
+    // Rebuild the row immediately so the selected benefit and posting total
+    // stay in sync without requiring a second click or modal refresh.
+    refreshOtPostTotals(true);
 }
 
 function updateOtRow(index, hoursValue) {
@@ -1629,7 +1776,9 @@ function updateOtRow(index, hoursValue) {
     const row = otPostState.payload.rows[index];
     const hours = parseFloat(hoursValue || 0);
     row.hours = hours;
-    row.total = hours * parseFloat(row.rate_per_hour || 0) * (parseFloat(row.rate_percent || 0) / 100);
+    row.minutes = Math.round(hours * 60);
+    row.duration_text = formatOtDuration(row.minutes);
+    recalculateOtRow(row);
 
     otPostState.payload.rows[index] = row;
     otPostState.payload.grand_total = otPostState.payload.rows.reduce(function (sum, x) {
@@ -1646,7 +1795,13 @@ function submitOtPost() {
     }
 
     const f = getFilters();
-    const rows = otPostState.payload?.rows || [];
+    const rows = (otPostState.payload?.rows || []).filter(function (row) {
+        return row.selected !== false;
+    });
+    if (rows.length === 0) {
+        Swal.fire('Validation', 'Select at least one OT row to post.', 'warning');
+        return;
+    }
     const missingBenefit = rows.some(function (row) {
         return parseFloat(row.total || 0) > 0 && !row.benefit_id;
     });
@@ -1683,6 +1838,49 @@ function submitOtPost() {
         },
         error: function (xhr) {
             Swal.fire('Error', xhr?.responseJSON?.message || 'OT post failed.', 'error');
+        }
+    });
+}
+
+function loadOtPostedTab() {
+    const f = getFilters();
+    const from = f.base_from || 'the selected start date';
+    const to = f.base_to || 'the selected end date';
+    $('#otPostedCoverage').text(`Posted rows for base period ${from} to ${to}.`);
+    $('#otPostedTableBody').html('<tr><td colspan="6" class="text-center text-muted py-4">Loading posted rows...</td></tr>');
+
+    request({
+        method: 'GET',
+        url: ROUTES.otPostHistory,
+        data: {
+            dtrid: otPostState.dtrid,
+            month: f.month,
+            year: f.year,
+            cutoff: f.cutoff,
+            base_from: f.base_from,
+            base_to: f.base_to
+        },
+        success: function (res) {
+            const list = res.data?.list || [];
+            if (list.length === 0) {
+                $('#otPostedTableBody').html('<tr><td colspan="6" class="text-center text-muted py-4">No posted OT rows for this base period.</td></tr>');
+                return;
+            }
+
+            $('#otPostedTableBody').html(list.map(function (r) {
+                return `<tr>
+                    <td>${escapeHtml(r.no ?? '')}</td>
+                    <td>${escapeHtml(r.ot_date || '')}</td>
+                    <td>${escapeHtml(formatOtTimeRange(r.time_from, r.time_to))}</td>
+                    <td>${escapeHtml(r.benefit || '')}</td>
+                    <td class="text-end">${escapeHtml(r.total || '0.00')}</td>
+                    <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteOtPosted('${escapeJs(r.id)}')" title="Delete posted row"><i class="fas fa-trash"></i></button></td>
+                </tr>`;
+            }).join(''));
+        },
+        error: function (xhr) {
+            $('#otPostedTableBody').html('<tr><td colspan="6" class="text-center text-danger py-4">Unable to load posted OT rows.</td></tr>');
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load posted OT rows.', 'error');
         }
     });
 }
@@ -2327,18 +2525,25 @@ function openOtPostedList(dtrid, name) {
     $('#postListTitle').text('Posted OT records');
     buildPostListTable('ot');
     postListModal.show();
+    const f = getFilters();
 
     request({
         method: 'GET',
         url: ROUTES.otPostHistory,
-        data: { dtrid: dtrid },
+        data: {
+            dtrid: dtrid,
+            month: f.month,
+            year: f.year,
+            cutoff: f.cutoff,
+            base_from: f.base_from,
+            base_to: f.base_to
+        },
         success: function (res) {
             const list = res.data?.list || [];
             const rows = list.map(function (r) {
                 return [
                     r.no ?? '',
                     escapeHtml(r.source_period ?? ''),
-                    escapeHtml(r.post_period ?? ''),
                     escapeHtml(r.total ?? ''),
                     escapeHtml(r.benefit ?? ''),
                     `<div class="text-center">
@@ -2429,7 +2634,12 @@ function deleteOtPosted(id) {
             success: function (res) {
                 if (res.status) {
                     Swal.fire({ icon: 'success', title: 'Deleted!', timer: 900, showConfirmButton: false });
-                    openOtPostedList(otPostState.dtrid || $('#adjustDtrid').val() || '', $('#postListEmployeeName').text());
+                    if ($('#otPostModal').hasClass('show')) {
+                        loadOtPostForm();
+                        loadOtPostedTab();
+                    } else {
+                        openOtPostedList(otPostState.dtrid || $('#adjustDtrid').val() || '', $('#postListEmployeeName').text());
+                    }
                     loadDtrRecords();
                 } else {
                     Swal.fire('Error', res.message || 'Delete failed.', 'error');

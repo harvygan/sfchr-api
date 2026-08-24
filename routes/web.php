@@ -346,6 +346,10 @@ Route::prefix('employee_page')
                             ->name('list')
                             ->middleware('permission:view employee official business');
 
+                        Route::get('employees', 'employees')
+                            ->name('employees')
+                            ->middleware('permission:view employee official business');
+
                         Route::get('show/{id}', 'show')
                             ->whereNumber('id')
                             ->name('show')

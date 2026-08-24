@@ -85,20 +85,31 @@
             font-weight: normal;
         }
 
-        .dtr-table .day-col {
+        .dtr-table .time-col {
+            width: 58px;
+        }
+
+        .dtr-table .date-col {
             width: 48px;
         }
 
-        .dtr-table .time-col {
-            width: 62px;
+        .dtr-table .day-col {
+            width: 38px;
         }
 
-        .dtr-table .late-col {
-            width: 62px;
+        .dtr-table .remark-col {
+            width: 48px;
         }
 
-        .dtr-table .under-col {
-            width: 72px;
+        .dtr-table .red-text,
+        .dtr-table th.red-text {
+            color: #ed1c24;
+            font-weight: 600;
+        }
+
+        .dtr-table .exception-text {
+            color: #ed1c24;
+            font-weight: 600;
         }
 
         .summary {
@@ -177,39 +188,7 @@
             </tr>
         </table>
 
-        <table class="dtr-table">
-            <thead>
-                <tr>
-                    <th rowspan="2" class="day-col">Day</th>
-                    <th colspan="2">AM</th>
-                    <th colspan="2">PM</th>
-                    <th colspan="2">LATE/UNDERTIME</th>
-                    <th rowspan="2" class="under-col">UNDERTIME<br>HRS./MIN</th>
-                </tr>
-                <tr>
-                    <th class="time-col">IN</th>
-                    <th class="time-col">OUT</th>
-                    <th class="time-col">IN</th>
-                    <th class="time-col">OUT</th>
-                    <th class="late-col">AM</th>
-                    <th class="late-col">OUT</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($days as $row)
-                    <tr>
-                        <td>{{ $row['day'] }}</td>
-                        <td>{{ $row['am_in'] }}</td>
-                        <td>{{ $row['am_out'] }}</td>
-                        <td>{{ $row['pm_in'] }}</td>
-                        <td>{{ $row['pm_out'] }}</td>
-                        <td>{{ $row['late_am'] }}</td>
-                        <td>{{ $row['late_pm'] }}</td>
-                        <td>{{ $row['undertime'] }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
+        @include('pages.transaction.daily_time_record.partials.dtr_summary_table', ['days' => $days])
 
         <div class="summary">
             No. of late AM: {{ $total_late_am }},

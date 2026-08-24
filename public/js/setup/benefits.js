@@ -17,6 +17,7 @@ $(document).ready(function () {
   });
 
   toggleBenefitRate();
+  syncBenefitComputationVisibility();
   load_BenefitData();
 
   $('#benefitSearch').on('keyup', function () {
@@ -25,6 +26,7 @@ $(document).ready(function () {
 
   $('#BenefitTypeSelect').on('change', function () {
     toggleBenefitRate();
+    syncBenefitComputationVisibility();
   });
 
   $('#BenefitForm select[name="computation_type"]').on('change', function () {
@@ -228,7 +230,7 @@ function openBenefitModal(Benefit = null) {
     $('#BenefitForm select[name="per_day_half_day_mode"]').val(Benefit.per_day_half_day_mode || 'half');
 
     toggleBenefitRate();
-    toggleBenefitHalfDayMode();
+    syncBenefitComputationVisibility();
   } else {
     $('#BenefitModalTitle').text('Add Benefit');
     $('#BenefitModalSubmit').html('<i class="fas fa-save me-1"></i> Save Benefit');
@@ -236,15 +238,30 @@ function openBenefitModal(Benefit = null) {
     $('#BenefitForm select[name="computation_type"]').val('fixed');
     $('#BenefitForm select[name="per_day_half_day_mode"]').val('half');
     toggleBenefitRate();
-    toggleBenefitHalfDayMode();
+    syncBenefitComputationVisibility();
   }
 
   $('#benefitModal').modal('show');
 }
 
 function toggleBenefitHalfDayMode() {
-  const isPerDayPresent = String($('#BenefitForm select[name="computation_type"]').val()) === 'per_day_present';
+  const isOvertime = String($('#BenefitForm select[name="typebeni"]').val()) === '2';
+  const isPerDayPresent = !isOvertime &&
+    String($('#BenefitForm select[name="computation_type"]').val()) === 'per_day_present';
   $('#BenefitHalfDayWrapper').toggle(isPerDayPresent);
+}
+
+function syncBenefitComputationVisibility() {
+  const isOvertime = String($('#BenefitForm select[name="typebeni"]').val()) === '2';
+  const $computationType = $('#BenefitForm select[name="computation_type"]');
+
+  if (isOvertime) {
+    // Overtime benefits use their own rate calculation; computation type is irrelevant.
+    $computationType.val('fixed');
+  }
+
+  $('#BenefitComputationWrapper').toggle(!isOvertime);
+  toggleBenefitHalfDayMode();
 }
 
 function toggleBenefitRate() {
