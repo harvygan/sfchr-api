@@ -10,6 +10,7 @@ use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
 use App\Services\OfficialBusinessPrintService;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -25,7 +26,8 @@ class EmployeeOfficialBusinessController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
-        private readonly OfficialBusinessPrintService $printService
+        private readonly OfficialBusinessPrintService $printService,
+        private readonly DepartmentApproverResolver $departmentApproverResolver
     ) {
         $this->middleware('permission:view employee official business')->only([
             'index',
@@ -220,7 +222,8 @@ class EmployeeOfficialBusinessController extends Controller
             'am_out'       => ['required', 'date_format:H:i'],
             'pm_in'        => ['required', 'date_format:H:i'],
             'pm_out'       => ['required', 'date_format:H:i'],
-            'noted_by_id'  => ['required', 'integer', 'exists:employee,id'],
+            'noted_by_id'  => ['nullable', 'integer', 'exists:employee,id'],
+            'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'is_payrollable' => ['nullable', 'boolean'],
             'allowance_type' => ['nullable', 'in:none,fixed,per_day,custom'],
             'allowance_rate' => ['nullable', 'numeric', 'min:0'],
@@ -233,13 +236,12 @@ class EmployeeOfficialBusinessController extends Controller
 
         $employee = $this->currentEmployee();
 
-        if ((int) $validated['noted_by_id'] === (int) $employee->id) {
-            throw ValidationException::withMessages([
-                'noted_by_id' => 'You must select a different employee as Approved By.',
-            ]);
-        }
-
-        $notedBy = EmployeeModel::query()->findOrFail($validated['noted_by_id']);
+        $legacyRecord = !empty($validated['id'])
+            ? OBTime::query()->officialBusiness()->where('id', $validated['id'])->where('dtremid', $employee->dtrid)->firstOrFail()
+            : null;
+        [$notedById, $approverSource] = $legacyRecord && $legacyRecord->department_approver_source === null
+            ? [(int) ($legacyRecord->noteid ?? 0), null]
+            : $this->resolveDepartmentApprover($employee, $validated);
 
         $originalSummary = null;
 
@@ -258,7 +260,7 @@ class EmployeeOfficialBusinessController extends Controller
             $originalSummary = $this->officialBusinessAuditSummary($existingRecord, $employee);
         }
 
-        $ob = DB::transaction(function () use ($validated, $employee, $notedBy, $allowancePayload): OBTime {
+        $ob = DB::transaction(function () use ($validated, $employee, $notedById, $approverSource, $allowancePayload): OBTime {
             if (!empty($validated['id'])) {
                 $ob = OBTime::query()
                     ->officialBusiness()
@@ -296,7 +298,8 @@ class EmployeeOfficialBusinessController extends Controller
             $ob->tinpm = $validated['pm_in'] . ':00';
             $ob->toutpm = $validated['pm_out'] . ':00';
             $ob->noday = $this->computeNumberOfDays($validated['travel_from'], $validated['travel_to']);
-            $ob->noteid = $notedBy->id;
+            $ob->noteid = $notedById;
+            $ob->department_approver_source = $approverSource;
             $ob->noteapp = 1;
             $ob->fill($allowancePayload);
             $ob->approved_allowance_amount = null;
@@ -355,6 +358,31 @@ class EmployeeOfficialBusinessController extends Controller
                 ? 'Official business updated successfully.'
                 : 'Official business saved successfully.',
         ]);
+    }
+
+    private function resolveDepartmentApprover(EmployeeModel $employee, array $validated): array
+    {
+        $resolution = $this->departmentApproverResolver->resolve(
+            $employee,
+            'official_business',
+            $validated['travel_from'],
+            $validated['travel_to']
+        );
+
+        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
+            if ($resolution->fallbackCandidates === []) {
+                throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+            }
+            $candidateId = (int) ($validated['department_approver_employee_id'] ?? 0);
+            try {
+                $candidate = $this->departmentApproverResolver->validateManualSelection($employee, 'official_business', $validated['travel_from'], $validated['travel_to'], $candidateId);
+            } catch (\InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
+            }
+            return [(int) $candidate->id, DepartmentApproverResolver::SOURCE_MANUAL];
+        }
+
+        return [(int) $resolution->approver?->id, $resolution->approverType];
     }
 
     public function delete(int $id): JsonResponse

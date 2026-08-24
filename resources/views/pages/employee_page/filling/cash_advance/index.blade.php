@@ -94,9 +94,14 @@
                     <input type="text" class="form-control" name="preferred_terms" id="preferredTerms" placeholder="Example: deduct every payroll for 3 months">
                 </div>
                 <div class="mb-3">
-                    <label class="form-label fw-semibold">Department Head Checker</label>
-                    <select class="form-select" name="operations_manager_employee_id" id="cashAdvanceOperationsManager"></select>
-                    <small class="text-muted">The system uses the employee department head when configured. Select a checker only as fallback.</small>
+                    <label class="form-label fw-semibold">Approved By</label>
+                    <div class="form-control-plaintext text-muted">The Department Head, Substitute, or approved fallback Department Head is resolved by the server.</div>
+                    <input type="hidden" name="department_approver_employee_id" id="cashAdvanceDepartmentApprover">
+                    <input type="hidden" id="cashAdvanceEmployee" value="{{ auth()->user()?->employee_id }}">
+                    <input type="hidden" id="cashAdvanceRequestDate" value="{{ now()->toDateString() }}">
+                    <div class="department-approver-preview" data-department-approver data-department-approver-type="cash_advance" data-employee-selector="#cashAdvanceEmployee" data-from-selector="#cashAdvanceRequestDate" data-to-selector="#cashAdvanceRequestDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
+                        <div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div><select class="form-select" data-approver-fallback style="display:none"></select>
+                    </div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label fw-semibold">Employee Signature Image <span class="text-muted">(optional)</span></label>

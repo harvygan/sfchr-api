@@ -27,7 +27,13 @@ class EmployeeTravelPassApprovalController extends Controller
     private function query()
     {
         return TravelPass::with(['employee.position', 'employee.branchDetail', 'passengers'])
-            ->where('operations_manager_employee_id', $this->employee()->id);
+            ->where(function ($query) {
+                $query->where('department_approver_employee_id', $this->employee()->id)
+                    ->orWhere(function ($legacy) {
+                        $legacy->whereNull('department_approver_employee_id')
+                            ->where('operations_manager_employee_id', $this->employee()->id);
+                    });
+            });
     }
 
     public function index()

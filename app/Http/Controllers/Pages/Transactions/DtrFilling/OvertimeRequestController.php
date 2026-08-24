@@ -63,6 +63,7 @@ class OvertimeRequestController extends Controller
             ->with([
                 'employee:id,fname,mname,lname,dtrid',
                 'employeeByDtr:id,fname,mname,lname,dtrid',
+                'notedBy:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
                 'segments',
             ])
@@ -96,7 +97,9 @@ class OvertimeRequestController extends Controller
                     'inclusive_date' => $this->formatInclusiveDate($row->dincfdate, $row->dinctdate),
                     'purpose'        => $row->purpose ?? '',
                     'target'         => $row->targetacc ?? '',
-                    'approver'       => $row->approvedBy?->full_name ?? '',
+                    'approver'       => $row->department_approver_source !== null
+                        ? ($row->notedBy?->full_name ?? '')
+                        : ($row->approvedBy?->full_name ?? ''),
                     'am_in'          => $this->normalizeTime($row->amin),
                     'am_out'         => $this->normalizeTime($row->amout),
                     'pm_in'          => $this->normalizeTime($row->pmin),
@@ -129,6 +132,7 @@ class OvertimeRequestController extends Controller
             ->with([
                 'employee:id,fname,mname,lname,dtrid',
                 'employeeByDtr:id,fname,mname,lname,dtrid',
+                'notedBy:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
                 'segments',
             ])
@@ -159,7 +163,9 @@ class OvertimeRequestController extends Controller
                     'inclusive_date' => $this->formatInclusiveDate($row->dincfdate, $row->dinctdate),
                     'purpose'        => $row->purpose ?? '',
                     'target'         => $row->targetacc ?? '',
-                    'approver'       => $row->approvedBy?->full_name ?? '',
+                    'approver'       => $row->department_approver_source !== null
+                        ? ($row->notedBy?->full_name ?? '')
+                        : ($row->approvedBy?->full_name ?? ''),
                     'am_in'          => $this->normalizeTime($row->amin),
                     'am_out'         => $this->normalizeTime($row->amout),
                     'pm_in'          => $this->normalizeTime($row->pmin),

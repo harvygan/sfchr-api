@@ -45,7 +45,7 @@ class OperationsManagerCashAdvanceApprovalService
                 cashAdvance: $fresh,
                 action: 'operations_manager_approved',
                 description: sprintf(
-                    'Operations Manager approved vale request: cash_advance_id=%d, employee_id=%d, operations_manager_employee_id=%d.',
+                    'Department approver approved cash advance: cash_advance_id=%d, employee_id=%d, approver_employee_id=%d.',
                     (int) $fresh->id,
                     (int) $fresh->employee_id,
                     (int) $operationsManager->id
@@ -113,7 +113,9 @@ class OperationsManagerCashAdvanceApprovalService
     {
         if (
             !$cashAdvance->requires_manager_approval
-            || (int) $cashAdvance->operations_manager_employee_id !== (int) $operationsManager->id
+            || (int) ($cashAdvance->workflow_version === 'department_head_substitute_v1'
+                ? $cashAdvance->department_approver_employee_id
+                : $cashAdvance->operations_manager_employee_id) !== (int) $operationsManager->id
         ) {
             throw ValidationException::withMessages([
                 'authorization' => 'You are not allowed to approve or reject this vale request.',
@@ -125,7 +127,9 @@ class OperationsManagerCashAdvanceApprovalService
             || $cashAdvance->operations_manager_status !== CashAdvance::MANAGER_STATUS_PENDING
         ) {
             throw ValidationException::withMessages([
-                'status' => 'Only pending vale requests can be processed by the assigned Operations Manager.',
+                'status' => $cashAdvance->workflow_version === 'department_head_substitute_v1'
+                    ? 'Only pending cash advances can be processed by the assigned Department approver.'
+                    : 'Only pending vale requests can be processed by the assigned Operations Manager.',
             ]);
         }
     }

@@ -1,0 +1,107 @@
+<?php
+
+namespace Tests\Unit;
+
+use PHPUnit\Framework\TestCase;
+
+final class DepartmentApproverContractTest extends TestCase
+{
+    public function test_overtime_form_exposes_only_the_department_approver_for_new_requests(): void
+    {
+        $blade = $this->read('resources/views/pages/employee_page/filling/overtime_request/index.blade.php');
+        $javascript = $this->read('public/js/employee_page/filling/overtime_request/overtime_request.js');
+
+        self::assertStringContainsString('Department Approver', $blade);
+        self::assertStringContainsString('One Department approval, followed by Admin processing', $blade);
+        self::assertStringNotContainsString('Final Approver', $blade);
+        self::assertStringNotContainsString('name="approved_by_id"', $blade);
+        self::assertStringNotContainsString('id="btnPickApprovedBy"', $blade);
+        self::assertStringNotContainsString('Please select the final approver.', $javascript);
+        self::assertStringContainsString('data: $otForm.serialize()', $javascript);
+    }
+    private function read(string $relative): string
+    {
+        return file_get_contents(dirname(__DIR__, 2).'/' . $relative);
+    }
+
+    public function test_resolver_exposes_only_approved_modes_and_sources(): void
+    {
+        $source = $this->read('app/Services/Approval/DepartmentApproverResolver.php');
+
+        foreach (['AUTO_HEAD', 'AUTO_SUBSTITUTE', 'MANUAL_DEPARTMENT_HEAD_REQUIRED', 'head', 'substitute', 'manual_department_head'] as $value) {
+            self::assertStringContainsString("'{$value}'", $source);
+        }
+
+        self::assertStringContainsString('department_head_employee_id', $source);
+        self::assertStringContainsString('substitute_head_employee_id', $source);
+        self::assertStringContainsString('whereHas(\'hrApprovalRecord\'', $source);
+        self::assertStringContainsString("where('apprec', 1)", $source);
+        self::assertStringContainsString("where('hrrev', 1)", $source);
+        self::assertStringNotContainsString('headid', $source);
+        self::assertStringNotContainsString('superid', $source);
+    }
+
+    public function test_department_migration_is_additive_and_nullable(): void
+    {
+        $source = $this->read('database/migrations/2026_08_23_000013_add_department_approver_fields.php');
+
+        self::assertStringContainsString("unsignedBigInteger('department_head_employee_id')->nullable()->index('comoffice_department_head_employee_idx')", $source);
+        self::assertStringContainsString("unsignedBigInteger('substitute_head_employee_id')->nullable()->index('comoffice_substitute_head_employee_idx')", $source);
+        self::assertStringContainsString("->nullable()->index", $source);
+        self::assertStringNotContainsString("dropColumn('headid')", $source);
+    }
+
+    public function test_cash_advance_new_print_contract_has_no_checker_stage(): void
+    {
+        $view = $this->read('resources/views/pages/print/cash_advance_request_print.blade.php');
+
+        self::assertStringContainsString("workflow_version ?? null) === 'department_head_substitute_v1'", $view);
+        self::assertStringContainsString('APPROVED BY:', $view);
+        self::assertStringContainsString('VERIFIED BY:', $view);
+        self::assertStringContainsString('NOTED BY:', $view);
+    }
+
+    public function test_preview_route_is_server_backed(): void
+    {
+        $routes = $this->read('routes/web.php');
+        $controller = $this->read('app/Http/Controllers/Approval/DepartmentApproverPreviewController.php');
+
+        self::assertStringContainsString("approval/department-approver-preview", $routes);
+        self::assertStringContainsString('DepartmentApproverResolver', $controller);
+        self::assertStringContainsString('isEmployeeAccount()', $controller);
+    }
+
+    public function test_employee_approval_ribbon_has_an_isolated_dot_condition_for_every_visible_page(): void
+    {
+        $parent = $this->read('resources/views/shared/ribbon-parent.blade.php');
+        $menu = $this->read('resources/views/shared/ribbon-sub.blade.php');
+        $approvalStart = strpos($menu, 'data-ribbon-page="approval"');
+        $approvalEnd = strpos($menu, 'data-ribbon-page="employee-others"');
+        self::assertNotFalse($approvalStart);
+        self::assertNotFalse($approvalEnd);
+        $approvalMenu = substr($menu, $approvalStart, $approvalEnd - $approvalStart);
+        $mapping = [
+            'Leave' => 'leave',
+            'Travel Pass' => 'travel_pass',
+            'Official Business' => 'official_business',
+            'Overtime Request' => 'overtime_request',
+            'Overtime Claim' => 'overtime_claim',
+            'Authorization to Deduct' => 'atd_authorization',
+            'Employee Retention Requests' => 'employee_retention_requests',
+            'Retention Withdrawals' => 'retention_withdrawal_requests',
+            'Employee Vale Requests' => 'cash_advance_requests',
+            'Service Charge' => 'service_charge',
+        ];
+
+        foreach ($mapping as $label => $key) {
+            self::assertStringContainsString("<span>{$label}</span>", $approvalMenu);
+            self::assertStringContainsString("\$employeeApprovalCounts['{$key}'] ?? 0", $approvalMenu);
+        }
+
+        self::assertStringNotContainsString('<span>Travel Order</span>', $approvalMenu);
+        self::assertStringNotContainsString("\$employeeApprovalCounts['travel_order']", $approvalMenu);
+        self::assertStringNotContainsString("'travel_order' =>", $parent);
+        self::assertStringContainsString("\$employeeApprovalHasPending = (\$employeeApprovalCounts['total'] ?? 0) > 0", $parent);
+        self::assertStringContainsString('class="rb-tab-dot" aria-label="Pending approvals"', $parent);
+    }
+}

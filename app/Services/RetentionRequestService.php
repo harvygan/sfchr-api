@@ -350,6 +350,12 @@ class RetentionRequestService
             'operations_manager_employee_id' => filled($data['operations_manager_employee_id'] ?? null)
                 ? (int) $data['operations_manager_employee_id']
                 : null,
+            'department_approver_employee_id' => filled($data['department_approver_employee_id'] ?? null)
+                ? (int) $data['department_approver_employee_id']
+                : null,
+            'department_approver_source' => filled($data['department_approver_source'] ?? null)
+                ? trim((string) $data['department_approver_source'])
+                : null,
             'noted_by_snapshot' => filled($data['noted_by_snapshot'] ?? null) ? trim((string) $data['noted_by_snapshot']) : null,
             'operations_manager_snapshot' => filled($data['operations_manager_snapshot'] ?? null) ? trim((string) $data['operations_manager_snapshot']) : null,
         ];

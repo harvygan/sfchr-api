@@ -78,6 +78,8 @@ $(function () {
         $('#immediate_superior').val('');
         $('#hrad').val('');
         $('#approved_by').val('');
+        $('#claim_department_approver_label').text('Department Approver');
+        $('#claim_legacy_hrad_item, #claim_legacy_approved_by_item').show();
         $('#btnSubmitClaim').prop('disabled', false);
         $('#accomplishment').prop('readonly', false);
         $('#filing_date').prop('readonly', false);
@@ -227,6 +229,9 @@ $(function () {
                 $('#immediate_superior').val(row.immediate_superior ?? '');
                 $('#hrad').val(row.hrad ?? '');
                 $('#approved_by').val(row.approved_by ?? '');
+                const isDepartmentWorkflow = Boolean(row.is_department_approver_workflow);
+                $('#claim_department_approver_label').text(isDepartmentWorkflow ? 'Department Approver' : 'Immediate Superior');
+                $('#claim_legacy_hrad_item, #claim_legacy_approved_by_item').toggle(!isDepartmentWorkflow);
 
                 if (!row.is_claim_editable) {
                     $('#btnSubmitClaim').prop('disabled', true);

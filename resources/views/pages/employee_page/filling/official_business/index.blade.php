@@ -119,7 +119,7 @@
 
                   <div class="col-12">
                     <label class="form-label">Approved By</label>
-                    <div class="input-group ob-picker-group">
+                    <div class="input-group ob-picker-group" style="display:none">
                       <input type="hidden" name="noted_by_id" id="noted_by_id" value="{{ $supervisorId ?? '' }}">
                       <input type="text" class="form-control" name="noted_by" id="noted_by" value="{{ $supervisorName ?? '' }}" placeholder="Select employee..." readonly required>
                       <button class="btn btn-outline-primary" type="button" id="btnPickNotedBy">
@@ -128,6 +128,11 @@
                       <button class="btn btn-outline-danger" type="button" id="btnClearNotedBy">
                         <i class="bi bi-x-lg"></i>
                       </button>
+                    </div>
+                    <div class="department-approver-preview" data-department-approver data-department-approver-type="official_business" data-employee-selector="#departmentApproverEmployee" data-from-selector="#travel_from" data-to-selector="#travel_to" data-preview-route="{{ route('approval.department-approver-preview') }}">
+                      <input type="hidden" id="departmentApproverEmployee" value="{{ auth()->user()?->employee_id }}">
+                      <input type="hidden" name="department_approver_employee_id">
+                      <div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div><select class="form-select" data-approver-fallback style="display:none"></select>
                     </div>
                   </div>
                 </div>

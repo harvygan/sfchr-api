@@ -12,6 +12,7 @@ use App\Models\OBTime;
 use App\Models\Obtimerec;
 use App\Models\Obtimetravel;
 use App\Services\Approval\ApprovalFlowResolver;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -27,7 +28,8 @@ class EmployeeTravelOrderController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
-        private readonly ApprovalFlowResolver $approvalFlowResolver
+        private readonly ApprovalFlowResolver $approvalFlowResolver,
+        private readonly DepartmentApproverResolver $departmentApproverResolver
     )
     {
     }
@@ -231,12 +233,20 @@ class EmployeeTravelOrderController extends Controller
             'pm_in'          => ['required', 'date_format:H:i'],
             'pm_out'         => ['required', 'date_format:H:i'],
             'checked_by_id'  => ['nullable', 'integer', 'exists:employee,id'],
+            'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'approved_by_id' => ['nullable', 'integer', 'exists:employee,id'],
         ] + $this->allowanceValidationRules());
 
         $allowancePayload = $this->computedAllowancePayload($validated);
 
-        $result = DB::transaction(function () use ($validated, $employee, $allowancePayload) {
+        $legacyTravelOrder = !empty($validated['id'])
+            ? OBTime::query()->travelOrder()->where('id', $validated['id'])->where('dtremid', $employee->dtrid)->firstOrFail()
+            : null;
+        [$departmentApproverId, $departmentApproverSource] = $legacyTravelOrder && $legacyTravelOrder->department_approver_source === null
+            ? [(int) ($legacyTravelOrder->noteid ?? 0), null]
+            : $this->resolveDepartmentApprover($employee, $validated);
+
+        $result = DB::transaction(function () use ($validated, $employee, $allowancePayload, $departmentApproverId, $departmentApproverSource) {
             $travelOrder = null;
             $originalTravelOrder = null;
             $isUpdate = false;
@@ -272,12 +282,12 @@ class EmployeeTravelOrderController extends Controller
             $travelOrder->toutpm = $validated['pm_out'] . ':00';
             $travelOrder->placevisit = '';
             $travelOrder->fill($allowancePayload);
-            $checkedById = $this->approvalFlowResolver->checkedByDepartmentHeadId($employee);
             $approvedById = $this->approvalFlowResolver->managerOrGeneralManagerId(
                 !empty($validated['approved_by_id']) ? (int) $validated['approved_by_id'] : null
             );
 
-            $travelOrder->noteid = $checkedById;
+            $travelOrder->noteid = $departmentApproverId;
+            $travelOrder->department_approver_source = $departmentApproverSource;
             $travelOrder->approvid = $approvedById;
 
             $travelOrder->aplv = 2;
@@ -286,7 +296,7 @@ class EmployeeTravelOrderController extends Controller
             $travelOrder->emreq = 1;
             $travelOrder->superid = 0;
             $travelOrder->noteapp = 1;
-            $travelOrder->saplv = $checkedById > 0 ? 1 : 2;
+            $travelOrder->saplv = $departmentApproverId > 0 ? 1 : 2;
             $travelOrder->approapp = 0;
 
             $travelOrder->save();
@@ -878,6 +888,23 @@ class EmployeeTravelOrderController extends Controller
             ($employee->mname ?? '') . ' ' .
             ($employee->lname ?? '')
         );
+    }
+
+    private function resolveDepartmentApprover(EmployeeModel $employee, array $validated): array
+    {
+        $resolution = $this->departmentApproverResolver->resolve($employee, 'travel_order', $validated['travel_from'], $validated['travel_to']);
+        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
+            if ($resolution->fallbackCandidates === []) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+            }
+            try {
+                $candidate = $this->departmentApproverResolver->validateManualSelection($employee, 'travel_order', $validated['travel_from'], $validated['travel_to'], (int) ($validated['department_approver_employee_id'] ?? 0));
+            } catch (\InvalidArgumentException $e) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
+            }
+            return [(int) $candidate->id, DepartmentApproverResolver::SOURCE_MANUAL];
+        }
+        return [(int) $resolution->approver?->id, $resolution->approverType];
     }
 
     private function logValue($value, string $fallback = 'N/A'): string

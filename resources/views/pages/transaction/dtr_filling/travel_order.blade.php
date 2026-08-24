@@ -162,16 +162,13 @@
             </div>
 
             <div class="col-md-6">
-              <label class="form-label">Checked By Department Head</label>
-              <div class="input-group">
-                <input type="hidden" name="checked_by_id" id="to_checked_by_id">
-                <input type="text" class="form-control" id="to_checked_by" placeholder="Select employee..." readonly>
-                <button class="btn btn-outline-secondary" type="button" id="btnPickCheckedByTO">
-                  <i class="fas fa-search"></i>
-                </button>
-                <button class="btn btn-outline-danger" type="button" id="btnClearCheckedByTO">
-                  <i class="bi bi-x-lg"></i>
-                </button>
+              <label class="form-label fw-semibold">Department Approver</label>
+              <input type="hidden" name="checked_by_id" id="to_checked_by_id">
+              <input type="hidden" name="department_approver_employee_id" id="to_department_approver_employee_id">
+              <div class="department-approver-preview" data-department-approver data-department-approver-type="travel_order" data-employee-selector="#to_employee_id" data-from-selector="#to_date_from" data-to-selector="#to_date_to" data-preview-route="{{ route('approval.department-approver-preview') }}">
+                <div class="small text-muted" data-approver-mode></div>
+                <div class="form-control-plaintext" data-approver-display>Select an employee and date range to resolve the Department approver.</div>
+                <select class="form-select" data-approver-fallback style="display:none"></select>
               </div>
             </div>
 

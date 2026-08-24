@@ -93,12 +93,15 @@
                         <div class="form-text">The start date is an eligibility threshold, not a cutoff date.</div>
                     </div>
                     <div class="col-12">
-                        <label class="form-label">Operations Manager / Approver</label>
-                        <div class="input-group">
+                        <label class="form-label">Department Approver</label>
+                        <div class="input-group" style="display:none">
                             <input type="hidden" id="operations_manager_employee_id" name="operations_manager_employee_id">
                             <input class="form-control" id="operations_manager_name" placeholder="Select Operations Manager..." readonly required>
                             <button type="button" class="btn btn-outline-primary" id="btnPickOperationsManager">Select</button>
                             <button type="button" class="btn btn-outline-danger" id="btnClearOperationsManager">Clear</button>
+                        </div>
+                        <div class="department-approver-preview" data-department-approver data-department-approver-type="retention" data-employee-selector="#departmentApproverEmployee" data-from-selector="#deduction_start_date" data-to-selector="#deduction_start_date" data-preview-route="{{ route('approval.department-approver-preview') }}">
+                            <input type="hidden" id="departmentApproverEmployee" value="{{ $employee->id }}"><input type="hidden" name="department_approver_employee_id"><div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div><select class="form-select" data-approver-fallback style="display:none"></select>
                         </div>
                     </div>
                     <div class="col-12">

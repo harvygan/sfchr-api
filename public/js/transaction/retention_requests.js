@@ -216,24 +216,11 @@ function initSelects() {
         updateEmployeePreview(null);
     });
 
-    $('#retentionOperationsManagerSelect').select2({
-        width: '100%',
-        dropdownParent: $('#retentionRequestModal'),
-        placeholder: 'Search Operations Manager...',
-        ajax: {
-            url: ROUTES.employees,
-            dataType: 'json',
-            delay: 250,
-            data: params => ({ q: params.term || '' }),
-            processResults: data => data
-        }
-    });
 }
 
 function resetForm() {
     $('#retentionRequestForm')[0].reset();
     $('#retentionEmployeeSelect').val(null).trigger('change');
-    $('#retentionOperationsManagerSelect').val(null).trigger('change');
     $('#retentionType').val('');
     updateEmployeePreview(null);
     $('#deductionStartDate').val(new Date().toISOString().slice(0, 10));

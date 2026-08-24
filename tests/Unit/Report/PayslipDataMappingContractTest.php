@@ -11,7 +11,7 @@ use Tests\TestCase;
 
 class PayslipDataMappingContractTest extends TestCase
 {
-    public function test_payslip_maps_sss_alias_and_attendance_values_across_all_outputs(): void
+    public function test_payslip_outputs_preserve_sss_and_attendance_values_under_their_current_contracts(): void
     {
         $controller = file_get_contents(app_path('Http/Controllers/Pages/Report/PayslipController.php'));
         $print = file_get_contents(resource_path('views/pages/report/payslip_print.blade.php'));
@@ -21,15 +21,75 @@ class PayslipDataMappingContractTest extends TestCase
         self::assertIsString($print);
         self::assertIsString($export);
 
-        foreach ([$controller, $print, $export] as $source) {
-            self::assertStringContainsString("['sss contribution', 'sss contri']", $source);
-            self::assertStringContainsString("['attendance']['days_worked']", $source);
-            self::assertStringContainsString("['attendance']['leave_used']", $source);
-            self::assertStringContainsString("['attendance']['overtime_per_hour']", $source);
-            self::assertStringContainsString("['attendance']['rest_day_overtime_per_hour']", $source);
-            self::assertStringContainsString("['attendance']['night_shift_hours']", $source);
-            self::assertStringContainsString("['attendance']['night_shift_overtime_hours']", $source);
+        self::assertStringContainsString("['sss contribution', 'sss contri']", $controller);
+        self::assertStringContainsString("['sss contribution', 'sss contri']", $export);
+        self::assertStringContainsString("str_contains(\$label, 'sss')", $print);
+        self::assertStringContainsString("\$line('SSS, Philhealth, Pagibig Contributions', \$governmentContributions)", $print);
+
+        foreach (['days_worked', 'leave_used', 'regular_overtime_hours', 'rest_day_overtime_hours', 'night_shift_hours', 'night_shift_overtime_hours'] as $key) {
+            self::assertStringContainsString("'{$key}' =>", $controller);
+            self::assertStringContainsString("\$attendance['{$key}']", $print);
         }
+
+        foreach (['days_worked', 'leave_used', 'overtime_per_hour', 'rest_day_overtime_per_hour', 'night_shift_hours', 'night_shift_overtime_hours'] as $key) {
+            self::assertStringContainsString("['attendance']['{$key}']", $export);
+        }
+    }
+
+    public function test_redesigned_print_renders_representative_sss_attendance_and_totals(): void
+    {
+        $html = view('pages.report.payslip_print', [
+            'title' => 'Payslip Test',
+            'settings' => [
+                'show_logo' => false,
+                'company_name' => 'A&D GROUP INCORPORATED',
+                'company_address' => 'Buenavista, Santiago City',
+                'support_email' => 'hrsupport@adgi.ph',
+                'prepared_by_name' => 'Payroll Tester',
+                'prepared_by_position' => 'Payroll',
+            ],
+            'slips' => [[
+                'employee_name' => 'TEST EMPLOYEE',
+                'employee_no' => 'TEST-001',
+                'department_name' => 'TEST DEPARTMENT',
+                'position_name' => 'TEST POSITION',
+                'daily_rate' => 500,
+                'monthly_salary' => 11000,
+                'print_period' => 'August 11, 2026 - August 25, 2026',
+                'earnings' => [
+                    ['label' => 'Basic Salary', 'amount' => 1000],
+                ],
+                'deductions' => [
+                    ['label' => 'SSS Contri', 'amount' => 275],
+                ],
+                'attendance' => [
+                    'days_worked' => 10,
+                    'leave_used' => 1,
+                    'regular_overtime_hours' => 2.5,
+                    'rest_day_overtime_hours' => 1.25,
+                    'night_shift_hours' => 4,
+                    'night_shift_overtime_hours' => 0.75,
+                    'late_minutes' => 30,
+                    'undertime_minutes' => 30,
+                ],
+                'earnings_total' => 1000,
+                'deductions_total' => 275,
+                'net_amount' => 725,
+            ]],
+        ])->render();
+
+        self::assertStringContainsString('TEST EMPLOYEE', $html);
+        self::assertMatchesRegularExpression('/Days Worked.*10\.00/s', $html);
+        self::assertMatchesRegularExpression('/Paid Leave.*1\.00/s', $html);
+        self::assertMatchesRegularExpression('/Regular Overtime.*2\.50/s', $html);
+        self::assertMatchesRegularExpression('/Rest Day Overtime.*1\.25/s', $html);
+        self::assertMatchesRegularExpression('/Night Shift Overtime.*0\.75/s', $html);
+        self::assertMatchesRegularExpression('/Hours Covered.*4\.00/s', $html);
+        self::assertMatchesRegularExpression('/Lates\/Undertime.*1\.00/s', $html);
+        self::assertMatchesRegularExpression('/SSS, Philhealth, Pagibig Contributions.*275\.00/s', $html);
+        self::assertMatchesRegularExpression('/TOTAL GROSS PAY.*1,000\.00/s', $html);
+        self::assertMatchesRegularExpression('/TOTAL DEDUCTIONS.*275\.00/s', $html);
+        self::assertMatchesRegularExpression('/NET PAY.*725\.00/s', $html);
     }
 
     public function test_attendance_metrics_use_final_dtr_leave_and_configured_overtime_rates(): void

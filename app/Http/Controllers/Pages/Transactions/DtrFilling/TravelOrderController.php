@@ -9,6 +9,7 @@ use App\Models\EmployeeModel;
 use App\Models\OBTime;
 use App\Models\Obtimerec;
 use App\Services\Approval\ApprovalFlowResolver;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -23,7 +24,8 @@ class TravelOrderController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
-        private readonly ApprovalFlowResolver $approvalFlowResolver
+        private readonly ApprovalFlowResolver $approvalFlowResolver,
+        private readonly DepartmentApproverResolver $departmentApproverResolver
     ) {
         $this->middleware('permission:transaction travel order')->only([
             'index',
@@ -210,6 +212,7 @@ class TravelOrderController extends Controller
             'pm_in'          => ['required', 'date_format:H:i'],
             'pm_out'         => ['required', 'date_format:H:i'],
             'checked_by_id'  => ['nullable', 'integer', 'exists:employee,id'],
+            'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'approved_by_id' => ['nullable', 'integer', 'exists:employee,id'],
         ] + $this->allowanceValidationRules());
 
@@ -236,7 +239,31 @@ class TravelOrderController extends Controller
             abort_if((bool) ($existingTravelOrder->allowance_applied_to_payroll ?? false), 422, 'This travel order allowance has already been applied to payroll and can no longer be edited.');
         }
 
-        $travelOrder = DB::transaction(function () use ($validated, $employee, $allowancePayload) {
+        $legacyTravelOrder = !empty($validated['id'])
+            ? OBTime::query()->travelOrder()->where('id', $validated['id'])->firstOrFail()
+            : null;
+        $resolution = $legacyTravelOrder && $legacyTravelOrder->department_approver_source === null
+            ? null
+            : $this->departmentApproverResolver->resolve($employee, 'travel_order', $validated['date_from'], $validated['date_to']);
+        if ($legacyTravelOrder && $legacyTravelOrder->department_approver_source === null) {
+            $departmentApprover = EmployeeModel::query()->find((int) ($legacyTravelOrder->noteid ?? 0));
+            $departmentApproverSource = null;
+        } elseif ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
+            if ($resolution->fallbackCandidates === []) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+            }
+            try {
+                $departmentApprover = $this->departmentApproverResolver->validateManualSelection($employee, 'travel_order', $validated['date_from'], $validated['date_to'], (int) ($validated['department_approver_employee_id'] ?? 0));
+            } catch (\InvalidArgumentException $e) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
+            }
+            $departmentApproverSource = DepartmentApproverResolver::SOURCE_MANUAL;
+        } else {
+            $departmentApprover = $resolution->approver;
+            $departmentApproverSource = $resolution->approverType;
+        }
+
+        $travelOrder = DB::transaction(function () use ($validated, $employee, $allowancePayload, $departmentApprover, $departmentApproverSource) {
             $travelOrder = null;
 
             if (! empty($validated['id'])) {
@@ -265,12 +292,12 @@ class TravelOrderController extends Controller
             $travelOrder->toutpm = $validated['pm_out'] . ':00';
             $travelOrder->placevisit = '';
             $travelOrder->fill($allowancePayload);
-            $checkedById = $this->approvalFlowResolver->checkedByDepartmentHeadId($employee);
             $approvedById = $this->approvalFlowResolver->managerOrGeneralManagerId(
                 !empty($validated['approved_by_id']) ? (int) $validated['approved_by_id'] : null
             );
 
-            $travelOrder->noteid = $checkedById;
+            $travelOrder->noteid = (int) $departmentApprover?->id;
+            $travelOrder->department_approver_source = $departmentApproverSource;
             $travelOrder->approvid = $approvedById;
 
             $travelOrder->aplv = 2;
@@ -279,7 +306,7 @@ class TravelOrderController extends Controller
             $travelOrder->emreq = 1;
             $travelOrder->superid = 0;
             $travelOrder->noteapp = 1;
-            $travelOrder->saplv = $checkedById > 0 ? 1 : 2;
+            $travelOrder->saplv = $departmentApprover?->id ? 1 : 2;
             $travelOrder->approapp = 0;
 
             $travelOrder->save();

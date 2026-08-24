@@ -28,6 +28,8 @@ class EmployeeRetentionWithdrawalRequest extends Model
         'withdrawal_type',
         'effective_retention_end_date',
         'operations_manager_employee_id',
+        'department_approver_employee_id',
+        'department_approver_source',
         'operations_manager_status',
         'operations_manager_approved_at',
         'operations_manager_rejected_at',
@@ -54,6 +56,7 @@ class EmployeeRetentionWithdrawalRequest extends Model
         'current_balance_at_request' => 'float',
         'effective_retention_end_date' => 'date',
         'operations_manager_employee_id' => 'integer',
+        'department_approver_employee_id' => 'integer',
         'operations_manager_approved_at' => 'datetime',
         'operations_manager_rejected_at' => 'datetime',
         'operations_manager_action_user_id' => 'integer',
@@ -83,6 +86,11 @@ class EmployeeRetentionWithdrawalRequest extends Model
     public function operationsManager()
     {
         return $this->belongsTo(EmployeeModel::class, 'operations_manager_employee_id', 'id');
+    }
+
+    public function departmentApprover()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'department_approver_employee_id', 'id');
     }
 
     public function operationsManagerActionUser()

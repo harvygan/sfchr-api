@@ -27,12 +27,16 @@ class DepartmentModel extends Model
         'code',
         'name',
         'headid',
+        'department_head_employee_id',
+        'substitute_head_employee_id',
     ];
 
     protected $casts = [
         'id' => 'integer',
         'combranch' => 'integer',
         'headid' => 'integer',
+        'department_head_employee_id' => 'integer',
+        'substitute_head_employee_id' => 'integer',
     ];
 
     public function branch()
@@ -43,6 +47,16 @@ class DepartmentModel extends Model
     public function head()
     {
         return $this->belongsTo(UserModel::class, 'headid', 'id');
+    }
+
+    public function departmentHead()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'department_head_employee_id', 'id');
+    }
+
+    public function substituteHead()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'substitute_head_employee_id', 'id');
     }
 
     public function employees()

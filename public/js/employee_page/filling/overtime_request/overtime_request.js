@@ -425,15 +425,6 @@ $(function () {
                 $('#filed_by_id').val(row.filed_by_id ?? DEFAULTS.employeeId);
                 $('#filed_by').val(row.filed_by ?? DEFAULTS.employeeName);
 
-                $('#immediate_superior_id').val(row.immediate_superior_id ?? '');
-                $('#immediate_superior').val(row.immediate_superior ?? '');
-
-                $('#hrad_id').val(row.hrad_id ?? '');
-                $('#hrad').val(row.hrad ?? '');
-
-                $('#approved_by_id').val(row.approved_by_id ?? '');
-                $('#approved_by').val(row.approved_by ?? '');
-
                 otModalInstance?.show();
             })
             .fail(function (xhr) {
@@ -499,22 +490,6 @@ $(function () {
         $('#filed_by_id').val(DEFAULTS.employeeId || '');
         $('#filed_by').val(DEFAULTS.employeeName || '');
 
-        $('#immediate_superior_id').val(
-            String(DEFAULTS.supervisorId || '') === String(DEFAULTS.employeeId || '')
-                ? ''
-                : (DEFAULTS.supervisorId || '')
-        );
-        $('#immediate_superior').val(DEFAULTS.supervisorName || '');
-
-        $('#hrad_id').val(
-            String(DEFAULTS.hrHeadId || '') === String(DEFAULTS.employeeId || '')
-                ? ''
-                : (DEFAULTS.hrHeadId || '')
-        );
-        $('#hrad').val(DEFAULTS.hrHeadName || '');
-
-        $('#approved_by_id').val('');
-        $('#approved_by').val('');
         $('#purpose').val('');
 
         resetEmployeePickerFilters();
@@ -527,18 +502,6 @@ $(function () {
     }
 
     function submitOTForm() {
-        const selectedApprover = $('#approved_by_id').val();
-
-        if (!selectedApprover) {
-            Swal.fire('Missing Approver', 'Please select the final approver.', 'warning');
-            return;
-        }
-
-        if (String(selectedApprover) === String(DEFAULTS.employeeId || '')) {
-            Swal.fire('Invalid Approver', 'Please select an approver that is different from yourself.', 'warning');
-            return;
-        }
-
         ensureOneOtSegment();
         syncInclusiveDatesFromSegments();
 
@@ -620,20 +583,8 @@ $(function () {
             syncInclusiveDatesFromSegments();
         });
 
-        $('#btnPickApprovedBy').on('click', function () {
-            pickerTarget = 'approved_by';
-            resetEmployeePickerFilters();
-            loadEmployees();
-            employeeModalInstance?.show();
-        });
-
         $('#empFilterBranch, #empFilterDepartment').on('change', function () {
             loadEmployees();
-        });
-
-        $('#btnClearApprovedBy').on('click', function () {
-            $('#approved_by_id').val('');
-            $('#approved_by').val('');
         });
 
         $('#btnNewOT').on('click', function () {
@@ -644,11 +595,6 @@ $(function () {
         $employeeTableBody.on('click', 'button[data-pick="1"]', function () {
             const id = $(this).data('id');
             const name = decodeHtml($(this).data('name'));
-
-            if (pickerTarget === 'approved_by') {
-                $('#approved_by_id').val(id);
-                $('#approved_by').val(name);
-            }
 
             employeeModalInstance?.hide();
         });

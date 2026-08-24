@@ -148,7 +148,7 @@
                                 </div>
                                 <div>
                                     <h6>Approval Routing</h6>
-                                    <small>Select the final approver for the printed form</small>
+                                    <small>One Department approval, followed by Admin processing</small>
                                 </div>
                             </div>
 
@@ -162,22 +162,12 @@
                                         </div>
                                     </div>
 
-                                    <input type="hidden" name="immediate_superior_id" id="immediate_superior_id" value="{{ $supervisorId }}">
-                                    <input type="hidden" name="hrad_id" id="hrad_id" value="{{ $hrHeadId }}">
+                                    <input type="hidden" name="department_approver_employee_id" id="department_approver_employee_id">
 
-                                    <div class="ot-input-block">
-                                        <label class="form-label">Approver</label>
-                                        <div class="small text-muted mb-2">Select the General Manager or Operations Manager who will review and sign the form.</div>
-                                        <div class="input-group ot-picker-group">
-                                            <input type="hidden" name="approved_by_id" id="approved_by_id">
-                                            <input type="text" class="form-control" id="approved_by" placeholder="Select employee..." readonly>
-                                            <button class="btn btn-outline-primary" type="button" id="btnPickApprovedBy">
-                                                <i class="bi bi-search"></i>
-                                            </button>
-                                            <button class="btn btn-outline-danger" type="button" id="btnClearApprovedBy">
-                                                <i class="bi bi-x-lg"></i>
-                                            </button>
-                                        </div>
+                                    <div class="ot-input-block" data-department-approver data-department-approver-type="overtime_request" data-employee-selector="#departmentApproverEmployee" data-from-selector="#inclusive_from" data-to-selector="#inclusive_to" data-preview-route="{{ route('approval.department-approver-preview') }}">
+                                        <input type="hidden" id="departmentApproverEmployee" value="{{ $employeeId }}">
+                                        <label class="form-label">Department Approver</label>
+                                        <div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div><select class="form-select" data-approver-fallback style="display:none"></select>
                                     </div>
                                 </div>
                             </div>
@@ -272,65 +262,6 @@
     </div>
 </div>
 
-<div class="modal fade" id="employeeModal" tabindex="-1">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg rounded-3">
-            <div class="modal-header">
-                <div>
-                    <h5 class="modal-title fw-bold mb-0" id="employeeModalLabel">Employee List</h5>
-                    <small class="text-muted">Choose employee for routing</small>
-                </div>
-
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-
-            <div class="modal-body">
-                <div class="row g-3 align-items-end mb-3">
-                    <div class="col-lg-3 col-md-6">
-                        <label class="form-label fw-semibold">Branch</label>
-                        <select class="form-select" id="empFilterBranch">
-                            <option value="">All Branch</option>
-                            @foreach($branches as $branch)
-                                <option value="{{ $branch->id }}">{{ $branch->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="col-lg-4 col-md-6">
-                        <label class="form-label fw-semibold">Department</label>
-                        <select class="form-select" id="empFilterDepartment">
-                            <option value="">All Department</option>
-                            @foreach($departments as $department)
-                                <option value="{{ $department->id }}">{{ $department->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="col-lg-5 col-md-12 d-flex justify-content-end">
-                        <input type="text" id="employeeModalSearch" class="form-control form-control-sm table-search" placeholder="Search employee...">
-                    </div>
-                </div>
-
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle w-100" id="employeeModalTable">
-                        <thead class="table-light text-uppercase small">
-                            <tr>
-                                <th width="70">No.</th>
-                                <th width="140">Code</th>
-                                <th>Name</th>
-                                <th width="200">Designation</th>
-                                <th width="240">Department</th>
-                                <th width="200">Branch</th>
-                                <th width="120" class="text-center">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody></tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
 @endcan
 @endsection
 

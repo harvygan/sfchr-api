@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
 use App\Services\OfficialBusinessPrintService;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -24,7 +25,8 @@ class ObTimeController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
-        private readonly OfficialBusinessPrintService $printService
+        private readonly OfficialBusinessPrintService $printService,
+        private readonly DepartmentApproverResolver $departmentApproverResolver
     )
     {
         $this->middleware('permission:transaction official business')->only([
@@ -260,7 +262,8 @@ class ObTimeController extends Controller
             'am_out'       => ['required', 'date_format:H:i'],
             'pm_in'        => ['required', 'date_format:H:i'],
             'pm_out'       => ['required', 'date_format:H:i'],
-            'noted_by_id'  => ['required', 'integer', 'exists:employee,id'],
+            'noted_by_id'  => ['nullable', 'integer', 'exists:employee,id'],
+            'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'is_payrollable' => ['nullable', 'boolean'],
             'allowance_type' => ['nullable', 'in:none,fixed,per_day,custom'],
             'allowance_rate' => ['nullable', 'numeric', 'min:0'],
@@ -272,16 +275,34 @@ class ObTimeController extends Controller
         $allowancePayload = $this->computedAllowancePayload($validated);
 
         $employee = EmployeeModel::query()
-            ->select('id', 'dtrid', 'ecode', 'lname', 'fname', 'mname')
+            ->select('id', 'dtrid', 'dept', 'emrem', 'ecode', 'lname', 'fname', 'mname')
             ->findOrFail($validated['employee_id']);
-        $notedBy = EmployeeModel::query()
-            ->select('id', 'ecode', 'lname', 'fname', 'mname')
-            ->findOrFail($validated['noted_by_id']);
+        $legacyRecord = !empty($validated['id'])
+            ? OBTime::query()->officialBusiness()->where('id', $validated['id'])->where('dtremid', $employee->dtrid)->firstOrFail()
+            : null;
+        $resolution = $legacyRecord && $legacyRecord->department_approver_source === null
+            ? null
+            : $this->departmentApproverResolver->resolve($employee, 'official_business', $validated['travel_from'], $validated['travel_to']);
+        $approverSource = $legacyRecord && $legacyRecord->department_approver_source === null
+            ? null
+            : $resolution->approverType;
+        if ($legacyRecord && $legacyRecord->department_approver_source === null) {
+            $notedBy = EmployeeModel::query()->find((int) ($legacyRecord->noteid ?? 0));
+        } elseif ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
+            try {
+                $notedBy = $this->departmentApproverResolver->validateManualSelection($employee, 'official_business', $validated['travel_from'], $validated['travel_to'], (int) ($validated['department_approver_employee_id'] ?? 0));
+            } catch (\InvalidArgumentException $e) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
+            }
+            $approverSource = DepartmentApproverResolver::SOURCE_MANUAL;
+        } else {
+            $notedBy = $resolution->approver;
+        }
 
         $actionKey = !empty($validated['id']) ? 'update' : 'create';
         $activity = '';
 
-        DB::transaction(function () use ($validated, $employee, $notedBy, $allowancePayload, &$activity, $actionKey): void {
+        DB::transaction(function () use ($validated, $employee, $notedBy, $approverSource, $allowancePayload, &$activity, $actionKey): void {
             $oldSnapshot = null;
 
             if (!empty($validated['id'])) {
@@ -336,6 +357,7 @@ class ObTimeController extends Controller
             $ob->toutpm = $validated['pm_out'] . ':00';
             $ob->noday = $this->computeNumberOfDays($validated['travel_from'], $validated['travel_to']);
             $ob->noteid = $notedBy->id;
+            $ob->department_approver_source = $approverSource;
             $ob->noteapp = 1;
             $ob->obtype = 0;
             $ob->fill($allowancePayload);

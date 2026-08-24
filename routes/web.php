@@ -11,6 +11,7 @@ use App\Http\Controllers\Auth\ChangePasswordController;
 
 //setup
 use App\Http\Controllers\Pages\Setup\DepartmentController;
+use App\Http\Controllers\Approval\DepartmentApproverPreviewController;
 use App\Http\Controllers\Pages\Setup\AttendanceController;
 use App\Http\Controllers\Pages\Setup\DeductionController;
 use App\Http\Controllers\Pages\Setup\EmployeeController;
@@ -154,6 +155,8 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware('auth')->group(function () {
+    Route::post('approval/department-approver-preview', DepartmentApproverPreviewController::class)
+        ->name('approval.department-approver-preview');
     Route::get('dashboard', [DashboardController::class, 'index'])
         ->middleware('backoffice.context')
         ->name('dashboard');

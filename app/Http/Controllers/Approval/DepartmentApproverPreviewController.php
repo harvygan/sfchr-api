@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Approval;
+
+use App\Http\Controllers\Controller;
+use App\Models\EmployeeModel;
+use App\Services\Approval\DepartmentApproverResolver;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+final class DepartmentApproverPreviewController extends Controller
+{
+    public function __construct(private readonly DepartmentApproverResolver $resolver)
+    {
+        $this->middleware('auth');
+    }
+
+    public function __invoke(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'filing_type' => ['required', Rule::in([
+                'leave', 'official_business', 'travel_pass', 'travel_order',
+                'overtime_request', 'retention', 'retention_withdrawal', 'cash_advance',
+            ])],
+            'from' => ['required', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+
+        $employee = EmployeeModel::query()->findOrFail((int) $validated['employee_id']);
+        $user = $request->user();
+        if ($user?->isEmployeeAccount() && (int) $user->employee_id !== (int) $employee->id) {
+            abort(403, 'Employee accounts may preview only their own Department approver.');
+        }
+
+        $resolution = $this->resolver->resolve(
+            $employee,
+            $validated['filing_type'],
+            $validated['from'],
+            $validated['to'] ?? $validated['from']
+        );
+
+        return response()->json(['status' => true, 'data' => $resolution->toArray()]);
+    }
+}

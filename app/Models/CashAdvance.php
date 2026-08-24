@@ -33,6 +33,9 @@ class CashAdvance extends Model
         'authorized_by_user_id',
         'requires_manager_approval',
         'operations_manager_employee_id',
+        'department_approver_employee_id',
+        'department_approver_source',
+        'workflow_version',
         'approved_by_employee_id',
         'operations_manager_status',
         'operations_manager_approved_at',
@@ -62,6 +65,7 @@ class CashAdvance extends Model
         'authorized_by_user_id' => 'integer',
         'requires_manager_approval' => 'boolean',
         'operations_manager_employee_id' => 'integer',
+        'department_approver_employee_id' => 'integer',
         'approved_by_employee_id' => 'integer',
         'operations_manager_approved_at' => 'datetime',
         'operations_manager_rejected_at' => 'datetime',
@@ -96,6 +100,11 @@ class CashAdvance extends Model
     public function approvedByEmployee()
     {
         return $this->belongsTo(EmployeeModel::class, 'approved_by_employee_id', 'id');
+    }
+
+    public function departmentApprover()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'department_approver_employee_id', 'id');
     }
 
     public function operationsManagerActionUser()

@@ -10,6 +10,7 @@ use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
 use App\Services\RetentionRequestService;
 use App\Services\RetentionStopService;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Models\EmployeeRetentionStopRequest;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
@@ -24,6 +25,7 @@ class RetentionRequestController extends Controller
     public function __construct(
         private readonly RetentionRequestService $retentionRequestService
         ,private readonly RetentionStopService $stopService
+        ,private readonly DepartmentApproverResolver $departmentApproverResolver
     ) {
         $this->middleware('permission:transaction retention requests view')->only([
             'index',
@@ -133,7 +135,8 @@ class RetentionRequestController extends Controller
     {
         $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
-            'operations_manager_employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
+            'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'deduction_amount' => ['required', 'numeric', 'min:0.01'],
             'total_amount' => ['nullable', 'numeric', 'min:0.01'],
             'deduction_type' => ['nullable', 'in:fixed_amount'],
@@ -158,12 +161,30 @@ class RetentionRequestController extends Controller
         }
 
         $employee = EmployeeModel::query()->findOrFail((int) $validated['employee_id']);
-        $manager = EmployeeModel::query()->findOrFail((int) $validated['operations_manager_employee_id']);
-        if ((int) $manager->id === (int) $employee->id) {
-            throw ValidationException::withMessages(['operations_manager_employee_id' => 'Select a different Operations Manager.']);
+        $resolution = $this->departmentApproverResolver->resolve($employee, 'retention', now()->toDateString());
+        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
+            if ($resolution->fallbackCandidates === []) {
+                throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+            }
+            try {
+                $manager = $this->departmentApproverResolver->validateManualSelection($employee, 'retention', now()->toDateString(), null, (int) ($validated['department_approver_employee_id'] ?? 0));
+            } catch (\InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
+            }
+            $source = DepartmentApproverResolver::SOURCE_MANUAL;
+        } else {
+            $manager = $resolution->approver;
+            $source = $resolution->approverType;
         }
+        abort_if(! $manager, 422, 'No available Department Head can approve this filing. Please contact HR or the System Administrator.');
         $validated['request_origin'] = EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED;
+        // Keep the existing queue/status columns as the single approval stage
+        // for compatibility; the assigned person is now the resolved
+        // Department Head/Substitute rather than a manually selected manager.
+        $validated['operations_manager_employee_id'] = (int) $manager->id;
         $validated['operations_manager_snapshot'] = $manager->full_name;
+        $validated['department_approver_employee_id'] = (int) $manager->id;
+        $validated['department_approver_source'] = $source;
 
         $retentionRequest = $this->retentionRequestService->createRequest(
             employee: $employee,

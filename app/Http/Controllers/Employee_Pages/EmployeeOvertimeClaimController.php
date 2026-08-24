@@ -127,6 +127,7 @@ class EmployeeOvertimeClaimController extends Controller
                 'immediate_superior' => $row->notedBy?->full_name,
                 'hrad'               => $row->hrHeadEmployee?->full_name,
                 'approved_by'        => $row->approvedBy?->full_name,
+                'is_department_approver_workflow' => $row->department_approver_source !== null,
                 'status'             => $this->resolveStatus($row),
                 'is_claim_editable'  => $this->isClaimEditable($row),
             ],

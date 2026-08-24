@@ -92,6 +92,7 @@
             <input type="hidden" name="id" id="ob_id">
             <input type="hidden" name="employee_id" id="employee_id">
             <input type="hidden" name="noted_by_id" id="noted_by_id">
+            <input type="hidden" name="department_approver_employee_id" id="department_approver_employee_id">
 
             <div class="modal-header">
                 <div class="ob-modal-title">
@@ -134,8 +135,12 @@
                                     </div>
 
                                     <div class="col-12">
-                                        <label class="form-label" for="noted_by_name">Approved By</label>
-                                        <input type="text" class="form-control" id="noted_by_name" placeholder="Select employee..." readonly required>
+                                        <label class="form-label fw-semibold">Department Approver</label>
+                                        <div class="department-approver-preview" data-department-approver data-department-approver-type="official_business" data-employee-selector="#employee_id" data-from-selector="#ob_date_from" data-to-selector="#ob_date_to" data-preview-route="{{ route('approval.department-approver-preview') }}">
+                                            <div class="small text-muted" data-approver-mode></div>
+                                            <div class="form-control-plaintext" data-approver-display>Select an employee and date range to resolve the Department approver.</div>
+                                            <select class="form-select" data-approver-fallback style="display:none"></select>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

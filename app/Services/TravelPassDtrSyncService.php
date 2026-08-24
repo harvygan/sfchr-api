@@ -62,7 +62,8 @@ class TravelPassDtrSyncService
                         'superid' => 0,
                         'saplv' => 0,
                         'noteapp' => 0,
-                        'approvid' => $travelPass->operations_manager_employee_id,
+                        'approvid' => $travelPass->department_approver_employee_id
+                            ?: $travelPass->operations_manager_employee_id,
                         'approapp' => 0,
                         'placevisit' => '',
                     ]

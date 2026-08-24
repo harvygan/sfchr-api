@@ -18,7 +18,7 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div>
             <h5 class="mb-0 fw-semibold">Travel Pass Filing</h5>
-            <small class="text-muted">File a travel pass and select the Operations Manager who will approve it.</small>
+            <small class="text-muted">File a travel pass. The Department Head or Substitute is resolved automatically.</small>
         </div>
         <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#tpModal">
             <i class="bi bi-plus-lg me-1"></i> Add Travel Pass
@@ -32,7 +32,7 @@
                         <th>Date</th>
                         <th>Driver</th>
                         <th>Vehicle &amp; Plate #</th>
-                        <th>Operations Manager</th>
+                        <th>Department Approver</th>
                         <th>Status</th>
                         <th class="text-center">Action</th>
                     </tr>
@@ -73,17 +73,17 @@
                     </div>
                     <div class="col-md-3">
                         <label class="form-label fw-semibold">Travel Date</label>
-                        <input type="date" class="form-control" name="travel_date" value="{{ now()->format('Y-m-d') }}" required>
+                        <input type="date" class="form-control" name="travel_date" id="tpTravelDate" value="{{ now()->format('Y-m-d') }}" required>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold">Operations Manager</label>
-                        <select class="form-select" id="tpOperationsManager" name="operations_manager_employee_id" required>
-                            <option value="">Select manager</option>
-                            @foreach($managers as $m)
-                            @continue((int) $m->id === (int) $employee->id)
-                            <option value="{{ $m->id }}">{{ $m->full_name }}{{ $m->position?->title ? ' - '.$m->position->title : '' }}</option>
-                            @endforeach
-                        </select>
+                        <label class="form-label fw-semibold">Department Approver</label>
+                        <input type="hidden" id="tpEmployee" value="{{ $employee->id }}">
+                        <div class="department-approver-preview" data-department-approver data-department-approver-type="travel_pass" data-employee-selector="#tpEmployee" data-from-selector="#tpTravelDate" data-to-selector="#tpTravelDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
+                            <div class="small text-muted" data-approver-mode></div>
+                            <div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div>
+                            <select class="form-select" data-approver-fallback style="display:none"></select>
+                        </div>
+                        <input type="hidden" name="department_approver_employee_id" id="tpDepartmentApproverId">
                     </div>
                     <div class="col-md-4">
                         <label class="form-label fw-semibold">Driver</label>

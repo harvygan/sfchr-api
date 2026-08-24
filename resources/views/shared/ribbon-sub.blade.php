@@ -564,6 +564,9 @@
         <div class="rb-group-items">
           <a class="rb-tile" href="{{ route('employee_page.approval.service_charge.index') }}">
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Service Charge</span>
+            @if(($employeeApprovalCounts['service_charge'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending service charge approvals"></span>
+            @endif
           </a>
         </div>
       </div>

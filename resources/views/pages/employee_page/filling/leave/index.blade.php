@@ -402,7 +402,7 @@
                                         </div>
 
                                         <label class="form-label" for="recommended_by">Department Head</label>
-                                        <div class="input-group mb-3 leave-supervisor-group">
+                                        <div class="input-group mb-3 leave-supervisor-group" style="display:none">
                                             <input type="hidden" name="recommended_by_id" id="recommended_by_id" value="{{ $supervisorId ?? '' }}">
 
                                             <input
@@ -432,6 +432,13 @@
                                             >
                                                 <i class="bi bi-x-lg"></i>
                                             </button>
+                                        </div>
+                                        <div class="department-approver-preview mb-3" data-department-approver data-department-approver-type="leave" data-employee-selector="#departmentApproverEmployee" data-from-selector="#inclusive_from" data-to-selector="#inclusive_to" data-preview-route="{{ route('approval.department-approver-preview') }}">
+                                            <input type="hidden" id="departmentApproverEmployee" value="{{ auth()->user()?->employee_id }}">
+                                            <input type="hidden" name="department_approver_employee_id">
+                                            <div class="small text-muted" data-approver-mode></div>
+                                            <div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div>
+                                            <select class="form-select" data-approver-fallback style="display:none"></select>
                                         </div>
 
                                         <label class="form-label" for="disapproved_reason">Disapproved Reason</label>
