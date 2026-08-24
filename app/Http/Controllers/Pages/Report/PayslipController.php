@@ -16,6 +16,7 @@ use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeePositionModel;
 use App\Models\EvalTime;
+use App\Models\Ovtimerec;
 use App\Models\PayslipPrintSetting;
 use App\Services\Payroll\PayrollAttendanceCalculator;
 
@@ -1196,6 +1197,7 @@ class PayslipController extends Controller
             'attendance' => $attendance,
             'pay_out_period' => $this->formatDateShort($coverageTo ?: now()->toDateString()),
             'cutoff_period' => $this->formatDateRange($coverageFrom, $coverageTo),
+            'print_period' => $this->formatDateRangeLong($coverageFrom, $coverageTo),
             'period_display' => $periodDisplay,
             'earnings' => $earnings,
             'earnings_total' => round($earningsTotal, 2),
@@ -1218,15 +1220,147 @@ class PayslipController extends Controller
         $dateFrom = $coverageFrom ?: now()->startOfMonth()->toDateString();
         $dateTo = $coverageTo ?: now()->endOfMonth()->toDateString();
         $daysWorked = 0.0;
+        $lateMinutes = 0;
+        $undertimeMinutes = 0;
+        $overtimeMinutes = 0;
+        $overtimeHours = 0.0;
+        $regularOvertimeHours = 0.0;
+        $restDayOvertimeHours = 0.0;
+        $nightShiftOvertimeHours = 0.0;
+        $regularHolidayOvertimeHours = 0.0;
+        $specialHolidayOvertimeHours = 0.0;
+        $regularHolidayRestDayHours = 0.0;
+        $specialHolidayRestDayHours = 0.0;
+        $regularHolidayWorkedHours = 0.0;
+        $specialHolidayWorkedHours = 0.0;
 
         if (Schema::hasTable('evaltime') && Schema::hasTable('dtrrec')) {
             $evaluationRows = EvalTime::query()
                 ->backedByFinalDtr()
                 ->where('emdtrid', (int) ($employee->dtrid ?? 0))
                 ->whereBetween('ddate', [$dateFrom, $dateTo])
-                ->get(['nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm']);
+                ->get(['nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm', 'otime']);
 
             $daysWorked = $this->attendanceCalculator->daysWorked($evaluationRows);
+
+            foreach ($evaluationRows as $row) {
+                $lateMinutes += (int) ($row->nlateam ?? 0) + (int) ($row->nlatepm ?? 0);
+                $undertimeMinutes += (int) ($row->nlateoutam ?? 0) + (int) ($row->nlateoutpm ?? 0);
+                $overtimeMinutes += max(0, (int) ($row->otime ?? 0));
+            }
+        }
+
+        // EvalTime contains the total OT minutes, while Ovtimerec contains the
+        // selected benefit for each OT posting. Use the latter so the payslip
+        // can display the correct OT/holiday HRS buckets.
+        if (Schema::hasTable('ovtimerec') && (int) ($employee->dtrid ?? 0) > 0) {
+            $overtimeRecords = Ovtimerec::query()
+                ->with('benefit:id,code,name')
+                ->where('dtremid', (int) $employee->dtrid)
+                ->whereBetween('ddate', [$dateFrom, $dateTo])
+                ->get(['ddate', 'benifid', 'nohrs']);
+
+            foreach ($overtimeRecords as $record) {
+                $hours = max(0.0, (float) ($record->nohrs ?? 0));
+                if ($hours <= 0) {
+                    continue;
+                }
+
+                $benefit = $record->benefit;
+                $benefitText = strtolower(trim(($benefit->code ?? '') . ' ' . ($benefit->name ?? '')));
+                $isRestDay = str_contains($benefitText, 'rest day')
+                    || str_contains($benefitText, 'rd-')
+                    || str_contains($benefitText, 'rd ');
+                $isRegularHoliday = str_contains($benefitText, 'regular holiday')
+                    || str_contains($benefitText, 'rh-')
+                    || str_contains($benefitText, 'rh ');
+                $isSpecialHoliday = str_contains($benefitText, 'special holiday')
+                    || str_contains($benefitText, 'snw')
+                    || str_contains($benefitText, 'sh-')
+                    || str_contains($benefitText, 'sh ');
+                $isNightShift = str_contains($benefitText, 'night')
+                    || str_contains($benefitText, 'nsd');
+
+                $overtimeHours += $hours;
+
+                if ($isRegularHoliday && $isRestDay) {
+                    $regularHolidayRestDayHours += $hours;
+                } elseif ($isSpecialHoliday && $isRestDay) {
+                    $specialHolidayRestDayHours += $hours;
+                } elseif ($isRegularHoliday) {
+                    $regularHolidayOvertimeHours += $hours;
+                } elseif ($isSpecialHoliday) {
+                    $specialHolidayOvertimeHours += $hours;
+                } elseif ($isNightShift) {
+                    $nightShiftOvertimeHours += $hours;
+                } elseif ($isRestDay) {
+                    $restDayOvertimeHours += $hours;
+                } else {
+                    $regularOvertimeHours += $hours;
+                }
+            }
+        }
+
+        // Keep the payslip useful for legacy rows that only have EvalTime OT
+        // minutes and no corresponding Ovtimerec benefit record.
+        if ($overtimeHours <= 0 && $overtimeMinutes > 0) {
+            $overtimeHours = $overtimeMinutes / 60;
+            $regularOvertimeHours = $overtimeHours;
+        }
+
+        // Holiday-worked HRS come from the final DTR time pairs. This keeps
+        // the holiday columns connected to the same dates as the payslip.
+        if (Schema::hasTable('holiday') && Schema::hasTable('dtrrec')) {
+            $holidayQuery = DB::table('holiday')
+                ->whereBetween('ddate', [$dateFrom, $dateTo]);
+
+            if (Schema::hasColumn('holiday', 'branchhol')) {
+                $holidayQuery->where(function ($query) use ($employee) {
+                    $query->where('branchhol', 0)
+                        ->orWhere('branchhol', (int) ($employee->branch ?? 0));
+                });
+            }
+
+            $holidays = $holidayQuery->get(['ddate', 'holiday_type'])->keyBy(
+                fn ($row) => (string) $row->ddate
+            );
+
+            if ($holidays->isNotEmpty()) {
+                $dtrRows = DB::table('dtrrec')
+                    ->where('emid', (int) ($employee->dtrid ?? 0))
+                    ->whereBetween('dtrdate', [$dateFrom, $dateTo])
+                    ->get(['dtrdate', 'amin', 'amout', 'pmin', 'pmout']);
+
+                foreach ($dtrRows as $dtrRow) {
+                    $holiday = $holidays->get((string) $dtrRow->dtrdate);
+                    if (!$holiday) {
+                        continue;
+                    }
+
+                    $workedMinutes = 0;
+                    foreach ([['amin', 'amout'], ['pmin', 'pmout']] as [$in, $out]) {
+                        $inTime = trim((string) ($dtrRow->{$in} ?? ''));
+                        $outTime = trim((string) ($dtrRow->{$out} ?? ''));
+                        if ($inTime === '' || $outTime === '') {
+                            continue;
+                        }
+
+                        $inTimestamp = strtotime('2000-01-01 ' . $inTime);
+                        $outTimestamp = strtotime('2000-01-01 ' . $outTime);
+                        if ($inTimestamp !== false && $outTimestamp !== false && $outTimestamp > $inTimestamp) {
+                            $workedMinutes += (int) round(($outTimestamp - $inTimestamp) / 60);
+                        }
+                    }
+
+                    $workedHours = $workedMinutes / 60;
+                    $holidayType = strtolower((string) ($holiday->holiday_type ?? ''));
+                    if ($workedHours > 0 && $holidayType === 'regular') {
+                        $regularHolidayWorkedHours += $workedHours;
+                    } elseif ($workedHours > 0 && in_array($holidayType, ['special_non_working', 'company', 'other'], true)) {
+                        $specialHolidayWorkedHours += $workedHours;
+                    }
+                }
+            }
         }
 
         $leaveUsed = 0.0;
@@ -1243,10 +1377,22 @@ class PayslipController extends Controller
         return [
             'days_worked' => round($daysWorked, 2),
             'leave_used' => round($leaveUsed, 2),
+            'late_minutes' => $lateMinutes,
+            'undertime_minutes' => $undertimeMinutes,
+            'overtime_hours' => round($overtimeHours, 2),
+            'regular_overtime_hours' => round($regularOvertimeHours, 2),
+            'rest_day_overtime_hours' => round($restDayOvertimeHours, 2),
             'overtime_per_hour' => $this->benefitHourlyRate($hourlyRate, ['R-OT']),
             'rest_day_overtime_per_hour' => $this->benefitHourlyRate($hourlyRate, ['RD-OT']),
             'night_shift_hours' => 0.0,
-            'night_shift_overtime_hours' => 0.0,
+            'night_shift_overtime_hours' => round($nightShiftOvertimeHours, 2),
+            'regular_holiday_hours' => 0.0,
+            'regular_holiday_worked_hours' => round($regularHolidayWorkedHours, 2),
+            'special_holiday_worked_hours' => round($specialHolidayWorkedHours, 2),
+            'regular_holiday_overtime_hours' => round($regularHolidayOvertimeHours, 2),
+            'special_holiday_overtime_hours' => round($specialHolidayOvertimeHours, 2),
+            'regular_holiday_rest_day_hours' => round($regularHolidayRestDayHours, 2),
+            'special_holiday_rest_day_hours' => round($specialHolidayRestDayHours, 2),
         ];
     }
 
@@ -1365,6 +1511,11 @@ class PayslipController extends Controller
         $merged = array_merge($this->defaultPayslipPrintSettings(), $settings);
         $logoPath = trim((string) ($merged['logo_path'] ?? ''));
 
+        if ($logoPath === '') {
+            $logoPath = $this->defaultPayslipPrintSettings()['logo_path'];
+            $merged['logo_path'] = $logoPath;
+        }
+
         $merged['show_logo'] = (bool) ($merged['show_logo'] ?? true);
         $merged['logo_url'] = $logoPath !== '' ? asset($logoPath) : '';
         $merged['logo_file_name'] = $logoPath !== '' ? basename($logoPath) : '';
@@ -1441,6 +1592,22 @@ class PayslipController extends Controller
 
         if (date('Y-m', $fromTimestamp) === date('Y-m', $toTimestamp)) {
             return date('F j', $fromTimestamp) . '-' . date('j, Y', $toTimestamp);
+        }
+
+        return date('F j, Y', $fromTimestamp) . ' - ' . date('F j, Y', $toTimestamp);
+    }
+
+    private function formatDateRangeLong(?string $from, ?string $to): string
+    {
+        if (!$from || !$to) {
+            return '';
+        }
+
+        $fromTimestamp = strtotime($from);
+        $toTimestamp = strtotime($to);
+
+        if (!$fromTimestamp || !$toTimestamp) {
+            return trim($from . ' - ' . $to);
         }
 
         return date('F j, Y', $fromTimestamp) . ' - ' . date('F j, Y', $toTimestamp);

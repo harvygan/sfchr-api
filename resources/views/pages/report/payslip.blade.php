@@ -292,5 +292,5 @@
         }
     };
 </script>
-<script src="{{ asset('js/report/payslip.js') }}"></script>
+<script src="{{ asset('js/report/payslip.js') }}?v={{ filemtime(public_path('js/report/payslip.js')) }}"></script>
 @endpush

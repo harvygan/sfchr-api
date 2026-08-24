@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+class PhilippinesHolidaySeeder extends Seeder
+{
+    /**
+     * Seed the nationwide Philippine holidays for 2026.
+     *
+     * The percentage values follow the current OvertimeComputationService:
+     * regular-holiday OT = 130% base OT + 130% holiday addition = 260%,
+     * and special-non-working-day OT = 130% + 39% = 169%.
+     */
+    public function run(): void
+    {
+        if (! Schema::hasTable('holiday')) {
+            $this->command?->warn('Skipping Philippine holidays: the holiday table does not exist.');
+            return;
+        }
+
+        $regularHoliday = [
+            'holiday_type' => 'regular',
+            'pay_mode' => 'percentage',
+            'pay_percentage' => 100.00,
+            'ot_percentage' => 130.00,
+            'rest_day_percentage' => 78.00,
+            'is_paid' => true,
+        ];
+
+        $specialNonWorkingDay = [
+            'holiday_type' => 'special_non_working',
+            'pay_mode' => 'percentage',
+            'pay_percentage' => 30.00,
+            'ot_percentage' => 39.00,
+            'rest_day_percentage' => 26.00,
+            'is_paid' => true,
+        ];
+
+        $holidays = [
+            // Regular holidays under Proclamation No. 1006, including the
+            // separately proclaimed 2026 Eid'l Fitr and Eid'l Adha dates.
+            ['date' => '2026-01-01', 'description' => "New Year's Day", 'rules' => $regularHoliday],
+            ['date' => '2026-03-20', 'description' => "Eid'l Fitr (Feast of Ramadhan)", 'rules' => $regularHoliday],
+            ['date' => '2026-04-02', 'description' => 'Maundy Thursday', 'rules' => $regularHoliday],
+            ['date' => '2026-04-03', 'description' => 'Good Friday', 'rules' => $regularHoliday],
+            ['date' => '2026-04-09', 'description' => 'Araw ng Kagitingan', 'rules' => $regularHoliday],
+            ['date' => '2026-05-01', 'description' => 'Labor Day', 'rules' => $regularHoliday],
+            ['date' => '2026-05-27', 'description' => "Eid'l Adha (Feast of Sacrifice)", 'rules' => $regularHoliday],
+            ['date' => '2026-06-12', 'description' => 'Independence Day', 'rules' => $regularHoliday],
+            ['date' => '2026-08-31', 'description' => 'National Heroes Day', 'rules' => $regularHoliday],
+            ['date' => '2026-11-30', 'description' => 'Bonifacio Day', 'rules' => $regularHoliday],
+            ['date' => '2026-12-25', 'description' => 'Christmas Day', 'rules' => $regularHoliday],
+            ['date' => '2026-12-30', 'description' => 'Rizal Day', 'rules' => $regularHoliday],
+
+            // Special non-working days under Proclamation No. 1006.
+            ['date' => '2026-02-17', 'description' => 'Chinese New Year', 'rules' => $specialNonWorkingDay],
+            ['date' => '2026-04-04', 'description' => 'Black Saturday', 'rules' => $specialNonWorkingDay],
+            ['date' => '2026-08-21', 'description' => 'Ninoy Aquino Day', 'rules' => $specialNonWorkingDay],
+            ['date' => '2026-11-01', 'description' => "All Saints' Day", 'rules' => $specialNonWorkingDay],
+            ['date' => '2026-11-02', 'description' => "All Souls' Day", 'rules' => $specialNonWorkingDay],
+            ['date' => '2026-12-08', 'description' => 'Feast of the Immaculate Conception of Mary', 'rules' => $specialNonWorkingDay],
+            ['date' => '2026-12-24', 'description' => 'Christmas Eve', 'rules' => $specialNonWorkingDay],
+            ['date' => '2026-12-31', 'description' => 'Last Day of the Year', 'rules' => $specialNonWorkingDay],
+        ];
+
+        foreach ($holidays as $holiday) {
+            DB::table('holiday')->updateOrInsert(
+                [
+                    'ddate' => $holiday['date'],
+                    'branchhol' => 0,
+                ],
+                array_merge(
+                    [
+                        'typehol' => 0,
+                        'title' => $holiday['description'],
+                    ],
+                    $holiday['rules']
+                )
+            );
+        }
+
+        $this->command?->info(sprintf('Seeded %d nationwide Philippine holidays for 2026.', count($holidays)));
+    }
+}

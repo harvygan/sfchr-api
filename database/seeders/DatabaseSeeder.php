@@ -16,5 +16,6 @@ class DatabaseSeeder extends Seeder
         $this->call(FeaturePermissionSeeder::class);
         $this->call(EnhancementPermissionSeeder::class);
         $this->call(PermissionContextSeeder::class);
+        $this->call(PhilippinesHolidaySeeder::class);
     }
 }

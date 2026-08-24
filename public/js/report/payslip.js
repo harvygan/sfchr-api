@@ -2,8 +2,11 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
+const PAYSLIP_FILTER_STATE_KEY = 'hrmis.payslip.filter-state.v1';
+const SALARY_FILTER_STATE_KEY = 'hrmis.payroll-salary.filter-state.v1';
 
 let payslipTable = null;
+let restoredPayslipFilterState = null;
 
 $(document).ready(function () {
     initPayslipPage();
@@ -12,6 +15,7 @@ $(document).ready(function () {
 function initPayslipPage() {
     initPayslipTable();
     initPayslipSelect2();
+    restorePayslipFilterState();
     bindPayslipEvents();
     applyPayslipPermissions();
     syncPayslipCoverageDates();
@@ -176,6 +180,7 @@ function bindPayslipEvents() {
         if (!PERMISSIONS.view) {
             return;
         }
+        savePayslipFilterState();
         loadPayslips();
     });
 
@@ -184,6 +189,7 @@ function bindPayslipEvents() {
             return;
         }
         syncPayslipCoverageDates();
+        savePayslipFilterState();
         loadPayslipPeriods();
     });
 
@@ -192,6 +198,7 @@ function bindPayslipEvents() {
             return;
         }
         syncPayslipCoverageDates();
+        savePayslipFilterState();
         loadPayslips();
     });
 
@@ -200,6 +207,7 @@ function bindPayslipEvents() {
             return;
         }
         syncPayslipCoverageDates();
+        savePayslipFilterState();
         loadPayslips();
     });
 
@@ -249,6 +257,98 @@ function buildPayslipParams() {
         base_date_to: $('#filterCoverageTo').val() || '',
         on_hold: $('#filterOnHold').is(':checked') ? 1 : 0
     });
+}
+
+function setPayslipSelectValue(selector, value) {
+    if (value === undefined || value === null) {
+        return;
+    }
+
+    const $select = $(selector);
+    const hasOption = $select.find('option').filter(function () {
+        return String(this.value) === String(value);
+    }).length > 0;
+
+    if (!hasOption) {
+        return;
+    }
+
+    $select.val(value).trigger('change.select2');
+}
+
+function restorePayslipFilterState() {
+    let saved = null;
+
+    try {
+        saved = JSON.parse(window.localStorage.getItem(PAYSLIP_FILTER_STATE_KEY) || 'null');
+
+        if (!saved || typeof saved !== 'object') {
+            const payrollState = JSON.parse(window.localStorage.getItem(SALARY_FILTER_STATE_KEY) || 'null');
+            if (payrollState && typeof payrollState === 'object') {
+                saved = {
+                    branch: payrollState.branch,
+                    department: payrollState.department,
+                    month: payrollState.month,
+                    year: payrollState.year,
+                    period: payrollState.cutoff,
+                    coverageType: payrollState.coverageType,
+                    coverageFrom: payrollState.coverageFrom,
+                    coverageTo: payrollState.coverageTo,
+                    onHold: payrollState.onHold
+                };
+            }
+        }
+    } catch (error) {
+        return false;
+    }
+
+    if (!saved || typeof saved !== 'object') {
+        return false;
+    }
+
+    restoredPayslipFilterState = saved;
+
+    setPayslipSelectValue('#filterBranch', saved.branch);
+    setPayslipSelectValue('#filterDepartment', saved.department);
+    setPayslipSelectValue('#filterMonth', saved.month);
+    setPayslipSelectValue('#filterYear', saved.year);
+    setPayslipSelectValue('#filterCoverageType', saved.coverageType);
+
+    if (typeof saved.coverageFrom === 'string') {
+        $('#filterCoverageFrom').val(saved.coverageFrom);
+    }
+
+    if (typeof saved.coverageTo === 'string') {
+        $('#filterCoverageTo').val(saved.coverageTo);
+    }
+
+    if (saved.onHold !== undefined) {
+        $('#filterOnHold').prop('checked', saved.onHold === true || saved.onHold === 1 || saved.onHold === '1');
+    }
+
+    return true;
+}
+
+function savePayslipFilterState() {
+    const state = {
+        branch: String($('#filterBranch').val() || ''),
+        department: String($('#filterDepartment').val() || ''),
+        month: String($('#filterMonth').val() || ''),
+        year: String($('#filterYear').val() || ''),
+        period: String($('#filterPeriod').val() || ''),
+        coverageType: String($('#filterCoverageType').val() || 'cutoff'),
+        coverageFrom: String($('#filterCoverageFrom').val() || ''),
+        coverageTo: String($('#filterCoverageTo').val() || ''),
+        onHold: $('#filterOnHold').is(':checked')
+    };
+
+    restoredPayslipFilterState = state;
+
+    try {
+        window.localStorage.setItem(PAYSLIP_FILTER_STATE_KEY, JSON.stringify(state));
+    } catch (error) {
+        // Payslip remains usable when browser storage is unavailable.
+    }
 }
 
 function computePayslipCoverageDates() {
@@ -334,7 +434,10 @@ function renderPayslipPeriods(rows) {
         $period.append('<option value="">No period</option>');
     } else {
         rows.forEach(function (row, index) {
-            const selected = previous ? String(previous) === String(row.id) : index === 0;
+            const savedPeriod = restoredPayslipFilterState?.period;
+            const selected = savedPeriod
+                ? String(savedPeriod) === String(row.id)
+                : (previous ? String(previous) === String(row.id) : index === 0);
 
             $period.append(
                 $('<option>', {
@@ -348,6 +451,7 @@ function renderPayslipPeriods(rows) {
 
     $period.select2(select2Config);
     syncPayslipCoverageDates();
+    savePayslipFilterState();
 }
 
 function loadPayslips() {
@@ -482,7 +586,12 @@ function savePayslipPrintSettings() {
         },
         success: function (response) {
             $('#payslipPrintSettingsModal').modal('hide');
-            alert(response?.message || 'Payslip print settings saved.');
+            Swal.fire({
+                icon: 'success',
+                title: 'Saved',
+                text: response?.message || 'Payslip print settings saved.',
+                confirmButtonText: 'OK'
+            });
             $button.prop('disabled', false).html(originalHtml);
         },
         error: function (xhr) {
