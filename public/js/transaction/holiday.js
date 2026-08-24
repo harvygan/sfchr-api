@@ -222,6 +222,7 @@ function resetHolidayModal() {
         $('#h_pay_mode').val('');
         $('#h_is_paid').val('1');
     }
+
 }
 
 function loadBranchesForHolidayModal(callback = null) {

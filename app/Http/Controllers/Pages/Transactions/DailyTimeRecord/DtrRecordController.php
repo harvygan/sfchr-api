@@ -3417,6 +3417,13 @@ class DtrRecordController extends Controller
             ->toArray();
     }
 
+    private function useHrAdjustedOtWindow(object $request): bool
+    {
+        return (string) ($request->hrrec ?? '0') === '1'
+            && ! empty($request->approved_payable_start_at)
+            && ! empty($request->approved_payable_end_at);
+    }
+
     private function loadApprovedOtDetailMap(string $dtrid, string $from, string $to): array
     {
         if (! Schema::hasTable('ovtimereq')) {
@@ -3456,12 +3463,13 @@ class DtrRecordController extends Controller
         }
 
         foreach ($rows as $row) {
-            if (isset($requestIdsWithSegments[(int) $row->id]) && empty($row->approved_payable_start_at)) {
+            $useHrAdjustedWindow = $this->useHrAdjustedOtWindow($row);
+            if (isset($requestIdsWithSegments[(int) $row->id]) && ! $useHrAdjustedWindow) {
                 continue;
             }
 
-            $start = $row->approved_payable_start_at ?: $row->ot_start_at;
-            $end = $row->approved_payable_end_at ?: $row->ot_end_at;
+            $start = $useHrAdjustedWindow ? $row->approved_payable_start_at : $row->ot_start_at;
+            $end = $useHrAdjustedWindow ? $row->approved_payable_end_at : $row->ot_end_at;
 
             if (empty($start) || empty($end)) {
                 continue;
@@ -3499,7 +3507,13 @@ class DtrRecordController extends Controller
                     $query->whereNull('r.delclaim')
                         ->orWhere('r.delclaim', '0');
                 })
-                ->whereNull('r.approved_payable_start_at')
+                ->where(function ($query) {
+                    $query->whereNull('r.approved_payable_start_at')
+                        ->orWhere(function ($unprocessedQuery) {
+                            $unprocessedQuery->whereNull('r.hrrec')
+                                ->orWhere('r.hrrec', '!=', '1');
+                        });
+                })
                 ->whereBetween(DB::raw('DATE(s.ot_start_at)'), [$from, $to])
                 ->orderBy('s.ot_start_at')
                 ->get(['s.ot_start_at', 's.ot_end_at']);
@@ -3717,12 +3731,13 @@ class DtrRecordController extends Controller
         }
 
         foreach ($rows as $row) {
-            if (isset($requestIdsWithSegments[(int) $row->id]) && empty($row->approved_payable_start_at)) {
+            $useHrAdjustedWindow = $this->useHrAdjustedOtWindow($row);
+            if (isset($requestIdsWithSegments[(int) $row->id]) && ! $useHrAdjustedWindow) {
                 continue;
             }
 
-            $start = $row->approved_payable_start_at ?: $row->ot_start_at;
-            $end = $row->approved_payable_end_at ?: $row->ot_end_at;
+            $start = $useHrAdjustedWindow ? $row->approved_payable_start_at : $row->ot_start_at;
+            $end = $useHrAdjustedWindow ? $row->approved_payable_end_at : $row->ot_end_at;
 
             if (empty($start) || empty($end)) {
                 continue;
@@ -3751,7 +3766,13 @@ class DtrRecordController extends Controller
                     $query->whereNull('r.delclaim')
                         ->orWhere('r.delclaim', '0');
                 })
-                ->whereNull('r.approved_payable_start_at')
+                ->where(function ($query) {
+                    $query->whereNull('r.approved_payable_start_at')
+                        ->orWhere(function ($unprocessedQuery) {
+                            $unprocessedQuery->whereNull('r.hrrec')
+                                ->orWhere('r.hrrec', '!=', '1');
+                        });
+                })
                 ->whereBetween(DB::raw('DATE(s.ot_start_at)'), [$from, $to])
                 ->get(['r.emdtrid', 's.ot_start_at', 's.ot_end_at']);
 

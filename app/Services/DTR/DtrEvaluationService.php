@@ -292,8 +292,13 @@ class DtrEvaluationService
         $actualPmOut = $this->normalizeNullableTime($row['pmout'] ?? null);
         $scheduledPmOut = $this->normalizeNullableTime($schedule['pm_out'] ?? null);
 
+        // An approved OT request separates regular time from OT in the DTR:
+        // the regular PM OUT is the scheduled departure, while the filed or
+        // HR-adjusted OT window is reflected as OT. If there is no approved
+        // OT, preserve the actual PM OUT and do not create payable OT fields.
         if (
-            $actualPmOut !== null
+            $approvedWindows !== []
+            && $actualPmOut !== null
             && $scheduledPmOut !== null
             && $this->minutesOfDay($actualPmOut) > $this->minutesOfDay($scheduledPmOut)
         ) {
@@ -308,21 +313,9 @@ class DtrEvaluationService
                 continue;
             }
 
-            if ($actualPmOut !== null) {
-                $otEnd = $this->minutesOfDay($actualPmOut) < $this->minutesOfDay($end)
-                    ? $actualPmOut
-                    : $end;
-
-                if ($this->minutesOfDay($otEnd) > $this->minutesOfDay($start)) {
-                    $row['otin'] = $start;
-                    $row['otout'] = $otEnd;
-                    break;
-                }
-            } elseif (count($approvedWindows) === 1) {
-                $row['otin'] = $start;
-                $row['otout'] = $end;
-                break;
-            }
+            $row['otin'] = $start;
+            $row['otout'] = $end;
+            break;
         }
 
         return $row;
@@ -1022,8 +1015,11 @@ class DtrEvaluationService
 
     private function approvedRequestWindow(Ovtimereq $request, string $date): ?array
     {
-        $start = $request->approved_payable_start_at ?: $request->ot_start_at;
-        $end = $request->approved_payable_end_at ?: $request->ot_end_at;
+        $useHrAdjustedWindow = (string) ($request->hrrec ?? '0') === '1'
+            && $request->approved_payable_start_at
+            && $request->approved_payable_end_at;
+        $start = $useHrAdjustedWindow ? $request->approved_payable_start_at : $request->ot_start_at;
+        $end = $useHrAdjustedWindow ? $request->approved_payable_end_at : $request->ot_end_at;
         if (empty($start) || empty($end)) {
             return null;
         }
@@ -1042,7 +1038,11 @@ class DtrEvaluationService
 
     private function approvedRequestWindows(Ovtimereq $request, string $date): array
     {
-        if ($request->approved_payable_start_at && $request->approved_payable_end_at) {
+        $useHrAdjustedWindow = (string) ($request->hrrec ?? '0') === '1'
+            && $request->approved_payable_start_at
+            && $request->approved_payable_end_at;
+
+        if ($useHrAdjustedWindow) {
             $window = $this->approvedRequestWindow($request, $date);
 
             return $window ? [$window] : [];
