@@ -112,6 +112,7 @@
             font-weight: 600;
         }
 
+
         .summary {
             margin-top: 6px;
             text-align: center;

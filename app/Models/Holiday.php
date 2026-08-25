@@ -23,6 +23,8 @@ class Holiday extends Model
         'ot_percentage',
         'rest_day_percentage',
         'is_paid',
+        'no_work_pay_mode',
+        'no_work_pay_percentage',
     ];
 
     protected $casts = [
@@ -34,6 +36,7 @@ class Holiday extends Model
         'ot_percentage' => 'decimal:2',
         'rest_day_percentage' => 'decimal:2',
         'is_paid' => 'boolean',
+        'no_work_pay_percentage' => 'decimal:2',
     ];
 
     public function branch()

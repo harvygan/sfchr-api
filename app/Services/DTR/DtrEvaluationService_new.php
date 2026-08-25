@@ -452,7 +452,7 @@ class DtrEvaluationService
 
         return DB::table('holiday')
             ->where('ddate', $date)
-            ->where('branchhol', $branchId)
+            ->whereIn('branchhol', array_values(array_unique([0, $branchId])))
             ->exists();
     }
 

@@ -4,6 +4,8 @@ namespace App\Services\Payroll;
 
 use App\Models\EmployeeModel;
 use App\Models\EvalTime;
+use App\Models\Holiday;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -618,11 +620,20 @@ class PayrollSalaryGenerationService
             $this->addBreakdownRow($breakdownRows, 1, (int) $salaryGrade->id, $basicSalary);
         }
 
+        // Keep the holiday premium separate from the employee's ordinary
+        // salary. The ordinary daily rate remains in the Salary column while
+        // the additional holiday amount is shown as Holiday Pay.
+        $holidayPayBenefitId = $this->holidayPayBenefitId();
+        if ($holidayPayBenefitId) {
+            $holidayPay = $this->holidayPremiumAmount($employee, $salaryGrade, $dateFrom, $dateTo);
+            $this->addReleaseRow($releaseRows, 3, $holidayPayBenefitId, $holidayPay, 0, 0);
+        }
+
         if ($previousSecondQuincena > 0) {
             $this->addBreakdownRow($breakdownRows, 99, 1, $previousSecondQuincena);
         }
 
-        foreach ($this->overtimeRows((int) $employee->dtrid, $month, $year, $cutoff) as $row) {
+        foreach ($this->overtimeRows((int) $employee->dtrid, $month, $year, $cutoff, $dateFrom, $dateTo) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $this->addReleaseRow($releaseRows, 2, $payId, $amount, 0, 0);
@@ -1004,12 +1015,13 @@ class PayrollSalaryGenerationService
         $usesFixedSalary = $salaryBasis === EmployeeModel::SALARY_BASIS_FIXED;
         $attendanceDays = $usesFixedSalary
             ? 0.0
-            : $this->daysPresent((int) $employee->dtrid, $dateFrom, $dateTo);
+            : $this->daysPresent((int) $employee->dtrid, $dateFrom, $dateTo)
+                + $this->paidHolidayEquivalentDays($employee, $dateFrom, $dateTo);
         $scheduledDays = $usesFixedSalary && $coverageType !== 'cutoff'
             ? $this->scheduledPaidDays((int) $employee->id, $dateFrom, $dateTo)
             : 0.0;
 
-        return $this->basicSalaryCalculator->calculate(
+        $basicSalary = $this->basicSalaryCalculator->calculate(
             salaryBasis: $salaryBasis,
             monthSalary: (float) ($salaryGrade->sgamount ?? 0),
             halfSalary: (float) ($salaryGrade->sghalf ?? 0),
@@ -1019,6 +1031,178 @@ class PayrollSalaryGenerationService
             cutoff: $cutoff,
             coverageType: $coverageType
         );
+
+        return round($basicSalary, 2);
+    }
+
+    private function holidayPremiumAmount(object $employee, object $salaryGrade, string $dateFrom, string $dateTo): float
+    {
+        $salaryBasis = EmployeeModel::effectiveSalaryBasis(
+            $employee->employee_type ?? null,
+            (int) ($employee->emstat ?? 0) === 1
+        );
+
+        if ($salaryBasis === EmployeeModel::SALARY_BASIS_FIXED) {
+            return 0.0;
+        }
+
+        return round(
+            (float) ($salaryGrade->dayamt ?? 0) * $this->workedHolidayPremiumDays($employee, $dateFrom, $dateTo),
+            2
+        );
+    }
+
+    /**
+     * Pay the unworked holiday halves according to the holiday's no-work
+     * rule. A holiday with only PM punches, for example, receives the
+     * no-work treatment for AM only.
+     */
+    private function paidHolidayEquivalentDays(object $employee, string $dateFrom, string $dateTo): float
+    {
+        if (! Schema::hasTable('holiday')) {
+            return 0.0;
+        }
+
+        if ((string) ($employee->work_category ?? 'office') === 'non_office') {
+            return 0.0;
+        }
+
+        $holidays = Holiday::query()
+            ->whereBetween('ddate', [$dateFrom, $dateTo])
+            ->whereIn('branchhol', [0, (int) ($employee->branch ?? 0)])
+            ->orderByDesc('branchhol')
+            ->get()
+            ->groupBy(fn (Holiday $holiday) => Carbon::parse($holiday->ddate)->toDateString())
+            ->map(fn ($matches) => $matches->first());
+
+        if ($holidays->isEmpty()) {
+            return 0.0;
+        }
+
+        $workedHalves = $this->holidayWorkedHalfCounts($employee, $dateFrom, $dateTo);
+
+        $equivalentDays = 0.0;
+
+        foreach ($holidays as $date => $holiday) {
+            $worked = min(2, max(0, (int) ($workedHalves[$date]['worked_halves'] ?? 0)));
+            $unworkedFraction = (2 - $worked) / 2;
+            $mode = $holiday->no_work_pay_mode
+                ?: (($holiday->is_paid ?? true) ? 'regular_rate' : 'no_pay');
+
+            $equivalentDays += match ($mode) {
+                'regular_rate' => $unworkedFraction,
+                'percentage' => $unworkedFraction * max(0.0, (float) ($holiday->no_work_pay_percentage ?? 0)) / 100,
+                default => 0.0,
+            };
+        }
+
+        return $equivalentDays;
+    }
+
+    /**
+     * Return actual AM/PM punch-pair counts for holidays. Holiday evaluation
+     * intentionally clears late/undertime values, so attendance cannot be
+     * inferred from EvalTime alone on a holiday.
+     *
+     * @return array<string, array{holiday: Holiday, worked_halves: int}>
+     */
+    private function holidayWorkedHalfCounts(object $employee, string $dateFrom, string $dateTo): array
+    {
+        if (! Schema::hasTable('holiday') || ! Schema::hasTable('dtrrec')) {
+            return [];
+        }
+
+        if ((string) ($employee->work_category ?? 'office') === 'non_office') {
+            return [];
+        }
+
+        $holidays = Holiday::query()
+            ->whereBetween('ddate', [$dateFrom, $dateTo])
+            ->whereIn('branchhol', [0, (int) ($employee->branch ?? 0)])
+            ->orderByDesc('branchhol')
+            ->get()
+            ->mapWithKeys(function (Holiday $holiday): array {
+                return [Carbon::parse($holiday->ddate)->toDateString() => $holiday];
+            });
+
+        if ($holidays->isEmpty()) {
+            return [];
+        }
+
+        $dtrRows = DB::table('dtrrec')
+            ->where('emid', (string) ($employee->dtrid ?? ''))
+            ->whereBetween('dtrdate', [$dateFrom, $dateTo])
+            ->get(['dtrdate', 'amin', 'amout', 'pmin', 'pmout'])
+            ->keyBy(fn ($row): string => Carbon::parse($row->dtrdate)->toDateString());
+
+        $result = [];
+        foreach ($holidays as $date => $holiday) {
+            $row = $dtrRows->get($date);
+            $workedHalves = 0;
+
+            if ($row && $this->isActualPunchPair($row->amin ?? null, $row->amout ?? null)) {
+                $workedHalves++;
+            }
+            if ($row && $this->isActualPunchPair($row->pmin ?? null, $row->pmout ?? null)) {
+                $workedHalves++;
+            }
+
+            $result[$date] = [
+                'holiday' => $holiday,
+                'worked_halves' => $workedHalves,
+            ];
+        }
+
+        return $result;
+    }
+
+    private function workedHolidayPremiumDays(object $employee, string $dateFrom, string $dateTo): float
+    {
+        $workedHalves = $this->holidayWorkedHalfCounts($employee, $dateFrom, $dateTo);
+        $premiumDays = 0.0;
+
+        foreach ($workedHalves as $row) {
+            $holiday = $row['holiday'];
+            $workedFraction = min(2, max(0, (int) $row['worked_halves'])) / 2;
+            $premiumPercent = max(0.0, (float) ($holiday->pay_percentage ?? 0) - 100.0);
+            $premiumDays += $workedFraction * ($premiumPercent / 100);
+        }
+
+        return round($premiumDays, 4);
+    }
+
+    private function isActualPunchPair(mixed $in, mixed $out): bool
+    {
+        return $this->isActualPunch($in) && $this->isActualPunch($out);
+    }
+
+    private function isActualPunch(mixed $value): bool
+    {
+        $normalized = strtoupper(trim((string) $value));
+
+        return $normalized !== ''
+            && ! in_array($normalized, ['0', '00:00', '00:00:00', 'OB', 'LEAVE', 'TO', 'HOLIDAY', 'HALF DAY'], true);
+    }
+
+    private function attendanceHalfWasWorked(
+        mixed $lateMinutes,
+        mixed $undertimeMinutes,
+        ?object $dtrRow,
+        string $inColumn,
+        string $outColumn
+    ): bool {
+        // Zero late/undertime is normally a completed half, but it can also
+        // represent a completely absent half after DTR evaluation clears the
+        // missing-half penalty. Use the final DTR punches to distinguish them.
+        if (
+            $dtrRow
+            && ! $this->isActualPunch($dtrRow->{$inColumn} ?? null)
+            && ! $this->isActualPunch($dtrRow->{$outColumn} ?? null)
+        ) {
+            return false;
+        }
+
+        return $this->attendanceCalculator->halfDayWasWorked($lateMinutes, $undertimeMinutes);
     }
 
     private function scheduledPaidDays(int $employeeId, string $dateFrom, string $dateTo): float
@@ -1106,16 +1290,56 @@ class PayrollSalaryGenerationService
                     ->where($employeeColumn, $dtrId)
                     ->whereBetween($dateColumn, [$dateFrom, $dateTo])
                     ->orderBy($dateColumn)
-                    ->get(['nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm']);
+                    ->get([$dateColumn, 'nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm']);
 
-                return $this->attendanceCalculator->daysWorked($rows, $halfDayMode);
+                $employee = EmployeeModel::query()
+                    ->where('dtrid', $dtrId)
+                    ->first(['dtrid', 'branch', 'work_category']);
+                $holidayWorkedHalves = $employee
+                    ? $this->holidayWorkedHalfCounts($employee, $dateFrom, $dateTo)
+                    : [];
+                $dtrRows = Schema::hasTable('dtrrec')
+                    ? DB::table('dtrrec')
+                        ->where('emid', $dtrId)
+                        ->whereBetween('dtrdate', [$dateFrom, $dateTo])
+                        ->get(['dtrdate', 'amin', 'amout', 'pmin', 'pmout'])
+                        ->keyBy(fn ($dtrRow): string => Carbon::parse($dtrRow->dtrdate)->toDateString())
+                    : collect();
+
+                $daysWorked = 0.0;
+                foreach ($rows as $row) {
+                    $date = Carbon::parse($row->{$dateColumn})->toDateString();
+                    if (isset($holidayWorkedHalves[$date])) {
+                        $workedHalves = (int) ($holidayWorkedHalves[$date]['worked_halves'] ?? 0);
+                    } else {
+                        $dtrRow = $dtrRows->get($date);
+                        $workedHalves = 0;
+                        $workedHalves += $this->attendanceHalfWasWorked($row->nlateam ?? 0, $row->nlateoutam ?? 0, $dtrRow, 'amin', 'amout') ? 1 : 0;
+                        $workedHalves += $this->attendanceHalfWasWorked($row->nlatepm ?? 0, $row->nlateoutpm ?? 0, $dtrRow, 'pmin', 'pmout') ? 1 : 0;
+                    }
+
+                    $daysWorked += match ($workedHalves) {
+                        2 => 1.0,
+                        1 => $halfDayMode === 'exclude' ? 0.0 : ($halfDayMode === 'whole' ? 1.0 : 0.5),
+                        default => 0.0,
+                    };
+                }
+
+                return $daysWorked;
             }
         }
 
         return 0.0;
     }
 
-    private function overtimeRows(int $dtrId, int $month, int $year, int $cutoff): Collection
+    private function overtimeRows(
+        int $dtrId,
+        int $month,
+        int $year,
+        int $cutoff,
+        string $dateFrom,
+        string $dateTo
+    ): Collection
     {
         if (!Schema::hasTable('emotadd')) {
             return collect();
@@ -1132,12 +1356,44 @@ class PayrollSalaryGenerationService
             return collect();
         }
 
-        return DB::table('emotadd')
+        $query = DB::table('emotadd')
             ->selectRaw("{$benefitCol} as payid, SUM(COALESCE({$amountCol},0)) as amount")
             ->where($employeeCol, $dtrId)
             ->where($monthCol, str_pad((string) $month, 2, '0', STR_PAD_LEFT))
             ->where($yearCol, (string) $year)
             ->where($periodCol, $cutoff)
+            ;
+
+        // Overtime postings are also keyed by payroll month/cutoff for
+        // legacy compatibility. That key alone is not enough when a month
+        // contains multiple coverage ranges: it would pull an older posting
+        // into the current payroll run. Restrict postings to the selected
+        // coverage range whenever the posting carries coverage dates.
+        $coverageFromCol = $this->firstExistingColumn('emotadd', ['basedatefr', 'coverage_from']);
+        $coverageToCol = $this->firstExistingColumn('emotadd', ['basedateto', 'coverage_to']);
+        $otDateCol = $this->firstExistingColumn('emotadd', ['ot_date', 'otdate']);
+
+        if ($coverageFromCol && $coverageToCol) {
+            $query->where(function ($range) use ($coverageFromCol, $coverageToCol, $otDateCol, $dateFrom, $dateTo): void {
+                $range
+                    ->where(function ($overlap) use ($coverageFromCol, $coverageToCol, $dateFrom, $dateTo): void {
+                        $overlap
+                            ->where($coverageFromCol, '<=', $dateTo)
+                            ->where($coverageToCol, '>=', $dateFrom);
+                    })
+                    ->orWhere(function ($legacy) use ($coverageFromCol, $coverageToCol, $otDateCol, $dateFrom, $dateTo): void {
+                        $legacy->whereNull($coverageFromCol)->whereNull($coverageToCol);
+
+                        if ($otDateCol) {
+                            $legacy->whereBetween($otDateCol, [$dateFrom, $dateTo]);
+                        }
+                    });
+            });
+        } elseif ($otDateCol) {
+            $query->whereBetween($otDateCol, [$dateFrom, $dateTo]);
+        }
+
+        return $query
             ->groupBy($benefitCol)
             ->get();
     }
@@ -2077,6 +2333,7 @@ class PayrollSalaryGenerationService
     {
         $columns = [];
         $seen = [];
+        $holidayPayBenefitId = $this->holidayPayBenefitId();
 
         foreach ($releaseRows as $row) {
             $payType = (int) $row->paytype;
@@ -2107,7 +2364,9 @@ class PayrollSalaryGenerationService
             if (in_array($payType, [2, 3], true)) {
                 $columns[] = [
                     'key' => $key,
-                    'label' => $this->benefitName($payId) ?: ('Benefit #' . $payId),
+                    'label' => $payType === 3 && $holidayPayBenefitId === $payId
+                        ? 'Holiday Pay'
+                        : ($this->benefitName($payId) ?: ('Benefit #' . $payId)),
                     'paytype' => $payType,
                     'payid' => $payId,
                     'sign' => 1,
@@ -2152,10 +2411,26 @@ class PayrollSalaryGenerationService
             }
         }
 
-        usort($columns, function (array $a, array $b) {
-            $order = [1 => 1, 2 => 2, 3 => 3, 4 => 4, 5 => 5, 6 => 6, 7 => 7];
-            $left = $order[$a['paytype']] ?? 99;
-            $right = $order[$b['paytype']] ?? 99;
+        usort($columns, function (array $a, array $b) use ($holidayPayBenefitId) {
+            $sortOrder = function (array $column) use ($holidayPayBenefitId): int {
+                if (($column['paytype'] ?? null) === 1) {
+                    return 1;
+                }
+                if (($column['paytype'] ?? null) === 3 && ($column['payid'] ?? null) === $holidayPayBenefitId) {
+                    return 2;
+                }
+                if (($column['paytype'] ?? null) === 2) {
+                    return 3;
+                }
+                if (($column['paytype'] ?? null) === 3) {
+                    return 4;
+                }
+
+                return ((int) ($column['paytype'] ?? 0)) + 3;
+            };
+
+            $left = $sortOrder($a);
+            $right = $sortOrder($b);
             if ($left === $right) {
                 return ($a['payid'] ?? 0) <=> ($b['payid'] ?? 0);
             }
@@ -2555,11 +2830,39 @@ class PayrollSalaryGenerationService
             $query->where(function ($q) {
                 $q->where('code', 'TRAVEL_ALLOWANCE')
                     ->orWhere('code', 'PER_DIEM_ALLOWANCE')
+                    ->orWhere('code', 'OB Allowance')
                     ->orWhere('name', 'Per diem allowance')
+                    ->orWhere('name', 'Official Business Allowance')
                     ->orWhere('name', 'Travel Order / Field Work Allowance');
             });
         } else {
-            $query->where('name', 'Travel Order / Field Work Allowance');
+            $query->whereIn('name', [
+                'Per diem allowance',
+                'Official Business Allowance',
+                'Travel Order / Field Work Allowance',
+            ]);
+        }
+
+        $id = $query->value('id');
+
+        return $id ? (int) $id : null;
+    }
+
+    private function holidayPayBenefitId(): ?int
+    {
+        if (!Schema::hasTable('benefit')) {
+            return null;
+        }
+
+        $query = DB::table('benefit');
+
+        if (Schema::hasColumn('benefit', 'code')) {
+            $query->where(function ($q) {
+                $q->whereIn('code', ['HOLIDAY_PAY', 'RH_WORKED', 'RH Worked'])
+                    ->orWhereIn('name', ['Holiday Pay', 'Regular Holiday Worked']);
+            });
+        } else {
+            $query->whereIn('name', ['Holiday Pay', 'Regular Holiday Worked']);
         }
 
         $id = $query->value('id');
@@ -2631,6 +2934,10 @@ class PayrollSalaryGenerationService
             return 'Salary';
         }
         if (in_array($payType, [2, 3], true)) {
+            if ($payType === 3 && $this->holidayPayBenefitId() === (int) $payId) {
+                return 'Holiday Pay';
+            }
+
             return $this->benefitName((int) $payId) ?: 'Benefit';
         }
         return $this->deductionName((int) $payId) ?: 'Deduction';

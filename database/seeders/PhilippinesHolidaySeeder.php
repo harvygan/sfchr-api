@@ -13,9 +13,10 @@ class PhilippinesHolidaySeeder extends Seeder
     /**
      * Seed the nationwide Philippine holidays for 2026.
      *
-     * The percentage values follow the current OvertimeComputationService:
-     * regular-holiday OT = 130% base OT + 130% holiday addition = 260%,
-     * and special-non-working-day OT = 130% + 39% = 169%.
+     * Holiday settings are explicit for both cases:
+     * - pay_percentage: rate when the employee works on the holiday;
+     * - no_work_pay_mode: treatment when the employee has no work;
+     * - ot_percentage: OT factor multiplied by the worked-holiday rate.
      */
     public function run(): void
     {
@@ -27,7 +28,9 @@ class PhilippinesHolidaySeeder extends Seeder
         $regularHoliday = [
             'holiday_type' => 'regular',
             'pay_mode' => 'percentage',
-            'pay_percentage' => 100.00,
+            'pay_percentage' => 200.00,
+            'no_work_pay_mode' => 'regular_rate',
+            'no_work_pay_percentage' => null,
             'ot_percentage' => 130.00,
             'rest_day_percentage' => 78.00,
             'is_paid' => true,
@@ -36,8 +39,10 @@ class PhilippinesHolidaySeeder extends Seeder
         $specialNonWorkingDay = [
             'holiday_type' => 'special_non_working',
             'pay_mode' => 'percentage',
-            'pay_percentage' => 30.00,
-            'ot_percentage' => 39.00,
+            'pay_percentage' => 130.00,
+            'no_work_pay_mode' => 'no_pay',
+            'no_work_pay_percentage' => null,
+            'ot_percentage' => 130.00,
             'rest_day_percentage' => 26.00,
             'is_paid' => true,
         ];

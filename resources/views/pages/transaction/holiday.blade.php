@@ -90,6 +90,12 @@
         </button>
         @endcan
 
+        @if(auth()->user()?->can('transother holiday add') || auth()->user()?->can('transother holiday upd'))
+        <button class="btn btn-outline-primary" type="button" id="btnPayClassificationSettings">
+          <i class="bi bi-sliders2"></i> Pay Classification Settings
+        </button>
+        @endif
+
         <input
           type="text"
           id="holidaySearch"
@@ -134,8 +140,10 @@
               <th style="width:140px;">Date</th>
               <th style="width:170px;">Pay Classification</th>
               <th style="width:150px;">Pay Mode</th>
-              <th style="width:110px;">Holiday Pay %</th>
-              <th style="width:110px;">OT Add-on %</th>
+              <th style="width:130px;">Worked Pay %</th>
+              <th style="width:150px;">No-Work Pay</th>
+              <th style="width:105px;">No-Work %</th>
+              <th style="width:110px;">OT Factor %</th>
               <th style="width:130px;">Rest-Day Add-on %</th>
               <th style="width:120px;" class="text-center">Action</th>
               <th style="display:none;">ID</th>
@@ -145,12 +153,112 @@
               <th style="display:none;">HolidayTypeRaw</th>
               <th style="display:none;">PayModeRaw</th>
               <th style="display:none;">PaidRaw</th>
+              <th style="display:none;">NoWorkModeRaw</th>
+              <th style="display:none;">NoWorkPercentageRaw</th>
             </tr>
           </thead>
           <tbody></tbody>
         </table>
       </div>
 
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="classificationModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg rounded-3">
+      <div class="modal-header border-0 pb-0">
+        <div>
+          <h5 class="modal-title fw-semibold">
+            <i class="bi bi-sliders2 me-2 text-primary"></i> Pay Classification Settings
+          </h5>
+          <small class="text-muted">Define what each classification means, especially how no-work days are treated.</small>
+        </div>
+        @if(auth()->user()?->can('transother holiday add') || auth()->user()?->can('transother holiday upd'))
+        <button type="button" class="btn btn-primary ms-auto" id="btnAddClassification">
+          <i class="bi bi-plus-circle me-1"></i> Add New Classification
+        </button>
+        @endif
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body pt-4">
+        <div class="row g-4">
+          <div class="col-12">
+            <div class="table-responsive border rounded-3">
+              <table class="table table-hover align-middle mb-0" id="classificationTable">
+                <thead class="table-light">
+                  <tr>
+                    <th>Classification</th>
+                    <th>Purpose</th>
+                    <th>No-Work Rule</th>
+                    <th>Status</th>
+                    <th class="text-center">Action</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="col-12 d-none" id="classificationFormPanel">
+            <form id="classificationForm" class="border rounded-3 p-3 bg-light">
+              @csrf
+              <input type="hidden" id="pc_id" name="id">
+              <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-semibold mb-0" id="classificationFormTitle">Add Classification</h6>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="pc_cancel">Cancel</button>
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label">Code</label>
+                <input type="text" class="form-control" id="pc_code" name="code" placeholder="e.g. regular" required>
+                <small class="text-muted">Use lowercase letters, numbers, hyphens, or underscores.</small>
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label">Name</label>
+                <input type="text" class="form-control" id="pc_name" name="name" placeholder="e.g. Regular Holiday" required>
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label">What is it for?</label>
+                <textarea class="form-control" id="pc_description" name="description" rows="2" placeholder="Explain when this classification applies."></textarea>
+              </div>
+
+              <div class="row g-2">
+                <div class="col-6">
+                  <label class="form-label">If No Work</label>
+                  <select class="form-select" id="pc_no_work_mode" name="default_no_work_pay_mode">
+                    <option value="no_pay">No Pay</option>
+                    <option value="regular_rate">Regular Daily Rate</option>
+                    <option value="percentage">Configured Percentage</option>
+                  </select>
+                </div>
+                <div class="col-6">
+                  <label class="form-label">No-Work %</label>
+                  <input type="number" step="0.01" min="0" max="500" class="form-control" id="pc_no_work_percentage" name="default_no_work_pay_percentage" disabled>
+                </div>
+                <div class="col-6">
+                  <label class="form-label">Sort Order</label>
+                  <input type="number" min="0" max="9999" class="form-control" id="pc_sort_order" name="sort_order" value="0">
+                </div>
+              </div>
+
+              <div class="form-check mt-3">
+                <input class="form-check-input" type="checkbox" id="pc_active" name="is_active" value="1" checked>
+                <label class="form-check-label" for="pc_active">Available for new holidays</label>
+              </div>
+
+              <div class="d-flex justify-content-end gap-2 mt-3">
+                <button type="button" class="btn btn-outline-secondary" id="pc_reset">Clear</button>
+                <button type="button" class="btn btn-primary" id="pc_save"><i class="bi bi-save me-1"></i> Save Classification</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -222,7 +330,7 @@
           </div>
 
           <div class="col-md-6">
-            <label class="form-label">Paid Holiday / Eligible for Holiday Pay?</label>
+            <label class="form-label">Paid Holiday?</label>
             <select class="form-select" id="h_is_paid" name="is_paid">
               <option value="1">Yes</option>
               <option value="0">No</option>
@@ -230,11 +338,11 @@
           </div>
 
           <div class="col-md-4">
-            <label class="form-label">Holiday Pay %</label>
+            <label class="form-label">Worked Holiday Pay %</label>
             <input type="number" step="0.01" min="0" max="500" class="form-control" id="h_pay_percentage" name="pay_percentage">
           </div>
           <div class="col-md-4">
-            <label class="form-label">OT Add-on %</label>
+            <label class="form-label">OT Factor %</label>
             <input type="number" step="0.01" min="0" max="500" class="form-control" id="h_ot_percentage" name="ot_percentage">
           </div>
           <div class="col-md-4">
@@ -266,9 +374,13 @@ window.pageConfig = {
         index: @json(route('transaction.holiday.index')),
         load: @json(route('transaction.holiday.load')),
         branchList: @json(route('transaction.holiday.branch-list')),
+        classificationList: @json(route('transaction.holiday.classification-list')),
         add: @json(route('transaction.holiday.add')),
+        classificationAdd: @json(route('transaction.holiday.classification-add')),
         update: @json(route('transaction.holiday.update')),
-        delete: @json(route('transaction.holiday.delete'))
+        classificationUpdate: @json(route('transaction.holiday.classification-update')),
+        delete: @json(route('transaction.holiday.delete')),
+        classificationDelete: @json(route('transaction.holiday.classification-delete'))
     },
     csrfToken: @json(csrf_token()),
     permissions: {
@@ -276,9 +388,10 @@ window.pageConfig = {
         create: @json(auth()->user()?->can('transother holiday add') ?? false),
         edit: @json(auth()->user()?->can('transother holiday upd') ?? false),
         delete: @json(auth()->user()?->can('transother holiday del') ?? false),
+        classificationSettings: @json((auth()->user()?->can('transother holiday add') ?? false) || (auth()->user()?->can('transother holiday upd') ?? false)),
         download: false
     }
 };
 </script>
-<script src="{{ asset('js/transaction/holiday.js') }}"></script>
+<script src="{{ asset('js/transaction/holiday.js') }}?v={{ filemtime(public_path('js/transaction/holiday.js')) }}"></script>
 @endpush

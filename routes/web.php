@@ -2022,6 +2022,10 @@ Route::prefix('transaction')
                             ->name('benefits')
                             ->middleware('permission:view overtime request transaction');
 
+                        Route::get('/holidays/rates', 'holidayRates')
+                            ->name('holidays')
+                            ->middleware('permission:view overtime request transaction');
+
                         Route::post('/{id}/process', 'process')
                             ->whereNumber('id')
                             ->name('process')
@@ -2494,16 +2498,32 @@ Route::prefix('transaction')
             ->name('branch-list')
             ->middleware('permission:transother holiday');
 
+        Route::get('/classification-list', 'classifications')
+            ->name('classification-list')
+            ->middleware('permission:transother holiday');
+
         Route::post('/add', 'add')
             ->name('add')
+            ->middleware('permission:transother holiday add');
+
+        Route::post('/classification-add', 'classificationAdd')
+            ->name('classification-add')
             ->middleware('permission:transother holiday add');
 
         Route::post('/update', 'save')
             ->name('update')
             ->middleware('permission:transother holiday upd');
 
+        Route::post('/classification-update', 'classificationSave')
+            ->name('classification-update')
+            ->middleware('permission:transother holiday upd');
+
         Route::delete('/delete', 'destroy')
             ->name('delete')
+            ->middleware('permission:transother holiday del');
+
+        Route::delete('/classification-delete', 'classificationDestroy')
+            ->name('classification-delete')
             ->middleware('permission:transother holiday del');
     });
 

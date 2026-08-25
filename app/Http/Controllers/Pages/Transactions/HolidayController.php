@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Pages\Transactions;
 use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\Holiday;
+use App\Models\HolidayPayClassification;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,14 +27,17 @@ class HolidayController extends Controller
 
         $this->middleware('permission:transother holiday add')->only([
             'add',
+            'classificationAdd',
         ]);
 
         $this->middleware('permission:transother holiday upd')->only([
             'save',
+            'classificationSave',
         ]);
 
         $this->middleware('permission:transother holiday del')->only([
             'destroy',
+            'classificationDestroy',
         ]);
     }
 
@@ -59,6 +63,80 @@ class HolidayController extends Controller
         ]);
     }
 
+    public function classifications(): JsonResponse
+    {
+        $data = HolidayPayClassification::query()
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get()
+            ->map(fn (HolidayPayClassification $classification) => $this->classificationData($classification))
+            ->values();
+
+        return response()->json(['status' => true, 'data' => $data]);
+    }
+
+    public function classificationAdd(Request $request): JsonResponse
+    {
+        $validated = $this->validatedClassificationPayload($request);
+        $classification = HolidayPayClassification::create($validated);
+
+        $this->logActivity(
+            actionKey: 'create',
+            activity: sprintf('Created holiday pay classification: code=%s, name=%s.', $classification->code, $classification->name)
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Pay classification added successfully.',
+            'data' => $this->classificationData($classification),
+        ]);
+    }
+
+    public function classificationSave(Request $request): JsonResponse
+    {
+        $validated = $this->validatedClassificationPayload($request, true);
+        $classification = HolidayPayClassification::findOrFail((int) $validated['id']);
+        unset($validated['id']);
+        $classification->update($validated);
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf('Updated holiday pay classification: id=%d, code=%s, name=%s.', $classification->id, $classification->code, $classification->name)
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Pay classification updated successfully.',
+            'data' => $this->classificationData($classification->refresh()),
+        ]);
+    }
+
+    public function classificationDestroy(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'id' => ['required', 'integer', 'exists:holiday_pay_classifications,id'],
+        ]);
+
+        $classification = HolidayPayClassification::findOrFail((int) $validated['id']);
+        $isUsed = Holiday::query()->where('holiday_type', $classification->code)->exists();
+
+        if ($isUsed) {
+            return response()->json([
+                'status' => false,
+                'message' => 'This classification is already used by a holiday. Deactivate it instead of deleting it.',
+            ], 422);
+        }
+
+        $classification->delete();
+
+        $this->logActivity(
+            actionKey: 'delete',
+            activity: sprintf('Deleted holiday pay classification: id=%d, code=%s, name=%s.', $classification->id, $classification->code, $classification->name)
+        );
+
+        return response()->json(['status' => true, 'message' => 'Pay classification deleted successfully.']);
+    }
+
     public function load(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -79,6 +157,8 @@ class HolidayController extends Controller
                 'holiday.ot_percentage',
                 'holiday.rest_day_percentage',
                 'holiday.is_paid',
+                'holiday.no_work_pay_mode',
+                'holiday.no_work_pay_percentage',
                 DB::raw("CASE WHEN holiday.branchhol = 0 THEN 'All' ELSE COALESCE(b.name, 'Unknown') END as branch"),
             ])
             ->orderBy('holiday.ddate', 'asc');
@@ -102,6 +182,8 @@ class HolidayController extends Controller
                 'ot_percentage' => $row->ot_percentage,
                 'rest_day_percentage' => $row->rest_day_percentage,
                 'is_paid' => (bool) $row->is_paid,
+                'no_work_pay_mode' => $row->no_work_pay_mode ?: ($row->is_paid ? 'regular_rate' : 'no_pay'),
+                'no_work_pay_percentage' => $row->no_work_pay_percentage,
             ];
         });
 
@@ -156,13 +238,15 @@ class HolidayController extends Controller
                 'ot_percentage' => $validated['ot_percentage'] ?? null,
                 'rest_day_percentage' => $validated['rest_day_percentage'] ?? null,
                 'is_paid' => $validated['is_paid'],
+                'no_work_pay_mode' => $validated['no_work_pay_mode'],
+                'no_work_pay_percentage' => $validated['no_work_pay_percentage'] ?? null,
             ]);
         });
 
         $this->logActivity(
             actionKey: 'create',
             activity: sprintf(
-                'Created holiday pay rule: id=%d, description=%s, date=%s, branch=%s, type=%d, holiday_type=%s, pay_mode=%s, pay_percentage=%s, ot_percentage=%s, rest_day_percentage=%s, is_paid=%s.',
+                'Created holiday pay rule: id=%d, description=%s, date=%s, branch=%s, type=%d, holiday_type=%s, pay_mode=%s, pay_percentage=%s, no_work_pay_mode=%s, no_work_pay_percentage=%s, ot_percentage=%s, rest_day_percentage=%s, is_paid=%s.',
                 $holiday->id,
                 $holiday->title,
                 $this->formatDateValue($holiday->ddate),
@@ -171,6 +255,8 @@ class HolidayController extends Controller
                 $holiday->holiday_type ?? 'null',
                 $holiday->pay_mode ?? 'null',
                 $holiday->pay_percentage ?? 'null',
+                $holiday->no_work_pay_mode ?? 'null',
+                $holiday->no_work_pay_percentage ?? 'null',
                 $holiday->ot_percentage ?? 'null',
                 $holiday->rest_day_percentage ?? 'null',
                 $holiday->is_paid ? 'true' : 'false'
@@ -223,6 +309,8 @@ class HolidayController extends Controller
                 'ot_percentage' => $validated['ot_percentage'] ?? null,
                 'rest_day_percentage' => $validated['rest_day_percentage'] ?? null,
                 'is_paid' => $validated['is_paid'],
+                'no_work_pay_mode' => $validated['no_work_pay_mode'],
+                'no_work_pay_percentage' => $validated['no_work_pay_percentage'] ?? null,
             ]);
         });
 
@@ -231,7 +319,7 @@ class HolidayController extends Controller
         $this->logActivity(
             actionKey: 'update',
             activity: sprintf(
-                'Updated holiday pay rule: id=%d, description=%s -> %s, date=%s -> %s, branch=%s -> %s, type=%d -> %d, holiday_type=%s, pay_mode=%s, pay_percentage=%s, ot_percentage=%s, rest_day_percentage=%s, is_paid=%s.',
+                'Updated holiday pay rule: id=%d, description=%s -> %s, date=%s -> %s, branch=%s -> %s, type=%d -> %d, holiday_type=%s, pay_mode=%s, pay_percentage=%s, no_work_pay_mode=%s, no_work_pay_percentage=%s, ot_percentage=%s, rest_day_percentage=%s, is_paid=%s.',
                 $holiday->id,
                 $oldDescription,
                 $holiday->title,
@@ -244,6 +332,8 @@ class HolidayController extends Controller
                 $holiday->holiday_type ?? 'null',
                 $holiday->pay_mode ?? 'null',
                 $holiday->pay_percentage ?? 'null',
+                $holiday->no_work_pay_mode ?? 'null',
+                $holiday->no_work_pay_percentage ?? 'null',
                 $holiday->ot_percentage ?? 'null',
                 $holiday->rest_day_percentage ?? 'null',
                 $holiday->is_paid ? 'true' : 'false'
@@ -304,17 +394,76 @@ class HolidayController extends Controller
     private function validatedPayload(Request $request): array
     {
         $validated = $request->validate([
-            'holiday_type' => ['nullable', 'string', Rule::in(['regular', 'special_non_working', 'company', 'other'])],
+            'holiday_type' => ['nullable', 'string', 'max:50', Rule::exists('holiday_pay_classifications', 'code')],
             'pay_mode' => ['nullable', 'string', Rule::in(['percentage', 'multiplier', 'double_pay'])],
             'pay_percentage' => ['nullable', 'numeric', 'min:0', 'max:500'],
             'ot_percentage' => ['nullable', 'numeric', 'min:0', 'max:500'],
             'rest_day_percentage' => ['nullable', 'numeric', 'min:0', 'max:500'],
             'is_paid' => ['nullable', 'boolean'],
+            'no_work_pay_mode' => ['nullable', 'string', Rule::in(['no_pay', 'regular_rate', 'percentage'])],
+            'no_work_pay_percentage' => ['nullable', 'numeric', 'min:0', 'max:500', 'required_if:no_work_pay_mode,percentage'],
         ]);
 
-        $validated['is_paid'] = $request->has('is_paid') ? $request->boolean('is_paid') : true;
+        $classification = !empty($validated['holiday_type'])
+            ? HolidayPayClassification::query()->where('code', $validated['holiday_type'])->first()
+            : null;
+
+        $validated['no_work_pay_mode'] = $validated['no_work_pay_mode']
+            ?? $classification?->default_no_work_pay_mode
+            ?? ($request->boolean('is_paid') ? 'regular_rate' : 'no_pay');
+
+        $validated['no_work_pay_percentage'] = $validated['no_work_pay_percentage']
+            ?? $classification?->default_no_work_pay_percentage;
+        $validated['is_paid'] = array_key_exists('is_paid', $validated)
+            ? (bool) $validated['is_paid']
+            : $validated['no_work_pay_mode'] !== 'no_pay';
+
+        if ($validated['no_work_pay_mode'] !== 'percentage') {
+            $validated['no_work_pay_percentage'] = null;
+        }
 
         return $validated;
+    }
+
+    private function validatedClassificationPayload(Request $request, bool $withId = false): array
+    {
+        $rules = [
+            'code' => ['required', 'string', 'max:50', 'regex:/^[a-z0-9_-]+$/', Rule::unique('holiday_pay_classifications', 'code')->ignore($request->input('id'))],
+            'name' => ['required', 'string', 'max:100'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'default_no_work_pay_mode' => ['required', Rule::in(['no_pay', 'regular_rate', 'percentage'])],
+            'default_no_work_pay_percentage' => ['nullable', 'numeric', 'min:0', 'max:500', 'required_if:default_no_work_pay_mode,percentage'],
+            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'is_active' => ['nullable', 'boolean'],
+        ];
+
+        if ($withId) {
+            $rules['id'] = ['required', 'integer', 'exists:holiday_pay_classifications,id'];
+        }
+
+        $validated = $request->validate($rules);
+        $validated['sort_order'] = (int) ($validated['sort_order'] ?? 0);
+        $validated['is_active'] = $request->boolean('is_active');
+
+        if ($validated['default_no_work_pay_mode'] !== 'percentage') {
+            $validated['default_no_work_pay_percentage'] = null;
+        }
+
+        return $validated;
+    }
+
+    private function classificationData(HolidayPayClassification $classification): array
+    {
+        return [
+            'id' => (int) $classification->id,
+            'code' => $classification->code,
+            'name' => $classification->name,
+            'description' => $classification->description,
+            'default_no_work_pay_mode' => $classification->default_no_work_pay_mode,
+            'default_no_work_pay_percentage' => $classification->default_no_work_pay_percentage,
+            'sort_order' => (int) $classification->sort_order,
+            'is_active' => (bool) $classification->is_active,
+        ];
     }
 
     private function logActivity(string $actionKey, string $activity): void

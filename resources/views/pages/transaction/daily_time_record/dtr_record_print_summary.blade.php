@@ -90,6 +90,7 @@
             font-weight: 600;
         }
 
+
         .footer-note {
             margin-top: 8px;
             font-size: 10px;

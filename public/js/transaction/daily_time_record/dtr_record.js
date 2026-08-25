@@ -1635,7 +1635,10 @@ function fillOtPostModal(data) {
         const selectedBenefit = otBenefitOptions.find(function (option) {
             return String(option.id) === String(selectedBenefitId);
         });
-        if (selectedBenefit && selectedBenefit.rate_percent !== null) {
+        if (r.holiday_rate_applied && r.holiday_rate_percent !== null && r.holiday_rate_percent !== undefined) {
+            r.rate_percent = Number(r.holiday_rate_percent);
+            recalculateOtRow(r);
+        } else if (selectedBenefit && selectedBenefit.rate_percent !== null) {
             r.rate_percent = selectedBenefit.rate_percent;
             recalculateOtRow(r);
         }
@@ -1754,7 +1757,9 @@ function updateOtRowBenefit(index, benefitId) {
         return;
     }
     row.benefit_id = benefitId ? parseInt(benefitId, 10) : null;
-    if (selectedBenefit && selectedBenefit.rate_percent !== null) {
+    if (row.holiday_rate_applied && row.holiday_rate_percent !== null && row.holiday_rate_percent !== undefined) {
+        row.rate_percent = Number(row.holiday_rate_percent);
+    } else if (selectedBenefit && selectedBenefit.rate_percent !== null) {
         row.rate_percent = selectedBenefit.rate_percent;
     }
     recalculateOtRow(row);

@@ -10,6 +10,7 @@ use App\Models\ComBranch;
 use App\Models\Ovtime;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimereq;
+use App\Services\Payroll\OvertimeComputationService;
 use App\Services\DTR\OvertimeRegularScheduleService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
@@ -24,7 +25,8 @@ class OvertimeRequestController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
-        private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService
+        private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService,
+        private readonly OvertimeComputationService $overtimeComputationService
     )
     {
         $this->middleware('permission:view overtime request transaction')
@@ -34,6 +36,7 @@ class OvertimeRequestController extends Controller
                 'approved',
                 'showProcessModal',
                 'benefitOptions',
+                'holidayRates',
             ]);
 
         $this->middleware('permission:process overtime request transaction')
@@ -61,8 +64,8 @@ class OvertimeRequestController extends Controller
 
         $list = Ovtimereq::query()
             ->with([
-                'employee:id,fname,mname,lname,dtrid',
-                'employeeByDtr:id,fname,mname,lname,dtrid',
+                'employee:id,fname,mname,lname,dtrid,branch,work_category',
+                'employeeByDtr:id,fname,mname,lname,dtrid,branch,work_category',
                 'notedBy:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
                 'segments',
@@ -130,8 +133,8 @@ class OvertimeRequestController extends Controller
 
         $list = Ovtimereq::query()
             ->with([
-                'employee:id,fname,mname,lname,dtrid',
-                'employeeByDtr:id,fname,mname,lname,dtrid',
+                'employee:id,fname,mname,lname,dtrid,branch,work_category',
+                'employeeByDtr:id,fname,mname,lname,dtrid,branch,work_category',
                 'notedBy:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
                 'segments',
@@ -191,8 +194,8 @@ class OvertimeRequestController extends Controller
     {
         $row = Ovtimereq::query()
             ->with([
-                'employee:id,fname,mname,lname,dtrid',
-                'employeeByDtr:id,fname,mname,lname,dtrid',
+                'employee:id,fname,mname,lname,dtrid,branch,work_category',
+                'employeeByDtr:id,fname,mname,lname,dtrid,branch,work_category',
                 'segments',
             ])
             ->where('id', $id)
@@ -261,6 +264,74 @@ class OvertimeRequestController extends Controller
         ]);
     }
 
+    public function holidayRates(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'request_id' => ['required', 'integer', 'exists:ovtimereq,id'],
+            'date_from' => ['required', 'date'],
+            'date_to' => ['required', 'date', 'after_or_equal:date_from'],
+        ]);
+
+        $row = Ovtimereq::query()
+            ->with([
+                'employee:id,fname,mname,lname,dtrid,branch,work_category',
+                'employeeByDtr:id,fname,mname,lname,dtrid,branch,work_category',
+            ])
+            ->whereKey((int) $validated['request_id'])
+            ->where('appnoted', '1')
+            ->where('apphead', '1')
+            ->where('appreq', '1')
+            ->where(function ($query) {
+                $query->whereNull('delclaim')
+                    ->orWhere('delclaim', '0');
+            })
+            ->first();
+
+        if (! $row) {
+            return response()->json(['status' => false, 'message' => 'Overtime request not found.'], 404);
+        }
+
+        $employee = $row->employeeByDtr ?: $row->employee;
+        if (! $employee) {
+            return response()->json(['status' => false, 'message' => 'Employee not found.'], 404);
+        }
+
+        $holidays = collect();
+        $cursor = Carbon::parse($validated['date_from'])->startOfDay();
+        $end = Carbon::parse($validated['date_to'])->startOfDay();
+
+        while ($cursor->lessThanOrEqualTo($end)) {
+            $details = $this->overtimeComputationService->holidayRateDetails(
+                $employee,
+                $cursor->toDateString()
+            );
+
+            if ($details !== null) {
+                $holidays->push([
+                    'date' => $cursor->toDateString(),
+                    'name' => $details['holiday_name'] ?? 'Holiday',
+                    'type' => $details['holiday_type'] ?? null,
+                    'rate_percent' => (float) ($details['rate_percent'] ?? 0),
+                    'holiday_percentage' => (float) ($details['holiday_percentage'] ?? 0),
+                    'rest_day_percentage' => (float) ($details['rest_day_percentage'] ?? 0),
+                ]);
+            }
+
+            $cursor->addDay();
+        }
+
+        $rates = $holidays->pluck('rate_percent')->unique()->values();
+
+        return response()->json([
+            'status' => true,
+            'data' => [
+                'holidays' => $holidays->values(),
+                'holiday_rate_percent' => $rates->count() === 1 ? (float) $rates->first() : null,
+                'can_use_holiday_rate' => $holidays->isNotEmpty() && $rates->count() === 1,
+            ],
+        ]);
+    }
+
     public function process(Request $request, int $id): JsonResponse
     {
         $validated = $request->validate([
@@ -268,6 +339,7 @@ class OvertimeRequestController extends Controller
             'rate_per_hour' => ['required', 'numeric', 'min:0'],
             'date_from' => ['required', 'date'],
             'date_to' => ['required', 'date', 'after_or_equal:date_from'],
+            'use_holiday_rate' => ['nullable', 'boolean'],
             'approved_payable_segments' => ['required', 'array', 'min:1'],
             'approved_payable_segments.*.start' => ['required', 'date'],
             'approved_payable_segments.*.end' => ['required', 'date'],
@@ -276,8 +348,8 @@ class OvertimeRequestController extends Controller
 
         $row = Ovtimereq::query()
             ->with([
-                'employee:id,ecode,fname,mname,lname,dtrid',
-                'employeeByDtr:id,ecode,fname,mname,lname,dtrid',
+                'employee:id,ecode,fname,mname,lname,dtrid,branch,work_category',
+                'employeeByDtr:id,ecode,fname,mname,lname,dtrid,branch,work_category',
                 'segments',
             ])
             ->where('id', $id)
@@ -306,6 +378,23 @@ class OvertimeRequestController extends Controller
             ->findOrFail($validated['benefit_id']);
 
         $employee = $row->employeeByDtr ?: $row->employee;
+
+        if ($request->boolean('use_holiday_rate')) {
+            $holidayRate = $this->resolveHolidayRateForRange(
+                $employee,
+                $validated['date_from'],
+                $validated['date_to']
+            );
+
+            if ($holidayRate === null) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'use_holiday_rate' => 'A single usable holiday rate could not be found for the selected date range.',
+                ]);
+            }
+
+            $validated['rate_per_hour'] = $holidayRate;
+        }
+
         $payableRanges = $this->validatedPayableRanges($validated['approved_payable_segments'] ?? []);
         if ($employee) {
             $payableRanges = $this->overtimeRegularScheduleService->clipRangesOutsideRegularSchedule($employee, $payableRanges);
@@ -412,6 +501,34 @@ class OvertimeRequestController extends Controller
             'status'  => true,
             'message' => 'Overtime request processed successfully.',
         ]);
+    }
+
+    private function resolveHolidayRateForRange(?object $employee, string $dateFrom, string $dateTo): ?float
+    {
+        if (! $employee) {
+            return null;
+        }
+
+        $rates = collect();
+        $cursor = Carbon::parse($dateFrom)->startOfDay();
+        $end = Carbon::parse($dateTo)->startOfDay();
+
+        while ($cursor->lessThanOrEqualTo($end)) {
+            $details = $this->overtimeComputationService->holidayRateDetails(
+                $employee,
+                $cursor->toDateString()
+            );
+
+            if ($details !== null) {
+                $rates->push((float) ($details['rate_percent'] ?? 0));
+            }
+
+            $cursor->addDay();
+        }
+
+        $rates = $rates->unique()->values();
+
+        return $rates->count() === 1 ? (float) $rates->first() : null;
     }
 
     private function formatInclusiveDate(?string $from, ?string $to): string

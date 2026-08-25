@@ -703,10 +703,31 @@ class DtrEvaluationService
             ];
         }
 
-        $amIn = $this->lateFromIn($row?->amin, $schedule['am_in']);
-        $amOut = $this->lateFromOut($row?->amout, $schedule['am_out']);
-        $pmIn = $this->lateFromIn($row?->pmin, $schedule['pm_in']);
-        $pmOut = $this->lateFromOut($row?->pmout, $schedule['pm_out']);
+        // A completely absent half-day must not be reported as both late and
+        // undertime. For example, a PM-only attendance has no AM punches, so
+        // the AM side is an absence/missing half-day, not a 2-hour late and a
+        // 2-hour undertime penalty. Keep the existing missing-punch treatment
+        // for a half that has only one punch.
+        $amInTime = $this->normalizeNullableTime($row?->amin ?? null);
+        $amOutTime = $this->normalizeNullableTime($row?->amout ?? null);
+        $pmInTime = $this->normalizeNullableTime($row?->pmin ?? null);
+        $pmOutTime = $this->normalizeNullableTime($row?->pmout ?? null);
+
+        $amHasCompletePair = $amInTime !== null && $amOutTime !== null;
+        $pmHasCompletePair = $pmInTime !== null && $pmOutTime !== null;
+
+        $amIn = $pmHasCompletePair && $amInTime === null && $amOutTime === null
+            ? 0
+            : $this->lateFromIn($amInTime, $schedule['am_in']);
+        $amOut = $pmHasCompletePair && $amInTime === null && $amOutTime === null
+            ? 0
+            : $this->lateFromOut($amOutTime, $schedule['am_out']);
+        $pmIn = $amHasCompletePair && $pmInTime === null && $pmOutTime === null
+            ? 0
+            : $this->lateFromIn($pmInTime, $schedule['pm_in']);
+        $pmOut = $amHasCompletePair && $pmInTime === null && $pmOutTime === null
+            ? 0
+            : $this->lateFromOut($pmOutTime, $schedule['pm_out']);
 
         if ($this->isContinuousSingleInOutRow($row)) {
             $amOut = 0;
@@ -818,7 +839,7 @@ class DtrEvaluationService
 
         return DB::table('holiday')
             ->where('ddate', $date)
-            ->where('branchhol', $branchId)
+            ->whereIn('branchhol', array_values(array_unique([0, $branchId])))
             ->exists();
     }
 
@@ -1243,7 +1264,7 @@ class DtrEvaluationService
     private function normalizeNullableTime($value): ?string
     {
         $normalized = $this->normalizeTime($value);
-        return $normalized === '' || $normalized === '00:00:00' ? null : $normalized;
+        return in_array($normalized, ['', '0', '00:00:00'], true) ? null : $normalized;
     }
 
     private function timeDiffMinutes($from, $to): int

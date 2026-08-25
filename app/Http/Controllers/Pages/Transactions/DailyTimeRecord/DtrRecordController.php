@@ -21,11 +21,13 @@ use App\Models\LateRecordPost;
 use App\Models\LeaveCreditRecord;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimeset;
+use App\Models\Holiday;
 use App\Models\SalaryGrade;
 use App\Models\SchedSpecial;
 use App\Services\DTR\DtrEvaluationService;
 use App\Services\DTR\DtrMachineLogParser;
 use App\Services\DTR\DtrOtEvaluationService;
+use App\Services\Payroll\OvertimeComputationService;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -43,6 +45,7 @@ class DtrRecordController extends Controller
         private DtrEvaluationService $dtrEvaluationService,
         private DtrOtEvaluationService $dtrOtEvaluationService,
         private DtrMachineLogParser $dtrMachineLogParser,
+        private readonly OvertimeComputationService $overtimeComputationService,
         private readonly ActivityLogger $activityLogger
     ) {
         $this->middleware('auth');
@@ -1340,7 +1343,7 @@ class DtrRecordController extends Controller
         }
 
         $hourlyRate = $this->resolveEmployeeRates((int) $employee->id)['hourly'];
-        $rows = collect($rows)->map(function (array $row) use ($benefits, $hourlyRate): array {
+        $rows = collect($rows)->map(function (array $row) use ($benefits, $hourlyRate, $employee): array {
             $benefitId = (int) ($row['benefit_id'] ?? 0);
             $benefit = $benefits->get($benefitId);
             $minutes = is_numeric($row['minutes'] ?? null) ? (float) $row['minutes'] : null;
@@ -1348,6 +1351,15 @@ class DtrRecordController extends Controller
                 ? $minutes / 60
                 : max(0, (float) ($row['hours'] ?? 0));
             $ratePercent = (float) ($benefit->ratebeni ?? 0);
+            $holidayDetails = $this->overtimeComputationService->holidayRateDetails(
+                $employee,
+                (string) ($row['date'] ?? '')
+            );
+            $holidayRateApplied = (bool) ($row['holiday_rate_applied'] ?? false);
+
+            if ($holidayRateApplied && $holidayDetails !== null) {
+                $ratePercent = (float) ($holidayDetails['rate_percent'] ?? $ratePercent);
+            }
 
             $row['rate_percent'] = $ratePercent;
             $row['rate_percent_text'] = number_format($ratePercent, 2);
@@ -2462,7 +2474,9 @@ class DtrRecordController extends Controller
         $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
         $monthlyMode = (int) $request->input('monthly_mode', 0);
 
-        [$from, $to] = $monthlyMode === 1
+        $hasExplicitBaseRange = $request->filled('base_from') && $request->filled('base_to');
+
+        [$from, $to] = ($monthlyMode === 1 || $hasExplicitBaseRange)
             ? $this->resolveRange($month, $year, $cutoff, $request->input('base_from'), $request->input('base_to'))
             : $this->resolveRange($month, $year, '3', null, null);
 
@@ -3125,6 +3139,21 @@ class DtrRecordController extends Controller
             }
         }
 
+        $holidayMap = [];
+        if (Schema::hasTable('holiday')) {
+            Holiday::query()
+                ->whereBetween('ddate', [$from, $to])
+                ->whereIn('branchhol', [0, (int) ($employee->branch ?? 0)])
+                ->orderByDesc('branchhol')
+                ->get(['ddate', 'title', 'holiday_type', 'pay_percentage'])
+                ->each(function (Holiday $holiday) use (&$holidayMap): void {
+                    $date = date('Y-m-d', strtotime((string) $holiday->ddate));
+                    // A branch-specific rule wins over the national rule. The
+                    // query is ordered that way, so do not overwrite it.
+                    $holidayMap[$date] ??= $holiday;
+                });
+        }
+
         $evalMap = [];
         $approvedOtDetailMap = $this->loadApprovedOtDetailMap($employee->dtrid, $from, $to);
         if (Schema::hasTable('evaltime')) {
@@ -3184,7 +3213,7 @@ class DtrRecordController extends Controller
 
             // Official business is treated as authorized time. It must not
             // contribute to the printed late or undertime totals.
-            if (isset($approvedObDates[$normalizedEvalDate])) {
+            if (isset($approvedObDates[$normalizedEvalDate]) || isset($holidayMap[$normalizedEvalDate])) {
                 continue;
             }
 
@@ -3223,7 +3252,7 @@ class DtrRecordController extends Controller
             $lateMinutes = (int) ($evalRow->nlateam ?? 0) + (int) ($evalRow->nlatepm ?? 0);
             $undertimeMinutes = (int) ($evalRow->nlateoutam ?? 0) + (int) ($evalRow->nlateoutpm ?? 0);
 
-            if (isset($approvedObDates[$date])) {
+            if (isset($approvedObDates[$date]) || isset($holidayMap[$date])) {
                 $lateAm = 0;
                 $latePm = 0;
                 $lateMinutes = 0;
@@ -3249,6 +3278,14 @@ class DtrRecordController extends Controller
                 $amOut = 'OB';
                 $pmIn = 'OB';
                 $pmOut = 'OB';
+            } elseif (isset($holidayMap[$date])) {
+                // On a holiday, keep real biometric punches visible. Any
+                // time cell without a punch remains a holiday label instead
+                // of being converted to the normal-day Half Day marker.
+                $amIn = $amIn !== '' ? $amIn : 'Holiday';
+                $amOut = $amOut !== '' ? $amOut : 'Holiday';
+                $pmIn = $pmIn !== '' ? $pmIn : 'Holiday';
+                $pmOut = $pmOut !== '' ? $pmOut : 'Holiday';
             } else {
                 [$amIn, $amOut, $pmIn, $pmOut] = $this->applyMissingDtrHalfDayLabels(
                     $amIn,
@@ -3965,6 +4002,7 @@ class DtrRecordController extends Controller
         $grandTotal = 0.0;
         $defaultBenefitId = null;
         $approvedOtRanges = $this->loadApprovedOtDetailMap($dtrid, $from, $to);
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
 
         if (Schema::hasTable('ovtimerec')) {
             $processedRows = Ovtimerec::query()
@@ -4002,6 +4040,9 @@ class DtrRecordController extends Controller
                 $displayDate = $processedRow->ddate instanceof \DateTimeInterface
                     ? $processedRow->ddate->format('Y-m-d')
                     : date('Y-m-d', strtotime((string) $processedRow->ddate));
+                $holidayDetails = $employee
+                    ? $this->overtimeComputationService->holidayRateDetails($employee, $displayDate)
+                    : null;
                 $approvedRange = $approvedOtRanges[$displayDate] ?? null;
                 if ($approvedRange) {
                     $start = $start ?: ($approvedRange['in'] ?? null);
@@ -4019,10 +4060,19 @@ class DtrRecordController extends Controller
 
                 $hoursDecimal = $minutes / 60;
                 $hours = round($hoursDecimal, 2);
-                $ratePercent = (float) ($processedRow->ratehr ?? 0);
+                $storedRatePercent = (float) ($processedRow->ratehr ?? 0);
+                $ratePercent = $storedRatePercent;
                 if ($ratePercent <= 0) {
-                    $ratePercent = $this->resolveOtRatePercent($dtrid, $displayDate);
+                    $ratePercent = $holidayDetails !== null
+                        ? (float) ($holidayDetails['rate_percent'] ?? 0)
+                        : $this->resolveOtRatePercent($dtrid, $displayDate);
                 }
+                $holidayRatePercent = $holidayDetails !== null
+                    ? (float) ($holidayDetails['rate_percent'] ?? 0)
+                    : null;
+                $holidayRateApplied = $holidayRatePercent !== null
+                    && $holidayRatePercent > 0
+                    && ($storedRatePercent <= 0 || abs($storedRatePercent - $holidayRatePercent) < 0.01);
 
                 $benefitId = (int) ($processedRow->benifid ?? 0);
                 if ($defaultBenefitId === null && $benefitId > 0) {
@@ -4050,6 +4100,10 @@ class DtrRecordController extends Controller
                     'rate_percent_text' => number_format($ratePercent, 2),
                     'rate_per_hour' => round($hourlyRate, 2),
                     'rate_per_hour_text' => number_format($hourlyRate, 2),
+                    'holiday_name' => $holidayDetails['holiday_name'] ?? null,
+                    'holiday_type' => $holidayDetails['holiday_type'] ?? null,
+                    'holiday_rate_percent' => $holidayRatePercent,
+                    'holiday_rate_applied' => $holidayRateApplied,
                     'benefit_id' => $benefitId > 0 ? $benefitId : null,
                     'total' => $total,
                     'total_text' => number_format($total, 2),
@@ -4085,7 +4139,15 @@ class DtrRecordController extends Controller
             $hoursDecimal = $minutes / 60;
             $displayDate = date('Y-m-d', strtotime((string) $date));
             $approvedRange = $approvedOtRanges[$displayDate] ?? [];
-            $ratePercent = $this->resolveOtRatePercent($dtrid, $displayDate);
+            $holidayDetails = $employee
+                ? $this->overtimeComputationService->holidayRateDetails($employee, $displayDate)
+                : null;
+            $holidayRatePercent = $holidayDetails !== null
+                ? (float) ($holidayDetails['rate_percent'] ?? 0)
+                : null;
+            $ratePercent = $holidayRatePercent !== null && $holidayRatePercent > 0
+                ? $holidayRatePercent
+                : $this->resolveOtRatePercent($dtrid, $displayDate);
             $total = round($hoursDecimal * $hourlyRate * ($ratePercent / 100), 2);
             $grandTotal += $total;
 
@@ -4103,6 +4165,10 @@ class DtrRecordController extends Controller
                 'rate_percent_text' => number_format($ratePercent, 2),
                 'rate_per_hour' => round($hourlyRate, 2),
                 'rate_per_hour_text' => number_format($hourlyRate, 2),
+                'holiday_name' => $holidayDetails['holiday_name'] ?? null,
+                'holiday_type' => $holidayDetails['holiday_type'] ?? null,
+                'holiday_rate_percent' => $holidayRatePercent,
+                'holiday_rate_applied' => $holidayRatePercent !== null && $holidayRatePercent > 0,
                 'benefit_id' => null,
                 'total' => $total,
                 'total_text' => number_format($total, 2),
