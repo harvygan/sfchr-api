@@ -698,9 +698,17 @@ class PayrollSalaryGenerationService
             }
         }
 
+        // SSS is calculated from the employee's monthly compensation and then
+        // allocated by the deduction schedule. Keep the saved per-cutoff SSS
+        // row as the source of truth when Obligatory Deduction has already
+        // calculated it; the payroll coverage amount can be only half-month
+        // or a custom date range and must not replace the monthly SSS base.
+        $scheduledSssRow = null;
+
         foreach ($this->scheduledDeductions($employeeId, $cutoff) as $row) {
             $payId = (int) ($row->payid ?? 0);
             if ($sssId && $payId === $sssId) {
+                $scheduledSssRow = $row;
                 continue;
             }
 
@@ -789,17 +797,35 @@ class PayrollSalaryGenerationService
             : null;
 
         if ($sssId && $sssScheduleRates !== null) {
-            $sssBase = $this->sssBaseFromBreakdown($breakdownRows);
-            [$sssTableEe, $sssTableEr] = $this->sssContributionFromBase($sssId, $sssBase);
-            [$sssEe, $sssEr] = $this->contributionScheduleShareCalculator->allocate(
-                $sssTableEe,
-                $sssTableEr,
-                $sssScheduleRates['employee'],
-                $sssScheduleRates['employer']
-            );
+            $hasSavedSssAmount = $scheduledSssRow !== null
+                && (
+                    (float) ($scheduledSssRow->eeamt ?? 0) !== 0.0
+                    || (float) ($scheduledSssRow->eramt ?? 0) !== 0.0
+                    || (float) ($scheduledSssRow->dextra ?? 0) !== 0.0
+                );
+
+            if ($hasSavedSssAmount) {
+                $sssEe = round((float) ($scheduledSssRow->eeamt ?? 0), 2);
+                $sssEe = round($sssEe - (float) ($scheduledSssRow->dextra ?? 0), 2);
+                $sssEr = round((float) ($scheduledSssRow->eramt ?? 0), 2);
+            } else {
+                // Use the monthly salary base when the saved obligatory row
+                // is empty. A cutoff or custom coverage amount is not the
+                // monthly SSS compensation base.
+                $sssBase = $this->sssMonthlyBase($employeeId, $salaryGrade, $sssId);
+                [$sssTableEe, $sssTableEr] = $this->sssContributionFromBase($sssId, $sssBase);
+                [$sssEe, $sssEr] = $this->contributionScheduleShareCalculator->allocate(
+                    $sssTableEe,
+                    $sssTableEr,
+                    $sssScheduleRates['employee'],
+                    $sssScheduleRates['employer']
+                );
+
+                $this->upsertEmployeeDeduction($employeeId, $sssId, $cutoff, $sssEe, $sssEr);
+            }
+
             $sssPayrollEe = round($sssEe + $this->employeeDeductionAdditional($employeeId, $sssId, $cutoff), 2);
 
-            $this->upsertEmployeeDeduction($employeeId, $sssId, $cutoff, $sssEe, $sssEr);
             if ($sssPayrollEe > 0 || $sssEr > 0) {
                 $this->addReleaseRow($releaseRows, 4, $sssId, $sssPayrollEe, $sssEr, 0);
             }
@@ -1849,7 +1875,7 @@ class PayrollSalaryGenerationService
         }
 
         return $query
-            ->selectRaw("d.id as payid, (COALESCE(ed.{$eeColumn},0) + {$extraSelect}) as eeamt, {$erSelect} as eramt, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon")
+            ->selectRaw("d.id as payid, (COALESCE(ed.{$eeColumn},0) + {$extraSelect}) as eeamt, {$extraSelect} as dextra, {$erSelect} as eramt, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->eeamt != 0.0 || (float) $row->eramt != 0.0)
             ->values();
@@ -2510,23 +2536,38 @@ class PayrollSalaryGenerationService
         ];
     }
 
-    private function sssBaseFromBreakdown(array $rows): float
+    private function sssMonthlyBase(int $employeeId, object $salaryGrade, int $sssId): float
     {
-        $positive = 0.0;
-        $negative = 0.0;
+        $monthlySalary = (float) ($salaryGrade->sgamount ?? 0);
+        $halfSalary = (float) ($salaryGrade->sghalf ?? 0);
+        $benefits = 0.0;
 
-        foreach ($rows as $row) {
-            $payType = (int) ($row['paytype'] ?? 0);
-            $amount = round((float) ($row['amount'] ?? 0), 2);
-
-            if (in_array($payType, [1, 2, 3, 99], true)) {
-                $positive += $amount;
-            } elseif (in_array($payType, [4, 5, 6, 7], true)) {
-                $negative += $amount;
-            }
+        if (Schema::hasTable('embenefit') && Schema::hasColumn('embenefit', 'amt')) {
+            $benefits = (float) DB::table('embenefit')
+                ->where('emid', $employeeId)
+                ->sum('amt');
         }
 
-        return round(max(0, $positive - $negative), 2);
+        $deduction = DB::table('deduction')
+            ->where('id', $sssId)
+            ->first(['contritype', 'groupto']);
+
+        $contributionType = (int) ($deduction->contritype ?? 0);
+        $groupTo = (int) ($deduction->groupto ?? 0);
+
+        if ($contributionType === 1) {
+            return round($groupTo === 2 ? $monthlySalary : $monthlySalary + $benefits, 2);
+        }
+
+        if ($contributionType === 2) {
+            if ($groupTo === 2) {
+                return round($halfSalary > 0 ? $halfSalary : $monthlySalary / 2, 2);
+            }
+
+            return round(($monthlySalary + $benefits) / 2, 2);
+        }
+
+        return round($monthlySalary, 2);
     }
 
     private function regularSssDeductionId(): ?int

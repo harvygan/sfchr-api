@@ -49,6 +49,32 @@ class ObligatoryDeductionPayrollContractTest extends TestCase
         );
     }
 
+    public function test_salary_generation_prefers_the_saved_per_cutoff_sss_row(): void
+    {
+        $service = $this->source('app/Services/Payroll/PayrollSalaryGenerationService.php');
+
+        self::assertStringContainsString('$scheduledSssRow = null;', $service);
+        self::assertStringContainsString('$scheduledSssRow = $row;', $service);
+        self::assertStringContainsString(
+            '$sssEe = round((float) ($scheduledSssRow->eeamt ?? 0), 2);',
+            $service
+        );
+        self::assertStringContainsString(
+            '$sssEr = round((float) ($scheduledSssRow->eramt ?? 0), 2);',
+            $service
+        );
+        self::assertStringContainsString(
+            '$sssEe = round($sssEe - (float) ($scheduledSssRow->dextra ?? 0), 2);',
+            $service
+        );
+        self::assertStringContainsString(
+            '{$extraSelect} as dextra',
+            $service
+        );
+        self::assertStringContainsString('$sssBase = $this->sssMonthlyBase($employeeId, $salaryGrade, $sssId);', $service);
+        self::assertStringContainsString('private function sssMonthlyBase(int $employeeId, object $salaryGrade, int $sssId): float', $service);
+    }
+
     public function test_obligatory_page_filters_automatic_and_additional_columns_by_flag(): void
     {
         $controller = $this->source('app/Http/Controllers/Pages/Transactions/Employee/ObligatoryDeductionController.php');
