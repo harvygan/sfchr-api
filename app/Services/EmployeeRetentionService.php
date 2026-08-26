@@ -30,7 +30,7 @@ class EmployeeRetentionService
         return EmployeeRetentionSetting::query()
             ->where('employee_id', $employeeId)
             ->where('status', EmployeeRetentionSetting::STATUS_ACTIVE)
-            ->with(['retentionRequest', 'stopRequest'])
+            ->with(['retentionRequest', 'stopRequest', 'schedules'])
             ->orderBy('id')
             ->get();
     }
@@ -44,7 +44,13 @@ class EmployeeRetentionService
         ?int $operationsManagerEmployeeId = null,
         ?string $effectiveRetentionEndDate = null,
         ?string $snapshotDeductionStartDate = null,
-        ?string $snapshotDeductionEndDate = null
+        ?string $snapshotDeductionEndDate = null,
+        ?int $snapshotStartYear = null,
+        ?int $snapshotStartMonth = null,
+        ?int $snapshotStartPayPeriod = null,
+        ?int $snapshotEndYear = null,
+        ?int $snapshotEndMonth = null,
+        ?int $snapshotEndPayPeriod = null
     ): EmployeeRetentionWithdrawalRequest
     {
         $actorUserId ??= Auth::id();
@@ -56,7 +62,7 @@ class EmployeeRetentionService
             ]);
         }
 
-        return DB::transaction(function () use ($employeeId, $amount, $reason, $withdrawalType, $operationsManagerEmployeeId, $effectiveRetentionEndDate, $snapshotDeductionStartDate, $snapshotDeductionEndDate) {
+        return DB::transaction(function () use ($employeeId, $amount, $reason, $withdrawalType, $operationsManagerEmployeeId, $effectiveRetentionEndDate, $snapshotDeductionStartDate, $snapshotDeductionEndDate, $snapshotStartYear, $snapshotStartMonth, $snapshotStartPayPeriod, $snapshotEndYear, $snapshotEndMonth, $snapshotEndPayPeriod) {
             $pendingExists = EmployeeRetentionWithdrawalRequest::query()
                 ->where('employee_id', $employeeId)
                 ->where('status', EmployeeRetentionWithdrawalRequest::STATUS_PENDING)
@@ -88,6 +94,12 @@ class EmployeeRetentionService
                     : null,
                 'snapshot_deduction_start_date' => $snapshotDeductionStartDate,
                 'snapshot_deduction_end_date' => $snapshotDeductionEndDate,
+                'snapshot_start_year' => $snapshotStartYear,
+                'snapshot_start_month' => $snapshotStartMonth,
+                'snapshot_start_pay_period' => $snapshotStartPayPeriod,
+                'snapshot_end_year' => $snapshotEndYear,
+                'snapshot_end_month' => $snapshotEndMonth,
+                'snapshot_end_pay_period' => $snapshotEndPayPeriod,
                 'status' => EmployeeRetentionWithdrawalRequest::STATUS_PENDING,
                 'request_reason' => filled($reason) ? trim((string) $reason) : null,
             ]);
@@ -231,6 +243,7 @@ class EmployeeRetentionService
         ?int $payrollPeriod = null,
         ?int $actorUserId = null,
         ?int $retentionSettingId = null,
+        ?int $retentionScheduleId = null,
         ?string $payrollRunKey = null,
         ?string $payrollCoverageType = null,
         ?string $payrollCoverageFrom = null,
@@ -243,6 +256,7 @@ class EmployeeRetentionService
         return EmployeeRetentionTransaction::create([
             'employee_id' => $employeeId,
             'retention_setting_id' => $retentionSettingId,
+            'employee_retention_schedule_id' => $retentionScheduleId,
             'withdrawal_request_id' => $withdrawalRequestId,
             'payroll_month' => $payrollMonth,
             'payroll_year' => $payrollYear,

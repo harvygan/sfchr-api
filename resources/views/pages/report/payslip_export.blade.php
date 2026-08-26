@@ -149,7 +149,7 @@
     <tr>
         {!! $lineCells('RD - Overtime per Hour', $slip['attendance']['rest_day_overtime_per_hour'] ?? 0, true, true) !!}
         {!! $lineCells('R - Holiday Overtime Pay') !!}
-        {!! $lineCells('Vale', $amountFor($deductions, ['vale'])) !!}
+        {!! $lineCells('Cash Advance / Vale', $amountFor($deductions, ['cash advance', 'vale', 'bale'])) !!}
     </tr>
     <tr>
         {!! $lineCells('Night Shift', $slip['attendance']['night_shift_hours'] ?? 0, true, true) !!}

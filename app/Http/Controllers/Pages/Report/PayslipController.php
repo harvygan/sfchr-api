@@ -585,7 +585,7 @@ class PayslipController extends Controller
             ['HDMF Salary Loan', $money($this->amountForPayslipLines($deductions, ['hdmf salary'])), true],
             ['HDMF Calamity Loan', $money($this->amountForPayslipLines($deductions, ['hdmf calamity'])), true],
             ['Jewelry', $money($this->amountForPayslipLines($deductions, ['jewelry'])), true],
-            ['Vale', $money($this->amountForPayslipLines($deductions, ['vale'])), true],
+            ['Cash Advance / Vale', $money($this->amountForPayslipLines($deductions, ['cash advance', 'vale', 'bale'])), true],
             ['Retention', $money($this->amountForPayslipLines($deductions, ['retention'])), true],
             ['Charge', $money($this->amountForPayslipLines($deductions, ['charge'])), true],
             ['Other Charges', $money($this->amountForPayslipLines($deductions, ['other'])), true],

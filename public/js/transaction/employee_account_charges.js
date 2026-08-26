@@ -112,10 +112,10 @@ function showCharge(id, type) {
                 <div class="col-md-3"><small class="text-muted">Paid</small><div class="fw-semibold">${money(row.paid_amount)}</div></div>
                 <div class="col-md-3"><small class="text-muted">Balance</small><div class="fw-semibold">${money(row.remaining_balance)}</div></div>
             </div>
-            <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}; start date: ${escapeHtml(row.start_deduction_date || '')}.</div>
+            <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}; schedule: ${escapeHtml(row.start_period || row.start_deduction_date || '')} through ${escapeHtml(row.end_period || '')}.</div>
             ${detailTable('Projected Amortization Plan', row.schedules, [
                 { key: 'installment_sequence', label: 'No.' },
-                { key: 'scheduled_date', label: 'Scheduled Date' },
+                { key: 'period', label: 'Schedule Period' },
                 { key: 'base_amount', label: 'Base Amount' },
                 { key: 'additional_amount', label: 'Additional Amount' },
                 { key: 'projected_total', label: 'Projected Total' },

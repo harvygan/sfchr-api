@@ -14,7 +14,8 @@ function escapeHtml(value) {
 
 function badge(status) {
     const colors = { pending: 'warning', approved: 'info', rejected: 'danger', cancelled: 'secondary', completed: 'success' };
-    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(String(status || '').replaceAll('_', ' '))}</span>`;
+    const label = String(status || '').replaceAll('_', ' ');
+    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(label ? label.charAt(0).toUpperCase() + label.slice(1) : '')}</span>`;
 }
 
 function monthName(month) {
@@ -27,7 +28,7 @@ function payPeriodLabel(period) {
 }
 
 function retentionSummaryParams() {
-    return new URLSearchParams({month: $('#retentionSummaryMonth').val() || '', year: $('#retentionSummaryYear').val() || '', period_id: $('#retentionSummaryPeriod').val() || '', branch_id: $('#retentionSummaryBranch').val() || '', department_id: $('#retentionSummaryDepartment').val() || '', date_from: $('#retentionSummaryDateFrom').val() || '', date_to: $('#retentionSummaryDateTo').val() || ''}).toString();
+    return new URLSearchParams({month: $('#retentionSummaryMonth').val() || '', year: $('#retentionSummaryYear').val() || '', period_id: $('#retentionSummaryPeriod').val() || '', branch_id: $('#retentionSummaryBranch').val() || '', department_id: $('#retentionSummaryDepartment').val() || ''}).toString();
 }
 
 function authorizationParams() { return new URLSearchParams(filters()).toString(); }
@@ -123,7 +124,7 @@ function loadRows() {
                 retentionReportTable.row.add([
                     escapeHtml(row.reference_no || ''),
                     `${escapeHtml(row.employee_code || '')} ${escapeHtml(row.employee_name || '')}`,
-                    money(row.deduction_amount),
+                    escapeHtml(row.deduction_display || money(row.deduction_amount)),
                     badge(row.status),
                     escapeHtml(row.approval_date || ''),
                     escapeHtml(row.created_by || ''),
@@ -205,7 +206,7 @@ function showDetails(id) {
                     { label: 'Operations Manager', value: snapshots.operations_manager }
                 ])}
                 ${detailBlock('Deduction Details', [
-                    { label: 'Deduction Amount', value: money(row.deduction_amount) },
+                    { label: 'Deduction', value: row.deduction_display || money(row.deduction_amount) },
                     { label: 'Total Amount', value: row.total_amount ? money(row.total_amount) : 'Open-ended' },
                     { label: 'Schedule', value: row.payment_schedule || 'Every payroll period' },
                     { label: 'Start Period', value: `${monthName(row.start_month)} ${row.start_year || '-'} / ${payPeriodLabel(row.start_pay_period)}` },
@@ -223,9 +224,9 @@ function showDetails(id) {
             request({ method: 'GET', url: ROUTES.breakdown.replace('__ID__', id), successCallback: function (breakdownResponse) {
                 const data = breakdownResponse.data || {};
                 const balances = data.balances || {};
-                const projected = (data.projected || []).map(item => `<tr><td>${item.installment}</td><td>${escapeHtml(item.scheduled_date)}</td><td>${escapeHtml(item.payroll_cutoff)}</td><td>${money(item.amount)}</td><td>${money(item.projected_remaining)}</td></tr>`).join('') || '<tr><td colspan="5">No projected deductions available.</td></tr>';
+                const projected = (data.projected || []).map(item => { const percentage = item.deduction_method === 'percentage'; const method = percentage ? `${item.deduction_percentage}% of Gross Income` : 'Fixed amount per cutoff'; const amount = item.actual_amount !== null && item.actual_amount !== undefined ? money(item.actual_amount) : (percentage ? 'Calculated at payroll' : money(item.amount)); return `<tr><td>${item.installment}</td><td>${escapeHtml(item.scheduled_date)}</td><td>${escapeHtml(item.payroll_cutoff)}</td><td>${escapeHtml(method)}</td><td>${escapeHtml(amount)}</td><td>${escapeHtml(item.status_display || item.status)}</td></tr>`; }).join('') || '<tr><td colspan="6">No deduction schedule is available.</td></tr>';
                 const actual = (data.actual || []).map(item => `<tr><td>${escapeHtml(item.date)}</td><td>${escapeHtml(item.type)}</td><td>${money(item.amount)}</td><td>${money(item.running_balance)}</td><td>${escapeHtml(item.payroll_run_key || item.reference_no || '')}</td></tr>`).join('') || '<tr><td colspan="5">No actual retention deductions have been posted.</td></tr>';
-                $('#retentionBreakdownBody').html(`<div class="row g-2 mb-3">${[['Authorized',balances.authorized_amount],['Actual Saved',balances.actual_saved],['Withdrawn',balances.withdrawn],['Available',balances.current_available],['Remaining Authorized',balances.remaining_authorized]].map(item => `<div class="col-md-2"><small class="text-muted">${item[0]}</small><div class="fw-semibold">${money(item[1])}</div></div>`).join('')}</div><h6>Projected Plan</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>No.</th><th>Payroll Date</th><th>Cutoff</th><th>Amount</th><th>Remaining</th></tr></thead><tbody>${projected}</tbody></table></div><h6 class="mt-3">Actual Payroll Deduction History</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Balance</th><th>Payroll Run</th></tr></thead><tbody>${actual}</tbody></table></div>`);
+                $('#retentionBreakdownBody').html(`<div class="row g-2 mb-3">${[['Authorized',balances.authorized_amount],['Actual Saved',balances.actual_saved],['Withdrawn',balances.withdrawn],['Available',balances.current_available],['Remaining Authorized',balances.remaining_authorized]].map(item => `<div class="col-md-2"><small class="text-muted">${item[0]}</small><div class="fw-semibold">${money(item[1])}</div></div>`).join('')}</div><h6>Deduction Schedule</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>No.</th><th>Payroll Date</th><th>Cutoff</th><th>Method</th><th>Actual Amount</th><th>Status</th></tr></thead><tbody>${projected}</tbody></table></div><h6 class="mt-3">Actual Payroll Deduction History</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Balance</th><th>Payroll Run</th></tr></thead><tbody>${actual}</tbody></table></div>`);
             }});
         },
         errorCallback: function (xhr) {
@@ -287,7 +288,7 @@ $(function () {
         window.location.href = route + '?' + activeExportParams();
     });
     $('#btnRetentionSummaryExcel, #btnRetentionSummaryPdf').on('click', function () { const route = this.id.endsWith('Excel') ? ROUTES.payrollSummaryExcel : ROUTES.payrollSummaryPdf; window.location.href = route + '?' + retentionSummaryParams(); });
-    $('#retentionSummaryMonth, #retentionSummaryYear, #retentionSummaryPeriod, #retentionSummaryDateFrom, #retentionSummaryDateTo').on('change', function () { if (!$('#retentionPayrollSummaryPanel').hasClass('d-none')) loadRetentionPayrollSummary(); });
+    $('#retentionSummaryMonth, #retentionSummaryYear, #retentionSummaryPeriod').on('change', function () { if (!$('#retentionPayrollSummaryPanel').hasClass('d-none')) loadRetentionPayrollSummary(); });
 
     $('#retentionReportStatus, #retentionReportDateFrom, #retentionReportDateTo').on('change', loadRows);
 

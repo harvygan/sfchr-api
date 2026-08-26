@@ -758,7 +758,10 @@ class PayrollSalaryGenerationService
             }
         }
 
-        $retentionRows = $this->retentionDeductionService()->dueRowsForEmployee($employeeId, $month, $year, $cutoff, $dateTo, $coverageType);
+        $grossForRetention = round(collect($releaseRows)
+            ->filter(fn (array $row) => in_array((int) $row['paytype'], [1, 2, 3], true))
+            ->sum(fn (array $row) => (float) $row['eeamt']), 2);
+        $retentionRows = $this->retentionDeductionService()->dueRowsForEmployee($employeeId, $month, $year, $cutoff, $dateTo, $coverageType, $grossForRetention);
         foreach ($retentionRows as $retentionRow) {
             $this->addReleaseRow(
                 rows: $releaseRows,
@@ -769,7 +772,8 @@ class PayrollSalaryGenerationService
                 lnid: 0,
                 retentionSourceType: (string) $retentionRow->retention_source_type,
                 payrollRunKey: (string) $retentionRow->payroll_run_key,
-                retentionSettingId: (int) $retentionRow->setting_id
+                retentionSettingId: (int) $retentionRow->setting_id,
+                retentionScheduleId: (int) $retentionRow->schedule_id
             );
         }
 
@@ -881,9 +885,11 @@ class PayrollSalaryGenerationService
                     ,coverageTo: $dateTo
                     ,payrollRunKey: $payrollRunKey
                     ,retentionSettingId: (int) ($row['retention_setting_id'] ?? 0) ?: null
+                    ,retentionScheduleId: (int) ($row['retention_schedule_id'] ?? 0) ?: null
                 );
 
                 $row['employee_retention_transaction_id'] = (int) $retentionTransaction->id;
+                $row['payroll_run_key'] = $payrollRunKey;
             }
 
             $payload = [
@@ -1932,6 +1938,16 @@ class PayrollSalaryGenerationService
                     ->orWhere("ed.{$periodColumn}", 3);
             });
 
+        // A canonical Retention authorization is the sole source of Retention
+        // for that employee. Legacy free-standing Retention rows remain usable
+        // only when the employee has no active canonical authorization.
+        if ($this->hasActiveCanonicalRetention($employeeId, $month, $year, $cutoff)) {
+            $query->where(function ($scope) {
+                $scope->whereNotIn(DB::raw('UPPER(COALESCE(d.code, ""))'), ['RTN', 'RETENTION_SAVINGS'])
+                    ->whereNotIn(DB::raw('UPPER(COALESCE(d.name, ""))'), ['RETENTION', 'RETENTION / EMPLOYEE SAVINGS']);
+            });
+        }
+
         if (Schema::hasColumn('emdeduc', 'status')) {
             $query->where(function ($q) {
                 $q->whereNull('ed.status')
@@ -1991,6 +2007,23 @@ class PayrollSalaryGenerationService
                 return !$this->hasPerEmployeeDeductionPayment($deductionId, $month, $year, $cutoff, $coverageType, $dateFrom, $dateTo);
             })
             ->values();
+    }
+
+    private function hasActiveCanonicalRetention(int $employeeId, int $month, int $year, int $cutoff): bool
+    {
+        if (!Schema::hasTable('employee_retention_settings') || !Schema::hasTable('employee_retention_schedules')) {
+            return false;
+        }
+
+        return DB::table('employee_retention_settings as setting')
+            ->join('employee_retention_schedules as schedule', 'schedule.employee_retention_setting_id', '=', 'setting.id')
+            ->where('setting.employee_id', $employeeId)
+            ->where('setting.status', 'active')
+            ->where('schedule.payroll_month', $month)
+            ->where('schedule.payroll_year', $year)
+            ->where('schedule.payroll_period', $cutoff)
+            ->whereIn('schedule.status', ['pending', 'reversed', 'deducted'])
+            ->exists();
     }
 
     private function hasAnyPerEmployeeDeductionPayment(int $employeeDeductionId): bool
@@ -2479,6 +2512,7 @@ class PayrollSalaryGenerationService
         ?string $payrollRunKey = null,
         string $retentionSourceType = '',
         int $retentionSettingId = 0,
+        int $retentionScheduleId = 0,
         int $employeeDeductionId = 0,
         string $deductionSourceType = '',
         int $serviceChargeFilingId = 0,
@@ -2494,7 +2528,7 @@ class PayrollSalaryGenerationService
             return;
         }
 
-        $key = $payType . ':' . $payId . ':' . $lnid . ':' . $employeeAccountChargeId . ':' . $employeeAccountChargeScheduleId . ':' . $employeeDeductionId . ':' . $serviceChargeFilingId . ':' . $travelOrderId . ':' . $retentionSettingId . ':' . $travelOrderSourceType . ':' . ($payrollRunKey ?? '');
+        $key = $payType . ':' . $payId . ':' . $lnid . ':' . $employeeAccountChargeId . ':' . $employeeAccountChargeScheduleId . ':' . $employeeDeductionId . ':' . $serviceChargeFilingId . ':' . $travelOrderId . ':' . $retentionSettingId . ':' . $retentionScheduleId . ':' . $travelOrderSourceType . ':' . ($payrollRunKey ?? '');
         if (!isset($rows[$key])) {
             $rows[$key] = [
                 'paytype' => $payType,
@@ -2509,6 +2543,7 @@ class PayrollSalaryGenerationService
                 'employee_retention_transaction_id' => 0,
                 'retention_source_type' => $retentionSourceType,
                 'retention_setting_id' => $retentionSettingId,
+                'retention_schedule_id' => $retentionScheduleId,
                 'employee_deduction_id' => $employeeDeductionId,
                 'deduction_source_type' => $deductionSourceType,
                 'service_charge_filing_id' => $serviceChargeFilingId,

@@ -10,13 +10,31 @@ function money(value) {
     return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function deductionDisplay(row) {
+    return row?.deduction_method === 'percentage'
+        ? `${Number(row.deduction_percentage || 0).toLocaleString(undefined, { maximumFractionDigits: 4 })}% of Gross Income`
+        : money(row?.deduction_amount);
+}
+
+function authorizedDisplay(row) {
+    return row?.deduction_method === 'percentage' ? 'No fixed target' : money(row?.authorized_amount);
+}
+
+function projectionDisplay(amount, percentage) {
+    if (!percentage) return money(amount);
+    return Number(amount || 0) > 0 ? `${percentage} — ${money(amount)}` : `${percentage} — Calculated at payroll`;
+}
+
 function escapeHtml(value) {
     return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
 }
 
 function badge(status) {
-    const colors = { pending: 'warning', approved: 'info', rejected: 'danger', released: 'success', active: 'success', inactive: 'secondary', posted: 'success', projected: 'secondary', stopped: 'dark' };
-    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(String(status || '').replaceAll('_', ' '))}</span>`;
+    const colors = { pending: 'warning', approved: 'info', rejected: 'danger', released: 'success', active: 'success', inactive: 'secondary', completed: 'success', posted: 'success', projected: 'secondary', reversed: 'warning', stopped: 'dark' };
+    const labels = { posted: 'Deducted', projected: 'Scheduled', reversed: 'Reversed', stopped: 'Stopped', completed: 'Completed' };
+    const fallback = String(status || '').replaceAll('_', ' ');
+    const label = labels[status] || (fallback ? fallback.charAt(0).toUpperCase() + fallback.slice(1) : '');
+    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(label)}</span>`;
 }
 
 function sourceLabel(value) {
@@ -87,7 +105,7 @@ function initTables() {
             { data: 'authorization_count' },
             { data: 'status' }
         ],
-        language: { emptyTable: 'No projected retention deductions available.' }
+        language: { emptyTable: 'No Retention deduction schedule is available.' }
     });
     retentionAuthorizationsTable = $('#retentionAuthorizationsTable').DataTable({
         paging: true,
@@ -135,6 +153,7 @@ function loadTransactions() {
                 retentionTransactionsTable.row.add([
                     escapeHtml(row.created_at || ''),
                     escapeHtml(String(row.transaction_type || '').replaceAll('_', ' ')),
+                    escapeHtml(row.payroll_period_label || ''),
                     money(row.amount),
                     money(row.running_balance),
                     escapeHtml(row.remarks || '')
@@ -169,15 +188,15 @@ function loadWithdrawals() {
 function loadBreakdown() {
     request({ method: 'GET', url: ROUTES.breakdown, successCallback: function (response) {
         const data = response.data || {};
-        $('#retentionProjectionSummary').text((data.projected || []).length ? 'Configured deductions aggregated across active Retention authorizations.' : 'No active Retention authorization with remaining balance.');
+        $('#retentionProjectionSummary').text((data.projected || []).length ? 'Scheduled and completed payroll deductions across Retention authorizations.' : 'No Retention deduction schedule is available.');
         retentionProjectedTable.clear();
         (data.projected || []).forEach((row, index) => retentionProjectedTable.row.add({
             installment: index + 1,
             payroll_date: escapeHtml(row.payroll_date || ''),
             cutoff_label: escapeHtml(row.cutoff_label || ''),
-            semi_monthly_amount: money(row.semi_monthly_amount),
-            monthly_amount: money(row.monthly_amount),
-            projected_total: money(row.projected_total),
+            semi_monthly_amount: projectionDisplay(row.semi_monthly_amount, row.semi_monthly_percentage_display),
+            monthly_amount: projectionDisplay(row.monthly_amount, row.monthly_percentage_display),
+            projected_total: projectionDisplay(row.projected_total, row.percentage_display),
             authorization_count: row.authorization_count || 0,
             status: badge(row.status)
         }));
@@ -189,8 +208,8 @@ function loadAuthorizations() {
     request({method:'GET',url:ROUTES.authorizations,successCallback:function(response){ retentionAuthorizationsTable.clear(); (response.data||[]).forEach(row=>retentionAuthorizationsTable.row.add({
         reference: escapeHtml(row.reference_no || '-'),
         source: escapeHtml(sourceLabel(row.request_origin)),
-        authorized: money(row.authorized_amount),
-        deduction: money(row.deduction_amount),
+        authorized: authorizedDisplay(row),
+        deduction: deductionDisplay(row),
         frequency: escapeHtml(row.deduction_frequency_label || '-'),
         contributed: money(row.total_contributed),
         remaining: money(row.remaining_authorized),
@@ -200,7 +219,7 @@ function loadAuthorizations() {
 }
 
 function showAuthorization(id) {
-    request({method:'GET',url:ROUTES.authorizationDetails.replace('__ID__',id),successCallback:function(response){const data=response.data||{};const a=data.authorization||{};const p=data.progress||{};const projected=(data.projected||[]).map(row=>`<tr><td>${row.installment}</td><td>${escapeHtml(row.scheduled_date)}</td><td>${escapeHtml(row.payroll_cutoff)}</td><td>${money(row.amount)}</td><td>${money(row.projected_remaining)}</td><td>${escapeHtml(row.status)}</td></tr>`).join('')||'<tr><td colspan="6">No projected deductions.</td></tr>';const stop=(a.status==='active'&&a.stop_status!=='pending_manager'&&a.stop_status!=='pending_hr')?`<button type="button" class="btn btn-warning btn-request-retention-stop" data-id="${id}">Request to Stop Retention</button>`:'';$('#retentionAuthorizationDetailsBody').html(`<div class="row g-3 mb-3">${[['Reference',a.reference_no],['Authorized',money(a.authorized_amount)],['Deduction',money(a.deduction_amount)],['Frequency',a.deduction_frequency_label],['Start Date',a.deduction_start_date],['Status',a.status],['Contributed',money(p.total_contributed)],['Remaining',money(p.remaining_authorized)],['Employee-wide Available',money(p.employee_available_balance)]].map(x=>`<div class="col-md-4"><small class="text-muted">${x[0]}</small><div class="fw-semibold">${escapeHtml(x[1])}</div></div>`).join('')}</div><h6>Projected Plan</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>No.</th><th>Date</th><th>Cutoff</th><th>Amount</th><th>Remaining</th><th>Status</th></tr></thead><tbody>${projected}</tbody></table></div><h6>Actual Payroll Deductions</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Date</th><th>Amount</th><th>Run</th><th>Balance</th></tr></thead><tbody>${(data.actual||[]).map(row=>`<tr><td>${escapeHtml(row.date)}</td><td>${money(row.amount)}</td><td>${escapeHtml(row.payroll_run_key||'')}</td><td>${money(row.running_balance)}</td></tr>`).join('')||'<tr><td colspan="4">No actual payroll deductions have been posted.</td></tr>'}</tbody></table></div>${stop}`);$('#retentionAuthorizationDetailsModal').modal('show');}});
+    request({method:'GET',url:ROUTES.authorizationDetails.replace('__ID__',id),successCallback:function(response){const data=response.data||{};const a=data.authorization||{};const p=data.progress||{};const projected=(data.projected||[]).map(row=>{const percentage=row.deduction_method==='percentage';const method=percentage?`${row.deduction_percentage}% of Gross Income`:'Fixed amount per cutoff';const amount=row.actual_amount!==null&&row.actual_amount!==undefined?money(row.actual_amount):(percentage?'Calculated at payroll':money(row.amount));return `<tr><td>${row.installment}</td><td>${escapeHtml(row.scheduled_date)}</td><td>${escapeHtml(row.payroll_cutoff)}</td><td>${escapeHtml(method)}</td><td>${escapeHtml(amount)}</td><td>${escapeHtml(percentage?'No fixed target':money(row.projected_remaining))}</td><td>${escapeHtml(row.status_display||row.status)}</td></tr>`;}).join('')||'<tr><td colspan="7">No deduction schedule is available.</td></tr>';const stop=(a.status==='active'&&a.stop_status!=='pending_manager'&&a.stop_status!=='pending_hr')?`<button type="button" class="btn btn-warning btn-request-retention-stop" data-id="${id}">Request to Stop Retention</button>`:'';$('#retentionAuthorizationDetailsBody').html(`<div class="row g-3 mb-3">${[['Reference',a.reference_no],['Authorized',authorizedDisplay(a)],['Deduction',deductionDisplay(a)],['Frequency',a.deduction_frequency_label],['Start Cutoff',a.deduction_start_date],['Status',a.status],['Contributed',money(p.total_contributed)],['Remaining',a.deduction_method === 'percentage' ? 'No fixed target' : money(p.remaining_authorized)],['Employee-wide Available',money(p.employee_available_balance)]].map(x=>`<div class="col-md-4"><small class="text-muted">${x[0]}</small><div class="fw-semibold">${escapeHtml(x[1])}</div></div>`).join('')}</div><h6>Deduction Schedule</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>No.</th><th>Month / Cutoff</th><th>Cutoff</th><th>Method</th><th>Actual Amount</th><th>Remaining</th><th>Status</th></tr></thead><tbody>${projected}</tbody></table></div><h6>Actual Payroll Deductions</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Date</th><th>Amount</th><th>Run</th><th>Balance</th></tr></thead><tbody>${(data.actual||[]).map(row=>`<tr><td>${escapeHtml(row.date)}</td><td>${money(row.amount)}</td><td>${escapeHtml(row.payroll_run_key||'')}</td><td>${money(row.running_balance)}</td></tr>`).join('')||'<tr><td colspan="4">No actual payroll deductions have been posted.</td></tr>'}</tbody></table></div>${stop}`);$('#retentionAuthorizationDetailsModal').modal('show');}});
 }
 
 function showStopRequest(id) {
@@ -214,10 +233,10 @@ function showStopRequest(id) {
         $('#retentionStopReasonError, #retentionStopConfirmedError').text('');
         $('#retentionStopRequestError').addClass('d-none').text('');
         $('#retentionStopAuthorizationSummary').html([
-            ['Reference', a.reference_no], ['Authorized Amount', money(a.authorized_amount)],
-            ['Deduction Amount', money(a.deduction_amount)], ['Frequency', a.deduction_frequency_label],
-            ['Start Date', a.deduction_start_date], ['Total Contributed', money(p.total_contributed)],
-            ['Remaining Authorized', money(p.remaining_authorized)], ['Status', a.status],
+            ['Reference', a.reference_no], ['Authorized Amount', authorizedDisplay(a)],
+            ['Deduction', deductionDisplay(a)], ['Frequency', a.deduction_frequency_label],
+            ['Start Cutoff', a.deduction_start_date], ['Total Contributed', money(p.total_contributed)],
+            ['Remaining Authorized', a.deduction_method === 'percentage' ? 'No fixed target' : money(p.remaining_authorized)], ['Status', a.status],
             ['Operations Manager', a.operations_manager || '-']
         ].map(item => `<div class="col-md-4"><small class="text-muted">${escapeHtml(item[0])}</small><div class="fw-semibold">${escapeHtml(item[1] ?? '-')}</div></div>`).join(''));
         bootstrap.Modal.getOrCreateInstance(document.getElementById('retentionStopRequestModal')).show();

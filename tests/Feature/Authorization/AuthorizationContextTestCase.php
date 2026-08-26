@@ -100,6 +100,12 @@ abstract class AuthorizationContextTestCase extends TestCase
             $table->string('accpass')->nullable();
             $table->integer('dept')->nullable();
             $table->integer('empos')->nullable();
+            $table->string('designation')->nullable();
+        });
+
+        Schema::create('emposition', function (Blueprint $table): void {
+            $table->increments('id');
+            $table->string('title', 45)->nullable();
         });
 
         Schema::create('eminfo', function (Blueprint $table): void {
@@ -137,6 +143,7 @@ abstract class AuthorizationContextTestCase extends TestCase
             $table->string('uname')->nullable();
             $table->integer('dept')->nullable();
             $table->string('position')->nullable();
+            $table->integer('position_id')->nullable();
             $table->string('spassword')->nullable();
         });
 

@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Pages\Setup;
 
 use App\Http\Controllers\Controller;
 use App\Models\Role;
+use App\Models\PositionModel;
 use App\Models\UserManagement\UserModel;
 use App\Services\Authorization\AccountContextService;
 use App\Services\Authorization\RoleAssignmentService;
@@ -45,15 +46,16 @@ class UsernameController extends Controller
     {
         abort_unless(auth()->user()?->can('view users'), 403);
 
-        $users = UserModel::with('roles:name')
-            ->select(['id', 'username', 'fullname', 'position', 'employee_id', 'account_context'])
+        $users = UserModel::with(['roles:name', 'canonicalPosition:id,title'])
+            ->select(['id', 'username', 'fullname', 'position', 'position_id', 'employee_id', 'account_context'])
             ->orderBy('id')
             ->get()
             ->map(fn ($user) => [
                 'id' => $user->id,
                 'username' => $user->username,
                 'fullname' => $user->fullname,
-                'position' => $user->position,
+                'position_id' => $user->position_id,
+                'position' => $user->canonicalPosition?->title ?: $user->position,
                 'role_name' => $user->roles->first()->name ?? '',
                 'employee_id' => $user->employee_id,
                 'account_context' => $this->resolveContextLabel($user),
@@ -68,6 +70,7 @@ class UsernameController extends Controller
             'data' => [
                 'users' => $users,
                 'levels' => $roles,
+                'positions' => PositionModel::query()->orderBy('title')->get(['id', 'title']),
             ],
         ]);
     }
@@ -85,7 +88,7 @@ class UsernameController extends Controller
                     ->where('is_employee_role', false)),
             ],
             'fullname' => 'required|string|max:255',
-            'position' => 'nullable|string|max:255',
+            'position_id' => ['required', 'integer', Rule::exists('emposition', 'id')],
             'username' => 'required|string|max:255|unique:muser,username',
             'password' => 'required|string|min:4|confirmed',
             'account_context' => 'prohibited',
@@ -94,11 +97,13 @@ class UsernameController extends Controller
         $user = null;
 
         DB::transaction(function () use ($request, &$user) {
+            $position = PositionModel::query()->findOrFail($request->integer('position_id'));
             $user = UserModel::create([
                 'fullname' => $request->fullname,
                 'username' => $request->username,
                 'uname' => $request->username,
-                'position' => $request->position ?? '',
+                'position_id' => $position->id,
+                'position' => $position->title,
                 'spassword' => Hash::make($request->password),
                 'account_context' => UserModel::CONTEXT_BACK_OFFICE,
             ]);
@@ -134,7 +139,7 @@ class UsernameController extends Controller
             'id' => 'required|integer|exists:muser,id',
             'role_name' => 'required|string',
             'fullname' => 'required|string|max:255',
-            'position' => 'nullable|string|max:255',
+            'position_id' => ['required', 'integer', Rule::exists('emposition', 'id')],
             'username' => [
                 'required',
                 'string',
@@ -179,11 +184,13 @@ class UsernameController extends Controller
         $passwordUpdated = false;
 
         DB::transaction(function () use ($request, $user, $role, &$passwordUpdated) {
+            $position = PositionModel::query()->findOrFail($request->integer('position_id'));
             $data = [
                 'fullname' => $request->fullname,
                 'username' => $request->username,
                 'uname' => $request->username,
-                'position' => $request->position ?? '',
+                'position_id' => $position->id,
+                'position' => $position->title,
             ];
 
             if ($request->filled('password')) {
@@ -284,7 +291,7 @@ class UsernameController extends Controller
         ?string $oldRoleName,
         bool $passwordUpdated
     ): string {
-        $fields = ['fullname', 'username', 'position'];
+        $fields = ['fullname', 'username', 'position', 'position_id'];
         $changes = [];
 
         foreach ($fields as $field) {

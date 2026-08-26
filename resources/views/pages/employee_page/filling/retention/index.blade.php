@@ -8,7 +8,7 @@
         <div class="card-header bg-white d-flex justify-content-between align-items-center">
             <div>
                 <h5 class="mb-0 fw-semibold">Retention Filing</h5>
-                <small class="text-muted">File your voluntary retention savings request for Operations Manager approval.</small>
+                <small class="text-muted">File your voluntary retention savings request for Department approval.</small>
             </div>
             <button class="btn btn-primary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#retentionFilingModal">
                 <i class="bi bi-plus-circle"></i> New Retention Request
@@ -20,10 +20,10 @@
                     <thead>
                         <tr>
                             <th>Reference No.</th>
-                            <th>Amount</th>
+                            <th>Deduction</th>
                             <th>Type</th>
-                            <th>Duration</th>
-                            <th>Operations Manager</th>
+                            <th>Cutoff Schedule</th>
+                            <th>Department Approver</th>
                             <th>Status</th>
                             <th>Date Requested</th>
                             <th class="text-end">Actions</th>
@@ -64,44 +64,26 @@
                         <label class="form-label">Date Requested</label>
                         <input class="form-control" value="{{ $today }}" readonly>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="deduction_amount">Retention Amount</label>
-                        <input type="number" min="0.01" step="0.01" class="form-control" id="deduction_amount" name="deduction_amount" required>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="retention_type">Retention Type</label>
-                        <select class="form-select" id="retention_type" name="retention_type" required>
-                            <option value="">Select retention type</option>
-                            <option value="mandatory">Mandatory</option>
-                            <option value="discretionary">Discretionary</option>
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="deduction_start_date">Deduction Start Date</label>
-                        <input type="date" class="form-control" id="deduction_start_date" name="deduction_start_date" required>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="deduction_end_date">Deduction End Date</label>
-                        <input type="date" class="form-control" id="deduction_end_date" name="deduction_end_date" required>
-                    </div>
+                    <div class="col-md-6"><label class="form-label">Retention Type</label><input class="form-control" value="Discretionary" readonly><input type="hidden" id="retention_type" name="retention_type" value="discretionary"></div>
+                    <div class="col-md-6"><label class="form-label" for="deduction_method">Deduction Method</label><select class="form-select" id="deduction_method" name="deduction_method" required><option value="fixed_amount">Amount per Cutoff</option><option value="percentage">Percentage of Gross Income per Cutoff</option></select></div>
+                    <div class="col-md-6" id="retentionFixedAmountGroup"><label class="form-label" for="deduction_amount">Amount per Cutoff</label><input type="number" min="0.01" step="0.01" class="form-control" id="deduction_amount" name="deduction_amount"></div>
+                    <div class="col-md-6 d-none" id="retentionPercentageGroup"><label class="form-label" for="deduction_percentage">Percentage of Gross Income</label><div class="input-group"><input type="number" min="0.0001" max="100" step="0.0001" class="form-control" id="deduction_percentage" name="deduction_percentage"><span class="input-group-text">%</span></div></div>
                     <div class="col-md-6">
                         <label class="form-label" for="deduction_frequency">Deduction Frequency</label>
                         <select class="form-select" id="deduction_frequency" name="deduction_frequency" required>
-                            <option value="semi_monthly">Every Payroll — 15th and Month-End</option>
-                            <option value="monthly_month_end">Monthly — Month-End Payroll Only</option>
+                            <option value="semi_monthly">Every 15th and 30th Cutoff</option>
+                            <option value="monthly_first_cutoff">Every 15th Cutoff Only</option>
+                            <option value="monthly_month_end">Every 30th Cutoff Only</option>
                         </select>
-                        <div class="form-text">The start date is an eligibility threshold, not a cutoff date.</div>
                     </div>
+                    <div class="col-md-6"><label class="form-label">Start of Deduction</label><input class="form-control" id="retentionStartCutoff" value="Calculated from payroll state" readonly></div>
+                    <div class="col-md-6"><label class="form-label" for="retentionEndMonth">End Month</label><input type="month" class="form-control" id="retentionEndMonth" required></div>
+                    <div class="col-md-6"><label class="form-label" for="end_pay_period">End Cutoff</label><select class="form-select" id="end_pay_period" name="end_pay_period" required><option value="1">15th Cutoff</option><option value="2">30th Cutoff</option></select><input type="hidden" id="end_month" name="end_month"><input type="hidden" id="end_year" name="end_year"></div>
+                    <div class="col-12"><button type="button" class="btn btn-outline-primary btn-sm" id="btnCalculateRetention">Calculate Schedule</button><div class="alert alert-light border mt-2 mb-0 d-none" id="retentionSchedulePreview"></div></div>
                     <div class="col-12">
                         <label class="form-label">Department Approver</label>
-                        <div class="input-group" style="display:none">
-                            <input type="hidden" id="operations_manager_employee_id" name="operations_manager_employee_id">
-                            <input class="form-control" id="operations_manager_name" placeholder="Select Operations Manager..." readonly required>
-                            <button type="button" class="btn btn-outline-primary" id="btnPickOperationsManager">Select</button>
-                            <button type="button" class="btn btn-outline-danger" id="btnClearOperationsManager">Clear</button>
-                        </div>
-                        <div class="department-approver-preview" data-department-approver data-department-approver-type="retention" data-employee-selector="#departmentApproverEmployee" data-from-selector="#deduction_start_date" data-to-selector="#deduction_start_date" data-preview-route="{{ route('approval.department-approver-preview') }}">
-                            <input type="hidden" id="departmentApproverEmployee" value="{{ $employee->id }}"><input type="hidden" name="department_approver_employee_id"><div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div><select class="form-select" data-approver-fallback style="display:none"></select>
+                        <div class="department-approver-preview" data-department-approver data-department-approver-type="retention" data-employee-selector="#departmentApproverEmployee" data-from-selector="#retentionApproverDate" data-to-selector="#retentionApproverDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
+                            <input type="hidden" id="departmentApproverEmployee" value="{{ $employee->id }}"><input type="hidden" id="retentionApproverDate" value="{{ $today }}"><input type="hidden" name="department_approver_employee_id"><div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div><select class="form-select" data-approver-fallback style="display:none"></select>
                         </div>
                     </div>
                     <div class="col-12">
@@ -123,25 +105,6 @@
     </div>
 </div>
 
-<div class="modal fade" id="retentionEmployeePickerModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">Select Operations Manager</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <input class="form-control mb-3" id="retentionEmployeeSearch" placeholder="Search employee code or name...">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle" id="retentionEmployeePickerTable">
-                        <thead><tr><th>Code</th><th>Employee</th><th class="text-end">Action</th></tr></thead>
-                        <tbody></tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
 @endsection
 
 @push('scripts')
@@ -152,6 +115,7 @@ window.retentionFilingConfig = {
         list: @json(route('employee_page.filling.retention.list')),
         employees: @json(route('employee_page.filling.retention.employees')),
         store: @json(route('employee_page.filling.retention.store')),
+        preview: @json(route('employee_page.filling.retention.preview')),
         show: @json(route('employee_page.filling.retention.show', ['id' => '__ID__'])),
         print: @json(route('employee_page.filling.retention.print', ['id' => '__ID__']))
     },

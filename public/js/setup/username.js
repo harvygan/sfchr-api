@@ -6,6 +6,7 @@ const USERNAME_CSRF = USERNAME_CFG.csrfToken || '';
 let userTable;
 let USER_CACHE = [];
 let USER_ROLES = [];
+let USER_POSITIONS = [];
 
 $(document).ready(function () {
     userTable = $('#userTable').DataTable({
@@ -85,10 +86,20 @@ function loadUsers() {
 
             USER_CACHE = res.data?.users || [];
             USER_ROLES = res.data?.levels || [];
+            USER_POSITIONS = res.data?.positions || [];
 
             fillRoles(USER_ROLES, 'backoffice');
+            fillPositions(USER_POSITIONS);
             renderUsers(USER_CACHE);
         }
+    });
+}
+
+function fillPositions(positions) {
+    const $select = $('#u_position_id');
+    $select.empty().append('<option value="" disabled selected>Select Position</option>');
+    positions.forEach(position => {
+        $select.append(`<option value="${position.id}">${escapeHtml(position.title)}</option>`);
     });
 }
 
@@ -173,7 +184,7 @@ function openUserModal(row = null) {
         $('#u_id').val(row.id);
         $('#u_role').val(row.role_name ?? '');
         $('#u_fullname').val(row.fullname ?? '');
-        $('#u_position').val(row.position ?? '');
+        $('#u_position_id').val(row.position_id ?? '');
         $('#u_username').val(row.username ?? '');
         $('#pwNote').show();
 

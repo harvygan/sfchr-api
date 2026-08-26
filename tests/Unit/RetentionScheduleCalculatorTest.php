@@ -4,54 +4,38 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
-use App\Models\EmployeeRetentionRequest;
-use App\Models\EmployeeRetentionSetting;
 use App\Services\RetentionScheduleCalculator;
-use Carbon\Carbon;
+use App\ValueObjects\PayrollCutoff;
 use Tests\TestCase;
 
-class RetentionScheduleCalculatorTest extends TestCase
+final class RetentionScheduleCalculatorTest extends TestCase
 {
-    public function test_semi_monthly_uses_both_payroll_cutoffs_after_start_date(): void
+    public function test_fixed_schedule_uses_canonical_cutoffs_and_inclusive_end(): void
     {
-        $calculator = app(RetentionScheduleCalculator::class);
-        $setting = new EmployeeRetentionSetting(['deduction_frequency' => 'semi_monthly', 'deduction_start_date' => '2026-08-12']);
+        $rows = app(RetentionScheduleCalculator::class)->schedule(
+            new PayrollCutoff(2026, 8, 2), new PayrollCutoff(2026, 10, 2), 'semi_monthly', 200
+        );
 
-        self::assertTrue($calculator->isDue($setting, 2026, 8, 1, '2026-08-15'));
-        self::assertTrue($calculator->isDue($setting, 2026, 8, 2, '2026-08-31'));
-        self::assertFalse($calculator->isDue($setting, 2026, 8, 1, '2026-08-10'));
+        self::assertSame([2, 1, 2, 1, 2], array_column($rows, 'cutoff'));
+        self::assertSame([8, 9, 9, 10, 10], array_column($rows, 'month'));
+        self::assertSame([200.0, 200.0, 200.0, 200.0, 200.0], array_column($rows, 'amount'));
     }
 
-    public function test_monthly_is_not_due_on_first_payroll_and_uses_real_month_end(): void
+    public function test_first_only_and_month_end_only_are_distinct_normalized_frequencies(): void
     {
         $calculator = app(RetentionScheduleCalculator::class);
-        $setting = new EmployeeRetentionSetting(['deduction_frequency' => 'monthly_month_end', 'deduction_start_date' => '2026-08-12']);
-
-        self::assertFalse($calculator->isDue($setting, 2026, 8, 1, '2026-08-15'));
-        self::assertTrue($calculator->isDue($setting, 2026, 8, 2, '2026-08-31'));
-        self::assertTrue($calculator->isDue($setting, 2028, 2, 2, '2028-02-29'));
+        self::assertSame('Every 15th Cutoff Only', $calculator->label('monthly_first_cutoff'));
+        self::assertSame('Every 30th Cutoff Only', $calculator->label('monthly_month_end'));
+        self::assertSame('Every 15th and 30th Cutoff', $calculator->label('semi_monthly'));
     }
 
-    public function test_projection_has_separate_cutoff_dates_and_caps_final_amount(): void
+    public function test_percentage_schedule_has_no_fixed_target_amount(): void
     {
-        $calculator = app(RetentionScheduleCalculator::class);
-        $request = new EmployeeRetentionRequest([
-            'total_amount' => 5200,
-            'deduction_amount' => 500,
-            'deduction_frequency' => 'semi_monthly',
-            'deduction_start_date' => '2026-08-12',
-        ]);
-        $setting = new EmployeeRetentionSetting([
-            'deduction_amount' => 500,
-            'deduction_frequency' => 'semi_monthly',
-            'deduction_start_date' => '2026-08-12',
-        ]);
+        $rows = app(RetentionScheduleCalculator::class)->schedule(
+            new PayrollCutoff(2026, 8, 1), new PayrollCutoff(2026, 10, 1), 'monthly_first_cutoff'
+        );
 
-        $rows = $calculator->projected($setting, $request);
-
-        self::assertSame('2026-08-15', $rows[0]['scheduled_date']);
-        self::assertSame('2026-08-31', $rows[1]['scheduled_date']);
-        self::assertSame(200.0, $rows[count($rows) - 1]['amount']);
-        self::assertSame(0.0, $rows[count($rows) - 1]['projected_remaining']);
+        self::assertCount(3, $rows);
+        self::assertSame([null, null, null], array_column($rows, 'amount'));
     }
 }

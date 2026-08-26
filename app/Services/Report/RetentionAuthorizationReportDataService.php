@@ -32,7 +32,7 @@ class RetentionAuthorizationReportDataService
                 });
             })
             ->orderByDesc('rr.id')
-            ->get(['rr.id', 'rr.reference_no', 'rr.deduction_amount', 'rr.total_amount', 'rr.retention_type', 'rr.request_origin', 'rr.payment_schedule', 'rr.start_month', 'rr.start_year', 'rr.start_pay_period', 'rr.status', 'rr.created_at', 'rr.employee_approved_at', 'rr.employee_name_snapshot', 'rr.employee_code_snapshot', 'rr.department_snapshot', 'e.ecode', 'e.fname', 'e.mname', 'e.lname', 'u.fullname as created_by_fullname', 'u.username as created_by_username', DB::raw('COALESCE(rt.current_balance, 0) as current_balance'), DB::raw('COALESCE(rt.total_saved, 0) as total_saved'), DB::raw('COALESCE(rt.total_withdrawn, 0) as total_withdrawn')]);
+            ->get(['rr.id', 'rr.reference_no', 'rr.deduction_amount', 'rr.deduction_percentage', 'rr.deduction_method', 'rr.total_amount', 'rr.retention_type', 'rr.request_origin', 'rr.payment_schedule', 'rr.start_month', 'rr.start_year', 'rr.start_pay_period', 'rr.status', 'rr.created_at', 'rr.employee_approved_at', 'rr.employee_name_snapshot', 'rr.employee_code_snapshot', 'rr.department_snapshot', 'e.ecode', 'e.fname', 'e.mname', 'e.lname', 'u.fullname as created_by_fullname', 'u.username as created_by_username', DB::raw('COALESCE(rt.current_balance, 0) as current_balance'), DB::raw('COALESCE(rt.total_saved, 0) as total_saved'), DB::raw('COALESCE(rt.total_withdrawn, 0) as total_withdrawn')]);
 
         $data = $rows->map(function ($row) {
             return [
@@ -45,6 +45,11 @@ class RetentionAuthorizationReportDataService
                 'source' => $row->request_origin === 'employee_filed' ? 'Employee Filed' : ($row->request_origin === 'admin_created' ? 'HR Filed' : 'Unspecified'),
                 'frequency' => (string) ($row->payment_schedule ?? ''),
                 'deduction_amount' => (float) $row->deduction_amount,
+                'deduction_percentage' => $row->deduction_percentage !== null ? (float) $row->deduction_percentage : null,
+                'deduction_method' => (string) $row->deduction_method,
+                'deduction_display' => (string) $row->deduction_method === 'percentage'
+                    ? rtrim(rtrim(number_format((float) $row->deduction_percentage, 4, '.', ''), '0'), '.') . '% of Gross Income'
+                    : number_format((float) $row->deduction_amount, 2),
                 'total_amount' => $row->total_amount !== null ? (float) $row->total_amount : null,
                 'status' => (string) $row->status,
                 'created_at' => $row->created_at ? (string) $row->created_at : '',
@@ -56,6 +61,11 @@ class RetentionAuthorizationReportDataService
             ];
         })->values()->all();
 
-        return ['rows' => $data, 'total_deduction' => round((float) collect($data)->sum('deduction_amount'), 2)];
+        return [
+            'rows' => $data,
+            'total_deduction' => round((float) collect($data)
+                ->where('deduction_method', '!=', 'percentage')
+                ->sum('deduction_amount'), 2),
+        ];
     }
 }

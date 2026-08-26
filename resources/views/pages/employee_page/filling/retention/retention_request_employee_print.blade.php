@@ -31,7 +31,7 @@
                 <div class="rrf-column">
                     <div><span>EMPLOYEE NAME:</span><strong>{{ $employee['name'] }}</strong></div>
                     <div><span>COMPANY NAME:</span><strong>{{ $employee['company'] }}</strong></div>
-                    <div><span>RETENTION AMOUNT:</span><strong>{{ number_format($retention['amount'], 2) }}</strong></div>
+                    <div><span>{{ $retention['method'] === 'percentage' ? 'RETENTION PERCENTAGE:' : 'AMOUNT PER CUTOFF:' }}</span><strong>{{ $retention['method'] === 'percentage' ? number_format((float) $retention['percentage'], 4).'%' : number_format($retention['amount'], 2) }}</strong></div>
                 </div>
                 <div class="rrf-column">
                     <div><span>DATE REQUESTED:</span><strong>{{ $retention['requested_at'] }}</strong></div>
@@ -46,8 +46,8 @@
                 </div>
                 <div class="rrf-duration">
                     <h2>DURATION</h2>
-                    <div><span>DEDUCTION START DATE:</span><strong>{{ $retention['start_date'] }}</strong></div>
-                    <div><span>DEDUCTION END DATE:</span><strong>{{ $retention['end_date'] }}</strong></div>
+                    <div><span>DEDUCTION START:</span><strong>{{ $retention['start_date'] }}</strong></div>
+                    <div><span>DEDUCTION END:</span><strong>{{ $retention['end_date'] }}</strong></div>
                     <div><span>FREQUENCY:</span><strong>{{ $retention['frequency'] }}</strong></div>
                 </div>
             </section>

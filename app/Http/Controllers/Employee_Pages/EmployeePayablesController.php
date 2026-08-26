@@ -143,10 +143,14 @@ class EmployeePayablesController extends Controller
             'effective_recurring_deduction' => round((float) $charge->deduction_per_payroll + (float) ($charge->additional_recurring_deduction ?? 0), 2),
             'additional_deduction_effective_date' => optional($charge->additional_deduction_effective_date)->format('Y-m-d'),
             'projected_remaining_payment_count' => $charge->schedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count(),
-            'projected_completion_date' => optional($charge->schedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->sortByDesc('scheduled_deduction_date')->first()?->scheduled_deduction_date)->format('Y-m-d'),
+            'projected_completion_date' => $charge->schedule_mode === 'canonical_cutoff'
+                ? $charge->endCutoffLabel()
+                : optional($charge->schedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->sortByDesc('scheduled_deduction_date')->first()?->scheduled_deduction_date)->format('Y-m-d'),
             'status' => $charge->status,
-                'next_deduction_period' => $nextSchedule
-                ? ($nextSchedule->scheduled_deduction_date?->format('Y-m-d') ?: ($nextSchedule->payroll_period ? sprintf('%04d-%02d / %d', (int) $nextSchedule->payroll_year, (int) $nextSchedule->payroll_month, (int) $nextSchedule->payroll_period) : ''))
+            'next_deduction_period' => $nextSchedule
+                ? ($charge->schedule_mode === 'canonical_cutoff'
+                    ? $nextSchedule->payrollCutoffLabel()
+                    : ($nextSchedule->scheduled_deduction_date?->format('Y-m-d') ?? ''))
                 : '',
         ];
 
@@ -155,9 +159,10 @@ class EmployeePayablesController extends Controller
         }
 
         $payload['schedules'] = $charge->schedules->map(fn ($schedule) => [
-            'period' => $schedule->scheduled_deduction_date ? $schedule->scheduled_deduction_date->format('Y-m-d') : ($schedule->payroll_period ? sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period) : ''),
-            'installment_sequence' => $schedule->installment_sequence !== null ? (int) $schedule->installment_sequence + 1 : null,
+            'period' => $schedule->payrollCutoffLabel(),
+            'installment_sequence' => $schedule->displayInstallmentSequence(),
             'scheduled_date' => optional($schedule->scheduled_deduction_date)->format('Y-m-d'),
+            'payroll_cutoff_label' => $schedule->payrollCutoffLabel(),
             'scheduled_amount' => (float) $schedule->scheduled_amount,
             'base_amount' => (float) $schedule->scheduled_amount,
             'additional_amount' => (float) ($schedule->projected_additional_amount ?? 0),

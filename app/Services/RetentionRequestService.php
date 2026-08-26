@@ -9,6 +9,7 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
 use Carbon\Carbon;
+use App\ValueObjects\PayrollCutoff;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -34,7 +35,9 @@ class RetentionRequestService
 
     public function __construct(
         private readonly RetentionPrintService $printService,
-        private readonly RetentionPayrollSyncService $payrollSyncService
+        private readonly RetentionPayrollSyncService $payrollSyncService,
+        private readonly PayrollDeductionScheduleService $cutoffSchedule,
+        private readonly RetentionScheduleCalculator $scheduleCalculator
     ) {
     }
 
@@ -46,7 +49,7 @@ class RetentionRequestService
         ?string $userAgent = null
     ): EmployeeRetentionRequest {
         $actorUserId ??= Auth::id();
-        $payload = $this->validatedRequestPayload($data);
+        $payload = $this->validatedRequestPayload($data, (int) $employee->id);
 
         return DB::transaction(function () use ($employee, $payload, $actorUserId, $ipAddress, $userAgent) {
             $hasPendingRequest = EmployeeRetentionRequest::query()
@@ -94,6 +97,37 @@ class RetentionRequestService
             );
 
             return $request->fresh(['employee']);
+        });
+    }
+
+    public function createMandatoryRequest(
+        EmployeeModel $employee,
+        array $data,
+        ?int $actorUserId = null,
+        ?string $ipAddress = null,
+        ?string $userAgent = null
+    ): EmployeeRetentionRequest {
+        return DB::transaction(function () use ($employee, $data, $actorUserId, $ipAddress, $userAgent) {
+            $request = $this->createRequest($employee, array_merge($data, [
+                'request_origin' => EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED,
+                'retention_type' => EmployeeRetentionRequest::RETENTION_TYPE_MANDATORY,
+                'operations_manager_employee_id' => null,
+                'department_approver_employee_id' => null,
+                'department_approver_source' => null,
+            ]), $actorUserId, $ipAddress, $userAgent);
+
+            $request->update([
+                'status' => EmployeeRetentionRequest::STATUS_APPROVED,
+                'operations_manager_status' => null,
+                'employee_acknowledgment_status' => null,
+                'employee_approved_at' => now(),
+            ]);
+
+            $this->payrollSyncService->createActiveSettingFromApprovedRequest(
+                $request->fresh(), $actorUserId, $ipAddress, $userAgent
+            );
+
+            return $request->fresh(['approvedSetting', 'schedules']);
         });
     }
 
@@ -251,38 +285,40 @@ class RetentionRequestService
         return sprintf('%s-%04d-%06d', self::DOCUMENT_TYPE_ATD, $year, (int) $sequence->last_number);
     }
 
-    private function validatedRequestPayload(array $data): array
+    private function validatedRequestPayload(array $data, int $employeeId): array
     {
-        $deductionAmount = round((float) ($data['deduction_amount'] ?? 0), 2);
-        $totalAmount = isset($data['total_amount']) && $data['total_amount'] !== ''
-            ? round((float) $data['total_amount'], 2)
+        $deductionMethod = (string) ($data['deduction_method'] ?? $data['deduction_type'] ?? EmployeeRetentionRequest::TYPE_FIXED_AMOUNT);
+        $deductionAmount = $deductionMethod === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT
+            ? round((float) ($data['deduction_amount'] ?? 0), 2)
+            : 0.0;
+        $deductionPercentage = $deductionMethod === EmployeeRetentionRequest::TYPE_PERCENTAGE
+            ? round((float) ($data['deduction_percentage'] ?? 0), 4)
             : null;
         $purpose = trim((string) ($data['purpose'] ?? ''));
         $modeOfPayment = (string) ($data['mode_of_payment'] ?? EmployeeRetentionRequest::MODE_PAYROLL_DEDUCTION);
-        $deductionType = (string) ($data['deduction_type'] ?? EmployeeRetentionRequest::TYPE_FIXED_AMOUNT);
-        $startMonth = isset($data['start_month']) && $data['start_month'] !== '' ? (int) $data['start_month'] : null;
-        $startYear = isset($data['start_year']) && $data['start_year'] !== '' ? (int) $data['start_year'] : null;
-        $startPayPeriod = isset($data['start_pay_period']) && $data['start_pay_period'] !== '' ? (int) $data['start_pay_period'] : null;
-        $frequency = (string) ($data['deduction_frequency'] ?? 'semi_monthly');
+        $frequency = $this->cutoffSchedule->normalizeFrequency((string) ($data['deduction_frequency'] ?? ''));
+        $start = $this->cutoffSchedule->resolveNextAvailableForEmployee($employeeId, $frequency);
+        $end = new PayrollCutoff((int) ($data['end_year'] ?? 0), (int) ($data['end_month'] ?? 0), (int) ($data['end_pay_period'] ?? 0));
+        $schedule = $this->scheduleCalculator->schedule($start, $end, $frequency, $deductionMethod === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? $deductionAmount : null);
+        $scheduleCount = count($schedule);
+        $totalAmount = $deductionMethod === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT
+            ? round($scheduleCount * $deductionAmount, 2)
+            : null;
 
-        if ($deductionAmount <= 0) {
+        if ($deductionMethod === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT && $deductionAmount <= 0) {
             throw ValidationException::withMessages(['deduction_amount' => 'Retention deduction amount must be greater than zero.']);
         }
 
-        if ($totalAmount !== null && $totalAmount < $deductionAmount) {
-            throw ValidationException::withMessages(['total_amount' => 'Total retention amount must be greater than or equal to the deduction amount.']);
+        if ($deductionMethod === EmployeeRetentionRequest::TYPE_PERCENTAGE && ($deductionPercentage <= 0 || $deductionPercentage > 100)) {
+            throw ValidationException::withMessages(['deduction_percentage' => 'Retention percentage must be greater than zero and not more than 100%.']);
         }
 
         if ($purpose === '') {
             throw ValidationException::withMessages(['purpose' => 'Retention purpose is required.']);
         }
 
-        if (!in_array($frequency, ['semi_monthly', 'monthly_month_end', '15', '30'], true)) {
-            throw ValidationException::withMessages(['deduction_frequency' => 'Invalid retention deduction frequency.']);
-        }
-
-        if ($deductionType !== EmployeeRetentionRequest::TYPE_FIXED_AMOUNT) {
-            throw ValidationException::withMessages(['deduction_type' => 'Only fixed amount retention is currently supported.']);
+        if (!in_array($deductionMethod, [EmployeeRetentionRequest::TYPE_FIXED_AMOUNT, EmployeeRetentionRequest::TYPE_PERCENTAGE], true)) {
+            throw ValidationException::withMessages(['deduction_method' => 'Invalid retention deduction method.']);
         }
 
         if ($modeOfPayment !== EmployeeRetentionRequest::MODE_PAYROLL_DEDUCTION) {
@@ -307,46 +343,31 @@ class RetentionRequestService
         ], true)) {
             throw ValidationException::withMessages(['retention_type' => 'Invalid retention type.']);
         }
-
-        if (
-            filled($data['deduction_start_date'] ?? null)
-            && filled($data['deduction_end_date'] ?? null)
-            && Carbon::parse($data['deduction_end_date'])->lt(Carbon::parse($data['deduction_start_date']))
-        ) {
-            throw ValidationException::withMessages(['deduction_end_date' => 'Deduction end date must be on or after the start date.']);
-        }
-
-        if ($startMonth !== null && ($startMonth < 1 || $startMonth > 12)) {
-            throw ValidationException::withMessages(['start_month' => 'Start month must be between 1 and 12.']);
-        }
-
-        if ($startYear !== null && ($startYear < 2000 || $startYear > 2100)) {
-            throw ValidationException::withMessages(['start_year' => 'Start year must be between 2000 and 2100.']);
-        }
-
-        if ($startPayPeriod !== null && !in_array($startPayPeriod, [1, 2], true)) {
-            throw ValidationException::withMessages(['start_pay_period' => 'Start payroll period must be 1 or 2.']);
+        if ($requestOrigin === EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED && $retentionType !== EmployeeRetentionRequest::RETENTION_TYPE_DISCRETIONARY) {
+            throw ValidationException::withMessages(['retention_type' => 'Employee-filed Retention must be Discretionary.']);
         }
 
         return [
             'deduction_amount' => $deductionAmount,
+            'deduction_percentage' => $deductionPercentage,
             'total_amount' => $totalAmount,
-            'deduction_type' => $deductionType,
+            'deduction_type' => $deductionMethod,
+            'deduction_method' => $deductionMethod,
             'mode_of_payment' => $modeOfPayment,
-            'payment_schedule' => filled($data['payment_schedule'] ?? null) ? trim((string) $data['payment_schedule']) : null,
-            'start_month' => $startMonth,
-            'start_year' => $startYear,
-            'start_pay_period' => $startPayPeriod,
+            'payment_schedule' => $this->cutoffSchedule->label($frequency),
+            'start_month' => $start->month,
+            'start_year' => $start->year,
+            'start_pay_period' => $start->cutoff,
+            'end_month' => $end->month,
+            'end_year' => $end->year,
+            'end_pay_period' => $end->cutoff,
+            'scheduled_installment_count' => $scheduleCount,
             'purpose' => $purpose,
             'request_origin' => $requestOrigin,
             'retention_type' => $retentionType,
-            'deduction_start_date' => filled($data['deduction_start_date'] ?? null)
-                ? Carbon::parse($data['deduction_start_date'])->toDateString()
-                : null,
-            'deduction_frequency' => $frequency === '30' ? 'monthly_month_end' : ($frequency === '15' ? 'semi_monthly' : $frequency),
-            'deduction_end_date' => filled($data['deduction_end_date'] ?? null)
-                ? Carbon::parse($data['deduction_end_date'])->toDateString()
-                : null,
+            'deduction_start_date' => null,
+            'deduction_frequency' => $frequency,
+            'deduction_end_date' => null,
             'operations_manager_employee_id' => filled($data['operations_manager_employee_id'] ?? null)
                 ? (int) $data['operations_manager_employee_id']
                 : null,

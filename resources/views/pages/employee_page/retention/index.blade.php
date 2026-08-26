@@ -67,7 +67,7 @@
                     <button class="nav-link" data-bs-toggle="tab" data-bs-target="#retentionWithdrawalsPane" type="button">Withdrawal Requests</button>
                 </li>
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#retentionProjectedPane" type="button">Projected Plan</button>
+                    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#retentionProjectedPane" type="button">Deduction Schedule</button>
                 </li>
             </ul>
 
@@ -79,6 +79,7 @@
                                 <tr>
                                     <th>Date</th>
                                     <th>Type</th>
+                                    <th>Payroll Month / Cutoff</th>
                                     <th>Amount</th>
                                     <th>Running Balance</th>
                                     <th>Remarks</th>

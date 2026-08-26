@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Services;
 
 use Carbon\Carbon;
+use App\ValueObjects\PayrollCutoff;
 use Illuminate\Validation\ValidationException;
 
 final class CashAdvanceScheduleCalculator
 {
     public const FREQUENCY_SEMI_MONTHLY = 'semi_monthly';
+    public const FREQUENCY_MONTHLY_FIRST_CUTOFF = 'monthly_first_cutoff';
     public const FREQUENCY_MONTHLY_MONTH_END = 'monthly_month_end';
 
     public function dates(Carbon|string $startDate, int $intervalDays, int $payments): array
@@ -30,7 +32,7 @@ final class CashAdvanceScheduleCalculator
     {
         $frequency = strtolower(trim((string) $frequency));
 
-        if (in_array($frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_MONTH_END], true)) {
+        if (in_array($frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_FIRST_CUTOFF, self::FREQUENCY_MONTHLY_MONTH_END], true)) {
             return $frequency;
         }
 
@@ -40,6 +42,12 @@ final class CashAdvanceScheduleCalculator
     public function intervalFromFrequency(string $frequency): int
     {
         return $this->normalizeFrequency($frequency) === self::FREQUENCY_MONTHLY_MONTH_END ? 30 : 15;
+    }
+
+    /** @return list<PayrollCutoff> */
+    public function canonicalSchedule(PayrollCutoff $start, PayrollCutoff $end, string $frequency): array
+    {
+        return app(PayrollDeductionScheduleService::class)->enumerate($start, $end, $frequency);
     }
 
     public function payrollDates(Carbon|string $startDate, string $frequency, int $payments): array
@@ -103,6 +111,7 @@ final class CashAdvanceScheduleCalculator
         $frequency = $this->normalizeFrequency($frequency);
 
         return $sequence === 'month_end'
-            || ($sequence === 'first_cutoff' && $frequency === self::FREQUENCY_SEMI_MONTHLY);
+            ? in_array($frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_MONTH_END], true)
+            : ($sequence === 'first_cutoff' && in_array($frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_FIRST_CUTOFF], true));
     }
 }

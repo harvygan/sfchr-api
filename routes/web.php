@@ -468,6 +468,7 @@ Route::prefix('employee_page')
                         Route::get('/', 'index')->name('index');
                         Route::get('/list', 'list')->name('list');
                         Route::get('/employees', 'employees')->name('employees');
+                        Route::post('/preview', 'preview')->name('preview');
                         Route::post('/store', 'store')->name('store');
                         Route::get('/{id}/print', 'print')->whereNumber('id')->name('print');
                         Route::get('/{id}', 'show')->whereNumber('id')->name('show');
@@ -2341,6 +2342,11 @@ Route::prefix('transaction')
                 ->name('approve')
                 ->middleware('permission:transaction cash advance approve');
 
+            Route::post('/{id}/preview', 'preview')
+                ->whereNumber('id')
+                ->name('preview')
+                ->middleware('permission:transaction cash advance approve');
+
             Route::post('/{id}/reject', 'reject')
                 ->whereNumber('id')
                 ->name('reject')
@@ -2459,6 +2465,10 @@ Route::prefix('transaction')
 
             Route::get('/employees', 'employees')
                 ->name('employees')
+                ->middleware('permission:transaction retention requests create');
+
+            Route::post('/preview', 'preview')
+                ->name('preview')
                 ->middleware('permission:transaction retention requests create');
 
             Route::post('/', 'store')

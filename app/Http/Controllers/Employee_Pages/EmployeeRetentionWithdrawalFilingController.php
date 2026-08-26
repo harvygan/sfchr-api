@@ -10,6 +10,7 @@ use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Services\EmployeeRetentionService;
 use App\Services\RetentionWithdrawalPrintService;
 use App\Services\Approval\DepartmentApproverResolver;
+use App\ValueObjects\PayrollCutoff;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -83,6 +84,8 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
             'data' => [
                 'deduction_start_date' => optional($setting?->retentionRequest?->deduction_start_date ?? $setting?->started_at)->format('Y-m-d'),
                 'deduction_end_date' => optional($setting?->retentionRequest?->deduction_end_date ?? $setting?->ended_at)->format('Y-m-d'),
+                'deduction_start_cutoff' => $this->cutoffLabel($setting?->start_year, $setting?->start_month, $setting?->start_pay_period),
+                'deduction_end_cutoff' => $this->cutoffLabel($setting?->end_year, $setting?->end_month, $setting?->end_pay_period),
             ],
         ]);
     }
@@ -125,7 +128,13 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
             operationsManagerEmployeeId: (int) $manager->id,
             effectiveRetentionEndDate: $validated['effective_retention_end_date'] ?? null,
             snapshotDeductionStartDate: optional($setting->retentionRequest?->deduction_start_date ?? $setting->started_at)->format('Y-m-d'),
-            snapshotDeductionEndDate: optional($setting->retentionRequest?->deduction_end_date ?? $setting->ended_at)->format('Y-m-d')
+            snapshotDeductionEndDate: optional($setting->retentionRequest?->deduction_end_date ?? $setting->ended_at)->format('Y-m-d'),
+            snapshotStartYear: $setting->start_year,
+            snapshotStartMonth: $setting->start_month,
+            snapshotStartPayPeriod: $setting->start_pay_period,
+            snapshotEndYear: $setting->end_year,
+            snapshotEndMonth: $setting->end_month,
+            snapshotEndPayPeriod: $setting->end_pay_period
         );
         $withdrawal->forceFill([
             'department_approver_employee_id' => (int) $manager->id,
@@ -199,5 +208,14 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
         }
 
         abort(403, 'Authenticated user is not linked to an employee record.');
+    }
+
+    private function cutoffLabel(mixed $year, mixed $month, mixed $period): string
+    {
+        if (!$year || !$month || !in_array((int) $period, [1, 2], true)) {
+            return '';
+        }
+
+        return (new PayrollCutoff((int) $year, (int) $month, (int) $period))->label();
     }
 }

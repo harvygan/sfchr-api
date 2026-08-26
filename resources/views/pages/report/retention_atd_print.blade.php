@@ -72,13 +72,13 @@
                         <th>Total Amount</th>
                         <th>
                             Schedule of Payment
-                            <small>(Weekly, Semi-Monthly, One-time Payment)</small>
+                            <small>(Canonical payroll month/cutoff)</small>
                         </th>
                         <th>
                             Mode of Payment
                             <small>(Salary Deduction, Cash, etc.)</small>
                         </th>
-                        <th>Deduction Amount</th>
+                        <th>Deduction per Cutoff</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -88,7 +88,7 @@
                         <td>{{ $retention['total_amount'] !== null ? number_format((float) $retention['total_amount'], 2) : 'Open-ended' }}</td>
                         <td>{{ $retention['schedule_of_payment'] }}</td>
                         <td>{{ $retention['mode_of_payment'] }}</td>
-                        <td>{{ number_format((float) $retention['deduction_amount'], 2) }}</td>
+                        <td>{{ $retention['deduction_method'] === 'percentage' ? rtrim(rtrim(number_format((float) $retention['deduction_percentage'], 4, '.', ''), '0'), '.').'% of Gross Income' : number_format((float) $retention['deduction_amount'], 2) }}</td>
                     </tr>
                     @for($row = 2; $row <= 5; $row++)
                         <tr>
@@ -102,7 +102,7 @@
                     @endfor
                 </tbody>
             </table>
-            <div class="small text-muted">Frequency: {{ $retention['frequency'] }} | Start deduction date: {{ $retention['start_date'] }}</div>
+            <div class="small text-muted">Frequency: {{ $retention['frequency'] }} | Start: {{ $retention['start_date'] }} | End: {{ $retention['end_date'] }}</div>
 
             <section class="atd-purpose-box">
                 <div class="atd-purpose-label">Purpose:</div>

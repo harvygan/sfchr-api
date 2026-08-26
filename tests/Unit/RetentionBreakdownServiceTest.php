@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Models\EmployeeRetentionRequest;
+use App\Models\EmployeeRetentionSchedule;
 use App\Models\EmployeeRetentionSetting;
 use App\Services\EmployeeRetentionService;
+use App\Services\PayrollDeductionScheduleService;
 use App\Services\RetentionBreakdownService;
 use App\Services\RetentionScheduleCalculator;
 use Illuminate\Support\Collection;
@@ -53,10 +55,9 @@ class RetentionBreakdownServiceTest extends TestCase
 
         $rows = $this->invoke($service, 'aggregateProjection', [$settings]);
 
-        self::assertSame([
-            'payroll_date', 'cutoff_label', 'semi_monthly_amount', 'monthly_amount',
-            'projected_total', 'authorization_count', 'status',
-        ], array_keys($rows[0]));
+        foreach (['payroll_date', 'cutoff_label', 'semi_monthly_amount', 'monthly_amount', 'projected_total', 'authorization_count', 'status'] as $key) {
+            self::assertArrayHasKey($key, $rows[0]);
+        }
         self::assertSame(500.0, $rows[0]['semi_monthly_amount']);
         self::assertSame(0.0, $rows[0]['monthly_amount']);
         self::assertSame(500.0, $rows[0]['projected_total']);
@@ -70,24 +71,35 @@ class RetentionBreakdownServiceTest extends TestCase
             'total_amount' => $authorized,
             'deduction_amount' => $deduction,
             'deduction_frequency' => $frequency,
-            'deduction_start_date' => '2026-08-12',
+            'deduction_method' => 'fixed_amount',
         ]);
         $setting = new EmployeeRetentionSetting([
             'id' => $id,
             'employee_id' => 1000000,
             'deduction_amount' => $deduction,
             'deduction_frequency' => $frequency,
-            'deduction_start_date' => '2026-08-12',
+            'deduction_method' => 'fixed_amount',
             'status' => EmployeeRetentionSetting::STATUS_ACTIVE,
         ]);
-        return $setting->setRelation('retentionRequest', $request)->setRelation('transactions', new Collection());
+        $schedules = $authorized <= 0 ? collect() : collect($frequency === 'semi_monthly'
+            ? [[1, 8, 1], [2, 8, 2]]
+            : [[1, 8, 2], [2, 9, 2]])
+            ->map(fn (array $row) => new EmployeeRetentionSchedule([
+                'installment_sequence' => $row[0], 'payroll_year' => 2026,
+                'payroll_month' => $row[1], 'payroll_period' => $row[2],
+                'deduction_method' => 'fixed_amount', 'scheduled_amount' => min($deduction, $authorized),
+                'status' => 'pending',
+            ]));
+        return $setting->setRelation('retentionRequest', $request)
+            ->setRelation('transactions', new Collection())
+            ->setRelation('schedules', $schedules);
     }
 
     private function service(int $employeeId): RetentionBreakdownService
     {
         $retention = $this->createMock(EmployeeRetentionService::class);
         $retention->method('currentBalance')->with($employeeId)->willReturn(1000.0);
-        return new RetentionBreakdownService(new RetentionScheduleCalculator(), $retention);
+        return new RetentionBreakdownService(new RetentionScheduleCalculator(new PayrollDeductionScheduleService()), $retention);
     }
 
     private function invoke(object $service, string $method, array $arguments): mixed

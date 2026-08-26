@@ -92,6 +92,7 @@ class RetentionStopService
             if ($locked->status !== EmployeeRetentionStopRequest::STATUS_PENDING_HR || $locked->manager_status !== 'approved' || $setting->status !== EmployeeRetentionSetting::STATUS_ACTIVE) throw ValidationException::withMessages(['request' => 'This stop request is no longer actionable.']);
             $locked->update(['status'=>EmployeeRetentionStopRequest::STATUS_APPROVED,'hr_status'=>'approved','hr_action_user_id'=>$actorUserId,'hr_decided_at'=>now(),'approved_at'=>now(),'effective_at'=>now()]);
             $setting->update(['status'=>'stopped','ended_at'=>now(),'stopped_at'=>now(),'stopped_by'=>$actorUserId,'stop_request_id'=>$locked->id,'updated_by'=>$actorUserId]);
+            $setting->schedules()->whereIn('status', ['pending', 'reversed'])->update(['status' => 'cancelled']);
             $this->history($locked, 'stop_hr_approved', 'HR/Payroll approved the Retention stop request; the authorization is no longer eligible for future payroll deductions.', $actorUserId);
             return $locked->fresh(['setting']);
         });

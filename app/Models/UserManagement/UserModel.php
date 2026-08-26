@@ -11,6 +11,7 @@ use App\Models\EmployeeRetentionRequestHistory;
 use App\Models\EmployeeRetentionSetting;
 use App\Models\Memo;
 use App\Models\MemoDecision;
+use App\Models\PositionModel;
 use App\Models\System\LogHistory;
 use App\Services\Authorization\AccountContextService;
 
@@ -33,6 +34,7 @@ class UserModel extends Authenticatable
         'dept',
         'spassword',
         'position',
+        'position_id',
         'semid',
         'puid',
         'role_type',
@@ -75,6 +77,11 @@ class UserModel extends Authenticatable
     public function employee()
     {
         return $this->belongsTo(EmployeeModel::class, 'employee_id', 'id');
+    }
+
+    public function canonicalPosition()
+    {
+        return $this->belongsTo(PositionModel::class, 'position_id', 'id');
     }
 
     public function activityLogs()

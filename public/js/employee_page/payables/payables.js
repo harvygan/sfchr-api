@@ -185,11 +185,10 @@ function showPayable(id, type) {
                 <div class="col-md-3"><div class="payable-detail-stat"><div class="label">Projected Payments</div><div class="value">${escapeHtml(row.projected_remaining_payment_count || 0)}</div></div></div>
                 <div class="col-md-3"><div class="payable-detail-stat"><div class="label">Projected Completion</div><div class="value">${escapeHtml(row.projected_completion_date || '')}</div></div></div>
             </div>
-                <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}. Start date: ${escapeHtml(row.start_deduction_date || '')}.</div>
+                <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}. Next period: ${escapeHtml(row.next_deduction_period || '')}.</div>
             ${detailTable('Projected Amortization Plan', row.schedules, [
                 { key: 'installment_sequence', label: 'No.' },
-                { key: 'scheduled_date', label: 'Scheduled Date' },
-                { key: 'payroll_cutoff_label', label: 'Payroll Cutoff' },
+                { key: 'period', label: 'Schedule Period' },
                 { key: 'base_amount', label: 'Base Amount' },
                 { key: 'additional_amount', label: 'Additional Amount' },
                 { key: 'projected_total', label: 'Projected Total' },

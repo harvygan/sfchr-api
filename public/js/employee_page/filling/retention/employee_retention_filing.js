@@ -2,10 +2,8 @@
     'use strict';
 
     const config = window.retentionFilingConfig;
-    const picker = new bootstrap.Modal(document.getElementById('retentionEmployeePickerModal'));
     const filingModal = document.getElementById('retentionFilingModal');
     const table = $('#retentionFilingTable').DataTable({ order: [[6, 'desc']], pageLength: 10 });
-    let searchTimer = null;
 
     function escapeHtml(value) {
         return $('<div>').text(value ?? '').html();
@@ -30,10 +28,10 @@
             (response.data || []).forEach(function (row) {
                 table.row.add([
                     escapeHtml(row.reference_no),
-                    money(row.deduction_amount),
+                    escapeHtml(row.deduction_display),
                     escapeHtml(row.retention_type),
-                    `${escapeHtml(row.deduction_start_date)} - ${escapeHtml(row.deduction_end_date)}`,
-                    escapeHtml(row.operations_manager),
+                    `${escapeHtml(row.start_label)} - ${escapeHtml(row.end_label)}`,
+                    escapeHtml(row.department_approver),
                     badge(row.status),
                     escapeHtml(row.created_at),
                     `<div class="text-end"><button class="btn btn-sm btn-outline-primary btn-print-retention" data-id="${row.id}">Print</button></div>`
@@ -43,40 +41,42 @@
         });
     }
 
-    function loadEmployees(search) {
-        $.get(config.routes.employees, { search: search || '' }).done(function (response) {
-            const html = (response.data || []).map(function (employee) {
-                const isSelf = String(employee.id) === String(config.employeeId || '');
-                return `<tr><td>${escapeHtml(employee.code)}</td><td>${escapeHtml(employee.name)}</td><td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary btn-pick-manager" data-id="${employee.id}" data-name="${escapeHtml(employee.name)}">Select</button></td></tr>`;
-            }).filter(function (rowHtml, index) {
-                const employee = (response.data || [])[index] || {};
-                return String(employee.id) !== String(config.employeeId || '');
-            }).join('');
-            $('#retentionEmployeePickerTable tbody').html(html || '<tr><td colspan="3" class="text-muted">No employees found.</td></tr>');
+    function syncEndPeriod() {
+        const value = String($('#retentionEndMonth').val() || '');
+        const parts = value.split('-');
+        $('#end_year').val(parts[0] || '');
+        $('#end_month').val(parts[1] ? Number(parts[1]) : '');
+    }
+
+    function syncMethod() {
+        const percentage = $('#deduction_method').val() === 'percentage';
+        $('#retentionFixedAmountGroup').toggleClass('d-none', percentage);
+        $('#retentionPercentageGroup').toggleClass('d-none', !percentage);
+        $('#deduction_amount').prop('required', !percentage);
+        $('#deduction_percentage').prop('required', percentage);
+        $('#retentionSchedulePreview').addClass('d-none').empty();
+    }
+
+    function calculatePreview() {
+        syncEndPeriod();
+        const data = $('#retentionFilingForm').serialize() + '&_token=' + encodeURIComponent(config.csrfToken);
+        return $.post(config.routes.preview, data).done(function (response) {
+            const preview = response.data || {};
+            $('#retentionStartCutoff').val(preview.start?.label || '-');
+            const percentage = preview.percentage_preview;
+            const summary = percentage
+                ? `<strong>Preview only:</strong> ${money(percentage.reference_gross)} reference gross (${escapeHtml(percentage.source)}), estimated ${money(percentage.estimated_deduction)} per cutoff, ${preview.schedule_count} cutoff(s), estimated total ${money(percentage.estimated_total)}.`
+                : `<strong>${preview.schedule_count} cutoff(s)</strong> — calculated total ${money(preview.calculated_total)}.`;
+            $('#retentionSchedulePreview').removeClass('d-none').html(summary);
+        }).fail(function (xhr) {
+            const errors = xhr.responseJSON?.errors || {};
+            Swal.fire('Unable to calculate', Object.values(errors)[0]?.[0] || xhr.responseJSON?.message || 'Please review the schedule.', 'error');
         });
     }
 
-    $('#btnPickOperationsManager').on('click', function () {
-        $('#retentionEmployeeSearch').val('');
-        loadEmployees('');
-        picker.show();
-    });
-
-    $('#btnClearOperationsManager').on('click', function () {
-        $('#operations_manager_employee_id, #operations_manager_name').val('');
-    });
-
-    $('#retentionEmployeeSearch').on('input', function () {
-        clearTimeout(searchTimer);
-        const value = this.value;
-        searchTimer = setTimeout(function () { loadEmployees(value); }, 250);
-    });
-
-    $(document).on('click', '.btn-pick-manager', function () {
-        $('#operations_manager_employee_id').val($(this).data('id'));
-        $('#operations_manager_name').val($(this).data('name'));
-        picker.hide();
-    });
+    $('#deduction_method').on('change', syncMethod);
+    $('#retentionEndMonth').on('change', syncEndPeriod);
+    $('#btnCalculateRetention').on('click', calculatePreview);
 
     $(document).on('click', '.btn-print-retention', function () {
         window.openPrintPreview(route(config.routes.print, $(this).data('id')), 'Retention Request Form Preview');
@@ -84,10 +84,7 @@
 
     $('#retentionFilingForm').on('submit', function (event) {
         event.preventDefault();
-        if (String($('#operations_manager_employee_id').val() || '') === String(config.employeeId || '')) {
-            Swal.fire('Invalid Operations Manager', 'Please select a different employee as Operations Manager.', 'warning');
-            return;
-        }
+        syncEndPeriod();
         const button = $('#btnSubmitRetentionFiling').prop('disabled', true);
         $.post(config.routes.store, $(this).serialize() + '&_token=' + encodeURIComponent(config.csrfToken))
             .done(function (response) {
@@ -104,4 +101,5 @@
     });
 
     loadRows();
+    syncMethod();
 })(jQuery);

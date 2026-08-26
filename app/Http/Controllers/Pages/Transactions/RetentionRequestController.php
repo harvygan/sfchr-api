@@ -11,6 +11,10 @@ use App\Models\EmployeeRetentionRequestHistory;
 use App\Services\RetentionRequestService;
 use App\Services\RetentionStopService;
 use App\Services\Approval\DepartmentApproverResolver;
+use App\Services\PayrollDeductionScheduleService;
+use App\Services\RetentionPercentagePreviewService;
+use App\Services\RetentionScheduleCalculator;
+use App\ValueObjects\PayrollCutoff;
 use App\Models\EmployeeRetentionStopRequest;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
@@ -26,6 +30,9 @@ class RetentionRequestController extends Controller
         private readonly RetentionRequestService $retentionRequestService
         ,private readonly RetentionStopService $stopService
         ,private readonly DepartmentApproverResolver $departmentApproverResolver
+        ,private readonly PayrollDeductionScheduleService $cutoffSchedule
+        ,private readonly RetentionScheduleCalculator $scheduleCalculator
+        ,private readonly RetentionPercentagePreviewService $percentagePreview
     ) {
         $this->middleware('permission:transaction retention requests view')->only([
             'index',
@@ -137,16 +144,15 @@ class RetentionRequestController extends Controller
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
             'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
-            'deduction_amount' => ['required', 'numeric', 'min:0.01'],
-            'total_amount' => ['nullable', 'numeric', 'min:0.01'],
-            'deduction_type' => ['nullable', 'in:fixed_amount'],
+            'deduction_method' => ['required', 'in:fixed_amount,percentage'],
+            'deduction_amount' => ['nullable', 'required_if:deduction_method,fixed_amount', 'numeric', 'min:0.01'],
+            'deduction_percentage' => ['nullable', 'required_if:deduction_method,percentage', 'numeric', 'gt:0', 'max:100'],
             'mode_of_payment' => ['nullable', 'in:payroll_deduction'],
             'payment_schedule' => ['nullable', 'string', 'max:255'],
-            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_month_end,15,30'],
-            'deduction_start_date' => ['required', 'date'],
-            'start_month' => ['nullable', 'integer', 'between:1,12'],
-            'start_year' => ['nullable', 'integer', 'between:2000,2100'],
-            'start_pay_period' => ['nullable', 'integer', 'in:1,2'],
+            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end'],
+            'end_month' => ['required', 'integer', 'between:1,12'],
+            'end_year' => ['required', 'integer', 'between:2000,2100'],
+            'end_pay_period' => ['required', 'integer', 'in:1,2'],
             'purpose' => ['required', 'string', 'max:2000'],
             'retention_type' => ['required', Rule::in([
                 EmployeeRetentionRequest::RETENTION_TYPE_MANDATORY,
@@ -154,13 +160,23 @@ class RetentionRequestController extends Controller
             ])],
         ]);
 
-        if (!empty($validated['total_amount']) && (float) $validated['total_amount'] < (float) $validated['deduction_amount']) {
-            throw ValidationException::withMessages([
-                'total_amount' => 'Total retention amount must be greater than or equal to the deduction amount.',
+        $employee = EmployeeModel::query()->findOrFail((int) $validated['employee_id']);
+        $validated['request_origin'] = EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED;
+        $validated['deduction_type'] = $validated['deduction_method'];
+
+        if ($validated['retention_type'] === EmployeeRetentionRequest::RETENTION_TYPE_MANDATORY) {
+            $retentionRequest = $this->retentionRequestService->createMandatoryRequest(
+                employee: $employee, data: $validated, actorUserId: Auth::id(),
+                ipAddress: $request->ip(), userAgent: (string) $request->userAgent()
+            );
+
+            return response()->json([
+                'status' => true,
+                'message' => 'Mandatory Retention created and activated successfully.',
+                'data' => ['id' => (int) $retentionRequest->id, 'reference_no' => $retentionRequest->reference_no],
             ]);
         }
 
-        $employee = EmployeeModel::query()->findOrFail((int) $validated['employee_id']);
         $resolution = $this->departmentApproverResolver->resolve($employee, 'retention', now()->toDateString());
         if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
             if ($resolution->fallbackCandidates === []) {
@@ -177,7 +193,6 @@ class RetentionRequestController extends Controller
             $source = $resolution->approverType;
         }
         abort_if(! $manager, 422, 'No available Department Head can approve this filing. Please contact HR or the System Administrator.');
-        $validated['request_origin'] = EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED;
         // Keep the existing queue/status columns as the single approval stage
         // for compatibility; the assigned person is now the resolved
         // Department Head/Substitute rather than a manually selected manager.
@@ -202,6 +217,32 @@ class RetentionRequestController extends Controller
                 'reference_no' => $retentionRequest->reference_no,
             ],
         ]);
+    }
+
+    public function preview(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'deduction_method' => ['required', 'in:fixed_amount,percentage'],
+            'deduction_amount' => ['nullable', 'required_if:deduction_method,fixed_amount', 'numeric', 'gt:0'],
+            'deduction_percentage' => ['nullable', 'required_if:deduction_method,percentage', 'numeric', 'gt:0', 'max:100'],
+            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end'],
+            'end_month' => ['required', 'integer', 'between:1,12'],
+            'end_year' => ['required', 'integer', 'between:2000,2100'],
+            'end_pay_period' => ['required', 'integer', 'in:1,2'],
+        ]);
+        $employeeId = (int) $validated['employee_id'];
+        $start = $this->cutoffSchedule->resolveNextAvailableForEmployee($employeeId, $validated['deduction_frequency']);
+        $end = new PayrollCutoff((int) $validated['end_year'], (int) $validated['end_month'], (int) $validated['end_pay_period']);
+        $rows = $this->scheduleCalculator->schedule($start, $end, $validated['deduction_frequency'],
+            $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? (float) $validated['deduction_amount'] : null);
+        $data = ['start' => $start->toArray(), 'end' => $end->toArray(), 'schedule' => $rows, 'schedule_count' => count($rows),
+            'calculated_total' => $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? round(count($rows) * (float) $validated['deduction_amount'], 2) : null];
+        if ($validated['deduction_method'] === EmployeeRetentionRequest::TYPE_PERCENTAGE) {
+            $data['percentage_preview'] = $this->percentagePreview->preview($employeeId, (float) $validated['deduction_percentage'], count($rows));
+        }
+
+        return response()->json(['status' => true, 'data' => $data]);
     }
 
     public function stopList(): JsonResponse
@@ -285,6 +326,9 @@ class RetentionRequestController extends Controller
             'employee_code' => $request->employee_code_snapshot ?: ($employee?->ecode ?? ''),
             'employee_name' => $request->employee_name_snapshot ?: ($employee?->full_name ?? ''),
             'deduction_amount' => (float) $request->deduction_amount,
+            'deduction_percentage' => $request->deduction_percentage,
+            'deduction_method' => $request->deduction_method,
+            'deduction_display' => $this->deductionDisplay($request),
             'total_amount' => $request->total_amount !== null ? (float) $request->total_amount : null,
             'retention_type' => $request->retention_type,
             'retention_type_label' => $this->retentionTypeLabel($request->retention_type),
@@ -296,6 +340,10 @@ class RetentionRequestController extends Controller
             'start_month' => $request->start_month,
             'start_year' => $request->start_year,
             'start_pay_period' => $request->start_pay_period,
+            'end_month' => $request->end_month,
+            'end_year' => $request->end_year,
+            'end_pay_period' => $request->end_pay_period,
+            'scheduled_installment_count' => (int) $request->scheduled_installment_count,
             'purpose' => $request->purpose,
             'status' => $request->status,
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
@@ -367,6 +415,17 @@ class RetentionRequestController extends Controller
             EmployeeRetentionRequest::RETENTION_TYPE_DISCRETIONARY => 'Discretionary',
             default => 'Unspecified',
         };
+    }
+
+    private function deductionDisplay(EmployeeRetentionRequest $request): string
+    {
+        if ($request->deduction_method === EmployeeRetentionRequest::TYPE_PERCENTAGE) {
+            $rate = rtrim(rtrim(number_format((float) $request->deduction_percentage, 4, '.', ''), '0'), '.');
+
+            return $rate . '% of Gross Income';
+        }
+
+        return number_format((float) $request->deduction_amount, 2);
     }
 
     private function userName($user): string

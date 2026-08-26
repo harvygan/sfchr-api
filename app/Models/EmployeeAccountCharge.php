@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\UserManagement\UserModel;
+use App\ValueObjects\PayrollCutoff;
 use Illuminate\Database\Eloquent\Model;
 
 class EmployeeAccountCharge extends Model
 {
     public const FREQUENCY_SEMI_MONTHLY = 'semi_monthly';
+    public const FREQUENCY_MONTHLY_FIRST_CUTOFF = 'monthly_first_cutoff';
     public const FREQUENCY_MONTHLY_MONTH_END = 'monthly_month_end';
     public const SOURCE_CASH_ADVANCE = 'cash_advance';
     public const SOURCE_LOAN = 'loan';
@@ -114,7 +116,7 @@ class EmployeeAccountCharge extends Model
 
     public function resolvedDeductionFrequency(): ?string
     {
-        if (in_array($this->deduction_frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_MONTH_END], true)) {
+        if (in_array($this->deduction_frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_FIRST_CUTOFF, self::FREQUENCY_MONTHLY_MONTH_END], true)) {
             return $this->deduction_frequency;
         }
 
@@ -129,9 +131,30 @@ class EmployeeAccountCharge extends Model
     {
         return match ($this->resolvedDeductionFrequency()) {
             self::FREQUENCY_SEMI_MONTHLY => 'Every Payroll — 15th and Month-End',
+            self::FREQUENCY_MONTHLY_FIRST_CUTOFF => 'Monthly — 15th Cutoff Only',
             self::FREQUENCY_MONTHLY_MONTH_END => 'Monthly — Month-End Only',
             default => 'Legacy',
         };
+    }
+
+    public function startCutoffLabel(): string
+    {
+        return $this->cutoffLabel($this->start_year, $this->start_month, $this->start_pay_period)
+            ?: (optional($this->start_deduction_date)->format('Y-m-d') ?? '');
+    }
+
+    public function endCutoffLabel(): string
+    {
+        return $this->cutoffLabel($this->end_year, $this->end_month, $this->end_pay_period);
+    }
+
+    private function cutoffLabel(mixed $year, mixed $month, mixed $period): string
+    {
+        if (!$year || !$month || !in_array((int) $period, [1, 2], true)) {
+            return '';
+        }
+
+        return (new PayrollCutoff((int) $year, (int) $month, (int) $period))->label();
     }
 
     public function deduction()

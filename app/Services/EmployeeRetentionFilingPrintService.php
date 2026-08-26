@@ -32,9 +32,11 @@ class EmployeeRetentionFilingPrintService
             ],
             'retention' => [
                 'amount' => (float) $request->deduction_amount,
+                'percentage' => $request->deduction_percentage,
+                'method' => $request->deduction_method,
                 'type' => $request->retention_type,
-                'start_date' => $this->dateText($request->deduction_start_date),
-                'end_date' => $this->dateText($request->deduction_end_date),
+                'start_date' => $this->cutoffText($request->start_year, $request->start_month, $request->start_pay_period),
+                'end_date' => $this->cutoffText($request->end_year, $request->end_month, $request->end_pay_period),
                 'frequency' => app(RetentionScheduleCalculator::class)->label($request->deduction_frequency),
                 'manager_status' => $request->operations_manager_status,
                 'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
@@ -60,5 +62,11 @@ class EmployeeRetentionFilingPrintService
         } catch (\Throwable) {
             return (string) $value;
         }
+    }
+
+    private function cutoffText($year, $month, $cutoff): string
+    {
+        if (!$year || !$month || !in_array((int) $cutoff, [1, 2], true)) return '';
+        return (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $cutoff))->label();
     }
 }

@@ -12,6 +12,8 @@ use App\Services\EmployeeAccountChargeService;
 use App\Services\CashAdvancePrintService;
 use App\Models\CashAdvanceAdditionalDeductionRequest;
 use App\Services\CashAdvanceAdditionalDeductionService;
+use App\Services\PayrollDeductionScheduleService;
+use App\ValueObjects\PayrollCutoff;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,6 +25,7 @@ class CashAdvanceController extends Controller
         private readonly EmployeeAccountChargeService $accountChargeService,
         private readonly CashAdvancePrintService $printService
         ,private readonly CashAdvanceAdditionalDeductionService $additionalDeductionService
+        ,private readonly PayrollDeductionScheduleService $cutoffSchedule
     ) {
         $this->middleware('permission:transaction cash advance')->only(['index', 'list', 'show', 'schedule', 'history', 'employees', 'deductions']);
         $this->middleware('permission:transaction cash advance approve')->only(['approve']);
@@ -112,15 +115,10 @@ class CashAdvanceController extends Controller
 
         $validated = $request->validate([
             'approved_amount' => ['required', 'numeric', 'min:0.01'],
-            'amortization_basis' => ['required', 'string', 'in:deduction_amount,number_of_payments'],
-            'deduction_per_payroll' => ['nullable', 'numeric', 'min:0.01'],
-            'number_of_payments' => ['nullable', 'integer', 'min:1'],
-            'start_deduction_date' => ['required', 'date'],
-            'deduction_interval_days' => ['required', 'integer', 'in:15,30'],
-            'deduction_frequency' => ['required', 'string', 'in:semi_monthly,monthly_month_end'],
-            'start_month' => ['nullable', 'integer', 'between:1,12'],
-            'start_year' => ['nullable', 'integer', 'between:2000,2100'],
-            'start_pay_period' => ['nullable', 'integer', 'min:1'],
+            'deduction_frequency' => ['required', 'string', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end'],
+            'end_month' => ['required', 'integer', 'between:1,12'],
+            'end_year' => ['required', 'integer', 'between:2000,2100'],
+            'end_pay_period' => ['required', 'integer', 'in:1,2'],
             'deduction_id' => ['nullable', 'integer', 'exists:deduction,id'],
             'remarks' => ['nullable', 'string', 'max:4000'],
         ]);
@@ -135,6 +133,32 @@ class CashAdvanceController extends Controller
                 'employee_account_charge_id' => (int) $charge->id,
             ],
         ]);
+    }
+
+    public function preview(Request $request, int $id): JsonResponse
+    {
+        $cashAdvance = CashAdvance::query()->findOrFail($id);
+        $validated = $request->validate([
+            'approved_amount' => ['required', 'numeric', 'gt:0'],
+            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end'],
+            'end_month' => ['required', 'integer', 'between:1,12'],
+            'end_year' => ['required', 'integer', 'between:2000,2100'],
+            'end_pay_period' => ['required', 'integer', 'in:1,2'],
+        ]);
+        if ((float) $validated['approved_amount'] > (float) $cashAdvance->requested_amount) {
+            return response()->json(['message' => 'Approved amount cannot exceed the requested amount.'], 422);
+        }
+        $start = $this->cutoffSchedule->resolveNextAvailableForEmployee((int) $cashAdvance->employee_id, $validated['deduction_frequency']);
+        $end = new PayrollCutoff((int) $validated['end_year'], (int) $validated['end_month'], (int) $validated['end_pay_period']);
+        $rows = $this->cutoffSchedule->enumerate($start, $end, $validated['deduction_frequency']);
+        $principal = round((float) $validated['approved_amount'], 2);
+        $regular = round($principal / count($rows), 2);
+        $final = round($principal - ($regular * (count($rows) - 1)), 2);
+
+        return response()->json(['status' => true, 'data' => [
+            'start' => $start->toArray(), 'end' => $end->toArray(), 'installment_count' => count($rows),
+            'regular_amortization' => $regular, 'final_amortization' => $final,
+        ]]);
     }
 
     public function reject(Request $request, int $id): JsonResponse
@@ -226,7 +250,7 @@ class CashAdvanceController extends Controller
         return response()->json([
             'status' => true,
             'data' => $cashAdvance->employeeAccountCharge?->schedules?->map(fn ($schedule) => [
-                    'period' => $schedule->scheduled_deduction_date ? $schedule->scheduled_deduction_date->format('Y-m-d') : ($schedule->payroll_period ? sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period) : ''),
+                    'period' => $schedule->payrollCutoffLabel(),
                     'scheduled_amount' => (float) $schedule->scheduled_amount,
                     'deducted_amount' => (float) $schedule->deducted_amount,
                     'remaining_after' => (float) $schedule->remaining_after,
@@ -322,13 +346,15 @@ class CashAdvanceController extends Controller
             'successful_deduction_count' => (int) ($charge?->successful_deduction_count ?? 0),
             'skipped_payroll_count' => (int) ($charge?->skipped_payroll_count ?? 0),
             'start_deduction_date' => optional($charge?->start_deduction_date)->format('Y-m-d'),
+            'start_cutoff_label' => $this->cutoffLabel($charge?->start_year, $charge?->start_month, $charge?->start_pay_period),
+            'end_cutoff_label' => $this->cutoffLabel($charge?->end_year, $charge?->end_month, $charge?->end_pay_period),
             'deduction_interval_days' => (int) ($charge?->deduction_interval_days ?? 0),
             'deduction_frequency' => $charge?->resolvedDeductionFrequency(),
             'deduction_frequency_label' => $charge?->deductionFrequencyLabel() ?? 'Legacy',
             'effective_recurring_deduction' => round((float) ($charge?->deduction_per_payroll ?? 0) + (float) ($charge?->additional_recurring_deduction ?? 0), 2),
             'additional_deduction_effective_date' => optional($charge?->additional_deduction_effective_date)->format('Y-m-d'),
             'projected_remaining_payment_count' => $charge?->schedules?->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count() ?? 0,
-            'projected_completion_date' => optional($charge?->schedules?->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->sortByDesc('scheduled_deduction_date')->first()?->scheduled_deduction_date)->format('Y-m-d'),
+            'projected_completion_date' => $charge?->endCutoffLabel() ?? '',
             'rejected_reason' => $cashAdvance->rejected_reason,
             'existing_balance_amount' => (float) ($cashAdvance->existing_balance_amount ?? $this->activePriorValeBalance($cashAdvance)),
             'operations_manager_status' => $cashAdvance->operations_manager_status,
@@ -362,14 +388,10 @@ class CashAdvanceController extends Controller
         $payload['number_of_payments'] = (int) ($charge?->number_of_payments ?? 0);
         $payload['remarks'] = $cashAdvance->remarks;
         $payload['schedules'] = $charge?->schedules?->map(fn ($schedule) => [
-            'period' => $schedule->scheduled_deduction_date
-                ? $schedule->scheduled_deduction_date->format('Y-m-d')
-                : ($schedule->payroll_period ? sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period) : ''),
+            'period' => $schedule->payrollCutoffLabel(),
             'scheduled_date' => optional($schedule->scheduled_deduction_date)->format('Y-m-d'),
-            'payroll_cutoff_label' => $schedule->scheduled_deduction_date
-                ? ($schedule->scheduled_deduction_date->isLastOfMonth() ? 'Month-End Payroll' : '15th Payroll')
-                : '',
-            'installment_sequence' => $schedule->installment_sequence !== null ? (int) $schedule->installment_sequence + 1 : null,
+            'payroll_cutoff_label' => $schedule->payrollCutoffLabel(),
+            'installment_sequence' => $schedule->displayInstallmentSequence(),
             'scheduled_amount' => (float) $schedule->scheduled_amount,
             'base_amount' => (float) $schedule->scheduled_amount,
             'additional_amount' => (float) ($schedule->projected_additional_amount ?? 0),
@@ -397,6 +419,19 @@ class CashAdvanceController extends Controller
         ])->values() ?? [];
 
         return $payload;
+    }
+
+    private function cutoffLabel(mixed $year, mixed $month, mixed $period): string
+    {
+        if (!is_numeric($year) || !is_numeric($month) || !is_numeric($period)) {
+            return '';
+        }
+
+        try {
+            return (new PayrollCutoff((int) $year, (int) $month, (int) $period))->label();
+        } catch (\InvalidArgumentException) {
+            return '';
+        }
     }
 
     private function activePriorValeBalance(CashAdvance $cashAdvance): float

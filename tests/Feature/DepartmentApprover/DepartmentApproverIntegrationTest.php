@@ -53,6 +53,12 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $this->resolver = app(DepartmentApproverResolver::class);
     }
 
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
     public function test_resolver_head_pending_disapproved_and_approved_leave_modes(): void
     {
         $available = $this->resolver->resolve($this->filer, 'cash_advance', '2026-08-25');
@@ -830,7 +836,8 @@ final class DepartmentApproverIntegrationTest extends TestCase
 
     public function test_backoffice_retention_selected_employee_projection_drives_current_approver(): void
     {
-        $employeeB = EmployeeModel::create(['ecode' => 'B2', 'fname' => 'Employee', 'lname' => 'B', 'accname' => 'B2', 'dept' => 2, 'emrem' => 1, 'dtrid' => 2]);
+        $employeeB = $this->employee('Employee B', 1);
+        $employeeB->update(['accname' => 'B2', 'dept' => 2]);
         DepartmentModel::create(['name' => 'Second Retention Department', 'department_head_employee_id' => $this->fallbackHead->id, 'substitute_head_employee_id' => null]);
         Auth::login($this->backOfficeAccount);
         $preview = app(\App\Http\Controllers\Approval\DepartmentApproverPreviewController::class)(Request::create('/approval/department-approver-preview', 'POST', ['employee_id' => $employeeB->id, 'filing_type' => 'retention', 'from' => now()->toDateString(), 'to' => now()->toDateString()]))->getData(true);
@@ -1632,6 +1639,892 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertNull($rejected->department_approver_employee_id);
     }
 
+    public function test_employee_retention_rejects_mandatory_and_uses_server_canonical_fixed_schedule(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 8, 20, 10, 0, 0, 'Asia/Manila'));
+        Auth::login($this->filerAccount);
+        $invalid = $this->retentionRequest();
+        $invalid->merge(['retention_type' => 'mandatory']);
+        try {
+            app(\App\Http\Controllers\Employee_Pages\EmployeeRetentionFilingController::class)->store($invalid);
+            self::fail('Employee-filed Mandatory Retention was accepted.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            self::assertArrayHasKey('retention_type', $e->errors());
+        }
+        self::assertSame(0, \App\Models\EmployeeRetentionRequest::query()->count());
+
+        $request = $this->retentionRequest($this->fallbackHead->id);
+        $request->merge([
+            'start_year' => 2099,
+            'start_month' => 12,
+            'start_pay_period' => 2,
+            'scheduled_installment_count' => 99,
+            'total_amount' => 1,
+        ]);
+        $response = app(\App\Http\Controllers\Employee_Pages\EmployeeRetentionFilingController::class)->store($request);
+        $row = \App\Models\EmployeeRetentionRequest::query()->latest('id')->firstOrFail();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('discretionary', $row->retention_type);
+        self::assertSame('fixed_amount', $row->deduction_method);
+        self::assertSame(2026, $row->start_year);
+        self::assertSame(8, $row->start_month);
+        self::assertSame(2, $row->start_pay_period);
+        self::assertSame(5, $row->scheduled_installment_count);
+        self::assertSame(500.0, (float) $row->total_amount);
+        self::assertSame($this->head->id, $row->department_approver_employee_id);
+    }
+
+    public function test_admin_mandatory_retention_activates_without_any_approval_or_acknowledgment_queue(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 8, 20, 10, 0, 0, 'Asia/Manila'));
+        Auth::login($this->backOfficeAccount);
+        $request = $this->retentionBackOfficeRequest($this->filer->id, $this->fallbackHead->id);
+        $request->merge(['retention_type' => 'mandatory']);
+        $response = app(\App\Http\Controllers\Pages\Transactions\RetentionRequestController::class)->store($request);
+        $row = \App\Models\EmployeeRetentionRequest::query()->latest('id')->firstOrFail();
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('approved', $row->status);
+        self::assertNull($row->operations_manager_employee_id);
+        self::assertNull($row->department_approver_employee_id);
+        self::assertNull($row->department_approver_source);
+        self::assertNull($row->operations_manager_status);
+        self::assertNull($row->employee_acknowledgment_status);
+        self::assertNotNull($row->approved_setting_id);
+        self::assertSame('active', $row->approvedSetting?->status);
+        self::assertCount(5, $row->schedules);
+
+        $headAccount = UserModel::query()->where('employee_id', $this->head->id)->where('account_context', UserModel::CONTEXT_EMPLOYEE)->firstOrFail();
+        $counts = app(\App\Services\Employee\ApprovalNotificationService::class)->pendingApprovalCounts($headAccount);
+        self::assertSame(0, $counts['employee_retention_requests']);
+        self::assertSame(0, $counts['atd_authorization']);
+    }
+
+    public function test_required_retention_example_persists_nine_cutoffs_and_1800_total(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 8, 20, 10, 0, 0, 'Asia/Manila'));
+        DB::table('payrelease')->where('emid', $this->filer->id)->update(['payrel' => 1]);
+        Auth::login($this->backOfficeAccount);
+        $request = $this->retentionBackOfficeRequest($this->filer->id);
+        $request->merge(['retention_type' => 'mandatory', 'deduction_amount' => 200, 'deduction_frequency' => 'semi_monthly']);
+        app(\App\Http\Controllers\Pages\Transactions\RetentionRequestController::class)->store($request);
+        $row = \App\Models\EmployeeRetentionRequest::query()->latest('id')->firstOrFail();
+
+        self::assertSame(1800.0, (float) $row->total_amount);
+        self::assertSame(9, $row->scheduled_installment_count);
+        self::assertSame([
+            '2026-08-2', '2026-09-1', '2026-09-2', '2026-10-1', '2026-10-2',
+            '2026-11-1', '2026-11-2', '2026-12-1', '2026-12-2',
+        ], $row->schedules->map(fn ($schedule) => sprintf('%04d-%02d-%d', $schedule->payroll_year, $schedule->payroll_month, $schedule->payroll_period))->all());
+        self::assertSame(array_fill(0, 9, 200.0), $row->schedules->pluck('scheduled_amount')->map(fn ($amount) => (float) $amount)->all());
+    }
+
+    public function test_percentage_preview_uses_released_gross_then_salary_half_pay_fallback(): void
+    {
+        $service = app(\App\Services\RetentionPercentagePreviewService::class);
+        $fallback = $service->preview($this->filer->id, 5, 3);
+        self::assertSame('salary_half_pay_estimate', $fallback['source']);
+        self::assertSame(10000.0, $fallback['reference_gross']);
+        self::assertSame(500.0, $fallback['estimated_deduction']);
+        self::assertSame(1500.0, $fallback['estimated_total']);
+
+        DB::table('payrelease')->where('emid', $this->filer->id)->update(['payrel' => 1, 'eeamt' => 12345]);
+        DB::table('payrelease')->insert(['emid' => $this->filer->id, 'payid' => 2, 'paytype' => 2, 'lmnth' => 8, 'lyr' => 2026, 'payprd' => 1, 'payrel' => 1, 'eeamt' => 655, 'payroll_coverage_type' => 'cutoff']);
+        $released = $service->preview($this->filer->id, 5, 3);
+        self::assertSame('latest_released_payroll', $released['source']);
+        self::assertSame(13000.0, $released['reference_gross']);
+        self::assertSame(650.0, $released['estimated_deduction']);
+    }
+
+    public function test_percentage_preview_uses_gross_and_does_not_mutate_payroll_or_ledgers(): void
+    {
+        DB::table('payrelease')->where('emid', $this->filer->id)->delete();
+        DB::table('payrelease')->insert([
+            ['emid' => $this->filer->id, 'payid' => 1, 'paytype' => 1, 'lmnth' => 8, 'lyr' => 2026, 'payprd' => 2, 'payrel' => 1, 'eeamt' => 7800, 'payroll_coverage_type' => 'cutoff'],
+            ['emid' => $this->filer->id, 'payid' => 2, 'paytype' => 4, 'lmnth' => 8, 'lyr' => 2026, 'payprd' => 2, 'payrel' => 1, 'eeamt' => 1238, 'payroll_coverage_type' => 'cutoff'],
+        ]);
+        $before = [
+            DB::table('payrelease')->count(),
+            DB::table('employee_retention_transactions')->count(),
+            DB::table('employee_account_charge_deductions')->count(),
+            DB::table('employee_retention_schedules')->count(),
+        ];
+
+        $preview = app(\App\Services\RetentionPercentagePreviewService::class)->preview($this->filer->id, 5, 1);
+
+        self::assertSame('latest_released_payroll', $preview['source']);
+        self::assertSame(7800.0, $preview['reference_gross']);
+        self::assertSame(390.0, $preview['estimated_deduction']);
+        self::assertSame($before, [
+            DB::table('payrelease')->count(),
+            DB::table('employee_retention_transactions')->count(),
+            DB::table('employee_account_charge_deductions')->count(),
+            DB::table('employee_retention_schedules')->count(),
+        ]);
+    }
+
+    public function test_percentage_retention_uses_actual_gross_and_canonical_post_period_for_custom_coverage(): void
+    {
+        Auth::login($this->backOfficeAccount);
+        $request = $this->retentionBackOfficeRequest($this->filer->id);
+        $request->merge(['retention_type' => 'mandatory', 'deduction_method' => 'percentage', 'deduction_amount' => null, 'deduction_percentage' => 5]);
+        app(\App\Http\Controllers\Pages\Transactions\RetentionRequestController::class)->store($request);
+        $row = \App\Models\EmployeeRetentionRequest::query()->latest('id')->firstOrFail();
+        $service = app(\App\Services\Payroll\EmployeeRetentionDeductionService::class);
+
+        self::assertCount(0, $service->dueRowsForEmployee($this->filer->id, 8, 2026, 1, '2099-01-01', 'cutoff', 10000));
+        $customDue = $service->dueRowsForEmployee($this->filer->id, 8, 2026, 2, '2026-08-27', 'custom', 10000);
+        self::assertCount(1, $customDue);
+        self::assertSame(500.0, $customDue[0]->amount);
+        $due = $service->dueRowsForEmployee($this->filer->id, 8, 2026, 2, '2099-01-01', 'cutoff', 12345.67);
+        self::assertCount(1, $due);
+        self::assertSame(617.28, $due[0]->amount);
+        self::assertNull($row->schedules->first()->scheduled_amount);
+
+        $first = $service->postPayrollDeduction($this->filer->id, 8, 2026, 2, $due[0]->amount, $this->backOfficeAccount->id, false, 'cutoff', '1900-01-01', '2099-01-01', $due[0]->payroll_run_key, $due[0]->setting_id, $due[0]->schedule_id);
+        $again = $service->postPayrollDeduction($this->filer->id, 8, 2026, 2, $due[0]->amount, $this->backOfficeAccount->id, false, 'cutoff', '1900-01-01', '2099-01-01', $due[0]->payroll_run_key, $due[0]->setting_id, $due[0]->schedule_id);
+        self::assertSame($first->id, $again->id);
+        self::assertSame(1, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+        self::assertCount(0, $service->dueRowsForEmployee($this->filer->id, 8, 2026, 2, null, 'cutoff', 99999));
+
+        $service->reverseForPayrollScope([$this->filer->id], 8, 2026, 2, $this->backOfficeAccount->id);
+        $regeneratedDue = $service->dueRowsForEmployee($this->filer->id, 8, 2026, 2, '2026-08-31', 'cutoff', 12345.67);
+        self::assertCount(1, $regeneratedDue);
+        $regenerated = $service->postPayrollDeduction($this->filer->id, 8, 2026, 2, $regeneratedDue[0]->amount, $this->backOfficeAccount->id, false, 'cutoff', '2026-08-16', '2026-08-31', $regeneratedDue[0]->payroll_run_key, $regeneratedDue[0]->setting_id, $regeneratedDue[0]->schedule_id);
+        self::assertNotSame($first->id, $regenerated->id);
+        self::assertSame(2, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(1, \App\Models\EmployeeRetentionTransaction::query()->where('transaction_type', 'reversal')->count());
+        self::assertSame('deducted', $row->schedules->first()->fresh()->status);
+        self::assertCount(1, $service->dueRowsForEmployee($this->filer->id, 12, 2026, 2, '2099-12-31', 'cutoff', 20000));
+        self::assertCount(0, $service->dueRowsForEmployee($this->filer->id, 1, 2027, 1, '2027-01-15', 'cutoff', 20000));
+    }
+
+    public function test_fixed_retention_completes_naturally_and_reopens_safely_for_regeneration(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 8, 20, 10, 0, 0, 'Asia/Manila'));
+        DB::table('payrelease')->where('emid', $this->filer->id)->delete();
+        Auth::login($this->backOfficeAccount);
+        $httpRequest = $this->retentionBackOfficeRequest($this->filer->id);
+        $httpRequest->merge([
+            'retention_type' => 'mandatory', 'deduction_method' => 'fixed_amount',
+            'deduction_amount' => 200, 'deduction_frequency' => 'semi_monthly',
+            'end_year' => 2026, 'end_month' => 8, 'end_pay_period' => 2,
+        ]);
+        app(\App\Http\Controllers\Pages\Transactions\RetentionRequestController::class)->store($httpRequest);
+        $request = \App\Models\EmployeeRetentionRequest::query()->latest('id')->firstOrFail();
+        $service = app(\App\Services\Payroll\EmployeeRetentionDeductionService::class);
+        $due = $service->dueRowsForEmployee($this->filer->id, 8, 2026, 2, '2026-08-27', 'custom', 7800);
+        self::assertCount(1, $due);
+
+        $service->postPayrollDeduction(
+            $this->filer->id, 8, 2026, 2, 200, $this->backOfficeAccount->id, false,
+            'custom', '2026-08-12', '2026-08-27', $due[0]->payroll_run_key,
+            $due[0]->setting_id, $due[0]->schedule_id
+        );
+
+        self::assertSame('completed', $request->fresh()->status);
+        self::assertNotNull($request->fresh()->completed_at);
+        self::assertSame('completed', $request->approvedSetting->fresh()->status);
+        self::assertSame('deducted', $request->schedules()->firstOrFail()->status);
+        $breakdown = app(\App\Services\RetentionBreakdownService::class)->forSetting($request->approvedSetting->fresh());
+        self::assertSame('Deducted', $breakdown['projected'][0]['status_display']);
+        self::assertSame(200.0, $breakdown['projected'][0]['actual_amount']);
+
+        $listResponse = app(\App\Http\Controllers\Pages\Transactions\RetentionRequestController::class)
+            ->list(Request::create('/transaction/retention/list', 'GET', ['status' => 'all']))
+            ->getData(true);
+        self::assertSame(1, $listResponse['summary']['completed']);
+        self::assertSame(0, $listResponse['summary']['approved']);
+        self::assertSame('200.00', $listResponse['data'][0]['deduction_display']);
+
+        $service->reverseForPayrollScope([$this->filer->id], 8, 2026, 2, $this->backOfficeAccount->id);
+        self::assertSame('approved', $request->fresh()->status);
+        self::assertNull($request->fresh()->completed_at);
+        self::assertSame('active', $request->approvedSetting->fresh()->status);
+        self::assertSame('reversed', $request->schedules()->firstOrFail()->status);
+
+        $regeneratedDue = $service->dueRowsForEmployee($this->filer->id, 8, 2026, 2, '2026-08-27', 'custom', 7800);
+        self::assertCount(1, $regeneratedDue);
+        $service->postPayrollDeduction(
+            $this->filer->id, 8, 2026, 2, 200, $this->backOfficeAccount->id, false,
+            'custom', '2026-08-12', '2026-08-27', $regeneratedDue[0]->payroll_run_key,
+            $regeneratedDue[0]->setting_id, $regeneratedDue[0]->schedule_id
+        );
+        self::assertSame('completed', $request->fresh()->status);
+    }
+
+    public function test_percentage_retention_uses_actual_gross_display_and_completes_after_final_cutoff(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 9, 5, 10, 0, 0, 'Asia/Manila'));
+        DB::table('payrelease')->where('emid', $this->filer->id)->delete();
+        Auth::login($this->backOfficeAccount);
+        $httpRequest = $this->retentionBackOfficeRequest($this->filer->id);
+        $httpRequest->merge([
+            'retention_type' => 'mandatory', 'deduction_method' => 'percentage',
+            'deduction_amount' => null, 'deduction_percentage' => 5,
+            'deduction_frequency' => 'semi_monthly',
+            'end_year' => 2026, 'end_month' => 9, 'end_pay_period' => 2,
+        ]);
+        app(\App\Http\Controllers\Pages\Transactions\RetentionRequestController::class)->store($httpRequest);
+        $request = \App\Models\EmployeeRetentionRequest::query()->latest('id')->firstOrFail();
+        $service = app(\App\Services\Payroll\EmployeeRetentionDeductionService::class);
+
+        $firstDue = $service->dueRowsForEmployee($this->filer->id, 9, 2026, 1, '2026-09-11', 'custom', 7800);
+        self::assertSame(390.0, $firstDue[0]->amount);
+        self::assertNotSame(328.10, $firstDue[0]->amount);
+        $service->postPayrollDeduction(
+            $this->filer->id, 9, 2026, 1, $firstDue[0]->amount, $this->backOfficeAccount->id, false,
+            'custom', '2026-08-28', '2026-09-11', $firstDue[0]->payroll_run_key,
+            $firstDue[0]->setting_id, $firstDue[0]->schedule_id
+        );
+        self::assertSame('approved', $request->fresh()->status);
+        self::assertSame('active', $request->approvedSetting->fresh()->status);
+
+        $breakdown = app(\App\Services\RetentionBreakdownService::class)->forSetting($request->approvedSetting->fresh());
+        self::assertSame('Deducted', $breakdown['projected'][0]['status_display']);
+        self::assertSame(390.0, $breakdown['projected'][0]['actual_amount']);
+        self::assertSame('Scheduled', $breakdown['projected'][1]['status_display']);
+        self::assertNull($breakdown['projected'][1]['actual_amount']);
+
+        $secondDue = $service->dueRowsForEmployee($this->filer->id, 9, 2026, 2, '2026-09-27', 'custom', 8200);
+        self::assertSame(410.0, $secondDue[0]->amount);
+        $service->postPayrollDeduction(
+            $this->filer->id, 9, 2026, 2, $secondDue[0]->amount, $this->backOfficeAccount->id, false,
+            'custom', '2026-09-12', '2026-09-27', $secondDue[0]->payroll_run_key,
+            $secondDue[0]->setting_id, $secondDue[0]->schedule_id
+        );
+
+        self::assertSame('completed', $request->fresh()->status);
+        self::assertSame('completed', $request->approvedSetting->fresh()->status);
+        self::assertSame(800.0, (float) $request->approvedSetting->transactions()->sum('amount'));
+        $listResponse = app(\App\Http\Controllers\Pages\Transactions\RetentionRequestController::class)
+            ->list(Request::create('/transaction/retention/list', 'GET', ['status' => 'all']))
+            ->getData(true);
+        self::assertSame('5% of Gross Income', $listResponse['data'][0]['deduction_display']);
+        self::assertSame(1, $listResponse['summary']['completed']);
+
+        $authorization = app(\App\Services\Report\RetentionAuthorizationReportDataService::class)->build();
+        self::assertSame('5% of Gross Income', $authorization['rows'][0]['deduction_display']);
+        self::assertSame('completed', $authorization['rows'][0]['status']);
+        self::assertSame(0.0, $authorization['total_deduction']);
+    }
+
+    public function test_delayed_retention_activation_recomputes_start_but_preserves_end(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 8, 5, 10, 0, 0, 'Asia/Manila'));
+        $request = app(\App\Services\RetentionRequestService::class)->createRequest($this->filer, [
+            'request_origin' => 'employee_filed', 'retention_type' => 'discretionary', 'deduction_method' => 'fixed_amount',
+            'deduction_amount' => 200, 'deduction_frequency' => 'semi_monthly', 'end_year' => 2026, 'end_month' => 9,
+            'end_pay_period' => 2, 'purpose' => 'Delayed approval', 'operations_manager_employee_id' => $this->head->id,
+            'department_approver_employee_id' => $this->head->id, 'department_approver_source' => 'head',
+        ]);
+        self::assertSame(1, $request->start_pay_period);
+        self::assertSame(4, $request->scheduled_installment_count);
+        DB::table('payrelease')->where('emid', $this->filer->id)->update(['payrel' => 1]);
+        $request->update(['status' => 'approved']);
+        $setting = app(\App\Services\RetentionPayrollSyncService::class)->createActiveSettingFromApprovedRequest($request->fresh(), $this->backOfficeAccount->id);
+
+        self::assertSame(2, $setting->start_pay_period);
+        self::assertSame(9, $setting->end_month);
+        self::assertSame(2, $setting->end_pay_period);
+        self::assertCount(3, $setting->schedules);
+        self::assertSame(600.0, (float) $request->fresh()->total_amount);
+    }
+
+    public function test_start_resolver_uses_filing_window_and_only_released_employee_cutoffs_move_it_forward(): void
+    {
+        $service = app(\App\Services\PayrollDeductionScheduleService::class);
+        DB::table('payrelease')->where('emid', $this->filer->id)->delete();
+
+        self::assertSame('2026-08-1', $service->resolveNextAvailableForEmployee($this->filer->id, 'semi_monthly', '2026-08-05')->key());
+        self::assertSame('2026-08-1', $service->resolveNextAvailableForEmployee($this->filer->id, 'monthly_first_cutoff', '2026-08-05')->key());
+        self::assertSame('2026-08-2', $service->resolveNextAvailableForEmployee($this->filer->id, 'monthly_month_end', '2026-08-05')->key());
+
+        DB::table('payrelease')->insert([
+            'emid' => $this->filer->id, 'payid' => 1, 'paytype' => 1,
+            'lmnth' => 8, 'lyr' => 2026, 'payprd' => 1, 'payrel' => 1,
+            'payroll_coverage_type' => 'custom',
+        ]);
+        self::assertSame('2026-08-2', $service->resolveNextAvailableForEmployee($this->filer->id, 'semi_monthly', '2026-08-05')->key());
+        self::assertSame('2026-09-1', $service->resolveNextAvailableForEmployee($this->filer->id, 'monthly_first_cutoff', '2026-08-05')->key());
+        self::assertSame('2026-08-2', $service->resolveNextAvailableForEmployee($this->filer->id, 'monthly_month_end', '2026-08-05')->key());
+        DB::table('payrelease')->where('emid', $this->filer->id)->delete();
+
+        DB::table('payrelease')->insert([
+            'emid' => $this->filer->id, 'payid' => 1, 'paytype' => 1,
+            'lmnth' => 2, 'lyr' => 2026, 'payprd' => 2, 'payrel' => 1,
+            'payroll_coverage_type' => 'cutoff',
+        ]);
+        self::assertSame('2026-08-1', $service->resolveNextAvailableForEmployee($this->filer->id, 'semi_monthly', '2026-08-05')->key());
+
+        DB::table('payrelease')->insert([
+            'emid' => $this->filer->id, 'payid' => 1, 'paytype' => 1,
+            'lmnth' => 8, 'lyr' => 2026, 'payprd' => 1, 'payrel' => 0,
+            'payroll_coverage_type' => 'cutoff',
+        ]);
+        self::assertSame('2026-08-1', $service->resolveNextAvailableForEmployee($this->filer->id, 'semi_monthly', '2026-08-05')->key());
+
+        DB::table('payrelease')->where('emid', $this->filer->id)->where('lyr', 2026)->where('lmnth', 8)->where('payprd', 1)->update(['payrel' => 1]);
+        self::assertSame('2026-08-2', $service->resolveNextAvailableForEmployee($this->filer->id, 'semi_monthly', '2026-08-05')->key());
+        self::assertSame('2026-09-1', $service->resolveNextAvailableForEmployee($this->filer->id, 'monthly_first_cutoff', '2026-08-05')->key());
+        self::assertSame('2026-08-2', $service->resolveNextAvailableForEmployee($this->filer->id, 'monthly_month_end', '2026-08-05')->key());
+
+        DB::table('payrelease')->insert([
+            'emid' => $this->filer->id, 'payid' => 1, 'paytype' => 1,
+            'lmnth' => 8, 'lyr' => 2026, 'payprd' => 2, 'payrel' => 1,
+            'payroll_coverage_type' => 'cutoff',
+        ]);
+        self::assertSame('2026-09-2', $service->resolveNextAvailableForEmployee($this->filer->id, 'monthly_month_end', '2026-08-20')->key());
+
+        DB::table('payrelease')->where('emid', $this->filer->id)->delete();
+        DB::table('payrelease')->insert([
+            'emid' => $this->filer->id, 'payid' => 1, 'paytype' => 1,
+            'lmnth' => 8, 'lyr' => 2026, 'payprd' => 2, 'payrel' => 0,
+            'payroll_coverage_type' => 'custom',
+            'payroll_coverage_from' => '2026-08-12', 'payroll_coverage_to' => '2026-08-27',
+        ]);
+        self::assertSame('2026-08-2', $service->resolveNextAvailableForEmployee($this->filer->id, 'semi_monthly', '2026-08-20')->key());
+
+        DB::table('payrelease')->where('emid', $this->filer->id)->update(['payrel' => 1]);
+        self::assertSame('2026-09-1', $service->resolveNextAvailableForEmployee($this->filer->id, 'semi_monthly', '2026-08-20')->key());
+        self::assertSame('2026-09-1', $service->resolveNextAvailableForEmployee($this->filer->id, 'monthly_first_cutoff', '2026-08-20')->key());
+        self::assertSame('2026-09-2', $service->resolveNextAvailableForEmployee($this->filer->id, 'monthly_month_end', '2026-08-20')->key());
+    }
+
+    public function test_activation_uses_later_calendar_window_and_never_moves_before_filing_start(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 8, 5, 10, 0, 0, 'Asia/Manila'));
+        $request = app(\App\Services\RetentionRequestService::class)->createRequest($this->filer, [
+            'request_origin' => 'employee_filed', 'retention_type' => 'discretionary', 'deduction_method' => 'fixed_amount',
+            'deduction_amount' => 200, 'deduction_frequency' => 'semi_monthly', 'end_year' => 2026, 'end_month' => 10,
+            'end_pay_period' => 2, 'purpose' => 'Later activation window', 'operations_manager_employee_id' => $this->head->id,
+            'department_approver_employee_id' => $this->head->id, 'department_approver_source' => 'head',
+        ]);
+        self::assertSame('2026-08-1', sprintf('%04d-%02d-%d', $request->start_year, $request->start_month, $request->start_pay_period));
+
+        Carbon::setTestNow(Carbon::create(2026, 9, 14, 10, 0, 0, 'Asia/Manila'));
+        $request->update(['status' => 'approved']);
+        $setting = app(\App\Services\RetentionPayrollSyncService::class)
+            ->createActiveSettingFromApprovedRequest($request->fresh(), $this->backOfficeAccount->id);
+
+        self::assertSame('2026-09-2', sprintf('%04d-%02d-%d', $setting->start_year, $setting->start_month, $setting->start_pay_period));
+        self::assertSame('2026-10-2', sprintf('%04d-%02d-%d', $setting->end_year, $setting->end_month, $setting->end_pay_period));
+        self::assertSame(['2026-09-2', '2026-10-1', '2026-10-2'], $setting->schedules->map(fn ($row) => sprintf('%04d-%02d-%d', $row->payroll_year, $row->payroll_month, $row->payroll_period))->all());
+        self::assertSame(600.0, (float) $request->fresh()->total_amount);
+    }
+
+    public function test_cash_advance_canonical_schedule_preserves_principal_and_cutoff_matching(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 8, 20, 10, 0, 0, 'Asia/Manila'));
+        DB::table('payrelease')->where('emid', $this->filer->id)->update(['payrel' => 1]);
+        $cashAdvance = CashAdvance::create([
+            'employee_id' => $this->filer->id, 'requested_amount' => 9000, 'authorized_for_deduction' => true,
+            'requires_manager_approval' => true, 'operations_manager_status' => 'approved', 'status' => 'pending',
+        ]);
+        $charge = app(\App\Services\EmployeeAccountChargeService::class)->approveCashAdvance($cashAdvance, [
+            'approved_amount' => 9000, 'deduction_frequency' => 'semi_monthly',
+            'end_year' => 2026, 'end_month' => 12, 'end_pay_period' => 2,
+        ], $this->backOfficeAccount->id);
+
+        self::assertSame('canonical_cutoff', $charge->schedule_mode);
+        self::assertSame(9000.0, (float) $charge->approved_amount);
+        self::assertSame(9, $charge->number_of_payments);
+        self::assertCount(9, $charge->schedules);
+        self::assertSame(9000.0, round($charge->schedules->sum('scheduled_amount'), 2));
+        self::assertSame(array_fill(0, 9, 1000.0), $charge->schedules->pluck('scheduled_amount')->map(fn ($amount) => (float) $amount)->all());
+
+        $deductions = app(\App\Services\Payroll\EmployeeAccountChargeDeductionService::class);
+        $due = $deductions->dueRowsForEmployee($this->filer->id, 8, 2026, 2, 'cutoff', '1900-01-01', '2099-01-01', null, null, 'cash-2026-08-2');
+        self::assertCount(1, $due);
+        self::assertCount(0, $deductions->dueRowsForEmployee($this->filer->id, 8, 2026, 1, 'cutoff', '2026-08-01', '2026-08-15'));
+        $customDue = $deductions->dueRowsForEmployee($this->filer->id, 8, 2026, 2, 'custom', '2026-08-12', '2026-08-27', null, null, 'cash-custom-2026-08-2');
+        self::assertCount(1, $customDue);
+        self::assertSame(1000.0, (float) $customDue[0]->amount);
+        self::assertCount(0, $deductions->dueRowsForEmployee($this->filer->id, 7, 2026, 2, 'cutoff'));
+        self::assertCount(0, $deductions->dueRowsForEmployee($this->filer->id, 8, 2027, 2, 'cutoff'));
+
+        $post = fn () => $deductions->postDeduction(
+            $this->filer->id, 8, 2026, 2, (int) $due[0]->payid, (float) $due[0]->amount,
+            (int) $due[0]->employee_account_charge_id, (int) $due[0]->employee_account_charge_schedule_id,
+            'cash-2026-08-2', 'cutoff', '1900-01-01', '2099-01-01', $this->backOfficeAccount->id
+        );
+        $post();
+        $post();
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('status', 'posted')->count());
+        self::assertSame(1, $charge->fresh()->successful_deduction_count);
+        $deductions->reverseForPayrollScope([$this->filer->id], 8, 2026, 2, $this->backOfficeAccount->id);
+        self::assertSame(0, $charge->fresh()->successful_deduction_count);
+        self::assertSame('pending', $charge->schedules->first()->fresh()->status);
+        $post();
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('status', 'posted')->count());
+        self::assertSame(1, $charge->fresh()->successful_deduction_count);
+    }
+
+    public function test_custom_coverage_payroll_uses_canonical_retention_and_cash_advance_post_period_with_metadata(): void
+    {
+        $this->filer->update(['employee_type' => 'key_personnel']);
+        $retentionDeductionId = (int) DB::table('deduction')->where('code', 'RETENTION_SAVINGS')->value('id');
+        $otherDeductionId = DB::table('deduction')->insertGetId(['code' => 'OTHER_TEST', 'name' => 'Other Test Deduction']);
+
+        $requestId = DB::table('employee_retention_requests')->insertGetId([
+            'reference_no' => 'ATD-CUSTOM-POST-PERIOD', 'employee_id' => $this->filer->id,
+            'request_origin' => 'admin_created', 'retention_type' => 'mandatory',
+            'deduction_amount' => 200, 'deduction_method' => 'fixed_amount',
+            'deduction_frequency' => 'semi_monthly', 'total_amount' => 200,
+            'start_year' => 2026, 'start_month' => 8, 'start_pay_period' => 2,
+            'end_year' => 2026, 'end_month' => 8, 'end_pay_period' => 2,
+            'scheduled_installment_count' => 1, 'status' => 'approved',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $settingId = DB::table('employee_retention_settings')->insertGetId([
+            'employee_id' => $this->filer->id, 'retention_request_id' => $requestId,
+            'deduction_amount' => 200, 'deduction_method' => 'fixed_amount',
+            'deduction_frequency' => 'semi_monthly', 'status' => 'active',
+            'start_year' => 2026, 'start_month' => 8, 'start_pay_period' => 2,
+            'end_year' => 2026, 'end_month' => 8, 'end_pay_period' => 2,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('employee_retention_requests')->where('id', $requestId)->update(['approved_setting_id' => $settingId]);
+        $retentionScheduleId = DB::table('employee_retention_schedules')->insertGetId([
+            'employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => $requestId,
+            'installment_sequence' => 1, 'payroll_year' => 2026, 'payroll_month' => 8,
+            'payroll_period' => 2, 'deduction_method' => 'fixed_amount',
+            'scheduled_amount' => 200, 'deducted_amount' => 0, 'status' => 'pending',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        DB::table('emdeduc')->insert([
+            ['emid' => $this->filer->id, 'deducid' => $retentionDeductionId, 'dperiod' => 3, 'eeamt' => 1000, 'source_type' => 'per_employee', 'status' => 'active'],
+            ['emid' => $this->filer->id, 'deducid' => $otherDeductionId, 'dperiod' => 3, 'eeamt' => 75, 'source_type' => 'per_employee', 'status' => 'active'],
+        ]);
+
+        $cashAdvanceId = DB::table('cash_advances')->insertGetId([
+            'employee_id' => $this->filer->id, 'requested_amount' => 1000,
+            'approved_amount' => 1000, 'authorized_for_deduction' => true,
+            'operations_manager_status' => 'approved', 'status' => 'approved',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $chargeId = DB::table('employee_account_charges')->insertGetId([
+            'employee_id' => $this->filer->id, 'source_type' => 'cash_advance', 'source_id' => $cashAdvanceId,
+            'deduction_id' => (int) DB::table('deduction')->where('code', 'CASH_ADVANCE')->value('id'),
+            'original_amount' => 1000, 'approved_amount' => 1000, 'remaining_balance' => 1000,
+            'deduction_per_payroll' => 1000, 'number_of_payments' => 1,
+            'deduction_frequency' => 'semi_monthly', 'schedule_mode' => 'canonical_cutoff',
+            'status' => 'approved', 'authorized_for_deduction' => true,
+            'approved_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $cashScheduleId = DB::table('employee_account_charge_schedules')->insertGetId([
+            'employee_account_charge_id' => $chargeId, 'installment_sequence' => 1,
+            'payroll_year' => 2026, 'payroll_month' => 8, 'payroll_period' => 2,
+            'scheduled_amount' => 1000, 'normal_amount' => 1000,
+            'projected_total_amount' => 1000, 'deducted_amount' => 0,
+            'remaining_after' => 0, 'status' => 'pending',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $legacyMethod = new \ReflectionMethod(
+            app(\App\Services\Payroll\PayrollSalaryGenerationService::class),
+            'perEmployeeDeductions'
+        );
+        $legacyRowsOutsideCanonicalPeriod = $legacyMethod->invoke(
+            app(\App\Services\Payroll\PayrollSalaryGenerationService::class),
+            $this->filer->id, 9, 2026, 1, '2026-08-28', '2026-09-11', 'custom'
+        );
+        self::assertContains($retentionDeductionId, $legacyRowsOutsideCanonicalPeriod->pluck('payid')->map(fn ($id) => (int) $id)->all());
+        self::assertContains($otherDeductionId, $legacyRowsOutsideCanonicalPeriod->pluck('payid')->map(fn ($id) => (int) $id)->all());
+
+        $filters = [
+            'month' => 8, 'year' => 2026, 'cutoff' => 2,
+            'employee_id' => $this->filer->id, 'on_hold' => 0,
+            'payroll_coverage_type' => 'custom',
+            'base_date_from' => '2026-08-12', 'base_date_to' => '2026-08-27',
+        ];
+        $result = app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate($filters);
+        self::assertSame(1, $result['employee_count']);
+
+        $retentionRelease = DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)
+            ->where('payid', $retentionDeductionId)->where('retention_source_type', 'payroll_deduction')->sole();
+        self::assertSame(200.0, (float) $retentionRelease->eeamt);
+        self::assertSame('custom', $retentionRelease->payroll_coverage_type);
+        self::assertSame('2026-08-12', (string) $retentionRelease->payroll_coverage_from);
+        self::assertSame('2026-08-27', (string) $retentionRelease->payroll_coverage_to);
+        self::assertNotNull($retentionRelease->employee_retention_transaction_id);
+        self::assertNotEmpty($retentionRelease->payroll_run_key);
+
+        self::assertSame(0, DB::table('payrelease')->where('emid', $this->filer->id)->where('payid', $retentionDeductionId)->where('eeamt', 1000)->count());
+        self::assertSame(75.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->where('payid', $otherDeductionId)->value('eeamt'));
+
+        $cashRelease = DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('employee_account_charge_id', $chargeId)->where('employee_account_charge_schedule_id', $cashScheduleId)->sole();
+        self::assertSame(1000.0, (float) $cashRelease->eeamt);
+        self::assertSame('custom', $cashRelease->payroll_coverage_type);
+        self::assertSame('2026-08-12', (string) $cashRelease->payroll_coverage_from);
+        self::assertSame('2026-08-27', (string) $cashRelease->payroll_coverage_to);
+
+        $transaction = \App\Models\EmployeeRetentionTransaction::query()->whereKey($retentionRelease->employee_retention_transaction_id)->firstOrFail();
+        self::assertSame($settingId, (int) $transaction->retention_setting_id);
+        self::assertSame($retentionScheduleId, (int) $transaction->employee_retention_schedule_id);
+        self::assertSame(200.0, (float) $transaction->amount);
+        self::assertSame('custom', $transaction->payroll_coverage_type);
+        self::assertSame('2026-08-12', $transaction->payroll_coverage_from->toDateString());
+        self::assertSame('2026-08-27', $transaction->payroll_coverage_to->toDateString());
+        self::assertSame('deducted', DB::table('employee_retention_schedules')->where('id', $retentionScheduleId)->value('status'));
+
+        Auth::login($this->filerAccount);
+        $transactionPayload = app(\App\Http\Controllers\Employee_Pages\EmployeeRetentionController::class)
+            ->transactions()->getData(true)['data'][0];
+        self::assertSame(8, $transactionPayload['payroll_month']);
+        self::assertSame(2026, $transactionPayload['payroll_year']);
+        self::assertSame(2, $transactionPayload['payroll_period']);
+        self::assertSame('August 2026 / 30th Cutoff', $transactionPayload['payroll_period_label']);
+
+        $breakdown = app(\App\Services\RetentionBreakdownService::class)
+            ->forSetting(\App\Models\EmployeeRetentionSetting::findOrFail($settingId));
+        self::assertSame(200.0, $breakdown['progress']['total_contributed']);
+        self::assertSame(0.0, (float) $breakdown['progress']['remaining_authorized']);
+        self::assertSame('posted', $breakdown['projected'][0]['status']);
+
+        $summary = app(\App\Services\Report\RetentionPayrollSummaryReportDataService::class)
+            ->build(['month' => 8, 'year' => 2026, 'period_id' => 2]);
+        self::assertSame(200.0, $summary['total']);
+        self::assertSame(200.0, $summary['rows'][0]['amount']);
+
+        $sheetMethod = new \ReflectionMethod(
+            app(\App\Http\Controllers\Pages\Transactions\Payroll\PayrollSheetController::class),
+            'buildPayload'
+        );
+        $sheet = $sheetMethod->invoke(
+            app(\App\Http\Controllers\Pages\Transactions\Payroll\PayrollSheetController::class),
+            $filters + ['branch_id' => null, 'department_id' => null],
+            false
+        );
+        $sheetLabels = collect($sheet['columns'])->pluck('label')->all();
+        self::assertContains('Retention / Employee Savings', $sheetLabels);
+        self::assertContains('Cash Advance/Bale Deduction', $sheetLabels);
+        $sheetHtml = view('pages.transaction.payroll.payroll_sheet_print', $sheet)->render();
+        self::assertStringContainsString('Retention / Employee Savings', $sheetHtml);
+        self::assertStringContainsString('Cash Advance/Bale Deduction', $sheetHtml);
+        self::assertStringContainsString('1,275.00', $sheetHtml);
+
+        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate($filters);
+        self::assertSame(200.0, app(\App\Services\Report\RetentionPayrollSummaryReportDataService::class)
+            ->build(['month' => 8, 'year' => 2026, 'period_id' => 2])['total']);
+        self::assertSame(1, DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('retention_source_type', 'payroll_deduction')->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)->count());
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $chargeId)->where('status', 'posted')->count());
+
+        Auth::login($this->backOfficeAccount);
+        $releaseRequest = Request::create('/transaction/payroll-sheet/release', 'POST', $filters + [
+            'employee_id' => $this->filer->id,
+        ]);
+        $releaseRequest->setUserResolver(fn () => $this->backOfficeAccount);
+        app(\App\Http\Controllers\Pages\Transactions\Payroll\PayrollSheetController::class)
+            ->release($releaseRequest);
+        self::assertSame(0, DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lmnth', 8)->where('lyr', 2026)->where('payprd', 2)->where('payrel', 0)->count());
+
+        $this->expectException(\App\Exceptions\ReleasedPayrollLockedException::class);
+        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate($filters);
+    }
+
+    public function test_run_aware_account_charge_remains_eligible_for_its_custom_payroll_coverage(): void
+    {
+        $charge = \App\Models\EmployeeAccountCharge::create([
+            'employee_id' => $this->filer->id,
+            'source_type' => \App\Models\EmployeeAccountCharge::SOURCE_OTHER,
+            'deduction_id' => (int) DB::table('deduction')->where('code', 'CASH_ADVANCE')->value('id'),
+            'original_amount' => 600,
+            'approved_amount' => 600,
+            'remaining_balance' => 600,
+            'deduction_per_payroll' => 600,
+            'number_of_payments' => 1,
+            'start_deduction_date' => '2026-08-01',
+            'deduction_interval_days' => 15,
+            'deduction_frequency' => 'semi_monthly',
+            'schedule_mode' => 'run_aware',
+            'status' => \App\Models\EmployeeAccountCharge::STATUS_APPROVED,
+            'authorized_for_deduction' => true,
+            'approved_at' => '2026-08-01 08:00:00',
+        ]);
+
+        $rows = app(\App\Services\Payroll\EmployeeAccountChargeDeductionService::class)
+            ->dueRowsForEmployee(
+                employeeId: $this->filer->id,
+                month: 8,
+                year: 2026,
+                period: 1,
+                coverageType: 'custom',
+                coverageFrom: '2026-08-01',
+                coverageTo: '2026-08-15',
+                projectedNetBeforeCashAdvance: 5000,
+                grossEarnings: 10000,
+                payrollRunKey: 'custom-2026-08-01-2026-08-15'
+            );
+
+        self::assertCount(1, $rows);
+        self::assertSame($charge->id, $rows[0]->employee_account_charge_id);
+        self::assertSame(600.0, $rows[0]->amount);
+        $schedule = $charge->schedules()->sole();
+        self::assertSame('2026-08-15', $schedule->scheduled_deduction_date->toDateString());
+        self::assertNull($schedule->payroll_period);
+    }
+
+    public function test_cash_advance_rounding_and_delayed_approval_recompute_amortization(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 8, 5, 10, 0, 0, 'Asia/Manila'));
+        $cashAdvance = CashAdvance::create([
+            'employee_id' => $this->filer->id, 'requested_amount' => 10000, 'authorized_for_deduction' => true,
+            'requires_manager_approval' => true, 'operations_manager_status' => 'approved', 'status' => 'pending',
+        ]);
+        DB::table('payrelease')->where('emid', $this->filer->id)->update(['payrel' => 1]);
+        $charge = app(\App\Services\EmployeeAccountChargeService::class)->approveCashAdvance($cashAdvance, [
+            'approved_amount' => 10000, 'deduction_frequency' => 'semi_monthly',
+            'end_year' => 2026, 'end_month' => 9, 'end_pay_period' => 2,
+        ], $this->backOfficeAccount->id);
+
+        self::assertSame(2, $charge->start_pay_period);
+        self::assertSame(3, $charge->number_of_payments);
+        self::assertSame(3333.33, (float) $charge->schedules[0]->scheduled_amount);
+        self::assertSame(3333.34, (float) $charge->schedules[2]->scheduled_amount);
+        self::assertSame(10000.0, round($charge->schedules->sum('scheduled_amount'), 2));
+        self::assertSame(3333.33, (float) $charge->deduction_per_payroll);
+    }
+
+    public function test_cash_advance_supports_all_canonical_frequencies_and_rejects_missing_schedule_anchor(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 8, 5, 10, 0, 0, 'Asia/Manila'));
+        foreach ([
+            ['semi_monthly', 9, 2, ['2026-08-1', '2026-08-2', '2026-09-1', '2026-09-2']],
+            ['monthly_first_cutoff', 10, 1, ['2026-08-1', '2026-09-1', '2026-10-1']],
+            ['monthly_month_end', 10, 2, ['2026-08-2', '2026-09-2', '2026-10-2']],
+        ] as $index => [$frequency, $endMonth, $endCutoff, $expected]) {
+            $cashAdvance = CashAdvance::create([
+                'employee_id' => $this->filer->id, 'requested_amount' => 1200 + $index,
+                'authorized_for_deduction' => true, 'requires_manager_approval' => true,
+                'operations_manager_status' => 'approved', 'status' => 'pending',
+            ]);
+            $charge = app(\App\Services\EmployeeAccountChargeService::class)->approveCashAdvance($cashAdvance, [
+                'approved_amount' => 1200 + $index, 'deduction_frequency' => $frequency,
+                'end_year' => 2026, 'end_month' => $endMonth, 'end_pay_period' => $endCutoff,
+            ], $this->backOfficeAccount->id);
+            self::assertSame($expected, $charge->schedules->map(fn ($row) => sprintf('%04d-%02d-%d', $row->payroll_year, $row->payroll_month, $row->payroll_period))->all());
+        }
+
+        $invalid = CashAdvance::create([
+            'employee_id' => $this->filer->id, 'requested_amount' => 500, 'authorized_for_deduction' => true,
+            'requires_manager_approval' => true, 'operations_manager_status' => 'approved', 'status' => 'pending',
+        ]);
+        try {
+            app(\App\Services\EmployeeAccountChargeService::class)->approveCashAdvance($invalid, [
+                'approved_amount' => 500, 'deduction_frequency' => 'semi_monthly',
+                'end_year' => 2026, 'end_month' => 7, 'end_pay_period' => 2,
+            ], $this->backOfficeAccount->id);
+            self::fail('Cash Advance accepted an End cutoff before its automatic Start cutoff.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            self::assertArrayHasKey('end_pay_period', $e->errors());
+        }
+
+        DB::table('payrelease')->where('emid', $this->filer->id)->delete();
+        $noHistory = CashAdvance::create([
+            'employee_id' => $this->filer->id, 'requested_amount' => 500, 'authorized_for_deduction' => true,
+            'requires_manager_approval' => true, 'operations_manager_status' => 'approved', 'status' => 'pending',
+        ]);
+        $noHistoryCharge = app(\App\Services\EmployeeAccountChargeService::class)->approveCashAdvance($noHistory, [
+            'approved_amount' => 500, 'deduction_frequency' => 'semi_monthly',
+            'end_year' => 2026, 'end_month' => 12, 'end_pay_period' => 2,
+        ], $this->backOfficeAccount->id);
+        self::assertSame('2026-08-1', sprintf('%04d-%02d-%d', $noHistoryCharge->start_year, $noHistoryCharge->start_month, $noHistoryCharge->start_pay_period));
+        self::assertSame(4, \App\Models\EmployeeAccountCharge::query()->count());
+    }
+
+    public function test_cash_advance_start_advances_past_released_custom_coverage_post_period(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 8, 20, 10, 0, 0, 'Asia/Manila'));
+        DB::table('payrelease')->where('emid', $this->filer->id)->delete();
+        DB::table('payrelease')->insert([
+            'emid' => $this->filer->id, 'payid' => 1, 'paytype' => 1,
+            'lmnth' => 8, 'lyr' => 2026, 'payprd' => 2, 'payrel' => 1,
+            'payroll_coverage_type' => 'custom',
+            'payroll_coverage_from' => '2026-08-12', 'payroll_coverage_to' => '2026-08-27',
+        ]);
+
+        foreach ([
+            ['semi_monthly', '2026-09-1'],
+            ['monthly_first_cutoff', '2026-09-1'],
+            ['monthly_month_end', '2026-09-2'],
+        ] as $index => [$frequency, $expected]) {
+            $cashAdvance = CashAdvance::create([
+                'employee_id' => $this->filer->id, 'requested_amount' => 600 + $index,
+                'authorized_for_deduction' => true, 'requires_manager_approval' => true,
+                'operations_manager_status' => 'approved', 'status' => 'pending',
+            ]);
+            $charge = app(\App\Services\EmployeeAccountChargeService::class)->approveCashAdvance($cashAdvance, [
+                'approved_amount' => 600 + $index, 'deduction_frequency' => $frequency,
+                'end_year' => 2026, 'end_month' => 10,
+                'end_pay_period' => $frequency === 'monthly_first_cutoff' ? 1 : 2,
+            ], $this->backOfficeAccount->id);
+
+            self::assertSame($expected, sprintf('%04d-%02d-%d', $charge->start_year, $charge->start_month, $charge->start_pay_period));
+        }
+    }
+
+    public function test_retention_stop_cancels_all_future_canonical_schedules(): void
+    {
+        $request = app(\App\Services\RetentionRequestService::class)->createRequest($this->filer, [
+            'request_origin' => 'employee_filed', 'retention_type' => 'discretionary',
+            'deduction_method' => 'fixed_amount', 'deduction_amount' => 200,
+            'deduction_frequency' => 'semi_monthly', 'end_year' => 2026, 'end_month' => 9,
+            'end_pay_period' => 2, 'purpose' => 'Stop canonical schedule',
+            'operations_manager_employee_id' => $this->head->id,
+            'department_approver_employee_id' => $this->head->id, 'department_approver_source' => 'head',
+        ]);
+        $request->update(['status' => 'approved']);
+        $setting = app(\App\Services\RetentionPayrollSyncService::class)
+            ->createActiveSettingFromApprovedRequest($request->fresh(), $this->backOfficeAccount->id);
+        $stop = app(\App\Services\RetentionStopService::class)->create($this->filer->id, $setting->id, 'Stop future deductions', $this->filerAccount->id);
+        $stop = app(\App\Services\RetentionStopService::class)->managerApprove($stop, $this->head->id, $this->filerAccount->id);
+        app(\App\Services\RetentionStopService::class)->hrApprove($stop, $this->backOfficeAccount->id);
+
+        self::assertSame('stopped', $setting->fresh()->status);
+        self::assertSame(0, $setting->schedules()->whereIn('status', ['pending', 'reversed'])->count());
+        self::assertSame($setting->schedules()->count(), $setting->schedules()->where('status', 'cancelled')->count());
+        self::assertCount(0, app(\App\Services\Payroll\EmployeeRetentionDeductionService::class)
+            ->dueRowsForEmployee($this->filer->id, 8, 2026, 1, null, 'cutoff', 10000));
+    }
+
+    public function test_retention_withdrawal_snapshots_canonical_authorization_schedule(): void
+    {
+        $settingId = $this->ensureRetentionBalance($this->filer);
+        DB::table('employee_retention_settings')->where('id', $settingId)->update([
+            'start_year' => 2026, 'start_month' => 8, 'start_pay_period' => 2,
+            'end_year' => 2026, 'end_month' => 12, 'end_pay_period' => 2,
+        ]);
+        Auth::login($this->filerAccount);
+        app(\App\Http\Controllers\Employee_Pages\EmployeeRetentionWithdrawalFilingController::class)
+            ->store($this->withdrawalRequest());
+        $withdrawal = \App\Models\EmployeeRetentionWithdrawalRequest::query()->latest('id')->firstOrFail();
+
+        self::assertSame(2026, $withdrawal->snapshot_start_year);
+        self::assertSame(8, $withdrawal->snapshot_start_month);
+        self::assertSame(2, $withdrawal->snapshot_start_pay_period);
+        self::assertSame(2026, $withdrawal->snapshot_end_year);
+        self::assertSame(12, $withdrawal->snapshot_end_month);
+        self::assertSame(2, $withdrawal->snapshot_end_pay_period);
+    }
+
+    public function test_canonical_retention_migration_rolls_back_and_reapplies_without_rewriting_existing_rows(): void
+    {
+        $legacyId = DB::table('employee_retention_requests')->insertGetId([
+            'employee_id' => $this->filer->id, 'request_origin' => 'admin_created',
+            'retention_type' => 'mandatory', 'purpose' => 'Pre-migration row', 'status' => 'pending',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $legacyHeadId = (int) DB::table('comoffice')->where('id', $this->department->id)->value('headid');
+        $migration = require database_path('migrations/2026_08_25_000003_add_canonical_cutoff_scheduling_to_retention.php');
+
+        $migration->down();
+        self::assertFalse(Schema::hasColumn('employee_retention_requests', 'deduction_method'));
+        self::assertFalse(Schema::hasTable('employee_retention_schedules'));
+        self::assertSame('Pre-migration row', DB::table('employee_retention_requests')->where('id', $legacyId)->value('purpose'));
+        self::assertSame($legacyHeadId, (int) DB::table('comoffice')->where('id', $this->department->id)->value('headid'));
+
+        $migration->up();
+        self::assertTrue(Schema::hasColumn('employee_retention_requests', 'deduction_method'));
+        self::assertTrue(Schema::hasColumn('employee_retention_withdrawal_requests', 'snapshot_end_pay_period'));
+        self::assertTrue(Schema::hasTable('employee_retention_schedules'));
+        self::assertNotEmpty(DB::select("SHOW INDEX FROM employee_retention_schedules WHERE Key_name = 'ersched_setting_period_unique'"));
+        self::assertNotEmpty(DB::select("SHOW INDEX FROM employee_account_charge_schedules WHERE Key_name = 'eac_schedule_canonical_period_unique'"));
+        self::assertSame('Pre-migration row', DB::table('employee_retention_requests')->where('id', $legacyId)->value('purpose'));
+        self::assertSame($legacyHeadId, (int) DB::table('comoffice')->where('id', $this->department->id)->value('headid'));
+    }
+
+    public function test_position_normalization_migration_preserves_legacy_text_and_safely_backfills_master_ids(): void
+    {
+        $migration = require database_path('migrations/2026_08_26_000004_normalize_muser_positions.php');
+        $migration->down();
+
+        $payrollPositionId = DB::table('emposition')->insertGetId(['title' => 'Payroll Associate']);
+        $this->head->update(['empos' => $payrollPositionId, 'designation' => (string) $payrollPositionId]);
+        $this->substitute->update(['empos' => null, 'designation' => null]);
+        $this->fallbackHead->update(['empos' => null, 'designation' => 'Legacy Driver']);
+
+        $employeeUserId = DB::table('muser')->insertGetId([
+            'employee_id' => $this->head->id, 'account_context' => 'employee',
+            'username' => 'migration-linked-existing', 'position' => 'Conflicting Legacy Title',
+        ]);
+        $alignedUserId = DB::table('muser')->insertGetId([
+            'employee_id' => $this->substitute->id, 'account_context' => 'employee',
+            'username' => 'migration-linked-empty', 'position' => 'New Operations Role',
+        ]);
+        $reusedUserId = DB::table('muser')->insertGetId([
+            'account_context' => 'back_office', 'username' => 'migration-reuse',
+            'position' => '  payroll   associate  ',
+        ]);
+        $blankUserId = DB::table('muser')->insertGetId([
+            'account_context' => 'back_office', 'username' => 'migration-blank', 'position' => null,
+        ]);
+        DB::table('muser')->insertGetId([
+            'employee_id' => $this->fallbackHead->id, 'account_context' => 'employee',
+            'username' => 'migration-linked-conflict', 'position' => 'New Operations Role',
+        ]);
+
+        $migration->up();
+
+        self::assertSame($payrollPositionId, (int) DB::table('muser')->where('id', $employeeUserId)->value('position_id'));
+        self::assertSame('Conflicting Legacy Title', DB::table('muser')->where('id', $employeeUserId)->value('position'));
+        self::assertSame($payrollPositionId, (int) DB::table('muser')->where('id', $reusedUserId)->value('position_id'));
+        self::assertNull(DB::table('muser')->where('id', $blankUserId)->value('position_id'));
+
+        $createdPositionId = (int) DB::table('muser')->where('id', $alignedUserId)->value('position_id');
+        self::assertSame('New Operations Role', DB::table('emposition')->where('id', $createdPositionId)->value('title'));
+        self::assertSame($createdPositionId, (int) $this->substitute->fresh()->empos);
+        self::assertSame((string) $createdPositionId, $this->substitute->fresh()->designation);
+        self::assertNull($this->fallbackHead->fresh()->empos);
+        self::assertSame('Legacy Driver', $this->fallbackHead->fresh()->designation);
+
+        $migration->down();
+        self::assertFalse(Schema::hasColumn('muser', 'position_id'));
+        self::assertSame('  payroll   associate  ', DB::table('muser')->where('id', $reusedUserId)->value('position'));
+        $migration->up();
+        self::assertTrue(Schema::hasColumn('muser', 'position_id'));
+        self::assertSame(1, DB::table('emposition')->whereRaw('LOWER(title) = ?', ['new operations role'])->count());
+    }
+
+    public function test_employee_retention_preview_supports_all_frequencies_and_no_history_uses_filing_window(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 8, 5, 10, 0, 0, 'Asia/Manila'));
+        Auth::login($this->filerAccount);
+        $controller = app(\App\Http\Controllers\Employee_Pages\EmployeeRetentionFilingController::class);
+        foreach ([
+            ['semi_monthly', 9, 2, 4],
+            ['monthly_first_cutoff', 10, 1, 3],
+            ['monthly_month_end', 10, 2, 3],
+        ] as [$frequency, $endMonth, $endCutoff, $expectedCount]) {
+            $request = Request::create('/employee/retention/preview', 'POST', [
+                'deduction_method' => 'fixed_amount', 'deduction_amount' => 200,
+                'deduction_frequency' => $frequency, 'end_year' => 2026,
+                'end_month' => $endMonth, 'end_pay_period' => $endCutoff,
+            ]);
+            $request->setUserResolver(fn () => $this->filerAccount);
+            $payload = $controller->preview($request)->getData(true)['data'];
+            self::assertSame($expectedCount, $payload['schedule_count']);
+            self::assertSame($expectedCount * 200.0, (float) $payload['calculated_total']);
+        }
+
+        DB::table('payrelease')->where('emid', $this->filer->id)->delete();
+        $request = Request::create('/employee/retention/preview', 'POST', [
+            'deduction_method' => 'fixed_amount', 'deduction_amount' => 200,
+            'deduction_frequency' => 'semi_monthly', 'end_year' => 2026,
+            'end_month' => 12, 'end_pay_period' => 2,
+        ]);
+        $request->setUserResolver(fn () => $this->filerAccount);
+        $payload = $controller->preview($request)->getData(true)['data'];
+        self::assertSame(['year' => 2026, 'month' => 8, 'cutoff' => 1, 'label' => 'August 2026 — 15th Cutoff'], $payload['start']);
+        self::assertSame(10, $payload['schedule_count']);
+    }
+
     private function seedFixtures(): void
     {
         $this->head = $this->employee('Head', 1);
@@ -1650,11 +2543,16 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $this->account($this->substitute);
         $this->account($this->fallbackHead);
         $this->backOfficeAccount = $this->account($this->fallbackHead, UserModel::CONTEXT_BACK_OFFICE, 'bo');
+        $salaryGradeId = DB::table('salarygrade')->insertGetId(['sgamount' => 20000, 'sghalf' => 10000, 'dayamt' => 1000]);
         DB::table('emsalary')->insert([
-            ['emid' => $this->head->id, 'emstat' => 0],
-            ['emid' => $this->substitute->id, 'emstat' => 0],
-            ['emid' => $this->fallbackHead->id, 'emstat' => 0],
-            ['emid' => $this->filer->id, 'emstat' => 0],
+            ['emid' => $this->head->id, 'salid' => $salaryGradeId, 'emstat' => 0, 'salary' => 20000],
+            ['emid' => $this->substitute->id, 'salid' => $salaryGradeId, 'emstat' => 0, 'salary' => 20000],
+            ['emid' => $this->fallbackHead->id, 'salid' => $salaryGradeId, 'emstat' => 0, 'salary' => 20000],
+            ['emid' => $this->filer->id, 'salid' => $salaryGradeId, 'emstat' => 0, 'salary' => 20000],
+        ]);
+        DB::table('deduction')->insert([
+            ['code' => 'CASH_ADVANCE', 'name' => 'Cash Advance/Bale Deduction'],
+            ['code' => 'RETENTION_SAVINGS', 'name' => 'Retention / Employee Savings'],
         ]);
     }
 
@@ -1662,6 +2560,14 @@ final class DepartmentApproverIntegrationTest extends TestCase
     {
         $employee = EmployeeModel::create(['ecode' => 'T'.bin2hex(random_bytes(3)), 'fname' => $name, 'lname' => 'Test', 'emrem' => $active]);
         $employee->update(['dtrid' => $employee->id]);
+        DB::table('payrelease')->insert([
+            'emid' => $employee->id,
+            'lmnth' => 8,
+            'lyr' => 2026,
+            'payprd' => 1,
+            'payrel' => 0,
+            'payroll_coverage_type' => 'cutoff',
+        ]);
         return $employee->fresh();
     }
 
@@ -1880,10 +2786,12 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $account ??= $this->filerAccount;
         $request = Request::create('/employee/retention/store', 'POST', [
             'deduction_amount' => 100,
-            'retention_type' => 'mandatory',
-            'deduction_start_date' => now()->addMonth()->toDateString(),
-            'deduction_end_date' => now()->addMonths(2)->toDateString(),
+            'deduction_method' => 'fixed_amount',
+            'retention_type' => 'discretionary',
             'deduction_frequency' => 'monthly_month_end',
+            'end_month' => 12,
+            'end_year' => 2026,
+            'end_pay_period' => 2,
             'operations_manager_employee_id' => $approver,
             'department_approver_employee_id' => $approver,
             'purpose' => 'Retention integration test',
@@ -1897,10 +2805,12 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $request = Request::create('/transaction/retention/store', 'POST', [
             'employee_id' => $employeeId,
             'deduction_amount' => 100,
-            'retention_type' => 'mandatory',
-            'deduction_start_date' => now()->addMonth()->toDateString(),
-            'deduction_end_date' => now()->addMonths(2)->toDateString(),
+            'deduction_method' => 'fixed_amount',
+            'retention_type' => 'discretionary',
             'deduction_frequency' => 'monthly_month_end',
+            'end_month' => 12,
+            'end_year' => 2026,
+            'end_pay_period' => 2,
             'operations_manager_employee_id' => $approver,
             'department_approver_employee_id' => $approver,
             'purpose' => 'Back Office retention integration test',
@@ -1923,7 +2833,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         return $request;
     }
 
-    private function ensureRetentionBalance(EmployeeModel $employee): void
+    private function ensureRetentionBalance(EmployeeModel $employee): int
     {
         $setting = DB::table('employee_retention_settings')->insertGetId([
             'employee_id' => $employee->id,
@@ -1945,11 +2855,13 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        return $setting;
     }
 
     private function createSchema(): void
     {
-        Schema::create('employee', fn (Blueprint $t) => [$t->increments('id'), $t->string('ecode')->nullable(), $t->string('fname')->nullable(), $t->string('mname')->nullable(), $t->string('lname')->nullable(), $t->string('accname')->nullable(), $t->string('designation')->nullable(), $t->integer('dept')->nullable(), $t->integer('branch')->nullable(), $t->integer('emrem')->default(1), $t->integer('dtrid')->nullable(), $t->integer('empos')->nullable(), $t->integer('superid')->nullable(), $t->string('work_category', 30)->default('office')]);
+        Schema::create('employee', fn (Blueprint $t) => [$t->increments('id'), $t->string('ecode')->nullable(), $t->string('fname')->nullable(), $t->string('mname')->nullable(), $t->string('lname')->nullable(), $t->string('accname')->nullable(), $t->string('designation')->nullable(), $t->string('bankacc')->nullable(), $t->string('employee_type')->nullable(), $t->integer('dept')->nullable(), $t->integer('branch')->nullable(), $t->integer('emrem')->default(1), $t->integer('dtrid')->nullable(), $t->integer('empos')->nullable(), $t->integer('superid')->nullable(), $t->string('work_category', 30)->default('office')]);
         Schema::create('emposition', fn (Blueprint $t) => [$t->increments('id'), $t->string('title')->nullable()]);
         Schema::create('combranch', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->string('address')->nullable(), $t->string('telno')->nullable(), $t->integer('headid')->nullable()]);
         Schema::create('comoffice', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->integer('headid')->nullable(), $t->unsignedInteger('department_head_employee_id')->nullable(), $t->unsignedInteger('substitute_head_employee_id')->nullable()]);
@@ -1965,9 +2877,26 @@ final class DepartmentApproverIntegrationTest extends TestCase
         Schema::create('emleaverec', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->decimal('remvleave', 10, 2)->default(10), $t->decimal('remsleave', 10, 2)->default(10)]);
         Schema::create('leaveconsume', fn (Blueprint $t) => [$t->increments('int'), $t->unsignedInteger('leavefile')->nullable(), $t->date('dateeffect')->nullable(), $t->decimal('sl', 10, 2)->default(0), $t->decimal('vl', 10, 2)->default(0), $t->unsignedInteger('emid')->nullable()]);
         Schema::create('ulog', fn (Blueprint $t) => [$t->increments('logid'), $t->text('activity')->nullable(), $t->string('module_key')->nullable(), $t->string('action_key')->nullable(), $t->unsignedInteger('actor_user_id')->nullable(), $t->unsignedInteger('employee_id')->nullable(), $t->timestamp('logged_at')->nullable()]);
-        Schema::create('emsalary', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->integer('emstat')->default(0)]);
-        Schema::create('cash_advances', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_id'), $t->decimal('requested_amount', 12, 2), $t->decimal('approved_amount', 12, 2)->nullable(), $t->text('purpose')->nullable(), $t->string('preferred_terms')->nullable(), $t->dateTime('requested_at')->nullable(), $t->boolean('authorized_for_deduction')->default(false), $t->dateTime('authorized_at')->nullable(), $t->unsignedInteger('authorized_by_user_id')->nullable(), $t->boolean('requires_manager_approval')->default(true), $t->unsignedInteger('operations_manager_employee_id')->nullable(), $t->unsignedInteger('department_approver_employee_id')->nullable(), $t->string('department_approver_source')->nullable(), $t->string('workflow_version')->nullable(), $t->unsignedInteger('approved_by_employee_id')->nullable(), $t->string('operations_manager_status')->nullable(), $t->dateTime('operations_manager_approved_at')->nullable(), $t->dateTime('operations_manager_rejected_at')->nullable(), $t->text('operations_manager_rejection_reason')->nullable(), $t->unsignedInteger('operations_manager_action_user_id')->nullable(), $t->string('operations_manager_action_ip')->nullable(), $t->text('operations_manager_action_user_agent')->nullable(), $t->string('employee_signature_path')->nullable(), $t->decimal('existing_balance_amount', 12, 2)->nullable(), $t->string('status')->nullable(), $t->timestamps()]);
-        Schema::create('employee_account_charges', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_id'), $t->string('source_type'), $t->unsignedInteger('source_id'), $t->string('status')->nullable(), $t->decimal('remaining_balance', 12, 2)->default(0)]);
+        Schema::create('salarygrade', fn (Blueprint $t) => [$t->increments('id'), $t->decimal('sgamount', 12, 2)->default(0), $t->decimal('sghalf', 12, 2)->default(0), $t->decimal('dayamt', 12, 2)->default(0)]);
+        Schema::create('emsalary', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->unsignedInteger('salid')->nullable(), $t->integer('emstat')->default(0), $t->integer('ohs')->default(0), $t->decimal('salary', 12, 2)->default(0)]);
+        Schema::create('payrelease', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->unsignedInteger('payid')->default(1), $t->unsignedInteger('paytype')->default(1), $t->unsignedTinyInteger('lmnth'), $t->unsignedSmallInteger('lyr'), $t->unsignedTinyInteger('payprd'), $t->boolean('payrel')->default(false), $t->boolean('onhold')->default(false), $t->decimal('eeamt', 12, 2)->default(0), $t->decimal('eramt', 12, 2)->default(0), $t->decimal('amount', 12, 2)->default(0), $t->unsignedInteger('lnid')->default(0), $t->unsignedInteger('empro')->default(0), $t->string('payroll_coverage_type', 30)->nullable(), $t->date('payroll_coverage_from')->nullable(), $t->date('payroll_coverage_to')->nullable(), $t->unsignedInteger('employee_account_charge_id')->nullable(), $t->unsignedInteger('employee_account_charge_schedule_id')->nullable(), $t->string('charge_source_type')->nullable(), $t->string('payroll_run_key')->nullable(), $t->unsignedInteger('employee_retention_transaction_id')->nullable(), $t->string('retention_source_type')->nullable()]);
+        Schema::create('deduction', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->string('obliga')->nullable(), $t->string('deductype')->nullable(), $t->string('contritype')->nullable(), $t->string('groupto')->nullable(), $t->string('taxable')->nullable(), $t->decimal('ssscon', 12, 2)->default(0)]);
+        Schema::create('emdeduc', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->unsignedInteger('deducid'), $t->unsignedTinyInteger('dperiod')->default(3), $t->decimal('eeamt', 12, 2)->default(0), $t->decimal('eramt', 12, 2)->default(0), $t->decimal('dextra', 12, 2)->default(0), $t->string('deduction_mode', 30)->default('every_cutoff'), $t->date('start_date')->nullable(), $t->date('end_date')->nullable(), $t->unsignedInteger('number_of_payments')->nullable(), $t->unsignedInteger('remaining_payments')->nullable(), $t->decimal('remaining_balance', 12, 2)->nullable(), $t->string('status', 30)->default('active'), $t->text('remarks')->nullable(), $t->string('source_type', 40)->nullable()]);
+        Schema::create('employee_deduction_payments', fn (Blueprint $t) => [$t->id(), $t->unsignedBigInteger('employee_deduction_id'), $t->unsignedInteger('employee_id'), $t->unsignedInteger('deduction_id'), $t->unsignedTinyInteger('payroll_month'), $t->unsignedSmallInteger('payroll_year'), $t->unsignedTinyInteger('payroll_period'), $t->decimal('amount', 12, 2), $t->date('payment_date')->nullable(), $t->string('remarks')->nullable(), $t->string('payroll_coverage_type', 30)->nullable(), $t->date('payroll_coverage_from')->nullable(), $t->date('payroll_coverage_to')->nullable(), $t->timestamps(), $t->unique(['employee_deduction_id', 'payroll_month', 'payroll_year', 'payroll_period'], 'edp_unique_period')]);
+        Schema::create('cash_advances', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_id'), $t->decimal('requested_amount', 12, 2), $t->decimal('approved_amount', 12, 2)->nullable(), $t->text('purpose')->nullable(), $t->string('preferred_terms')->nullable(), $t->dateTime('requested_at')->nullable(), $t->boolean('authorized_for_deduction')->default(false), $t->dateTime('authorized_at')->nullable(), $t->unsignedInteger('authorized_by_user_id')->nullable(), $t->boolean('requires_manager_approval')->default(true), $t->unsignedInteger('operations_manager_employee_id')->nullable(), $t->unsignedInteger('department_approver_employee_id')->nullable(), $t->string('department_approver_source')->nullable(), $t->string('workflow_version')->nullable(), $t->unsignedInteger('approved_by_employee_id')->nullable(), $t->unsignedInteger('approved_by_user_id')->nullable(), $t->dateTime('approved_at')->nullable(), $t->unsignedInteger('rejected_by_user_id')->nullable(), $t->dateTime('rejected_at')->nullable(), $t->text('rejected_reason')->nullable(), $t->text('remarks')->nullable(), $t->string('operations_manager_status')->nullable(), $t->dateTime('operations_manager_approved_at')->nullable(), $t->dateTime('operations_manager_rejected_at')->nullable(), $t->text('operations_manager_rejection_reason')->nullable(), $t->unsignedInteger('operations_manager_action_user_id')->nullable(), $t->string('operations_manager_action_ip')->nullable(), $t->text('operations_manager_action_user_agent')->nullable(), $t->string('employee_signature_path')->nullable(), $t->decimal('existing_balance_amount', 12, 2)->nullable(), $t->string('status')->nullable(), $t->timestamps()]);
+        Schema::create('employee_account_charges', function (Blueprint $t): void {
+            $t->increments('id'); $t->unsignedInteger('employee_id'); $t->string('source_type'); $t->unsignedInteger('source_id')->nullable(); $t->unsignedInteger('deduction_id')->nullable();
+            $t->decimal('original_amount', 12, 2)->default(0); $t->decimal('approved_amount', 12, 2)->default(0); $t->decimal('paid_amount', 12, 2)->default(0); $t->decimal('remaining_balance', 12, 2)->default(0); $t->decimal('deduction_per_payroll', 12, 2)->default(0); $t->unsignedInteger('number_of_payments')->default(0); $t->decimal('retention_amount', 12, 2)->default(0);
+            $t->unsignedTinyInteger('start_month')->nullable(); $t->unsignedSmallInteger('start_year')->nullable(); $t->unsignedTinyInteger('start_pay_period')->nullable(); $t->unsignedTinyInteger('end_month')->nullable(); $t->unsignedSmallInteger('end_year')->nullable(); $t->unsignedTinyInteger('end_pay_period')->nullable();
+            $t->string('amortization_basis', 30)->nullable(); $t->date('start_deduction_date')->nullable(); $t->unsignedSmallInteger('deduction_interval_days')->nullable(); $t->string('deduction_frequency', 40)->nullable(); $t->string('schedule_mode', 30)->default('legacy_fixed');
+            $t->unsignedInteger('successful_deduction_count')->default(0); $t->unsignedInteger('skipped_payroll_count')->default(0); $t->decimal('additional_recurring_deduction', 12, 2)->default(0); $t->date('additional_deduction_effective_date')->nullable(); $t->decimal('carryover_amount', 12, 2)->default(0); $t->date('last_successful_deduction_date')->nullable();
+            $t->string('status')->nullable(); $t->boolean('authorized_for_deduction')->default(false); $t->dateTime('authorized_at')->nullable(); $t->unsignedInteger('authorized_by_user_id')->nullable(); $t->unsignedInteger('approved_by_user_id')->nullable(); $t->dateTime('approved_at')->nullable(); $t->unsignedInteger('rejected_by_user_id')->nullable(); $t->dateTime('rejected_at')->nullable(); $t->text('rejected_reason')->nullable(); $t->text('remarks')->nullable(); $t->unsignedInteger('created_by')->nullable(); $t->unsignedInteger('updated_by')->nullable(); $t->timestamps();
+        });
+        Schema::create('employee_account_charge_schedules', function (Blueprint $t): void {
+            $t->increments('id'); $t->unsignedInteger('employee_account_charge_id'); $t->unsignedInteger('installment_sequence')->nullable(); $t->date('scheduled_deduction_date')->nullable(); $t->unsignedTinyInteger('payroll_month')->nullable(); $t->unsignedSmallInteger('payroll_year')->nullable(); $t->unsignedTinyInteger('payroll_period')->nullable(); $t->string('payroll_run_key', 180)->nullable(); $t->string('payroll_coverage_type', 30)->nullable(); $t->date('payroll_coverage_from')->nullable(); $t->date('payroll_coverage_to')->nullable(); $t->decimal('scheduled_amount', 12, 2)->default(0); $t->decimal('normal_amount', 12, 2)->default(0); $t->decimal('projected_additional_amount', 12, 2)->default(0); $t->decimal('projected_total_amount', 12, 2)->default(0); $t->decimal('carryover_before', 12, 2)->default(0); $t->decimal('deducted_amount', 12, 2)->default(0); $t->decimal('remaining_after', 12, 2)->default(0); $t->string('status', 30)->default('pending'); $t->string('skip_reason', 40)->nullable(); $t->date('due_date')->nullable(); $t->timestamps(); $t->unique(['employee_account_charge_id', 'installment_sequence'], 'eac_schedule_installment_unique');
+        });
+        Schema::create('employee_account_charge_deductions', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_account_charge_id'), $t->unsignedInteger('employee_account_charge_schedule_id')->nullable(), $t->unsignedInteger('employee_id'), $t->unsignedTinyInteger('payroll_month'), $t->unsignedSmallInteger('payroll_year'), $t->unsignedTinyInteger('payroll_period'), $t->unsignedInteger('deduction_id')->nullable(), $t->decimal('amount', 12, 2)->default(0), $t->decimal('base_due_amount', 12, 2)->default(0), $t->decimal('additional_due_amount', 12, 2)->default(0), $t->decimal('carryover_amount', 12, 2)->default(0), $t->decimal('attempted_amount', 12, 2)->default(0), $t->unsignedInteger('payrelease_emid')->nullable(), $t->unsignedInteger('payrelease_payid')->nullable(), $t->unsignedTinyInteger('payrelease_paytype')->nullable(), $t->string('payroll_run_key', 180)->nullable(), $t->string('payroll_coverage_type', 30)->nullable(), $t->date('payroll_coverage_from')->nullable(), $t->date('payroll_coverage_to')->nullable(), $t->string('status', 30)->default('posted'), $t->dateTime('posted_at')->nullable(), $t->dateTime('reversed_at')->nullable(), $t->unsignedInteger('created_by')->nullable(), $t->timestamps(), $t->unique(['employee_account_charge_id', 'employee_account_charge_schedule_id', 'payroll_run_key'], 'eac_deduction_schedule_run_unique')]);
+        Schema::create('cash_advance_additional_deduction_requests', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_account_charge_id'), $t->unsignedInteger('employee_id'), $t->decimal('requested_amount', 12, 2), $t->decimal('approved_amount', 12, 2)->nullable(), $t->date('requested_effective_date'), $t->date('approved_effective_date')->nullable(), $t->boolean('authorization_confirmed')->default(false), $t->text('employee_reason')->nullable(), $t->string('status', 30)->default('pending'), $t->text('rejection_reason')->nullable(), $t->unsignedInteger('reviewed_by_user_id')->nullable(), $t->dateTime('reviewed_at')->nullable(), $t->timestamps()]);
         Schema::create('employee_account_charge_histories', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_account_charge_id')->nullable(), $t->unsignedInteger('cash_advance_id')->nullable(), $t->unsignedInteger('employee_id')->nullable(), $t->string('action'), $t->text('description')->nullable(), $t->json('old_values')->nullable(), $t->json('new_values')->nullable(), $t->unsignedInteger('actor_user_id')->nullable(), $t->timestamp('created_at')->nullable()]);
         Schema::create('cash_advance_print_settings', fn (Blueprint $t) => [$t->increments('id'), $t->string('company_name')->nullable(), $t->string('company_address')->nullable(), $t->string('company_contact')->nullable(), $t->string('company_email')->nullable(), $t->boolean('show_logo')->default(false), $t->boolean('auto_print')->default(false), $t->text('footer_notes')->nullable(), $t->unsignedInteger('created_by')->nullable(), $t->unsignedInteger('updated_by')->nullable(), $t->timestamps()]);
         Schema::create('travel_pass_print_settings', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('branch_id'), $t->string('template_type')->nullable(), $t->string('company_name')->nullable(), $t->string('company_address')->nullable(), $t->string('company_contact')->nullable(), $t->string('company_email')->nullable(), $t->boolean('show_logo')->default(true), $t->string('verified_by_name')->nullable(), $t->string('verified_by_position')->nullable(), $t->string('approved_by_name')->nullable(), $t->string('approved_by_position')->nullable(), $t->string('noted_by_name')->nullable(), $t->string('noted_by_position')->nullable(), $t->unsignedInteger('created_by')->nullable(), $t->unsignedInteger('updated_by')->nullable(), $t->timestamps()]);
@@ -2102,7 +3031,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
             $t->string('department_approver_source')->nullable();
         });
         Schema::create('ovtimereq_segments', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('ovtimereq_id'), $t->dateTime('ot_start_at'), $t->dateTime('ot_end_at'), $t->unsignedInteger('sort_order')->default(1), $t->timestamps()]);
-        Schema::create('benefit', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->integer('typebeni')->nullable(), $t->decimal('ratebeni', 12, 2)->nullable()]);
+        Schema::create('benefit', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->integer('typebeni')->nullable(), $t->decimal('ratebeni', 12, 2)->nullable(), $t->integer('ssscon')->default(0)]);
         Schema::create('ovtime', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('dtremid')->nullable(), $t->date('dfdate')->nullable(), $t->date('dtdate')->nullable(), $t->text('lpurpos')->nullable(), $t->string('inam')->nullable(), $t->string('outam')->nullable(), $t->string('inpm')->nullable(), $t->string('outpm')->nullable(), $t->decimal('ratehr', 12, 2)->nullable(), $t->unsignedInteger('benifid')->nullable(), $t->unsignedInteger('otreq')->nullable()]);
         Schema::create('ovtimerec', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('dtremid')->nullable(), $t->unsignedInteger('ovtimeid')->nullable(), $t->date('ddate')->nullable(), $t->string('ftime')->nullable(), $t->decimal('ratehr', 12, 2)->nullable(), $t->unsignedInteger('benifid')->nullable(), $t->decimal('nohrs', 10, 3)->nullable(), $t->string('inam')->nullable(), $t->string('outam')->nullable(), $t->string('inpm')->nullable(), $t->string('outpm')->nullable(), $t->unsignedInteger('otreq')->nullable()]);
         Schema::create('service_charge_filings', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_id'), $t->date('filing_date'), $t->decimal('service_charge_amount', 12, 2), $t->string('status')->default('pending'), $t->unsignedInteger('approved_by')->nullable(), $t->boolean('applied_to_payroll')->default(false), $t->timestamps()]);
@@ -2120,6 +3049,8 @@ final class DepartmentApproverIntegrationTest extends TestCase
         Schema::create('employee_retention_withdrawal_requests', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_id'), $t->decimal('requested_amount',12,2), $t->decimal('current_balance_at_request',12,2)->default(0), $t->string('withdrawal_type')->nullable(), $t->date('effective_retention_end_date')->nullable(), $t->unsignedInteger('operations_manager_employee_id')->nullable(), $t->unsignedInteger('department_approver_employee_id')->nullable(), $t->string('department_approver_source')->nullable(), $t->string('operations_manager_status')->nullable(), $t->dateTime('operations_manager_approved_at')->nullable(), $t->dateTime('operations_manager_rejected_at')->nullable(), $t->text('operations_manager_rejection_reason')->nullable(), $t->unsignedInteger('operations_manager_action_user_id')->nullable(), $t->string('operations_manager_action_ip')->nullable(), $t->string('operations_manager_action_user_agent')->nullable(), $t->date('snapshot_deduction_start_date')->nullable(), $t->date('snapshot_deduction_end_date')->nullable(), $t->string('employee_signature_path')->nullable(), $t->string('status')->nullable(), $t->text('request_reason')->nullable(), $t->text('rejection_reason')->nullable(), $t->unsignedInteger('approved_by')->nullable(), $t->dateTime('approved_at')->nullable(), $t->unsignedInteger('released_by')->nullable(), $t->dateTime('released_at')->nullable(), $t->timestamps()]);
 
         (require database_path('migrations/2026_08_24_000014_make_travel_pass_operations_manager_nullable.php'))->up();
+        (require database_path('migrations/2026_08_25_000003_add_canonical_cutoff_scheduling_to_retention.php'))->up();
+        (require database_path('migrations/2026_08_26_000004_normalize_muser_positions.php'))->up();
     }
 
     private function travelPassManagerColumnIsNullable(): bool

@@ -23,7 +23,8 @@ function statusBadge(status) {
         completed: 'success'
     };
 
-    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(String(status || '').replaceAll('_', ' '))}</span>`;
+    const label = String(status || '').replaceAll('_', ' ');
+    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(label ? label.charAt(0).toUpperCase() + label.slice(1) : '')}</span>`;
 }
 
 function monthName(month) {
@@ -128,7 +129,7 @@ function loadRows() {
                 retentionRequestsTable.row.add([
                     escapeHtml(row.reference_no || ''),
                     `${escapeHtml(row.employee_code || '')} ${escapeHtml(row.employee_name || '')}`,
-                    money(row.deduction_amount),
+                    escapeHtml(row.deduction_display || money(row.deduction_amount)),
                     statusBadge(row.status),
                     escapeHtml(row.created_at || ''),
                     escapeHtml(row.approval_date || ''),
@@ -163,15 +164,14 @@ function updateEmployeePreview(employee) {
 }
 
 function updatePreview() {
-    const totalAmount = $('#totalAmount').val();
     const lines = [
         ['Employee', selectedEmployee?.employee_name || '-'],
         ['Employee Code', selectedEmployee?.employee_code || '-'],
-        ['Deduction', money($('#deductionAmount').val())],
+        ['Method', $('#deductionMethod option:selected').text() || '-'],
+        ['Amount / Percentage', $('#deductionMethod').val() === 'percentage' ? `${$('#deductionPercentage').val() || 0}%` : money($('#deductionAmount').val())],
         ['Retention Type', retentionTypeLabel($('#retentionType').val())],
-        ['Total Amount', totalAmount ? money(totalAmount) : 'Open-ended'],
         ['Mode', 'Payroll Deduction'],
-        ['Start Deduction Date', $('#deductionStartDate').val() || '-'],
+        ['Start', $('#adminRetentionStartCutoff').val() || '-'],
         ['Frequency', $('#deductionFrequency option:selected').text() || '-']
     ];
 
@@ -181,6 +181,37 @@ function updatePreview() {
             <strong class="text-end">${escapeHtml(item[1])}</strong>
         </div>
     `).join(''));
+}
+
+function syncRetentionControls() {
+    const percentage = $('#deductionMethod').val() === 'percentage';
+    const mandatory = $('#retentionType').val() === 'mandatory';
+    $('#adminRetentionFixedGroup').toggleClass('d-none', percentage);
+    $('#adminRetentionPercentageGroup').toggleClass('d-none', !percentage);
+    $('#deductionAmount').prop('required', !percentage);
+    $('#deductionPercentage').prop('required', percentage);
+    $('#adminRetentionApproverGroup').toggleClass('d-none', mandatory);
+    $('#mandatoryRetentionNotice').toggleClass('d-none', !mandatory);
+    $('#retentionWorkflowNotice').text(mandatory
+        ? 'Mandatory Retention activates immediately and bypasses Department approval and employee acknowledgment.'
+        : 'Discretionary Retention remains pending for Department approval and employee acknowledgment.');
+    $('#saveRetentionRequestBtn').text(mandatory ? 'Create and Activate' : 'Create Pending Request');
+    const month = String($('#adminRetentionEndMonth').val() || '').split('-');
+    $('#adminRetentionEndYearValue').val(month[0] || '');
+    $('#adminRetentionEndMonthValue').val(month[1] ? Number(month[1]) : '');
+    updatePreview();
+}
+
+function calculateRetentionSchedule() {
+    syncRetentionControls();
+    request({ method: 'POST', url: ROUTES.preview, data: $('#retentionRequestForm').serialize(), successCallback: function(response) {
+        const data = response.data || {}; const pct = data.percentage_preview;
+        $('#adminRetentionStartCutoff').val(data.start?.label || '-');
+        $('#adminRetentionSchedulePreview').removeClass('d-none').html(pct
+            ? `<strong>Preview only:</strong> ${money(pct.reference_gross)} reference gross (${escapeHtml(pct.source)}), estimated ${money(pct.estimated_deduction)} per cutoff, ${data.schedule_count} cutoff(s), estimated total ${money(pct.estimated_total)}.`
+            : `<strong>${data.schedule_count} cutoff(s)</strong> — calculated total ${money(data.calculated_total)}.`);
+        updatePreview();
+    }, errorCallback: xhr => validationError(xhr, 'Unable to calculate the Retention schedule.') });
 }
 
 function initSelects() {
@@ -223,8 +254,10 @@ function resetForm() {
     $('#retentionEmployeeSelect').val(null).trigger('change');
     $('#retentionType').val('');
     updateEmployeePreview(null);
-    $('#deductionStartDate').val(new Date().toISOString().slice(0, 10));
     $('#deductionFrequency').val('semi_monthly').trigger('change');
+    $('#deductionMethod').val('fixed_amount');
+    $('#adminRetentionSchedulePreview').addClass('d-none').empty();
+    syncRetentionControls();
     updatePreview();
 }
 
@@ -289,7 +322,7 @@ function showDetails(id) {
                     { label: 'Status', value: statusBadge(row.status), html: true },
                     { label: 'Created Date', value: row.created_at },
                     { label: 'Created By', value: row.created_by },
-                    { label: 'Deduction Amount', value: money(row.deduction_amount) },
+                    { label: 'Deduction', value: row.deduction_display || money(row.deduction_amount) },
                     { label: 'Total Amount', value: row.total_amount ? money(row.total_amount) : 'Open-ended' },
                     { label: 'Retention Type', value: row.retention_type_label || retentionTypeLabel(row.retention_type) },
                     { label: 'Purpose', value: row.purpose, w: 12 }
@@ -383,14 +416,18 @@ $(function () {
     });
 
     $('#retentionRequestForm input, #retentionRequestForm textarea, #retentionRequestForm select').on('input change', updatePreview);
+    $('#deductionMethod, #retentionType, #adminRetentionEndMonth').on('change', syncRetentionControls);
+    $('#btnAdminRetentionCalculate').on('click', calculateRetentionSchedule);
 
     $('#retentionRequestModal').on('hidden.bs.modal', resetForm);
 
     $('#retentionRequestForm').on('submit', function (event) {
         event.preventDefault();
+        syncRetentionControls();
         const button = $('#saveRetentionRequestBtn');
         const resetButton = function () {
-            button.prop('disabled', false).text('Create Pending Request');
+            button.prop('disabled', false);
+            syncRetentionControls();
         };
 
         button.prop('disabled', true).text('Creating...');

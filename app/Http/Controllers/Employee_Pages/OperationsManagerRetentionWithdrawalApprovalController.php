@@ -103,10 +103,19 @@ class OperationsManagerRetentionWithdrawalApprovalController extends Controller
             $payload['request_reason'] = $withdrawal->request_reason;
             $payload['deduction_start_date'] = optional($withdrawal->snapshot_deduction_start_date)->format('Y-m-d');
             $payload['deduction_end_date'] = optional($withdrawal->snapshot_deduction_end_date)->format('Y-m-d');
+            $payload['deduction_start_label'] = $this->cutoffLabel($withdrawal->snapshot_start_year, $withdrawal->snapshot_start_month, $withdrawal->snapshot_start_pay_period);
+            $payload['deduction_end_label'] = $this->cutoffLabel($withdrawal->snapshot_end_year, $withdrawal->snapshot_end_month, $withdrawal->snapshot_end_pay_period);
             $payload['effective_retention_end_date'] = optional($withdrawal->effective_retention_end_date)->format('Y-m-d');
         }
 
         return $payload;
+    }
+
+    private function cutoffLabel(mixed $year, mixed $month, mixed $period): string
+    {
+        return $year && $month && in_array((int) $period, [1, 2], true)
+            ? (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $period))->label()
+            : '';
     }
 
     private function currentEmployee(): EmployeeModel

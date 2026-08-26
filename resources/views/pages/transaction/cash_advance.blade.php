@@ -179,33 +179,22 @@
                         <input type="number" min="1" step="0.01" class="form-control" id="approvedAmount" name="approved_amount" required>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold">Amortization Basis</label>
-                        <select class="form-select" id="amortizationBasis" name="amortization_basis" required>
-                            <option value="deduction_amount">Deduction amount per payroll</option>
-                            <option value="number_of_payments">Number of payments</option>
-                        </select>
-                    </div>
-                    <div class="col-md-4" id="deductionPerPayrollGroup">
-                        <label class="form-label fw-semibold">Base Deduction Per Payroll</label>
-                        <input type="number" min="0.01" step="0.01" class="form-control" id="deductionPerPayroll" name="deduction_per_payroll">
-                    </div>
-                    <div class="col-md-4" id="numberOfPaymentsGroup">
-                        <label class="form-label fw-semibold">Planned Number of Payments</label>
-                        <input type="number" min="1" step="1" class="form-control" id="numberOfPayments" name="number_of_payments">
-                    </div>
-                    <div class="col-md-4">
                         <label class="form-label fw-semibold">Deduction Frequency</label>
                         <select class="form-select" id="deductionFrequency" name="deduction_frequency" required>
-                            <option value="semi_monthly">Every Payroll — 15th and Month-End</option>
-                            <option value="monthly_month_end">Monthly — Month-End Only</option>
+                            <option value="semi_monthly">Every 15th and 30th Cutoff</option>
+                            <option value="monthly_first_cutoff">Every 15th Cutoff Only</option>
+                            <option value="monthly_month_end">Every 30th Cutoff Only</option>
                         </select>
-                        <input type="hidden" id="deductionIntervalDays" name="deduction_interval_days" value="15">
-                        <small class="text-muted">Every Payroll deducts during both the 15th and month-end payrolls. Monthly deducts only during the month-end payroll.</small>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label fw-semibold">Start Deduction Date</label>
-                        <input type="date" class="form-control" id="startDeductionDate" name="start_deduction_date" required>
+                        <label class="form-label fw-semibold">Start of Deduction</label>
+                        <input class="form-control" id="cashAdvanceStartCutoff" value="Calculated from employee payroll state" readonly>
                     </div>
+                    <div class="col-md-4"><label class="form-label fw-semibold">End Month</label><input type="month" class="form-control" id="cashAdvanceEndMonth" required><input type="hidden" name="end_month" id="cashAdvanceEndMonthValue"><input type="hidden" name="end_year" id="cashAdvanceEndYearValue"></div>
+                    <div class="col-md-4"><label class="form-label fw-semibold">End Cutoff</label><select class="form-select" name="end_pay_period" id="cashAdvanceEndCutoff" required><option value="1">15th Cutoff</option><option value="2">30th Cutoff</option></select></div>
+                    <div class="col-md-4"><label class="form-label fw-semibold">Installments</label><input class="form-control" id="cashAdvanceInstallmentCount" readonly></div>
+                    <div class="col-md-4"><label class="form-label fw-semibold">Regular Amortization</label><input class="form-control" id="cashAdvanceRegularAmortization" readonly></div>
+                    <div class="col-md-4"><label class="form-label fw-semibold">Final Amortization</label><input class="form-control" id="cashAdvanceFinalAmortization" readonly></div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Deduction Type</label>
                         <select class="form-select" id="cashAdvanceDeductionId" name="deduction_id"></select>
@@ -215,7 +204,7 @@
                         <textarea class="form-control" id="approvalRemarks" name="remarks" rows="3"></textarea>
                     </div>
                 </div>
-                <div class="alert alert-light border small mt-3" id="amortizationPreview">Cash advance deductions are optional. The entire due amount is skipped when projected take-home would be ₱500.00 or less, or when the run has no earnings; skipped amounts carry forward.</div>
+                <div class="alert alert-light border small mt-3" id="amortizationPreview">Select the inclusive End Month/Cutoff, then calculate the server-authoritative amortization schedule.</div>
             </div>
             <div class="modal-footer">
                 <button type="submit" class="btn btn-primary">Approve</button>
@@ -269,6 +258,7 @@ window.pageConfig = {
         list: @json(route('transaction.cash_advance.list')),
         show: @json(route('transaction.cash_advance.show', ['id' => '__ID__'])),
         approve: @json(route('transaction.cash_advance.approve', ['id' => '__ID__'])),
+        preview: @json(route('transaction.cash_advance.preview', ['id' => '__ID__'])),
         reject: @json(route('transaction.cash_advance.reject', ['id' => '__ID__'])),
         deductions: @json(route('transaction.cash_advance.deductions')),
         print: @json(route('transaction.cash_advance.print', ['id' => '__ID__'])),

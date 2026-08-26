@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\ValueObjects\PayrollCutoff;
 use Illuminate\Database\Eloquent\Model;
 
 class EmployeeAccountChargeSchedule extends Model
@@ -67,5 +68,29 @@ class EmployeeAccountChargeSchedule extends Model
     public function deductions()
     {
         return $this->hasMany(EmployeeAccountChargeDeduction::class, 'employee_account_charge_schedule_id', 'id');
+    }
+
+    public function payrollCutoffLabel(): string
+    {
+        if ($this->payroll_year && $this->payroll_month && in_array((int) $this->payroll_period, [1, 2], true)) {
+            return (new PayrollCutoff(
+                (int) $this->payroll_year,
+                (int) $this->payroll_month,
+                (int) $this->payroll_period
+            ))->label();
+        }
+
+        return optional($this->scheduled_deduction_date)->format('Y-m-d') ?? '';
+    }
+
+    public function displayInstallmentSequence(): ?int
+    {
+        if ($this->installment_sequence === null) {
+            return null;
+        }
+
+        return $this->payroll_period !== null
+            ? (int) $this->installment_sequence
+            : (int) $this->installment_sequence + 1;
     }
 }

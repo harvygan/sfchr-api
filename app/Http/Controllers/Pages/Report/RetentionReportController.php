@@ -111,6 +111,8 @@ class RetentionReportController extends Controller
                 'rr.reference_no',
                 'rr.employee_id',
                 'rr.deduction_amount',
+                'rr.deduction_percentage',
+                'rr.deduction_method',
                 'rr.total_amount',
                 'rr.status',
                 'rr.created_at',
@@ -134,6 +136,9 @@ class RetentionReportController extends Controller
                 'employee_code' => $row->employee_code_snapshot ?: ($row->ecode ?? ''),
                 'employee_name' => $row->employee_name_snapshot ?: $this->employeeName($row->fname, $row->mname, $row->lname),
                 'deduction_amount' => (float) $row->deduction_amount,
+                'deduction_percentage' => $row->deduction_percentage !== null ? (float) $row->deduction_percentage : null,
+                'deduction_method' => $row->deduction_method,
+                'deduction_display' => $this->deductionDisplay($row->deduction_method, $row->deduction_percentage, $row->deduction_amount),
                 'total_amount' => $row->total_amount !== null ? (float) $row->total_amount : null,
                 'status' => $row->status,
                 'created_at' => $this->dateTimeText($row->created_at),
@@ -277,7 +282,7 @@ class RetentionReportController extends Controller
     {
         $payload = $this->authorizationData->build($this->authorizationFilters($request));
         $headers = ['Reference No.', 'Employee No.', 'Employee Name', 'Department', 'Retention Type', 'Source', 'Frequency', 'Deduction Amount', 'Authorized Total', 'Status', 'Approval Date'];
-        $rows = array_map(static fn (array $r) => [$r['reference_no'], $r['employee_code'], $r['employee_name'], $r['department'], $r['retention_type'], $r['source'], $r['frequency'], $r['deduction_amount'], $r['total_amount'], $r['status'], $r['approval_date']], $payload['rows']);
+        $rows = array_map(static fn (array $r) => [$r['reference_no'], $r['employee_code'], $r['employee_name'], $r['department'], $r['retention_type'], $r['source'], $r['frequency'], $r['deduction_display'], $r['total_amount'], $r['status'], $r['approval_date']], $payload['rows']);
         $file = $this->retentionWorkbook->create('Retention Authorization Report', $headers, $rows, $this->reportSettings->resolve(ReportExportSettingsService::RETENTION_SUMMARY), $payload['total_deduction']);
         return response()->download($file, 'retention_authorization_report.xlsx')->deleteFileAfterSend(true);
     }
@@ -291,7 +296,7 @@ class RetentionReportController extends Controller
 
     private function summaryPayload(Request $request): array
     {
-        $filters = $request->validate(['month' => ['required', 'integer', 'between:1,12'], 'year' => ['required', 'integer', 'between:2000,2100'], 'period_id' => ['nullable', 'integer'], 'run_key' => ['nullable', 'string', 'max:150'], 'branch_id' => ['nullable', 'integer'], 'department_id' => ['nullable', 'integer'], 'date_from' => ['nullable', 'date'], 'date_to' => ['nullable', 'date', 'after_or_equal:date_from']]);
+        $filters = $request->validate(['month' => ['required', 'integer', 'between:1,12'], 'year' => ['required', 'integer', 'between:2000,2100'], 'period_id' => ['nullable', 'integer', 'in:1,2'], 'run_key' => ['nullable', 'string', 'max:150'], 'branch_id' => ['nullable', 'integer'], 'department_id' => ['nullable', 'integer']]);
         return $this->summaryData->build($filters);
     }
 
@@ -318,6 +323,17 @@ class RetentionReportController extends Controller
         }
     }
 
+    private function deductionDisplay(mixed $method, mixed $percentage, mixed $amount): string
+    {
+        if ((string) $method === EmployeeRetentionRequest::TYPE_PERCENTAGE) {
+            $rate = rtrim(rtrim(number_format((float) $percentage, 4, '.', ''), '0'), '.');
+
+            return $rate . '% of Gross Income';
+        }
+
+        return number_format((float) $amount, 2);
+    }
+
     private function requestPayload(EmployeeRetentionRequest $request): array
     {
         return [
@@ -326,6 +342,9 @@ class RetentionReportController extends Controller
             'employee_name' => $request->employee_name_snapshot,
             'employee_code' => $request->employee_code_snapshot,
             'deduction_amount' => (float) $request->deduction_amount,
+            'deduction_percentage' => $request->deduction_percentage !== null ? (float) $request->deduction_percentage : null,
+            'deduction_method' => $request->deduction_method,
+            'deduction_display' => $this->deductionDisplay($request->deduction_method, $request->deduction_percentage, $request->deduction_amount),
             'total_amount' => $request->total_amount !== null ? (float) $request->total_amount : null,
             'status' => $request->status,
             'purpose' => $request->purpose,

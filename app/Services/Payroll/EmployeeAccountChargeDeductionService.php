@@ -89,6 +89,7 @@ class EmployeeAccountChargeDeductionService
         foreach (array_unique($chargeIds) as $chargeId) {
             $charge = EmployeeAccountCharge::find($chargeId);
             if ($charge) {
+                $this->refreshSuccessfulDeductionCount($charge);
                 $this->accountChargeService->recomputeChargeTotals($charge, $actorUserId);
             }
         }
@@ -151,6 +152,7 @@ class EmployeeAccountChargeDeductionService
         foreach (array_unique($chargeIds) as $chargeId) {
             $charge = EmployeeAccountCharge::find($chargeId);
             if ($charge) {
+                $this->refreshSuccessfulDeductionCount($charge);
                 $this->accountChargeService->recomputeChargeTotals($charge, $actorUserId);
             }
         }
@@ -169,6 +171,10 @@ class EmployeeAccountChargeDeductionService
         ?string $payrollRunKey = null
     ): Collection
     {
+        if (!in_array($period, [1, 2], true)) {
+            return collect();
+        }
+
         $payrollRunKey ??= sprintf('%04d-%02d-%d-%s-%s-%s', $year, $month, $period, $coverageType, $coverageFrom ?? '', $coverageTo ?? '');
         $coverageEnd = $coverageTo ?: Carbon::create($year, $month, 1)->endOfMonth()->toDateString();
         $charges = EmployeeAccountCharge::query()
@@ -194,6 +200,9 @@ class EmployeeAccountChargeDeductionService
                     ->whereIn('status', [EmployeeAccountChargeSchedule::STATUS_PENDING, EmployeeAccountChargeSchedule::STATUS_PARTIAL])
                     ->orderBy('installment_sequence')->get();
             } else {
+                // Canonical account-charge schedules are owned by payroll
+                // year + month + post period. Coverage type and dates remain
+                // audit metadata and must not suppress a matching schedule.
                 $schedules = $charge->schedules()->where('payroll_month', $month)->where('payroll_year', $year)->where('payroll_period', $period)
                     ->whereIn('status', [EmployeeAccountChargeSchedule::STATUS_PENDING, EmployeeAccountChargeSchedule::STATUS_PARTIAL])->get();
             }
@@ -330,6 +339,10 @@ class EmployeeAccountChargeDeductionService
                 $match['employee_account_charge_schedule_id'] = $scheduleId;
                 $match['payroll_run_key'] = $payrollRunKey;
             }
+            $existing = EmployeeAccountChargeDeduction::query()->where($match)->lockForUpdate()->first();
+            if ($existing?->status === EmployeeAccountChargeDeduction::STATUS_POSTED) {
+                return;
+            }
             $ledger = EmployeeAccountChargeDeduction::query()->updateOrCreate($match,
                 [
                     'employee_account_charge_schedule_id' => $scheduleId,
@@ -362,10 +375,10 @@ class EmployeeAccountChargeDeductionService
             $charge = EmployeeAccountCharge::find($chargeId);
             if ($charge) {
                 $charge->update([
-                    'successful_deduction_count' => (int) $charge->successful_deduction_count + 1,
                     'carryover_amount' => max(0, round((float) $charge->carryover_amount - (float) $amount, 2)),
                     'last_successful_deduction_date' => now()->toDateString(),
                 ]);
+                $this->refreshSuccessfulDeductionCount($charge);
                 $this->accountChargeService->recomputeChargeTotals($charge, $actorUserId);
 
                 $this->accountChargeService->writeHistory(
@@ -405,6 +418,15 @@ class EmployeeAccountChargeDeductionService
         $schedule->update([
             'deducted_amount' => $postedAmount,
             'status' => $status,
+        ]);
+    }
+
+    private function refreshSuccessfulDeductionCount(EmployeeAccountCharge $charge): void
+    {
+        $charge->update([
+            'successful_deduction_count' => $charge->deductions()
+                ->where('status', EmployeeAccountChargeDeduction::STATUS_POSTED)
+                ->count(),
         ]);
     }
 
