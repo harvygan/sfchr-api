@@ -180,16 +180,16 @@
                                 </div>
 
                                 <div class="otca-info-item">
-                                    <span class="otca-info-label">Immediate Superior</span>
+                                    <span class="otca-info-label" id="view_claim_department_approver_label">Department Approver</span>
                                     <div class="otca-info-value" id="view_immediate_superior"></div>
                                 </div>
 
-                                <div class="otca-info-item">
+                                <div class="otca-info-item" id="view_claim_legacy_hrad_item">
                                     <span class="otca-info-label">HRAD</span>
                                     <div class="otca-info-value" id="view_hrad"></div>
                                 </div>
 
-                                <div class="otca-info-item">
+                                <div class="otca-info-item" id="view_claim_legacy_approved_by_item">
                                     <span class="otca-info-label">Approved By</span>
                                     <div class="otca-info-value" id="view_approved_by"></div>
                                 </div>

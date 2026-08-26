@@ -129,6 +129,7 @@
   @include('shared.print-preview-modal')
   <script src="{{ asset('js/shared/print-preview-modal.js') }}"></script>
   {{-- Page-specific JS --}}
+  <script src="{{ asset('js/approval/department_approver_preview.js') }}"></script>
   @stack('scripts')
 
    @yield('scripts')

@@ -211,8 +211,24 @@
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label">Rate per Hour</label>
+                            <label class="form-label">OT Rate (%)</label>
                             <input type="number" step="0.001" min="0" class="form-control" id="rate_per_hour" name="rate_per_hour" required>
+                        </div>
+
+                        <div class="col-12 d-none" id="holidayRatePanel">
+                            <div class="holiday-rate-panel">
+                                <div class="holiday-rate-copy">
+                                    <div class="holiday-rate-title">
+                                        <i class="bi bi-calendar-check me-1"></i>
+                                        <span id="holidayRateTitle">Holiday detected</span>
+                                    </div>
+                                    <div class="holiday-rate-description" id="holidayRateDescription"></div>
+                                </div>
+                                <div class="form-check form-switch holiday-rate-switch">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="use_holiday_rate" name="use_holiday_rate" value="1">
+                                    <label class="form-check-label" for="use_holiday_rate">Use holiday rate</label>
+                                </div>
+                            </div>
                         </div>
 
                     </div>
@@ -242,6 +258,7 @@ window.pageConfig = {
         approved: @json(route('transaction.dtr_filling.overtime_request.approved')),
         modal: @json(route('transaction.dtr_filling.overtime_request.modal', ['id' => '__ID__'])),
         benefits: @json(route('transaction.dtr_filling.overtime_request.benefits')),
+        holidays: @json(route('transaction.dtr_filling.overtime_request.holidays')),
         process: @json(route('transaction.dtr_filling.overtime_request.process', ['id' => '__ID__']))
         ,print: @json(route('transaction.dtr_filling.overtime_request.print', ['id' => '__ID__']))
     },

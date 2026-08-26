@@ -519,6 +519,7 @@ function saveTO() {
         pm_in: $('#to_pm_in').val(),
         pm_out: $('#to_pm_out').val(),
         checked_by_id: $('#to_checked_by_id').val(),
+        department_approver_employee_id: $('#to_department_approver_employee_id').val(),
         approved_by_id: $('#to_approved_by_id').val(),
         is_payrollable: $('#to_is_payrollable').val(),
         allowance_type: $('#to_allowance_type').val(),

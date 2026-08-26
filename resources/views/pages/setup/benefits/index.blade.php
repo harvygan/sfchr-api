@@ -99,9 +99,9 @@
             <input type="text" class="form-control" name="ratebeni" placeholder="Enter rate (required for OT)">
           </div>
 
-          <div class="col-12">
+          <div class="col-12" id="BenefitComputationWrapper">
             <label class="form-label">Computation Type</label>
-            <select class="form-select" name="computation_type" required>
+            <select class="form-select" name="computation_type">
               <option value="fixed">Fixed Amount</option>
               <option value="per_day_present">Per Day Present</option>
             </select>

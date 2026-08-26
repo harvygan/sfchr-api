@@ -11,7 +11,7 @@ $(document).ready(function () {
      "<'dt-scroll'tr>" +
   "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
     columnDefs: [
-      { targets: 4, orderable: false, searchable: false, className: 'text-end' }
+      { targets: 5, orderable: false, searchable: false, className: 'text-end' }
     ]
   });
 
@@ -104,7 +104,7 @@ function load_Department() {
     data: null,
     successCallback: function (response) {
       parseDepartment(response.data.department);
-      parseHead(response.data.users);
+      parseHead(response.data.employees || []);
     }
   });
 }
@@ -114,7 +114,8 @@ function parseDepartment(res) {
 
   if (res && res.length > 0) {
     const rows = res.map(row => {
-      const headName = row.head ? (row.head.fullname || row.head.username || row.head.uname || '') : '';
+      const headName = row.department_head ? (row.department_head.full_name || '') : '';
+      const substituteName = row.substitute_head ? (row.substitute_head.full_name || '') : '';
 
       const actions = `
         ${window.departmentPermissions.update ? `
@@ -137,6 +138,7 @@ function parseDepartment(res) {
         `${row.code ?? ''}`,
         `${row.name ?? ''}`,
         headName,
+        substituteName,
         actions
       ];
     });
@@ -145,14 +147,17 @@ function parseDepartment(res) {
   }
 }
 
-function parseHead(users) {
-  const $dropdown = $('#departmentForm select[name="headid"]');
-  $dropdown.empty();
-  $dropdown.append('<option value="">-- Select Head --</option>');
+function parseHead(employees) {
+  const $dropdown = $('#departmentForm select[name="department_head_employee_id"]');
+  const $substitute = $('#departmentForm select[name="substitute_head_employee_id"]');
+  $dropdown.empty().append('<option value="">-- Select Department Head --</option>');
+  $substitute.empty().append('<option value="">-- Select Substitute Head --</option>');
 
-  $.each(users, function (_, user) {
-    const fullname = user.fullname || user.username || user.uname || 'No Name';
-    $dropdown.append(`<option value="${user.id}">${fullname}</option>`);
+  $.each(employees, function (_, employee) {
+    const fullname = employee.full_name || 'No Name';
+    const label = `${fullname}${employee.ecode ? ` (${employee.ecode})` : ''}`;
+    $dropdown.append(`<option value="${employee.id}">${label}</option>`);
+    $substitute.append(`<option value="${employee.id}">${label}</option>`);
   });
 }
 
@@ -166,12 +171,14 @@ function openDepartmentModal(dept = null) {
     $('#departmentForm input[name="id"]').val(dept.id);
     $('#departmentForm input[name="code"]').val(dept.code);
     $('#departmentForm input[name="name"]').val(dept.name);
-    $('#departmentForm select[name="headid"]').val(dept.headid || '');
+    $('#departmentForm select[name="department_head_employee_id"]').val(dept.department_head_employee_id || '');
+    $('#departmentForm select[name="substitute_head_employee_id"]').val(dept.substitute_head_employee_id || '');
   } else {
     $('#departmentModalTitle').text('Add Department');
     $('#departmentModalSubmit').html('<i class="fas fa-save me-1"></i> Save Department');
     $('#departmentForm input[name="id"]').val('');
-    $('#departmentForm select[name="headid"]').val('');
+    $('#departmentForm select[name="department_head_employee_id"]').val('');
+    $('#departmentForm select[name="substitute_head_employee_id"]').val('');
   }
 
   $('#departmentModal').modal('show');

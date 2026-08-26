@@ -180,16 +180,16 @@
                                 </div>
 
                                 <div class="otra-info-item">
-                                    <span class="otra-info-label">Immediate Superior</span>
+                                    <span class="otra-info-label" id="view_department_approver_label">Department Approver</span>
                                     <div class="otra-info-value" id="view_immediate_superior"></div>
                                 </div>
 
-                                <div class="otra-info-item">
+                                <div class="otra-info-item" id="view_legacy_hrad_item">
                                     <span class="otra-info-label">HRAD</span>
                                     <div class="otra-info-value" id="view_hrad"></div>
                                 </div>
 
-                                <div class="otra-info-item">
+                                <div class="otra-info-item" id="view_legacy_approved_by_item">
                                     <span class="otra-info-label">Approved By</span>
                                     <div class="otra-info-value" id="view_approved_by"></div>
                                 </div>

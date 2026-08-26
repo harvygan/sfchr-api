@@ -53,6 +53,7 @@ class Ovtimereq extends Model
         'delclaim',
         'hrrec',
         'hrrecclaim',
+        'department_approver_source',
     ];
 
     protected $casts = [
@@ -69,6 +70,7 @@ class Ovtimereq extends Model
         'approved_payable_start_at' => 'datetime',
         'approved_payable_end_at' => 'datetime',
         'manually_adjusted_at' => 'datetime',
+        'department_approver_source' => 'string',
     ];
 
     public function employee()

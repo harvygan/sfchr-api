@@ -141,16 +141,16 @@
                                     </div>
 
                                     <div class="col-md-6">
-                                        <label class="form-label">Immediate Superior</label>
+                                        <label class="form-label" id="claim_department_approver_label">Department Approver</label>
                                         <input type="text" class="form-control" id="immediate_superior" readonly>
                                     </div>
 
-                                    <div class="col-md-6">
+                                    <div class="col-md-6" id="claim_legacy_hrad_item">
                                         <label class="form-label">HRAD</label>
                                         <input type="text" class="form-control" id="hrad" readonly>
                                     </div>
 
-                                    <div class="col-md-6">
+                                    <div class="col-md-6" id="claim_legacy_approved_by_item">
                                         <label class="form-label">Approved By</label>
                                         <input type="text" class="form-control" id="approved_by" readonly>
                                     </div>

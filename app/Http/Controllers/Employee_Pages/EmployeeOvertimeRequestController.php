@@ -11,6 +11,7 @@ use App\Models\EmployeeModel;
 use App\Models\Evaluatorleave;
 use App\Models\Ovtimereq;
 use App\Services\DTR\OvertimeRegularScheduleService;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -25,7 +26,8 @@ class EmployeeOvertimeRequestController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
-        private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService
+        private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService,
+        private readonly DepartmentApproverResolver $departmentApproverResolver
     ) {
     }
 
@@ -206,26 +208,42 @@ class EmployeeOvertimeRequestController extends Controller
             'target_accomplishment' => ['nullable', 'string', 'max:2000'],
             'filed_by_id'           => ['nullable', 'integer', 'exists:employee,id'],
             'immediate_superior_id' => ['nullable', 'integer', 'exists:employee,id'],
+            'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'hrad_id'               => ['nullable', 'integer', 'exists:employee,id'],
-            'approved_by_id'        => ['required', 'integer', 'exists:employee,id'],
         ]);
 
         $employee = $this->currentEmployee();
-        $hrHead = $this->defaultHrHead();
         $segments = $this->validatedSegments($validated['ot_segments'] ?? []);
         $this->ensureHasPayableOvertimeOutsideRegularSchedule($employee, $segments);
         $firstSegment = $segments[0];
 
-        $visibleApproverId = (int) ($validated['approved_by_id'] ?? 0);
-
-        if ($visibleApproverId === (int) $employee->id) {
-            throw ValidationException::withMessages([
-                'approved_by_id' => 'You must select a different employee as approver.',
-            ]);
+        $legacyOvertime = !empty($validated['id'])
+            ? Ovtimereq::query()->where('id', $validated['id'])->where('emdtrid', $employee->dtrid)->first()
+            : null;
+        $resolution = $legacyOvertime && $legacyOvertime->department_approver_source === null
+            ? null
+            : $this->departmentApproverResolver->resolve($employee, 'overtime_request', $validated['inclusive_from'], $validated['inclusive_to']);
+        if ($legacyOvertime && $legacyOvertime->department_approver_source === null) {
+            $departmentApprover = $legacyOvertime->notedBy;
+            $departmentApproverSource = null;
+        } else {
+            if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
+                if ($resolution->fallbackCandidates === []) {
+                    throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+                }
+                try {
+                    $departmentApprover = $this->departmentApproverResolver->validateManualSelection($employee, 'overtime_request', $validated['inclusive_from'], $validated['inclusive_to'], (int) ($validated['department_approver_employee_id'] ?? 0));
+                } catch (\InvalidArgumentException $e) {
+                    throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
+                }
+                $departmentApproverSource = DepartmentApproverResolver::SOURCE_MANUAL;
+            } else {
+                $departmentApprover = $resolution->approver;
+                $departmentApproverSource = $resolution->approverType;
+            }
         }
 
-        $immediateSuperiorId = $this->nullableApproverId($validated['immediate_superior_id'] ?? null, $employee->id);
-        $hradId = $this->nullableApproverId($validated['hrad_id'] ?? null, $employee->id);
+        $isLegacyWorkflow = $legacyOvertime && $legacyOvertime->department_approver_source === null;
 
         $payload = [
             'emid'        => $employee->id,
@@ -236,13 +254,16 @@ class EmployeeOvertimeRequestController extends Controller
             'dinctdate'   => $validated['inclusive_to'],
             'targetacc'   => $validated['target_accomplishment'] ?? null,
             'reqby'       => (string) $employee->id,
-            'notedby'     => $immediateSuperiorId
-                ? (string) $immediateSuperiorId
-                : $this->nullableApproverId($employee->supervisor?->id, $employee->id),
-            'hrhead'      => $hradId
-                ? (string) $hradId
-                : $this->nullableApproverId($hrHead?->id, $employee->id),
-            'appro'       => isset($validated['approved_by_id']) ? (string) $validated['approved_by_id'] : null,
+            'notedby'     => (string) ($departmentApprover?->id ?? 0),
+            'department_approver_source' => $departmentApproverSource,
+            // New Department-approver requests have one employee-side approval.
+            // Preserve the legacy fields only while editing a historical row.
+            'hrhead'      => $isLegacyWorkflow
+                ? (string) ($validated['hrad_id'] ?? $legacyOvertime->hrhead ?? '')
+                : null,
+            'appro'       => $isLegacyWorkflow
+                ? (string) ($validated['approved_by_id'] ?? $legacyOvertime->appro ?? '')
+                : null,
             'amin'        => null,
             'amout'       => null,
             'pmin'        => null,
@@ -678,7 +699,9 @@ class EmployeeOvertimeRequestController extends Controller
             return 'Approved';
         }
 
-        return 'For approval of selected approver';
+        return $row->department_approver_source !== null
+            ? 'For approval of Department Approver'
+            : 'For approval of selected approver';
     }
 
     private function canEdit(Ovtimereq $row): bool

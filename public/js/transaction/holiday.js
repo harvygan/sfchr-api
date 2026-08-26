@@ -9,6 +9,7 @@ const dtDom =
 
 let holidayDT = null;
 let hTimer = null;
+let classificationDefinitions = [];
 
 function ajaxRequestCompat(options) {
     if (typeof ajaxRequest === 'function') {
@@ -72,8 +73,8 @@ function initDataTable() {
         },
         columnDefs: [
             { targets: [0], className: 'text-center' },
-            { targets: [10], className: 'text-center', orderable: false, searchable: false },
-            { targets: [11, 12, 13, 14, 15, 16, 17], visible: false, searchable: false }
+            { targets: [12], className: 'text-center', orderable: false, searchable: false },
+            { targets: [13, 14, 15, 16, 17, 18, 19, 20, 21], visible: false, searchable: false }
         ]
     });
 }
@@ -110,7 +111,7 @@ function initSelect2() {
         });
     }
 
-    $('#h_holiday_type, #h_pay_mode, #h_is_paid').each(function () {
+    $('#h_holiday_type, #h_pay_mode').each(function () {
         if (!$(this).hasClass('select2-hidden-accessible')) {
             $(this).select2({
                 ...s2Base,
@@ -182,6 +183,8 @@ function loadHoliday() {
                     escapeHtml(String(r.holiday_type || '').replaceAll('_', ' ') || '-'),
                     escapeHtml(String(r.pay_mode || '').replaceAll('_', ' ') || '-'),
                     escapeHtml(r.pay_percentage ?? '-'),
+                    escapeHtml(String(r.no_work_pay_mode || 'no_pay').replaceAll('_', ' ') || '-'),
+                    escapeHtml(r.no_work_pay_percentage ?? '-'),
                     escapeHtml(r.ot_percentage ?? '-'),
                     escapeHtml(r.rest_day_percentage ?? '-'),
                     buildActions(r.id ?? ''),
@@ -191,7 +194,9 @@ function loadHoliday() {
                     r.raw_date ?? '',
                     r.holiday_type ?? '',
                     r.pay_mode ?? '',
-                    r.is_paid ? '1' : '0'
+                    r.is_paid ? '1' : '0',
+                    r.no_work_pay_mode ?? (r.is_paid ? 'regular_rate' : 'no_pay'),
+                    r.no_work_pay_percentage ?? ''
                 ];
             });
 
@@ -214,7 +219,7 @@ function resetHolidayModal() {
         $('#h_branch').val('0').trigger('change.select2');
         $('#h_holiday_type').val('').trigger('change.select2');
         $('#h_pay_mode').val('').trigger('change.select2');
-        $('#h_is_paid').val('1').trigger('change.select2');
+        $('#h_is_paid').val('1');
     } else {
         $('#h_type').val('');
         $('#h_branch').val('0');
@@ -222,6 +227,197 @@ function resetHolidayModal() {
         $('#h_pay_mode').val('');
         $('#h_is_paid').val('1');
     }
+}
+
+function classificationLabel(code) {
+    const match = classificationDefinitions.find((item) => item.code === code);
+    return match?.name || String(code || '').replaceAll('_', ' ');
+}
+
+function syncClassificationOptions(selected = null) {
+    const select = $('#h_holiday_type');
+    const current = selected ?? select.val() ?? '';
+    select.find('option:not([value=""])').remove();
+
+    classificationDefinitions
+        .filter((item) => item.is_active || item.code === current)
+        .forEach((item) => {
+            select.append(`<option value="${escapeHtml(item.code)}">${escapeHtml(item.name)}</option>`);
+        });
+
+    select.val(current).trigger('change.select2');
+}
+
+function loadClassificationDefinitions(callback = null) {
+    ajaxRequestCompat({
+        method: 'GET',
+        url: ROUTES.classificationList,
+        successCallback: function (res) {
+            classificationDefinitions = res.data || [];
+            syncClassificationOptions();
+            renderClassificationTable();
+            if (typeof callback === 'function') callback();
+        },
+        errorCallback: function (xhr) {
+            handleValidationError(xhr, 'Unable to load pay classifications.');
+        }
+    });
+}
+
+function syncPaidHolidayDefault() {
+    const selected = classificationDefinitions.find((item) => item.code === $('#h_holiday_type').val());
+    if (!selected) return;
+
+    $('#h_is_paid').val(selected.default_no_work_pay_mode === 'no_pay' ? '0' : '1');
+}
+
+function resetClassificationForm() {
+    $('#classificationForm')[0].reset();
+    $('#pc_id').val('');
+    $('#pc_active').prop('checked', true);
+    $('#pc_sort_order').val('0');
+    $('#classificationFormTitle').text('Add Classification');
+    syncClassificationNoWorkPercentage();
+}
+
+function showClassificationForm(item = null) {
+    if (item) {
+        fillClassificationForm(item);
+    } else {
+        resetClassificationForm();
+    }
+
+    $('#classificationFormPanel').removeClass('d-none');
+    $('#pc_code').trigger('focus');
+}
+
+function hideClassificationForm() {
+    $('#classificationFormPanel').addClass('d-none');
+}
+
+function syncClassificationNoWorkPercentage() {
+    const enabled = $('#pc_no_work_mode').val() === 'percentage';
+    $('#pc_no_work_percentage')
+        .prop('disabled', !enabled)
+        .prop('required', enabled);
+    if (!enabled) $('#pc_no_work_percentage').val('');
+}
+
+function renderClassificationTable() {
+    const body = $('#classificationTable tbody');
+    body.empty();
+
+    if (!classificationDefinitions.length) {
+        body.append('<tr><td colspan="5" class="text-center text-muted">No pay classifications configured.</td></tr>');
+        return;
+    }
+
+    classificationDefinitions.forEach((item) => {
+        const noWorkRule = item.default_no_work_pay_mode === 'percentage'
+            ? `Configured percentage: ${item.default_no_work_pay_percentage ?? 0}%`
+            : String(item.default_no_work_pay_mode || 'no_pay').replaceAll('_', ' ');
+        const action = PERMISSIONS.edit || PERMISSIONS.delete
+            ? `<div class="d-flex justify-content-center gap-1">
+                ${PERMISSIONS.edit ? `<button type="button" class="btn btn-sm btn-outline-success pc-edit" data-id="${item.id}"><i class="fas fa-edit"></i></button>` : ''}
+                ${PERMISSIONS.delete ? `<button type="button" class="btn btn-sm btn-outline-danger pc-delete" data-id="${item.id}"><i class="fas fa-trash"></i></button>` : ''}
+               </div>`
+            : '<span class="text-muted small">No Access</span>';
+
+        body.append(`<tr>
+            <td><strong>${escapeHtml(item.name)}</strong><br><small class="text-muted">${escapeHtml(item.code)}</small></td>
+            <td class="small">${escapeHtml(item.description || '-')}</td>
+            <td class="small">${escapeHtml(noWorkRule)}</td>
+            <td>${item.is_active ? '<span class="badge bg-success-subtle text-success">Active</span>' : '<span class="badge bg-secondary-subtle text-secondary">Inactive</span>'}</td>
+            <td class="text-center">${action}</td>
+        </tr>`);
+    });
+}
+
+function fillClassificationForm(item) {
+    $('#pc_id').val(item.id);
+    $('#pc_code').val(item.code);
+    $('#pc_name').val(item.name);
+    $('#pc_description').val(item.description || '');
+    $('#pc_no_work_mode').val(item.default_no_work_pay_mode || 'no_pay');
+    $('#pc_no_work_percentage').val(item.default_no_work_pay_percentage ?? '');
+    $('#pc_sort_order').val(item.sort_order ?? 0);
+    $('#pc_active').prop('checked', !!item.is_active);
+    $('#classificationFormTitle').text('Edit Classification');
+    syncClassificationNoWorkPercentage();
+    $('#classificationFormPanel').removeClass('d-none');
+}
+
+function classificationPayload() {
+    return {
+        _token: CSRF,
+        id: $('#pc_id').val(),
+        code: $('#pc_code').val(),
+        name: $('#pc_name').val(),
+        description: $('#pc_description').val(),
+        default_no_work_pay_mode: $('#pc_no_work_mode').val(),
+        default_no_work_pay_percentage: $('#pc_no_work_percentage').val(),
+        sort_order: $('#pc_sort_order').val(),
+        is_active: $('#pc_active').is(':checked') ? 1 : 0
+    };
+}
+
+function saveClassification() {
+    if (!PERMISSIONS.edit && !PERMISSIONS.create) return;
+
+    const id = $('#pc_id').val();
+    const isEdit = Boolean(id);
+    if (isEdit && !PERMISSIONS.edit) return;
+    if (!isEdit && !PERMISSIONS.create) return;
+
+    ajaxRequestCompat({
+        method: 'POST',
+        url: isEdit ? ROUTES.classificationUpdate : ROUTES.classificationAdd,
+        data: classificationPayload(),
+        successCallback: function (res) {
+            Swal.fire(isEdit ? 'Updated' : 'Added', res.message || 'Pay classification saved.', 'success');
+            resetClassificationForm();
+            hideClassificationForm();
+            loadClassificationDefinitions();
+        },
+        errorCallback: function (xhr) {
+            handleValidationError(xhr, 'Failed to save pay classification.');
+        }
+    });
+}
+
+function deleteClassification(id) {
+    if (!PERMISSIONS.delete) return;
+
+    Swal.fire({
+        title: 'Delete classification?',
+        text: 'Used classifications cannot be deleted; deactivate them instead.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        confirmButtonText: 'Yes, delete it'
+    }).then((result) => {
+        if (!result.isConfirmed) return;
+        ajaxRequestCompat({
+            method: 'DELETE',
+            url: ROUTES.classificationDelete,
+            data: { _token: CSRF, id: id },
+            successCallback: function (res) {
+                Swal.fire('Deleted', res.message || 'Pay classification deleted.', 'success');
+                loadClassificationDefinitions();
+            },
+            errorCallback: function (xhr) {
+                handleValidationError(xhr, 'Failed to delete pay classification.');
+            }
+        });
+    });
+}
+
+function openClassificationSettings() {
+    resetClassificationForm();
+    hideClassificationForm();
+    loadClassificationDefinitions(function () {
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('classificationModal')).show();
+    });
 }
 
 function loadBranchesForHolidayModal(callback = null) {
@@ -320,13 +516,11 @@ function editHoliday(id) {
     }
 
     const description = rowData[2];
-    const branchId = rowData[12];
-    const type = rowData[13];
-    const rawDate = rowData[14];
-    const holidayType = rowData[15];
-    const payMode = rowData[16];
-    const isPaid = rowData[17];
-
+    const branchId = rowData[14];
+    const type = rowData[15];
+    const rawDate = rowData[16];
+    const holidayType = rowData[17];
+    const payMode = rowData[18];
     resetHolidayModal();
 
     loadBranchesForHolidayModal(function () {
@@ -334,22 +528,22 @@ function editHoliday(id) {
         $('#h_desc').val($('<div>').html(description).text());
         $('#h_date').val(rawDate);
         $('#h_pay_percentage').val(rowData[7] === '-' ? '' : rowData[7]);
-        $('#h_ot_percentage').val(rowData[8] === '-' ? '' : rowData[8]);
-        $('#h_rest_day_percentage').val(rowData[9] === '-' ? '' : rowData[9]);
+        $('#h_ot_percentage').val(rowData[10] === '-' ? '' : rowData[10]);
+        $('#h_rest_day_percentage').val(rowData[11] === '-' ? '' : rowData[11]);
 
         if ($.fn.select2) {
             $('#h_type').val(String(type)).trigger('change.select2');
             $('#h_branch').val(String(branchId)).trigger('change.select2');
             $('#h_holiday_type').val(String(holidayType)).trigger('change.select2');
             $('#h_pay_mode').val(String(payMode)).trigger('change.select2');
-            $('#h_is_paid').val(String(isPaid)).trigger('change.select2');
         } else {
             $('#h_type').val(String(type));
             $('#h_branch').val(String(branchId));
             $('#h_holiday_type').val(String(holidayType));
             $('#h_pay_mode').val(String(payMode));
-            $('#h_is_paid').val(String(isPaid));
         }
+
+        $('#h_is_paid').val(rowData[19] ?? '1');
 
         $('#holidayModalTitle').text('Edit Holiday');
         $('#holidaySaveBtn')
@@ -447,6 +641,33 @@ function bindEvents() {
         holidayAutoLoad();
     });
 
+    $('#btnPayClassificationSettings').on('click', function () {
+        openClassificationSettings();
+    });
+
+    $('#h_holiday_type').on('change', syncPaidHolidayDefault);
+
+    $('#btnAddClassification').on('click', function () {
+        showClassificationForm();
+    });
+
+    $('#pc_no_work_mode').on('change', syncClassificationNoWorkPercentage);
+    $('#pc_reset').on('click', resetClassificationForm);
+    $('#pc_cancel').on('click', function () {
+        hideClassificationForm();
+        resetClassificationForm();
+    });
+    $('#pc_save').on('click', saveClassification);
+
+    $('#classificationTable tbody').on('click', '.pc-edit', function () {
+        const item = classificationDefinitions.find((definition) => String(definition.id) === String($(this).data('id')));
+        if (item) showClassificationForm(item);
+    });
+
+    $('#classificationTable tbody').on('click', '.pc-delete', function () {
+        deleteClassification($(this).data('id'));
+    });
+
     $('#btnAddHoliday').on('click', function () {
         openHolidayModal(false);
     });
@@ -466,6 +687,7 @@ $(document).ready(function () {
     bindEvents();
 
     if (PERMISSIONS.view) {
+        loadClassificationDefinitions();
         loadHoliday();
     }
 });

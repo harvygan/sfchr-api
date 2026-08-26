@@ -49,6 +49,7 @@ class LeaveFile extends Model
         'remslnoday',
         'remvlnoday',
         'hrrev',
+        'department_approver_source',
     ];
 
     protected $casts = [
@@ -71,6 +72,7 @@ class LeaveFile extends Model
         'remslnoday' => 'float',
         'remvlnoday' => 'float',
         'hrrev' => 'integer',
+        'department_approver_source' => 'string',
         'filingdate' => 'date',
         'dinctdate' => 'date',
         'dincfdate' => 'date',

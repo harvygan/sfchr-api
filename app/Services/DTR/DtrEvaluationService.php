@@ -317,8 +317,13 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         $actualPmOut = $this->normalizeNullableTime($row['pmout'] ?? null);
         $scheduledPmOut = $this->normalizeNullableTime($schedule['pm_out'] ?? null);
 
+        // An approved OT request separates regular time from OT in the DTR:
+        // the regular PM OUT is the scheduled departure, while the filed or
+        // HR-adjusted OT window is reflected as OT. If there is no approved
+        // OT, preserve the actual PM OUT and do not create payable OT fields.
         if (
-            $actualPmOut !== null
+            $approvedWindows !== []
+            && $actualPmOut !== null
             && $scheduledPmOut !== null
             && $this->minutesOfDay($actualPmOut) > $this->minutesOfDay($scheduledPmOut)
         ) {
@@ -333,21 +338,9 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
                 continue;
             }
 
-            if ($actualPmOut !== null) {
-                $otEnd = $this->minutesOfDay($actualPmOut) < $this->minutesOfDay($end)
-                    ? $actualPmOut
-                    : $end;
-
-                if ($this->minutesOfDay($otEnd) > $this->minutesOfDay($start)) {
-                    $row['otin'] = $start;
-                    $row['otout'] = $otEnd;
-                    break;
-                }
-            } elseif (count($approvedWindows) === 1) {
-                $row['otin'] = $start;
-                $row['otout'] = $end;
-                break;
-            }
+            $row['otin'] = $start;
+            $row['otout'] = $end;
+            break;
         }
 
         return $row;
@@ -792,10 +785,31 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             ];
         }
 
-        $amIn = $this->lateFromIn($row?->amin, $schedule['am_in']);
-        $amOut = $this->lateFromOut($row?->amout, $schedule['am_out']);
-        $pmIn = $this->lateFromIn($row?->pmin, $schedule['pm_in']);
-        $pmOut = $this->lateFromOut($row?->pmout, $schedule['pm_out']);
+        // A completely absent half-day must not be reported as both late and
+        // undertime. For example, a PM-only attendance has no AM punches, so
+        // the AM side is an absence/missing half-day, not a 2-hour late and a
+        // 2-hour undertime penalty. Keep the existing missing-punch treatment
+        // for a half that has only one punch.
+        $amInTime = $this->normalizeNullableTime($row?->amin ?? null);
+        $amOutTime = $this->normalizeNullableTime($row?->amout ?? null);
+        $pmInTime = $this->normalizeNullableTime($row?->pmin ?? null);
+        $pmOutTime = $this->normalizeNullableTime($row?->pmout ?? null);
+
+        $amHasCompletePair = $amInTime !== null && $amOutTime !== null;
+        $pmHasCompletePair = $pmInTime !== null && $pmOutTime !== null;
+
+        $amIn = $pmHasCompletePair && $amInTime === null && $amOutTime === null
+            ? 0
+            : $this->lateFromIn($amInTime, $schedule['am_in']);
+        $amOut = $pmHasCompletePair && $amInTime === null && $amOutTime === null
+            ? 0
+            : $this->lateFromOut($amOutTime, $schedule['am_out']);
+        $pmIn = $amHasCompletePair && $pmInTime === null && $pmOutTime === null
+            ? 0
+            : $this->lateFromIn($pmInTime, $schedule['pm_in']);
+        $pmOut = $amHasCompletePair && $pmInTime === null && $pmOutTime === null
+            ? 0
+            : $this->lateFromOut($pmOutTime, $schedule['pm_out']);
 
         if ($this->isContinuousSingleInOutRow($row)) {
             $amOut = 0;
@@ -907,7 +921,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
         return DB::table('holiday')
             ->where('ddate', $date)
-            ->where('branchhol', $branchId)
+            ->whereIn('branchhol', array_values(array_unique([0, $branchId])))
             ->exists();
     }
 
@@ -1104,8 +1118,11 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
     private function approvedRequestWindow(Ovtimereq $request, string $date): ?array
     {
-        $start = $request->approved_payable_start_at ?: $request->ot_start_at;
-        $end = $request->approved_payable_end_at ?: $request->ot_end_at;
+        $useHrAdjustedWindow = (string) ($request->hrrec ?? '0') === '1'
+            && $request->approved_payable_start_at
+            && $request->approved_payable_end_at;
+        $start = $useHrAdjustedWindow ? $request->approved_payable_start_at : $request->ot_start_at;
+        $end = $useHrAdjustedWindow ? $request->approved_payable_end_at : $request->ot_end_at;
         if (empty($start) || empty($end)) {
             return null;
         }
@@ -1124,7 +1141,11 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
     private function approvedRequestWindows(Ovtimereq $request, string $date): array
     {
-        if ($request->approved_payable_start_at && $request->approved_payable_end_at) {
+        $useHrAdjustedWindow = (string) ($request->hrrec ?? '0') === '1'
+            && $request->approved_payable_start_at
+            && $request->approved_payable_end_at;
+
+        if ($useHrAdjustedWindow) {
             $window = $this->approvedRequestWindow($request, $date);
 
             return $window ? [$window] : [];
@@ -1325,7 +1346,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
     private function normalizeNullableTime($value): ?string
     {
         $normalized = $this->normalizeTime($value);
-        return $normalized === '' || $normalized === '00:00:00' ? null : $normalized;
+        return in_array($normalized, ['', '0', '00:00:00'], true) ? null : $normalized;
     }
 
     private function timeDiffMinutes($from, $to): int

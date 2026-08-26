@@ -92,6 +92,13 @@
   align-items:start;
 }
 
+.oba-column{
+  display:flex;
+  flex-direction:column;
+  gap:18px;
+  min-width:0;
+}
+
 .oba-card-full{
   grid-column:1 / -1;
 }
@@ -184,6 +191,32 @@
   color:#344054;
   white-space:pre-wrap;
   word-break:break-word;
+}
+
+.oba-content-box-compact{
+  min-height:0;
+}
+
+.oba-time-format-note{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+  margin-bottom:14px;
+  color:#667085;
+  font-size:.85rem;
+}
+
+.oba-time-format-note span{
+  border:1px solid var(--oba-border);
+  border-radius:999px;
+  padding:6px 10px;
+  background:#fff;
+  font-weight:600;
+}
+
+.oba-time-format-note em{
+  color:#ff5c68;
 }
 
 #approvalModal .form-label{

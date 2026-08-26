@@ -216,9 +216,11 @@
                                     <input type="number" class="form-control" id="totalAmount" name="total_amount" min="0.01" step="0.01" placeholder="Optional">
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label fw-semibold" for="retentionOperationsManagerSelect">Operations Manager / Approver</label>
-                                    <select class="form-select" id="retentionOperationsManagerSelect" name="operations_manager_employee_id" required></select>
-                                    <div class="form-text">Manager approval is required before the employee can acknowledge this HR-filed request.</div>
+                                    <label class="form-label fw-semibold">Department Approver</label>
+                                    <input type="hidden" name="department_approver_employee_id" id="departmentApproverEmployeeId">
+                                    <div class="department-approver-preview" data-department-approver data-department-approver-type="retention" data-employee-selector="#retentionEmployeeSelect" data-from-selector="#deductionStartDate" data-to-selector="#deductionStartDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
+                                        <div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Choose an employee to resolve the Department approver.</div><select class="form-select" data-approver-fallback style="display:none"></select>
+                                    </div>
                                 </div>
                                 <div class="col-md-12">
                                     <label class="form-label fw-semibold">Purpose</label>

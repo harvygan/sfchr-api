@@ -9,9 +9,9 @@ use App\Models\CashAdvance;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeAccountCharge;
 use App\Services\CashAdvanceAdditionalDeductionService;
-use App\Services\Approval\ApprovalFlowResolver;
 use App\Services\EmployeeAccountChargeService;
 use App\Services\CashAdvancePrintService;
+use App\Services\Approval\DepartmentApproverResolver;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,8 +24,8 @@ class EmployeeCashAdvanceController extends Controller
     public function __construct(
         private readonly EmployeeAccountChargeService $accountChargeService,
         private readonly CashAdvancePrintService $printService,
-        private readonly ApprovalFlowResolver $approvalFlowResolver
-        ,private readonly CashAdvanceAdditionalDeductionService $additionalDeductionService
+        private readonly CashAdvanceAdditionalDeductionService $additionalDeductionService,
+        private readonly DepartmentApproverResolver $departmentApproverResolver
     ) {
         $this->middleware('permission:view employee cash advance');
     }
@@ -96,26 +96,28 @@ class EmployeeCashAdvanceController extends Controller
             'purpose' => ['required', 'string', 'max:4000'],
             'preferred_terms' => ['nullable', 'string', 'max:255'],
             'authorized_for_deduction' => ['accepted'],
-            'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id', 'different:employee_id'],
+            'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
+            'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'employee_signature' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
         ]);
 
-        $checkedById = $this->approvalFlowResolver->checkedByDepartmentHeadId($employee)
-            ?: (int) ($validated['operations_manager_employee_id'] ?? 0);
-        $approvedByEmployeeId = $this->approvalFlowResolver->managerOrGeneralManagerId(
-            !empty($validated['operations_manager_employee_id']) ? (int) $validated['operations_manager_employee_id'] : null
-        );
-
-        if ($checkedById <= 0) {
-            throw ValidationException::withMessages([
-                'operations_manager_employee_id' => 'Please select a department head checker or configure the employee department head.',
-            ]);
+        $resolution = $this->departmentApproverResolver->resolve($employee, 'cash_advance', now()->toDateString());
+        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
+            if ($resolution->fallbackCandidates === []) {
+                throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+            }
+            try {
+                $approver = $this->departmentApproverResolver->validateManualSelection($employee, 'cash_advance', now()->toDateString(), null, (int) ($validated['department_approver_employee_id'] ?? 0));
+            } catch (\InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
+            }
+            $source = DepartmentApproverResolver::SOURCE_MANUAL;
+        } else {
+            $approver = $resolution->approver;
+            $source = $resolution->approverType;
         }
-
-        if ((int) $checkedById === (int) $employee->id) {
-            throw ValidationException::withMessages([
-                'operations_manager_employee_id' => 'Please select another employee as Department Head checker.',
-            ]);
+        if (! $approver) {
+            throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
         }
 
         $signaturePath = $request->file('employee_signature')?->store('cash-advance-signatures', 'public');
@@ -130,8 +132,11 @@ class EmployeeCashAdvanceController extends Controller
             'authorized_at' => now(),
             'authorized_by_user_id' => Auth::id(),
             'requires_manager_approval' => true,
-            'operations_manager_employee_id' => $checkedById,
-            'approved_by_employee_id' => $approvedByEmployeeId ?: null,
+            'operations_manager_employee_id' => null,
+            'department_approver_employee_id' => $approver->id,
+            'department_approver_source' => $source,
+            'workflow_version' => 'department_head_substitute_v1',
+            'approved_by_employee_id' => null,
             'operations_manager_status' => CashAdvance::MANAGER_STATUS_PENDING,
             'employee_signature_path' => $signaturePath,
             'status' => CashAdvance::STATUS_PENDING,

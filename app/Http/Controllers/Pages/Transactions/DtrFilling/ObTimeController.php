@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\OBTime;
 use App\Services\OfficialBusinessPrintService;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
@@ -24,7 +25,8 @@ class ObTimeController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
-        private readonly OfficialBusinessPrintService $printService
+        private readonly OfficialBusinessPrintService $printService,
+        private readonly DepartmentApproverResolver $departmentApproverResolver
     )
     {
         $this->middleware('permission:transaction official business')->only([
@@ -109,7 +111,14 @@ class ObTimeController extends Controller
                 'pm_out'        => $this->normalizeTime($row->toutpm),
                 'noted_by_id'   => $row->noteid,
                 'noted_by'      => $row->notedEmployee?->full_name ?? '',
+                'is_payrollable' => (bool) $row->is_payrollable,
+                'allowance_type' => $row->allowance_type ?? 'none',
+                'allowance_rate' => $row->allowance_rate,
+                'allowance_days' => $row->allowance_days,
+                'allowance_amount' => $row->allowance_amount,
+                'allowance_remarks' => $row->allowance_remarks,
                 'status'        => $this->resolveStatus($row),
+                'can_edit'      => $this->canEdit($row),
             ];
         });
 
@@ -162,7 +171,14 @@ class ObTimeController extends Controller
                 'pm_out'        => $this->normalizeTime($row->toutpm),
                 'noted_by_id'   => $row->noteid,
                 'noted_by'      => $row->notedEmployee?->full_name ?? '',
+                'is_payrollable' => (bool) $row->is_payrollable,
+                'allowance_type' => $row->allowance_type ?? 'none',
+                'allowance_rate' => $row->allowance_rate,
+                'allowance_days' => $row->allowance_days,
+                'allowance_amount' => $row->allowance_amount,
+                'allowance_remarks' => $row->allowance_remarks,
                 'status'        => $this->resolveStatus($row),
+                'can_edit'      => $this->canEdit($row),
             ],
         ]);
     }
@@ -246,20 +262,47 @@ class ObTimeController extends Controller
             'am_out'       => ['required', 'date_format:H:i'],
             'pm_in'        => ['required', 'date_format:H:i'],
             'pm_out'       => ['required', 'date_format:H:i'],
-            'noted_by_id'  => ['required', 'integer', 'exists:employee,id'],
+            'noted_by_id'  => ['nullable', 'integer', 'exists:employee,id'],
+            'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
+            'is_payrollable' => ['nullable', 'boolean'],
+            'allowance_type' => ['nullable', 'in:none,fixed,per_day,custom'],
+            'allowance_rate' => ['nullable', 'numeric', 'min:0'],
+            'allowance_days' => ['nullable', 'numeric', 'min:0'],
+            'allowance_amount' => ['nullable', 'numeric', 'min:0'],
+            'allowance_remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        $allowancePayload = $this->computedAllowancePayload($validated);
+
         $employee = EmployeeModel::query()
-            ->select('id', 'dtrid', 'ecode', 'lname', 'fname', 'mname')
+            ->select('id', 'dtrid', 'dept', 'emrem', 'ecode', 'lname', 'fname', 'mname')
             ->findOrFail($validated['employee_id']);
-        $notedBy = EmployeeModel::query()
-            ->select('id', 'ecode', 'lname', 'fname', 'mname')
-            ->findOrFail($validated['noted_by_id']);
+        $legacyRecord = !empty($validated['id'])
+            ? OBTime::query()->officialBusiness()->where('id', $validated['id'])->where('dtremid', $employee->dtrid)->firstOrFail()
+            : null;
+        $resolution = $legacyRecord && $legacyRecord->department_approver_source === null
+            ? null
+            : $this->departmentApproverResolver->resolve($employee, 'official_business', $validated['travel_from'], $validated['travel_to']);
+        $approverSource = $legacyRecord && $legacyRecord->department_approver_source === null
+            ? null
+            : $resolution->approverType;
+        if ($legacyRecord && $legacyRecord->department_approver_source === null) {
+            $notedBy = EmployeeModel::query()->find((int) ($legacyRecord->noteid ?? 0));
+        } elseif ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
+            try {
+                $notedBy = $this->departmentApproverResolver->validateManualSelection($employee, 'official_business', $validated['travel_from'], $validated['travel_to'], (int) ($validated['department_approver_employee_id'] ?? 0));
+            } catch (\InvalidArgumentException $e) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
+            }
+            $approverSource = DepartmentApproverResolver::SOURCE_MANUAL;
+        } else {
+            $notedBy = $resolution->approver;
+        }
 
         $actionKey = !empty($validated['id']) ? 'update' : 'create';
         $activity = '';
 
-        DB::transaction(function () use ($validated, $employee, $notedBy, &$activity, $actionKey): void {
+        DB::transaction(function () use ($validated, $employee, $notedBy, $approverSource, $allowancePayload, &$activity, $actionKey): void {
             $oldSnapshot = null;
 
             if (!empty($validated['id'])) {
@@ -267,6 +310,8 @@ class ObTimeController extends Controller
                     ->officialBusiness()
                     ->with(['employee', 'notedEmployee'])
                     ->findOrFail($validated['id']);
+
+                abort_if(!$this->canEdit($ob), 422, 'This official business record cannot be edited while approval is pending.');
 
                 $oldSnapshot = [
                     'employee' => $ob->employee,
@@ -312,8 +357,18 @@ class ObTimeController extends Controller
             $ob->toutpm = $validated['pm_out'] . ':00';
             $ob->noday = $this->computeNumberOfDays($validated['travel_from'], $validated['travel_to']);
             $ob->noteid = $notedBy->id;
+            $ob->department_approver_source = $approverSource;
             $ob->noteapp = 1;
             $ob->obtype = 0;
+            $ob->fill($allowancePayload);
+            $ob->approved_allowance_amount = null;
+            $ob->allowance_approval_remarks = null;
+            $ob->allowance_approved_by = null;
+            $ob->allowance_approved_at = null;
+            $ob->allowance_applied_to_payroll = false;
+            $ob->allowance_payroll_id = null;
+            $ob->allowance_payrelease_id = null;
+            $ob->allowance_applied_at = null;
             $ob->save();
 
             $ob->dailyRecords()->delete();
@@ -436,6 +491,12 @@ class ObTimeController extends Controller
 
     private function resolveStatus(OBTime $row): string
     {
+        if (in_array((int) $row->saplv, [8, 9], true) || (int) $row->obtype === 9) {
+            return (int) $row->saplv === 9
+                ? 'Disapproved of head superior'
+                : 'Disapproved of immediate superior';
+        }
+
         return match ((int) $row->noteapp) {
             1 => 'For approval of immediate superior',
             2 => 'For approval of head superior',
@@ -445,12 +506,56 @@ class ObTimeController extends Controller
         };
     }
 
+    private function canEdit(OBTime $row): bool
+    {
+        return (int) $row->typerec === self::TYPE_OFFICIAL_BUSINESS
+            && !in_array((int) $row->noteapp, [1, 2], true);
+    }
+
     private function computeNumberOfDays(string $from, string $to): float
     {
         $start = Carbon::parse($from)->startOfDay();
         $end = Carbon::parse($to)->startOfDay();
 
         return (float) ($start->diffInDays($end) + 1);
+    }
+
+    private function computedAllowancePayload(array $validated): array
+    {
+        $enabled = (bool) ($validated['is_payrollable'] ?? false);
+        $type = $enabled ? (string) ($validated['allowance_type'] ?? 'none') : 'none';
+        $rate = round((float) ($validated['allowance_rate'] ?? 0), 2);
+        $days = $validated['allowance_days'] ?? null;
+        $days = $days === null || $days === '' ? null : round((float) $days, 2);
+        $amount = round((float) ($validated['allowance_amount'] ?? 0), 2);
+
+        if (!$enabled || $type === 'none') {
+            return [
+                'is_payrollable' => false,
+                'allowance_type' => 'none',
+                'allowance_rate' => 0,
+                'allowance_days' => null,
+                'allowance_amount' => 0,
+                'allowance_remarks' => null,
+            ];
+        }
+
+        if ($type === 'per_day') {
+            $days ??= $this->computeNumberOfDays($validated['travel_from'], $validated['travel_to']);
+            $amount = round($rate * $days, 2);
+        } elseif ($type === 'fixed') {
+            $days = 1;
+            $amount = $rate;
+        }
+
+        return [
+            'is_payrollable' => true,
+            'allowance_type' => $type,
+            'allowance_rate' => $rate,
+            'allowance_days' => $days,
+            'allowance_amount' => $amount,
+            'allowance_remarks' => trim((string) ($validated['allowance_remarks'] ?? '')) ?: null,
+        ];
     }
 
     private function normalizeTime(mixed $value): ?string

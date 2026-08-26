@@ -9,6 +9,7 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Services\EmployeeRetentionFilingPrintService;
 use App\Services\RetentionRequestService;
+use App\Services\Approval\DepartmentApproverResolver;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +24,8 @@ class EmployeeRetentionFilingController extends Controller
 
     public function __construct(
         private readonly RetentionRequestService $requestService,
-        private readonly EmployeeRetentionFilingPrintService $printService
+        private readonly EmployeeRetentionFilingPrintService $printService,
+        private readonly DepartmentApproverResolver $departmentApproverResolver
     ) {
         $this->middleware('permission:employee retention filing')->except(['print']);
         $this->middleware('permission:employee retention filing print')->only(['print']);
@@ -96,16 +98,12 @@ class EmployeeRetentionFilingController extends Controller
             'deduction_start_date' => ['required', 'date'],
             'deduction_end_date' => ['required', 'date', 'after_or_equal:deduction_start_date'],
             'deduction_frequency' => ['required', 'in:semi_monthly,monthly_month_end,15,30'],
-            'operations_manager_employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
+            'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'purpose' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $manager = EmployeeModel::query()->findOrFail($validated['operations_manager_employee_id']);
-        if ((int) $manager->id === (int) $employee->id) {
-            throw ValidationException::withMessages([
-                'operations_manager_employee_id' => 'You must select a different employee as Operations Manager approver.',
-            ]);
-        }
+        [$manager, $source] = $this->resolveDepartmentApprover($employee, $validated);
 
         $startDate = Carbon::parse($validated['deduction_start_date']);
 
@@ -126,6 +124,8 @@ class EmployeeRetentionFilingController extends Controller
                 'deduction_frequency' => $validated['deduction_frequency'],
                 'deduction_end_date' => $validated['deduction_end_date'],
                 'operations_manager_employee_id' => (int) $manager->id,
+                'department_approver_employee_id' => (int) $manager->id,
+                'department_approver_source' => $source,
                 'operations_manager_snapshot' => $manager->full_name,
                 'noted_by_snapshot' => self::FIXED_NOTED_BY,
             ],
@@ -139,6 +139,26 @@ class EmployeeRetentionFilingController extends Controller
             'message' => 'Retention request filed successfully.',
             'data' => $this->payload($retentionRequest->loadMissing('operationsManager')),
         ]);
+    }
+
+    private function resolveDepartmentApprover(EmployeeModel $employee, array $validated): array
+    {
+        $resolution = $this->departmentApproverResolver->resolve($employee, 'retention', now()->toDateString());
+        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
+            if ($resolution->fallbackCandidates === []) {
+                throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+            }
+            try {
+                $candidate = $this->departmentApproverResolver->validateManualSelection($employee, 'retention', now()->toDateString(), null, (int) ($validated['department_approver_employee_id'] ?? 0));
+            } catch (\InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
+            }
+            return [$candidate, DepartmentApproverResolver::SOURCE_MANUAL];
+        }
+        if (! $resolution->approver) {
+            throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+        }
+        return [$resolution->approver, $resolution->approverType];
     }
 
     public function show(int $id): JsonResponse

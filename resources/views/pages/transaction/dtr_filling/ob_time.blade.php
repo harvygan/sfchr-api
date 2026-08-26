@@ -4,7 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/obtime.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/obtime.css') }}?v={{ filemtime(public_path('assets/css/transaction/dtr_filling/obtime.css')) }}">
 @endpush
 
 @section('content')
@@ -92,6 +92,7 @@
             <input type="hidden" name="id" id="ob_id">
             <input type="hidden" name="employee_id" id="employee_id">
             <input type="hidden" name="noted_by_id" id="noted_by_id">
+            <input type="hidden" name="department_approver_employee_id" id="department_approver_employee_id">
 
             <div class="modal-header">
                 <div class="ob-modal-title">
@@ -130,27 +131,15 @@
 
                                     <div class="col-md-8">
                                         <label class="form-label" for="employee_name">Employee</label>
-                                        <div class="input-group">
-                                            <input type="text" class="form-control" id="employee_name" placeholder="Select employee..." readonly required>
-                                            <button class="btn btn-outline-primary" type="button" id="btnPickEmployee">
-                                                <i class="bi bi-search"></i>
-                                            </button>
-                                            <button class="btn btn-outline-danger" type="button" id="btnClearEmployee">
-                                                <i class="bi bi-x-lg"></i>
-                                            </button>
-                                        </div>
+                                        <input type="text" class="form-control" id="employee_name" placeholder="Select employee..." readonly required>
                                     </div>
 
                                     <div class="col-12">
-                                        <label class="form-label" for="noted_by_name">Approved By</label>
-                                        <div class="input-group">
-                                            <input type="text" class="form-control" id="noted_by_name" placeholder="Select employee..." readonly required>
-                                            <button class="btn btn-outline-primary" type="button" id="btnPickNotedBy">
-                                                <i class="bi bi-search"></i>
-                                            </button>
-                                            <button class="btn btn-outline-danger" type="button" id="btnClearNotedBy">
-                                                <i class="bi bi-x-lg"></i>
-                                            </button>
+                                        <label class="form-label fw-semibold">Department Approver</label>
+                                        <div class="department-approver-preview" data-department-approver data-department-approver-type="official_business" data-employee-selector="#employee_id" data-from-selector="#ob_date_from" data-to-selector="#ob_date_to" data-preview-route="{{ route('approval.department-approver-preview') }}">
+                                            <div class="small text-muted" data-approver-mode></div>
+                                            <div class="form-control-plaintext" data-approver-display>Select an employee and date range to resolve the Department approver.</div>
+                                            <select class="form-select" data-approver-fallback style="display:none"></select>
                                         </div>
                                     </div>
                                 </div>
@@ -236,6 +225,60 @@
                                     <div class="col-md-6">
                                         <label class="form-label" for="ob_date_to">Date To</label>
                                         <input type="date" class="form-control" name="travel_to" id="ob_date_to" required>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="ob-card">
+                            <div class="ob-card-head">
+                                <div class="ob-card-head-icon">
+                                    <i class="bi bi-cash-coin"></i>
+                                </div>
+                                <div>
+                                    <h6>Per Diem Allowance</h6>
+                                    <small>Added to payroll after Official Business approval</small>
+                                </div>
+                            </div>
+
+                            <div class="ob-card-body">
+                                <div class="row g-3">
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="ob_is_payrollable">Per diem allowance?</label>
+                                        <select class="form-select" name="is_payrollable" id="ob_is_payrollable">
+                                            <option value="0">No</option>
+                                            <option value="1">Yes</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="col-md-4 ob-allowance-field">
+                                        <label class="form-label" for="ob_allowance_type">Allowance Type</label>
+                                        <select class="form-select" name="allowance_type" id="ob_allowance_type">
+                                            <option value="none">None</option>
+                                            <option value="fixed">Fixed</option>
+                                            <option value="per_day">Per Day</option>
+                                            <option value="custom">Custom</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="col-md-4 ob-allowance-field">
+                                        <label class="form-label" for="ob_allowance_rate">Allowance Rate</label>
+                                        <input type="number" step="0.01" min="0" class="form-control" name="allowance_rate" id="ob_allowance_rate" value="0">
+                                    </div>
+
+                                    <div class="col-md-4 ob-allowance-field">
+                                        <label class="form-label" for="ob_allowance_days">Allowance Days</label>
+                                        <input type="number" step="0.01" min="0" class="form-control" name="allowance_days" id="ob_allowance_days">
+                                    </div>
+
+                                    <div class="col-md-4 ob-allowance-field">
+                                        <label class="form-label" for="ob_allowance_amount">Allowance Amount</label>
+                                        <input type="number" step="0.01" min="0" class="form-control" name="allowance_amount" id="ob_allowance_amount" value="0" readonly>
+                                    </div>
+
+                                    <div class="col-md-4 ob-allowance-field">
+                                        <label class="form-label" for="ob_allowance_remarks">Allowance Remarks</label>
+                                        <input type="text" maxlength="1000" class="form-control" name="allowance_remarks" id="ob_allowance_remarks">
                                     </div>
                                 </div>
                             </div>

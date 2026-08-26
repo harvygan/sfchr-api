@@ -33,7 +33,7 @@ class TravelPassPrintService {
     }
 
     public function payload(TravelPass $pass): array {
-        $pass->load(['employee.position', 'employee.branchDetail', 'branch', 'operationsManager.position', 'passengers']);
+        $pass->load(['employee.position', 'employee.branchDetail', 'branch', 'operationsManager.position', 'departmentApprover.position', 'passengers']);
         $s = $this->settings((int) $pass->branch_id);
         $rows = $pass->passengers->values();
         while ($rows->count() < 5) {

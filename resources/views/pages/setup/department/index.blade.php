@@ -42,7 +42,8 @@
                             <th width="70">#</th>
                             <th width="160">Code</th>
                             <th>Department</th>
-                            <th width="240">Head</th>
+                            <th width="240">Department Head</th>
+                            <th width="240">Substitute Head</th>
                             <th width="160" class="text-end">Actions</th>
                         </tr>
                     </thead>
@@ -92,10 +93,16 @@
 
           <div class="col-12">
             <label class="form-label">Department Head</label>
-            <select class="form-select" name="headid">
-              <option value="" disabled selected>Select department head</option>
+            <select class="form-select" name="department_head_employee_id">
+              <option value="" selected>-- Select Department Head --</option>
             </select>
-            <div class="invalid-feedback">Please select a department head</div>
+          </div>
+
+          <div class="col-12">
+            <label class="form-label">Substitute Head</label>
+            <select class="form-select" name="substitute_head_employee_id">
+              <option value="" selected>-- Select Substitute Head --</option>
+            </select>
           </div>
 
         </div>

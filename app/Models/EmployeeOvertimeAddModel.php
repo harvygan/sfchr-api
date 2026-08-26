@@ -24,6 +24,12 @@ class EmployeeOvertimeAddModel extends Model
         'yrot',
         'typeot',
         'benid',
+        'basedatefr',
+        'basedateto',
+        'ot_date',
+        'ot_time_from',
+        'ot_time_to',
+        'ot_row_key',
     ];
 
     protected $casts = [
@@ -35,6 +41,9 @@ class EmployeeOvertimeAddModel extends Model
         'payrelease' => 'integer',
         'typeot'     => 'integer',
         'benid'      => 'integer',
+        'basedatefr' => 'date',
+        'basedateto' => 'date',
+        'ot_date'    => 'date',
     ];
 
     public function employee()

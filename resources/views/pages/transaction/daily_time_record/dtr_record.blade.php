@@ -81,6 +81,11 @@
     white-space:nowrap;
   }
 
+  #otPostTable thead th:first-child,
+  #otPostTable tbody td:first-child{
+    text-align:center;
+  }
+
   #dtrTable tbody td:nth-child(4),
   #monthlyTable tbody td:nth-child(2){
     white-space:normal;
@@ -966,30 +971,66 @@
       </div>
 
       <div class="modal-body px-4 py-3">
-        <div class="table-responsive mb-3">
-          <table class="table table-bordered align-middle mb-0 w-100" id="otPostTable">
-            <thead class="table-light">
-              <tr>
-                <th width="80">No.</th>
-                <th>Date</th>
-                <th width="140">No of Hr</th>
-                <th width="120">% Rate</th>
-                <th width="140">Rate per Hr</th>
-                <th width="220">Benefit</th>
-                <th width="140">Total</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-            <tfoot>
-              <tr>
-                <th colspan="6" class="text-end">Total</th>
-                <th id="otPostGrandTotal">0.00</th>
-              </tr>
-            </tfoot>
-          </table>
+        <ul class="nav nav-tabs mb-3" id="otPostTabs" role="tablist">
+          <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="otToPostTab" data-bs-toggle="tab" data-bs-target="#otToPostPane" type="button" role="tab">To Post</button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="otPostedTab" data-bs-toggle="tab" data-bs-target="#otPostedPane" type="button" role="tab">Posted</button>
+          </li>
+        </ul>
+
+        <div class="tab-content">
+          <div class="tab-pane fade show active" id="otToPostPane" role="tabpanel">
+            <div class="table-responsive mb-3">
+              <table class="table table-bordered align-middle mb-0 w-100" id="otPostTable">
+                <thead class="table-light">
+                  <tr>
+                    <th width="65" class="text-center">Post</th>
+                    <th width="65">No.</th>
+                    <th>Date</th>
+                    <th width="165">Time Range</th>
+                    <th width="120">No of Hr<br><small class="fw-normal">decimal / H:MM</small></th>
+                    <th width="120">% Rate</th>
+                    <th width="140">Rate per Hr</th>
+                    <th width="220">Benefit</th>
+                    <th width="140">Total</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+                <tfoot>
+                  <tr>
+                    <th colspan="8" class="text-end">Selected Total</th>
+                    <th id="otPostGrandTotal">0.00</th>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+
+          <div class="tab-pane fade" id="otPostedPane" role="tabpanel">
+            <div class="alert alert-light border small py-2 mb-3" id="otPostedCoverage">Posted rows for the selected base period.</div>
+            <div class="table-responsive">
+              <table class="table table-bordered align-middle mb-0 w-100" id="otPostedTable">
+                <thead class="table-light">
+                  <tr>
+                    <th>No.</th>
+                    <th>Date</th>
+                    <th>Time Range</th>
+                    <th>Benefit</th>
+                    <th class="text-end">Total</th>
+                    <th width="70"></th>
+                  </tr>
+                </thead>
+                <tbody id="otPostedTableBody">
+                  <tr><td colspan="6" class="text-center text-muted py-4">Select the Posted tab to load records.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
 
-        <div class="row g-3 align-items-end">
+        <div class="row g-3 align-items-end" id="otPostControls">
           <div class="col-md-2">
             <label class="form-label">Post Period</label>
             <select class="form-select" id="otPostMonth"></select>

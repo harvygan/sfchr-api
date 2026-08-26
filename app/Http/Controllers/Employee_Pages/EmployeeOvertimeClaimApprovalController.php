@@ -63,7 +63,6 @@ class EmployeeOvertimeClaimApprovalController extends Controller
                 'hrHeadEmployee:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
             ])
-            ->where('appro', (string) $approver->id)
             ->where('appnoted', '1')
             ->where('apphead', '1')
             ->where('appreq', '1')
@@ -77,6 +76,7 @@ class EmployeeOvertimeClaimApprovalController extends Controller
             })
             ->orderByDesc('reqfiling')
             ->orderByDesc('id');
+        $this->forApprover($query, $approver);
 
         if ($status === 'pending') {
             $query->where(function ($q) {
@@ -131,9 +131,9 @@ class EmployeeOvertimeClaimApprovalController extends Controller
                 'hrHeadEmployee:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
             ])
-            ->where('id', $id)
-            ->where('appro', (string) $approver->id)
-            ->first();
+            ->where('id', $id);
+        $this->forApprover($row, $approver);
+        $row = $row->first();
 
         if (! $row) {
             return response()->json([
@@ -165,6 +165,7 @@ class EmployeeOvertimeClaimApprovalController extends Controller
                 'immediate_superior' => $row->notedBy?->full_name ?? '',
                 'hrad'               => $row->hrHeadEmployee?->full_name ?? '',
                 'approved_by'        => $row->approvedBy?->full_name ?? '',
+                'is_department_approver_workflow' => $row->department_approver_source !== null,
                 'status'             => $this->resolveStatus($row),
                 'can_approve'        => $this->canApprove($row),
                 'can_disapprove'     => $this->canApprove($row),
@@ -184,9 +185,9 @@ class EmployeeOvertimeClaimApprovalController extends Controller
                 'employee:id,ecode,fname,mname,lname,dtrid',
                 'employeeByDtr:id,ecode,fname,mname,lname,dtrid',
             ])
-            ->where('id', $id)
-            ->where('appro', (string) $approver->id)
-            ->first();
+            ->where('id', $id);
+        $this->forApprover($row, $approver);
+        $row = $row->first();
 
         if (! $row) {
             return response()->json([
@@ -236,9 +237,9 @@ class EmployeeOvertimeClaimApprovalController extends Controller
                 'employee:id,ecode,fname,mname,lname,dtrid',
                 'employeeByDtr:id,ecode,fname,mname,lname,dtrid',
             ])
-            ->where('id', $id)
-            ->where('appro', (string) $approver->id)
-            ->first();
+            ->where('id', $id);
+        $this->forApprover($row, $approver);
+        $row = $row->first();
 
         if (! $row) {
             return response()->json([
@@ -392,11 +393,28 @@ class EmployeeOvertimeClaimApprovalController extends Controller
 
     private function resolveApproverRole(Ovtimereq $row, EmployeeModel $approver): string
     {
+        if ($row->department_approver_source !== null && (int) ($row->notedby ?? 0) === (int) $approver->id) {
+            return 'Department Approver';
+        }
+
         if ((int) ($row->appro ?? 0) === (int) $approver->id) {
             return 'Selected Approver';
         }
 
         return 'Unknown';
+    }
+
+    private function forApprover($query, EmployeeModel $approver)
+    {
+        return $query->where(function ($owner) use ($approver) {
+            $owner->where(function ($newWorkflow) use ($approver) {
+                $newWorkflow->whereNotNull('department_approver_source')
+                    ->where('notedby', (string) $approver->id);
+            })->orWhere(function ($legacyWorkflow) use ($approver) {
+                $legacyWorkflow->whereNull('department_approver_source')
+                    ->where('appro', (string) $approver->id);
+            });
+        });
     }
 
     private function resolveEmployeeId(Ovtimereq $row): ?int

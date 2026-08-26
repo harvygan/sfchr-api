@@ -16,7 +16,6 @@
     $employeeProfile = null;
     $employeeApprovalCounts = [
         'leave' => 0,
-        'travel_order' => 0,
         'travel_pass' => 0,
         'official_business' => 0,
         'overtime_request' => 0,
@@ -25,6 +24,7 @@
         'employee_retention_requests' => 0,
         'cash_advance_requests' => 0,
         'retention_withdrawal_requests' => 0,
+        'service_charge' => 0,
         'total' => 0,
     ];
 

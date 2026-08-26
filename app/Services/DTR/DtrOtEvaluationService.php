@@ -98,13 +98,10 @@ class DtrOtEvaluationService
             $windowTotal = 0;
 
             if ($row) {
-                [$payableStart, $payableEnd] = $window;
-                $windowTotal += $this->overlapMinutes($row->amin, $row->amout, $payableStart, $payableEnd);
-                $windowTotal += $this->overlapMinutes($row->pmin, $row->pmout, $payableStart, $payableEnd);
-
-                if ($windowTotal === 0 && $this->canUseApprovedOtWindowWithoutOut($row, $payableStart)) {
-                    $windowTotal = $this->windowMinutes($payableStart, $payableEnd);
-                }
+                // The DTR reflects the complete filed or HR-adjusted OT
+                // window. HR verifies or edits that window before payroll
+                // processing; do not shorten it using the raw PM OUT here.
+                $windowTotal = $this->windowMinutes($window[0], $window[1]);
             }
 
             if ($windowTotal > 0) {
@@ -232,8 +229,11 @@ class DtrOtEvaluationService
 
     private function approvedRequestWindow(Ovtimereq $request, string $date): ?array
     {
-        $start = $request->approved_payable_start_at ?: $request->ot_start_at;
-        $end = $request->approved_payable_end_at ?: $request->ot_end_at;
+        $useHrAdjustedWindow = (string) ($request->hrrec ?? '0') === '1'
+            && $request->approved_payable_start_at
+            && $request->approved_payable_end_at;
+        $start = $useHrAdjustedWindow ? $request->approved_payable_start_at : $request->ot_start_at;
+        $end = $useHrAdjustedWindow ? $request->approved_payable_end_at : $request->ot_end_at;
         if (empty($start) || empty($end)) {
             return null;
         }
@@ -252,7 +252,11 @@ class DtrOtEvaluationService
 
     private function approvedRequestWindows(Ovtimereq $request, string $date): array
     {
-        if ($request->approved_payable_start_at && $request->approved_payable_end_at) {
+        $useHrAdjustedWindow = (string) ($request->hrrec ?? '0') === '1'
+            && $request->approved_payable_start_at
+            && $request->approved_payable_end_at;
+
+        if ($useHrAdjustedWindow) {
             $window = $this->approvedRequestWindow($request, $date);
 
             return $window ? [$window] : [];

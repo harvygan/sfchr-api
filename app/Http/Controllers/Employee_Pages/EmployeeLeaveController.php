@@ -15,6 +15,7 @@ use App\Models\LeaveFile;
 use App\Models\Leavesuperapp;
 use App\Models\OBTime;
 use App\Services\Approval\ApprovalFlowResolver;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\LeavePrintService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
@@ -33,7 +34,8 @@ class EmployeeLeaveController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly LeavePrintService $printService,
-        private readonly ApprovalFlowResolver $approvalFlowResolver
+        private readonly ApprovalFlowResolver $approvalFlowResolver,
+        private readonly DepartmentApproverResolver $departmentApproverResolver
     )
     {
     }
@@ -271,6 +273,8 @@ class EmployeeLeaveController extends Controller
         $applyVl = (float) ($validated['apply_vl'] ?? 0);
         $applyTotal = $applySl + $applyVl;
 
+        [$departmentApproverId, $departmentApproverSource] = $this->resolveDepartmentApprover($employee, $validated);
+
         [$remainingSl, $remainingVl] = $this->computeBalanceValues($employee, $validated['filing_date']);
 
         $leave = DB::transaction(function () use (
@@ -280,7 +284,9 @@ class EmployeeLeaveController extends Controller
             $applyVl,
             $applyTotal,
             $remainingSl,
-            $remainingVl
+            $remainingVl,
+            $departmentApproverId,
+            $departmentApproverSource
         ) {
             [$modleave, $modname] = $this->mapLeaveType(
                 $validated['leave_type'],
@@ -289,7 +295,6 @@ class EmployeeLeaveController extends Controller
 
             [$spentleave, $spentname] = $this->mapSpentLeave($validated);
 
-            $checkedById = $this->approvalFlowResolver->checkedByDepartmentHeadId($employee);
             $approvedById = $this->approvalFlowResolver->managerOrGeneralManagerId();
 
             $leave = LeaveFile::create([
@@ -315,7 +320,8 @@ class EmployeeLeaveController extends Controller
                 'apprec'     => 0,
                 'apprecname' => '',
                 'hrapp'      => $approvedById,
-                'headapp'    => $checkedById ?: ($validated['recommended_by_id'] ?? $employee->superid ?? 0),
+                'headapp'    => $departmentApproverId,
+                'department_approver_source' => $departmentApproverSource,
                 'remslnoday' => $remainingSl,
                 'remvlnoday' => $remainingVl,
                 'hrrev'      => 0,
@@ -366,6 +372,10 @@ class EmployeeLeaveController extends Controller
             $leave->id
         );
 
+        [$departmentApproverId, $departmentApproverSource] = $leave->department_approver_source === null
+            ? [(int) ($leave->headapp ?? 0), null]
+            : $this->resolveDepartmentApprover($employee, $validated);
+
         DB::transaction(function () use (
             $leave,
             $validated,
@@ -374,7 +384,9 @@ class EmployeeLeaveController extends Controller
             $applyVl,
             $applyTotal,
             $remainingSl,
-            $remainingVl
+            $remainingVl,
+            $departmentApproverId,
+            $departmentApproverSource
         ) {
             [$modleave, $modname] = $this->mapLeaveType(
                 $validated['leave_type'],
@@ -383,7 +395,6 @@ class EmployeeLeaveController extends Controller
 
             [$spentleave, $spentname] = $this->mapSpentLeave($validated);
 
-            $checkedById = $this->approvalFlowResolver->checkedByDepartmentHeadId($employee);
             $approvedById = $this->approvalFlowResolver->managerOrGeneralManagerId((int) ($leave->hrapp ?? 0) ?: null);
 
             $leave->update([
@@ -400,7 +411,8 @@ class EmployeeLeaveController extends Controller
                 'leavenoday' => $applyTotal,
                 'purpose'    => $validated['purpose'] ?? '',
                 'commu'      => $this->mapCommutation($validated['commutation'] ?? null),
-                'headapp'    => $checkedById ?: ($validated['recommended_by_id'] ?? $employee->superid ?? 0),
+                'headapp'    => $departmentApproverId,
+                'department_approver_source' => $departmentApproverSource,
                 'hrapp'      => $approvedById,
                 'remslnoday' => $remainingSl,
                 'remvlnoday' => $remainingVl,
@@ -659,6 +671,7 @@ class EmployeeLeaveController extends Controller
             'apply_vl'                   => ['nullable', 'numeric', 'min:0'],
             'apply_total'                => ['nullable', 'numeric', 'min:0'],
             'recommended_by_id'          => ['nullable', 'integer', 'exists:employee,id'],
+            'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
         ]);
 
         $applySl = (float) ($validated['apply_sl'] ?? 0);
@@ -685,6 +698,47 @@ class EmployeeLeaveController extends Controller
         }
 
         return $validated;
+    }
+
+    private function resolveDepartmentApprover(EmployeeModel $employee, array $validated): array
+    {
+        $resolution = $this->departmentApproverResolver->resolve(
+            $employee,
+            'leave',
+            $validated['inclusive_from'],
+            $validated['inclusive_to']
+        );
+
+        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
+            if ($resolution->fallbackCandidates === []) {
+                throw ValidationException::withMessages([
+                    'department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.',
+                ]);
+            }
+
+            $candidateId = (int) ($validated['department_approver_employee_id'] ?? 0);
+            if ($candidateId <= 0) {
+                throw ValidationException::withMessages([
+                    'department_approver_employee_id' => 'Select an available Department Head.',
+                ]);
+            }
+
+            try {
+                $candidate = $this->departmentApproverResolver->validateManualSelection(
+                    $employee,
+                    'leave',
+                    $validated['inclusive_from'],
+                    $validated['inclusive_to'],
+                    $candidateId
+                );
+            } catch (\InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
+            }
+
+            return [(int) $candidate->id, DepartmentApproverResolver::SOURCE_MANUAL];
+        }
+
+        return [(int) $resolution->approver?->id, $resolution->approverType];
     }
 
     private function resolveStatus(LeaveFile $leave): string

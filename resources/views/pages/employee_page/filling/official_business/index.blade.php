@@ -4,7 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/employee_page/officialbusiness.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/officialbusiness.css') }}?v={{ filemtime(public_path('assets/css/employee_page/officialbusiness.css')) }}">
 @endpush
 
 @section('content')
@@ -72,7 +72,7 @@
 </div>
 
 <div class="modal fade" id="obModal" tabindex="-1" aria-labelledby="obModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <form id="obForm" class="modal-content">
       @csrf
       <input type="hidden" name="id" id="ob_id">
@@ -97,11 +97,56 @@
             <div class="ob-card">
               <div class="ob-card-head">
                 <div class="ob-card-head-icon">
+                  <i class="bi bi-person-badge"></i>
+                </div>
+                <div>
+                  <h6>Basic Information</h6>
+                  <small>Employee, approving employee, and filing details</small>
+                </div>
+              </div>
+
+              <div class="ob-card-body">
+                <div class="row g-3">
+                  <div class="col-lg-4">
+                    <label class="form-label">Filing Date</label>
+                    <input type="date" class="form-control" name="filing_date" id="filing_date" value="{{ now()->format('Y-m-d') }}" required>
+                  </div>
+
+                  <div class="col-lg-8">
+                    <label class="form-label">Employee</label>
+                    <input type="text" class="form-control" name="employee_name" id="employee_name" value="{{ $employeeName }}" readonly>
+                  </div>
+
+                  <div class="col-12">
+                    <label class="form-label">Approved By</label>
+                    <div class="input-group ob-picker-group" style="display:none">
+                      <input type="hidden" name="noted_by_id" id="noted_by_id" value="{{ $supervisorId ?? '' }}">
+                      <input type="text" class="form-control" name="noted_by" id="noted_by" value="{{ $supervisorName ?? '' }}" placeholder="Select employee..." readonly required>
+                      <button class="btn btn-outline-primary" type="button" id="btnPickNotedBy">
+                        <i class="bi bi-search"></i>
+                      </button>
+                      <button class="btn btn-outline-danger" type="button" id="btnClearNotedBy">
+                        <i class="bi bi-x-lg"></i>
+                      </button>
+                    </div>
+                    <div class="department-approver-preview" data-department-approver data-department-approver-type="official_business" data-employee-selector="#departmentApproverEmployee" data-from-selector="#travel_from" data-to-selector="#travel_to" data-preview-route="{{ route('approval.department-approver-preview') }}">
+                      <input type="hidden" id="departmentApproverEmployee" value="{{ auth()->user()?->employee_id }}">
+                      <input type="hidden" name="department_approver_employee_id">
+                      <div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div><select class="form-select" data-approver-fallback style="display:none"></select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="ob-card">
+              <div class="ob-card-head">
+                <div class="ob-card-head-icon">
                   <i class="bi bi-clock-history"></i>
                 </div>
                 <div>
-                  <h6>Time Schedule</h6>
-                  <small>Daily time entries reflected to DTR</small>
+                  <h6>Hour Schedule</h6>
+                  <small>24-hour time entries for reflected DTR</small>
                 </div>
               </div>
 
@@ -111,67 +156,22 @@
                   <span class="ob-note">Entered time will reflect to your DTR</span>
                 </div>
 
-                <div class="ob-time-box">
-                  <div class="row g-3">
-                    <div class="col-md-6">
-                      <label class="form-label">AM In</label>
-                      <input type="time" class="form-control" name="am_in" id="am_in" value="08:00" required>
-                    </div>
-
-                    <div class="col-md-6">
-                      <label class="form-label">AM Out</label>
-                      <input type="time" class="form-control" name="am_out" id="am_out" value="12:00" required>
-                    </div>
+                <div class="ob-hour-grid">
+                  <div class="ob-time-box">
+                    <label class="form-label">AM IN</label>
+                    <input type="time" class="form-control" name="am_in" id="am_in" value="08:00" required>
                   </div>
-                </div>
-
-                <div class="ob-time-box">
-                  <div class="row g-3">
-                    <div class="col-md-6">
-                      <label class="form-label">PM In</label>
-                      <input type="time" class="form-control" name="pm_in" id="pm_in" value="13:00" required>
-                    </div>
-
-                    <div class="col-md-6">
-                      <label class="form-label">PM Out</label>
-                      <input type="time" class="form-control" name="pm_out" id="pm_out" value="17:00" required>
-                    </div>
+                  <div class="ob-time-box">
+                    <label class="form-label">AM OUT</label>
+                    <input type="time" class="form-control" name="am_out" id="am_out" value="12:00" required>
                   </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="ob-card">
-              <div class="ob-card-head">
-                <div class="ob-card-head-icon">
-                  <i class="bi bi-person-check"></i>
-                </div>
-                <div>
-                  <h6>Approval Routing</h6>
-                  <small>Assign the employee who will approve this request</small>
-                </div>
-              </div>
-
-              <div class="ob-card-body">
-                <div class="ob-routing-grid">
-                  <div class="ob-input-block">
-                    <label class="form-label">Approved By</label>
-                    <div class="input-group ob-picker-group">
-                      <input type="hidden" name="noted_by_id" id="noted_by_id" value="{{ $supervisorId ?? '' }}">
-                      <input type="text"
-                             class="form-control"
-                             name="noted_by"
-                             id="noted_by"
-                             value="{{ $supervisorName ?? '' }}"
-                             placeholder="Select employee..."
-                             readonly>
-                      <button class="btn btn-outline-primary" type="button" id="btnPickNotedBy">
-                        <i class="bi bi-search"></i>
-                      </button>
-                      <button class="btn btn-outline-danger" type="button" id="btnClearNotedBy">
-                        <i class="bi bi-x-lg"></i>
-                      </button>
-                    </div>
+                  <div class="ob-time-box">
+                    <label class="form-label">PM IN</label>
+                    <input type="time" class="form-control" name="pm_in" id="pm_in" value="13:00" required>
+                  </div>
+                  <div class="ob-time-box">
+                    <label class="form-label">PM OUT</label>
+                    <input type="time" class="form-control" name="pm_out" id="pm_out" value="17:00" required>
                   </div>
                 </div>
               </div>
@@ -179,37 +179,6 @@
           </div>
 
           <div class="ob-stack">
-            <div class="ob-card">
-              <div class="ob-card-head">
-                <div class="ob-card-head-icon">
-                  <i class="bi bi-person-badge"></i>
-                </div>
-                <div>
-                  <h6>Basic Information</h6>
-                  <small>Employee and filing details</small>
-                </div>
-              </div>
-
-              <div class="ob-card-body">
-                <div class="row g-3">
-                  <div class="col-lg-4">
-                    <label class="form-label">Date</label>
-                    <input type="date" class="form-control" name="filing_date" id="filing_date" value="{{ now()->format('Y-m-d') }}" required>
-                  </div>
-
-                  <div class="col-lg-8">
-                    <label class="form-label">Name</label>
-                    <input type="text"
-                           class="form-control"
-                           name="employee_name"
-                           id="employee_name"
-                           value="{{ $employeeName }}"
-                           readonly>
-                  </div>
-                </div>
-              </div>
-            </div>
-
             <div class="ob-card">
               <div class="ob-card-head">
                 <div class="ob-card-head-icon">
@@ -397,11 +366,11 @@
 window.pageConfig = {
     routes: {
         list: @json(route('employee_page.filling.official_business.list')),
+        employees: @json(route('employee_page.filling.official_business.employees')),
         store: @json(route('employee_page.filling.official_business.store')),
         show: @json(route('employee_page.filling.official_business.show', ['id' => '__ID__'])),
         delete: @json(route('employee_page.filling.official_business.delete', ['id' => '__ID__'])),
-        print: @json(route('employee_page.filling.official_business.print', ['id' => '__ID__'])),
-        employees: @json(route('report.employee.list'))
+        print: @json(route('employee_page.filling.official_business.print', ['id' => '__ID__']))
     },
     csrfToken: @json(csrf_token()),
     permissions: {
@@ -426,5 +395,5 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/employee_page/filling/official_business/official_business.js') }}"></script>
+<script src="{{ asset('js/employee_page/filling/official_business/official_business.js') }}?v={{ filemtime(public_path('js/employee_page/filling/official_business/official_business.js')) }}"></script>
 @endpush

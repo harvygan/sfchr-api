@@ -422,6 +422,43 @@
   resize:vertical;
 }
 
+.holiday-rate-panel{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  padding:12px 14px;
+  border:1px solid #bfdbfe;
+  border-radius:12px;
+  background:#eff6ff;
+  color:#1e3a8a;
+}
+
+.holiday-rate-title{
+  font-weight:700;
+  color:#1d4ed8;
+}
+
+.holiday-rate-description{
+  margin-top:3px;
+  font-size:.85rem;
+  color:#475569;
+}
+
+.holiday-rate-switch{
+  flex:0 0 auto;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  white-space:nowrap;
+}
+
+.holiday-rate-switch .form-check-input{
+  width:2.5em;
+  height:1.3em;
+  margin:0;
+}
+
 #processModal .select2-container--default .select2-selection--single{
   min-height:40px;
   border:1px solid #ced4da;
@@ -547,6 +584,11 @@
   .process-segment-row,
   .process-payable-row{
     grid-template-columns:1fr;
+  }
+
+  .holiday-rate-panel{
+    align-items:flex-start;
+    flex-direction:column;
   }
 
   .otReqTable tbody td{

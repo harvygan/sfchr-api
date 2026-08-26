@@ -155,7 +155,7 @@
                 <div class="travel-approver-grid">
                   <div class="travel-input-block">
                     <label class="form-label">Checked By Department Head</label>
-                    <div class="input-group travel-picker-group">
+                    <div class="input-group travel-picker-group" style="display:none">
                       <input type="hidden" name="checked_by_id" id="checked_by_id">
                       <input type="text" class="form-control" name="checked_by" id="checked_by" placeholder="Select employee..." readonly>
                       <button class="btn btn-outline-primary" type="button" id="btnPickCheckedBy">
@@ -164,6 +164,9 @@
                       <button class="btn btn-outline-danger" type="button" id="btnClearCheckedBy">
                         <i class="bi bi-x-lg"></i>
                       </button>
+                    </div>
+                    <div class="department-approver-preview" data-department-approver data-department-approver-type="travel_order" data-employee-selector="#departmentApproverEmployee" data-from-selector="#travel_from" data-to-selector="#travel_to" data-preview-route="{{ route('approval.department-approver-preview') }}">
+                      <input type="hidden" id="departmentApproverEmployee" value="{{ auth()->user()?->employee_id }}"><input type="hidden" name="department_approver_employee_id"><div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div><select class="form-select" data-approver-fallback style="display:none"></select>
                     </div>
                   </div>
 

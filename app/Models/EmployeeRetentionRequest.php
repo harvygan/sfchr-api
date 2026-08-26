@@ -43,6 +43,8 @@ class EmployeeRetentionRequest extends Model
         'deduction_end_date',
         'deduction_frequency',
         'operations_manager_employee_id',
+        'department_approver_employee_id',
+        'department_approver_source',
         'operations_manager_status',
         'operations_manager_approved_at',
         'operations_manager_rejected_at',
@@ -86,6 +88,7 @@ class EmployeeRetentionRequest extends Model
         'approved_setting_id' => 'integer',
         'requested_by_user_id' => 'integer',
         'operations_manager_employee_id' => 'integer',
+        'department_approver_employee_id' => 'integer',
         'operations_manager_action_user_id' => 'integer',
         'deduction_amount' => 'float',
         'total_amount' => 'float',
@@ -127,6 +130,11 @@ class EmployeeRetentionRequest extends Model
     public function operationsManager()
     {
         return $this->belongsTo(EmployeeModel::class, 'operations_manager_employee_id', 'id');
+    }
+
+    public function departmentApprover()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'department_approver_employee_id', 'id');
     }
 
     public function operationsManagerActionUser()

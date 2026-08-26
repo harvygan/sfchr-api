@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\TravelPass;
 use App\Services\TravelPassPrintService;
+use App\Services\Approval\DepartmentApproverResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 class EmployeeTravelPassController extends Controller
 {
-    public function __construct(private TravelPassPrintService $printService)
+    public function __construct(private TravelPassPrintService $printService, private DepartmentApproverResolver $departmentApproverResolver)
     {
     }
 
@@ -44,7 +45,7 @@ class EmployeeTravelPassController extends Controller
     public function list()
     {
         return response()->json([
-            'data' => TravelPass::with('operationsManager')
+            'data' => TravelPass::with(['operationsManager', 'departmentApprover'])
                 ->where('employee_id', $this->employee()->id)
                 ->latest()
                 ->get(),
@@ -55,7 +56,8 @@ class EmployeeTravelPassController extends Controller
     {
         $employee = $this->employee();
         $validated = $request->validate([
-            'operations_manager_employee_id' => 'required|integer|exists:employee,id',
+            'operations_manager_employee_id' => 'nullable|integer|exists:employee,id',
+            'department_approver_employee_id' => 'nullable|integer|exists:employee,id',
             'driver_employee_id' => 'required|integer|exists:employee,id',
             'driver' => 'nullable|string|max:255',
             'vehicle_plate' => 'required|string|max:255',
@@ -76,10 +78,24 @@ class EmployeeTravelPassController extends Controller
             'passengers.*.signature' => 'nullable|string|max:255',
         ]);
 
-        if ((int) $validated['operations_manager_employee_id'] === (int) $employee->id) {
-            throw ValidationException::withMessages([
-                'operations_manager_employee_id' => 'You must select a different employee as Operations Manager approver.',
-            ]);
+        $resolution = $this->departmentApproverResolver->resolve($employee, 'travel_pass', $validated['travel_date']);
+        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
+            if ($resolution->fallbackCandidates === []) {
+                throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+            }
+            try {
+                $approver = $this->departmentApproverResolver->validateManualSelection($employee, 'travel_pass', $validated['travel_date'], null, (int) ($validated['department_approver_employee_id'] ?? 0));
+            } catch (\InvalidArgumentException $e) {
+                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
+            }
+            $source = DepartmentApproverResolver::SOURCE_MANUAL;
+        } else {
+            $approver = $resolution->approver;
+            $source = $resolution->approverType;
+        }
+
+        if (! $approver) {
+            throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
         }
 
         if ((int) $validated['driver_employee_id'] === (int) $employee->id) {
@@ -92,7 +108,7 @@ class EmployeeTravelPassController extends Controller
         $validated['driver'] = $driver->full_name;
         $validated = array_merge($validated, $this->computeAllowancePayload($validated));
 
-        $pass = DB::transaction(function () use ($validated, $employee) {
+        $pass = DB::transaction(function () use ($validated, $employee, $approver, $source) {
             $passengerEmployees = EmployeeModel::with('position')
                 ->whereIn('id', collect($validated['passengers'])->pluck('employee_id')->filter()->unique())
                 ->get()
@@ -102,6 +118,9 @@ class EmployeeTravelPassController extends Controller
                 collect($validated)->except(['passengers', 'driver_employee_id'])->all(),
                 [
                     'employee_id' => $employee->id,
+                    'operations_manager_employee_id' => null,
+                    'department_approver_employee_id' => $approver->id,
+                    'department_approver_source' => $source,
                     'branch_id' => $employee->branch,
                     'status' => 'pending',
                     'created_by' => Auth::id(),

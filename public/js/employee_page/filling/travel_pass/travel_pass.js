@@ -100,7 +100,7 @@
                     escapeHtml(x.travel_date || x.created_at || ''),
                     escapeHtml(x.driver || ''),
                     escapeHtml(x.vehicle_plate || ''),
-                    escapeHtml(x.operations_manager ? x.operations_manager.full_name || '' : ''),
+                    escapeHtml(x.department_approver ? x.department_approver.full_name || '' : (x.operations_manager ? x.operations_manager.full_name || '' : '')),
                     badge(x.status),
                     '<div class="d-flex gap-1 justify-content-center">' +
                         '<a target="_blank" class="btn btn-sm btn-outline-primary" href="' + C.print.replace('__ID__', x.id) + '">' +
@@ -122,7 +122,6 @@
 
     function resetModal() {
         $('#tpForm')[0].reset();
-        $('#tpOperationsManager').trigger('change');
         $('#tpDriverEmployee').trigger('change');
         rows = 0;
         $('#passengers').empty();
@@ -139,11 +138,6 @@
         });
 
         if ($.fn.select2) {
-            $('#tpOperationsManager').select2({
-                width: '100%',
-                dropdownParent: $('#tpModal'),
-                placeholder: 'Select Operations Manager'
-            });
             $('#tpDriverEmployee').select2({
                 width: '100%',
                 dropdownParent: $('#tpModal'),
@@ -180,10 +174,6 @@
         $('#tpForm').on('submit', function (event) {
             event.preventDefault();
             if (isSubmitting) return;
-            if (String($('#tpOperationsManager').val() || '') === String(C.employeeId || '')) {
-                notify('warning', 'Invalid Operations Manager', 'Please select a different employee as Operations Manager.');
-                return;
-            }
             if (String($('#tpDriverEmployee').val() || '') === String(C.employeeId || '')) {
                 notify('warning', 'Invalid Driver', 'Please select a different employee as Driver.');
                 return;

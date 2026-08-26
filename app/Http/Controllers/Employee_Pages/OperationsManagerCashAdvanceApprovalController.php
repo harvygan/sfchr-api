@@ -34,9 +34,17 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
         $validated = $request->validate(['status' => ['nullable', 'string', 'max:30']]);
 
         $rows = CashAdvance::query()
-            ->with(['employee', 'operationsManager', 'approvedByEmployee'])
-            ->where('requires_manager_approval', true)
-            ->where('operations_manager_employee_id', (int) $manager->id)
+            ->with(['employee', 'operationsManager', 'approvedByEmployee', 'departmentApprover'])
+            ->where(function ($query) use ($manager) {
+                $query->where(function ($new) use ($manager) {
+                    $new->where('workflow_version', 'department_head_substitute_v1')
+                        ->where('department_approver_employee_id', (int) $manager->id);
+                })->orWhere(function ($legacy) use ($manager) {
+                    $legacy->whereNull('workflow_version')
+                        ->where('requires_manager_approval', true)
+                        ->where('operations_manager_employee_id', (int) $manager->id);
+                });
+            })
             ->when(filled($validated['status'] ?? null) && $validated['status'] !== 'all', fn ($query) => $query->where('operations_manager_status', $validated['status']))
             ->orderByDesc('id')
             ->get()
@@ -81,9 +89,17 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
     private function assignedRequest(int $id): CashAdvance
     {
         return CashAdvance::query()
-            ->with(['employee', 'operationsManager', 'approvedByEmployee'])
-            ->where('requires_manager_approval', true)
-            ->where('operations_manager_employee_id', (int) $this->currentEmployee()->id)
+            ->with(['employee', 'operationsManager', 'approvedByEmployee', 'departmentApprover'])
+            ->where(function ($query) {
+                $query->where(function ($new) {
+                    $new->where('workflow_version', 'department_head_substitute_v1')
+                        ->where('department_approver_employee_id', (int) $this->currentEmployee()->id);
+                })->orWhere(function ($legacy) {
+                    $legacy->whereNull('workflow_version')
+                        ->where('requires_manager_approval', true)
+                        ->where('operations_manager_employee_id', (int) $this->currentEmployee()->id);
+                });
+            })
             ->whereKey($id)
             ->firstOrFail();
     }
@@ -99,6 +115,7 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
             'requested_at' => optional($cashAdvance->requested_at)->format('Y-m-d H:i:s'),
             'operations_manager_status' => $cashAdvance->operations_manager_status,
             'checked_by_name' => $cashAdvance->operationsManager?->full_name ?? '',
+            'department_approver_name' => $cashAdvance->departmentApprover?->full_name ?? $cashAdvance->operationsManager?->full_name ?? '',
             'approved_by_employee_name' => $cashAdvance->approvedByEmployee?->full_name ?? '',
             'can_approve' => $cashAdvance->status === CashAdvance::STATUS_PENDING && $cashAdvance->operations_manager_status === CashAdvance::MANAGER_STATUS_PENDING,
             'can_reject' => $cashAdvance->status === CashAdvance::STATUS_PENDING && $cashAdvance->operations_manager_status === CashAdvance::MANAGER_STATUS_PENDING,

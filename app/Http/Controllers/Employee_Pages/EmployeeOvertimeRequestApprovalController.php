@@ -78,7 +78,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
             ->orderByDesc('id');
 
         if ($status === 'pending') {
-            $query->where('appro', (string) $approver->id)
+            $this->forApprover($query, $approver)
                 ->where(function ($q) {
                     $q->whereNull('delclaim')->orWhere('delclaim', '0');
                 })
@@ -86,16 +86,16 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                     $q->whereNull('appreq')->orWhere('appreq', '0');
                 });
         } elseif ($status === 'approved') {
-            $query->where('appro', (string) $approver->id)
+            $this->forApprover($query, $approver)
                 ->where(function ($q) {
                     $q->whereNull('delclaim')->orWhere('delclaim', '0');
                 })
                 ->where('appreq', '1');
         } elseif ($status === 'deleted') {
-            $query->where('appro', (string) $approver->id)
+            $this->forApprover($query, $approver)
                 ->where('delclaim', '1');
         } else {
-            $query->where('appro', (string) $approver->id);
+            $this->forApprover($query, $approver);
         }
 
         $rows = $query->get()->map(function (Ovtimereq $row) use ($approver) {
@@ -136,9 +136,9 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                 'approvedBy:id,fname,mname,lname',
                 'segments',
             ])
-            ->where('id', $id)
-            ->where('appro', (string) $approver->id)
-            ->first();
+            ->where('id', $id);
+        $this->forApprover($row, $approver);
+        $row = $row->first();
 
         if (!$row) {
             return response()->json([
@@ -175,6 +175,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                 'immediate_superior'    => $row->notedBy?->full_name ?? '',
                 'hrad'                  => $row->hrHeadEmployee?->full_name ?? '',
                 'approved_by'           => $row->approvedBy?->full_name ?? '',
+                'is_department_approver_workflow' => $row->department_approver_source !== null,
                 'status'                => $this->resolveStatus($row),
                 'action_label'          => $this->actionLabel($row, $approver),
                 'can_approve'           => $this->canApprove($row, $approver),
@@ -205,9 +206,9 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                 'approvedBy:id,fname,mname,lname',
                 'segments',
             ])
-            ->where('id', $id)
-            ->where('appro', (string) $approver->id)
-            ->first();
+            ->where('id', $id);
+        $this->forApprover($row, $approver);
+        $row = $row->first();
 
         if (!$row) {
             return response()->json([
@@ -266,9 +267,9 @@ class EmployeeOvertimeRequestApprovalController extends Controller
                 'hrHeadEmployee:id,fname,mname,lname',
                 'approvedBy:id,fname,mname,lname',
             ])
-            ->where('id', $id)
-            ->where('appro', (string) $approver->id)
-            ->first();
+            ->where('id', $id);
+        $this->forApprover($row, $approver);
+        $row = $row->first();
 
         if (!$row) {
             return response()->json([
@@ -313,7 +314,9 @@ class EmployeeOvertimeRequestApprovalController extends Controller
             return false;
         }
 
-        return (string) $row->appro === (string) $approver->id;
+        $owner = $row->department_approver_source !== null ? $row->notedby : $row->appro;
+
+        return (string) $owner === (string) $approver->id;
     }
 
     private function applyPayableAdjustment(Ovtimereq $row, EmployeeModel $approver, array $validated): void
@@ -475,7 +478,9 @@ class EmployeeOvertimeRequestApprovalController extends Controller
             return 'Approved';
         }
 
-        return 'For approval of selected approver';
+        return $row->department_approver_source !== null
+            ? 'For approval of Department Approver'
+            : 'For approval of selected approver';
     }
 
     private function enumZero($value): bool
@@ -501,9 +506,22 @@ class EmployeeOvertimeRequestApprovalController extends Controller
 
     private function approvalStageLabel(Ovtimereq $row, EmployeeModel $approver): string
     {
-        return (string) $row->appro === (string) $approver->id
-            ? 'Selected Approver'
+        return $this->canApprove($row, $approver)
+            ? ($row->department_approver_source !== null ? 'Department Approver' : 'Selected Approver')
             : 'Unknown';
+    }
+
+    private function forApprover($query, EmployeeModel $approver)
+    {
+        return $query->where(function ($owner) use ($approver) {
+            $owner->where(function ($newWorkflow) use ($approver) {
+                $newWorkflow->whereNotNull('department_approver_source')
+                    ->where('notedby', (string) $approver->id);
+            })->orWhere(function ($legacyWorkflow) use ($approver) {
+                $legacyWorkflow->whereNull('department_approver_source')
+                    ->where('appro', (string) $approver->id);
+            });
+        });
     }
 
     private function overtimeRequestAuditSummary(Ovtimereq $row): string

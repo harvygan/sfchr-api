@@ -11,6 +11,7 @@ use App\Http\Controllers\Auth\ChangePasswordController;
 
 //setup
 use App\Http\Controllers\Pages\Setup\DepartmentController;
+use App\Http\Controllers\Approval\DepartmentApproverPreviewController;
 use App\Http\Controllers\Pages\Setup\AttendanceController;
 use App\Http\Controllers\Pages\Setup\DeductionController;
 use App\Http\Controllers\Pages\Setup\EmployeeController;
@@ -154,6 +155,8 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware('auth')->group(function () {
+    Route::post('approval/department-approver-preview', DepartmentApproverPreviewController::class)
+        ->name('approval.department-approver-preview');
     Route::get('dashboard', [DashboardController::class, 'index'])
         ->middleware('backoffice.context')
         ->name('dashboard');
@@ -344,6 +347,10 @@ Route::prefix('employee_page')
 
                         Route::get('list', 'list')
                             ->name('list')
+                            ->middleware('permission:view employee official business');
+
+                        Route::get('employees', 'employees')
+                            ->name('employees')
                             ->middleware('permission:view employee official business');
 
                         Route::get('show/{id}', 'show')
@@ -2015,6 +2022,10 @@ Route::prefix('transaction')
                             ->name('benefits')
                             ->middleware('permission:view overtime request transaction');
 
+                        Route::get('/holidays/rates', 'holidayRates')
+                            ->name('holidays')
+                            ->middleware('permission:view overtime request transaction');
+
                         Route::post('/{id}/process', 'process')
                             ->whereNumber('id')
                             ->name('process')
@@ -2487,16 +2498,32 @@ Route::prefix('transaction')
             ->name('branch-list')
             ->middleware('permission:transother holiday');
 
+        Route::get('/classification-list', 'classifications')
+            ->name('classification-list')
+            ->middleware('permission:transother holiday');
+
         Route::post('/add', 'add')
             ->name('add')
+            ->middleware('permission:transother holiday add');
+
+        Route::post('/classification-add', 'classificationAdd')
+            ->name('classification-add')
             ->middleware('permission:transother holiday add');
 
         Route::post('/update', 'save')
             ->name('update')
             ->middleware('permission:transother holiday upd');
 
+        Route::post('/classification-update', 'classificationSave')
+            ->name('classification-update')
+            ->middleware('permission:transother holiday upd');
+
         Route::delete('/delete', 'destroy')
             ->name('delete')
+            ->middleware('permission:transother holiday del');
+
+        Route::delete('/classification-delete', 'classificationDestroy')
+            ->name('classification-delete')
             ->middleware('permission:transother holiday del');
     });
 

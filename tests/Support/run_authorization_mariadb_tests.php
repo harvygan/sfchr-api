@@ -28,6 +28,7 @@ if (! str_contains($version, '10.5.') || ! str_contains($version, 'MariaDB')) {
 }
 
 $created = false;
+$exitCode = 1;
 try {
     $pdo->exec(sprintf(
         'CREATE DATABASE `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci',
@@ -52,7 +53,11 @@ try {
         'AUTH_CTX_MARIADB_PASSWORD' => $password,
     ]);
 
-    $arguments = [PHP_BINARY, $root.'/vendor/bin/phpunit'];
+    $phpOptions = [];
+    if (($memoryLimit = getenv('AUTH_CTX_PHP_MEMORY_LIMIT')) !== false && $memoryLimit !== '') {
+        $phpOptions = ['-d', 'memory_limit='.$memoryLimit];
+    }
+    $arguments = array_merge([PHP_BINARY], $phpOptions, [$root.'/vendor/bin/phpunit']);
     $arguments = array_merge($arguments, array_slice($argv, 1));
     if (count($arguments) === 2) {
         $arguments[] = $root.'/tests/Feature/Authorization';
@@ -65,7 +70,7 @@ try {
         fwrite($type === Process::ERR ? STDERR : STDOUT, $buffer);
     });
 
-    exit($process->getExitCode() ?? 1);
+    $exitCode = $process->getExitCode() ?? 1;
 } finally {
     if ($created) {
         DestructiveDatabaseGuard::assertDisposableDatabaseName($database);
@@ -73,3 +78,5 @@ try {
         fwrite(STDOUT, "Removed disposable Laravel authorization database: {$database}\n");
     }
 }
+
+exit($exitCode);

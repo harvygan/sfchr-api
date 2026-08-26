@@ -38,7 +38,7 @@ class OvertimePrintService
 
     public function requestPayload(Ovtimereq $request): array
     {
-        $request->loadMissing(['employee.position', 'employee.branchDetail', 'employeeByDtr.position', 'employeeByDtr.branchDetail', 'approvedBy', 'segments']);
+        $request->loadMissing(['employee.position', 'employee.branchDetail', 'employeeByDtr.position', 'employeeByDtr.branchDetail', 'notedBy', 'approvedBy', 'segments']);
         $employee = $request->employee ?: $request->employeeByDtr;
         abort_if(!$employee, 404, 'Employee record not found.');
         $settings = $this->settings((int) $employee->branch);
@@ -49,7 +49,7 @@ class OvertimePrintService
 
     public function claimPayload(Ovtimereq $request): array
     {
-        $request->loadMissing(['employee.position', 'employee.branchDetail', 'employeeByDtr.position', 'employeeByDtr.branchDetail', 'overtimeRecords', 'approvedBy']);
+        $request->loadMissing(['employee.position', 'employee.branchDetail', 'employeeByDtr.position', 'employeeByDtr.branchDetail', 'overtimeRecords', 'notedBy', 'approvedBy']);
         $employee = $request->employee ?: $request->employeeByDtr;
         abort_if(!$employee, 404, 'Employee record not found.');
         $settings = $this->settings((int) $employee->branch);

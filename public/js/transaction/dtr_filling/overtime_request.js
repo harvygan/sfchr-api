@@ -6,6 +6,12 @@ const CSRF = CFG.csrfToken || '';
 let dtOtrReq = null;
 let dtOtrApproved = null;
 let processModalInstance = null;
+let selectedBenefitRate = '';
+let holidayRateState = {
+    holidays: [],
+    ratePercent: null,
+    canUse: false
+};
 
 const TABLE_IDS = ['otrTableReq', 'otrTableApproved'];
 const stickySyncFrames = {};
@@ -116,9 +122,27 @@ function bindEvents() {
 
     $('#benefit_id').on('change', function () {
         const rate = $('#benefit_id option:selected').data('rate');
+        selectedBenefitRate = rate !== undefined && rate !== null ? String(rate) : '';
         if (rate !== undefined && rate !== null && rate !== '') {
             $('#rate_per_hour').val(rate);
         }
+
+        applyDisplayedRate();
+        refreshHolidayRateNotice();
+    });
+
+    $('#process_date_from, #process_date_to').on('change', function () {
+        refreshHolidayRateNotice();
+    });
+
+    $('#use_holiday_rate').on('change', function () {
+        if (this.checked && !holidayRateState.canUse) {
+            this.checked = false;
+            Swal.fire('Holiday rate unavailable', 'A single holiday rate was not found for the selected date range.', 'info');
+            return;
+        }
+
+        applyDisplayedRate();
     });
 
     $('#processForm').on('submit', function (e) {
@@ -468,6 +492,8 @@ function openProcessModal(id) {
             renderPayableSegments(row);
             $('#process_manual_adjustment_reason').val(row.manual_adjustment_reason || '');
 
+            resetHolidayRateState();
+
             loadBenefits();
             processModalInstance.show();
         },
@@ -495,17 +521,115 @@ function loadBenefits() {
             });
 
             $('#rate_per_hour').val('');
+            selectedBenefitRate = '';
+            applyDisplayedRate();
             if ($.fn.select2) {
                 $benefit.val('').trigger('change.select2');
             }
+
+            refreshHolidayRateNotice();
         },
         errorCallback: function () {
             const $benefit = $('#benefit_id');
             $benefit.empty().append('<option value="">Select benefit...</option>');
             $('#rate_per_hour').val('');
+            selectedBenefitRate = '';
+            applyDisplayedRate();
             if ($.fn.select2) {
                 $benefit.val('').trigger('change.select2');
             }
+
+            refreshHolidayRateNotice();
+        }
+    });
+}
+
+function resetHolidayRateState() {
+    holidayRateState = {
+        holidays: [],
+        ratePercent: null,
+        canUse: false
+    };
+
+    $('#use_holiday_rate').prop('checked', false);
+    $('#holidayRatePanel').addClass('d-none');
+    $('#holidayRateTitle').text('Holiday detected');
+    $('#holidayRateDescription').text('');
+}
+
+function applyDisplayedRate() {
+    if ($('#use_holiday_rate').is(':checked') && holidayRateState.canUse) {
+        $('#rate_per_hour').val(Number(holidayRateState.ratePercent).toFixed(2));
+        return;
+    }
+
+    if (selectedBenefitRate !== '') {
+        $('#rate_per_hour').val(selectedBenefitRate);
+    }
+}
+
+function holidayTypeLabel(value) {
+    return String(value || '')
+        .replaceAll('_', ' ')
+        .replace(/\b\w/g, function (letter) { return letter.toUpperCase(); });
+}
+
+function refreshHolidayRateNotice() {
+    const requestId = $('#process_id').val();
+    const dateFrom = $('#process_date_from').val();
+    const dateTo = $('#process_date_to').val();
+
+    if (!requestId || !dateFrom || !dateTo || !ROUTES.holidays) {
+        resetHolidayRateState();
+        applyDisplayedRate();
+        return;
+    }
+
+    requestAjax({
+        method: 'GET',
+        url: ROUTES.holidays,
+        data: {
+            request_id: requestId,
+            date_from: dateFrom,
+            date_to: dateTo
+        },
+        successCallback: function (res) {
+            const data = res?.data || {};
+            const holidays = Array.isArray(data.holidays) ? data.holidays : [];
+
+            holidayRateState = {
+                holidays: holidays,
+                ratePercent: data.holiday_rate_percent,
+                canUse: Boolean(data.can_use_holiday_rate)
+            };
+
+            if (!holidays.length) {
+                resetHolidayRateState();
+                applyDisplayedRate();
+                return;
+            }
+
+            const names = holidays.map(function (holiday) {
+                return `${holiday.name || 'Holiday'} (${holiday.date})`;
+            }).join(', ');
+
+            $('#holidayRateTitle').text(`Holiday detected: ${names}`);
+            $('#holidayRateDescription').text(
+                holidayRateState.canUse
+                    ? `Use the configured holiday OT rate of ${Number(holidayRateState.ratePercent).toFixed(2)}% instead of the selected benefit rate.`
+                    : 'More than one holiday rate was found in this range. Process the dates separately or keep the selected benefit rate.'
+            );
+            $('#holidayRatePanel').removeClass('d-none');
+
+            if (!holidayRateState.canUse && $('#use_holiday_rate').is(':checked')) {
+                $('#use_holiday_rate').prop('checked', false);
+            }
+
+            applyDisplayedRate();
+        },
+        errorCallback: function () {
+            resetHolidayRateState();
+            applyDisplayedRate();
         }
     });
 }
@@ -523,6 +647,7 @@ function submitProcessForm() {
         rate_per_hour: $('#rate_per_hour').val(),
         date_from: $('#process_date_from').val(),
         date_to: $('#process_date_to').val(),
+        use_holiday_rate: $('#use_holiday_rate').is(':checked') ? 1 : 0,
         manual_adjustment_reason: $('#process_manual_adjustment_reason').val()
     };
 

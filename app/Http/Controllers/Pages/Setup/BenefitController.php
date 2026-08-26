@@ -117,6 +117,10 @@ class BenefitController extends Controller
 
             $validated['computation_type'] = $validated['computation_type'] ?? 'fixed';
             $validated['per_day_half_day_mode'] = $validated['per_day_half_day_mode'] ?? 'half';
+            if ((string) $validated['typebeni'] === '2') {
+                $validated['computation_type'] = 'fixed';
+                $validated['per_day_half_day_mode'] = 'half';
+            }
 
             if (BenefitModel::where('code', $validated['code'])->exists()) {
                 return response()->json([
@@ -173,6 +177,10 @@ class BenefitController extends Controller
 
             $validated['computation_type'] = $validated['computation_type'] ?? 'fixed';
             $validated['per_day_half_day_mode'] = $validated['per_day_half_day_mode'] ?? 'half';
+            if ((string) $validated['typebeni'] === '2') {
+                $validated['computation_type'] = 'fixed';
+                $validated['per_day_half_day_mode'] = 'half';
+            }
 
             if (
                 BenefitModel::where('code', $validated['code'])

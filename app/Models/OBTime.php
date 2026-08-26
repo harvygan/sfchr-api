@@ -58,6 +58,7 @@ class OBTime extends Model
         'allowance_days',
         'allowance_amount',
         'allowance_remarks',
+        'disapproval_reason',
         'is_payrollable',
         'approved_allowance_amount',
         'allowance_approval_remarks',
@@ -69,7 +70,8 @@ class OBTime extends Model
         'allowance_applied_at',
         'destination_from',
         'leavefile',
-        'leavefileapp'
+        'leavefileapp',
+        'department_approver_source'
     ];
 
     protected $casts = [
@@ -89,6 +91,7 @@ class OBTime extends Model
         'approapp' => 'integer',
         'leavefile' => 'integer',
         'leavefileapp' => 'integer',
+        'department_approver_source' => 'string',
         'allowance_rate' => 'float',
         'allowance_days' => 'float',
         'allowance_amount' => 'float',
