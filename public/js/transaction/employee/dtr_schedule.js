@@ -4,9 +4,14 @@ const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 
 let dtrTable = null;
+let assignTargetEmployeeTable = null;
 let schedModal = null;
 let assignAllScheduleModal = null;
+let assignTargetEmployeePickerModal = null;
 let dtrSettingsModal = null;
+let assignTargetEmployeeOptions = [];
+let selectedAssignTargetEmployees = new Map();
+let openTargetPickerAfterAssignModalCloses = false;
 
 function ajaxRequestCompat(options) {
     if (typeof ajaxRequest === 'function') {
@@ -81,6 +86,25 @@ function initDataTable() {
             { targets: 7, className: 'text-center', orderable: false, searchable: false }
         ]
     });
+
+    assignTargetEmployeeTable = $('#assignTargetEmployeeTable').DataTable({
+        processing: true,
+        paging: true,
+        searching: false,
+        ordering: true,
+        lengthChange: true,
+        pageLength: 10,
+        autoWidth: false,
+        responsive: false,
+        scrollX: false,
+        dom: dtDom,
+        language: {
+            emptyTable: 'No employees found.'
+        },
+        columnDefs: [
+            { targets: [0, 1], className: 'text-center' }
+        ]
+    });
 }
 
 function initSelect2() {
@@ -116,22 +140,16 @@ function initSelect2() {
         allowClear: true
     });
 
-    $('#assignEmployeeStatus, #assignEmployeeType, #assignWorkCategory').select2({
-        ...s2Base,
-        dropdownParent: $('#assignAllScheduleModal'),
-        minimumResultsForSearch: Infinity
-    });
-
     $('#assignBranch').select2({
         ...s2Base,
-        dropdownParent: $('#assignAllScheduleModal'),
+        dropdownParent: $('#assignTargetEmployeePickerModal'),
         placeholder: 'All Branch',
         allowClear: true
     });
 
     $('#assignDepartment').select2({
         ...s2Base,
-        dropdownParent: $('#assignAllScheduleModal'),
+        dropdownParent: $('#assignTargetEmployeePickerModal'),
         placeholder: 'All Department',
         allowClear: true
     });
@@ -188,11 +206,11 @@ function loadDepartments() {
     return loadDepartmentsInto($('#filterDepartment'), $('#filterBranch').val());
 }
 
-function loadAssignDepartments() {
-    return loadDepartmentsInto($('#assignDepartment'), $('#assignBranch').val());
+function loadAssignDepartments(selectedDepartmentId = null) {
+    return loadDepartmentsInto($('#assignDepartment'), $('#assignBranch').val(), selectedDepartmentId);
 }
 
-function loadDepartmentsInto($target, branchId) {
+function loadDepartmentsInto($target, branchId, selectedValue = null) {
     ajaxRequestCompat({
         method: 'GET',
         url: ROUTES.loadDepartment,
@@ -210,10 +228,11 @@ function loadDepartmentsInto($target, branchId) {
                 html += `<option value="${id}">${escapeHtml(name)}</option>`;
             });
 
-            $target.html(html);
+            const valueToRestore = selectedValue !== null ? selectedValue : ($target.val() || '');
+            $target.html(html).val(valueToRestore);
 
             if ($.fn.select2) {
-                $target.trigger('change.select2');
+                $target.trigger('change');
             }
         },
         errorCallback: function () {
@@ -234,17 +253,109 @@ function loadScheduleOptions() {
         successCallback: function (res) {
             const rows = res?.data || [];
             let html = '<option value="">Select schedule source</option>';
+            assignTargetEmployeeOptions = rows;
 
             rows.forEach(function (row) {
-                html += `<option value="${row.id ?? ''}">${escapeHtml(row.label ?? row.name ?? '')}</option>`;
+                if (row.has_schedule) {
+                    const option = `<option value="${row.id ?? ''}">${escapeHtml(row.label ?? row.name ?? '')}</option>`;
+                    html += option;
+                }
             });
 
             $('#assignScheduleEmployee').html(html).trigger('change.select2');
+            renderAssignTargetEmployeePicker();
         },
         errorCallback: function () {
+            assignTargetEmployeeOptions = [];
             $('#assignScheduleEmployee').html('<option value="">Select schedule source</option>').trigger('change.select2');
+            renderAssignTargetEmployeePicker();
         }
     });
+}
+
+function renderAssignTargetEmployeePicker() {
+    const filtered = filteredAssignTargetEmployees();
+
+    assignTargetEmployeeTable.clear().rows.add(filtered.map(function (employee, index) {
+        const employeeId = Number(employee.id);
+        const checked = selectedAssignTargetEmployees.has(employeeId) ? 'checked' : '';
+
+        return [
+            index + 1,
+            `<input type="checkbox" class="form-check-input assign-target-employee-checkbox" value="${employeeId}" ${checked}>`,
+            escapeHtml(employee.code ?? employee.ecode ?? '-'),
+            escapeHtml(employee.name ?? employee.label ?? ''),
+            escapeHtml(employee.designation ?? ''),
+            escapeHtml(employee.department ?? ''),
+            escapeHtml(employee.branch ?? '')
+        ];
+    })).draw(false);
+
+    assignTargetEmployeeTable.columns.adjust().draw(false);
+    syncAssignTargetSelectAllState(filtered);
+    updateAssignTargetEmployeeSummary();
+}
+
+function filteredAssignTargetEmployees() {
+    const keyword = String($('#assignTargetEmployeeSearch').val() || '').trim().toLowerCase();
+    const branchId = String($('#assignBranch').val() || '');
+    const departmentId = String($('#assignDepartment').val() || '');
+    return assignTargetEmployeeOptions.filter(function (employee) {
+        if (branchId && String(employee.branch_id ?? '') !== branchId) return false;
+        if (departmentId && String(employee.department_id ?? '') !== departmentId) return false;
+
+        if (!keyword) return true;
+
+        return [employee.code, employee.ecode, employee.name, employee.label]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+            .includes(keyword);
+    });
+}
+
+function syncAssignTargetSelectAllState(filtered) {
+    const selectedVisibleCount = filtered.filter((employee) => selectedAssignTargetEmployees.has(Number(employee.id))).length;
+    const selectAll = $('#assignTargetSelectAllVisible');
+
+    selectAll.prop('checked', filtered.length > 0 && selectedVisibleCount === filtered.length);
+    selectAll.prop('indeterminate', selectedVisibleCount > 0 && selectedVisibleCount < filtered.length);
+}
+
+function updateAssignTargetEmployeeSummary() {
+    const employees = Array.from(selectedAssignTargetEmployees.values());
+    const count = employees.length;
+    const $summary = $('#assignTargetEmployeeSummary');
+
+    $('#assignTargetEmployeeSelectedCount').text(`${count} selected`);
+
+    if (!count) {
+        $summary.text('No employees selected.');
+        return;
+    }
+
+    const names = employees.slice(0, 3).map((employee) => escapeHtml(employee.name ?? employee.label ?? 'Employee'));
+    const remaining = count - names.length;
+    $summary.html(`<strong>${count} employee${count === 1 ? '' : 's'} selected</strong>: ${names.join(', ')}${remaining > 0 ? ` and ${remaining} more` : ''}`);
+}
+
+function clearAssignTargetEmployees() {
+    selectedAssignTargetEmployees.clear();
+    renderAssignTargetEmployeePicker();
+}
+
+function applyAssignTargetEmployees() {
+    const $inputs = $('#assignTargetEmployeeInputs');
+    $inputs.empty();
+
+    Array.from(selectedAssignTargetEmployees.keys()).forEach(function (employeeId) {
+        $inputs.append(`<input type="hidden" name="employee_ids[]" value="${employeeId}">`);
+    });
+
+    if (assignTargetEmployeePickerModal) {
+        assignTargetEmployeePickerModal.hide();
+    }
+    updateAssignTargetEmployeeSummary();
 }
 
 function renderRows(rows) {
@@ -342,6 +453,8 @@ function renderSchedule(rows) {
 function loadSchedule(employeeId, employeeName, dtrId) {
     $('#schedEmployeeId').val(employeeId);
     $('#schedDtrId').val(dtrId);
+    $('#schedEffectiveDate').val(todayString());
+    $('#schedEndDate').val('');
     $('#schedModalSubtitle').text(employeeName || 'Weekly employee schedule');
 
     ajaxRequestCompat({
@@ -394,6 +507,9 @@ function saveSchedule() {
         url: ROUTES.saveSchedule,
         data: {
             _token: CSRF,
+            employee_id: $('#schedEmployeeId').val(),
+            effective_date: $('#schedEffectiveDate').val(),
+            end_date: $('#schedEndDate').val(),
             rows: rows
         },
         successCallback: function (res) {
@@ -427,12 +543,12 @@ function openAssignAllScheduleModal() {
     $('#assignAllScheduleForm')[0].reset();
     $('#assignEffectiveDate').val(todayString());
     $('#assignAllSummary').addClass('d-none').empty();
-    $('#assignEmployeeStatus').val('active').trigger('change');
+    selectedAssignTargetEmployees.clear();
+    $('#assignTargetEmployeeSearch').val('');
+    $('#assignTargetEmployeeInputs').empty();
+    updateAssignTargetEmployeeSummary();
     $('#assignBranch').val($('#filterBranch').val() || '').trigger('change');
-    loadAssignDepartments();
-    $('#assignDepartment').val($('#filterDepartment').val() || '').trigger('change');
-    $('#assignEmployeeType').val('').trigger('change');
-    $('#assignWorkCategory').val('').trigger('change');
+    loadAssignDepartments($('#filterDepartment').val() || '');
     loadScheduleOptions();
 
     if (assignAllScheduleModal) {
@@ -442,6 +558,11 @@ function openAssignAllScheduleModal() {
 
 function submitAssignAllSchedule() {
     if (!PERMISSIONS.edit) {
+        return;
+    }
+
+    if (!selectedAssignTargetEmployees.size) {
+        Swal.fire('Employee Required', 'Please select at least one target employee in the employee picker.', 'warning');
         return;
     }
 
@@ -455,13 +576,12 @@ function submitAssignAllSchedule() {
         data: {
             _token: CSRF,
             schedule_employee_id: $('#assignScheduleEmployee').val(),
+            employee_ids: Array.from(selectedAssignTargetEmployees.keys()),
             effective_date: $('#assignEffectiveDate').val(),
             end_date: $('#assignEndDate').val(),
-            employee_status: $('#assignEmployeeStatus').val(),
+            employee_status: 'active',
             branch_id: $('#assignBranch').val(),
             department_id: $('#assignDepartment').val(),
-            employee_type: $('#assignEmployeeType').val(),
-            work_category: $('#assignWorkCategory').val(),
             overwrite: $('#assignOverwrite').is(':checked') ? 1 : 0,
             confirmed: $('#assignConfirmed').is(':checked') ? 1 : 0
         },
@@ -507,6 +627,10 @@ function openDtrSettingsModal() {
         data: null,
         successCallback: function (res) {
             $('#lateGraceMinutes').val(res?.data?.dtr_late_grace_minutes ?? 0);
+            $('#nightDiffEnabled').prop('checked', String(res?.data?.night_diff_enabled ?? 1) === '1');
+            $('#nightDiffStartTime').val(res?.data?.night_diff_start_time ?? '22:00');
+            $('#nightDiffEndTime').val(res?.data?.night_diff_end_time ?? '05:00');
+            $('#nightDiffRatePercent').val(res?.data?.night_diff_rate_percent ?? 10);
             if (dtrSettingsModal) {
                 dtrSettingsModal.show();
             }
@@ -527,7 +651,11 @@ function saveDtrSettings() {
         url: ROUTES.saveSettings,
         data: {
             _token: CSRF,
-            dtr_late_grace_minutes: $('#lateGraceMinutes').val()
+            dtr_late_grace_minutes: $('#lateGraceMinutes').val(),
+            night_diff_enabled: $('#nightDiffEnabled').is(':checked') ? 1 : 0,
+            night_diff_start_time: $('#nightDiffStartTime').val(),
+            night_diff_end_time: $('#nightDiffEndTime').val(),
+            night_diff_rate_percent: $('#nightDiffRatePercent').val()
         },
         successCallback: function (res) {
             if (dtrSettingsModal) {
@@ -573,6 +701,63 @@ function bindEvents() {
         openAssignAllScheduleModal();
     });
 
+    $('#btnOpenAssignTargetEmployeePicker').on('click', function () {
+        renderAssignTargetEmployeePicker();
+        if (!assignTargetEmployeePickerModal) return;
+
+        if (assignAllScheduleModal && document.getElementById('assignAllScheduleModal')?.classList.contains('show')) {
+            openTargetPickerAfterAssignModalCloses = true;
+            assignAllScheduleModal.hide();
+        } else {
+            assignTargetEmployeePickerModal.show();
+        }
+    });
+
+    $('#assignTargetEmployeeSearch').on('input', function () {
+        renderAssignTargetEmployeePicker();
+    });
+
+    $('#assignBranch, #assignDepartment').on('change', function () {
+        renderAssignTargetEmployeePicker();
+    });
+
+    $('#assignTargetSelectAllVisible').on('change', function () {
+        const shouldSelect = $(this).is(':checked');
+        filteredAssignTargetEmployees().forEach(function (employee) {
+            const employeeId = Number(employee.id);
+            if (shouldSelect) {
+                selectedAssignTargetEmployees.set(employeeId, employee);
+            } else {
+                selectedAssignTargetEmployees.delete(employeeId);
+            }
+        });
+
+        renderAssignTargetEmployeePicker();
+    });
+
+    $('#assignTargetEmployeeTable tbody').on('change', '.assign-target-employee-checkbox', function () {
+        const actualEmployeeId = Number($(this).val());
+        const employee = assignTargetEmployeeOptions.find((item) => Number(item.id) === actualEmployeeId);
+
+        if (!employee) return;
+
+        if ($(this).is(':checked')) {
+            selectedAssignTargetEmployees.set(actualEmployeeId, employee);
+        } else {
+            selectedAssignTargetEmployees.delete(actualEmployeeId);
+        }
+
+        renderAssignTargetEmployeePicker();
+    });
+
+    $('#btnClearAssignTargetEmployees').on('click', function () {
+        clearAssignTargetEmployees();
+    });
+
+    $('#btnApplyAssignTargetEmployees').on('click', function () {
+        applyAssignTargetEmployees();
+    });
+
     $('#assignBranch').on('change', function () {
         loadAssignDepartments();
     });
@@ -594,6 +779,25 @@ function bindEvents() {
     $('#schedModal').on('shown.bs.modal', function () {
         $('.sched-input:first').trigger('focus');
     });
+
+    $('#assignTargetEmployeePickerModal').on('shown.bs.modal', function () {
+        assignTargetEmployeeTable.columns.adjust().draw(false);
+    });
+
+    $('#assignTargetEmployeePickerModal').on('hidden.bs.modal', function () {
+        if (assignAllScheduleModal && !openTargetPickerAfterAssignModalCloses) {
+            assignAllScheduleModal.show();
+        }
+    });
+
+    $('#assignAllScheduleModal').on('hidden.bs.modal', function () {
+        if (!openTargetPickerAfterAssignModalCloses || !assignTargetEmployeePickerModal) {
+            return;
+        }
+
+        openTargetPickerAfterAssignModalCloses = false;
+        assignTargetEmployeePickerModal.show();
+    });
 }
 
 $(document).ready(function () {
@@ -604,6 +808,8 @@ $(document).ready(function () {
     schedModal = schedModalElement ? new bootstrap.Modal(schedModalElement) : null;
     const assignAllModalElement = document.getElementById('assignAllScheduleModal');
     assignAllScheduleModal = assignAllModalElement ? new bootstrap.Modal(assignAllModalElement) : null;
+    const assignTargetPickerModalElement = document.getElementById('assignTargetEmployeePickerModal');
+    assignTargetEmployeePickerModal = assignTargetPickerModalElement ? new bootstrap.Modal(assignTargetPickerModalElement) : null;
     const dtrSettingsModalElement = document.getElementById('dtrSettingsModal');
     dtrSettingsModal = dtrSettingsModalElement ? new bootstrap.Modal(dtrSettingsModalElement) : null;
 

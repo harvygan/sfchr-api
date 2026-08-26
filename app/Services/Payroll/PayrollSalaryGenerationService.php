@@ -21,7 +21,8 @@ class PayrollSalaryGenerationService
         private readonly PayrollAttendanceCalculator $attendanceCalculator,
         private readonly PayrollReleaseGuard $releaseGuard,
         private readonly PayrollBasicSalaryCalculator $basicSalaryCalculator,
-        private readonly ContributionScheduleShareCalculator $contributionScheduleShareCalculator
+        private readonly ContributionScheduleShareCalculator $contributionScheduleShareCalculator,
+        private readonly NightDifferentialCalculator $nightDifferentialCalculator
     ) {
     }
 
@@ -629,6 +630,20 @@ class PayrollSalaryGenerationService
             $this->addReleaseRow($releaseRows, 3, $holidayPayBenefitId, $holidayPay, 0, 0);
         }
 
+        $nightDifferentialBenefitId = $this->nightDifferentialBenefitId();
+        $nightDifferentialEmployee = $nightDifferentialBenefitId
+            ? EmployeeModel::query()->find($employeeId)
+            : null;
+        if ($nightDifferentialBenefitId && $nightDifferentialEmployee) {
+            $nightDifferential = $this->nightDifferentialCalculator->amountForEmployee(
+                $nightDifferentialEmployee,
+                (float) ($salaryGrade->dayamt ?? 0),
+                $dateFrom,
+                $dateTo
+            );
+            $this->addReleaseRow($releaseRows, 3, $nightDifferentialBenefitId, $nightDifferential, 0, 0);
+        }
+
         if ($previousSecondQuincena > 0) {
             $this->addBreakdownRow($breakdownRows, 99, 1, $previousSecondQuincena);
         }
@@ -1178,6 +1193,9 @@ class PayrollSalaryGenerationService
             if ($row && $this->isActualPunchPair($row->pmin ?? null, $row->pmout ?? null)) {
                 $workedHalves++;
             }
+            if ($this->isOvernightPunchPair($row->pmin ?? null, $row->pmout ?? null)) {
+                $workedHalves = 2;
+            }
 
             $result[$date] = [
                 'holiday' => $holiday,
@@ -1206,6 +1224,18 @@ class PayrollSalaryGenerationService
     private function isActualPunchPair(mixed $in, mixed $out): bool
     {
         return $this->isActualPunch($in) && $this->isActualPunch($out);
+    }
+
+    private function isOvernightPunchPair(mixed $in, mixed $out): bool
+    {
+        if (!$this->isActualPunchPair($in, $out)) {
+            return false;
+        }
+
+        $start = strtotime((string) $in);
+        $end = strtotime((string) $out);
+
+        return $start !== false && $end !== false && $end < $start;
     }
 
     private function isActualPunch(mixed $value): bool
@@ -1348,6 +1378,9 @@ class PayrollSalaryGenerationService
                         $workedHalves = 0;
                         $workedHalves += $this->attendanceHalfWasWorked($row->nlateam ?? 0, $row->nlateoutam ?? 0, $dtrRow, 'amin', 'amout') ? 1 : 0;
                         $workedHalves += $this->attendanceHalfWasWorked($row->nlatepm ?? 0, $row->nlateoutpm ?? 0, $dtrRow, 'pmin', 'pmout') ? 1 : 0;
+                        if ($this->isOvernightPunchPair($dtrRow?->pmin ?? null, $dtrRow?->pmout ?? null)) {
+                            $workedHalves = 2;
+                        }
                     }
 
                     $daysWorked += match ($workedHalves) {
@@ -2328,6 +2361,9 @@ class PayrollSalaryGenerationService
         $monthColumn = $this->firstExistingColumn('emlatededuc', ['paymon', 'month', 'lmnth']);
         $yearColumn = $this->firstExistingColumn('emlatededuc', ['payyr', 'year', 'lyr']);
         $periodColumn = $this->firstExistingColumn('emlatededuc', ['paytype', 'payprd', 'period']);
+        $postMonthColumn = $this->firstExistingColumn('emlatededuc', ['paymonpost']);
+        $postYearColumn = $this->firstExistingColumn('emlatededuc', ['payyrpost']);
+        $postPeriodColumn = $this->firstExistingColumn('emlatededuc', ['paytypepost']);
         $payIdColumn = $this->firstExistingColumn('emlatededuc', ['deducid', 'payid']);
         $amountColumn = $this->firstExistingColumn('emlatededuc', ['payeeamt', 'amt', 'amount']);
         if (!$employeeIdColumn || !$monthColumn || !$yearColumn || !$periodColumn || !$payIdColumn || !$amountColumn) {
@@ -2337,11 +2373,76 @@ class PayrollSalaryGenerationService
         $query = DB::table('emlatededuc as eld')
             ->join('deduction as d', 'd.id', '=', DB::raw("eld.{$payIdColumn}"))
             ->where("eld.{$employeeIdColumn}", $employeeId)
-            ->where("eld.{$monthColumn}", str_pad((string) $month, 2, '0', STR_PAD_LEFT))
-            ->where("eld.{$yearColumn}", (string) $year)
-            ->where("eld.{$periodColumn}", $cutoff)
             ->where("eld.basedatefr", $basedatefr)
             ->where("eld.basedateto", $basedateto);
+
+        $targetMonth = str_pad((string) $month, 2, '0', STR_PAD_LEFT);
+
+        if ($postMonthColumn && $postYearColumn && $postPeriodColumn) {
+            // Late records are created from a DTR source period, but their
+            // deduction must be included in the selected post period.
+            // Keep the source-period fallback for older rows without a post
+            // period saved yet.
+            $query->where(function ($periodQuery) use (
+                $postMonthColumn,
+                $postYearColumn,
+                $postPeriodColumn,
+                $monthColumn,
+                $yearColumn,
+                $periodColumn,
+                $targetMonth,
+                $month,
+                $year,
+                $cutoff
+            ) {
+                $periodQuery
+                    ->where(function ($postQuery) use ($postMonthColumn, $postYearColumn, $postPeriodColumn, $targetMonth, $month, $year, $cutoff) {
+                        $postQuery
+                            ->whereIn("eld.{$postMonthColumn}", [$targetMonth, $month])
+                            ->whereIn("eld.{$postYearColumn}", [(string) $year, $year])
+                            ->where("eld.{$postPeriodColumn}", $cutoff);
+                    })
+                    ->orWhere(function ($legacyQuery) use (
+                        $postMonthColumn,
+                        $postYearColumn,
+                        $postPeriodColumn,
+                        $monthColumn,
+                        $yearColumn,
+                        $periodColumn,
+                        $targetMonth,
+                        $month,
+                        $year,
+                        $cutoff
+                    ) {
+                        $legacyQuery
+                            ->where(function ($missingPostMonth) use ($postMonthColumn) {
+                                $missingPostMonth
+                                    ->whereNull("eld.{$postMonthColumn}")
+                                    ->orWhere("eld.{$postMonthColumn}", '');
+                            })
+                            ->where(function ($missingPostYear) use ($postYearColumn) {
+                                $missingPostYear
+                                    ->whereNull("eld.{$postYearColumn}")
+                                    ->orWhere("eld.{$postYearColumn}", '');
+                            })
+                            ->where(function ($missingPostPeriod) use ($postPeriodColumn) {
+                                $missingPostPeriod
+                                    ->whereNull("eld.{$postPeriodColumn}")
+                                    ->orWhere("eld.{$postPeriodColumn}", '')
+                                    ->orWhere("eld.{$postPeriodColumn}", 0);
+                            })
+                            ->whereIn("eld.{$monthColumn}", [$targetMonth, $month])
+                            ->whereIn("eld.{$yearColumn}", [(string) $year, $year])
+                            ->where("eld.{$periodColumn}", $cutoff);
+                    });
+            });
+        } else {
+            // Older installations may not have destination-period columns.
+            $query
+                ->whereIn("eld.{$monthColumn}", [$targetMonth, $month])
+                ->whereIn("eld.{$yearColumn}", [(string) $year, $year])
+                ->where("eld.{$periodColumn}", $cutoff);
+        }
 
         if ($dtrIdColumn) {
             $query->where("eld.{$dtrIdColumn}", $dtrId);
@@ -2942,6 +3043,22 @@ class PayrollSalaryGenerationService
         }
 
         $id = $query->value('id');
+
+        return $id ? (int) $id : null;
+    }
+
+    private function nightDifferentialBenefitId(): ?int
+    {
+        if (! Schema::hasTable('benefit')) {
+            return null;
+        }
+
+        $id = DB::table('benefit')
+            ->where(function ($query) {
+                $query->where('code', 'NSD')
+                    ->orWhere('name', 'Night Shift Differential');
+            })
+            ->value('id');
 
         return $id ? (int) $id : null;
     }

@@ -218,8 +218,8 @@
     <form class="modal-content border-0 shadow" id="assignAllScheduleForm">
       <div class="modal-header px-4 py-3">
         <div>
-          <h5 class="modal-title fw-semibold mb-1">Assign Schedule to All Employees</h5>
-          <small class="text-muted">Copy one employee/template weekly schedule to active or filtered employees.</small>
+          <h5 class="modal-title fw-semibold mb-1">Assign Schedule</h5>
+          <small class="text-muted">Copy one employee/template weekly schedule to the employees selected in the employee picker.</small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
@@ -234,6 +234,18 @@
             <div class="form-text">This copies the selected employee/template weekly schedule.</div>
           </div>
 
+          <div class="col-md-12">
+            <label class="form-label fw-semibold">Target Employees</label>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <button type="button" class="btn btn-outline-primary" id="btnOpenAssignTargetEmployeePicker">
+                <i class="bi bi-people me-1"></i> Select Employees
+              </button>
+            <span class="text-muted small" id="assignTargetEmployeeSummary">No employees selected.</span>
+            </div>
+            <div id="assignTargetEmployeeInputs"></div>
+            <div class="form-text">Select at least one employee in the picker before assigning the schedule.</div>
+          </div>
+
           <div class="col-md-6">
             <label class="form-label fw-semibold">Effective Date</label>
             <input type="date" class="form-control" id="assignEffectiveDate" name="effective_date" required>
@@ -242,49 +254,6 @@
           <div class="col-md-6">
             <label class="form-label fw-semibold">End Date <span class="text-muted fw-normal">(optional)</span></label>
             <input type="date" class="form-control" id="assignEndDate" name="end_date">
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Employee Status</label>
-            <select class="form-select" id="assignEmployeeStatus" name="employee_status">
-              <option value="active" selected>Active Employees</option>
-              <option value="inactive">Inactive Employees</option>
-              <option value="all">All Employees</option>
-            </select>
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Branch</label>
-            <select class="form-select" id="assignBranch" name="branch_id">
-              <option value="">All Branch</option>
-            </select>
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Department</label>
-            <select class="form-select" id="assignDepartment" name="department_id">
-              <option value="">All Department</option>
-            </select>
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Employee Type</label>
-            <select class="form-select" id="assignEmployeeType" name="employee_type">
-              <option value="">All Employee Types</option>
-              <option value="regular">Regular</option>
-              <option value="non_regularized">Non-Regularized</option>
-              <option value="outsourced">Outsourced</option>
-              <option value="key_personnel">Key Personnel</option>
-            </select>
-          </div>
-
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Work Category</label>
-            <select class="form-select" id="assignWorkCategory" name="work_category">
-              <option value="">All Work Categories</option>
-              <option value="office">Office</option>
-              <option value="non_office">Non-Office</option>
-            </select>
           </div>
 
           <div class="col-md-12">
@@ -322,6 +291,72 @@
   </div>
 </div>
 
+<div class="modal fade" id="assignTargetEmployeePickerModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header px-4 py-3">
+        <div>
+          <h5 class="modal-title fw-semibold mb-1"><i class="bi bi-people-fill me-2 text-primary"></i>Employee List</h5>
+          <small class="text-muted">Select employees to assign this schedule.</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body px-4 py-4">
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Branch</label>
+            <select class="form-select" id="assignBranch" name="branch_id">
+              <option value="">All Branch</option>
+            </select>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label fw-semibold">Department</label>
+            <select class="form-select" id="assignDepartment" name="department_id">
+              <option value="">All Department</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Search</label>
+            <input type="text" class="form-control" id="assignTargetEmployeeSearch" placeholder="Search employee...">
+          </div>
+        </div>
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="assignTargetSelectAllVisible">
+            <label class="form-check-label fw-semibold" for="assignTargetSelectAllVisible">Select all visible</label>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <span class="text-muted small" id="assignTargetEmployeeSelectedCount">0 selected</span>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="btnClearAssignTargetEmployees">Clear</button>
+          </div>
+        </div>
+        <div class="table-responsive border rounded">
+          <table class="table table-hover align-middle w-100 mb-0" id="assignTargetEmployeeTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th width="70">No.</th>
+                <th width="70" class="text-center">Pick</th>
+                <th width="140">Code</th>
+                <th>Name</th>
+                <th width="200">Designation</th>
+                <th width="220">Department</th>
+                <th width="200">Branch</th>
+              </tr>
+            </thead>
+            <tbody id="assignTargetEmployeePickerBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer px-4 py-3">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btnApplyAssignTargetEmployees">
+          <i class="bi bi-check2-circle me-1"></i> Apply Selection
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal fade" id="dtrSettingsModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-md modal-dialog-centered">
     <form class="modal-content border-0 shadow" id="dtrSettingsForm">
@@ -340,6 +375,32 @@
         </div>
         <div class="form-text">
           Employees who time in within this number of minutes after scheduled time-in will not be marked late. If exceeded, late minutes are counted after the grace limit.
+        </div>
+
+        <hr class="my-4">
+        <div class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" value="1" id="nightDiffEnabled" name="night_diff_enabled">
+          <label class="form-check-label fw-semibold" for="nightDiffEnabled">Enable Night Shift Differential</label>
+        </div>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Night Starts</label>
+            <input type="time" class="form-control" id="nightDiffStartTime" name="night_diff_start_time" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Night Ends</label>
+            <input type="time" class="form-control" id="nightDiffEndTime" name="night_diff_end_time" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Premium Rate</label>
+            <div class="input-group">
+              <input type="number" min="0" max="100" step="0.01" class="form-control" id="nightDiffRatePercent" name="night_diff_rate_percent" required>
+              <span class="input-group-text">%</span>
+            </div>
+          </div>
+        </div>
+        <div class="form-text mt-2">
+          Default: 10:00 PM to 5:00 AM at 10%. Computation: daily rate ÷ 8 × night hours × premium rate.
         </div>
       </div>
       <div class="modal-footer px-4 py-3">
@@ -367,6 +428,17 @@
       <div class="modal-body px-4 py-4">
         <input type="hidden" id="schedEmployeeId">
         <input type="hidden" id="schedDtrId">
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Applies From</label>
+            <input type="date" class="form-control" id="schedEffectiveDate" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Applies Until <span class="text-muted fw-normal">(optional)</span></label>
+            <input type="date" class="form-control" id="schedEndDate">
+          </div>
+        </div>
 
         <div class="table-responsive">
           <table class="table table-bordered sched-table mb-0">
@@ -431,5 +503,5 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/transaction/employee/dtr_schedule.js') }}"></script>
+<script src="{{ asset('js/transaction/employee/dtr_schedule.js') }}?v={{ filemtime(public_path('js/transaction/employee/dtr_schedule.js')) }}"></script>
 @endpush

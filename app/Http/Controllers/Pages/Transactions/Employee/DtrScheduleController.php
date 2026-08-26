@@ -172,6 +172,9 @@ class DtrScheduleController extends Controller
     public function saveSchedule(Request $request): JsonResponse
     {
         $validated = $request->validate([
+            'employee_id' => 'nullable|integer|exists:employee,id',
+            'effective_date' => 'nullable|date',
+            'end_date' => 'nullable|date|after_or_equal:effective_date',
             'rows' => 'required|array|min:1',
             'rows.*.id' => 'required|integer|exists:emsched,id',
             'rows.*.sinam' => 'nullable|date_format:H:i',
@@ -187,19 +190,44 @@ class DtrScheduleController extends Controller
         try {
             $employeeIds = [];
             $changeDetails = [];
+            $requestedEmployeeId = (int) ($validated['employee_id'] ?? 0);
+            $effectiveDate = $validated['effective_date'] ?? now()->toDateString();
+            $endDate = $validated['end_date'] ?? null;
 
             foreach ($validated['rows'] as $row) {
-                $schedule = EmSched::findOrFail($row['id']);
+                $sourceSchedule = EmSched::findOrFail($row['id']);
+                $employeeId = $requestedEmployeeId ?: (int) $sourceSchedule->emid;
 
-                $employeeIds[] = (int) $schedule->emid;
+                if ((int) $sourceSchedule->emid !== $employeeId) {
+                    throw new \RuntimeException('Schedule rows must belong to the selected employee.');
+                }
+
+                $employeeIds[] = $employeeId;
+
+                $schedule = EmSched::query()->updateOrCreate(
+                    [
+                        'emid' => $employeeId,
+                        'sday' => (int) $sourceSchedule->sday,
+                        'effective_date' => $effectiveDate,
+                    ],
+                    [
+                        'sinam' => $row['sinam'] ?: null,
+                        'soutam' => $row['soutam'] ?: null,
+                        'sinpm' => $row['sinpm'] ?: null,
+                        'soutpm' => $row['soutpm'] ?: null,
+                        'sinot' => $sourceSchedule->sinot,
+                        'soutot' => $sourceSchedule->soutot,
+                        'end_date' => $endDate,
+                    ]
+                );
 
                 $oldValues = [
-                    'sinam' => $schedule->sinam,
-                    'soutam' => $schedule->soutam,
-                    'sinpm' => $schedule->sinpm,
-                    'soutpm' => $schedule->soutpm,
-                    'effective_date' => $schedule->effective_date,
-                    'end_date' => $schedule->end_date,
+                    'sinam' => $sourceSchedule->sinam,
+                    'soutam' => $sourceSchedule->soutam,
+                    'sinpm' => $sourceSchedule->sinpm,
+                    'soutpm' => $sourceSchedule->soutpm,
+                    'effective_date' => $sourceSchedule->effective_date,
+                    'end_date' => $sourceSchedule->end_date,
                 ];
 
                 $newValues = [
@@ -207,18 +235,9 @@ class DtrScheduleController extends Controller
                     'soutam' => $row['soutam'] ?: null,
                     'sinpm' => $row['sinpm'] ?: null,
                     'soutpm' => $row['soutpm'] ?: null,
-                    'effective_date' => $row['effective_date'] ?? $schedule->effective_date,
-                    'end_date' => $row['end_date'] ?? $schedule->end_date,
+                    'effective_date' => $effectiveDate,
+                    'end_date' => $endDate,
                 ];
-
-                $schedule->sinam = $newValues['sinam'];
-                $schedule->soutam = $newValues['soutam'];
-                $schedule->sinpm = $newValues['sinpm'];
-                $schedule->soutpm = $newValues['soutpm'];
-                $schedule->effective_date = $newValues['effective_date'];
-                $schedule->end_date = $newValues['end_date'];
-
-                $schedule->save();
 
                 $fieldChanges = [];
 
@@ -279,30 +298,54 @@ class DtrScheduleController extends Controller
 
     public function scheduleOptions(): JsonResponse
     {
+        $selects = [
+            'e.id',
+            'e.ecode',
+            'e.dtrid',
+            'e.emrem',
+            'e.branch as branch_id',
+            'e.dept as department_id',
+            DB::raw('COUNT(s.id) as has_schedule'),
+            'b.name as branch',
+            'd.name as department',
+            DB::raw("COALESCE(p.title, e.designation, '') as designation"),
+            DB::raw("
+                TRIM(
+                    CONCAT(
+                        COALESCE(e.lname, ''),
+                        ', ',
+                        COALESCE(e.fname, ''),
+                        CASE
+                            WHEN e.mname IS NOT NULL
+                                 AND e.mname <> ''
+                                 AND UPPER(e.mname) <> 'NA'
+                            THEN CONCAT(' ', e.mname)
+                            ELSE ''
+                        END
+                    )
+                ) as name
+            "),
+        ];
+        $groupBy = [
+            'e.id', 'e.ecode', 'e.dtrid', 'e.emrem', 'e.branch', 'e.dept',
+            'b.name', 'd.name', 'p.title', 'e.designation',
+            'e.lname', 'e.fname', 'e.mname',
+        ];
+
+        foreach (['employee_type', 'work_category'] as $column) {
+            if (Schema::hasColumn('employee', $column)) {
+                $selects[] = 'e.' . $column;
+                $groupBy[] = 'e.' . $column;
+            }
+        }
+
         $rows = DB::table('employee as e')
-            ->join('emsched as s', 's.emid', '=', 'e.id')
-            ->select([
-                'e.id',
-                'e.ecode',
-                'e.dtrid',
-                DB::raw("
-                    TRIM(
-                        CONCAT(
-                            COALESCE(e.lname, ''),
-                            ', ',
-                            COALESCE(e.fname, ''),
-                            CASE
-                                WHEN e.mname IS NOT NULL
-                                     AND e.mname <> ''
-                                     AND UPPER(e.mname) <> 'NA'
-                                THEN CONCAT(' ', e.mname)
-                                ELSE ''
-                            END
-                        )
-                    ) as name
-                "),
-            ])
-            ->groupBy('e.id', 'e.ecode', 'e.dtrid', 'e.lname', 'e.fname', 'e.mname')
+            ->leftJoin('emsched as s', 's.emid', '=', 'e.id')
+            ->leftJoin('combranch as b', 'b.id', '=', 'e.branch')
+            ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
+            ->leftJoin('emposition as p', 'p.id', '=', 'e.empos')
+            ->select($selects)
+            ->groupBy(...$groupBy)
             ->orderBy('e.lname')
             ->orderBy('e.fname')
             ->limit(500)
@@ -312,7 +355,17 @@ class DtrScheduleController extends Controller
 
                 return [
                     'id' => (int) $row->id,
+                    'code' => (string) ($row->ecode ?? ''),
                     'name' => $name,
+                    'emrem' => (string) ($row->emrem ?? ''),
+                    'branch_id' => $row->branch_id,
+                    'department_id' => $row->department_id,
+                    'has_schedule' => (int) ($row->has_schedule ?? 0) > 0,
+                    'branch' => (string) ($row->branch ?? ''),
+                    'department' => (string) ($row->department ?? ''),
+                    'designation' => (string) ($row->designation ?? ''),
+                    'employee_type' => $row->employee_type ?? null,
+                    'work_category' => $row->work_category ?? null,
                     'label' => $name . ' - ' . ($row->ecode ?: $row->dtrid ?: 'No Code'),
                 ];
             });
@@ -327,6 +380,8 @@ class DtrScheduleController extends Controller
     {
         $validated = $request->validate([
             'schedule_employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'employee_ids' => ['required', 'array', 'min:1'],
+            'employee_ids.*' => ['integer', 'exists:employee,id'],
             'effective_date' => ['required', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:effective_date'],
             'employee_status' => ['nullable', 'string', 'in:active,inactive,all'],
@@ -354,27 +409,39 @@ class DtrScheduleController extends Controller
             ->select('id', 'ecode', 'dtrid', 'lname', 'fname', 'mname')
             ->whereNotNull('id');
 
-        $employeeStatus = $validated['employee_status'] ?? 'active';
-        if ($employeeStatus === 'active') {
-            $employeeQuery->where('emrem', 1);
-        } elseif ($employeeStatus === 'inactive') {
-            $employeeQuery->where('emrem', 0);
+        $selectedEmployeeIds = collect($validated['employee_ids'] ?? [])
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($selectedEmployeeIds->isNotEmpty()) {
+            $employeeQuery->whereIn('id', $selectedEmployeeIds->all());
         }
 
-        if (! empty($validated['branch_id'])) {
-            $employeeQuery->where('branch', (int) $validated['branch_id']);
-        }
+        if ($selectedEmployeeIds->isEmpty()) {
+            $employeeStatus = $validated['employee_status'] ?? 'active';
+            if ($employeeStatus === 'active') {
+                $employeeQuery->where('emrem', 1);
+            } elseif ($employeeStatus === 'inactive') {
+                $employeeQuery->where('emrem', 0);
+            }
 
-        if (! empty($validated['department_id'])) {
-            $employeeQuery->where('dept', (int) $validated['department_id']);
-        }
+            if (! empty($validated['branch_id'])) {
+                $employeeQuery->where('branch', (int) $validated['branch_id']);
+            }
 
-        if (! empty($validated['employee_type']) && Schema::hasColumn('employee', 'employee_type')) {
-            $employeeQuery->where('employee_type', $validated['employee_type']);
-        }
+            if (! empty($validated['department_id'])) {
+                $employeeQuery->where('dept', (int) $validated['department_id']);
+            }
 
-        if (! empty($validated['work_category']) && Schema::hasColumn('employee', 'work_category')) {
-            $employeeQuery->where('work_category', $validated['work_category']);
+            if (! empty($validated['employee_type']) && Schema::hasColumn('employee', 'employee_type')) {
+                $employeeQuery->where('employee_type', $validated['employee_type']);
+            }
+
+            if (! empty($validated['work_category']) && Schema::hasColumn('employee', 'work_category')) {
+                $employeeQuery->where('work_category', $validated['work_category']);
+            }
         }
 
         $employees = $employeeQuery
@@ -480,6 +547,10 @@ class DtrScheduleController extends Controller
             'status' => true,
             'data' => [
                 'dtr_late_grace_minutes' => AttendanceSetting::getInt('dtr_late_grace_minutes', 0),
+                'night_diff_enabled' => AttendanceSetting::getInt('night_diff_enabled', 1),
+                'night_diff_start_time' => AttendanceSetting::getString('night_diff_start_time', '22:00'),
+                'night_diff_end_time' => AttendanceSetting::getString('night_diff_end_time', '05:00'),
+                'night_diff_rate_percent' => AttendanceSetting::getFloat('night_diff_rate_percent', 10.0),
             ],
         ]);
     }
@@ -488,6 +559,10 @@ class DtrScheduleController extends Controller
     {
         $validated = $request->validate([
             'dtr_late_grace_minutes' => ['required', 'integer', 'min:0', 'max:120'],
+            'night_diff_enabled' => ['required', 'boolean'],
+            'night_diff_start_time' => ['required', 'date_format:H:i'],
+            'night_diff_end_time' => ['required', 'date_format:H:i'],
+            'night_diff_rate_percent' => ['required', 'numeric', 'min:0', 'max:100'],
         ]);
 
         $oldValue = AttendanceSetting::getInt('dtr_late_grace_minutes', 0);
@@ -497,6 +572,27 @@ class DtrScheduleController extends Controller
             'dtr_late_grace_minutes',
             $newValue,
             'Global grace period in minutes before AM/PM time-in is counted as late.'
+        );
+
+        AttendanceSetting::setValue(
+            'night_diff_enabled',
+            (int) $validated['night_diff_enabled'],
+            'Enable automatic night shift differential calculation.'
+        );
+        AttendanceSetting::setValue(
+            'night_diff_start_time',
+            $validated['night_diff_start_time'],
+            'Night differential start time.'
+        );
+        AttendanceSetting::setValue(
+            'night_diff_end_time',
+            $validated['night_diff_end_time'],
+            'Night differential end time.'
+        );
+        AttendanceSetting::setValue(
+            'night_diff_rate_percent',
+            $validated['night_diff_rate_percent'],
+            'Night differential premium percentage.'
         );
 
         $this->logActivity(

@@ -963,7 +963,7 @@ class DtrLateRecordController extends Controller
         $label = match ($rtype) {
             '1' => '15th of the Month',
             '2' => '30th of the Month',
-            '3' => 'One Month',
+            '3' => '15th and 30th of the Month',
             default => '',
         };
 

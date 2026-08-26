@@ -19,6 +19,7 @@ use App\Models\EvalTime;
 use App\Models\Ovtimerec;
 use App\Models\PayslipPrintSetting;
 use App\Services\Payroll\PayrollAttendanceCalculator;
+use App\Services\Payroll\NightDifferentialCalculator;
 
 class PayslipController extends Controller
 {
@@ -28,6 +29,7 @@ class PayslipController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly PayrollAttendanceCalculator $attendanceCalculator,
+        private readonly NightDifferentialCalculator $nightDifferentialCalculator,
     )
     {
         $this->middleware('permission:report payslip view')->only([
@@ -1227,6 +1229,7 @@ class PayslipController extends Controller
         $regularOvertimeHours = 0.0;
         $restDayOvertimeHours = 0.0;
         $nightShiftOvertimeHours = 0.0;
+        $nightShiftHours = $this->nightDifferentialCalculator->hoursForEmployee($employee, $dateFrom, $dateTo);
         $regularHolidayOvertimeHours = 0.0;
         $specialHolidayOvertimeHours = 0.0;
         $regularHolidayRestDayHours = 0.0;
@@ -1384,7 +1387,7 @@ class PayslipController extends Controller
             'rest_day_overtime_hours' => round($restDayOvertimeHours, 2),
             'overtime_per_hour' => $this->benefitHourlyRate($hourlyRate, ['R-OT']),
             'rest_day_overtime_per_hour' => $this->benefitHourlyRate($hourlyRate, ['RD-OT']),
-            'night_shift_hours' => 0.0,
+            'night_shift_hours' => round($nightShiftHours, 2),
             'night_shift_overtime_hours' => round($nightShiftOvertimeHours, 2),
             'regular_holiday_hours' => 0.0,
             'regular_holiday_worked_hours' => round($regularHolidayWorkedHours, 2),

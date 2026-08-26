@@ -64,7 +64,7 @@ class DtrEvaluationService
                 continue;
             }
 
-            $logs = $this->resolveMachineLogsForDate($dtrid, $date);
+            $logs = $this->resolveMachineLogsForDate($dtrid, $date, $schedule);
             if ($logs->isEmpty()) {
                 $existingRow = $this->resolveCurrentDtrRow($dtrid, $date);
 
@@ -200,25 +200,64 @@ class DtrEvaluationService
         $print->save();
     }
 
-    private function resolveMachineLogsForDate(string $dtrid, string $date): Collection
+    private function resolveMachineLogsForDate(string $dtrid, string $date, array $schedule = []): Collection
     {
         if (!Schema::hasTable('dtrmac')) {
             return collect();
         }
 
+        $dates = [$date];
+        $overnightEnd = $this->overnightScheduleEnd($schedule);
+        if ($overnightEnd !== null) {
+            $dates[] = date('Y-m-d', strtotime($date . ' +1 day'));
+        }
+
         return DB::table('dtrmac')
             ->where('emid', $dtrid)
-            ->where('ddate', $date)
+            ->whereIn('ddate', $dates)
+            ->orderBy('ddate')
             ->orderBy('dtime')
-            ->get(['dtime', 'dtype'])
-            ->map(function ($row) {
+            ->get(['ddate', 'dtime', 'dtype'])
+            ->map(function ($row) use ($date, $overnightEnd) {
+                $time = $this->normalizeNullableTime($row->dtime ?? null);
+                $rowDate = date('Y-m-d', strtotime((string) ($row->ddate ?? $date)));
+
                 return [
-                    'time' => $this->normalizeNullableTime($row->dtime ?? null),
+                    'time' => $time,
                     'type' => $this->normalizePunchType($row->dtype ?? null),
+                    'occurred_at' => $rowDate . ' ' . ($time ?? '00:00:00'),
+                    'is_overnight_continuation' => $rowDate !== $date,
+                    'overnight_end' => $overnightEnd,
                 ];
             })
-            ->filter(fn ($row) => ! empty($row['time']))
+            ->filter(function ($row) {
+                if (empty($row['time'])) {
+                    return false;
+                }
+
+                if (!$row['is_overnight_continuation']) {
+                    return true;
+                }
+
+                return $row['overnight_end'] !== null
+                    && $this->minutesOfDay($row['time']) <= $this->minutesOfDay($row['overnight_end']);
+            })
+            ->sortBy('occurred_at')
             ->values();
+    }
+
+    private function overnightScheduleEnd(array $schedule): ?string
+    {
+        foreach ([['am_in', 'am_out'], ['pm_in', 'pm_out']] as [$in, $out]) {
+            $start = $this->normalizeNullableTime($schedule[$in] ?? null);
+            $end = $this->normalizeNullableTime($schedule[$out] ?? null);
+
+            if ($start !== null && $end !== null && $this->minutesOfDay($end) < $this->minutesOfDay($start)) {
+                return $end;
+            }
+        }
+
+        return null;
     }
 
     private function resolveScheduleForDate(int $employeeId, string $dtrid, string $date): array
@@ -339,19 +378,25 @@ class DtrEvaluationService
         $typedLogs = $logs
             ->map(function ($log) {
                 if (is_array($log)) {
+                    $time = $this->normalizeNullableTime($log['time'] ?? null);
+
                     return [
-                        'time' => $this->normalizeNullableTime($log['time'] ?? null),
+                        'time' => $time,
                         'type' => $this->normalizePunchType($log['type'] ?? null),
+                        'occurred_at' => $log['occurred_at'] ?? $time,
                     ];
                 }
 
+                $time = $this->normalizeNullableTime($log);
+
                 return [
-                    'time' => $this->normalizeNullableTime($log),
+                    'time' => $time,
                     'type' => null,
+                    'occurred_at' => $time,
                 ];
             })
             ->filter(fn ($log) => ! empty($log['time']))
-            ->sortBy('time')
+            ->sortBy('occurred_at')
             ->values();
 
         $typedRow = $this->classifyPunchesByType($typedLogs, $schedule);

@@ -678,7 +678,7 @@ function initPeriodDropdowns() {
             $y.append(`<option value="${yy}" ${yy === curY ? 'selected' : ''}>${yy}</option>`);
         }
 
-        const defaultPostCutoff = ['1', '2'].includes(String($('#periodCutoff').val() || '1'))
+        const defaultPostCutoff = ['1', '2', '3'].includes(String($('#periodCutoff').val() || '1'))
             ? String($('#periodCutoff').val() || '1')
             : '1';
 
@@ -827,6 +827,15 @@ function loadDeductions() {
                     const label = row.code ? `${row.code} - ${row.name || ''}` : (row.name || '');
                     $el.append(`<option value="${row.id}">${escapeHtml(label)}</option>`);
                 });
+
+                const lateDeduction = rows.find(function (row) {
+                    return String(row.code || '').trim().toUpperCase() === 'LATE'
+                        || String(row.name || '').trim().toLowerCase() === 'late';
+                });
+
+                if (lateDeduction) {
+                    $el.val(String(lateDeduction.id)).trigger('change');
+                }
 
                 resolve();
             },
@@ -1025,7 +1034,7 @@ function openBulkPost(mode) {
     }
 
     const f = getFilters();
-    const defaultPostCutoff = ['1', '2'].includes(String(f.cutoff || '1')) ? String(f.cutoff || '1') : '1';
+    const defaultPostCutoff = ['1', '2', '3'].includes(String(f.cutoff || '1')) ? String(f.cutoff || '1') : '1';
 
     bulkPostState = {
         mode: mode,
@@ -1392,7 +1401,7 @@ function openLatePostModal(dtrid, name) {
     $('#latePostEmployeeName').text(name);
     $('#lateSalaryPostMonth').val(f.month);
     $('#lateSalaryPostYear').val(f.year);
-    $('#lateSalaryPostCutoff').val(['1', '2'].includes(String(f.cutoff)) ? String(f.cutoff) : '1');
+    $('#lateSalaryPostCutoff').val(['1', '2', '3'].includes(String(f.cutoff)) ? String(f.cutoff) : '1');
     $('#lateLeavePostDate').val(new Date().toISOString().slice(0, 10));
 
     latePostModal.show();
@@ -1417,19 +1426,19 @@ function fillLatePostModal(data) {
 
     $('#lateSalaryLateDays').text(salary.days?.late ?? 0);
     $('#lateSalaryEqDays').text(salary.days?.equivalent ?? 0);
-    $('#lateSalaryPostDays').val(salary.days?.post ?? 0);
+    $('#lateSalaryPostDays').val(salary.days?.late ?? 0);
     $('#lateSalaryRateDays').val(salary.days?.rate ?? 0);
     $('#lateSalaryTotalDays').text(formatMoney(salary.days?.total ?? 0));
 
     $('#lateSalaryLateHours').text(salary.hours?.late ?? 0);
     $('#lateSalaryEqHours').text(salary.hours?.equivalent ?? 0);
-    $('#lateSalaryPostHours').val(salary.hours?.post ?? 0);
+    $('#lateSalaryPostHours').val(salary.hours?.late ?? 0);
     $('#lateSalaryRateHours').val(salary.hours?.rate ?? 0);
     $('#lateSalaryTotalHours').text(formatMoney(salary.hours?.total ?? 0));
 
     $('#lateSalaryLateMinutes').text(salary.minutes?.late ?? 0);
     $('#lateSalaryEqMinutes').text(salary.minutes?.equivalent ?? 0);
-    $('#lateSalaryPostMinutes').val(salary.minutes?.post ?? 0);
+    $('#lateSalaryPostMinutes').val(salary.minutes?.late ?? 0);
     $('#lateSalaryRateMinutes').val(salary.minutes?.rate ?? 0);
     $('#lateSalaryTotalMinutes').text(formatMoney(salary.minutes?.total ?? 0));
     $('#lateSalaryGrandTotal').text(formatMoney(salary.grand_total ?? 0));
@@ -1599,7 +1608,7 @@ function openOtPostModal(dtrid, name) {
     $('#otPostedTableBody').html('<tr><td colspan="6" class="text-center text-muted py-4">Select the Posted tab to load records.</td></tr>');
     $('#otPostMonth').val(f.month);
     $('#otPostYear').val(f.year);
-    $('#otPostCutoff').val(['1', '2'].includes(String(f.cutoff)) ? String(f.cutoff) : '1');
+    $('#otPostCutoff').val(['1', '2', '3'].includes(String(f.cutoff)) ? String(f.cutoff) : '1');
 
     otPostModal.show();
 
