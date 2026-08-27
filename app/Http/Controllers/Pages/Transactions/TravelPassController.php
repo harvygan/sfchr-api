@@ -10,7 +10,7 @@ class TravelPassController extends Controller {
  public function __construct(private TravelPassPrintService $printService){}
  public function index(){return view('pages.transaction.travel_pass',['branches'=>ComBranch::orderBy('name')->get()]);}
  public function report(){return view('pages.report.travel_pass',['branches'=>ComBranch::orderBy('name')->get()]);}
- public function list(Request $r){$q=TravelPass::with(['employee.position','employee.branchDetail','branch','operationsManager'])->latest();if($r->filled('branch_id'))$q->where('branch_id',$r->integer('branch_id'));return response()->json(['data'=>$q->get()]);}
+ public function list(Request $r){$q=TravelPass::select(['id','employee_id','branch_id','operations_manager_employee_id','driver','vehicle_plate','travel_date','status','created_at'])->with(['employee.position','employee.branchDetail','branch','operationsManager'])->latest();if($r->filled('branch_id'))$q->where('branch_id',$r->integer('branch_id'));return response()->json(['data'=>$q->get()]);}
  public function print(int $id){return view('pages.employee_page.filling.travel_pass.print',$this->printService->payload(TravelPass::findOrFail($id)));}
  public function printSettings(Request $r){return response()->json(['data'=>$this->printService->settings($r->validate(['branch_id'=>'required|integer|exists:combranch,id'])['branch_id'])]);}
   public function savePrintSettings(Request $r){

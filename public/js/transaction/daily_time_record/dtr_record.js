@@ -154,7 +154,7 @@ let postListTable = null;
 function buildPostListTable(mode) {
     const headHtml = mode === 'late'
         ? `<tr><th width="70">No.</th><th>Period</th><th width="160">No of Late</th><th width="160">Remark</th><th width="90"></th></tr>`
-        : `<tr><th width="70">No.</th><th>Source Period</th><th width="140">Total</th><th>Benefit</th><th width="90"></th></tr>`;
+        : `<tr><th width="70">No.</th><th>Post Period</th><th width="140">Total</th><th>Benefit</th><th width="90"></th></tr>`;
 
     $('#postListTableWrap').html(`
         <table class="table table-hover align-middle mb-0 w-100" id="postListTable">
@@ -2557,7 +2557,7 @@ function openOtPostedList(dtrid, name) {
             const rows = list.map(function (r) {
                 return [
                     r.no ?? '',
-                    escapeHtml(r.source_period ?? ''),
+                    escapeHtml(r.post_period ?? r.source_period ?? ''),
                     escapeHtml(r.total ?? ''),
                     escapeHtml(r.benefit ?? ''),
                     `<div class="text-center">

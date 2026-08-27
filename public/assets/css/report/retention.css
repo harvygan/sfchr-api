@@ -1,0 +1,350 @@
+#retentionReportPage .card-header .btn {
+    height: 38px;
+    padding: 0 14px;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+#retentionReportPage .retention-report-toolbar {
+    flex: 0 1 auto;
+    min-height: 0;
+}
+
+#retentionReportSearch {
+    width: 280px;
+    max-width: 100%;
+    height: 38px;
+}
+
+#retentionReportPage .retention-report-tabs {
+    margin-bottom: 14px !important;
+    border-bottom-color: rgba(15, 23, 42, .12);
+}
+
+#retentionReportPage .retention-report-tabs .nav-link {
+    padding: .7rem 1rem;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    color: #64748b;
+    font-size: .9rem;
+    font-weight: 600;
+}
+
+#retentionReportPage .retention-report-tabs .nav-link:hover {
+    color: #2563eb;
+    border-bottom-color: rgba(37, 99, 235, .25);
+}
+
+#retentionReportPage .retention-report-tabs .nav-link.active {
+    border-color: transparent transparent #2563eb;
+    background: transparent;
+    color: #2563eb;
+}
+
+#retentionReportPage .retention-report-filters {
+    background: #f8fafc;
+    border: 1px solid rgba(15, 23, 42, .08);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 14px;
+}
+
+#retentionReportPage .retention-report-filters .form-select,
+#retentionReportPage .retention-report-filters .form-control {
+    height: 38px;
+}
+
+#retentionReportPage .retention-report-filters .form-label {
+    margin: 0;
+    color: #475569;
+    font-size: .85rem;
+}
+
+#retentionReportPage .table-shell,
+#retentionReportPage .retention-summary-table-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+#retentionReportPage .table-shell .table-responsive,
+#retentionReportPage .retention-summary-table-shell .table-responsive {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    border-radius: 10px 10px 0 0;
+}
+
+#retentionReportPage .table-scroll {
+    position: relative;
+    min-height: 0;
+    max-height: 62vh;
+    overflow: auto;
+    border: 1px solid rgba(15, 23, 42, .08);
+    border-bottom: 0;
+    border-radius: 10px 10px 0 0;
+    background: #fff;
+    scrollbar-gutter: stable;
+    -webkit-overflow-scrolling: touch;
+}
+
+#retentionReportPage .dataTables_wrapper,
+#retentionReportPage .dt-scroll {
+    width: max-content;
+    min-width: 100%;
+    overflow: visible;
+}
+
+#retentionReportPage .dataTables_wrapper {
+    display: flex;
+    flex-direction: column;
+}
+
+#retentionReportPage .dt-bottom-host {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    border: 1px solid rgba(15, 23, 42, .08);
+    border-top: 1px solid rgba(15, 23, 42, .08);
+    border-radius: 0 0 10px 10px;
+    background: #fff;
+}
+
+#retentionReportPage .dt-bottom-host:empty {
+    display: none;
+}
+
+#retentionReportPage .dt-bottom {
+    display: grid;
+    grid-template-columns: max-content 1fr max-content;
+    align-items: center;
+    column-gap: 16px;
+    row-gap: 8px;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    background: #fff;
+}
+
+#retentionReportPage .dt-footer__length,
+#retentionReportPage .dt-footer__info,
+#retentionReportPage .dt-footer__paginate {
+    min-width: 0;
+}
+
+#retentionReportPage .dt-footer__length {
+    justify-self: start;
+}
+
+#retentionReportPage .dt-footer__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    color: #374151;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+#retentionReportPage .dt-footer__select {
+    width: 70px;
+    min-width: 70px;
+    height: 38px;
+    padding: 0 30px 0 12px;
+    border: 1px solid rgba(15, 23, 42, .14);
+    border-radius: 8px;
+    background-color: #fff;
+    box-shadow: none !important;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+#retentionReportPage .dt-footer__info {
+    color: #374151;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: center;
+    white-space: nowrap;
+}
+
+#retentionReportPage .dt-footer__paginate {
+    display: flex;
+    align-items: center;
+    justify-self: end;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+#retentionReportPage .dt-page-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 34px;
+    height: 38px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: #fff;
+    color: #475569;
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+}
+
+#retentionReportPage .dt-page-btn:hover:not(.is-disabled):not(.is-active) {
+    border-color: rgba(15, 23, 42, .1);
+    background: #f8fafc;
+    color: #111827;
+}
+
+#retentionReportPage .dt-page-btn.is-active {
+    border-color: rgba(15, 23, 42, .14);
+    color: #111827;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+}
+
+#retentionReportPage .dt-page-btn.is-disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+#retentionReportPage #retentionReportTable,
+#retentionReportPage #retentionPayrollSummaryTable {
+    width: max-content !important;
+    min-width: 100% !important;
+    margin: 0 !important;
+    border-collapse: separate;
+    border-spacing: 0;
+    background: #fff;
+}
+
+#retentionReportPage #retentionReportTable thead th,
+#retentionReportPage #retentionPayrollSummaryTable thead th {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    padding: .75rem .85rem;
+    border-bottom: 1px solid rgba(15, 23, 42, .08);
+    background: #f8fafc;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-transform: uppercase;
+    white-space: nowrap;
+    box-shadow: inset 0 -1px 0 rgba(15, 23, 42, .08);
+}
+
+#retentionReportPage #retentionReportTable tbody td,
+#retentionReportPage #retentionPayrollSummaryTable tbody td,
+#retentionReportPage #retentionPayrollSummaryTable tfoot th {
+    padding: .75rem .85rem;
+    border-bottom: 1px solid rgba(15, 23, 42, .06);
+    color: #0f172a;
+    font-size: 13px;
+    line-height: 1.35;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+#retentionReportPage #retentionReportTable tbody tr:nth-child(even) td,
+#retentionReportPage #retentionPayrollSummaryTable tbody tr:nth-child(even) td {
+    background: #fcfcfd;
+}
+
+#retentionReportPage #retentionReportTable tbody tr:hover td,
+#retentionReportPage #retentionPayrollSummaryTable tbody tr:hover td {
+    background: #f8fafc;
+}
+
+#retentionReportPage #retentionReportTable th:last-child,
+#retentionReportPage #retentionReportTable td:last-child {
+    min-width: 150px;
+}
+
+#retentionReportPage .retention-summary-table-shell .table-scroll {
+    max-height: 62vh;
+    border-bottom: 1px solid rgba(15, 23, 42, .08);
+    border-radius: 10px;
+}
+
+#retentionReportPage #retentionPayrollSummaryTable tfoot th {
+    border-top: 2px solid rgba(15, 23, 42, .1);
+    border-bottom: 0;
+    background: #f8fafc;
+    font-weight: 700;
+}
+
+.retention-detail-panel {
+    padding: 14px;
+    border: 1px solid rgba(15, 23, 42, .08);
+    border-radius: 14px;
+    background: #f8fafc;
+}
+
+@media (max-width: 991.98px) {
+    #retentionReportPage .card-header {
+        align-items: stretch !important;
+    }
+
+    #retentionReportPage .retention-report-toolbar {
+        width: 100%;
+        justify-content: flex-start !important;
+    }
+}
+
+@media (max-width: 767.98px) {
+    #retentionReportPage .dt-bottom {
+        grid-template-columns: 1fr;
+        gap: .65rem;
+    }
+
+    #retentionReportPage .dt-footer__length,
+    #retentionReportPage .dt-footer__info,
+    #retentionReportPage .dt-footer__paginate {
+        justify-self: stretch;
+    }
+
+    #retentionReportPage .dt-footer__info {
+        text-align: left;
+        white-space: normal;
+    }
+
+    #retentionReportPage .dt-footer__paginate {
+        justify-self: start;
+        flex-wrap: wrap;
+    }
+}
+
+@media (max-width: 575.98px) {
+    #retentionReportSearch {
+        width: 100%;
+    }
+
+    #retentionReportPage .retention-report-toolbar > * {
+        flex: 1 1 100%;
+    }
+
+    #retentionReportPage .retention-report-toolbar .dropdown,
+    #retentionReportPage .retention-report-toolbar .dropdown > button {
+        width: 100%;
+    }
+
+    #retentionReportPage .retention-report-toolbar .dropdown > button {
+        justify-content: center;
+    }
+}

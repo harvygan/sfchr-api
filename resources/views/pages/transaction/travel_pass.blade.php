@@ -2,12 +2,6 @@
 @section('title','Travel Pass')
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/transaction/dtr_filling/travelorder.css') }}">
-<style>
-#tpAdminTable_wrapper { width: 100% !important; }
-#tpAdminTable { width: 100% !important; margin: 0 !important; }
-#tpAdminTable th, #tpAdminTable td { white-space: nowrap; vertical-align: middle; }
-.card-header .btn { height: 38px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; }
-</style>
 @endpush
 @section('content')
 <div class="page-section" id="travelorder" role="tabpanel">
@@ -17,30 +11,42 @@
                 <h5 class="mb-0 fw-semibold">Travel Pass</h5>
                 <small class="text-muted">Manage all travel pass records.</small>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end to-toolbar">
                 @can('travel pass print settings manage')
-                <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#tpSettings">
+                <button type="button" class="btn btn-outline-primary btn-sm px-3" data-bs-toggle="modal" data-bs-target="#tpSettings">
                     <i class="bi bi-gear me-1"></i> Print Settings
                 </button>
                 @endcan
+
+                <input
+                    type="text"
+                    id="tpSearch"
+                    class="form-control form-control-sm table-search"
+                    placeholder="Search travel pass..."
+                >
             </div>
         </div>
         <div class="card-body p-3">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 w-100" id="tpAdminTable">
-                    <thead class="table-light">
+            <div class="table-shell">
+                <div class="table-responsive">
+                    <div class="table-scroll">
+                        <table class="table table-hover align-middle mb-0 travelTable" id="tpAdminTable">
+                            <thead>
                         <tr>
-                            <th>Date</th>
-                            <th>Employee</th>
+                            <th class="col-date">Date</th>
+                            <th class="col-name">Employee</th>
                             <th>Branch</th>
                             <th>Driver</th>
                             <th>Vehicle</th>
-                            <th>Status</th>
-                            <th class="text-center">Action</th>
+                            <th class="col-status">Status</th>
+                            <th class="col-action text-end">Action</th>
                         </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="dt-bottom-host" data-table-host="tpAdminTable"></div>
             </div>
         </div>
     </div>

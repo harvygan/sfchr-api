@@ -270,6 +270,39 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertNull($pass->operations_manager_employee_id);
     }
 
+    public function test_travel_pass_filer_can_be_selected_as_driver(): void
+    {
+        Auth::login($this->filerAccount);
+
+        $response = app(\App\Http\Controllers\Employee_Pages\EmployeeTravelPassController::class)
+            ->store($this->travelPassRequest(null, null, $this->filerAccount, $this->filer->id));
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame($this->filer->full_name, \App\Models\TravelPass::query()->latest('id')->firstOrFail()->driver);
+    }
+
+    public function test_selected_travel_passenger_can_see_and_print_the_filing(): void
+    {
+        Auth::login($this->filerAccount);
+
+        $request = $this->travelPassRequest();
+        $request->request->set('passengers', [[
+            'employee_id' => $this->head->id,
+            'name' => $this->head->full_name,
+        ]]);
+
+        $controller = app(\App\Http\Controllers\Employee_Pages\EmployeeTravelPassController::class);
+        self::assertSame(200, $controller->store($request)->getStatusCode());
+
+        $pass = \App\Models\TravelPass::query()->latest('id')->firstOrFail();
+        $headAccount = UserModel::query()->where('employee_id', $this->head->id)->firstOrFail();
+        Auth::login($headAccount);
+
+        $list = $controller->list()->getData(true);
+        self::assertContains($pass->id, collect($list['data'])->pluck('id')->all());
+        self::assertSame(200, $controller->print($pass->id)->getStatusCode());
+    }
+
     public function test_travel_pass_store_uses_substitute_for_approved_leave(): void
     {
         Auth::login($this->filerAccount);
@@ -2691,14 +2724,14 @@ final class DepartmentApproverIntegrationTest extends TestCase
         return $request;
     }
 
-    private function travelPassRequest(?int $approver = null, ?string $date = null, ?UserModel $account = null): Request
+    private function travelPassRequest(?int $approver = null, ?string $date = null, ?UserModel $account = null, ?int $driverId = null): Request
     {
         $account ??= $this->filerAccount;
         $date ??= now()->addDay()->toDateString();
         $request = Request::create('/employee/travel-pass/store', 'POST', [
             'operations_manager_employee_id' => $this->substitute->id,
             'department_approver_employee_id' => $approver,
-            'driver_employee_id' => $this->fallbackHead->id,
+            'driver_employee_id' => $driverId ?? $this->fallbackHead->id,
             'vehicle_plate' => 'ABC-1234',
             'travel_date' => $date,
             'time_out' => '08:00',

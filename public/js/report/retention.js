@@ -33,7 +33,11 @@ function retentionSummaryParams() {
 
 function authorizationParams() { return new URLSearchParams(filters()).toString(); }
 
-function activeExportParams() { return $('#retentionReportMode').val() === 'summary' ? retentionSummaryParams() : authorizationParams(); }
+function currentRetentionMode() {
+    return $('#retentionReportTabs .nav-link.active').data('retention-mode') || 'authorization';
+}
+
+function activeExportParams() { return currentRetentionMode() === 'summary' ? retentionSummaryParams() : authorizationParams(); }
 
 function loadRetentionPayrollSummary() {
     request({method: 'GET', url: ROUTES.payrollSummary, data: Object.fromEntries(new URLSearchParams(retentionSummaryParams())), successCallback: function (response) {
@@ -70,16 +74,102 @@ function validationError(xhr, fallback) {
     Swal.fire('Error', xhr?.responseJSON?.message || fallback, 'error');
 }
 
+function retentionFooterHost() {
+    return document.querySelector('.dt-bottom-host[data-table-host="retentionReportTable"]');
+}
+
+function retentionFooterInfoText(info) {
+    if (!info || info.recordsDisplay === 0) {
+        return 'Showing 0 to 0 of 0 entries';
+    }
+
+    return `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay} entries`;
+}
+
+function retentionFooterPages(currentPage, totalPages) {
+    const pages = [];
+    const start = Math.max(0, currentPage - 1);
+    const end = Math.min(totalPages - 1, currentPage + 1);
+
+    for (let page = start; page <= end; page += 1) {
+        pages.push(page);
+    }
+
+    return pages;
+}
+
+function renderRetentionFooter() {
+    const host = retentionFooterHost();
+    if (!host || !retentionReportTable) return;
+
+    const info = retentionReportTable.page.info();
+    const currentPage = info.page;
+    const totalPages = Math.max(info.pages, 1);
+    const currentLength = retentionReportTable.page.len();
+    const pages = retentionFooterPages(currentPage, totalPages).map(page => `
+        <button type="button" class="dt-page-btn${page === currentPage ? ' is-active' : ''}" data-page="${page}">${page + 1}</button>
+    `).join('');
+
+    host.innerHTML = `
+        <div class="dt-bottom">
+            <div class="dt-footer__length">
+                <label class="dt-footer__label">
+                    <select class="dt-footer__select form-select form-select-sm" data-role="length">
+                        <option value="10" ${currentLength === 10 ? 'selected' : ''}>10</option>
+                        <option value="25" ${currentLength === 25 ? 'selected' : ''}>25</option>
+                        <option value="50" ${currentLength === 50 ? 'selected' : ''}>50</option>
+                        <option value="100" ${currentLength === 100 ? 'selected' : ''}>100</option>
+                    </select>
+                    <span>entries per page</span>
+                </label>
+            </div>
+            <div class="dt-footer__info">${retentionFooterInfoText(info)}</div>
+            <div class="dt-footer__paginate">
+                <button type="button" class="dt-page-btn${currentPage <= 0 ? ' is-disabled' : ''}" data-page="first" ${currentPage <= 0 ? 'disabled' : ''}>&laquo;</button>
+                <button type="button" class="dt-page-btn${currentPage <= 0 ? ' is-disabled' : ''}" data-page="prev" ${currentPage <= 0 ? 'disabled' : ''}>&lsaquo;</button>
+                ${pages}
+                <button type="button" class="dt-page-btn${currentPage >= totalPages - 1 ? ' is-disabled' : ''}" data-page="next" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&rsaquo;</button>
+                <button type="button" class="dt-page-btn${currentPage >= totalPages - 1 ? ' is-disabled' : ''}" data-page="last" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&raquo;</button>
+            </div>
+        </div>
+    `;
+
+    host.querySelector('[data-role="length"]').addEventListener('change', function () {
+        retentionReportTable.page.len(Number(this.value)).draw();
+    });
+
+    host.querySelectorAll('[data-page]').forEach(button => {
+        button.addEventListener('click', function () {
+            const target = this.getAttribute('data-page');
+
+            if (target === 'first') return retentionReportTable.page('first').draw('page');
+            if (target === 'prev') return retentionReportTable.page('previous').draw('page');
+            if (target === 'next') return retentionReportTable.page('next').draw('page');
+            if (target === 'last') return retentionReportTable.page('last').draw('page');
+
+            return retentionReportTable.page(Number(target)).draw('page');
+        });
+    });
+}
+
 function initTable() {
     retentionReportTable = $('#retentionReportTable').DataTable({
+        processing: true,
         paging: true,
         searching: true,
         ordering: false,
+        lengthChange: true,
         autoWidth: false,
-        scrollX: true,
-        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        responsive: false,
+        scrollX: false,
+        pageLength: 10,
+        dom: "<'dt-scroll'tr>",
+        columnDefs: [{ targets: [-1], orderable: false, searchable: false, className: 'text-end' }],
+        drawCallback: renderRetentionFooter,
         language: { emptyTable: 'No retention authorization requests found.' }
     });
+
+    renderRetentionFooter();
 
     $('#retentionReportSearch').on('keyup', function () {
         retentionReportTable.search(this.value).draw();
@@ -275,14 +365,20 @@ $(function () {
         $('#retentionAuthorizationFilters').toggleClass('d-none', summary);
         $('#btnRetentionPrintSettings').toggleClass('d-none', summary);
         $('#retentionReportSearch').toggleClass('d-none', summary);
+        $('#retentionReportTabs .nav-link').each(function () {
+            const active = $(this).data('retention-mode') === mode;
+            $(this).toggleClass('active', active).attr('aria-selected', active ? 'true' : 'false');
+        });
         $('#retentionReportTitle').text(summary ? 'Retention Payroll Deduction Summary' : 'Retention Authorization Report');
         $('#retentionReportSubtitle').text(summary ? 'Actual posted retention payroll deductions only.' : 'Monitor Authorization to Deduct requests and print historical Authorization to Deduct forms from snapshots.');
         if (retentionReportTable) retentionReportTable.columns.adjust().draw(false);
         if (summary) loadRetentionPayrollSummary();
     }
-    $('#retentionReportMode').on('change', function () { setRetentionMode(this.value); });
+    $('#retentionReportTabs').on('click', '[data-retention-mode]', function () {
+        setRetentionMode($(this).data('retention-mode'));
+    });
     $('#btnRetentionExportExcel, #btnRetentionExportPdf').on('click', function () {
-        const summary = $('#retentionReportMode').val() === 'summary';
+        const summary = currentRetentionMode() === 'summary';
         const pdf = this.id.endsWith('Pdf');
         const route = summary ? (pdf ? ROUTES.payrollSummaryPdf : ROUTES.payrollSummaryExcel) : (pdf ? ROUTES.authorizationPdf : ROUTES.authorizationExcel);
         window.location.href = route + '?' + activeExportParams();
@@ -299,7 +395,7 @@ $(function () {
     if (PERMISSIONS.managePrintSettings) {
         $('#btnRetentionPrintSettings').on('click', openPrintSettings);
     }
-    setRetentionMode($('#retentionReportMode').val() || 'authorization');
+    setRetentionMode(currentRetentionMode());
 
     if (PERMISSIONS.manageReportSettings) {
         $('#btnRetentionReportSettings').on('click', function () {

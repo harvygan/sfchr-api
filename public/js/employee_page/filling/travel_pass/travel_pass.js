@@ -85,6 +85,17 @@
         return '<span class="badge bg-' + color + '">' + escapeHtml(value) + '</span>';
     }
 
+    function formatDate(value) {
+        var raw = String(value || '');
+        var match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+
+        if (match) {
+            return match[2] + '/' + match[3] + '/' + match[1];
+        }
+
+        return raw;
+    }
+
     function money(value) {
         var amount = Number(value || 0);
         return amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -95,14 +106,15 @@
             var table = $('#tpTable').DataTable();
             if (!table) return;
             table.clear();
-            (response.data || []).forEach(function (x) {
+            (response.data || []).forEach(function (x, index) {
                 table.row.add([
-                    escapeHtml(x.travel_date || x.created_at || ''),
+                    index + 1,
+                    escapeHtml(formatDate(x.travel_date || x.created_at || '')),
                     escapeHtml(x.driver || ''),
                     escapeHtml(x.vehicle_plate || ''),
                     escapeHtml(x.department_approver ? x.department_approver.full_name || '' : (x.operations_manager ? x.operations_manager.full_name || '' : '')),
                     badge(x.status),
-                    '<div class="d-flex gap-1 justify-content-center">' +
+                    '<div class="d-flex gap-1 justify-content-end">' +
                         '<a target="_blank" class="btn btn-sm btn-outline-primary" href="' + C.print.replace('__ID__', x.id) + '">' +
                             '<i class="bi bi-printer"></i> Print' +
                         '</a>' +
@@ -133,8 +145,24 @@
     }
 
     $(function () {
-        $('#tpTable').DataTable({
-            language: { emptyTable: 'No travel pass records found. Click "Add Travel Pass" to file one.' }
+        var travelPassTable = $('#tpTable').DataTable({
+            processing: true,
+            paging: true,
+            searching: true,
+            ordering: false,
+            lengthChange: true,
+            autoWidth: false,
+            responsive: false,
+            dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+            pageLength: 10,
+            language: { emptyTable: 'No travel pass records found. Click "Add New" to file one.' },
+            columnDefs: [
+                { targets: [6], orderable: false, searchable: false, className: 'text-end' }
+            ]
+        });
+
+        $('#tpSearch').on('input.travelPassTable', function () {
+            travelPassTable.search(this.value).draw();
         });
 
         if ($.fn.select2) {
@@ -174,10 +202,6 @@
         $('#tpForm').on('submit', function (event) {
             event.preventDefault();
             if (isSubmitting) return;
-            if (String($('#tpDriverEmployee').val() || '') === String(C.employeeId || '')) {
-                notify('warning', 'Invalid Driver', 'Please select a different employee as Driver.');
-                return;
-            }
             syncDriverName();
             isSubmitting = true;
             var btn = $(this).find('.btn-primary');

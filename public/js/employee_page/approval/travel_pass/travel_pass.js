@@ -30,11 +30,6 @@
         return escapeHtml(value || '-');
     }
 
-    function money(value) {
-        var amount = Number(value || 0);
-        return amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
-
     function actions(row, modal) {
         if (!row || row.status !== 'pending') {
             return modal
@@ -66,20 +61,9 @@
             '<div class="col-md-3"><div class="text-muted">Status</div><div>' + badge(row.status) + '</div></div>' +
             '<div class="col-md-6"><div class="text-muted">Driver</div><div class="fw-semibold">' + escapeHtml(row.driver || '') + '</div></div>' +
             '<div class="col-md-6"><div class="text-muted">Vehicle & Plate #</div><div class="fw-semibold">' + escapeHtml(row.vehicle_plate || '') + '</div></div>' +
-            '<div class="col-md-3"><div class="text-muted">Time Out</div><div class="fw-semibold">' + escapeHtml(row.time_out || '') + '</div></div>' +
             '<div class="col-md-3"><div class="text-muted">Time In</div><div class="fw-semibold">' + escapeHtml(row.time_in || '') + '</div></div>' +
+            '<div class="col-md-3"><div class="text-muted">Time Out</div><div class="fw-semibold">' + escapeHtml(row.time_out || '') + '</div></div>' +
             '<div class="col-12"><div class="text-muted">Purpose</div><div class="border rounded p-2 bg-light">' + escapeHtml(row.purpose || '') + '</div></div>' +
-            '<div class="col-12"><div class="fw-semibold mb-2">Travel / Field Work Allowance</div><div class="border rounded p-3 bg-light">' +
-                '<div class="row g-2">' +
-                    '<div class="col-md-3"><div class="text-muted">Per diem allowance</div><div class="fw-semibold">' + (row.is_payrollable ? 'Yes' : 'No') + '</div></div>' +
-                    '<div class="col-md-3"><div class="text-muted">Type</div><div class="fw-semibold">' + escapeHtml(String(row.allowance_type || 'none').replaceAll('_', ' ')) + '</div></div>' +
-                    '<div class="col-md-3"><div class="text-muted">Rate</div><div class="fw-semibold">' + money(row.allowance_rate || 0) + '</div></div>' +
-                    '<div class="col-md-3"><div class="text-muted">Days</div><div class="fw-semibold">' + escapeHtml(row.allowance_days || '') + '</div></div>' +
-                    '<div class="col-md-4"><label class="form-label small text-muted mb-1">Final Allowance Amount</label><input type="number" step="0.01" min="0" class="form-control form-control-sm" id="tpApprovedAllowanceAmount" value="' + escapeHtml(row.approved_allowance_amount ?? row.allowance_amount ?? 0) + '"' + (!row.is_payrollable ? ' disabled' : '') + '></div>' +
-                    '<div class="col-md-8"><label class="form-label small text-muted mb-1">Allowance Approval Remarks</label><input type="text" class="form-control form-control-sm" id="tpAllowanceApprovalRemarks" value="' + escapeHtml(row.allowance_approval_remarks || '') + '"' + (!row.is_payrollable ? ' disabled' : '') + '></div>' +
-                    '<div class="col-12"><div class="text-muted">Remarks</div><div>' + escapeHtml(row.allowance_remarks || '-') + '</div></div>' +
-                '</div>' +
-            '</div></div>' +
             '<div class="col-12"><div class="fw-semibold mb-2">Passengers</div><div class="table-responsive"><table class="table table-sm table-bordered mb-0"><thead><tr><th>#</th><th>Name</th><th>Position</th><th>Signature</th></tr></thead><tbody>' + passengers + '</tbody></table></div></div>' +
             '</div>';
     }
@@ -165,9 +149,7 @@
             if (typeof Swal === 'undefined') {
                 if (window.confirm('Approve this travel pass?')) {
                     submitAction(btn, C.approve, {
-                        _token: C.csrf,
-                        approved_allowance_amount: $('#tpApprovedAllowanceAmount').val(),
-                        allowance_approval_remarks: $('#tpAllowanceApprovalRemarks').val()
+                        _token: C.csrf
                     });
                 }
                 return;
@@ -181,9 +163,7 @@
             }).then(function (result) {
                 if (result.isConfirmed) {
                     submitAction(btn, C.approve, {
-                        _token: C.csrf,
-                        approved_allowance_amount: $('#tpApprovedAllowanceAmount').val(),
-                        allowance_approval_remarks: $('#tpAllowanceApprovalRemarks').val()
+                        _token: C.csrf
                     });
                 }
             });
