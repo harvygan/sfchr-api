@@ -788,7 +788,10 @@ class DtrEvaluationService
         if ($this->isContinuousSingleInOutRow($row)) {
             $amOut = 0;
             $pmIn = 0;
-            $pmOut = $this->lateFromOut($row->pmout, $schedule['pm_out']);
+            // The two-punch continuous row is printed with Half Day markers
+            // for the missing AM OUT and PM IN. Do not turn the PM OUT into
+            // undertime while that row is being treated as half-day data.
+            $pmOut = 0;
         }
 
         if ($pmOut === 240 && $row && $this->approvedOtCoversMissingPmOut($employee, $date, $row)) {

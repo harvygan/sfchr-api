@@ -1253,14 +1253,12 @@ class PayrollSalaryGenerationService
         string $inColumn,
         string $outColumn
     ): bool {
-        // Zero late/undertime is normally a completed half, but it can also
-        // represent a completely absent half after DTR evaluation clears the
-        // missing-half penalty. Use the final DTR punches to distinguish them.
-        if (
-            $dtrRow
-            && ! $this->isActualPunch($dtrRow->{$inColumn} ?? null)
-            && ! $this->isActualPunch($dtrRow->{$outColumn} ?? null)
-        ) {
+        // A half is payable only when both biometrics are present. An
+        // incomplete half is printed as Half Day and must not be treated as
+        // worked merely because its missing-punch penalties were cleared.
+        if (! $dtrRow
+            || ! $this->isActualPunch($dtrRow->{$inColumn} ?? null)
+            || ! $this->isActualPunch($dtrRow->{$outColumn} ?? null)) {
             return false;
         }
 
@@ -1375,6 +1373,7 @@ class PayrollSalaryGenerationService
                         $workedHalves = (int) ($holidayWorkedHalves[$date]['worked_halves'] ?? 0);
                     } else {
                         $dtrRow = $dtrRows->get($date);
+
                         $workedHalves = 0;
                         $workedHalves += $this->attendanceHalfWasWorked($row->nlateam ?? 0, $row->nlateoutam ?? 0, $dtrRow, 'amin', 'amout') ? 1 : 0;
                         $workedHalves += $this->attendanceHalfWasWorked($row->nlatepm ?? 0, $row->nlateoutpm ?? 0, $dtrRow, 'pmin', 'pmout') ? 1 : 0;
