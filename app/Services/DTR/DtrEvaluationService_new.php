@@ -375,10 +375,32 @@ class DtrEvaluationService
             ];
         }
 
-        $amIn = $this->lateFromIn($row?->amin, $schedule['am_in']);
-        $amOut = $this->lateFromOut($row?->amout, $schedule['am_out']);
-        $pmIn = $this->lateFromIn($row?->pmin, $schedule['pm_in']);
-        $pmOut = $this->lateFromOut($row?->pmout, $schedule['pm_out']);
+        // A single biometric punch is displayed as a half-day record. Do not
+        // turn that marker into false missing-punch late/undertime penalties.
+        if ($this->isSinglePunchHalfDayRow($row)) {
+            return [
+                'nlateam' => 0,
+                'nlateoutam' => 0,
+                'nlatepm' => 0,
+                'nlateoutpm' => 0,
+                'otime' => $this->computeApprovedOtMinutes($employee, $date, $row),
+                'nday' => $dayCode,
+            ];
+        }
+
+        $amInTime = $this->normalizeNullableTime($row?->amin ?? null);
+        $amOutTime = $this->normalizeNullableTime($row?->amout ?? null);
+        $pmInTime = $this->normalizeNullableTime($row?->pmin ?? null);
+        $pmOutTime = $this->normalizeNullableTime($row?->pmout ?? null);
+        $amHasCompletePair = $amInTime !== null && $amOutTime !== null;
+        $pmHasCompletePair = $pmInTime !== null && $pmOutTime !== null;
+
+        // An incomplete half is already represented as a half-day. Do not
+        // add late or undertime for that half's missing punch.
+        $amIn = $amHasCompletePair ? $this->lateFromIn($amInTime, $schedule['am_in']) : 0;
+        $amOut = $amHasCompletePair ? $this->lateFromOut($amOutTime, $schedule['am_out']) : 0;
+        $pmIn = $pmHasCompletePair ? $this->lateFromIn($pmInTime, $schedule['pm_in']) : 0;
+        $pmOut = $pmHasCompletePair ? $this->lateFromOut($pmOutTime, $schedule['pm_out']) : 0;
 
         if ($amIn === 240 && $amOut === 240) {
             $amIn = 120;
@@ -416,6 +438,22 @@ class DtrEvaluationService
             ],
             $payload
         );
+    }
+
+    private function isSinglePunchHalfDayRow(?DtrRec $row): bool
+    {
+        if (! $row) {
+            return false;
+        }
+
+        $punches = [
+            $this->normalizeNullableTime($row->amin ?? null),
+            $this->normalizeNullableTime($row->amout ?? null),
+            $this->normalizeNullableTime($row->pmin ?? null),
+            $this->normalizeNullableTime($row->pmout ?? null),
+        ];
+
+        return count(array_filter($punches, static fn (?string $punch): bool => $punch !== null)) === 1;
     }
 
     private function clearEvaluatedDate(string $dtrid, string $date): void

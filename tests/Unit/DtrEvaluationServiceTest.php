@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Services\DTR\DtrEvaluationService;
 use App\Services\DTR\OvertimeRegularScheduleService;
+use App\Models\DtrRec;
 use Illuminate\Support\Collection;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
@@ -90,6 +91,23 @@ class DtrEvaluationServiceTest extends TestCase
         $this->assertSame('17:00:00', $row['pmout']);
         $this->assertSame('17:00:00', $row['otin']);
         $this->assertSame('19:00:00', $row['otout']);
+    }
+
+    public function test_single_punch_is_treated_as_a_half_day_without_missing_punch_penalties(): void
+    {
+        $method = new ReflectionMethod($this->service, 'isSinglePunchHalfDayRow');
+
+        $row = new DtrRec([
+            'amin' => '07:56:00',
+            'amout' => null,
+            'pmin' => null,
+            'pmout' => null,
+        ]);
+
+        $this->assertTrue($method->invoke($this->service, $row));
+
+        $row->pmout = '17:00:00';
+        $this->assertFalse($method->invoke($this->service, $row));
     }
 
     public function test_missing_pm_out_keeps_pm_half_missing_but_preserves_approved_ot(): void

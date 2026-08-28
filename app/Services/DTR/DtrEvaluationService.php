@@ -761,31 +761,34 @@ class DtrEvaluationService
         $amHasCompletePair = $amInTime !== null && $amOutTime !== null;
         $pmHasCompletePair = $pmInTime !== null && $pmOutTime !== null;
 
-        $amIn = $pmHasCompletePair && $amInTime === null && $amOutTime === null
-            ? 0
-            : $this->lateFromIn($amInTime, $schedule['am_in']);
-        $amOut = $pmHasCompletePair && $amInTime === null && $amOutTime === null
-            ? 0
-            : $this->lateFromOut($amOutTime, $schedule['am_out']);
-        $pmIn = $amHasCompletePair && $pmInTime === null && $pmOutTime === null
-            ? 0
-            : $this->lateFromIn($pmInTime, $schedule['pm_in']);
-        $pmOut = $amHasCompletePair && $pmInTime === null && $pmOutTime === null
-            ? 0
-            : $this->lateFromOut($pmOutTime, $schedule['pm_out']);
+        // The print format represents a single biometric punch as a half-day
+        // record. There is no missing arrival/departure pair to penalize in
+        // that case; otherwise one punch becomes a false late + undertime
+        // combination (for example, 07:56 on Aug 12 became 2h + 6h).
+        if ($this->isSinglePunchHalfDayRow($row)) {
+            return [
+                'nlateam' => 0,
+                'nlateoutam' => 0,
+                'nlatepm' => 0,
+                'nlateoutpm' => 0,
+                'otime' => $this->computeApprovedOtMinutes($employee, $date, $row, false),
+                'nday' => $dayCode,
+            ];
+        }
+
+        // A half-day is represented by an incomplete AM or PM pair. That
+        // half is already valued as 0.5 day, so neither its missing punch nor
+        // its remaining punch should create a late/undertime penalty. Only a
+        // complete half-day pair is evaluated for late and undertime.
+        $amIn = $amHasCompletePair ? $this->lateFromIn($amInTime, $schedule['am_in']) : 0;
+        $amOut = $amHasCompletePair ? $this->lateFromOut($amOutTime, $schedule['am_out']) : 0;
+        $pmIn = $pmHasCompletePair ? $this->lateFromIn($pmInTime, $schedule['pm_in']) : 0;
+        $pmOut = $pmHasCompletePair ? $this->lateFromOut($pmOutTime, $schedule['pm_out']) : 0;
 
         if ($this->isContinuousSingleInOutRow($row)) {
             $amOut = 0;
             $pmIn = 0;
             $pmOut = $this->lateFromOut($row->pmout, $schedule['pm_out']);
-        }
-
-        if ($this->isSingleAmInPmInRow($row)) {
-            $amOut = 0;
-            // A PM IN without a PM OUT does not prove that the PM half was
-            // completed. Preserve the established missing-half marker.
-            $pmIn = 120;
-            $pmOut = 120;
         }
 
         if ($pmOut === 240 && $row && $this->approvedOtCoversMissingPmOut($employee, $date, $row)) {
@@ -1055,16 +1058,20 @@ class DtrEvaluationService
             && ! empty($this->normalizeNullableTime($row->pmout ?? null));
     }
 
-    private function isSingleAmInPmInRow(?DtrRec $row): bool
+    private function isSinglePunchHalfDayRow(?DtrRec $row): bool
     {
         if (! $row) {
             return false;
         }
 
-        return ! empty($this->normalizeNullableTime($row->amin ?? null))
-            && empty($this->normalizeNullableTime($row->amout ?? null))
-            && ! empty($this->normalizeNullableTime($row->pmin ?? null))
-            && empty($this->normalizeNullableTime($row->pmout ?? null));
+        $punches = [
+            $this->normalizeNullableTime($row->amin ?? null),
+            $this->normalizeNullableTime($row->amout ?? null),
+            $this->normalizeNullableTime($row->pmin ?? null),
+            $this->normalizeNullableTime($row->pmout ?? null),
+        ];
+
+        return count(array_filter($punches, static fn (?string $punch): bool => $punch !== null)) === 1;
     }
 
     private function approvedRecordWindow(Ovtimerec $approval): ?array
