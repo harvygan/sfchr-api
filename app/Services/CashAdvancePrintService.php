@@ -84,7 +84,7 @@ class CashAdvancePrintService
             'operations_manager' => $cashAdvance->operationsManager?->full_name ?? '',
             'checked_by' => $cashAdvance->operationsManager?->full_name ?? '',
             'approved_by_manager_gm' => $cashAdvance->approvedByEmployee?->full_name ?? '',
-            'approved_by_department' => $cashAdvance->departmentApprover?->full_name ?? $cashAdvance->approvedByEmployee?->full_name ?? '',
+            'approved_by_department' => $cashAdvance->departmentApprover?->full_name ?? '',
             'noted_by' => 'AR. ARMANDO S. TAN / EDINA L. TAN',
             'employee_signature_url' => $cashAdvance->employee_signature_path
                 ? asset('storage/' . ltrim($cashAdvance->employee_signature_path, '/'))

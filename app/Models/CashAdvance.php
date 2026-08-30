@@ -18,6 +18,8 @@ class CashAdvance extends Model
     public const MANAGER_STATUS_PENDING = 'pending';
     public const MANAGER_STATUS_APPROVED = 'approved';
     public const MANAGER_STATUS_REJECTED = 'rejected';
+    public const WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1 = 'department_head_substitute_v1';
+    public const WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2 = 'branch_department_approver_v2';
 
     protected $table = 'cash_advances';
 
@@ -76,6 +78,14 @@ class CashAdvance extends Model
         'rejected_by_user_id' => 'integer',
         'rejected_at' => 'datetime',
     ];
+
+    public function usesDepartmentApproverWorkflow(): bool
+    {
+        return in_array($this->workflow_version, [
+            self::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1,
+            self::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2,
+        ], true);
+    }
 
     public function employee()
     {

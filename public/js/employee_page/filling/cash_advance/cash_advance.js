@@ -158,7 +158,7 @@ function showDetails(id) {
                     { key: 'additional_amount', label: 'Additional Amount' },
                     { key: 'projected_total', label: 'Projected Total' },
                     { key: 'remaining_after', label: 'Projected Remaining' },
-                    { key: 'status', label: 'Status' }
+                    { key: 'status_display', label: 'Status' }
                 ])}
                 ${detailTable('Actual Payroll Deduction History', row.deductions, [
                     { key: 'coverage', label: 'Payroll Coverage' },
@@ -206,7 +206,7 @@ $(function () {
         $('#cashAdvanceOperationsManager').select2({
             width: '100%',
             dropdownParent: $('#cashAdvanceModal'),
-            placeholder: 'Search Department Head Checker',
+            placeholder: 'Search Department Approver',
             ajax: { url: ROUTES.employees, dataType: 'json', delay: 250, data: params => ({ q: params.term || '' }), processResults: data => data }
         });
     }

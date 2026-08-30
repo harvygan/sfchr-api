@@ -82,7 +82,7 @@
                     <b>APPROVED BY:</b>
                     <div class="sig-name">{{ $pass->departmentApprover?->full_name ?: $pass->operationsManager?->full_name ?: $s->approved_by_name }}</div>
                     <div class="sig-line"></div>
-                    <div class="sig-role">{{ $pass->department_approver_employee_id ? 'DEPARTMENT HEAD / SUBSTITUTE HEAD' : ($s->approved_by_position ?: 'OPERATIONS MANAGER') }}</div>
+                    <div class="sig-role">{{ $pass->department_approver_employee_id ? 'DEPARTMENT APPROVER' : ($s->approved_by_position ?: 'OPERATIONS MANAGER') }}</div>
                     <div class="sig-note">Signature Over Printed Name</div>
                 </div>
                 <div class="sig">

@@ -1106,14 +1106,18 @@ class PayslipController extends Controller
         $this->applyCoverageScope($releaseRowsQuery, $filters, 'pr');
         $this->applyReleasedScope($releaseRowsQuery, 'pr');
 
+        $releaseColumns = [
+            'pr.paytype',
+            'pr.payid',
+            'pr.eeamt',
+        ];
+        if (Schema::hasColumn('payrelease', 'government_loan_id')) {
+            $releaseColumns[] = 'pr.government_loan_id';
+        }
         $releaseRows = $releaseRowsQuery
             ->orderBy('pr.paytype')
             ->orderBy('pr.payid')
-            ->get([
-                'pr.paytype',
-                'pr.payid',
-                'pr.eeamt',
-            ]);
+            ->get($releaseColumns);
 
         if ($releaseRows->isEmpty()) {
             return null;
@@ -1128,6 +1132,22 @@ class PayslipController extends Controller
             ->pluck('name', 'id')
             ->mapWithKeys(fn ($v, $k) => [(int) $k => $v])
             ->all();
+
+        $governmentLoanLabels = [];
+        if (Schema::hasTable('government_loans')) {
+            $governmentLoanIds = $releaseRows->pluck('government_loan_id')->filter()->unique()->values();
+            if ($governmentLoanIds->isNotEmpty()) {
+                $governmentLoanLabels = DB::table('government_loans as gl')
+                    ->join('government_loan_agencies as ga', 'ga.id', '=', 'gl.government_loan_agency_id')
+                    ->join('government_loan_types as gt', 'gt.id', '=', 'gl.government_loan_type_id')
+                    ->whereIn('gl.id', $governmentLoanIds)
+                    ->get(['gl.id', 'ga.code as agency_code', 'gt.name as loan_type'])
+                    ->mapWithKeys(fn (object $loan): array => [
+                        (int) $loan->id => trim((string) $loan->agency_code.' '.(string) $loan->loan_type),
+                    ])
+                    ->all();
+            }
+        }
 
         $earnings = [];
         $deductions = [];
@@ -1165,7 +1185,10 @@ class PayslipController extends Controller
             }
 
             if (in_array($payType, [4,5,6,7], true)) {
-                $label = $deductionNames[$payId] ?? ('Deduction #' . $payId);
+                $governmentLoanId = (int) ($row->government_loan_id ?? 0);
+                $label = $governmentLoanId > 0
+                    ? ($governmentLoanLabels[$governmentLoanId] ?? 'Government Loan')
+                    : ($deductionNames[$payId] ?? ('Deduction #' . $payId));
                 $this->pushLine($deductions, $label, $amount);
                 if (!$this->isGovernmentDeduction($label)) {
                     $this->pushLine($otherCharges, $label, $amount);

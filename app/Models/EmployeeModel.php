@@ -63,6 +63,7 @@ use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Models\TravelPass;
+use App\Models\GovernmentLoan;
 
 class EmployeeModel extends Model
 {
@@ -570,6 +571,11 @@ class EmployeeModel extends Model
     public function cashAdvances()
     {
         return $this->hasMany(CashAdvance::class, 'employee_id', 'id');
+    }
+
+    public function governmentLoans()
+    {
+        return $this->hasMany(GovernmentLoan::class, 'employee_id', 'id');
     }
 
     public function assignedCashAdvances()

@@ -68,6 +68,7 @@ final class RetentionScheduleCalculator
                 }
 
                 return [
+                'schedule_id' => $row->id === null ? null : (int) $row->id,
                 'installment' => (int) $row->installment_sequence,
                 'year' => (int) $row->payroll_year,
                 'month' => (int) $row->payroll_month,

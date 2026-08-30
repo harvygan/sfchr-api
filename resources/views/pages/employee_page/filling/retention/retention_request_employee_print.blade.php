@@ -60,7 +60,7 @@
                     <div class="rrf-signature-block">
                         <strong>{{ $signatories['operations_manager'] }}</strong>
                         <div class="rrf-line"></div>
-                        <div>OPERATIONS MANAGER</div>
+                        <div>DEPARTMENT APPROVER</div>
                         <div>Signature Over Printed Name</div>
                         <div>Status: {{ $signatories['operations_manager_status'] ?: 'Pending' }}</div>
                     </div>

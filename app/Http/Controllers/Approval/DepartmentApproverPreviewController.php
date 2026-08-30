@@ -25,6 +25,7 @@ final class DepartmentApproverPreviewController extends Controller
             'filing_type' => ['required', Rule::in([
                 'leave', 'official_business', 'travel_pass', 'travel_order',
                 'overtime_request', 'retention', 'retention_withdrawal', 'cash_advance',
+                'government_loan',
             ])],
             'from' => ['required', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],

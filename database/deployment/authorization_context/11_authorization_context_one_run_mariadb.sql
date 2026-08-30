@@ -204,6 +204,7 @@ WHERE BINARY guard_name = BINARY 'web' AND BINARY name IN (
  'employee service charge approval view','employee service charge approval approve','employee service charge approval disapprove',
  'edit employee overtime claim','view filling travel order','view approval leave','view approval travel order',
  'view approval official business','view approval overtime claim','view approval overtime request','employee retention stop view',
+ 'employee government loan filing','employee government loan view','employee government loan approvals view','employee government loan approvals approve','employee government loan approvals reject',
  'approval','filling','mydtr','payslip','payables','memos','view employee memos','respond employee memos',
  'announcements','view employee announcements','issued items','view employee issued items'
 );
@@ -237,7 +238,7 @@ WHERE BINARY guard_name = BINARY 'web' AND BINARY name IN (
  'store transaction travel order','toggle employee active','transact dtr adjustment create','transact dtr adjustment delete','transact dtr adjustment edit','transact dtr adjustment view',
  'transact late record delete','transact late record post','transact late record view','transact overtime record post','transact overtime record view','transaction',
  'transaction cash advance','transaction cash advance additional deduction approve','transaction cash advance additional deduction reject','transaction cash advance approve','transaction cash advance reject','transaction company issued items',
- 'transaction employee account charges view','transaction leave','transaction official business','transaction overtime claim','transaction overtime claim print','transaction overtime request print',
+ 'transaction employee account charges view','transaction government loan manage','manage approver setup','transaction leave','transaction official business','transaction overtime claim','transaction overtime claim print','transaction overtime request print',
  'transaction payroll salary','transaction payroll salary delete','transaction payroll salary download','transaction payroll salary generate','transaction retention requests cancel','transaction retention requests create',
  'transaction retention requests view','transaction retention stop requests approve','transaction retention stop requests reject','transaction retention stop requests view','transaction retention withdrawals','transaction retention withdrawals approve',
  'transaction retention withdrawals reject','transaction retention withdrawals release','transaction schedule of benefits create','transaction schedule of benefits delete','transaction schedule of benefits update','transaction schedule of benefits view',
@@ -253,7 +254,7 @@ WHERE BINARY guard_name = BINARY 'web' AND BINARY name IN (
  'update obligatory deduction','update payroll sheet hold','update per employee deduction','update position','update salary','update salarygrade',
  'update salarygradebenefits','update sss table','view adjustment benefit','view adjustment deduction','view announcements','view attendance',
  'view benefit','view branch','view company issued items','view contribution report','view contribution summary report','view deduction',
- 'view deduction array','view department','view dtr schedule','view employee','view employee benefits','view employee resign',
+ 'view deduction array','view department','view approver setup','view dtr schedule','view employee','view employee benefits','view employee resign',
  'view employee salary','view leave credit','view memos','view obligatory deduction','view overtime request transaction','view payroll other benefits',
  'view payroll sheet','view per employee deduction','view position','view profile','view roles','view salarygrade',
  'view salarygradebenefits','view sss table','view users'
@@ -267,8 +268,8 @@ WHERE p.permission_context IS NULL;
 
 SELECT expected_context, COUNT(*) AS target_permissions_matched
 FROM auth_ctx_permission_manifest GROUP BY expected_context ORDER BY expected_context;
-SELECT 'admin' AS expected_context, 273 AS manifest_entries,
-       273 - COALESCE(SUM(expected_context = 'admin'), 0) AS missing_from_target
+SELECT 'admin' AS expected_context, 275 AS manifest_entries,
+       275 - COALESCE(SUM(expected_context = 'admin'), 0) AS missing_from_target
 FROM auth_ctx_permission_manifest
 UNION ALL
 SELECT 'employee', 79, 79 - COALESCE(SUM(expected_context = 'employee'), 0) FROM auth_ctx_permission_manifest

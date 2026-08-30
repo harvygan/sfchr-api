@@ -43,6 +43,7 @@ class RetentionWithdrawalPrintService
             'employee.position',
             'employee.branchDetail',
             'operationsManager',
+            'departmentApprover',
             'approver',
         ]);
 
@@ -80,7 +81,7 @@ class RetentionWithdrawalPrintService
                 'effective_end' => $this->dateText($withdrawal->effective_retention_end_date),
             ],
             'verified_by' => $withdrawal->approver?->fullname ?? '',
-            'operations_manager' => $withdrawal->operationsManager?->full_name ?? '',
+            'operations_manager' => $withdrawal->departmentApprover?->full_name ?? $withdrawal->operationsManager?->full_name ?? '',
             'noted_by' => 'AR. ARMANDO S. TAN / EDINA L. TAN',
         ];
     }

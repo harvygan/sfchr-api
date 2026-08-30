@@ -8,7 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Models\EmLoanModel;
 use App\Models\EmployeeAccountCharge;
 use App\Models\EmployeeModel;
+use App\Models\GovernmentLoan;
 use App\Services\CashAdvanceAdditionalDeductionService;
+use App\Services\GovernmentLoanQueryService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -18,7 +20,7 @@ use Illuminate\Support\Facades\DB;
 
 class EmployeePayablesController extends Controller
 {
-    public function __construct(private readonly CashAdvanceAdditionalDeductionService $additionalDeductionService)
+    public function __construct(private readonly CashAdvanceAdditionalDeductionService $additionalDeductionService, private readonly GovernmentLoanQueryService $governmentLoans)
     {
         $this->middleware('permission:view employee payables');
     }
@@ -39,19 +41,21 @@ class EmployeePayablesController extends Controller
             ->get();
 
         $loans = $this->loanPayables($employee);
-        $rows = $charges
-            ->map(fn (EmployeeAccountCharge $charge) => $this->chargePayload($charge))
-            ->merge($loans)
+        $governmentLoans = $this->governmentLoanPayables($employee);
+        $rows = collect($charges->map(fn (EmployeeAccountCharge $charge) => $this->chargePayload($charge))->all())
+            ->concat($loans)
+            ->concat($governmentLoans)
             ->values();
 
         return response()->json([
             'status' => true,
             'summary' => [
                 'total_loan_amount' => round((float) $loans->sum('approved_amount'), 2),
+                'total_government_loan_amount' => round((float) $governmentLoans->sum('approved_amount'), 2),
                 'total_cash_advance_amount' => round((float) $charges->where('source_type', EmployeeAccountCharge::SOURCE_CASH_ADVANCE)->sum('approved_amount'), 2),
-                'total_payable_amount' => round((float) $charges->sum('approved_amount') + (float) $loans->sum('approved_amount'), 2),
-                'total_paid' => round((float) $charges->sum('paid_amount') + (float) $loans->sum('paid_amount'), 2),
-                'remaining_balance' => round((float) $charges->sum('remaining_balance') + (float) $loans->sum('remaining_balance'), 2),
+                'total_payable_amount' => round((float) $charges->sum('approved_amount') + (float) $loans->sum('approved_amount') + (float) $governmentLoans->sum('approved_amount'), 2),
+                'total_paid' => round((float) $charges->sum('paid_amount') + (float) $loans->sum('paid_amount') + (float) $governmentLoans->sum('paid_amount'), 2),
+                'remaining_balance' => round((float) $charges->sum('remaining_balance') + (float) $loans->sum('remaining_balance') + (float) $governmentLoans->sum('remaining_balance'), 2),
             ],
             'data' => $rows,
         ]);
@@ -116,6 +120,16 @@ class EmployeePayablesController extends Controller
         ]);
     }
 
+    public function showGovernmentLoan(int $id): JsonResponse
+    {
+        $loan = GovernmentLoan::query()
+            ->where('employee_id', $this->currentEmployee()->id)
+            ->whereIn('status', [GovernmentLoan::STATUS_ACTIVE, GovernmentLoan::STATUS_COMPLETED])
+            ->findOrFail($id);
+
+        return response()->json(['status' => true, 'data' => $this->governmentLoanPayload($loan, true)]);
+    }
+
     private function chargePayload(EmployeeAccountCharge $charge, bool $withDetails = false): array
     {
         $nextSchedule = $charge->schedules
@@ -170,6 +184,7 @@ class EmployeePayablesController extends Controller
             'deducted_amount' => (float) $schedule->deducted_amount,
             'remaining_after' => (float) $schedule->remaining_after,
             'status' => $schedule->status,
+            'status_display' => $schedule->employeeStatusDisplay(),
             'due_date' => optional($schedule->due_date)->format('Y-m-d'),
         ])->values();
 
@@ -210,6 +225,56 @@ class EmployeePayablesController extends Controller
             ->orderByDesc('id')
             ->get()
             ->map(fn (EmLoanModel $loan) => $this->loanPayload($loan));
+    }
+
+    private function governmentLoanPayables(EmployeeModel $employee): Collection
+    {
+        return GovernmentLoan::query()
+            ->where('employee_id', $employee->id)
+            ->whereIn('status', [GovernmentLoan::STATUS_ACTIVE, GovernmentLoan::STATUS_COMPLETED])
+            ->latest('id')
+            ->get()
+            ->map(fn (GovernmentLoan $loan) => $this->governmentLoanPayload($loan));
+    }
+
+    private function governmentLoanPayload(GovernmentLoan $loan, bool $withDetails = false): array
+    {
+        $loan->loadMissing('schedules');
+        $detail = $this->governmentLoans->payload($loan, $withDetails);
+        $start = $detail['start'];
+        $end = $detail['planned_end'];
+        $payload = $detail + [
+            'record_type' => 'government_loan',
+            'source_type' => 'government_loan',
+            'deduction_name' => trim(($detail['agency'] ?? '') . ' — ' . ($detail['loan_type'] ?? ''), ' —'),
+            'approved_amount' => (float) ($detail['official_total_payable'] ?? 0),
+            'paid_amount' => (float) $detail['amount_paid'],
+            'remaining_balance' => (float) $detail['outstanding_balance'],
+            'deduction_per_payroll' => (float) ($loan->schedules->sortBy('cutoff_sequence')->first()?->scheduled_amount ?? 0),
+            'next_deduction_period' => $this->cutoffLabel($start),
+            'projected_completion_date' => $this->cutoffLabel($end),
+        ];
+        if ($withDetails) {
+            $payload['schedules'] = collect($detail['schedules'])->map(fn (array $row) => [
+                'installment_sequence' => $row['cutoff_sequence'], 'period' => $row['period'],
+                'base_amount' => $row['scheduled_amount'], 'additional_amount' => 0,
+                'projected_total' => $row['scheduled_amount'], 'remaining_after' => $row['remaining_after'],
+                'status_display' => $row['status_display'],
+            ])->values();
+            $payload['deductions'] = collect($detail['deductions'] ?? [])->values();
+            $payload['histories'] = [];
+            $payload['additional_deduction_requests'] = [];
+        }
+        return $payload;
+    }
+
+    private function cutoffLabel(?array $cutoff): string
+    {
+        if (!$cutoff) {
+            return '';
+        }
+        $month = \DateTimeImmutable::createFromFormat('!m', (string) $cutoff['month'])->format('F');
+        return sprintf('%s %d — %s Cutoff', $month, $cutoff['year'], (int) $cutoff['cutoff'] === 1 ? '15th' : '30th');
     }
 
     private function loanPayload(EmLoanModel $loan, bool $withDetails = false): array

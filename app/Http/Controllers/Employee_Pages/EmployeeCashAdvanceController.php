@@ -102,22 +102,10 @@ class EmployeeCashAdvanceController extends Controller
         ]);
 
         $resolution = $this->departmentApproverResolver->resolve($employee, 'cash_advance', now()->toDateString());
-        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
-            if ($resolution->fallbackCandidates === []) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
-            }
-            try {
-                $approver = $this->departmentApproverResolver->validateManualSelection($employee, 'cash_advance', now()->toDateString(), null, (int) ($validated['department_approver_employee_id'] ?? 0));
-            } catch (\InvalidArgumentException $e) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
-            }
-            $source = DepartmentApproverResolver::SOURCE_MANUAL;
-        } else {
-            $approver = $resolution->approver;
-            $source = $resolution->approverType;
-        }
+        $approver = $resolution->approver;
+        $source = $resolution->approverType;
         if (! $approver) {
-            throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+            throw ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
         }
 
         $signaturePath = $request->file('employee_signature')?->store('cash-advance-signatures', 'public');
@@ -135,7 +123,7 @@ class EmployeeCashAdvanceController extends Controller
             'operations_manager_employee_id' => null,
             'department_approver_employee_id' => $approver->id,
             'department_approver_source' => $source,
-            'workflow_version' => 'department_head_substitute_v1',
+            'workflow_version' => CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2,
             'approved_by_employee_id' => null,
             'operations_manager_status' => CashAdvance::MANAGER_STATUS_PENDING,
             'employee_signature_path' => $signaturePath,
@@ -349,6 +337,7 @@ class EmployeeCashAdvanceController extends Controller
                 'deducted_amount' => (float) $schedule->deducted_amount,
                 'remaining_after' => (float) $schedule->remaining_after,
                 'status' => $schedule->status,
+                'status_display' => $schedule->employeeStatusDisplay(),
                 'due_date' => optional($schedule->due_date)->format('Y-m-d'),
             ])->values()
             : [];

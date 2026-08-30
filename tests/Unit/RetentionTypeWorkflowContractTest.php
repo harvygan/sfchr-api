@@ -15,6 +15,7 @@ class RetentionTypeWorkflowContractTest extends TestCase
         $view = file_get_contents($root . '/resources/views/pages/transaction/retention_requests.blade.php');
         $controller = file_get_contents($root . '/app/Http/Controllers/Pages/Transactions/RetentionRequestController.php');
         $service = file_get_contents($root . '/app/Services/RetentionRequestService.php');
+        $javascript = file_get_contents($root . '/public/js/transaction/retention_requests.js');
 
         self::assertStringContainsString('name="retention_type"', $view);
         self::assertStringContainsString('id="retentionType"', $view);
@@ -24,6 +25,9 @@ class RetentionTypeWorkflowContractTest extends TestCase
         self::assertStringContainsString('Retention type is required for HR-filed requests.', $service);
         self::assertStringContainsString('Invalid retention type.', $service);
         self::assertContains('retention_type', (new EmployeeRetentionRequest())->getFillable());
+        self::assertStringNotContainsString('$approverFallback', $javascript);
+        self::assertStringNotContainsString('data-approver-fallback', $view);
+        self::assertStringContainsString("\$approverHidden.prop('disabled', mandatory)", $javascript);
     }
 
     public function test_legacy_nulls_have_an_unspecified_display_fallback(): void

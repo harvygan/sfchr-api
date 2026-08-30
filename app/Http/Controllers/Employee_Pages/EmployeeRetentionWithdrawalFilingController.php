@@ -151,19 +151,8 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
     private function resolveDepartmentApprover(EmployeeModel $employee, array $validated): array
     {
         $resolution = $this->departmentApproverResolver->resolve($employee, 'retention_withdrawal', now()->toDateString());
-        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
-            if ($resolution->fallbackCandidates === []) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
-            }
-            try {
-                $candidate = $this->departmentApproverResolver->validateManualSelection($employee, 'retention_withdrawal', now()->toDateString(), null, (int) ($validated['department_approver_employee_id'] ?? 0));
-            } catch (\InvalidArgumentException $e) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
-            }
-            return [$candidate, DepartmentApproverResolver::SOURCE_MANUAL];
-        }
         if (! $resolution->approver) {
-            throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+            throw ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
         }
         return [$resolution->approver, $resolution->approverType];
     }

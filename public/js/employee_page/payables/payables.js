@@ -20,6 +20,7 @@ function badge(status) {
 function sourceLabel(sourceType) {
     const labels = {
         cash_advance: 'Cash Advance',
+        government_loan: 'Government Loan',
         loan: 'Loan',
         other: 'Other Charge'
     };
@@ -99,6 +100,7 @@ function payableTypeMarkup(row) {
     const iconMap = {
         loan: 'bi-bank',
         cash_advance: 'bi-cash-stack',
+        government_loan: 'bi-building',
         other: 'bi-receipt'
     };
 
@@ -115,7 +117,7 @@ function payableTypeMarkup(row) {
 function payableNameMarkup(row) {
     return `
         <div class="fw-semibold">${escapeHtml(row.deduction_name || '-')}</div>
-        <small class="d-block text-muted mt-1">${escapeHtml(row.record_type === 'loan' ? 'Loan deduction record' : 'Employee account charge')}</small>
+        <small class="d-block text-muted mt-1">${escapeHtml(row.record_type === 'government_loan' ? 'Official government-agency obligation' : (row.record_type === 'loan' ? 'Legacy loan deduction record' : 'Employee account charge'))}</small>
     `;
 }
 
@@ -161,6 +163,7 @@ function loadPayables() {
         const summary = response.summary || {};
         $('#sumLoan').text(money(summary.total_loan_amount));
         $('#sumCashAdvance').text(money(summary.total_cash_advance_amount));
+        $('#sumGovernmentLoan').text(money(summary.total_government_loan_amount));
         $('#sumTotalPayable').text(money(summary.total_payable_amount));
         $('#sumPaid').text(money(summary.total_paid));
         $('#sumBalance').text(money(summary.remaining_balance));
@@ -171,10 +174,31 @@ function loadPayables() {
 }
 
 function showPayable(id, type) {
-    const route = type === 'loan' ? ROUTES.showLoan : ROUTES.show;
+    const route = type === 'government_loan' ? ROUTES.showGovernmentLoan : (type === 'loan' ? ROUTES.showLoan : ROUTES.show);
 
     $.get(route.replace('__ID__', id), function (response) {
         const row = response.data || {};
+        if (type === 'government_loan') {
+            $('#payableDetailsBody').html(`
+                <div class="row g-3">
+                    <div class="col-md-3"><div class="payable-detail-stat"><div class="label">Agency / Loan Type</div><div class="value">${escapeHtml(row.agency || '')} / ${escapeHtml(row.loan_type || '')}</div></div></div>
+                    <div class="col-md-3"><div class="payable-detail-stat"><div class="label">Official Total</div><div class="value">${money(row.approved_amount)}</div></div></div>
+                    <div class="col-md-3"><div class="payable-detail-stat"><div class="label">Amount Paid</div><div class="value">${money(row.paid_amount)}</div></div></div>
+                    <div class="col-md-3"><div class="payable-detail-stat"><div class="label">Outstanding</div><div class="value">${money(row.remaining_balance)}</div></div></div>
+                    <div class="col-md-3"><div class="payable-detail-stat"><div class="label">Monthly Amortization</div><div class="value">${money(row.official_monthly_amortization)}</div></div></div>
+                    <div class="col-md-3"><div class="payable-detail-stat"><div class="label">Frequency</div><div class="value">${escapeHtml(String(row.frequency || '').replaceAll('_',' '))}</div></div></div>
+                    <div class="col-md-3"><div class="payable-detail-stat"><div class="label">Start</div><div class="value">${escapeHtml(row.next_deduction_period || '')}</div></div></div>
+                    <div class="col-md-3"><div class="payable-detail-stat"><div class="label">Planned End</div><div class="value">${escapeHtml(row.projected_completion_date || '')}</div></div></div>
+                    <div class="col-md-3"><div class="payable-detail-stat"><div class="label">Status</div><div class="value">${badge(row.status)}</div></div></div>
+                </div>
+                <div class="alert alert-info mt-3">Government Loan payroll deductions are not enabled in Phase 3. Paid remains based only on effective Government Loan transactions.</div>
+                ${detailTable('Official Amortization Schedule', row.schedules, [
+                    { key: 'installment_sequence', label: 'No.' }, { key: 'period', label: 'Payroll Period' }, { key: 'base_amount', label: 'Scheduled Amount' }, { key: 'remaining_after', label: 'Remaining After' }, { key: 'status_display', label: 'Status' }
+                ])}
+            `);
+            $('#payableDetailsModal').modal('show');
+            return;
+        }
         $('#payableDetailsBody').html(`
             <div class="row g-3">
                 <div class="col-md-3"><div class="payable-detail-stat"><div class="label">Approved</div><div class="value">${money(row.approved_amount)}</div></div></div>
@@ -193,7 +217,7 @@ function showPayable(id, type) {
                 { key: 'additional_amount', label: 'Additional Amount' },
                 { key: 'projected_total', label: 'Projected Total' },
                 { key: 'remaining_after', label: 'Projected Remaining' },
-                { key: 'status', label: 'Status' }
+                { key: 'status_display', label: 'Status' }
             ])}
             ${detailTable('Actual Payroll Deduction History', row.deductions, [
                 { key: 'coverage', label: 'Payroll Coverage' },

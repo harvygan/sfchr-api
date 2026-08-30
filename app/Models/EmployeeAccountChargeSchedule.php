@@ -93,4 +93,20 @@ class EmployeeAccountChargeSchedule extends Model
             ? (int) $this->installment_sequence
             : (int) $this->installment_sequence + 1;
     }
+
+    public function employeeStatusDisplay(): string
+    {
+        if ($this->status === self::STATUS_SKIPPED
+            && in_array($this->skip_reason, ['minimum_take_home', 'blocked_by_higher_priority'], true)) {
+            return 'Deferred — Minimum Take-Home';
+        }
+
+        return match ($this->status) {
+            self::STATUS_PENDING => 'Scheduled',
+            self::STATUS_DEDUCTED => 'Deducted',
+            self::STATUS_PARTIAL => 'Partially Deducted',
+            self::STATUS_REVERSED => 'Reversed',
+            default => ucwords(str_replace('_', ' ', (string) $this->status)),
+        };
+    }
 }

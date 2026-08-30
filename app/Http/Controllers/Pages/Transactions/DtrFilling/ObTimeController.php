@@ -288,15 +288,11 @@ class ObTimeController extends Controller
             : $resolution->approverType;
         if ($legacyRecord && $legacyRecord->department_approver_source === null) {
             $notedBy = EmployeeModel::query()->find((int) ($legacyRecord->noteid ?? 0));
-        } elseif ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
-            try {
-                $notedBy = $this->departmentApproverResolver->validateManualSelection($employee, 'official_business', $validated['travel_from'], $validated['travel_to'], (int) ($validated['department_approver_employee_id'] ?? 0));
-            } catch (\InvalidArgumentException $e) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
-            }
-            $approverSource = DepartmentApproverResolver::SOURCE_MANUAL;
         } else {
             $notedBy = $resolution->approver;
+            if (! $notedBy) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
+            }
         }
 
         $actionKey = !empty($validated['id']) ? 'update' : 'create';

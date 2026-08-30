@@ -56,7 +56,7 @@ class RetentionPrintService
     public function buildPrintablePayload(EmployeeRetentionRequest $request): array
     {
         $settings = $this->settings();
-        $request->loadMissing(['employee.department', 'employee.position']);
+        $request->loadMissing(['employee.department', 'employee.position', 'departmentApprover']);
 
         return [
             'request' => $request,
@@ -100,7 +100,7 @@ class RetentionPrintService
                 'employee_label' => $settings->employee_signature_label,
                 'noted_by_label' => $settings->noted_by_signature_label,
                 'noted_by' => $request->noted_by_snapshot ?: $settings->default_noted_by,
-                'operations_manager' => $request->operations_manager_status === 'approved' ? ($request->operations_manager_snapshot ?: 'Operations Manager') : 'Pending Operations Manager Approval',
+                'operations_manager' => $request->operations_manager_status === 'approved' ? ($request->operations_manager_snapshot ?: $request->departmentApprover?->full_name ?: 'Department Approver') : 'Pending Department Approver Approval',
                 'operations_manager_status' => $request->operations_manager_status,
                 'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
             ],

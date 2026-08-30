@@ -178,24 +178,12 @@ class RetentionRequestController extends Controller
         }
 
         $resolution = $this->departmentApproverResolver->resolve($employee, 'retention', now()->toDateString());
-        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
-            if ($resolution->fallbackCandidates === []) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
-            }
-            try {
-                $manager = $this->departmentApproverResolver->validateManualSelection($employee, 'retention', now()->toDateString(), null, (int) ($validated['department_approver_employee_id'] ?? 0));
-            } catch (\InvalidArgumentException $e) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
-            }
-            $source = DepartmentApproverResolver::SOURCE_MANUAL;
-        } else {
-            $manager = $resolution->approver;
-            $source = $resolution->approverType;
-        }
-        abort_if(! $manager, 422, 'No available Department Head can approve this filing. Please contact HR or the System Administrator.');
+        $manager = $resolution->approver;
+        $source = $resolution->approverType;
+        abort_if(! $manager, 422, 'No eligible configured Department Approver can approve this filing. Please contact an administrator.');
         // Keep the existing queue/status columns as the single approval stage
         // for compatibility; the assigned person is now the resolved
-        // Department Head/Substitute rather than a manually selected manager.
+        // The configured assignment snapshot remains the sole Department approval owner.
         $validated['operations_manager_employee_id'] = (int) $manager->id;
         $validated['operations_manager_snapshot'] = $manager->full_name;
         $validated['department_approver_employee_id'] = (int) $manager->id;

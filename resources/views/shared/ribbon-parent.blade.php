@@ -23,6 +23,7 @@
         'atd_authorization' => 0,
         'employee_retention_requests' => 0,
         'cash_advance_requests' => 0,
+        'government_loan_requests' => 0,
         'retention_withdrawal_requests' => 0,
         'service_charge' => 0,
         'total' => 0,
@@ -75,6 +76,7 @@
         str_starts_with($path, 'transaction/member_obligatory_deduction') => 'utilities',
         str_starts_with($path, 'transaction/holiday') => 'utilities',
         str_starts_with($path, 'transaction/loan') => 'utilities',
+        str_starts_with($path, 'transaction/government-loans') => 'utilities',
         str_starts_with($path, 'transaction/cash-advance') => 'utilities',
         str_starts_with($path, 'transaction/retention-requests') => 'utilities',
         str_starts_with($path, 'transaction/retention-withdrawals') => 'utilities',
@@ -160,7 +162,7 @@
               <span class="rb-tab-label rb-tab-label--full">Filing</span>
               <span class="rb-tab-label rb-tab-label--short">File</span>
             </button>
-
+            @can('approval')
             <button class="rb-tab {{ $activeRibbon === 'approval' ? 'is-active' : '' }}" type="button" data-ribbon="approval" role="tab">
               <span class="rb-tab-label rb-tab-label--full">Approval</span>
               <span class="rb-tab-label rb-tab-label--short">Approval</span>
@@ -168,6 +170,7 @@
                   <span class="rb-tab-dot" aria-label="Pending approvals"></span>
               @endif
             </button>
+                    @endcan
 
             <button class="rb-tab {{ $activeRibbon === 'employee-others' ? 'is-active' : '' }}" type="button" data-ribbon="employee-others" role="tab">
               <span class="rb-tab-label rb-tab-label--full">Others</span>

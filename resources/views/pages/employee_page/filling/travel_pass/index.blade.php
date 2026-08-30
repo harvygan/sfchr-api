@@ -20,7 +20,7 @@
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
                 <h5 class="mb-0 fw-semibold">Travel Pass Filing</h5>
-                <small class="text-muted">File a travel pass. The Department Head or Substitute is resolved automatically.</small>
+                <small class="text-muted">File a travel pass. The configured Branch and Department Approver is resolved automatically.</small>
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -96,7 +96,6 @@
                         <div class="department-approver-preview" data-department-approver data-department-approver-type="travel_pass" data-employee-selector="#tpEmployee" data-from-selector="#tpTravelDate" data-to-selector="#tpTravelDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
                             <div class="small text-muted" data-approver-mode></div>
                             <div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div>
-                            <select class="form-select" data-approver-fallback style="display:none"></select>
                         </div>
                         <input type="hidden" name="department_approver_employee_id" id="tpDepartmentApproverId">
                     </div>

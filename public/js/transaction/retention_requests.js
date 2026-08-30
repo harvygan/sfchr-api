@@ -186,11 +186,18 @@ function updatePreview() {
 function syncRetentionControls() {
     const percentage = $('#deductionMethod').val() === 'percentage';
     const mandatory = $('#retentionType').val() === 'mandatory';
+    const $approverHidden = $('#departmentApproverEmployeeId');
     $('#adminRetentionFixedGroup').toggleClass('d-none', percentage);
     $('#adminRetentionPercentageGroup').toggleClass('d-none', !percentage);
     $('#deductionAmount').prop('required', !percentage);
     $('#deductionPercentage').prop('required', percentage);
     $('#adminRetentionApproverGroup').toggleClass('d-none', mandatory);
+    $approverHidden.prop('disabled', mandatory);
+    if (mandatory) {
+        $approverHidden.val('');
+    } else {
+        $('#retentionEmployeeSelect').trigger('change');
+    }
     $('#mandatoryRetentionNotice').toggleClass('d-none', !mandatory);
     $('#retentionWorkflowNotice').text(mandatory
         ? 'Mandatory Retention activates immediately and bypasses Department approval and employee acknowledgment.'

@@ -248,19 +248,12 @@ class TravelOrderController extends Controller
         if ($legacyTravelOrder && $legacyTravelOrder->department_approver_source === null) {
             $departmentApprover = EmployeeModel::query()->find((int) ($legacyTravelOrder->noteid ?? 0));
             $departmentApproverSource = null;
-        } elseif ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
-            if ($resolution->fallbackCandidates === []) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
-            }
-            try {
-                $departmentApprover = $this->departmentApproverResolver->validateManualSelection($employee, 'travel_order', $validated['date_from'], $validated['date_to'], (int) ($validated['department_approver_employee_id'] ?? 0));
-            } catch (\InvalidArgumentException $e) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
-            }
-            $departmentApproverSource = DepartmentApproverResolver::SOURCE_MANUAL;
         } else {
             $departmentApprover = $resolution->approver;
             $departmentApproverSource = $resolution->approverType;
+            if (! $departmentApprover) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
+            }
         }
 
         $travelOrder = DB::transaction(function () use ($validated, $employee, $allowancePayload, $departmentApprover, $departmentApproverSource) {
@@ -458,9 +451,9 @@ class TravelOrderController extends Controller
     private function resolveStatus(OBTime $row): string
     {
         return match ((int) ($row->saplv ?? 0)) {
-            1 => 'For checking of Department Head',
+            1 => 'For checking of Department Approver',
             2 => 'For approval of Manager / GM',
-            8 => 'Disapproved by Department Head',
+            8 => 'Disapproved by Department Approver',
             9 => 'Disapproved by Manager / GM',
             0 => 'Approved',
             default => 'Approved',

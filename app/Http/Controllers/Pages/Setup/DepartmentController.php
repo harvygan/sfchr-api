@@ -7,8 +7,6 @@ namespace App\Http\Controllers\Pages\Setup;
 use App\Http\Controllers\Controller;
 use App\Models\DepartmentModel;
 use App\Models\UserManagement\UserModel;
-use App\Models\EmployeeModel;
-use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,8 +17,7 @@ class DepartmentController extends Controller
     private const MODULE_KEY = 'department';
 
     public function __construct(
-        private readonly ActivityLogger $activityLogger,
-        private readonly DepartmentApproverResolver $approverResolver
+        private readonly ActivityLogger $activityLogger
     ) {
         $this->middleware('auth');
     }
@@ -41,8 +38,7 @@ class DepartmentController extends Controller
     {
         abort_unless(auth()->user()?->can('view department'), 403);
 
-        $departments = DepartmentModel::with(['head', 'departmentHead', 'substituteHead'])->get();
-        $employees = $this->approverResolver->departmentSetupCandidates();
+        $departments = DepartmentModel::with(['head'])->get();
 
         return response()->json([
             'status' => true,
@@ -50,7 +46,6 @@ class DepartmentController extends Controller
             'data' => [
                 'department' => $departments,
                 'users' => UserModel::all(),
-                'employees' => $employees,
             ],
         ]);
     }
@@ -64,11 +59,7 @@ class DepartmentController extends Controller
                 'code' => 'required|string',
                 'name' => 'nullable|string',
                 'headid' => 'nullable|string',
-                'department_head_employee_id' => ['nullable', 'integer'],
-                'substitute_head_employee_id' => ['nullable', 'integer'],
             ]);
-
-            $this->validateApproverAssignments($validated);
 
             if (DepartmentModel::where('code', $validated['code'])->exists()) {
                 return response()->json([
@@ -119,11 +110,7 @@ class DepartmentController extends Controller
                 'code' => 'required|string',
                 'name' => 'nullable|string',
                 'headid' => 'nullable|integer|exists:muser,id',
-                'department_head_employee_id' => ['nullable', 'integer'],
-                'substitute_head_employee_id' => ['nullable', 'integer'],
             ]);
-
-            $this->validateApproverAssignments($validated);
 
             if (
                 DepartmentModel::where('code', $validated['code'])
@@ -234,36 +221,6 @@ class DepartmentController extends Controller
                 $department->head
             )
         );
-    }
-
-    private function validateApproverAssignments(array $validated): void
-    {
-        $headId = (int) ($validated['department_head_employee_id'] ?? 0);
-        $substituteId = (int) ($validated['substitute_head_employee_id'] ?? 0);
-
-        if ($headId > 0 && $substituteId > 0 && $headId === $substituteId) {
-            throw ValidationException::withMessages([
-                'substitute_head_employee_id' => 'Department Head and Substitute Head must be different employees.',
-            ]);
-        }
-
-        foreach ([
-            'department_head_employee_id' => $headId,
-            'substitute_head_employee_id' => $substituteId,
-        ] as $field => $employeeId) {
-            if ($employeeId <= 0) {
-                continue;
-            }
-
-            $employee = EmployeeModel::query()->find($employeeId);
-            if (! $employee || (int) $employee->emrem !== 1) {
-                throw ValidationException::withMessages([$field => 'Select an active employee.']);
-            }
-
-            if (! $this->approverResolver->hasUsableEmployeeApprover($employee)) {
-                throw ValidationException::withMessages([$field => 'The selected employee does not have a usable Employee Pages approval account.']);
-            }
-        }
     }
 
     private function buildDepartmentChangeSummary(array $old, DepartmentModel $department): string

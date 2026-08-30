@@ -14,7 +14,7 @@ class EmployeeRetentionFilingPrintService
 
     public function buildPayload(EmployeeRetentionRequest $request): array
     {
-        $request->loadMissing(['employee.branchDetail', 'employee.position', 'operationsManager']);
+        $request->loadMissing(['employee.branchDetail', 'employee.position', 'operationsManager', 'departmentApprover']);
 
         return [
             'request' => $request,
@@ -43,7 +43,7 @@ class EmployeeRetentionFilingPrintService
                 'requested_at' => $this->dateText($request->created_at),
             ],
             'signatories' => [
-                'operations_manager' => $request->operations_manager_status === 'approved' ? ($request->operations_manager_snapshot ?: $request->operationsManager?->full_name) : 'Pending Operations Manager Approval',
+                'operations_manager' => $request->operations_manager_status === 'approved' ? ($request->operations_manager_snapshot ?: $request->departmentApprover?->full_name ?: $request->operationsManager?->full_name) : 'Pending Department Approver Approval',
                 'operations_manager_status' => $request->operations_manager_status,
                 'noted_by' => self::FIXED_NOTED_BY,
                 'noted_by_position' => self::FIXED_NOTED_BY_POSITION,

@@ -10,6 +10,7 @@ use App\Models\EmployeeRetentionSetting;
 use App\Models\EmployeeRetentionStopRequest;
 use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
+use App\Models\PayrollDeductionArrear;
 
 class RetentionBreakdownService
 {
@@ -25,7 +26,7 @@ class RetentionBreakdownService
         $scheduleSettings = EmployeeRetentionSetting::query()
             ->where('employee_id', $employeeId)
             ->whereIn('status', [EmployeeRetentionSetting::STATUS_ACTIVE, EmployeeRetentionSetting::STATUS_COMPLETED])
-            ->with(['retentionRequest', 'stopRequest', 'schedules', 'transactions'])
+            ->with(['retentionRequest', 'stopRequest', 'schedules.arrears', 'transactions'])
             ->orderBy('id')
             ->get();
         $requests = EmployeeRetentionRequest::query()->with('approvedSetting.stopRequest')->where('employee_id', $employeeId)->orderByDesc('id')->get();
@@ -38,7 +39,7 @@ class RetentionBreakdownService
 
     public function forSetting(EmployeeRetentionSetting $setting): array
     {
-        $setting->loadMissing(['retentionRequest', 'employee', 'stopRequest']);
+        $setting->loadMissing(['retentionRequest', 'employee', 'stopRequest', 'schedules.arrears']);
         $request = $setting->retentionRequest;
         if ($request) $request->setRelation('approvedSetting', $setting);
         $transactions = $this->transactionsForSetting($setting);
@@ -137,6 +138,7 @@ class RetentionBreakdownService
                     'semi_monthly_percentage_rates' => [],
                     'monthly_percentage_rates' => [],
                     'percentage_rates' => [],
+                    'deferred_amount' => 0.0,
                     'status' => 'posted',
                 ];
                 $frequency = $this->scheduleCalculator->normalize($setting->deduction_frequency);
@@ -146,16 +148,23 @@ class RetentionBreakdownService
                 if ($row['deduction_method'] === EmployeeRetentionRequest::TYPE_PERCENTAGE) {
                     $rows[$key][$amountKey.'_percentage_rates'][] = (float) $row['deduction_percentage'];
                     $rows[$key]['percentage_rates'][] = (float) $row['deduction_percentage'];
-                    if ($row['actual_amount'] !== null) {
-                        $rows[$key][$amountKey] = round($rows[$key][$amountKey] + (float) $row['actual_amount'], 2);
-                        $rows[$key]['projected_total'] = round($rows[$key]['projected_total'] + (float) $row['actual_amount'], 2);
+                    $knownAmount = $row['actual_amount'] ?? (($row['deferred_amount'] ?? 0) > 0 ? $row['deferred_amount'] : null);
+                    if ($knownAmount !== null) {
+                        $rows[$key][$amountKey] = round($rows[$key][$amountKey] + (float) $knownAmount, 2);
+                        $rows[$key]['projected_total'] = round($rows[$key]['projected_total'] + (float) $knownAmount, 2);
                     }
                 } else {
                     $rows[$key][$amountKey] = round($rows[$key][$amountKey] + (float) $row['amount'], 2);
                     $rows[$key]['projected_total'] = round($rows[$key]['projected_total'] + (float) $row['amount'], 2);
                 }
                 $rows[$key]['authorization_count']++;
-                if ($row['status'] !== 'posted') {
+                $rows[$key]['deferred_amount'] = round(
+                    $rows[$key]['deferred_amount'] + (float) ($row['deferred_amount'] ?? 0),
+                    2
+                );
+                if ($row['status'] === 'deferred_minimum_take_home') {
+                    $rows[$key]['status'] = 'deferred_minimum_take_home';
+                } elseif ($row['status'] !== 'posted' && $rows[$key]['status'] !== 'deferred_minimum_take_home') {
                     $rows[$key]['status'] = in_array($row['status'], ['stopped', 'reversed'], true)
                         ? $row['status']
                         : 'projected';
@@ -176,6 +185,7 @@ class RetentionBreakdownService
 
             $row['status_display'] = match ($row['status']) {
                 'posted' => 'Deducted',
+                'deferred_minimum_take_home' => 'Deferred — Minimum Take-Home',
                 'reversed' => 'Reversed',
                 'stopped' => 'Stopped',
                 default => 'Scheduled',
@@ -214,25 +224,41 @@ class RetentionBreakdownService
 
     private function reconcileProjection(EmployeeRetentionSetting $setting, ?EmployeeRetentionRequest $request, $transactions): array
     {
+        $setting->loadMissing('schedules.arrears');
         $rows = $this->scheduleCalculator->projected($setting, $request);
         $posted = $this->effectivePayrollDeductions($transactions);
+        $schedules = $setting->schedules->keyBy(fn (EmployeeRetentionSchedule $schedule): int => (int) $schedule->id);
         foreach ($rows as &$row) {
             $postedTransaction = $posted->first(fn ($transaction) =>
-                (int) $transaction->payroll_year === $row['year']
-                && (int) $transaction->payroll_month === $row['month']
-                && (int) $transaction->payroll_period === $row['cutoff']
+                ($row['schedule_id'] !== null && (int) $transaction->employee_retention_schedule_id === $row['schedule_id'])
+                || (
+                    (int) $transaction->payroll_year === $row['year']
+                    && (int) $transaction->payroll_month === $row['month']
+                    && (int) $transaction->payroll_period === $row['cutoff']
+                )
             );
+            $schedule = $row['schedule_id'] === null ? null : $schedules->get($row['schedule_id']);
+            $openArrears = $schedule?->arrears
+                ?->where('source_type', PayrollDeductionArrear::SOURCE_RETENTION)
+                ->where('status', PayrollDeductionArrear::STATUS_OPEN)
+                ?? collect();
+            $deferredAmount = round((float) $openArrears->sum('remaining_amount'), 2);
             $storedStatus = (string) $row['status'];
             $row['actual_amount'] = $postedTransaction ? (float) $postedTransaction->amount : null;
+            $row['deferred_amount'] = $deferredAmount;
+            $row['arrears_reason'] = $openArrears->pluck('reason_code')->filter()->unique()->values()->all();
             $row['status'] = $postedTransaction
                 ? 'posted'
-                : match ($storedStatus) {
+                : ($deferredAmount > 0
+                    ? 'deferred_minimum_take_home'
+                    : match ($storedStatus) {
                     EmployeeRetentionSchedule::STATUS_REVERSED => 'reversed',
                     EmployeeRetentionSchedule::STATUS_CANCELLED => 'stopped',
                     default => 'projected',
-                };
+                });
             $row['status_display'] = match ($row['status']) {
                 'posted' => 'Deducted',
+                'deferred_minimum_take_home' => 'Deferred — Minimum Take-Home',
                 'reversed' => 'Reversed',
                 'stopped' => 'Stopped',
                 default => 'Scheduled',

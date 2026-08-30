@@ -139,7 +139,6 @@
                                         <div class="department-approver-preview" data-department-approver data-department-approver-type="official_business" data-employee-selector="#employee_id" data-from-selector="#ob_date_from" data-to-selector="#ob_date_to" data-preview-route="{{ route('approval.department-approver-preview') }}">
                                             <div class="small text-muted" data-approver-mode></div>
                                             <div class="form-control-plaintext" data-approver-display>Select an employee and date range to resolve the Department approver.</div>
-                                            <select class="form-select" data-approver-fallback style="display:none"></select>
                                         </div>
                                     </div>
                                 </div>

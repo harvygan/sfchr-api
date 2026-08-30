@@ -87,23 +87,11 @@ class EmployeeTravelPassController extends Controller
         ]);
 
         $resolution = $this->departmentApproverResolver->resolve($employee, 'travel_pass', $validated['travel_date']);
-        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
-            if ($resolution->fallbackCandidates === []) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
-            }
-            try {
-                $approver = $this->departmentApproverResolver->validateManualSelection($employee, 'travel_pass', $validated['travel_date'], null, (int) ($validated['department_approver_employee_id'] ?? 0));
-            } catch (\InvalidArgumentException $e) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
-            }
-            $source = DepartmentApproverResolver::SOURCE_MANUAL;
-        } else {
-            $approver = $resolution->approver;
-            $source = $resolution->approverType;
-        }
+        $approver = $resolution->approver;
+        $source = $resolution->approverType;
 
         if (! $approver) {
-            throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+            throw ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
         }
 
         $driver = EmployeeModel::query()->findOrFail($validated['driver_employee_id']);

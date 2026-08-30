@@ -40,9 +40,12 @@
         return $text !== '' ? $text : $fallback;
     };
 
-    $amountFor = function (array $lines, array $needles): float {
+    $amountFor = function (array $lines, array $needles, array $excludedNeedles = []): float {
         foreach ($lines as $line) {
             $label = strtolower((string) ($line['label'] ?? ''));
+            if (collect($excludedNeedles)->contains(fn (string $needle): bool => str_contains($label, strtolower($needle)))) {
+                continue;
+            }
             foreach ($needles as $needle) {
                 if (str_contains($label, strtolower($needle))) {
                     return (float) ($line['amount'] ?? 0);
@@ -109,7 +112,7 @@
     <tr>
         {!! $lineCells('Cut-off Period', $slip['cutoff_period'] ?? null, false) !!}
         {!! $lineCells('Semi Monthly Basic Pay', $salary) !!}
-        {!! $lineCells('SSS Contribution', $amountFor($deductions, ['sss contribution', 'sss contri'])) !!}
+        {!! $lineCells('SSS Contribution', $amountFor($deductions, ['sss contribution', 'sss contri'], ['loan'])) !!}
     </tr>
     <tr>
         {!! $lineCells('Monthly Salary', $slip['monthly_salary'] ?? 0) !!}
@@ -119,7 +122,7 @@
     <tr>
         {!! $lineCells('Basic Pay (Semi-monthly)', $slip['semi_monthly_salary'] ?? 0) !!}
         {!! $lineCells('Overtime Pay', $overtime) !!}
-        {!! $lineCells('PAGIBIG Contribution', $amountFor($deductions, ['pagibig', 'pag-ibig'])) !!}
+        {!! $lineCells('PAGIBIG Contribution', $amountFor($deductions, ['pagibig', 'pag-ibig'], ['loan'])) !!}
     </tr>
     <tr>
         {!! $lineCells('Daily Rate', $slip['daily_rate'] ?? 0) !!}
@@ -134,7 +137,7 @@
     <tr>
         {!! $lineCells('Days Worked', $slip['attendance']['days_worked'] ?? 0, true, true) !!}
         {!! $lineCells('Night Shift Overtime Pay') !!}
-        {!! $lineCells('HDMF Salary Loan', $amountFor($deductions, ['hdmf salary'])) !!}
+        {!! $lineCells('Pag-IBIG Multi-Purpose Loan', $amountFor($deductions, ['hdmf salary', 'pagibig multi-purpose loan', 'pag-ibig multi-purpose loan'])) !!}
     </tr>
     <tr>
         {!! $lineCells('Leave Used', $slip['attendance']['leave_used'] ?? 0, true, true) !!}

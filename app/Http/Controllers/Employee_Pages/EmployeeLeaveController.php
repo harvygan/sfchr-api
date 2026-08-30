@@ -709,42 +709,19 @@ class EmployeeLeaveController extends Controller
             $validated['inclusive_to']
         );
 
-        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
-            if ($resolution->fallbackCandidates === []) {
-                throw ValidationException::withMessages([
-                    'department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.',
-                ]);
-            }
-
-            $candidateId = (int) ($validated['department_approver_employee_id'] ?? 0);
-            if ($candidateId <= 0) {
-                throw ValidationException::withMessages([
-                    'department_approver_employee_id' => 'Select an available Department Head.',
-                ]);
-            }
-
-            try {
-                $candidate = $this->departmentApproverResolver->validateManualSelection(
-                    $employee,
-                    'leave',
-                    $validated['inclusive_from'],
-                    $validated['inclusive_to'],
-                    $candidateId
-                );
-            } catch (\InvalidArgumentException $e) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
-            }
-
-            return [(int) $candidate->id, DepartmentApproverResolver::SOURCE_MANUAL];
+        if (! $resolution->approver) {
+            throw ValidationException::withMessages([
+                'department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.',
+            ]);
         }
 
-        return [(int) $resolution->approver?->id, $resolution->approverType];
+        return [(int) $resolution->approver->id, $resolution->approverType];
     }
 
     private function resolveStatus(LeaveFile $leave): string
     {
         if ((int) ($leave->apprec ?? 0) === 2) {
-            return 'Disapproved by Department Head';
+            return 'Disapproved by Department Approver';
         }
 
         if ((int) ($leave->hrrev ?? 0) === 2) {
@@ -756,10 +733,10 @@ class EmployeeLeaveController extends Controller
         }
 
         if ((int) ($leave->apprec ?? 0) === 1) {
-            return 'Checked by Department Head';
+            return 'Checked by Department Approver';
         }
 
-        return 'For checking of Department Head';
+        return 'For checking of Department Approver';
     }
 
     private function isFinalApproved(LeaveFile $leave): bool

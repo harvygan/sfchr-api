@@ -11,6 +11,7 @@ use App\Models\CashAdvance;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Models\TravelPass;
 use App\Models\ServiceChargeFiling;
+use App\Models\GovernmentLoan;
 use App\Models\UserManagement\UserModel;
 use App\Services\Authorization\AccountContextService;
 
@@ -42,6 +43,7 @@ class ApprovalNotificationService
             'atd_authorization' => $this->pendingAtdAuthorizationCount($user, $employee),
             'employee_retention_requests' => $this->pendingEmployeeRetentionRequestsCount($user, $employee),
             'cash_advance_requests' => $this->pendingCashAdvanceRequestsCount($user, $employee),
+            'government_loan_requests' => $this->pendingGovernmentLoanRequestsCount($user, $employee),
             'retention_withdrawal_requests' => $this->pendingRetentionWithdrawalRequestsCount($user, $employee),
             'service_charge' => $this->pendingServiceChargeApprovalsCount($user, $employee),
         ];
@@ -176,6 +178,7 @@ class ApprovalNotificationService
             'atd_authorization' => 0,
             'employee_retention_requests' => 0,
             'cash_advance_requests' => 0,
+            'government_loan_requests' => 0,
             'retention_withdrawal_requests' => 0,
             'service_charge' => 0,
             'total' => 0,
@@ -191,7 +194,7 @@ class ApprovalNotificationService
         return CashAdvance::query()
             ->where(function ($query) use ($employee) {
                 $query->where(function ($new) use ($employee) {
-                    $new->where('workflow_version', 'department_head_substitute_v1')
+                    $new->whereIn('workflow_version', [CashAdvance::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1, CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2])
                         ->where('department_approver_employee_id', $employee->id);
                 })->orWhere(function ($legacy) use ($employee) {
                     $legacy->whereNull('workflow_version')
@@ -201,6 +204,18 @@ class ApprovalNotificationService
             })
             ->where('operations_manager_status', CashAdvance::MANAGER_STATUS_PENDING)
             ->where('status', CashAdvance::STATUS_PENDING)
+            ->count();
+    }
+
+    private function pendingGovernmentLoanRequestsCount(UserModel $user, EmployeeModel $employee): int
+    {
+        if (! $user->can('employee government loan approvals view')) {
+            return 0;
+        }
+
+        return GovernmentLoan::query()
+            ->where('department_approver_employee_id', $employee->id)
+            ->where('status', GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL)
             ->count();
     }
 

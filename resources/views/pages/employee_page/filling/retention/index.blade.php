@@ -83,7 +83,7 @@
                     <div class="col-12">
                         <label class="form-label">Department Approver</label>
                         <div class="department-approver-preview" data-department-approver data-department-approver-type="retention" data-employee-selector="#departmentApproverEmployee" data-from-selector="#retentionApproverDate" data-to-selector="#retentionApproverDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
-                            <input type="hidden" id="departmentApproverEmployee" value="{{ $employee->id }}"><input type="hidden" id="retentionApproverDate" value="{{ $today }}"><input type="hidden" name="department_approver_employee_id"><div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div><select class="form-select" data-approver-fallback style="display:none"></select>
+                            <input type="hidden" id="departmentApproverEmployee" value="{{ $employee->id }}"><input type="hidden" id="retentionApproverDate" value="{{ $today }}"><input type="hidden" name="department_approver_employee_id"><div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div>
                         </div>
                     </div>
                     <div class="col-12">

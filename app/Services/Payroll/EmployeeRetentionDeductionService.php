@@ -9,6 +9,7 @@ use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionSchedule;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
+use App\Models\PayrollDeductionArrear;
 use App\Services\EmployeeRetentionService;
 use App\Services\RetentionScheduleCalculator;
 use Illuminate\Support\Collection;
@@ -302,6 +303,18 @@ class EmployeeRetentionDeductionService
             EmployeeRetentionSchedule::STATUS_PENDING,
             EmployeeRetentionSchedule::STATUS_REVERSED,
         ])->exists()) {
+            return;
+        }
+
+        // A completed planned schedule is not sufficient when a protected
+        // deduction was deferred. Open arrears remain collectible after the
+        // planned end and keep the authorization active.
+        if (\Illuminate\Support\Facades\Schema::hasTable('payroll_deduction_arrears')
+            && PayrollDeductionArrear::query()
+                ->where('source_type', PayrollDeductionArrear::SOURCE_RETENTION)
+                ->where('status', PayrollDeductionArrear::STATUS_OPEN)
+                ->whereHas('retentionSchedule', fn ($query) => $query->where('employee_retention_setting_id', $setting->id))
+                ->exists()) {
             return;
         }
 

@@ -144,7 +144,46 @@ final class PayrollDeductionScheduleService
             && $scheduled->cutoff === $cutoff;
     }
 
-    private function isReleasedForEmployee(int $employeeId, PayrollCutoff $cutoff): bool
+    /** @return list<PayrollCutoff> */
+    public function availableCutoffsForEmployee(int $employeeId, int $year, int $month, string $frequency): array
+    {
+        $frequency = $this->normalizeFrequency($frequency);
+
+        return array_values(array_filter(
+            [new PayrollCutoff($year, $month, 1), new PayrollCutoff($year, $month, 2)],
+            fn (PayrollCutoff $cutoff) => $this->permits($frequency, $cutoff->cutoff)
+                && !$this->isReleasedForEmployee($employeeId, $cutoff),
+        ));
+    }
+
+    public function assertAvailableForEmployee(int $employeeId, PayrollCutoff $cutoff, string $frequency): void
+    {
+        $frequency = $this->normalizeFrequency($frequency);
+        if (!$this->permits($frequency, $cutoff->cutoff)) {
+            throw ValidationException::withMessages([
+                'start_cutoff' => sprintf('The selected %s cutoff is not valid for this deduction frequency.', $cutoff->cutoff === 1 ? '15th' : '30th'),
+            ]);
+        }
+
+        if (!$this->isReleasedForEmployee($employeeId, $cutoff)) {
+            return;
+        }
+
+        $bothReleased = $frequency === self::FREQUENCY_SEMI_MONTHLY
+            && $this->isReleasedForEmployee($employeeId, new PayrollCutoff($cutoff->year, $cutoff->month, 1))
+            && $this->isReleasedForEmployee($employeeId, new PayrollCutoff($cutoff->year, $cutoff->month, 2));
+        if ($bothReleased) {
+            throw ValidationException::withMessages([
+                'start_cutoff' => sprintf('Both payroll cutoffs for %s have already been released. Select another month.', $this->monthYearLabel($cutoff)),
+            ]);
+        }
+
+        throw ValidationException::withMessages([
+            'start_cutoff' => sprintf('The selected %s cutoff for %s has already been released. Select another available start cutoff.', $cutoff->cutoff === 1 ? '15th' : '30th', $this->monthYearLabel($cutoff)),
+        ]);
+    }
+
+    public function isReleasedForEmployee(int $employeeId, PayrollCutoff $cutoff): bool
     {
         if (!Schema::hasTable('payrelease')) {
             return false;
@@ -158,5 +197,11 @@ final class PayrollDeductionScheduleService
             ->where('payrel', 1);
 
         return $query->exists();
+    }
+
+    private function monthYearLabel(PayrollCutoff $cutoff): string
+    {
+        $month = \DateTimeImmutable::createFromFormat('!m', (string) $cutoff->month)?->format('F') ?? (string) $cutoff->month;
+        return sprintf('%s %d', $month, $cutoff->year);
     }
 }

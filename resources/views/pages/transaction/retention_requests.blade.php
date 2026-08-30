@@ -214,7 +214,7 @@
                                     <label class="form-label fw-semibold">Department Approver</label>
                                     <input type="hidden" name="department_approver_employee_id" id="departmentApproverEmployeeId">
                                     <input type="hidden" id="retentionAdminApproverDate" value="{{ now()->toDateString() }}"><div class="department-approver-preview" data-department-approver data-department-approver-type="retention" data-employee-selector="#retentionEmployeeSelect" data-from-selector="#retentionAdminApproverDate" data-to-selector="#retentionAdminApproverDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
-                                        <div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Choose an employee to resolve the Department approver.</div><select class="form-select" data-approver-fallback style="display:none"></select>
+                                        <div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Choose an employee to resolve the Department approver.</div>
                                     </div>
                                 </div>
                                 <div class="col-md-12">

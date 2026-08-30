@@ -160,7 +160,7 @@
             </div>
 
             <div class="col-md-6">
-              <label class="form-label">Checked By Department Head</label>
+              <label class="form-label">Checked By Department Approver</label>
               <div class="input-group">
                 <input type="hidden" name="checked_by_id" id="to_checked_by_id">
                 <input type="text" class="form-control" id="to_checked_by" placeholder="Select employee..." readonly>

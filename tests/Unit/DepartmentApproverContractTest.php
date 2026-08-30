@@ -24,16 +24,17 @@ final class DepartmentApproverContractTest extends TestCase
         return file_get_contents(dirname(__DIR__, 2).'/' . $relative);
     }
 
-    public function test_resolver_exposes_only_approved_modes_and_sources(): void
+    public function test_resolver_exposes_assignment_modes_and_no_head_authority(): void
     {
         $source = $this->read('app/Services/Approval/DepartmentApproverResolver.php');
 
-        foreach (['AUTO_HEAD', 'AUTO_SUBSTITUTE', 'MANUAL_DEPARTMENT_HEAD_REQUIRED', 'head', 'substitute', 'manual_department_head'] as $value) {
+        foreach (['PRIMARY_APPROVER_SELECTED', 'BACKUP_APPROVER_SELECTED', 'NO_ELIGIBLE_APPROVER', 'branch_department_assignment'] as $value) {
             self::assertStringContainsString("'{$value}'", $source);
         }
 
-        self::assertStringContainsString('department_head_employee_id', $source);
-        self::assertStringContainsString('substitute_head_employee_id', $source);
+        self::assertStringContainsString('DepartmentApproverAssignment::query()', $source);
+        self::assertStringNotContainsString('department_head_employee_id', $source);
+        self::assertStringNotContainsString('substitute_head_employee_id', $source);
         self::assertStringContainsString('whereHas(\'hrApprovalRecord\'', $source);
         self::assertStringContainsString("where('apprec', 1)", $source);
         self::assertStringContainsString("where('hrrev', 1)", $source);
@@ -51,11 +52,11 @@ final class DepartmentApproverContractTest extends TestCase
         self::assertStringNotContainsString("dropColumn('headid')", $source);
     }
 
-    public function test_cash_advance_new_print_contract_has_no_checker_stage(): void
+    public function test_cash_advance_new_print_contract_uses_department_approver_workflow(): void
     {
         $view = $this->read('resources/views/pages/print/cash_advance_request_print.blade.php');
 
-        self::assertStringContainsString("workflow_version ?? null) === 'department_head_substitute_v1'", $view);
+        self::assertStringContainsString('usesDepartmentApproverWorkflow()', $view);
         self::assertStringContainsString('APPROVED BY:', $view);
         self::assertStringContainsString('VERIFIED BY:', $view);
         self::assertStringContainsString('NOTED BY:', $view);

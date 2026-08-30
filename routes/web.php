@@ -11,6 +11,7 @@ use App\Http\Controllers\Auth\ChangePasswordController;
 
 //setup
 use App\Http\Controllers\Pages\Setup\DepartmentController;
+use App\Http\Controllers\Pages\Setup\ApproverSetupController;
 use App\Http\Controllers\Approval\DepartmentApproverPreviewController;
 use App\Http\Controllers\Pages\Setup\AttendanceController;
 use App\Http\Controllers\Pages\Setup\DeductionController;
@@ -64,6 +65,7 @@ use App\Http\Controllers\Pages\Transactions\CompanyIssuedItemTransactionControll
 use App\Http\Controllers\Pages\Transactions\LoanController;
 use App\Http\Controllers\Pages\Transactions\CashAdvanceController;
 use App\Http\Controllers\Pages\Transactions\RetentionRequestController;
+use App\Http\Controllers\Pages\Transactions\GovernmentLoanController;
 use App\Http\Controllers\Pages\Transactions\RetentionWithdrawalController;
 use App\Http\Controllers\Pages\Transactions\TravelPassController;
 use App\Http\Controllers\Pages\Transactions\OvertimePrintController;
@@ -140,6 +142,8 @@ use App\Http\Controllers\Employee_Pages\EmployeePayablesController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeeRetentionFilingController;
+use App\Http\Controllers\Employee_Pages\EmployeeGovernmentLoanController;
+use App\Http\Controllers\Employee_Pages\EmployeeGovernmentLoanApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeeServiceChargeApprovalController;
 use App\Http\Controllers\Employee_Pages\EmployeeServiceChargeFilingController;
 use App\Http\Controllers\Employee_Pages\OperationsManagerRetentionApprovalController;
@@ -474,6 +478,18 @@ Route::prefix('employee_page')
                         Route::get('/{id}', 'show')->whereNumber('id')->name('show');
                     });
 
+                Route::prefix('government-loans')
+                    ->name('government_loans.')
+                    ->middleware('permission:employee government loan filing|employee government loan view')
+                    ->controller(EmployeeGovernmentLoanController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->name('index');
+                        Route::get('/list', 'list')->name('list');
+                        Route::post('/', 'store')->middleware('permission:employee government loan filing')->name('store');
+                        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+                        Route::get('/{loanId}/attachments/{attachmentId}', 'attachment')->whereNumber(['loanId', 'attachmentId'])->name('attachment');
+                    });
+
                 Route::prefix('service_charge')
                     ->name('service_charge.')
                     ->controller(EmployeeServiceChargeFilingController::class)
@@ -495,6 +511,7 @@ Route::prefix('employee_page')
                 Route::get('/', 'index')->name('index');
                 Route::get('/list', 'list')->name('list');
                 Route::get('/loan/{id}', 'showLoan')->whereNumber('id')->name('show_loan');
+                Route::get('/government-loan/{id}', 'showGovernmentLoan')->whereNumber('id')->name('show_government_loan');
                 Route::get('/{id}', 'show')->whereNumber('id')->name('show');
                 Route::post('/{id}/additional-deduction', 'requestAdditionalDeduction')->whereNumber('id')->middleware('permission:employee cash advance additional deduction request')->name('additional_deduction');
             });
@@ -589,6 +606,18 @@ Route::prefix('employee_page')
                         Route::get('/{id}', 'show')->whereNumber('id')->name('show');
                         Route::post('/{id}/approve', 'approve')->whereNumber('id')->name('approve');
                         Route::post('/{id}/reject', 'reject')->whereNumber('id')->name('reject');
+                    });
+
+                Route::prefix('government_loans')
+                    ->name('government_loans.')
+                    ->controller(EmployeeGovernmentLoanApprovalController::class)
+                    ->group(function () {
+                        Route::get('/', 'index')->middleware('permission:employee government loan approvals view')->name('index');
+                        Route::get('/list', 'list')->middleware('permission:employee government loan approvals view')->name('list');
+                        Route::get('/{id}', 'show')->whereNumber('id')->middleware('permission:employee government loan approvals view')->name('show');
+                        Route::get('/{loanId}/attachments/{attachmentId}', 'attachment')->whereNumber(['loanId', 'attachmentId'])->middleware('permission:employee government loan approvals view')->name('attachment');
+                        Route::post('/{id}/approve', 'approve')->whereNumber('id')->middleware('permission:employee government loan approvals approve')->name('approve');
+                        Route::post('/{id}/reject', 'reject')->whereNumber('id')->middleware('permission:employee government loan approvals reject')->name('reject');
                     });
 
                 Route::prefix('retention_withdrawals')
@@ -2299,6 +2328,25 @@ Route::prefix('transaction')
             });
     });
 
+    Route::prefix('government-loans')
+        ->name('government_loans.')
+        ->middleware('permission:transaction government loan manage')
+        ->controller(GovernmentLoanController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/list', 'list')->name('list');
+            Route::post('/preview', 'preview')->name('preview');
+            Route::post('/estimate', 'estimate')->name('estimate');
+            Route::get('/{id}/available-start-cutoffs', 'availableStartCutoffs')->whereNumber('id')->name('available_start_cutoffs');
+            Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+            Route::put('/{id}', 'update')->whereNumber('id')->name('update');
+            Route::post('/{id}/activate', 'activate')->whereNumber('id')->name('activate');
+            Route::post('/{id}/reject', 'reject')->whereNumber('id')->name('reject');
+            Route::post('/{id}/cancel', 'cancel')->whereNumber('id')->name('cancel');
+            Route::get('/{loanId}/attachments/{attachmentId}', 'attachment')->whereNumber(['loanId', 'attachmentId'])->name('attachment');
+            Route::post('/{id}/attachments', 'uploadAttachment')->whereNumber('id')->name('attachments.store');
+        });
+
     Route::prefix('cash-advance')
         ->name('cash_advance.')
         ->controller(CashAdvanceController::class)
@@ -3199,6 +3247,21 @@ Route::prefix('setup')
     Route::post('delete-department', [DepartmentController::class, 'deleteDepartment'])
         ->name('department.delete-department')
         ->middleware('permission:delete department');
+
+    Route::get('approver-setup', [ApproverSetupController::class, 'index'])
+        ->name('approver-setup.index')->middleware('permission:view approver setup');
+    Route::get('approver-setup/data', [ApproverSetupController::class, 'data'])
+        ->name('approver-setup.data')->middleware('permission:view approver setup');
+    Route::post('approver-setup/assignments', [ApproverSetupController::class, 'store'])
+        ->name('approver-setup.store')->middleware('permission:manage approver setup');
+    Route::put('approver-setup/assignments/{assignment}', [ApproverSetupController::class, 'update'])
+        ->name('approver-setup.update')->middleware('permission:manage approver setup');
+    Route::post('approver-setup/assignments/{assignment}/end', [ApproverSetupController::class, 'end'])
+        ->name('approver-setup.end')->middleware('permission:manage approver setup');
+    Route::post('approver-setup/assignments/{assignment}/deactivate', [ApproverSetupController::class, 'deactivate'])
+        ->name('approver-setup.deactivate')->middleware('permission:manage approver setup');
+    Route::post('approver-setup/reassign', [ApproverSetupController::class, 'reassign'])
+        ->name('approver-setup.reassign')->middleware('permission:manage approver setup');
 
 
 

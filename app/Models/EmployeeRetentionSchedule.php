@@ -37,4 +37,9 @@ final class EmployeeRetentionSchedule extends Model
     {
         return $this->belongsTo(EmployeeRetentionRequest::class, 'employee_retention_request_id');
     }
+
+    public function arrears()
+    {
+        return $this->hasMany(PayrollDeductionArrear::class, 'employee_retention_schedule_id');
+    }
 }

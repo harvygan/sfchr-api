@@ -20,7 +20,9 @@ final class EmployeeMasterDataContractTest extends TestCase
         self::assertStringContainsString("PositionModel::orderBy('title')->get()", $employeeController);
         self::assertStringContainsString("EmployeeRemarkModel::orderBy('title')->get()", $employeeController);
         self::assertStringContainsString("TaxTableNameModel::orderBy('taxtitle')->get()", $employeeController);
-        self::assertStringContainsString("DepartmentModel::with(['head', 'departmentHead', 'substituteHead'])->get()", $departmentController);
+        self::assertStringContainsString("DepartmentModel::with(['head'])->get()", $departmentController);
+        self::assertStringNotContainsString("'departmentHead'", $departmentController);
+        self::assertStringNotContainsString("'substituteHead'", $departmentController);
         self::assertStringContainsString('EMPLOYEE_ROUTES.loadBranch', $employeeJs);
         self::assertStringContainsString('EMPLOYEE_ROUTES.loadDepartment', $employeeJs);
         self::assertStringNotContainsString("localStorage.getItem('branches')", $employeeJs);

@@ -171,6 +171,11 @@
           <a class="rb-tile" href="{{ url('/transaction/loan') }}">
             <i class="fi-rr-bank" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Loan</span>
           </a>
+          @can('transaction government loan manage')
+          <a class="rb-tile" href="{{ url('/transaction/government-loans') }}">
+            <i class="fi-rr-landmark" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Government Loans</span>
+          </a>
+          @endcan
           @can('transaction cash advance')
           <a class="rb-tile" href="{{ url('/transaction/cash-advance') }}">
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Cash Advance</span>
@@ -357,7 +362,7 @@
         </div>
       </div>
 
-      @canany(['view branch', 'view department', 'view position'])
+      @canany(['view branch', 'view department', 'view position', 'view approver setup'])
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">Organization</div>
         <div class="rb-group-items">
@@ -374,6 +379,11 @@
           @can('view position')
           <a class="rb-tile" href="{{ url('setup/positions') }}">
             <i class="fi-rr-briefcase" data-rb-icon="/images/setup-icon/position.png"></i><span>Position</span>
+          </a>
+          @endCan
+          @can('view approver setup')
+          <a class="rb-tile" href="{{ url('setup/approver-setup') }}">
+            <i class="fi-rr-user-check"></i><span>Approver Setup</span>
           </a>
           @endCan
         </div>
@@ -445,6 +455,11 @@
           @can('employee retention filing')
           <a class="rb-tile" href="{{ route('employee_page.filling.retention.index') }}">
             <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention Filing</span>
+          </a>
+          @endcan
+          @can('employee government loan filing')
+          <a class="rb-tile" href="{{ route('employee_page.filling.government_loans.index') }}">
+            <i class="fi-rr-landmark" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Government Loan</span>
           </a>
           @endcan
           @can('employee retention withdrawal filing')
@@ -558,6 +573,20 @@
       </div>
       @endcan
 
+      @can('employee government loan approvals view')
+      <div class="rb-group rb-group--balanced">
+        <div class="rb-group-title">Government Loan</div>
+        <div class="rb-group-items">
+          <a class="rb-tile" href="{{ route('employee_page.approval.government_loans.index') }}">
+            <i class="fi-rr-landmark" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Government Loan Requests</span>
+            @if(($employeeApprovalCounts['government_loan_requests'] ?? 0) > 0)
+              <span class="rb-tile-dot" aria-label="Pending Government Loan requests"></span>
+            @endif
+          </a>
+        </div>
+      </div>
+      @endcan
+
       @can('employee service charge approval view')
       <div class="rb-group rb-group--balanced">
         <div class="rb-group-title">Service Charge</div>
@@ -594,6 +623,11 @@
           @can('view employee retention')
           <a class="rb-tile" href="{{ route('employee_page.retention.index') }}">
             <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention</span>
+          </a>
+          @endcan
+          @can('employee government loan view')
+          <a class="rb-tile" href="{{ route('employee_page.filling.government_loans.index') }}">
+            <i class="fi-rr-landmark" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Government Loans</span>
           </a>
           @endcan
           <a class="rb-tile" href="{{ route('employee_page.employee_issued_items.index') }}">

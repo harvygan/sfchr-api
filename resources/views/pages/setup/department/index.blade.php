@@ -17,7 +17,7 @@
         <div class="card-header bg-white d-flex justify-content-between align-items-center">
             <div>
                 <h5 class="mb-0 fw-semibold">Departments</h5>
-                <small class="text-muted">Manage company departments and heads</small>
+                <small class="text-muted">Manage organizational departments. Workflow approvers are configured in Approver Setup.</small>
             </div>
 
             <div class="d-flex align-items-center">
@@ -42,8 +42,6 @@
                             <th width="70">#</th>
                             <th width="160">Code</th>
                             <th>Department</th>
-                            <th width="240">Department Head</th>
-                            <th width="240">Substitute Head</th>
                             <th width="160" class="text-end">Actions</th>
                         </tr>
                     </thead>
@@ -89,20 +87,6 @@
             <label class="form-label">Department Name</label>
             <input type="text" class="form-control" name="name" placeholder="Human Resources" required>
             <div class="invalid-feedback">Department name is required</div>
-          </div>
-
-          <div class="col-12">
-            <label class="form-label">Department Head</label>
-            <select class="form-select" name="department_head_employee_id">
-              <option value="" selected>-- Select Department Head --</option>
-            </select>
-          </div>
-
-          <div class="col-12">
-            <label class="form-label">Substitute Head</label>
-            <select class="form-select" name="substitute_head_employee_id">
-              <option value="" selected>-- Select Substitute Head --</option>
-            </select>
           </div>
 
         </div>

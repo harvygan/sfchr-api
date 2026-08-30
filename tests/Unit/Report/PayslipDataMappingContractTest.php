@@ -135,6 +135,42 @@ class PayslipDataMappingContractTest extends TestCase
         self::assertMatchesRegularExpression('/Total Deductions.*1,200\.00/s', $export);
     }
 
+    public function test_government_loans_use_descriptive_labels_and_remain_distinct_from_contributions(): void
+    {
+        $controller = file_get_contents(app_path('Http/Controllers/Pages/Report/PayslipController.php'));
+        self::assertStringContainsString("'pr.government_loan_id'", $controller);
+        self::assertStringContainsString("'Government Loan'", $controller);
+        self::assertStringContainsString("'ga.code as agency_code'", $controller);
+        self::assertStringContainsString("'gt.name as loan_type'", $controller);
+
+        $slip = [
+            'employee_name' => 'TEST EMPLOYEE', 'employee_no' => 'TEST-GL-001',
+            'department_name' => 'TEST', 'position_name' => 'TEST',
+            'print_period' => 'August 12, 2026 - August 27, 2026',
+            'pay_out_period' => 'August 2026', 'cutoff_period' => '30th Cutoff',
+            'monthly_salary' => 10000, 'semi_monthly_salary' => 5000, 'daily_rate' => 500,
+            'earnings' => [['label' => 'Basic Salary', 'amount' => 1500]],
+            'deductions' => [
+                ['label' => 'SSS Contri', 'amount' => 250],
+                ['label' => 'SSS Salary Loan', 'amount' => 500],
+                ['label' => 'Pag-IBIG Multi-Purpose Loan', 'amount' => 300],
+                ['label' => 'Cash Advance/Bale Deduction', 'amount' => 200],
+                ['label' => 'Retention / Employee Savings', 'amount' => 100],
+            ],
+            'attendance' => [], 'earnings_total' => 1500,
+            'deductions_total' => 1350, 'net_amount' => 150,
+        ];
+
+        $print = view('pages.report.payslip_print', ['slips' => [$slip], 'settings' => ['show_logo' => false]])->render();
+        self::assertMatchesRegularExpression('/Government Loans.*800\.00/s', $print);
+        self::assertMatchesRegularExpression('/TOTAL DEDUCTIONS.*1,350\.00/s', $print);
+
+        $export = view('pages.report.payslip_export', ['slips' => [$slip], 'settings' => ['show_logo' => false]])->render();
+        self::assertMatchesRegularExpression('/SSS Salary Loan.*500\.00/s', $export);
+        self::assertMatchesRegularExpression('/Pag-IBIG Multi-Purpose Loan.*300\.00/s', $export);
+        self::assertDoesNotMatchRegularExpression('/PAGIBIG Contribution(?:(?!<\/tr>).)*300\.00/s', $export);
+    }
+
     public function test_sss_contri_release_label_resolves_to_the_payslip_amount(): void
     {
         $controller = (new ReflectionClass(PayslipController::class))->newInstanceWithoutConstructor();

@@ -61,10 +61,10 @@
             </section>
             <section class="vale-signatories">
                 <div><h3>VERIFIED BY:</h3><strong>{{ $verified_by }}</strong><span></span><p>HR/PAYROLL-TEAM LEAD</p><p>Signature Over Printed Name</p></div>
-                @if(($cashAdvance->workflow_version ?? null) === 'department_head_substitute_v1')
-                    <div><h3>APPROVED BY:</h3><strong>{{ $approved_by_department }}</strong><span></span><p>DEPARTMENT HEAD / SUBSTITUTE HEAD</p><p>Signature Over Printed Name</p></div>
+                @if($cashAdvance->usesDepartmentApproverWorkflow())
+                    <div><h3>APPROVED BY:</h3><strong>{{ $approved_by_department }}</strong><span></span><p>DEPARTMENT APPROVER</p><p>Signature Over Printed Name</p></div>
                 @else
-                    <div><h3>CHECKED BY:</h3><strong>{{ $checked_by ?: $operations_manager }}</strong><span></span><p>DEPARTMENT HEAD</p><p>Signature Over Printed Name</p></div>
+                    <div><h3>CHECKED BY:</h3><strong>{{ $checked_by ?: $operations_manager }}</strong><span></span><p>DEPARTMENT APPROVER</p><p>Signature Over Printed Name</p></div>
                     <div><h3>APPROVED BY:</h3><strong>{{ $approved_by_manager_gm }}</strong><span></span><p>MANAGER / GM</p><p>Signature Over Printed Name</p></div>
                 @endif
                 <div><h3>NOTED BY:</h3><strong>{{ $noted_by }}</strong><span></span><p>PRESIDENT/VICE PRESIDENT</p><p>Signature Over Printed Name</p></div>

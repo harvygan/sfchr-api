@@ -18,11 +18,9 @@ use Illuminate\Support\Facades\DB;
 class EmployeeAccountChargeDeductionService
 {
     public const PAYTYPE_ACCOUNT_CHARGE = 5;
-    public const MINIMUM_PROTECTED_TAKE_HOME = CashAdvanceDeductionPolicy::MINIMUM_PROTECTED_TAKE_HOME;
 
     public function __construct(
         private readonly EmployeeAccountChargeService $accountChargeService
-        ,private readonly CashAdvanceDeductionPolicy $deductionPolicy
         ,private readonly CashAdvanceScheduleCalculator $scheduleCalculator
     ) {
     }
@@ -186,7 +184,6 @@ class EmployeeAccountChargeDeductionService
             ->orderBy('approved_at')->orderBy('id')->get();
 
         $rows = collect();
-        $availableNet = $projectedNetBeforeCashAdvance;
         foreach ($charges as $charge) {
             if ($charge->schedule_mode === 'run_aware') {
                 if ($charge->start_deduction_date && Carbon::parse($coverageEnd)->lt(Carbon::parse($charge->start_deduction_date))) continue;
@@ -219,14 +216,7 @@ class EmployeeAccountChargeDeductionService
             }
             $totalDue = round(min((float) $charge->remaining_balance, $dueRows->sum('amount')), 2);
             if ($totalDue <= 0) continue;
-            $skipReason = $this->deductionPolicy->skipReason($availableNet, $grossEarnings, $totalDue);
-            if ($skipReason) {
-                foreach ($dueRows as $dueRow) $this->recordSkippedAttempt($charge, $dueRow['schedule'], round(max(0, $dueRow['amount'] - $dueRow['carryover']), 2), $skipReason);
-                continue;
-            }
-
             $remainingToAllocate = $totalDue;
-            $availableNet = $availableNet === null ? null : round($availableNet - $totalDue, 2);
             foreach ($dueRows as $dueRow) {
                 $amount = round(min($remainingToAllocate, $dueRow['amount']), 2);
                 if ($amount <= 0) continue;
