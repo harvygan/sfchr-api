@@ -133,6 +133,108 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
         self::assertSame('ACCOUNT_OR_PERMISSION_UNAVAILABLE', $result->skippedCandidates[0]['reason']);
     }
 
+    public function test_employee_role_with_complete_bundle_remains_setup_eligible(): void
+    {
+        self::assertTrue($this->resolver->departmentSetupCandidates()->contains('id', $this->alice->id));
+        self::assertTrue($this->resolver->hasAllWorkflowPermissions($this->alice));
+    }
+
+    public function test_dedicated_non_employee_role_with_complete_employee_context_bundle_is_eligible(): void
+    {
+        $dedicated = $this->employee('Dedicated', $this->branch2, $this->hr);
+        $account = $this->dedicatedAccount($dedicated, 'dedicated-approver', $this->requiredPermissionNames());
+        $subject = $this->employee('BranchTwoFiler', $this->branch2, $this->hr);
+        $this->account($subject);
+
+        app(DepartmentApproverAssignmentService::class)->create([
+            'branch_id' => $this->branch2,
+            'department_id' => $this->hr,
+            'approver_employee_id' => $dedicated->id,
+            'priority' => 1,
+            'effective_from' => '2026-01-01',
+            'effective_to' => null,
+        ], null);
+
+        self::assertFalse((bool) $account->roles->first()->is_employee_role);
+        self::assertTrue($this->resolver->isUsableDepartmentApproverAccount($account));
+        foreach (\App\Support\Authorization\DepartmentApproverPermissionBundle::DERIVED_ACTION_ABILITIES as $ability) {
+            self::assertTrue($account->can($ability), $ability);
+        }
+        self::assertTrue($this->resolver->departmentSetupCandidates()->contains('id', $dedicated->id));
+        self::assertSame($dedicated->id, $this->resolver->resolve($subject, 'government_loan', now())->approver?->id);
+
+        $permissionContext = app(\App\Services\Authorization\PermissionContextService::class);
+        $assignableNames = $permissionContext->allowedQuery($role = $account->roles->first())->pluck('name');
+        self::assertEmpty(array_diff($this->requiredPermissionNames(), $assignableNames->all()));
+
+        $unrelatedEmployeePermission = Permission::create([
+            'name' => 'unrelated employee-only permission',
+            'guard_name' => 'web',
+            'permission_context' => 'employee',
+        ]);
+        self::assertTrue($permissionContext->incompatible($role, [$unrelatedEmployeePermission])->contains('id', $unrelatedEmployeePermission->id));
+    }
+
+    public function test_dedicated_role_missing_one_required_permission_is_ineligible(): void
+    {
+        $partial = $this->employee('DedicatedPartial', $this->branch2, $this->hr);
+        $permissions = array_values(array_diff($this->requiredPermissionNames(), ['employee approval leave']));
+        $account = $this->dedicatedAccount($partial, 'dedicated-partial', $permissions);
+
+        self::assertFalse($this->resolver->isUsableDepartmentApproverAccount($account));
+        self::assertFalse($this->resolver->departmentSetupCandidates()->contains('id', $partial->id));
+        self::assertContains('leave', $this->resolver->missingWorkflowPermissions($partial));
+    }
+
+    public function test_linked_admin_context_role_without_employee_approval_bundle_is_ineligible(): void
+    {
+        $admin = $this->employee('LinkedAdmin', $this->main, $this->hr);
+        $role = Role::create(['name' => 'linked-admin', 'guard_name' => 'web', 'is_employee_role' => false]);
+        $permission = Permission::create(['name' => 'manage unrelated admin feature', 'guard_name' => 'web', 'permission_context' => 'admin']);
+        $role->givePermissionTo($permission);
+        $account = UserModel::create(['employee_id' => $admin->id, 'account_context' => 'backoffice', 'username' => 'linked-admin', 'spassword' => bcrypt('x')]);
+        $account->assignRole($role);
+
+        self::assertFalse($this->resolver->isUsableDepartmentApproverAccount($account));
+        foreach (\App\Support\Authorization\DepartmentApproverPermissionBundle::DERIVED_ACTION_ABILITIES as $ability) {
+            self::assertFalse($account->can($ability), $ability);
+        }
+        self::assertFalse($this->resolver->departmentSetupCandidates()->contains('id', $admin->id));
+    }
+
+    public function test_complete_bundle_without_employee_link_does_not_create_approver_identity(): void
+    {
+        $role = Role::create(['name' => 'unlinked-dedicated-approver', 'guard_name' => 'web', 'is_employee_role' => false]);
+        $role->givePermissionTo(Permission::query()->whereIn('name', $this->requiredPermissionNames())->get());
+        $account = UserModel::create([
+            'employee_id' => null,
+            'account_context' => 'backoffice',
+            'username' => 'unlinked-dedicated-approver',
+            'spassword' => bcrypt('x'),
+        ]);
+        $account->assignRole($role);
+
+        self::assertFalse($this->resolver->isUsableDepartmentApproverAccount($account));
+        foreach (\App\Support\Authorization\DepartmentApproverPermissionBundle::DERIVED_ACTION_ABILITIES as $ability) {
+            self::assertFalse($account->can($ability), $ability);
+        }
+    }
+
+    public function test_self_filing_still_skips_a_dedicated_role_primary(): void
+    {
+        $dedicated = $this->employee('DedicatedSelfFiler', $this->branch2, $this->hr);
+        $this->dedicatedAccount($dedicated, 'dedicated-self-filer', $this->requiredPermissionNames());
+        $backup = $this->employee('DedicatedBackup', $this->branch2, $this->hr);
+        $this->dedicatedAccount($backup, 'dedicated-backup', $this->requiredPermissionNames());
+        $this->assign($this->branch2, $this->hr, $dedicated, 1);
+        $this->assign($this->branch2, $this->hr, $backup, 2);
+
+        $result = $this->resolver->resolve($dedicated, 'leave', now());
+
+        self::assertSame($backup->id, $result->approver?->id);
+        self::assertSame('SELF_FILING', $result->skippedCandidates[0]['reason']);
+    }
+
     public function test_all_candidates_unavailable_blocks_without_head_or_admin_fallback(): void
     {
         $this->assign($this->main, $this->hr, $this->alice, 1); $this->assign($this->main, $this->hr, $this->filer, 2);
@@ -316,6 +418,26 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
     {
         $account = UserModel::create(['employee_id' => $employee->id, 'account_context' => 'employee', 'username' => strtolower($employee->fname).$employee->id, 'spassword' => bcrypt('x')]);
         $account->assignRole('employee');
+    }
+
+    private function dedicatedAccount(EmployeeModel $employee, string $roleName, array $permissionNames): UserModel
+    {
+        $role = Role::create(['name' => $roleName, 'guard_name' => 'web', 'is_employee_role' => false]);
+        $role->givePermissionTo(Permission::query()->whereIn('name', $permissionNames)->get());
+        $account = UserModel::create([
+            'employee_id' => $employee->id,
+            'account_context' => 'backoffice',
+            'username' => $roleName,
+            'spassword' => bcrypt('x'),
+        ]);
+        $account->assignRole($role);
+
+        return $account->load('roles.permissions', 'permissions', 'employee');
+    }
+
+    private function requiredPermissionNames(): array
+    {
+        return array_values(array_unique(array_merge(...array_values(DepartmentApproverResolver::PERMISSIONS))));
     }
 
     private function schema(): void

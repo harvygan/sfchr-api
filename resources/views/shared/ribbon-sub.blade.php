@@ -416,6 +416,7 @@
     @endif
 
     @if($isEmployeeContext)
+    @if($isRegularEmployeeContext)
     <section class="rb-page {{ $activeRibbon === 'filling' ? 'is-active' : '' }}" data-ribbon-page="filling">
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">Leave</div>
@@ -475,6 +476,7 @@
         </div>
       </div>
     </section>
+    @endif
 
     <section class="rb-page {{ $activeRibbon === 'approval' ? 'is-active' : '' }}" data-ribbon-page="approval">
       <div class="rb-group rb-group--hero">
@@ -602,6 +604,7 @@
       @endcan
     </section>
 
+    @if($isRegularEmployeeContext)
     <section class="rb-page {{ $activeRibbon === 'employee-others' ? 'is-active' : '' }}" data-ribbon-page="employee-others">
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">Others</div>
@@ -642,6 +645,7 @@
         </div>
       </div>
     </section>
+    @endif
     @endif
   </div>
 </div>

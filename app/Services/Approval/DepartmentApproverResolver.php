@@ -7,7 +7,9 @@ namespace App\Services\Approval;
 use App\Models\DepartmentApproverAssignment;
 use App\Models\EmployeeModel;
 use App\Models\LeaveFile;
+use App\Models\Permission;
 use App\Models\UserManagement\UserModel;
+use App\Support\Authorization\DepartmentApproverPermissionBundle;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -21,17 +23,7 @@ final class DepartmentApproverResolver
     public const MODE_NO_ELIGIBLE = 'NO_ELIGIBLE_APPROVER';
     public const SOURCE_ASSIGNMENT = 'branch_department_assignment';
 
-    public const PERMISSIONS = [
-        'leave' => ['employee approval leave', 'view approval leave'],
-        'official_business' => ['employee approval official business', 'view approval official business'],
-        'travel_pass' => ['employee travel pass approvals approve', 'employee travel pass approvals view'],
-        'travel_order' => ['employee approval travel order', 'view approval travel order'],
-        'overtime_request' => ['employee approval overtime request', 'view approval overtime request'],
-        'retention' => ['operations manager retention approvals approve', 'operations manager retention approvals view'],
-        'retention_withdrawal' => ['operations manager retention withdrawal approvals approve', 'operations manager retention withdrawal approvals view'],
-        'cash_advance' => ['operations manager cash advance approvals approve', 'operations manager cash advance approvals view'],
-        'government_loan' => ['employee government loan approvals approve', 'employee government loan approvals view'],
-    ];
+    public const PERMISSIONS = DepartmentApproverPermissionBundle::WORKFLOWS;
 
     public function departmentSetupCandidates(): Collection
     {
@@ -86,23 +78,43 @@ final class DepartmentApproverResolver
         throw ValidationException::withMessages(['department_approver_employee_id' => $message]);
     }
 
-    public function hasUsableEmployeeApprover(?EmployeeModel $employee, ?string $filingType = null): bool
+    public function hasUsableEmployeeApprover(?EmployeeModel $employee, ?string $_filingType = null): bool
     {
         if (! $employee || (int) $employee->emrem !== 1 || $employee->inactive_date !== null) return false;
         foreach ($this->employeeAccounts($employee) as $account) {
-            $roles = $account->relationLoaded('roles') ? $account->roles : $account->roles()->get();
-            if (! $roles->contains(fn ($role) => (bool) $role->is_employee_role)) continue;
-            if ($filingType === null || collect(self::PERMISSIONS[$filingType] ?? [])->every(fn (string $permission) => $this->accountHasPermission($account, $permission))) return true;
+            if ($this->accountHasCompleteWorkflowPermissions($account)) return true;
         }
         return false;
+    }
+
+    public function isUsableDepartmentApproverAccount(?UserModel $account): bool
+    {
+        if (! $account || ! $account->hasResolvedAccountContext() || ! is_numeric($account->employee_id)) return false;
+
+        $employee = $account->relationLoaded('employee') ? $account->employee : $account->employee()->first();
+        if (! $employee || (int) $employee->emrem !== 1 || $employee->inactive_date !== null) return false;
+
+        return $this->accountHasCompleteWorkflowPermissions($account);
     }
 
     public function hasAllWorkflowPermissions(EmployeeModel $employee): bool { return $this->missingWorkflowPermissions($employee) === []; }
 
     public function missingWorkflowPermissions(EmployeeModel $employee): array
     {
-        if (! $this->hasUsableEmployeeApprover($employee)) return array_keys(self::PERMISSIONS);
-        return array_values(array_filter(array_keys(self::PERMISSIONS), fn (string $type) => ! $this->hasUsableEmployeeApprover($employee, $type)));
+        if ((int) $employee->emrem !== 1 || $employee->inactive_date !== null) return array_keys(self::PERMISSIONS);
+
+        $missingByAccount = $this->employeeAccounts($employee)
+            ->filter(fn (UserModel $account) => $this->hasUsableApplicationRole($account))
+            ->map(fn (UserModel $account) => array_values(array_filter(
+                array_keys(self::PERMISSIONS),
+                fn (string $type) => ! collect(self::PERMISSIONS[$type])->every(
+                    fn (string $permission) => $this->accountHasPermission($account, $permission)
+                )
+            )));
+
+        if ($missingByAccount->isEmpty()) return array_keys(self::PERMISSIONS);
+
+        return $missingByAccount->sortBy(fn (array $missing) => count($missing))->first();
     }
 
     public function isOnApprovedLeave(EmployeeModel $employee, CarbonInterface $from, CarbonInterface $to): bool
@@ -127,19 +139,43 @@ final class DepartmentApproverResolver
     private function employeeAccounts(EmployeeModel $employee): Collection
     {
         if ($employee->relationLoaded('userAccounts')) {
-            return $employee->userAccounts->where('account_context', UserModel::CONTEXT_EMPLOYEE)->values();
+            return $employee->userAccounts->filter(
+                fn (UserModel $account) => (int) $account->employee_id === (int) $employee->id
+                    && $account->hasResolvedAccountContext()
+            )->values();
         }
-        return UserModel::query()->where('employee_id', (int) $employee->id)->where('account_context', UserModel::CONTEXT_EMPLOYEE)->get();
+        return UserModel::query()->where('employee_id', (int) $employee->id)->get()
+            ->filter(fn (UserModel $account) => $account->hasResolvedAccountContext())->values();
     }
 
     private function accountHasPermission(UserModel $account, string $permission): bool
     {
-        if ($account->relationLoaded('permissions') && $account->relationLoaded('roles')
-            && $account->roles->every(fn ($role) => $role->relationLoaded('permissions'))) {
-            return $account->permissions->contains('name', $permission)
-                || $account->roles->flatMap(fn ($role) => $role->permissions)->contains('name', $permission);
-        }
+        $account->loadMissing(['permissions', 'roles.permissions']);
+        $permissions = $account->permissions->concat($account->roles->flatMap(fn ($role) => $role->permissions));
 
-        return $account->can($permission);
+        return $permissions->contains(fn ($candidate) => $candidate instanceof Permission
+            && $candidate->guard_name === 'web'
+            && $candidate->name === $permission
+            && $candidate->permission_context === Permission::CONTEXT_EMPLOYEE);
+    }
+
+    private function accountHasCompleteWorkflowPermissions(UserModel $account): bool
+    {
+        if (! $this->hasUsableApplicationRole($account)) return false;
+
+        return collect(self::PERMISSIONS)->flatten()->every(
+            fn (string $permission) => $this->accountHasPermission($account, $permission)
+        );
+    }
+
+    private function hasUsableApplicationRole(UserModel $account): bool
+    {
+        $roles = $account->relationLoaded('roles') ? $account->roles : $account->roles()->get();
+
+        $role = $roles->first();
+
+        return $roles->count() === 1
+            && $role?->guard_name === 'web'
+            && $role->hasResolvedContext();
     }
 }

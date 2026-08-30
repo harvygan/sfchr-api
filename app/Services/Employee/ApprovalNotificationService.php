@@ -14,17 +14,19 @@ use App\Models\ServiceChargeFiling;
 use App\Models\GovernmentLoan;
 use App\Models\UserManagement\UserModel;
 use App\Services\Authorization\AccountContextService;
+use App\Services\Approval\DepartmentApproverResolver;
 
 class ApprovalNotificationService
 {
     public function __construct(
-        private readonly AccountContextService $accountContext
+        private readonly AccountContextService $accountContext,
+        private readonly DepartmentApproverResolver $departmentApprovers
     ) {
     }
 
     public function pendingApprovalCounts(?UserModel $user): array
     {
-        if (! $user || ! $this->accountContext->isEmployee($user)) {
+        if (! $user || (! $this->accountContext->isEmployee($user) && ! $this->departmentApprovers->isUsableDepartmentApproverAccount($user))) {
             return $this->emptyCounts();
         }
 

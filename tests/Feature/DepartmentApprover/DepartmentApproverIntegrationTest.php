@@ -756,6 +756,90 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame(0, $cleared['total']);
     }
 
+    public function test_dedicated_approver_role_can_login_see_owned_queue_and_approve_but_not_cross_owner(): void
+    {
+        $dedicated = $this->employee('DedicatedApprover', 1);
+        $dedicated->update(['dept' => $this->department->id, 'branch' => $this->filer->branch]);
+        $role = Role::create(['name' => 'dedicated-approver', 'guard_name' => 'web', 'is_employee_role' => false]);
+        $required = array_values(array_unique(array_merge(...array_values(DepartmentApproverResolver::PERMISSIONS))));
+        $role->givePermissionTo(Permission::query()->whereIn('name', $required)->get());
+        $account = UserModel::create([
+            'employee_id' => $dedicated->id,
+            'account_context' => UserModel::CONTEXT_BACK_OFFICE,
+            'username' => 'dedicated-approver',
+            'uname' => 'dedicated-approver',
+            'fullname' => $dedicated->full_name,
+            'spassword' => bcrypt('secret'),
+        ]);
+        $account->assignRole($role);
+        DB::table('department_approver_assignments')
+            ->where('branch_id', $this->filer->branch)
+            ->where('department_id', $this->department->id)
+            ->where('priority', 1)
+            ->update(['approver_employee_id' => $dedicated->id]);
+
+        $owned = CashAdvance::create([
+            'employee_id' => $this->filer->id,
+            'requested_amount' => 500,
+            'purpose' => 'Dedicated approver route test',
+            'requested_at' => now(),
+            'authorized_for_deduction' => true,
+            'requires_manager_approval' => true,
+            'workflow_version' => CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2,
+            'department_approver_employee_id' => $dedicated->id,
+            'department_approver_source' => DepartmentApproverResolver::SOURCE_ASSIGNMENT,
+            'operations_manager_status' => CashAdvance::MANAGER_STATUS_PENDING,
+            'status' => CashAdvance::STATUS_PENDING,
+        ]);
+        $otherOwner = CashAdvance::create([
+            'employee_id' => $this->filer->id,
+            'requested_amount' => 500,
+            'purpose' => 'Cross-owner route test',
+            'requested_at' => now(),
+            'authorized_for_deduction' => true,
+            'requires_manager_approval' => true,
+            'workflow_version' => CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2,
+            'department_approver_employee_id' => $this->head->id,
+            'department_approver_source' => DepartmentApproverResolver::SOURCE_ASSIGNMENT,
+            'operations_manager_status' => CashAdvance::MANAGER_STATUS_PENDING,
+            'status' => CashAdvance::STATUS_PENDING,
+        ]);
+
+        self::assertFalse((bool) $role->is_employee_role);
+        self::assertTrue($this->resolver->isUsableDepartmentApproverAccount($account));
+        self::assertTrue($this->resolver->departmentSetupCandidates()->contains('id', $dedicated->id));
+        self::assertSame($dedicated->id, $this->resolver->resolve($this->filer, 'cash_advance', now())->approver?->id);
+
+        $health = app(\App\Http\Controllers\Pages\Setup\ApproverSetupController::class)->data()->getData(true)['data']['health']['scopes'];
+        $scope = collect($health)->first(fn (array $row) => (int) $row['branch_id'] === (int) $this->filer->branch && (int) $row['department_id'] === (int) $this->department->id);
+        self::assertSame('healthy', $scope['status']);
+
+        $login = $this->postJson('/login', ['username' => 'dedicated-approver', 'password' => 'secret']);
+        $login->assertOk()->assertJsonPath('redirect', route('employee_page.approval.leave.index'));
+        self::assertSame(1, app(\App\Services\Employee\ApprovalNotificationService::class)->pendingApprovalCounts($account)['cash_advance_requests']);
+
+        // This focused fixture does not build the unrelated Memo domain queried by
+        // the active-account middleware. Keep the authorization and permission
+        // middleware active while excluding only that independently tested guard.
+        $this->withoutMiddleware(\App\Http\Middleware\EnsureEmployeeAccountIsActive::class);
+        $this->getJson(route('employee_page.approval.cash_advance_requests.list'))->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $owned->id);
+        $this->getJson(route('employee_page.payables.index'))->assertForbidden();
+        $this->postJson(route('employee_page.approval.cash_advance_requests.approve', $otherOwner->id))->assertNotFound();
+        $this->postJson(route('employee_page.approval.cash_advance_requests.approve', $owned->id))->assertOk();
+
+        self::assertSame(CashAdvance::MANAGER_STATUS_APPROVED, $owned->fresh()->operations_manager_status);
+        self::assertSame($dedicated->id, (int) $owned->fresh()->department_approver_employee_id);
+        self::assertSame(0, app(\App\Services\Employee\ApprovalNotificationService::class)->pendingApprovalCounts($account)['cash_advance_requests']);
+
+        $role->revokePermissionTo('employee approval leave');
+        $health = app(\App\Http\Controllers\Pages\Setup\ApproverSetupController::class)->data()->getData(true)['data']['health']['scopes'];
+        $scope = collect($health)->first(fn (array $row) => (int) $row['branch_id'] === (int) $this->filer->branch && (int) $row['department_id'] === (int) $this->department->id);
+        self::assertSame('primary_unavailable', $scope['status']);
+        self::assertSame('Permission problem', $scope['issue']);
+    }
+
     public function test_notification_counts_follow_stored_snapshot_owners_for_migrated_and_historical_pages(): void
     {
         DB::table('travel_passes')->insert([
