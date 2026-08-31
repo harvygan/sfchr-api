@@ -678,7 +678,7 @@ class DtrRecordController extends Controller
             'cutoff' => ['required', 'in:1,2,3'],
             'post_month' => ['required'],
             'post_year' => ['required'],
-            'post_cutoff' => ['required', 'in:1,2'],
+            'post_cutoff' => ['required', 'in:1,2,3'],
             'deduction_id' => ['nullable', 'integer', 'exists:deduction,id'],
             'post_days' => ['nullable', 'numeric', 'min:0'],
             'post_hours' => ['nullable', 'numeric', 'min:0'],
@@ -910,7 +910,7 @@ class DtrRecordController extends Controller
             'cutoff' => ['required', 'in:1,2,3'],
             'post_month' => ['required'],
             'post_year' => ['required'],
-            'post_cutoff' => ['required', 'in:1,2'],
+            'post_cutoff' => ['required', 'in:1,2,3'],
             'deduction_id' => ['nullable', 'integer', 'exists:deduction,id'],
             'base_from' => ['required'],
             'base_to' => ['required'],
@@ -1253,7 +1253,7 @@ class DtrRecordController extends Controller
             'cutoff' => ['required', 'in:1,2,3'],
             'post_month' => ['required'],
             'post_year' => ['required'],
-            'post_cutoff' => ['required', 'in:1,2'],
+            'post_cutoff' => ['required', 'in:1,2,3'],
             'base_from' => ['required', 'date'],
             'base_to' => ['required', 'date', 'after_or_equal:base_from'],
             'rows' => ['required', 'string'],
@@ -1564,7 +1564,7 @@ class DtrRecordController extends Controller
             'cutoff' => ['required', 'in:1,2,3'],
             'post_month' => ['required'],
             'post_year' => ['required'],
-            'post_cutoff' => ['required', 'in:1,2'],
+            'post_cutoff' => ['required', 'in:1,2,3'],
             'benefit_id' => ['required', 'integer', 'exists:benefit,id'],
             'base_from' => ['required'],
             'base_to' => ['required'],
@@ -2799,25 +2799,43 @@ class DtrRecordController extends Controller
             return response()->json(['data' => ['list' => []]]);
         }
 
-        $rows = DB::table('laterecordpost')
-            ->selectRaw('MIN(id) as id, emid, COALESCE(SUM(nolate),0) as total_posted, recmon, recyr, rtype, crtype, basedatefr, basedateto')
-            ->where('emid', $dtrid)
-            ->where('recmon', str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT))
-            ->where('recyr', (string) $validated['year'])
-            ->where('rtype', (string) $validated['cutoff'])
-            ->whereDate('basedatefr', $validated['base_from'])
-            ->whereDate('basedateto', $validated['base_to'])
-            ->groupBy('emid', 'recmon', 'recyr', 'rtype', 'crtype', 'basedatefr', 'basedateto')
-            ->orderByDesc('recyr')
-            ->orderByDesc('recmon')
-            ->orderByDesc('rtype')
+        $rows = DB::table('laterecordpost as lrp')
+            ->leftJoin('emlatededuc as eld', function ($join) {
+                $join->on('eld.emdtrid', '=', 'lrp.emid')
+                    ->on('eld.paymon', '=', 'lrp.recmon')
+                    ->on('eld.payyr', '=', 'lrp.recyr')
+                    ->on('eld.paytype', '=', 'lrp.rtype')
+                    ->on('eld.basedatefr', '=', 'lrp.basedatefr')
+                    ->on('eld.basedateto', '=', 'lrp.basedateto');
+            })
+            ->selectRaw('MIN(lrp.id) as id, lrp.emid, COALESCE(SUM(lrp.nolate),0) as total_posted, lrp.recmon, lrp.recyr, lrp.rtype, lrp.crtype, lrp.basedatefr, lrp.basedateto, MAX(eld.paymonpost) as postmon, MAX(eld.payyrpost) as postyr, MAX(eld.paytypepost) as posttype')
+            ->where('lrp.emid', $dtrid)
+            ->where('lrp.recmon', str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT))
+            ->where('lrp.recyr', (string) $validated['year'])
+            ->where('lrp.rtype', (string) $validated['cutoff'])
+            ->whereDate('lrp.basedatefr', $validated['base_from'])
+            ->whereDate('lrp.basedateto', $validated['base_to'])
+            ->groupBy('lrp.emid', 'lrp.recmon', 'lrp.recyr', 'lrp.rtype', 'lrp.crtype', 'lrp.basedatefr', 'lrp.basedateto')
+            ->orderByDesc('lrp.recyr')
+            ->orderByDesc('lrp.recmon')
+            ->orderByDesc('lrp.rtype')
             ->get();
 
         $list = $rows->values()->map(function ($row, int $index) {
+            $sourcePeriod = sprintf('%s/%s - %s', $row->recyr, str_pad((string) $row->recmon, 2, '0', STR_PAD_LEFT), $this->cutoffLabel((string) $row->rtype));
+            $hasPostPeriod = trim((string) ($row->postmon ?? '')) !== ''
+                && trim((string) ($row->postyr ?? '')) !== ''
+                && trim((string) ($row->posttype ?? '')) !== '';
+            $postPeriod = $hasPostPeriod
+                ? sprintf('%s/%s - %s', $row->postyr, str_pad((string) $row->postmon, 2, '0', STR_PAD_LEFT), $this->cutoffLabel((string) $row->posttype))
+                : $sourcePeriod;
+
             return [
                 'id' => (int) $row->id,
                 'no' => $index + 1,
-                'period' => sprintf('%s/%s - %s', $row->recyr, str_pad((string) $row->recmon, 2, '0', STR_PAD_LEFT), $this->cutoffLabel((string) $row->rtype)),
+                'period' => $postPeriod,
+                'source_period' => $sourcePeriod,
+                'post_period' => $postPeriod,
                 'late' => $this->gdayhrmin((int) ($row->total_posted ?? 0)),
                 'remark' => ((int) $row->crtype === 2) ? 'Leave Credit' : 'Salary',
                 'recmon' => (string) $row->recmon,
@@ -3285,6 +3303,9 @@ class DtrRecordController extends Controller
 
         $days = [];
         $calculatedTotalOt = 0;
+        $scheduleRows = EmSched::query()
+            ->where('emid', (int) $employee->id)
+            ->get();
         $period = new \DatePeriod(
             clone $rangeStart,
             new \DateInterval('P1D'),
@@ -3321,7 +3342,22 @@ class DtrRecordController extends Controller
             if ($otMinutes <= 0 && $printRow && !empty($printRow->otdtr)) {
                 $otMinutes = $this->parseDurationMinutes($printRow->otdtr);
             }
+
+            $schedule = EmSched::selectEffectiveWeeklySchedule($scheduleRows, $date)
+                ->first(fn (EmSched $row): bool => (int) $row->sday === (int) $dateCursor->format('N'));
+            $isRestDay = $this->isDtrRestDay($scheduleRows, $schedule, $date);
+            $holidayCode = $this->dtrHolidayCode($holidayMap[$date] ?? null);
+
+            // A biometric record on a rest day is displayed as rest-day OT
+            // even when no separate approved OT row was posted. This keeps
+            // the DTR faithful to the attendance record (for example,
+            // Sunday 08:00-10:00 becomes 2h 0m-rd).
+            if ($otMinutes <= 0 && $isRestDay && $printRow) {
+                $otMinutes = $this->workedMinutesFromDtrPrintRow($printRow);
+            }
+
             $calculatedTotalOt += max(0, $otMinutes);
+            $summaryOt = $this->formatDtrOtSummary($otMinutes, $holidayCode, $isRestDay);
 
             $amIn = $this->formatPrintTime($printRow->amin ?? '');
             $amOut = $this->formatPrintTime($printRow->amout ?? '');
@@ -3346,7 +3382,8 @@ class DtrRecordController extends Controller
                     $amIn,
                     $amOut,
                     $pmIn,
-                    $pmOut
+                    $pmOut,
+                    $schedule
                 );
             }
 
@@ -3364,7 +3401,7 @@ class DtrRecordController extends Controller
                 'undertime' => $this->comdhm($lateAm + $latePm),
                 'summary_late' => $this->summaryDuration($lateMinutes),
                 'summary_undertime' => $this->summaryDuration($undertimeMinutes),
-                'summary_ot' => $otMinutes > 0 ? $this->ghourmin($otMinutes) : '',
+                'summary_ot' => $summaryOt,
                 'remarks' => $otRemarksMap[$date] ?? '',
             ];
         }
@@ -4475,35 +4512,132 @@ class DtrRecordController extends Controller
         return $remainingMinutes . 'min';
     }
 
-    private function applyMissingDtrHalfDayLabels(string $amIn, string $amOut, string $pmIn, string $pmOut): array
+    private function formatDtrOtSummary(int $minutes, ?string $holidayCode, bool $isRestDay): string
+    {
+        if ($minutes <= 0) {
+            return '';
+        }
+
+        $suffixes = [];
+        if ($holidayCode !== null) {
+            $suffixes[] = $holidayCode;
+        }
+        if ($isRestDay) {
+            $suffixes[] = 'rd';
+        }
+
+        return $this->summaryDuration($minutes)
+            . ($suffixes !== [] ? '-' . implode('-', $suffixes) : '');
+    }
+
+    private function dtrHolidayCode(?Holiday $holiday): ?string
+    {
+        if ($holiday === null) {
+            return null;
+        }
+
+        return match (strtolower(trim((string) $holiday->holiday_type))) {
+            'regular', 'regular_holiday' => 'rh',
+            'special_non_working', 'special_non-working', 'special', 'company', 'other' => 'snw',
+            default => null,
+        };
+    }
+
+    private function isDtrRestDay($scheduleRows, ?EmSched $schedule, string $date): bool
+    {
+        if ($scheduleRows->isEmpty()) {
+            return (int) date('N', strtotime($date)) === 7;
+        }
+
+        if ($schedule === null) {
+            return true;
+        }
+
+        return ! $this->hasScheduledTime($schedule->sinam ?? null)
+            && ! $this->hasScheduledTime($schedule->soutam ?? null)
+            && ! $this->hasScheduledTime($schedule->sinpm ?? null)
+            && ! $this->hasScheduledTime($schedule->soutpm ?? null);
+    }
+
+    private function workedMinutesFromDtrPrintRow($printRow): int
+    {
+        $minutes = 0;
+        $minutes += $this->dtrPairMinutes($printRow->amin ?? null, $printRow->amout ?? null);
+        $minutes += $this->dtrPairMinutes($printRow->pmin ?? null, $printRow->pmout ?? null);
+
+        return $minutes;
+    }
+
+    private function dtrPairMinutes($start, $end): int
+    {
+        $startTime = $this->normalizeNullableTime($start);
+        $endTime = $this->normalizeNullableTime($end);
+
+        if ($startTime === null || $endTime === null) {
+            return 0;
+        }
+
+        $startSeconds = strtotime('1970-01-01 ' . $startTime);
+        $endSeconds = strtotime('1970-01-01 ' . $endTime);
+        if ($startSeconds === false || $endSeconds === false) {
+            return 0;
+        }
+
+        if ($endSeconds <= $startSeconds) {
+            $endSeconds += 86400;
+        }
+
+        return (int) round(($endSeconds - $startSeconds) / 60);
+    }
+
+    private function applyMissingDtrHalfDayLabels(
+        string $amIn,
+        string $amOut,
+        string $pmIn,
+        string $pmOut,
+        ?EmSched $schedule = null
+    ): array
     {
         $specialLabels = ['OB', 'LEAVE', 'TO', 'HOLIDAY', 'HALF DAY'];
         $hasAmIn = $this->isActualDtrPunch($amIn, $specialLabels);
         $hasAmOut = $this->isActualDtrPunch($amOut, $specialLabels);
         $hasPmIn = $this->isActualDtrPunch($pmIn, $specialLabels);
         $hasPmOut = $this->isActualDtrPunch($pmOut, $specialLabels);
+        $amScheduled = $schedule === null
+            || $this->hasScheduledTime($schedule->sinam ?? null)
+            || $this->hasScheduledTime($schedule->soutam ?? null);
+        $pmScheduled = $schedule === null
+            || $this->hasScheduledTime($schedule->sinpm ?? null)
+            || $this->hasScheduledTime($schedule->soutpm ?? null);
 
-        if ($hasAmIn && !$hasAmOut && trim($amOut) === '') {
+        if ($amScheduled && $hasAmIn && !$hasAmOut && trim($amOut) === '') {
             $amOut = 'Half Day';
-        } elseif (!$hasAmIn && $hasAmOut && trim($amIn) === '') {
+        } elseif ($amScheduled && !$hasAmIn && $hasAmOut && trim($amIn) === '') {
             $amIn = 'Half Day';
         }
 
-        if ($hasPmIn && !$hasPmOut && trim($pmOut) === '') {
+        if ($pmScheduled && $hasPmIn && !$hasPmOut && trim($pmOut) === '') {
             $pmOut = 'Half Day';
-        } elseif (!$hasPmIn && $hasPmOut && trim($pmIn) === '') {
+        } elseif ($pmScheduled && !$hasPmIn && $hasPmOut && trim($pmIn) === '') {
             $pmIn = 'Half Day';
         }
 
         // A complete half-day attendance with no punches in the other half
         // is also shown explicitly instead of leaving the missing half blank.
-        if ($hasAmIn && $hasAmOut && !$hasPmIn && !$hasPmOut) {
+        if ($amScheduled && $hasAmIn && $hasAmOut && $pmScheduled && !$hasPmIn && !$hasPmOut) {
             $pmIn = 'Half Day';
-        } elseif (!$hasAmIn && !$hasAmOut && $hasPmIn && $hasPmOut) {
+        } elseif ($amScheduled && !$hasAmIn && !$hasAmOut && $pmScheduled && $hasPmIn && $hasPmOut) {
             $amIn = 'Half Day';
         }
 
         return [$amIn, $amOut, $pmIn, $pmOut];
+    }
+
+    private function hasScheduledTime(mixed $value): bool
+    {
+        $normalized = trim((string) $value);
+
+        return $normalized !== '' && !in_array($normalized, ['0', '00:00:00'], true);
     }
 
     private function isActualDtrPunch(string $value, array $specialLabels): bool
@@ -4542,7 +4676,7 @@ class DtrRecordController extends Controller
         return match ((string) $cutoff) {
             '1' => '15th of the Month',
             '2' => '30th of the Month',
-            '3' => 'One Month',
+            '3' => '15th and 30th of the Month',
             default => 'Period',
         };
     }

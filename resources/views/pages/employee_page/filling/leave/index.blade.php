@@ -401,7 +401,7 @@
                                             <label class="form-check-label">Disapproval / Reason</label>
                                         </div>
 
-                                        <label class="form-label" for="recommended_by">Department Head</label>
+                                        <label class="form-label" for="recommended_by">Department Approver</label>
                                         <div class="input-group mb-3 leave-supervisor-group" style="display:none">
                                             <input type="hidden" name="recommended_by_id" id="recommended_by_id" value="{{ $supervisorId ?? '' }}">
 
@@ -438,7 +438,6 @@
                                             <input type="hidden" name="department_approver_employee_id">
                                             <div class="small text-muted" data-approver-mode></div>
                                             <div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div>
-                                            <select class="form-select" data-approver-fallback style="display:none"></select>
                                         </div>
 
                                         <label class="form-label" for="disapproved_reason">Disapproved Reason</label>

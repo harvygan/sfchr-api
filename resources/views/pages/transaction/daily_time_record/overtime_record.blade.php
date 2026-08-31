@@ -215,7 +215,7 @@
             <select class="form-select" id="otCutoff">
               <option value="15" selected>15th of the Month</option>
               <option value="30">30th of the Month</option>
-              <option value="1530">One Month</option>
+              <option value="1530">15th and 30th of the Month</option>
             </select>
           </div>
 
@@ -296,7 +296,7 @@
             <select class="form-select" id="otPostCutoff">
               <option value="15">15th of the Month</option>
               <option value="30">30th of the Month</option>
-              <option value="1530">One Month</option>
+              <option value="1530">15th and 30th of the Month</option>
             </select>
           </div>
           <div class="col-md-3">

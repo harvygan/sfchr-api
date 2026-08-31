@@ -670,12 +670,12 @@ class EmployeeTravelOrderController extends Controller
 
         if (in_array($saplv, [8, 9], true)) {
             return $saplv === 8
-                ? 'Disapproved by Department Head'
+                ? 'Disapproved by Department Approver'
                 : 'Disapproved by Manager / GM';
         }
 
         return match ($saplv) {
-            1 => 'For checking of Department Head',
+            1 => 'For checking of Department Approver',
             2 => 'For approval of Manager / GM',
             default => 'Approved',
         };
@@ -893,18 +893,10 @@ class EmployeeTravelOrderController extends Controller
     private function resolveDepartmentApprover(EmployeeModel $employee, array $validated): array
     {
         $resolution = $this->departmentApproverResolver->resolve($employee, 'travel_order', $validated['travel_from'], $validated['travel_to']);
-        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
-            if ($resolution->fallbackCandidates === []) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
-            }
-            try {
-                $candidate = $this->departmentApproverResolver->validateManualSelection($employee, 'travel_order', $validated['travel_from'], $validated['travel_to'], (int) ($validated['department_approver_employee_id'] ?? 0));
-            } catch (\InvalidArgumentException $e) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
-            }
-            return [(int) $candidate->id, DepartmentApproverResolver::SOURCE_MANUAL];
+        if (! $resolution->approver) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
         }
-        return [(int) $resolution->approver?->id, $resolution->approverType];
+        return [(int) $resolution->approver->id, $resolution->approverType];
     }
 
     private function logValue($value, string $fallback = 'N/A'): string

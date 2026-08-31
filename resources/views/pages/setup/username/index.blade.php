@@ -125,7 +125,10 @@
 
                         <div class="col-12">
                             <label class="form-label">Position</label>
-                            <input type="text" class="form-control" name="position" id="u_position" placeholder="Optional">
+                            <select class="form-select" name="position_id" id="u_position_id" required>
+                                <option value="" disabled selected>Select Position</option>
+                            </select>
+                            <div class="invalid-feedback">Select a Position from Position Setup.</div>
                         </div>
 
                         <div class="col-12">

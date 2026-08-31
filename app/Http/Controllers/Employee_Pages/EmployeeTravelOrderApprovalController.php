@@ -408,9 +408,9 @@ class EmployeeTravelOrderApprovalController extends Controller
     private function resolveStatus(OBTime $row): string
     {
         return match ((int) ($row->saplv ?? 0)) {
-            1 => 'For checking of Department Head',
+            1 => 'For checking of Department Approver',
             2 => 'For approval of Manager / GM',
-            8 => 'Disapproved by Department Head',
+            8 => 'Disapproved by Department Approver',
             9 => 'Disapproved by Manager / GM',
             0 => 'Approved',
             default => 'Approved',
@@ -452,7 +452,7 @@ class EmployeeTravelOrderApprovalController extends Controller
     private function approvalStageLabel(OBTime $travelOrder, EmployeeModel $approver): string
     {
         if ((int) ($travelOrder->saplv ?? 0) === 1 && (int) $travelOrder->noteid === (int) $approver->id) {
-            return 'Department Head';
+            return 'Department Approver';
         }
 
         if ((int) ($travelOrder->saplv ?? 0) === 2 && (int) $travelOrder->approvid === (int) $approver->id) {

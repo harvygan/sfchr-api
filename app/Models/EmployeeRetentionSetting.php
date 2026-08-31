@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 class EmployeeRetentionSetting extends Model
 {
     public const TYPE_FIXED_AMOUNT = 'fixed_amount';
+    public const TYPE_PERCENTAGE = 'percentage';
 
     public const STATUS_ACTIVE = 'active';
     public const STATUS_INACTIVE = 'inactive';
@@ -22,9 +23,17 @@ class EmployeeRetentionSetting extends Model
         'employee_id',
         'retention_request_id',
         'deduction_amount',
+        'deduction_percentage',
         'deduction_frequency',
         'deduction_start_date',
         'deduction_type',
+        'deduction_method',
+        'start_month',
+        'start_year',
+        'start_pay_period',
+        'end_month',
+        'end_year',
+        'end_pay_period',
         'status',
         'started_at',
         'ended_at',
@@ -40,6 +49,13 @@ class EmployeeRetentionSetting extends Model
         'employee_id' => 'integer',
         'retention_request_id' => 'integer',
         'deduction_amount' => 'float',
+        'deduction_percentage' => 'float',
+        'start_month' => 'integer',
+        'start_year' => 'integer',
+        'start_pay_period' => 'integer',
+        'end_month' => 'integer',
+        'end_year' => 'integer',
+        'end_pay_period' => 'integer',
         'deduction_start_date' => 'date',
         'started_at' => 'datetime',
         'ended_at' => 'datetime',
@@ -78,5 +94,10 @@ class EmployeeRetentionSetting extends Model
     public function transactions()
     {
         return $this->hasMany(EmployeeRetentionTransaction::class, 'retention_setting_id', 'id');
+    }
+
+    public function schedules()
+    {
+        return $this->hasMany(EmployeeRetentionSchedule::class, 'employee_retention_setting_id');
     }
 }

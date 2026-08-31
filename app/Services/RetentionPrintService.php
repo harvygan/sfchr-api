@@ -56,7 +56,7 @@ class RetentionPrintService
     public function buildPrintablePayload(EmployeeRetentionRequest $request): array
     {
         $settings = $this->settings();
-        $request->loadMissing(['employee.department', 'employee.position']);
+        $request->loadMissing(['employee.department', 'employee.position', 'departmentApprover']);
 
         return [
             'request' => $request,
@@ -86,8 +86,13 @@ class RetentionPrintService
                 'schedule_of_payment' => $this->formatScheduleText($request),
                 'mode_of_payment' => $this->modeLabel((string) $request->mode_of_payment),
                 'deduction_amount' => (float) $request->deduction_amount,
+                'deduction_percentage' => $request->deduction_percentage,
+                'deduction_method' => $request->deduction_method,
                 'purpose' => $request->purpose,
                 'start_date' => $this->startDateText($request),
+                'end_date' => $request->end_year && $request->end_month && $request->end_pay_period
+                    ? (new \App\ValueObjects\PayrollCutoff((int) $request->end_year, (int) $request->end_month, (int) $request->end_pay_period))->label()
+                    : '-',
                 'frequency' => app(RetentionScheduleCalculator::class)->label($request->deduction_frequency),
                 'pay_period' => $this->payPeriodLabel($request->start_pay_period),
             ],
@@ -95,7 +100,7 @@ class RetentionPrintService
                 'employee_label' => $settings->employee_signature_label,
                 'noted_by_label' => $settings->noted_by_signature_label,
                 'noted_by' => $request->noted_by_snapshot ?: $settings->default_noted_by,
-                'operations_manager' => $request->operations_manager_status === 'approved' ? ($request->operations_manager_snapshot ?: 'Operations Manager') : 'Pending Operations Manager Approval',
+                'operations_manager' => $request->operations_manager_status === 'approved' ? ($request->operations_manager_snapshot ?: $request->departmentApprover?->full_name ?: 'Department Approver') : 'Pending Department Approver Approval',
                 'operations_manager_status' => $request->operations_manager_status,
                 'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
             ],
@@ -104,17 +109,10 @@ class RetentionPrintService
 
     public function formatScheduleText(EmployeeRetentionRequest $request): string
     {
-        if (filled($request->payment_schedule)) {
-            return (string) $request->payment_schedule;
-        }
-
-        if ($request->start_year && $request->start_month && $request->start_pay_period) {
-            return sprintf(
-                'Every payroll period starting %04d-%02d period %d',
-                (int) $request->start_year,
-                (int) $request->start_month,
-                (int) $request->start_pay_period
-            );
+        if ($request->start_year && $request->start_month && $request->start_pay_period && $request->end_year && $request->end_month && $request->end_pay_period) {
+            $start = (new \App\ValueObjects\PayrollCutoff((int) $request->start_year, (int) $request->start_month, (int) $request->start_pay_period))->label();
+            $end = (new \App\ValueObjects\PayrollCutoff((int) $request->end_year, (int) $request->end_month, (int) $request->end_pay_period))->label();
+            return sprintf('%s, from %s through %s (inclusive)', app(RetentionScheduleCalculator::class)->label($request->deduction_frequency), $start, $end);
         }
 
         return 'Every payroll period';
@@ -174,7 +172,7 @@ class RetentionPrintService
             return '-';
         }
 
-        return sprintf('%s %d', date('F', mktime(0, 0, 0, (int) $request->start_month, 1)), (int) $request->start_year);
+        return (new \App\ValueObjects\PayrollCutoff((int) $request->start_year, (int) $request->start_month, (int) $request->start_pay_period))->label();
     }
 
     private function payPeriodLabel($period): string

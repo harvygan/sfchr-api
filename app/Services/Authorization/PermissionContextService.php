@@ -13,7 +13,7 @@ class PermissionContextService
     {
         return Permission::query()
             ->where('guard_name', $role->guard_name)
-            ->allowedForRole($role);
+            ->whereIn('permission_context', $role->allowedPermissionContexts());
     }
 
     public function incompatible(Role $role, iterable $permissions): Collection

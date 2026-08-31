@@ -10,6 +10,7 @@ use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Services\EmployeeRetentionService;
 use App\Services\RetentionWithdrawalPrintService;
 use App\Services\Approval\DepartmentApproverResolver;
+use App\ValueObjects\PayrollCutoff;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -83,6 +84,8 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
             'data' => [
                 'deduction_start_date' => optional($setting?->retentionRequest?->deduction_start_date ?? $setting?->started_at)->format('Y-m-d'),
                 'deduction_end_date' => optional($setting?->retentionRequest?->deduction_end_date ?? $setting?->ended_at)->format('Y-m-d'),
+                'deduction_start_cutoff' => $this->cutoffLabel($setting?->start_year, $setting?->start_month, $setting?->start_pay_period),
+                'deduction_end_cutoff' => $this->cutoffLabel($setting?->end_year, $setting?->end_month, $setting?->end_pay_period),
             ],
         ]);
     }
@@ -125,7 +128,13 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
             operationsManagerEmployeeId: (int) $manager->id,
             effectiveRetentionEndDate: $validated['effective_retention_end_date'] ?? null,
             snapshotDeductionStartDate: optional($setting->retentionRequest?->deduction_start_date ?? $setting->started_at)->format('Y-m-d'),
-            snapshotDeductionEndDate: optional($setting->retentionRequest?->deduction_end_date ?? $setting->ended_at)->format('Y-m-d')
+            snapshotDeductionEndDate: optional($setting->retentionRequest?->deduction_end_date ?? $setting->ended_at)->format('Y-m-d'),
+            snapshotStartYear: $setting->start_year,
+            snapshotStartMonth: $setting->start_month,
+            snapshotStartPayPeriod: $setting->start_pay_period,
+            snapshotEndYear: $setting->end_year,
+            snapshotEndMonth: $setting->end_month,
+            snapshotEndPayPeriod: $setting->end_pay_period
         );
         $withdrawal->forceFill([
             'department_approver_employee_id' => (int) $manager->id,
@@ -142,19 +151,8 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
     private function resolveDepartmentApprover(EmployeeModel $employee, array $validated): array
     {
         $resolution = $this->departmentApproverResolver->resolve($employee, 'retention_withdrawal', now()->toDateString());
-        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
-            if ($resolution->fallbackCandidates === []) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
-            }
-            try {
-                $candidate = $this->departmentApproverResolver->validateManualSelection($employee, 'retention_withdrawal', now()->toDateString(), null, (int) ($validated['department_approver_employee_id'] ?? 0));
-            } catch (\InvalidArgumentException $e) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
-            }
-            return [$candidate, DepartmentApproverResolver::SOURCE_MANUAL];
-        }
         if (! $resolution->approver) {
-            throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+            throw ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
         }
         return [$resolution->approver, $resolution->approverType];
     }
@@ -199,5 +197,14 @@ class EmployeeRetentionWithdrawalFilingController extends Controller
         }
 
         abort(403, 'Authenticated user is not linked to an employee record.');
+    }
+
+    private function cutoffLabel(mixed $year, mixed $month, mixed $period): string
+    {
+        if (!$year || !$month || !in_array((int) $period, [1, 2], true)) {
+            return '';
+        }
+
+        return (new PayrollCutoff((int) $year, (int) $month, (int) $period))->label();
     }
 }

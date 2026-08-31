@@ -27,6 +27,28 @@ class AttendanceSetting extends Model
         return (int) $value;
     }
 
+    public static function getFloat(string $key, float $default = 0.0): float
+    {
+        $value = static::query()
+            ->where('setting_key', $key)
+            ->value('setting_value');
+
+        if ($value === null || $value === '') {
+            return $default;
+        }
+
+        return (float) $value;
+    }
+
+    public static function getString(string $key, string $default = ''): string
+    {
+        $value = static::query()
+            ->where('setting_key', $key)
+            ->value('setting_value');
+
+        return $value === null ? $default : (string) $value;
+    }
+
     public static function setValue(string $key, mixed $value, ?string $description = null): self
     {
         return static::query()->updateOrCreate(

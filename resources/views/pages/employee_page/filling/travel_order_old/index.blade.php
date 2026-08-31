@@ -152,7 +152,7 @@
               <div class="travel-card-body">
                 <div class="travel-approver-grid">
                   <div class="travel-input-block">
-                    <label class="form-label">Checked By Department Head</label>
+                    <label class="form-label">Checked By Department Approver</label>
                     <div class="input-group travel-picker-group">
                       <input type="hidden" name="checked_by_id" id="checked_by_id">
                       <input type="text" class="form-control" name="checked_by" id="checked_by" placeholder="Select employee..." readonly>

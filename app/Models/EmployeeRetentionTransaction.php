@@ -18,6 +18,7 @@ class EmployeeRetentionTransaction extends Model
     protected $fillable = [
         'employee_id',
         'retention_setting_id',
+        'employee_retention_schedule_id',
         'withdrawal_request_id',
         'payroll_month',
         'payroll_year',
@@ -39,6 +40,7 @@ class EmployeeRetentionTransaction extends Model
         'id' => 'integer',
         'employee_id' => 'integer',
         'retention_setting_id' => 'integer',
+        'employee_retention_schedule_id' => 'integer',
         'withdrawal_request_id' => 'integer',
         'payroll_month' => 'integer',
         'payroll_year' => 'integer',
@@ -63,5 +65,10 @@ class EmployeeRetentionTransaction extends Model
     public function retentionSetting()
     {
         return $this->belongsTo(EmployeeRetentionSetting::class, 'retention_setting_id', 'id');
+    }
+
+    public function schedule()
+    {
+        return $this->belongsTo(EmployeeRetentionSchedule::class, 'employee_retention_schedule_id');
     }
 }

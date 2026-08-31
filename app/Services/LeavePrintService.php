@@ -108,7 +108,7 @@ class LeavePrintService
                 'approved_by' => $settings->approved_by_name ?: $leave->hrApprover?->full_name,
                 'approved_by_position' => $settings->approved_by_position ?: 'Approved By Manager / GM',
                 'operations_manager' => $leave->headApprover?->full_name,
-                'operations_manager_position' => 'Checked By Department Head',
+                'operations_manager_position' => 'Department Approver',
                 'president' => $settings->president_name,
                 'president_position' => $settings->president_position ?: 'President / Vice President',
             ],

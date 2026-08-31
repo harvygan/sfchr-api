@@ -347,7 +347,18 @@ function loadLateDeductions() {
                 html += `<option value="${escapeAttr(item.value || '')}">${escapeHtml(item.text || '')}</option>`;
             });
 
-            $('#lateSalaryDeductionType').html(html).trigger('change');
+            $('#lateSalaryDeductionType').html(html);
+
+            const lateDeduction = items.find(function (item) {
+                const text = String(item.text || '').trim().toLowerCase();
+                return text === 'late' || text.startsWith('late -');
+            });
+
+            if (lateDeduction) {
+                $('#lateSalaryDeductionType').val(String(lateDeduction.value || '')).trigger('change');
+            } else {
+                $('#lateSalaryDeductionType').trigger('change');
+            }
         },
         errorCallback: function () {
             $('#lateSalaryDeductionType').html('<option value=""></option>').trigger('change');
@@ -478,9 +489,9 @@ function fillLatePostModal(payload) {
     setText('#lateSalaryLateHours', salary?.hours?.late ?? 0);
     setText('#lateSalaryLateMinutes', salary?.minutes?.late ?? 0);
 
-    $('#lateSalaryPostDays').val(salary?.days?.post ?? 0);
-    $('#lateSalaryPostHours').val(salary?.hours?.post ?? 0);
-    $('#lateSalaryPostMinutes').val(salary?.minutes?.post ?? 0);
+    $('#lateSalaryPostDays').val(salary?.days?.late ?? 0);
+    $('#lateSalaryPostHours').val(salary?.hours?.late ?? 0);
+    $('#lateSalaryPostMinutes').val(salary?.minutes?.late ?? 0);
 
     $('#lateSalaryRateDays').val(salary?.days?.rate ?? 0);
     $('#lateSalaryRateHours').val(salary?.hours?.rate ?? 0);

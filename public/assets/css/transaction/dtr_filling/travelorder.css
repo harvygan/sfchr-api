@@ -7,7 +7,8 @@
   gap:6px;
 }
 
-#toSearch{
+#toSearch,
+#tpSearch{
   width:280px;
   max-width:100%;
   height:38px;
@@ -308,6 +309,27 @@
   background:#f8fafc;
 }
 
+.travelTable .col-date{
+  min-width:140px;
+}
+
+.travelTable .col-name{
+  min-width:240px;
+}
+
+.travelTable .col-status{
+  min-width:120px;
+}
+
+.travelTable .col-action{
+  min-width:130px;
+}
+
+.travelTable th.text-end,
+.travelTable td.text-end{
+  text-align:right !important;
+}
+
 #toTable .col-no{
   min-width:70px;
   width:70px;
@@ -449,6 +471,7 @@
   }
 
   #toSearch,
+  #tpSearch,
   #employeePickerSearchTO{
     width:100%;
     flex:1 1 100%;

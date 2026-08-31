@@ -11,7 +11,6 @@
     const route = $container.data('preview-route');
     const $mode = $container.find('[data-approver-mode]');
     const $display = $container.find('[data-approver-display]');
-    const $select = $container.find('[data-approver-fallback]');
     const $hidden = $container.find('input[name="department_approver_employee_id"]').length
       ? $container.find('input[name="department_approver_employee_id"]')
       : form.find('input[name="department_approver_employee_id"]');
@@ -32,26 +31,17 @@
         const data = response.data || {};
         $mode.text(data.mode || '');
         const automatic = data.automatic_approver;
-        $display.text(automatic ? `${automatic.name} (${automatic.type === 'substitute' ? 'Substitute Head' : 'Department Head'})` : 'Select an available Department Head');
-        $select.empty().append('<option value="">Select an available Department Head</option>');
-        (data.fallback_candidates || []).forEach(function (candidate) {
-          $select.append($('<option>', { value: candidate.employee_id, text: `${candidate.name}${candidate.employee_number ? ` (${candidate.employee_number})` : ''}` }));
-        });
-        const manual = data.mode === 'MANUAL_DEPARTMENT_HEAD_REQUIRED';
-        $select.toggle(manual).prop('required', manual);
-        if (!manual) {
-          $hidden.val('');
-          $select.val('');
-        }
+        $display.text(automatic
+          ? `${automatic.name}${automatic.position ? ` — ${automatic.position}` : ''} (${automatic.role_label || 'Department Approver'})`
+          : (data.reason === 'NO_PRIMARY_APPROVER_CONFIGURED' ? 'No Primary Department Approver is configured for this Branch and Department.' : 'No eligible configured Department Approver is available.'));
+        $hidden.val('');
       }).fail(function (xhr) {
         $hidden.val('');
-        $select.empty().hide().prop('required', false);
         $mode.text('UNRESOLVED');
         $display.text(xhr.responseJSON?.message || 'Unable to resolve the Department approver.');
       });
     }
 
-    $select.on('change', function () { $hidden.val($(this).val() || ''); });
     form.on('change', `${employeeSelector},${fromSelector},${toSelector}`, refresh);
     refresh();
   }

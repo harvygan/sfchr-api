@@ -21,8 +21,8 @@
         $.get(config.routes.list, { status: $('#retentionManagerStatus').val() }).done(function (response) {
             table.clear();
             (response.data || []).forEach(row => table.row.add([
-                escapeHtml(row.reference_no), escapeHtml(row.employee_name), money(row.deduction_amount),
-                escapeHtml(row.retention_type), `${escapeHtml(row.deduction_start_date)} - ${escapeHtml(row.deduction_end_date)}`,
+                escapeHtml(row.reference_no), escapeHtml(row.employee_name), escapeHtml(row.deduction_display),
+                escapeHtml(row.retention_type), `${escapeHtml(row.deduction_start_label || row.deduction_start_date)} - ${escapeHtml(row.deduction_end_label || row.deduction_end_date)}`,
                 badge(row.status), actions(row, false)
             ]));
             table.draw();
@@ -49,9 +49,9 @@
                 <dt class="col-sm-4">Reference No.</dt><dd class="col-sm-8">${escapeHtml(row.reference_no)}</dd>
                 <dt class="col-sm-4">Employee</dt><dd class="col-sm-8">${escapeHtml(row.employee_name)}</dd>
                 <dt class="col-sm-4">Department / Position</dt><dd class="col-sm-8">${escapeHtml(row.department)} / ${escapeHtml(row.position)}</dd>
-                <dt class="col-sm-4">Retention Amount</dt><dd class="col-sm-8">${money(row.deduction_amount)}</dd>
+                <dt class="col-sm-4">Deduction</dt><dd class="col-sm-8">${escapeHtml(row.deduction_display)}</dd>
                 <dt class="col-sm-4">Retention Type</dt><dd class="col-sm-8">${escapeHtml(row.retention_type)}</dd>
-                <dt class="col-sm-4">Duration</dt><dd class="col-sm-8">${escapeHtml(row.deduction_start_date)} - ${escapeHtml(row.deduction_end_date)}</dd>
+                <dt class="col-sm-4">Cutoff Schedule</dt><dd class="col-sm-8">${escapeHtml(row.deduction_start_label || row.deduction_start_date)} - ${escapeHtml(row.deduction_end_label || row.deduction_end_date)}</dd>
                 <dt class="col-sm-4">Purpose / Remarks</dt><dd class="col-sm-8">${escapeHtml(row.purpose)}</dd>
                 <dt class="col-sm-4">Status</dt><dd class="col-sm-8">${badge(row.status)}</dd>
             </dl>`);

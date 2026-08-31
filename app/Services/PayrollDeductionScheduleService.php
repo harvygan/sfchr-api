@@ -1,0 +1,207 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\ValueObjects\PayrollCutoff;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+
+final class PayrollDeductionScheduleService
+{
+    private const FILING_TIMEZONE = 'Asia/Manila';
+
+    public const FREQUENCY_SEMI_MONTHLY = 'semi_monthly';
+    public const FREQUENCY_MONTHLY_FIRST_CUTOFF = 'monthly_first_cutoff';
+    public const FREQUENCY_MONTHLY_MONTH_END = 'monthly_month_end';
+
+    public function normalizeFrequency(?string $frequency): string
+    {
+        $frequency = strtolower(trim((string) $frequency));
+
+        if (!in_array($frequency, [
+            self::FREQUENCY_SEMI_MONTHLY,
+            self::FREQUENCY_MONTHLY_FIRST_CUTOFF,
+            self::FREQUENCY_MONTHLY_MONTH_END,
+        ], true)) {
+            throw ValidationException::withMessages(['deduction_frequency' => 'Invalid deduction frequency.']);
+        }
+
+        return $frequency;
+    }
+
+    public function label(string $frequency): string
+    {
+        return match ($this->normalizeFrequency($frequency)) {
+            self::FREQUENCY_MONTHLY_FIRST_CUTOFF => 'Every 15th Cutoff Only',
+            self::FREQUENCY_MONTHLY_MONTH_END => 'Every 30th Cutoff Only',
+            default => 'Every 15th and 30th Cutoff',
+        };
+    }
+
+    public function permits(string $frequency, int $cutoff): bool
+    {
+        return match ($this->normalizeFrequency($frequency)) {
+            self::FREQUENCY_MONTHLY_FIRST_CUTOFF => $cutoff === 1,
+            self::FREQUENCY_MONTHLY_MONTH_END => $cutoff === 2,
+            default => in_array($cutoff, [1, 2], true),
+        };
+    }
+
+    public function assertEndCompatible(string $frequency, PayrollCutoff $end): void
+    {
+        if (!$this->permits($frequency, $end->cutoff)) {
+            $message = $this->normalizeFrequency($frequency) === self::FREQUENCY_MONTHLY_FIRST_CUTOFF
+                ? 'The selected frequency requires the End cutoff to be the 15th cutoff.'
+                : 'The selected frequency requires the End cutoff to be the 30th cutoff.';
+            throw ValidationException::withMessages(['end_pay_period' => $message]);
+        }
+    }
+
+    public function nextEligible(PayrollCutoff $from, string $frequency, bool $inclusive = true): PayrollCutoff
+    {
+        $candidate = $inclusive ? $from : $from->next();
+        while (!$this->permits($frequency, $candidate->cutoff)) {
+            $candidate = $candidate->next();
+        }
+
+        return $candidate;
+    }
+
+    /** @return list<PayrollCutoff> */
+    public function enumerate(PayrollCutoff $start, PayrollCutoff $end, string $frequency): array
+    {
+        $frequency = $this->normalizeFrequency($frequency);
+        $this->assertEndCompatible($frequency, $end);
+        $start = $this->nextEligible($start, $frequency);
+        if ($start->compare($end) > 0) {
+            throw ValidationException::withMessages(['end_pay_period' => 'The End Month/Cutoff must include at least one available deduction cutoff.']);
+        }
+
+        $rows = [];
+        for ($cursor = $start; $cursor->compare($end) <= 0; $cursor = $cursor->next()) {
+            if ($this->permits($frequency, $cursor->cutoff)) {
+                $rows[] = $cursor;
+            }
+        }
+
+        if ($rows === []) {
+            throw ValidationException::withMessages(['end_pay_period' => 'No eligible payroll cutoff exists within the selected schedule.']);
+        }
+
+        return $rows;
+    }
+
+    public function filingWindowCandidate(CarbonInterface|string|null $filingDate = null): PayrollCutoff
+    {
+        if ($filingDate instanceof CarbonInterface) {
+            $date = CarbonImmutable::instance($filingDate)->setTimezone(self::FILING_TIMEZONE);
+        } elseif (is_string($filingDate) && trim($filingDate) !== '') {
+            $date = CarbonImmutable::parse($filingDate, self::FILING_TIMEZONE)->setTimezone(self::FILING_TIMEZONE);
+        } else {
+            $date = CarbonImmutable::now(self::FILING_TIMEZONE);
+        }
+
+        if ($date->day >= 28) {
+            $nextMonth = $date->addMonthNoOverflow()->startOfMonth();
+
+            return new PayrollCutoff($nextMonth->year, $nextMonth->month, 1);
+        }
+
+        return new PayrollCutoff($date->year, $date->month, $date->day <= 11 ? 1 : 2);
+    }
+
+    public function resolveNextAvailableForEmployee(
+        int $employeeId,
+        string $frequency,
+        CarbonInterface|string|null $asOf = null,
+        ?PayrollCutoff $notBefore = null
+    ): PayrollCutoff {
+        $frequency = $this->normalizeFrequency($frequency);
+        $anchor = $this->filingWindowCandidate($asOf);
+        if ($notBefore && $notBefore->compare($anchor) > 0) {
+            $anchor = $notBefore;
+        }
+
+        $candidate = $this->nextEligible($anchor, $frequency);
+        while ($this->isReleasedForEmployee($employeeId, $candidate)) {
+            $candidate = $this->nextEligible($candidate, $frequency, false);
+        }
+
+        return $candidate;
+    }
+
+    public function matchesPayroll(PayrollCutoff $scheduled, int $year, int $month, int $cutoff, string $coverageType = 'cutoff'): bool
+    {
+        // Coverage type describes the DTR/payroll preparation window. The
+        // canonical deduction identity is always year + month + post period.
+        return $scheduled->year === $year
+            && $scheduled->month === $month
+            && $scheduled->cutoff === $cutoff;
+    }
+
+    /** @return list<PayrollCutoff> */
+    public function availableCutoffsForEmployee(int $employeeId, int $year, int $month, string $frequency): array
+    {
+        $frequency = $this->normalizeFrequency($frequency);
+
+        return array_values(array_filter(
+            [new PayrollCutoff($year, $month, 1), new PayrollCutoff($year, $month, 2)],
+            fn (PayrollCutoff $cutoff) => $this->permits($frequency, $cutoff->cutoff)
+                && !$this->isReleasedForEmployee($employeeId, $cutoff),
+        ));
+    }
+
+    public function assertAvailableForEmployee(int $employeeId, PayrollCutoff $cutoff, string $frequency): void
+    {
+        $frequency = $this->normalizeFrequency($frequency);
+        if (!$this->permits($frequency, $cutoff->cutoff)) {
+            throw ValidationException::withMessages([
+                'start_cutoff' => sprintf('The selected %s cutoff is not valid for this deduction frequency.', $cutoff->cutoff === 1 ? '15th' : '30th'),
+            ]);
+        }
+
+        if (!$this->isReleasedForEmployee($employeeId, $cutoff)) {
+            return;
+        }
+
+        $bothReleased = $frequency === self::FREQUENCY_SEMI_MONTHLY
+            && $this->isReleasedForEmployee($employeeId, new PayrollCutoff($cutoff->year, $cutoff->month, 1))
+            && $this->isReleasedForEmployee($employeeId, new PayrollCutoff($cutoff->year, $cutoff->month, 2));
+        if ($bothReleased) {
+            throw ValidationException::withMessages([
+                'start_cutoff' => sprintf('Both payroll cutoffs for %s have already been released. Select another month.', $this->monthYearLabel($cutoff)),
+            ]);
+        }
+
+        throw ValidationException::withMessages([
+            'start_cutoff' => sprintf('The selected %s cutoff for %s has already been released. Select another available start cutoff.', $cutoff->cutoff === 1 ? '15th' : '30th', $this->monthYearLabel($cutoff)),
+        ]);
+    }
+
+    public function isReleasedForEmployee(int $employeeId, PayrollCutoff $cutoff): bool
+    {
+        if (!Schema::hasTable('payrelease')) {
+            return false;
+        }
+
+        $query = DB::table('payrelease')
+            ->where('emid', $employeeId)
+            ->where('lyr', $cutoff->year)
+            ->where('lmnth', $cutoff->month)
+            ->where('payprd', $cutoff->cutoff)
+            ->where('payrel', 1);
+
+        return $query->exists();
+    }
+
+    private function monthYearLabel(PayrollCutoff $cutoff): string
+    {
+        $month = \DateTimeImmutable::createFromFormat('!m', (string) $cutoff->month)?->format('F') ?? (string) $cutoff->month;
+        return sprintf('%s %d', $month, $cutoff->year);
+    }
+}

@@ -159,6 +159,11 @@ class EmployeeRetentionApprovalController extends Controller
             'id' => (int) $request->id,
             'reference_no' => $request->reference_no,
             'deduction_amount' => (float) $request->deduction_amount,
+            'deduction_percentage' => $request->deduction_percentage,
+            'deduction_method' => $request->deduction_method,
+            'deduction_display' => $request->deduction_method === EmployeeRetentionRequest::TYPE_PERCENTAGE
+                ? rtrim(rtrim(number_format((float) $request->deduction_percentage, 4, '.', ''), '0'), '.').' %'
+                : number_format((float) $request->deduction_amount, 2, '.', ''),
             'total_amount' => $request->total_amount !== null ? (float) $request->total_amount : null,
             'status' => $request->status,
             'operations_manager_status' => $request->operations_manager_status,
@@ -181,6 +186,11 @@ class EmployeeRetentionApprovalController extends Controller
         $payload['start_month'] = $request->start_month;
         $payload['start_year'] = $request->start_year;
         $payload['start_pay_period'] = $request->start_pay_period;
+        $payload['end_month'] = $request->end_month;
+        $payload['end_year'] = $request->end_year;
+        $payload['end_pay_period'] = $request->end_pay_period;
+        $payload['deduction_start_label'] = $this->cutoffLabel($request->start_year, $request->start_month, $request->start_pay_period);
+        $payload['deduction_end_label'] = $this->cutoffLabel($request->end_year, $request->end_month, $request->end_pay_period);
         $payload['purpose'] = $request->purpose;
         $payload['approval_statement'] = self::APPROVAL_STATEMENT;
 
@@ -226,6 +236,13 @@ class EmployeeRetentionApprovalController extends Controller
             ->values();
 
         return $payload;
+    }
+
+    private function cutoffLabel(mixed $year, mixed $month, mixed $period): string
+    {
+        return $year && $month && in_array((int) $period, [1, 2], true)
+            ? (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $period))->label()
+            : '';
     }
 
     private function currentEmployee(): EmployeeModel

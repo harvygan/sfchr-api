@@ -134,11 +134,18 @@ class OperationsManagerRetentionApprovalController extends Controller
             'reference_no' => $request->reference_no,
             'employee_name' => $request->employee_name_snapshot,
             'deduction_amount' => (float) $request->deduction_amount,
+            'deduction_percentage' => $request->deduction_percentage,
+            'deduction_method' => $request->deduction_method,
+            'deduction_display' => $request->deduction_method === EmployeeRetentionRequest::TYPE_PERCENTAGE
+                ? rtrim(rtrim(number_format((float) $request->deduction_percentage, 4, '.', ''), '0'), '.').' %'
+                : number_format((float) $request->deduction_amount, 2, '.', ''),
             'retention_type' => $request->retention_type,
             'deduction_start_date' => optional($request->deduction_start_date)->format('Y-m-d'),
+            'deduction_start_label' => $this->cutoffLabel($request->start_year, $request->start_month, $request->start_pay_period),
             'deduction_frequency' => $request->deduction_frequency,
             'operations_manager_status' => $request->operations_manager_status,
             'deduction_end_date' => optional($request->deduction_end_date)->format('Y-m-d'),
+            'deduction_end_label' => $this->cutoffLabel($request->end_year, $request->end_month, $request->end_pay_period),
             'status' => $request->status,
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
             'can_approve' => $request->status === EmployeeRetentionRequest::STATUS_PENDING && $request->operations_manager_status === 'pending',
@@ -153,6 +160,13 @@ class OperationsManagerRetentionApprovalController extends Controller
         }
 
         return $payload;
+    }
+
+    private function cutoffLabel(mixed $year, mixed $month, mixed $period): string
+    {
+        return $year && $month && in_array((int) $period, [1, 2], true)
+            ? (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $period))->label()
+            : '';
     }
 
     private function currentEmployee(): EmployeeModel

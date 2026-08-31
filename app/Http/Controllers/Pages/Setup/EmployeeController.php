@@ -27,6 +27,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -140,7 +141,12 @@ class EmployeeController extends Controller
 
         $user->fullname = $fullname;
         $user->dept = $employee->dept;
-        $user->position = $employee->empos;
+        $positionId = (int) ($employee->empos ?? 0);
+        $positionTitle = $positionId > 0 ? PositionModel::query()->whereKey($positionId)->value('title') : null;
+        $user->position = $positionTitle ?: ($positionId > 0 ? (string) $positionId : null);
+        if (Schema::hasColumn('muser', 'position_id')) {
+            $user->position_id = $positionId > 0 ? $positionId : null;
+        }
 
         if ($resolution->wasCreated()) {
             $user->role_type = 5;

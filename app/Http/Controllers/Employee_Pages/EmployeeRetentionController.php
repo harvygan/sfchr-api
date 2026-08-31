@@ -72,6 +72,10 @@ class EmployeeRetentionController extends Controller
                 'transaction_type' => $transaction->transaction_type,
                 'amount' => (float) $transaction->amount,
                 'running_balance' => (float) $transaction->running_balance,
+                'payroll_month' => $transaction->payroll_month ? (int) $transaction->payroll_month : null,
+                'payroll_year' => $transaction->payroll_year ? (int) $transaction->payroll_year : null,
+                'payroll_period' => $transaction->payroll_period ? (int) $transaction->payroll_period : null,
+                'payroll_period_label' => $this->payrollPeriodLabel($transaction),
                 'remarks' => $transaction->remarks,
             ]);
 
@@ -79,6 +83,20 @@ class EmployeeRetentionController extends Controller
             'status' => true,
             'data' => $rows,
         ]);
+    }
+
+    private function payrollPeriodLabel(EmployeeRetentionTransaction $transaction): string
+    {
+        if (!$transaction->payroll_year || !$transaction->payroll_month || !$transaction->payroll_period) {
+            return '';
+        }
+
+        return sprintf(
+            '%s %d / %s',
+            date('F', mktime(0, 0, 0, (int) $transaction->payroll_month, 1)),
+            (int) $transaction->payroll_year,
+            (int) $transaction->payroll_period === 1 ? '15th Cutoff' : '30th Cutoff'
+        );
     }
 
     public function withdrawals(): JsonResponse

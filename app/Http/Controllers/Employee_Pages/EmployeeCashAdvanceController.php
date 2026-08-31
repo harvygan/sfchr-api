@@ -102,22 +102,10 @@ class EmployeeCashAdvanceController extends Controller
         ]);
 
         $resolution = $this->departmentApproverResolver->resolve($employee, 'cash_advance', now()->toDateString());
-        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
-            if ($resolution->fallbackCandidates === []) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
-            }
-            try {
-                $approver = $this->departmentApproverResolver->validateManualSelection($employee, 'cash_advance', now()->toDateString(), null, (int) ($validated['department_approver_employee_id'] ?? 0));
-            } catch (\InvalidArgumentException $e) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
-            }
-            $source = DepartmentApproverResolver::SOURCE_MANUAL;
-        } else {
-            $approver = $resolution->approver;
-            $source = $resolution->approverType;
-        }
+        $approver = $resolution->approver;
+        $source = $resolution->approverType;
         if (! $approver) {
-            throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+            throw ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
         }
 
         $signaturePath = $request->file('employee_signature')?->store('cash-advance-signatures', 'public');
@@ -135,7 +123,7 @@ class EmployeeCashAdvanceController extends Controller
             'operations_manager_employee_id' => null,
             'department_approver_employee_id' => $approver->id,
             'department_approver_source' => $source,
-            'workflow_version' => 'department_head_substitute_v1',
+            'workflow_version' => CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2,
             'approved_by_employee_id' => null,
             'operations_manager_status' => CashAdvance::MANAGER_STATUS_PENDING,
             'employee_signature_path' => $signaturePath,
@@ -319,13 +307,15 @@ class EmployeeCashAdvanceController extends Controller
             'successful_deduction_count' => (int) ($charge?->successful_deduction_count ?? 0),
             'skipped_payroll_count' => (int) ($charge?->skipped_payroll_count ?? 0),
             'start_deduction_date' => optional($charge?->start_deduction_date)->format('Y-m-d'),
+            'start_cutoff_label' => $charge?->startCutoffLabel() ?? '',
+            'end_cutoff_label' => $charge?->endCutoffLabel() ?? '',
             'deduction_interval_days' => (int) ($charge?->deduction_interval_days ?? 0),
             'deduction_frequency' => $charge?->resolvedDeductionFrequency(),
             'deduction_frequency_label' => $charge?->deductionFrequencyLabel() ?? 'Legacy',
             'effective_recurring_deduction' => round((float) ($charge?->deduction_per_payroll ?? 0) + (float) ($charge?->additional_recurring_deduction ?? 0), 2),
             'additional_deduction_effective_date' => optional($charge?->additional_deduction_effective_date)->format('Y-m-d'),
             'projected_remaining_payment_count' => $charge?->schedules?->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count() ?? 0,
-            'projected_completion_date' => optional($charge?->schedules?->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->sortByDesc('scheduled_deduction_date')->first()?->scheduled_deduction_date)->format('Y-m-d'),
+            'projected_completion_date' => $charge?->endCutoffLabel() ?? '',
             'pending_additional_deduction_request' => (bool) $charge?->additionalDeductionRequests?->contains('status', 'pending'),
         ];
 
@@ -336,14 +326,10 @@ class EmployeeCashAdvanceController extends Controller
         $payload['schedule'] = $charge?->schedules
             ? $charge->schedules->map(fn ($schedule) => [
                 'id' => (int) $schedule->id,
-                'period' => $schedule->scheduled_deduction_date
-                    ? $schedule->scheduled_deduction_date->format('Y-m-d')
-                    : ($schedule->payroll_period ? sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period) : ''),
+                'period' => $schedule->payrollCutoffLabel(),
                 'scheduled_date' => optional($schedule->scheduled_deduction_date)->format('Y-m-d'),
-                'payroll_cutoff_label' => $schedule->scheduled_deduction_date
-                    ? ($schedule->scheduled_deduction_date->isLastOfMonth() ? 'Month-End Payroll' : '15th Payroll')
-                    : '',
-                'installment_sequence' => $schedule->installment_sequence !== null ? (int) $schedule->installment_sequence + 1 : null,
+                'payroll_cutoff_label' => $schedule->payrollCutoffLabel(),
+                'installment_sequence' => $schedule->displayInstallmentSequence(),
                 'scheduled_amount' => (float) $schedule->scheduled_amount,
                 'base_amount' => (float) $schedule->scheduled_amount,
                 'additional_amount' => (float) ($schedule->projected_additional_amount ?? 0),
@@ -351,6 +337,7 @@ class EmployeeCashAdvanceController extends Controller
                 'deducted_amount' => (float) $schedule->deducted_amount,
                 'remaining_after' => (float) $schedule->remaining_after,
                 'status' => $schedule->status,
+                'status_display' => $schedule->employeeStatusDisplay(),
                 'due_date' => optional($schedule->due_date)->format('Y-m-d'),
             ])->values()
             : [];

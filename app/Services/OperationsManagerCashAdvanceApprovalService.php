@@ -113,7 +113,7 @@ class OperationsManagerCashAdvanceApprovalService
     {
         if (
             !$cashAdvance->requires_manager_approval
-            || (int) ($cashAdvance->workflow_version === 'department_head_substitute_v1'
+            || (int) ($cashAdvance->usesDepartmentApproverWorkflow()
                 ? $cashAdvance->department_approver_employee_id
                 : $cashAdvance->operations_manager_employee_id) !== (int) $operationsManager->id
         ) {
@@ -127,7 +127,7 @@ class OperationsManagerCashAdvanceApprovalService
             || $cashAdvance->operations_manager_status !== CashAdvance::MANAGER_STATUS_PENDING
         ) {
             throw ValidationException::withMessages([
-                'status' => $cashAdvance->workflow_version === 'department_head_substitute_v1'
+                'status' => $cashAdvance->usesDepartmentApproverWorkflow()
                     ? 'Only pending cash advances can be processed by the assigned Department approver.'
                     : 'Only pending vale requests can be processed by the assigned Operations Manager.',
             ]);

@@ -578,7 +578,7 @@
             <select class="form-select" id="periodCutoff">
               <option value="1" selected>15th</option>
               <option value="2">30th</option>
-              <option value="3">One Month</option>
+              <option value="3">15th and 30th of the Month</option>
             </select>
           </div>
 
@@ -877,11 +877,12 @@
                 <label class="form-label">&nbsp;</label>
                 <select class="form-select" id="lateSalaryPostYear"></select>
               </div>
-              <div class="col-md-3" hidden>
+              <div class="col-md-3">
                 <label class="form-label">&nbsp;</label>
                 <select class="form-select" id="lateSalaryPostCutoff">
                   <option value="1">15th of the Month</option>
                   <option value="2">30th of the Month</option>
+                  <option value="3">15th and 30th of the Month</option>
                 </select>
               </div>
               <div class="col-md-3">
@@ -1044,6 +1045,7 @@
             <select class="form-select" id="otPostCutoff">
               <option value="1">15th of the Month</option>
               <option value="2">30th of the Month</option>
+              <option value="3">15th and 30th of the Month</option>
             </select>
           </div>
           <div class="col-md-2">
@@ -1095,6 +1097,7 @@
             <select class="form-select" id="bulkPostCutoff">
               <option value="1">15th of the Month</option>
               <option value="2">30th of the Month</option>
+              <option value="3">15th and 30th of the Month</option>
             </select>
           </div>
           <div class="col-md-3" id="bulkLateDeductionWrap">

@@ -167,7 +167,7 @@
                                     <div class="ot-input-block" data-department-approver data-department-approver-type="overtime_request" data-employee-selector="#departmentApproverEmployee" data-from-selector="#inclusive_from" data-to-selector="#inclusive_to" data-preview-route="{{ route('approval.department-approver-preview') }}">
                                         <input type="hidden" id="departmentApproverEmployee" value="{{ $employeeId }}">
                                         <label class="form-label">Department Approver</label>
-                                        <div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div><select class="form-select" data-approver-fallback style="display:none"></select>
+                                    <div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div>
                                     </div>
                                 </div>
                             </div>

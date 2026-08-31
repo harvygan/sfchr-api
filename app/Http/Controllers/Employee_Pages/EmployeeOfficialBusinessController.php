@@ -369,20 +369,11 @@ class EmployeeOfficialBusinessController extends Controller
             $validated['travel_to']
         );
 
-        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
-            if ($resolution->fallbackCandidates === []) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
-            }
-            $candidateId = (int) ($validated['department_approver_employee_id'] ?? 0);
-            try {
-                $candidate = $this->departmentApproverResolver->validateManualSelection($employee, 'official_business', $validated['travel_from'], $validated['travel_to'], $candidateId);
-            } catch (\InvalidArgumentException $e) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
-            }
-            return [(int) $candidate->id, DepartmentApproverResolver::SOURCE_MANUAL];
+        if (! $resolution->approver) {
+            throw ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
         }
 
-        return [(int) $resolution->approver?->id, $resolution->approverType];
+        return [(int) $resolution->approver->id, $resolution->approverType];
     }
 
     public function delete(int $id): JsonResponse

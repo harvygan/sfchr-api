@@ -150,19 +150,19 @@ function showDetails(id) {
                     <div class="col-md-4"><small class="text-muted">Status</small><div>${badge(row.status)}</div></div>
                     <div class="col-md-4"><small class="text-muted">Authorized At</small><div>${escapeHtml(row.authorized_at || '')}</div></div>
                 </div>
-                <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}. Start date: ${escapeHtml(row.start_deduction_date || '')}.</div>
+                <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}. Schedule: ${escapeHtml(row.start_cutoff_label || row.start_deduction_date || '')} through ${escapeHtml(row.end_cutoff_label || '')}.</div>
                 ${detailTable('Projected Amortization Plan', row.schedule, [
                     { key: 'installment_sequence', label: 'No.' },
-                    { key: 'scheduled_date', label: 'Scheduled Date' },
+                    { key: 'payroll_cutoff_label', label: 'Payroll Cutoff' },
                     { key: 'base_amount', label: 'Base Amount' },
                     { key: 'additional_amount', label: 'Additional Amount' },
                     { key: 'projected_total', label: 'Projected Total' },
                     { key: 'remaining_after', label: 'Projected Remaining' },
-                    { key: 'status', label: 'Status' }
+                    { key: 'status_display', label: 'Status' }
                 ])}
                 ${detailTable('Actual Payroll Deduction History', row.deductions, [
                     { key: 'coverage', label: 'Payroll Coverage' },
-                    { key: 'scheduled_date', label: 'Scheduled Installment' },
+                    { key: 'period', label: 'Payroll Cutoff' },
                     { key: 'amount', label: 'Deducted Amount' },
                     { key: 'status', label: 'Status' },
                     { key: 'posted_at', label: 'Posted At' }
@@ -206,7 +206,7 @@ $(function () {
         $('#cashAdvanceOperationsManager').select2({
             width: '100%',
             dropdownParent: $('#cashAdvanceModal'),
-            placeholder: 'Search Department Head Checker',
+            placeholder: 'Search Department Approver',
             ajax: { url: ROUTES.employees, dataType: 'json', delay: 250, data: params => ({ q: params.term || '' }), processResults: data => data }
         });
     }

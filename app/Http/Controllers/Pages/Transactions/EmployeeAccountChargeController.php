@@ -188,11 +188,17 @@ class EmployeeAccountChargeController extends Controller
             'effective_recurring_deduction' => round((float) $charge->deduction_per_payroll + (float) ($charge->additional_recurring_deduction ?? 0), 2),
             'additional_deduction_effective_date' => optional($charge->additional_deduction_effective_date)->format('Y-m-d'),
             'projected_remaining_payment_count' => $charge->schedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count(),
-            'projected_completion_date' => optional($charge->schedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->sortByDesc('scheduled_deduction_date')->first()?->scheduled_deduction_date)->format('Y-m-d'),
+            'projected_completion_date' => $charge->schedule_mode === 'canonical_cutoff'
+                ? $charge->endCutoffLabel()
+                : optional($charge->schedules->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->sortByDesc('scheduled_deduction_date')->first()?->scheduled_deduction_date)->format('Y-m-d'),
             'start_deduction_date' => optional($charge->start_deduction_date)->format('Y-m-d'),
             'status' => $charge->status,
-            'start_period' => $charge->source_type === EmployeeAccountCharge::SOURCE_CASH_ADVANCE && $charge->start_deduction_date ? $charge->start_deduction_date->format('Y-m-d') : ($charge->start_year ? sprintf('%04d-%02d / %d', (int) $charge->start_year, (int) $charge->start_month, (int) $charge->start_pay_period) : ''),
-            'end_period' => $charge->source_type === EmployeeAccountCharge::SOURCE_CASH_ADVANCE && $charge->schedules->isNotEmpty() ? optional($charge->schedules->sortByDesc('scheduled_deduction_date')->first()->scheduled_deduction_date)->format('Y-m-d') : ($charge->end_year ? sprintf('%04d-%02d / %d', (int) $charge->end_year, (int) $charge->end_month, (int) $charge->end_pay_period) : ''),
+            'start_period' => $charge->schedule_mode === 'canonical_cutoff'
+                ? $charge->startCutoffLabel()
+                : (optional($charge->start_deduction_date)->format('Y-m-d') ?: ($charge->start_year ? sprintf('%04d-%02d / %d', (int) $charge->start_year, (int) $charge->start_month, (int) $charge->start_pay_period) : '')),
+            'end_period' => $charge->schedule_mode === 'canonical_cutoff'
+                ? $charge->endCutoffLabel()
+                : (optional($charge->schedules->sortByDesc('scheduled_deduction_date')->first()?->scheduled_deduction_date)->format('Y-m-d') ?: ($charge->end_year ? sprintf('%04d-%02d / %d', (int) $charge->end_year, (int) $charge->end_month, (int) $charge->end_pay_period) : '')),
             'deduction_interval_days' => (int) ($charge->deduction_interval_days ?? 0),
             'deduction_frequency' => $charge->resolvedDeductionFrequency(),
             'deduction_frequency_label' => $charge->deductionFrequencyLabel(),
@@ -208,14 +214,10 @@ class EmployeeAccountChargeController extends Controller
         }
 
         $payload['schedules'] = $charge->schedules->map(fn ($schedule) => [
-            'period' => $schedule->scheduled_deduction_date
-                ? $schedule->scheduled_deduction_date->format('Y-m-d')
-                : ($schedule->payroll_period ? sprintf('%04d-%02d / %d', (int) $schedule->payroll_year, (int) $schedule->payroll_month, (int) $schedule->payroll_period) : ''),
+            'period' => $schedule->payrollCutoffLabel(),
             'scheduled_date' => optional($schedule->scheduled_deduction_date)->format('Y-m-d'),
-            'payroll_cutoff_label' => $schedule->scheduled_deduction_date
-                ? ($schedule->scheduled_deduction_date->isLastOfMonth() ? 'Month-End Payroll' : '15th Payroll')
-                : '',
-            'installment_sequence' => $schedule->installment_sequence !== null ? (int) $schedule->installment_sequence + 1 : null,
+            'payroll_cutoff_label' => $schedule->payrollCutoffLabel(),
+            'installment_sequence' => $schedule->displayInstallmentSequence(),
             'scheduled_amount' => (float) $schedule->scheduled_amount,
             'base_amount' => (float) $schedule->scheduled_amount,
             'additional_amount' => (float) ($schedule->projected_additional_amount ?? 0),

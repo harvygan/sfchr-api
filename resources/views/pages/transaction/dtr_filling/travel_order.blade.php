@@ -168,7 +168,6 @@
               <div class="department-approver-preview" data-department-approver data-department-approver-type="travel_order" data-employee-selector="#to_employee_id" data-from-selector="#to_date_from" data-to-selector="#to_date_to" data-preview-route="{{ route('approval.department-approver-preview') }}">
                 <div class="small text-muted" data-approver-mode></div>
                 <div class="form-control-plaintext" data-approver-display>Select an employee and date range to resolve the Department approver.</div>
-                <select class="form-select" data-approver-fallback style="display:none"></select>
               </div>
             </div>
 

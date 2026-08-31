@@ -10,7 +10,10 @@ use App\Models\EmployeeRetentionRequest;
 use App\Services\EmployeeRetentionFilingPrintService;
 use App\Services\RetentionRequestService;
 use App\Services\Approval\DepartmentApproverResolver;
-use Carbon\Carbon;
+use App\Services\PayrollDeductionScheduleService;
+use App\Services\RetentionPercentagePreviewService;
+use App\Services\RetentionScheduleCalculator;
+use App\ValueObjects\PayrollCutoff;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +28,10 @@ class EmployeeRetentionFilingController extends Controller
     public function __construct(
         private readonly RetentionRequestService $requestService,
         private readonly EmployeeRetentionFilingPrintService $printService,
-        private readonly DepartmentApproverResolver $departmentApproverResolver
+        private readonly DepartmentApproverResolver $departmentApproverResolver,
+        private readonly PayrollDeductionScheduleService $cutoffSchedule,
+        private readonly RetentionScheduleCalculator $scheduleCalculator,
+        private readonly RetentionPercentagePreviewService $percentagePreview
     ) {
         $this->middleware('permission:employee retention filing')->except(['print']);
         $this->middleware('permission:employee retention filing print')->only(['print']);
@@ -90,14 +96,14 @@ class EmployeeRetentionFilingController extends Controller
         $employee = $this->currentEmployee();
 
         $validated = $request->validate([
-            'deduction_amount' => ['required', 'numeric', 'gt:0'],
-            'retention_type' => ['required', Rule::in([
-                EmployeeRetentionRequest::RETENTION_TYPE_MANDATORY,
-                EmployeeRetentionRequest::RETENTION_TYPE_DISCRETIONARY,
-            ])],
-            'deduction_start_date' => ['required', 'date'],
-            'deduction_end_date' => ['required', 'date', 'after_or_equal:deduction_start_date'],
-            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_month_end,15,30'],
+            'deduction_method' => ['required', Rule::in([EmployeeRetentionRequest::TYPE_FIXED_AMOUNT, EmployeeRetentionRequest::TYPE_PERCENTAGE])],
+            'deduction_amount' => ['nullable', 'required_if:deduction_method,fixed_amount', 'numeric', 'gt:0'],
+            'deduction_percentage' => ['nullable', 'required_if:deduction_method,percentage', 'numeric', 'gt:0', 'max:100'],
+            'retention_type' => ['required', Rule::in([EmployeeRetentionRequest::RETENTION_TYPE_DISCRETIONARY])],
+            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end'],
+            'end_month' => ['required', 'integer', 'between:1,12'],
+            'end_year' => ['required', 'integer', 'between:2000,2100'],
+            'end_pay_period' => ['required', 'integer', 'in:1,2'],
             'operations_manager_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
             'purpose' => ['nullable', 'string', 'max:2000'],
@@ -105,24 +111,21 @@ class EmployeeRetentionFilingController extends Controller
 
         [$manager, $source] = $this->resolveDepartmentApprover($employee, $validated);
 
-        $startDate = Carbon::parse($validated['deduction_start_date']);
-
         $retentionRequest = $this->requestService->createRequest(
             employee: $employee,
             data: [
-                'deduction_amount' => $validated['deduction_amount'],
-                'deduction_type' => EmployeeRetentionRequest::TYPE_FIXED_AMOUNT,
+                'deduction_amount' => $validated['deduction_amount'] ?? null,
+                'deduction_percentage' => $validated['deduction_percentage'] ?? null,
+                'deduction_type' => $validated['deduction_method'],
+                'deduction_method' => $validated['deduction_method'],
                 'mode_of_payment' => EmployeeRetentionRequest::MODE_PAYROLL_DEDUCTION,
-                'payment_schedule' => 'Every Payroll',
-                'start_month' => (int) $startDate->month,
-                'start_year' => (int) $startDate->year,
-                'start_pay_period' => $startDate->day <= 15 ? 1 : 2,
                 'purpose' => filled($validated['purpose'] ?? null) ? $validated['purpose'] : 'Employee retention savings request',
                 'request_origin' => EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED,
                 'retention_type' => $validated['retention_type'],
-                'deduction_start_date' => $validated['deduction_start_date'],
                 'deduction_frequency' => $validated['deduction_frequency'],
-                'deduction_end_date' => $validated['deduction_end_date'],
+                'end_month' => $validated['end_month'],
+                'end_year' => $validated['end_year'],
+                'end_pay_period' => $validated['end_pay_period'],
                 'operations_manager_employee_id' => (int) $manager->id,
                 'department_approver_employee_id' => (int) $manager->id,
                 'department_approver_source' => $source,
@@ -141,22 +144,42 @@ class EmployeeRetentionFilingController extends Controller
         ]);
     }
 
+    public function preview(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'deduction_method' => ['required', Rule::in([EmployeeRetentionRequest::TYPE_FIXED_AMOUNT, EmployeeRetentionRequest::TYPE_PERCENTAGE])],
+            'deduction_amount' => ['nullable', 'required_if:deduction_method,fixed_amount', 'numeric', 'gt:0'],
+            'deduction_percentage' => ['nullable', 'required_if:deduction_method,percentage', 'numeric', 'gt:0', 'max:100'],
+            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end'],
+            'end_month' => ['required', 'integer', 'between:1,12'],
+            'end_year' => ['required', 'integer', 'between:2000,2100'],
+            'end_pay_period' => ['required', 'integer', 'in:1,2'],
+        ]);
+        $employee = $this->currentEmployee();
+        $start = $this->cutoffSchedule->resolveNextAvailableForEmployee((int) $employee->id, $validated['deduction_frequency']);
+        $end = new PayrollCutoff((int) $validated['end_year'], (int) $validated['end_month'], (int) $validated['end_pay_period']);
+        $rows = $this->scheduleCalculator->schedule(
+            $start, $end, $validated['deduction_frequency'],
+            $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? (float) $validated['deduction_amount'] : null
+        );
+        $data = [
+            'start' => $start->toArray(), 'end' => $end->toArray(), 'schedule' => $rows,
+            'schedule_count' => count($rows),
+            'calculated_total' => $validated['deduction_method'] === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT
+                ? round(count($rows) * (float) $validated['deduction_amount'], 2) : null,
+        ];
+        if ($validated['deduction_method'] === EmployeeRetentionRequest::TYPE_PERCENTAGE) {
+            $data['percentage_preview'] = $this->percentagePreview->preview((int) $employee->id, (float) $validated['deduction_percentage'], count($rows));
+        }
+
+        return response()->json(['status' => true, 'data' => $data]);
+    }
+
     private function resolveDepartmentApprover(EmployeeModel $employee, array $validated): array
     {
         $resolution = $this->departmentApproverResolver->resolve($employee, 'retention', now()->toDateString());
-        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
-            if ($resolution->fallbackCandidates === []) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
-            }
-            try {
-                $candidate = $this->departmentApproverResolver->validateManualSelection($employee, 'retention', now()->toDateString(), null, (int) ($validated['department_approver_employee_id'] ?? 0));
-            } catch (\InvalidArgumentException $e) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
-            }
-            return [$candidate, DepartmentApproverResolver::SOURCE_MANUAL];
-        }
         if (! $resolution->approver) {
-            throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
+            throw ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
         }
         return [$resolution->approver, $resolution->approverType];
     }
@@ -196,12 +219,24 @@ class EmployeeRetentionFilingController extends Controller
             'id' => (int) $request->id,
             'reference_no' => $request->reference_no,
             'deduction_amount' => (float) $request->deduction_amount,
+            'deduction_percentage' => $request->deduction_percentage,
+            'deduction_method' => $request->deduction_method,
+            'deduction_display' => $request->deduction_method === EmployeeRetentionRequest::TYPE_PERCENTAGE
+                ? rtrim(rtrim(number_format((float) $request->deduction_percentage, 4, '.', ''), '0'), '.').'%'
+                : number_format((float) $request->deduction_amount, 2, '.', ''),
             'retention_type' => $request->retention_type,
             'deduction_start_date' => optional($request->deduction_start_date)->format('Y-m-d'),
+            'start' => ['year' => $request->start_year, 'month' => $request->start_month, 'cutoff' => $request->start_pay_period],
+            'start_label' => (new PayrollCutoff((int) $request->start_year, (int) $request->start_month, (int) $request->start_pay_period))->label(),
             'deduction_frequency' => $request->deduction_frequency,
             'deduction_frequency_label' => app(\App\Services\RetentionScheduleCalculator::class)->label($request->deduction_frequency),
             'deduction_end_date' => optional($request->deduction_end_date)->format('Y-m-d'),
+            'end' => ['year' => $request->end_year, 'month' => $request->end_month, 'cutoff' => $request->end_pay_period],
+            'end_label' => (new PayrollCutoff((int) $request->end_year, (int) $request->end_month, (int) $request->end_pay_period))->label(),
+            'schedule_count' => (int) $request->scheduled_installment_count,
+            'total_amount' => $request->total_amount,
             'operations_manager' => $request->operations_manager_snapshot ?: $request->operationsManager?->full_name,
+            'department_approver' => $request->operations_manager_snapshot ?: $request->operationsManager?->full_name,
             'status' => $request->status,
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
         ];

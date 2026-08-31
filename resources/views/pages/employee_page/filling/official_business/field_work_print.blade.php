@@ -99,7 +99,7 @@
                 <div class="fwf-signature">
                     <strong>{{ $operations_manager ?: $approved_by }}</strong>
                     <div class="fwf-signature-line"></div>
-                    <div>OPERATIONS MANAGER</div>
+                    <div>DEPARTMENT APPROVER</div>
                     <div>{{ $operations_manager_signature_label }}</div>
                 </div>
             </section>

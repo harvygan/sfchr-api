@@ -43,6 +43,7 @@ class RetentionWithdrawalPrintService
             'employee.position',
             'employee.branchDetail',
             'operationsManager',
+            'departmentApprover',
             'approver',
         ]);
 
@@ -65,12 +66,22 @@ class RetentionWithdrawalPrintService
             ],
             'dates' => [
                 'requested' => $this->dateText($withdrawal->created_at),
-                'deduction_start' => $this->dateText($withdrawal->snapshot_deduction_start_date),
-                'deduction_end' => $this->dateText($withdrawal->snapshot_deduction_end_date),
+                'deduction_start' => $this->cutoffText(
+                    $withdrawal->snapshot_start_year,
+                    $withdrawal->snapshot_start_month,
+                    $withdrawal->snapshot_start_pay_period,
+                    $withdrawal->snapshot_deduction_start_date
+                ),
+                'deduction_end' => $this->cutoffText(
+                    $withdrawal->snapshot_end_year,
+                    $withdrawal->snapshot_end_month,
+                    $withdrawal->snapshot_end_pay_period,
+                    $withdrawal->snapshot_deduction_end_date
+                ),
                 'effective_end' => $this->dateText($withdrawal->effective_retention_end_date),
             ],
             'verified_by' => $withdrawal->approver?->fullname ?? '',
-            'operations_manager' => $withdrawal->operationsManager?->full_name ?? '',
+            'operations_manager' => $withdrawal->departmentApprover?->full_name ?? $withdrawal->operationsManager?->full_name ?? '',
             'noted_by' => 'AR. ARMANDO S. TAN / EDINA L. TAN',
         ];
     }
@@ -100,5 +111,14 @@ class RetentionWithdrawalPrintService
         } catch (\Throwable) {
             return (string) $value;
         }
+    }
+
+    private function cutoffText(mixed $year, mixed $month, mixed $period, mixed $legacyDate): string
+    {
+        if ($year && $month && in_array((int) $period, [1, 2], true)) {
+            return (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $period))->label();
+        }
+
+        return $this->dateText($legacyDate);
     }
 }

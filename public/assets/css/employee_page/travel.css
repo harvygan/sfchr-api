@@ -16,7 +16,8 @@
   --to-radius-sm:12px;
 }
 
-#travelSearch{
+#travelSearch,
+#tpSearch{
   width:260px;
 }
 
@@ -385,7 +386,8 @@
    RESPONSIVE
 ========================= */
 @media (max-width: 991.98px){
-  #travelSearch{
+  #travelSearch,
+  #tpSearch{
     width:100%;
   }
 
@@ -419,7 +421,8 @@
 
 
 
-  #travelSearch{
+  #travelSearch,
+  #tpSearch{
     width:260px;
   }
 
@@ -447,6 +450,7 @@
   }
 
   #travelTable,
+  #tpTable,
   #employeeModalTable{
     width:100% !important;
     margin:0 !important;
@@ -454,6 +458,8 @@
 
   #travelTable th,
   #travelTable td,
+  #tpTable th,
+  #tpTable td,
   #employeeModalTable th,
   #employeeModalTable td{
     white-space:nowrap;

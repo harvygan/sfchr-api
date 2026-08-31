@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Approval;
 
+use App\Models\DepartmentApproverAssignment;
 use App\Models\EmployeeModel;
 
 final class DepartmentApproverResolution
@@ -14,33 +15,29 @@ final class DepartmentApproverResolution
         public readonly ?int $departmentId,
         public readonly ?EmployeeModel $approver,
         public readonly ?string $approverType,
-        public readonly array $fallbackCandidates = [],
-    ) {
-    }
+        public readonly ?int $branchId = null,
+        public readonly ?DepartmentApproverAssignment $assignment = null,
+        public readonly array $skippedCandidates = [],
+    ) {}
 
-    public function isAutomatic(): bool
-    {
-        return in_array($this->mode, [DepartmentApproverResolver::MODE_AUTO_HEAD, DepartmentApproverResolver::MODE_AUTO_SUBSTITUTE], true);
-    }
+    public function isAutomatic(): bool { return $this->approver !== null; }
 
     public function toArray(): array
     {
         return [
-            'mode' => $this->mode,
-            'reason' => $this->reason,
-            'department_id' => $this->departmentId,
+            'mode' => $this->mode, 'reason' => $this->reason,
+            'branch_id' => $this->branchId, 'department_id' => $this->departmentId,
+            'assignment_id' => $this->assignment?->id,
             'automatic_approver' => $this->approver ? [
                 'employee_id' => (int) $this->approver->id,
                 'name' => $this->approver->full_name,
                 'employee_number' => $this->approver->ecode,
+                'position' => $this->approver->position?->title ?? $this->approver->designation,
                 'type' => $this->approverType,
+                'priority' => $this->assignment?->priority,
+                'role_label' => $this->assignment?->role_label,
             ] : null,
-            'fallback_candidates' => array_values(array_map(static fn (EmployeeModel $employee) => [
-                'employee_id' => (int) $employee->id,
-                'name' => $employee->full_name,
-                'employee_number' => $employee->ecode,
-                'position' => $employee->position?->title ?? $employee->designation,
-            ], $this->fallbackCandidates)),
+            'skipped_candidates' => $this->skippedCandidates,
         ];
     }
 }

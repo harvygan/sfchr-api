@@ -7,12 +7,20 @@ namespace App\Services;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
 use App\Models\EmployeeRetentionSetting;
+use App\Models\EmployeeRetentionSchedule;
+use App\ValueObjects\PayrollCutoff;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class RetentionPayrollSyncService
 {
+    public function __construct(
+        private readonly PayrollDeductionScheduleService $cutoffSchedule,
+        private readonly RetentionScheduleCalculator $scheduleCalculator
+    ) {
+    }
+
     public function createActiveSettingFromApprovedRequest(
         EmployeeRetentionRequest $request,
         ?int $actorUserId = null,
@@ -48,19 +56,72 @@ class RetentionPayrollSyncService
                 ]);
             }
 
+            $frequency = $this->cutoffSchedule->normalizeFrequency((string) $lockedRequest->deduction_frequency);
+            $filingStart = $lockedRequest->start_year && $lockedRequest->start_month && $lockedRequest->start_pay_period
+                ? new PayrollCutoff((int) $lockedRequest->start_year, (int) $lockedRequest->start_month, (int) $lockedRequest->start_pay_period)
+                : null;
+            $start = $this->cutoffSchedule->resolveNextAvailableForEmployee(
+                (int) $lockedRequest->employee_id,
+                $frequency,
+                null,
+                $filingStart
+            );
+            $end = new PayrollCutoff((int) $lockedRequest->end_year, (int) $lockedRequest->end_month, (int) $lockedRequest->end_pay_period);
+            $method = (string) ($lockedRequest->deduction_method ?: $lockedRequest->deduction_type);
+            $scheduleRows = $this->scheduleCalculator->schedule(
+                $start,
+                $end,
+                $frequency,
+                $method === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? (float) $lockedRequest->deduction_amount : null
+            );
+            $total = $method === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT
+                ? round(count($scheduleRows) * (float) $lockedRequest->deduction_amount, 2)
+                : null;
+
+            $lockedRequest->update([
+                'start_year' => $start->year,
+                'start_month' => $start->month,
+                'start_pay_period' => $start->cutoff,
+                'scheduled_installment_count' => count($scheduleRows),
+                'total_amount' => $total,
+            ]);
+
             $setting = EmployeeRetentionSetting::create([
                 'employee_id' => (int) $lockedRequest->employee_id,
                 'retention_request_id' => (int) $lockedRequest->id,
                 'deduction_amount' => round((float) $lockedRequest->deduction_amount, 2),
+                'deduction_percentage' => $lockedRequest->deduction_percentage,
                 'deduction_frequency' => $lockedRequest->deduction_frequency ?: 'semi_monthly',
-                'deduction_start_date' => $lockedRequest->deduction_start_date,
+                'deduction_start_date' => null,
                 'deduction_type' => $lockedRequest->deduction_type,
+                'deduction_method' => $method,
+                'start_year' => $start->year,
+                'start_month' => $start->month,
+                'start_pay_period' => $start->cutoff,
+                'end_year' => $end->year,
+                'end_month' => $end->month,
+                'end_pay_period' => $end->cutoff,
                 'status' => EmployeeRetentionSetting::STATUS_ACTIVE,
                 'started_at' => now(),
                 'ended_at' => null,
                 'created_by' => $actorUserId,
                 'updated_by' => $actorUserId,
             ]);
+
+            foreach ($scheduleRows as $row) {
+                EmployeeRetentionSchedule::create([
+                    'employee_retention_setting_id' => (int) $setting->id,
+                    'employee_retention_request_id' => (int) $lockedRequest->id,
+                    'installment_sequence' => (int) $row['installment'],
+                    'payroll_year' => (int) $row['year'],
+                    'payroll_month' => (int) $row['month'],
+                    'payroll_period' => (int) $row['cutoff'],
+                    'deduction_method' => $method,
+                    'scheduled_amount' => $row['amount'],
+                    'deducted_amount' => 0,
+                    'status' => EmployeeRetentionSchedule::STATUS_PENDING,
+                ]);
+            }
 
             $old = $lockedRequest->getOriginal();
             $lockedRequest->update([
@@ -84,7 +145,7 @@ class RetentionPayrollSyncService
                 userAgent: $userAgent
             );
 
-            return $setting->fresh(['retentionRequest']);
+            return $setting->fresh(['retentionRequest', 'schedules']);
         });
     }
 

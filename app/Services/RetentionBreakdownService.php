@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\EmployeeRetentionRequest;
+use App\Models\EmployeeRetentionSchedule;
 use App\Models\EmployeeRetentionSetting;
 use App\Models\EmployeeRetentionStopRequest;
 use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
-use Carbon\Carbon;
+use App\Models\PayrollDeductionArrear;
 
 class RetentionBreakdownService
 {
@@ -22,33 +23,41 @@ class RetentionBreakdownService
     public function forEmployee(int $employeeId): array
     {
         $settings = $this->retentionService->activeSettings($employeeId);
+        $scheduleSettings = EmployeeRetentionSetting::query()
+            ->where('employee_id', $employeeId)
+            ->whereIn('status', [EmployeeRetentionSetting::STATUS_ACTIVE, EmployeeRetentionSetting::STATUS_COMPLETED])
+            ->with(['retentionRequest', 'stopRequest', 'schedules.arrears', 'transactions'])
+            ->orderBy('id')
+            ->get();
         $requests = EmployeeRetentionRequest::query()->with('approvedSetting.stopRequest')->where('employee_id', $employeeId)->orderByDesc('id')->get();
         return [
             'summary' => $this->summary($employeeId, $settings),
             'authorizations' => $requests->map(fn ($request) => $this->authorizationRow($request))->values(),
-            'projected' => $this->aggregateProjection($settings),
+            'projected' => $this->aggregateProjection($scheduleSettings),
         ];
     }
 
     public function forSetting(EmployeeRetentionSetting $setting): array
     {
-        $setting->loadMissing(['retentionRequest', 'employee', 'stopRequest']);
+        $setting->loadMissing(['retentionRequest', 'employee', 'stopRequest', 'schedules.arrears']);
         $request = $setting->retentionRequest;
         if ($request) $request->setRelation('approvedSetting', $setting);
         $transactions = $this->transactionsForSetting($setting);
         $withdrawals = EmployeeRetentionWithdrawalRequest::query()->where('employee_id', $setting->employee_id)->latest('id')->get();
-        $authorized = round((float) ($request?->total_amount ?? 0), 2);
+        $authorized = $request?->deduction_method === EmployeeRetentionRequest::TYPE_PERCENTAGE
+            ? null
+            : round((float) ($request?->total_amount ?? 0), 2);
         $contributed = round((float) $transactions->sum('amount'), 2);
-        $successful = $transactions->where('transaction_type', EmployeeRetentionTransaction::TYPE_PAYROLL_DEDUCTION)->count();
+        $successful = $this->effectivePayrollDeductions($transactions)->count();
         $projection = $this->reconcileProjection($setting, $request, $transactions);
         return [
             'authorization' => $this->authorizationRow($request),
             'progress' => [
                 'authorized_amount' => $authorized,
                 'total_contributed' => $contributed,
-                'remaining_authorized' => max(0, round($authorized - $contributed, 2)),
+                'remaining_authorized' => $authorized === null ? null : max(0, round($authorized - $contributed, 2)),
                 'successful_deductions' => $successful,
-                'last_successful_deduction' => optional($transactions->firstWhere('transaction_type', EmployeeRetentionTransaction::TYPE_PAYROLL_DEDUCTION)?->created_at)->format('Y-m-d H:i:s'),
+                'last_successful_deduction' => optional($this->effectivePayrollDeductions($transactions)->sortByDesc('id')->first()?->created_at)->format('Y-m-d H:i:s'),
                 'employee_available_balance' => $this->retentionService->currentBalance((int) $setting->employee_id),
             ],
             'projected' => $projection,
@@ -56,6 +65,10 @@ class RetentionBreakdownService
                 'id' => (int) $transaction->id, 'date' => optional($transaction->created_at)->format('Y-m-d H:i:s'),
                 'amount' => (float) $transaction->amount, 'type' => $transaction->transaction_type,
                 'running_balance' => (float) $transaction->running_balance, 'payroll_run_key' => $transaction->payroll_run_key,
+                'payroll_month' => $transaction->payroll_month ? (int) $transaction->payroll_month : null,
+                'payroll_year' => $transaction->payroll_year ? (int) $transaction->payroll_year : null,
+                'payroll_period' => $transaction->payroll_period ? (int) $transaction->payroll_period : null,
+                'coverage_type' => $transaction->payroll_coverage_type,
                 'coverage_from' => optional($transaction->payroll_coverage_from)->format('Y-m-d'),
                 'coverage_to' => optional($transaction->payroll_coverage_to)->format('Y-m-d'), 'reference_no' => $transaction->reference_no,
             ])->values(),
@@ -92,8 +105,14 @@ class RetentionBreakdownService
     {
         $setting = $request?->approvedSetting;
         $transactions = $setting ? $this->transactionsForSetting($setting) : collect();
-        $authorized = (float)($request?->total_amount ?? 0); $contributed = (float)$transactions->sum('amount');
-        return ['id'=>(int)($request?->id ?? 0),'setting_id'=>(int)($setting?->id ?? 0),'reference_no'=>$request?->reference_no,'request_origin'=>$request?->request_origin,'employee_id'=>(int)($request?->employee_id ?? 0),'authorized_amount'=>$authorized,'deduction_amount'=>(float)($request?->deduction_amount ?? 0),'deduction_frequency'=>$request?->deduction_frequency,'deduction_frequency_label'=>$this->scheduleCalculator->label($request?->deduction_frequency),'deduction_start_date'=>optional($request?->deduction_start_date)->format('Y-m-d'),'total_contributed'=>round($contributed,2),'remaining_authorized'=>max(0,round($authorized-$contributed,2)),'status'=>$setting?->status ?? $request?->status,'operations_manager'=>$request?->operations_manager_snapshot,'operations_manager_status'=>$request?->operations_manager_status,'stop_status'=>$setting?->stopRequest?->status];
+        $percentage = $request?->deduction_method === EmployeeRetentionRequest::TYPE_PERCENTAGE;
+        $authorized = $percentage ? null : (float) ($request?->total_amount ?? 0);
+        $contributed = (float) $transactions->sum('amount');
+        $start = $request?->start_year && $request?->start_month && $request?->start_pay_period
+            ? (new \App\ValueObjects\PayrollCutoff((int) $request->start_year, (int) $request->start_month, (int) $request->start_pay_period))->label()
+            : optional($request?->deduction_start_date)->format('Y-m-d');
+
+        return ['id'=>(int)($request?->id ?? 0),'setting_id'=>(int)($setting?->id ?? 0),'reference_no'=>$request?->reference_no,'request_origin'=>$request?->request_origin,'employee_id'=>(int)($request?->employee_id ?? 0),'authorized_amount'=>$authorized,'deduction_amount'=>(float)($request?->deduction_amount ?? 0),'deduction_percentage'=>$request?->deduction_percentage,'deduction_method'=>$request?->deduction_method,'deduction_frequency'=>$request?->deduction_frequency,'deduction_frequency_label'=>$this->scheduleCalculator->label($request?->deduction_frequency),'deduction_start_date'=>$start,'total_contributed'=>round($contributed,2),'remaining_authorized'=>$authorized === null ? null : max(0,round($authorized-$contributed,2)),'status'=>$setting?->status ?? $request?->status,'operations_manager'=>$request?->operations_manager_snapshot,'operations_manager_status'=>$request?->operations_manager_status,'stop_status'=>$setting?->stopRequest?->status];
     }
 
     private function remainingInstallment(EmployeeRetentionSetting $setting): float
@@ -116,38 +135,83 @@ class RetentionBreakdownService
                     'monthly_amount' => 0.0,
                     'projected_total' => 0.0,
                     'authorization_count' => 0,
+                    'semi_monthly_percentage_rates' => [],
+                    'monthly_percentage_rates' => [],
+                    'percentage_rates' => [],
+                    'deferred_amount' => 0.0,
                     'status' => 'posted',
                 ];
                 $frequency = $this->scheduleCalculator->normalize($setting->deduction_frequency);
                 $amountKey = $frequency === RetentionScheduleCalculator::FREQUENCY_MONTHLY_MONTH_END
                     ? 'monthly_amount'
                     : 'semi_monthly_amount';
-                $rows[$key][$amountKey] = round($rows[$key][$amountKey] + (float) $row['amount'], 2);
-                $rows[$key]['projected_total'] = round($rows[$key]['projected_total'] + (float) $row['amount'], 2);
+                if ($row['deduction_method'] === EmployeeRetentionRequest::TYPE_PERCENTAGE) {
+                    $rows[$key][$amountKey.'_percentage_rates'][] = (float) $row['deduction_percentage'];
+                    $rows[$key]['percentage_rates'][] = (float) $row['deduction_percentage'];
+                    $knownAmount = $row['actual_amount'] ?? (($row['deferred_amount'] ?? 0) > 0 ? $row['deferred_amount'] : null);
+                    if ($knownAmount !== null) {
+                        $rows[$key][$amountKey] = round($rows[$key][$amountKey] + (float) $knownAmount, 2);
+                        $rows[$key]['projected_total'] = round($rows[$key]['projected_total'] + (float) $knownAmount, 2);
+                    }
+                } else {
+                    $rows[$key][$amountKey] = round($rows[$key][$amountKey] + (float) $row['amount'], 2);
+                    $rows[$key]['projected_total'] = round($rows[$key]['projected_total'] + (float) $row['amount'], 2);
+                }
                 $rows[$key]['authorization_count']++;
-                if ($row['status'] !== 'posted') {
-                    $rows[$key]['status'] = $row['status'] === 'stopped' ? 'stopped' : 'projected';
+                $rows[$key]['deferred_amount'] = round(
+                    $rows[$key]['deferred_amount'] + (float) ($row['deferred_amount'] ?? 0),
+                    2
+                );
+                if ($row['status'] === 'deferred_minimum_take_home') {
+                    $rows[$key]['status'] = 'deferred_minimum_take_home';
+                } elseif ($row['status'] !== 'posted' && $rows[$key]['status'] !== 'deferred_minimum_take_home') {
+                    $rows[$key]['status'] = in_array($row['status'], ['stopped', 'reversed'], true)
+                        ? $row['status']
+                        : 'projected';
                 }
             }
         }
 
-        return array_values($rows);
+        return collect($rows)->map(function (array $row): array {
+            foreach (['semi_monthly', 'monthly', ''] as $prefix) {
+                $key = $prefix === '' ? 'percentage_rates' : $prefix.'_percentage_rates';
+                $rates = array_values(array_unique($row[$key]));
+                $displayKey = $prefix === '' ? 'percentage_display' : $prefix.'_percentage_display';
+                $row[$displayKey] = $rates === []
+                    ? ''
+                    : implode(' + ', array_map(fn (float $rate): string => rtrim(rtrim(number_format($rate, 4, '.', ''), '0'), '.').'%', $rates)).' of Gross Income';
+                unset($row[$key]);
+            }
+
+            $row['status_display'] = match ($row['status']) {
+                'posted' => 'Deducted',
+                'deferred_minimum_take_home' => 'Deferred — Minimum Take-Home',
+                'reversed' => 'Reversed',
+                'stopped' => 'Stopped',
+                default => 'Scheduled',
+            };
+
+            return $row;
+        })->values()->all();
     }
 
     private function eligibleSettings($settings)
     {
-        return $settings->filter(fn (EmployeeRetentionSetting $setting) => $this->remainingInstallment($setting) > 0);
+        return $settings->filter(fn (EmployeeRetentionSetting $setting) => $setting->relationLoaded('schedules')
+            ? $setting->schedules->whereIn('status', ['pending', 'reversed', 'deducted'])->isNotEmpty()
+            : $setting->schedules()->whereIn('status', ['pending', 'reversed', 'deducted'])->exists());
     }
 
     private function configuredTotals($settings): array
     {
-        $configured15th = $settings
-            ->filter(fn ($setting) => $this->scheduleCalculator->normalize($setting->deduction_frequency) === RetentionScheduleCalculator::FREQUENCY_SEMI_MONTHLY)
+        $fixed = $settings->filter(fn ($setting) => ($setting->deduction_method ?: $setting->deduction_type) === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT);
+        $configured15th = $fixed
+            ->filter(fn ($setting) => in_array($this->scheduleCalculator->normalize($setting->deduction_frequency), [RetentionScheduleCalculator::FREQUENCY_SEMI_MONTHLY, RetentionScheduleCalculator::FREQUENCY_MONTHLY_FIRST_CUTOFF], true))
             ->sum(fn ($setting) => $this->remainingInstallment($setting));
 
         return [
             'configured_15th_amount' => round((float) $configured15th, 2),
-            'configured_month_end_amount' => round((float) $settings->sum(fn ($setting) => $this->remainingInstallment($setting)), 2),
+            'configured_month_end_amount' => round((float) $fixed->filter(fn ($setting) => in_array($this->scheduleCalculator->normalize($setting->deduction_frequency), [RetentionScheduleCalculator::FREQUENCY_SEMI_MONTHLY, RetentionScheduleCalculator::FREQUENCY_MONTHLY_MONTH_END], true))->sum(fn ($setting) => $this->remainingInstallment($setting)), 2),
         ];
     }
 
@@ -160,8 +224,60 @@ class RetentionBreakdownService
 
     private function reconcileProjection(EmployeeRetentionSetting $setting, ?EmployeeRetentionRequest $request, $transactions): array
     {
-        $rows=$this->scheduleCalculator->projected($setting,$request); $posted=$transactions->where('transaction_type',EmployeeRetentionTransaction::TYPE_PAYROLL_DEDUCTION); $stoppedAt=$setting->stopped_at;
-        foreach($rows as &$row){$date=Carbon::parse($row['scheduled_date']); $period=$row['payroll_cutoff']==='15th Payroll'?1:2; $isPosted=$posted->contains(fn($transaction)=>(int)$transaction->payroll_year===$date->year&&(int)$transaction->payroll_month===$date->month&&(int)$transaction->payroll_period===$period); $row['status']=$isPosted?'posted':($stoppedAt&&$date->gt($stoppedAt)?'stopped':'projected');}
+        $setting->loadMissing('schedules.arrears');
+        $rows = $this->scheduleCalculator->projected($setting, $request);
+        $posted = $this->effectivePayrollDeductions($transactions);
+        $schedules = $setting->schedules->keyBy(fn (EmployeeRetentionSchedule $schedule): int => (int) $schedule->id);
+        foreach ($rows as &$row) {
+            $postedTransaction = $posted->first(fn ($transaction) =>
+                ($row['schedule_id'] !== null && (int) $transaction->employee_retention_schedule_id === $row['schedule_id'])
+                || (
+                    (int) $transaction->payroll_year === $row['year']
+                    && (int) $transaction->payroll_month === $row['month']
+                    && (int) $transaction->payroll_period === $row['cutoff']
+                )
+            );
+            $schedule = $row['schedule_id'] === null ? null : $schedules->get($row['schedule_id']);
+            $openArrears = $schedule?->arrears
+                ?->where('source_type', PayrollDeductionArrear::SOURCE_RETENTION)
+                ->where('status', PayrollDeductionArrear::STATUS_OPEN)
+                ?? collect();
+            $deferredAmount = round((float) $openArrears->sum('remaining_amount'), 2);
+            $storedStatus = (string) $row['status'];
+            $row['actual_amount'] = $postedTransaction ? (float) $postedTransaction->amount : null;
+            $row['deferred_amount'] = $deferredAmount;
+            $row['arrears_reason'] = $openArrears->pluck('reason_code')->filter()->unique()->values()->all();
+            $row['status'] = $postedTransaction
+                ? 'posted'
+                : ($deferredAmount > 0
+                    ? 'deferred_minimum_take_home'
+                    : match ($storedStatus) {
+                    EmployeeRetentionSchedule::STATUS_REVERSED => 'reversed',
+                    EmployeeRetentionSchedule::STATUS_CANCELLED => 'stopped',
+                    default => 'projected',
+                });
+            $row['status_display'] = match ($row['status']) {
+                'posted' => 'Deducted',
+                'deferred_minimum_take_home' => 'Deferred — Minimum Take-Home',
+                'reversed' => 'Reversed',
+                'stopped' => 'Stopped',
+                default => 'Scheduled',
+            };
+        }
         return $rows;
+    }
+
+    private function effectivePayrollDeductions($transactions)
+    {
+        $reversedIds = $transactions
+            ->where('transaction_type', EmployeeRetentionTransaction::TYPE_REVERSAL)
+            ->pluck('reference_no')
+            ->map(fn ($reference) => preg_match('/^reversal:(\d+)$/', (string) $reference, $matches) ? (int) $matches[1] : 0)
+            ->filter()
+            ->all();
+
+        return $transactions
+            ->where('transaction_type', EmployeeRetentionTransaction::TYPE_PAYROLL_DEDUCTION)
+            ->reject(fn ($transaction) => in_array((int) $transaction->id, $reversedIds, true));
     }
 }

@@ -52,8 +52,8 @@ class LegacyRoleManifestContractTest extends TestCase
 
     public function test_permission_manifest_remains_exact_and_disjoint(): void
     {
-        $this->assertCount(273, PermissionContextSeeder::ADMIN_PERMISSIONS);
-        $this->assertCount(79, PermissionContextSeeder::EMPLOYEE_PERMISSIONS);
+        $this->assertCount(276, PermissionContextSeeder::ADMIN_PERMISSIONS);
+        $this->assertCount(84, PermissionContextSeeder::EMPLOYEE_PERMISSIONS);
         $this->assertCount(1, PermissionContextSeeder::SHARED_PERMISSIONS);
         $this->assertContains('employee official business print', PermissionContextSeeder::SHARED_PERMISSIONS);
         $this->assertContains('employee leave print', PermissionContextSeeder::EMPLOYEE_PERMISSIONS);
@@ -63,8 +63,10 @@ class LegacyRoleManifestContractTest extends TestCase
             PermissionContextSeeder::EMPLOYEE_PERMISSIONS,
             PermissionContextSeeder::SHARED_PERMISSIONS
         );
-        $this->assertCount(353, array_unique($all));
-        $this->assertCount(353, PermissionContextSeeder::contextMap());
+        $this->assertCount(361, array_unique($all));
+        $this->assertCount(361, PermissionContextSeeder::contextMap());
+        $this->assertSame('admin', PermissionContextSeeder::contextMap()['view approver setup']);
+        $this->assertSame('admin', PermissionContextSeeder::contextMap()['manage approver setup']);
         $this->assertSame('shared', PermissionContextSeeder::contextMap()['employee official business print']);
         $this->assertSame('employee', PermissionContextSeeder::contextMap()['employee leave print']);
     }
@@ -102,6 +104,8 @@ class LegacyRoleManifestContractTest extends TestCase
                 }
             }
 
+            ksort($expected, SORT_STRING);
+            ksort($actual, SORT_STRING);
             $this->assertSame($expected, $actual, $file);
         }
     }

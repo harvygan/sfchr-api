@@ -227,19 +227,10 @@ class EmployeeOvertimeRequestController extends Controller
             $departmentApprover = $legacyOvertime->notedBy;
             $departmentApproverSource = null;
         } else {
-            if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
-                if ($resolution->fallbackCandidates === []) {
-                    throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
-                }
-                try {
-                    $departmentApprover = $this->departmentApproverResolver->validateManualSelection($employee, 'overtime_request', $validated['inclusive_from'], $validated['inclusive_to'], (int) ($validated['department_approver_employee_id'] ?? 0));
-                } catch (\InvalidArgumentException $e) {
-                    throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
-                }
-                $departmentApproverSource = DepartmentApproverResolver::SOURCE_MANUAL;
-            } else {
-                $departmentApprover = $resolution->approver;
-                $departmentApproverSource = $resolution->approverType;
+            $departmentApprover = $resolution->approver;
+            $departmentApproverSource = $resolution->approverType;
+            if (! $departmentApprover) {
+                throw ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
             }
         }
 

@@ -64,8 +64,13 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
                 $this->persistEvalRow($dtrid, $date, $eval);
                 continue;
             }
+<<<<<<< HEAD
             $logs = $this->resolveMachineLogsForDate($dtrid, $date);
 
+=======
+
+            $logs = $this->resolveMachineLogsForDate($dtrid, $date, $schedule);
+>>>>>>> 35b9e8a2bd70ba649d5dd1e778d9d6337931050d
             if ($logs->isEmpty()) {
                 $existingRow = $this->resolveCurrentDtrRow($dtrid, $date);
 
@@ -215,30 +220,74 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         $print->save();
     }
 
-    private function resolveMachineLogsForDate(string $dtrid, string $date): Collection
+    private function resolveMachineLogsForDate(string $dtrid, string $date, array $schedule = []): Collection
     {
         if (!Schema::hasTable('dtrmac')) {
             return collect();
         }
 
+        $dates = [$date];
+        $overnightEnd = $this->overnightScheduleEnd($schedule);
+        if ($overnightEnd !== null) {
+            $dates[] = date('Y-m-d', strtotime($date . ' +1 day'));
+        }
+
         return DB::table('dtrmac')
             ->where('emid', $dtrid)
-            ->where('ddate', $date)
+            ->whereIn('ddate', $dates)
+            ->orderBy('ddate')
             ->orderBy('dtime')
+<<<<<<< HEAD
 <<<<<<< HEAD
             ->get();
 
 =======
             ->get(['dtime', 'dtype'])
             ->map(function ($row) {
+=======
+            ->get(['ddate', 'dtime', 'dtype'])
+            ->map(function ($row) use ($date, $overnightEnd) {
+                $time = $this->normalizeNullableTime($row->dtime ?? null);
+                $rowDate = date('Y-m-d', strtotime((string) ($row->ddate ?? $date)));
+
+>>>>>>> 35b9e8a2bd70ba649d5dd1e778d9d6337931050d
                 return [
-                    'time' => $this->normalizeNullableTime($row->dtime ?? null),
+                    'time' => $time,
                     'type' => $this->normalizePunchType($row->dtype ?? null),
+                    'occurred_at' => $rowDate . ' ' . ($time ?? '00:00:00'),
+                    'is_overnight_continuation' => $rowDate !== $date,
+                    'overnight_end' => $overnightEnd,
                 ];
             })
-            ->filter(fn ($row) => ! empty($row['time']))
+            ->filter(function ($row) {
+                if (empty($row['time'])) {
+                    return false;
+                }
+
+                if (!$row['is_overnight_continuation']) {
+                    return true;
+                }
+
+                return $row['overnight_end'] !== null
+                    && $this->minutesOfDay($row['time']) <= $this->minutesOfDay($row['overnight_end']);
+            })
+            ->sortBy('occurred_at')
             ->values();
 >>>>>>> ac9e6eb2f2407348568f8c431267d5074f66173a
+    }
+
+    private function overnightScheduleEnd(array $schedule): ?string
+    {
+        foreach ([['am_in', 'am_out'], ['pm_in', 'pm_out']] as [$in, $out]) {
+            $start = $this->normalizeNullableTime($schedule[$in] ?? null);
+            $end = $this->normalizeNullableTime($schedule[$out] ?? null);
+
+            if ($start !== null && $end !== null && $this->minutesOfDay($end) < $this->minutesOfDay($start)) {
+                return $end;
+            }
+        }
+
+        return null;
     }
 
     private function resolveScheduleForDate(int $employeeId, string $dtrid, string $date): array
@@ -364,19 +413,25 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         $typedLogs = $logs
             ->map(function ($log) {
                 if (is_array($log)) {
+                    $time = $this->normalizeNullableTime($log['time'] ?? null);
+
                     return [
-                        'time' => $this->normalizeNullableTime($log['time'] ?? null),
+                        'time' => $time,
                         'type' => $this->normalizePunchType($log['type'] ?? null),
+                        'occurred_at' => $log['occurred_at'] ?? $time,
                     ];
                 }
 
+                $time = $this->normalizeNullableTime($log);
+
                 return [
-                    'time' => $this->normalizeNullableTime($log),
+                    'time' => $time,
                     'type' => null,
+                    'occurred_at' => $time,
                 ];
             })
             ->filter(fn ($log) => ! empty($log['time']))
-            ->sortBy('time')
+            ->sortBy('occurred_at')
             ->values();
 
         $typedRow = $this->classifyPunchesByType($typedLogs, $schedule);
@@ -798,31 +853,37 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         $amHasCompletePair = $amInTime !== null && $amOutTime !== null;
         $pmHasCompletePair = $pmInTime !== null && $pmOutTime !== null;
 
-        $amIn = $pmHasCompletePair && $amInTime === null && $amOutTime === null
-            ? 0
-            : $this->lateFromIn($amInTime, $schedule['am_in']);
-        $amOut = $pmHasCompletePair && $amInTime === null && $amOutTime === null
-            ? 0
-            : $this->lateFromOut($amOutTime, $schedule['am_out']);
-        $pmIn = $amHasCompletePair && $pmInTime === null && $pmOutTime === null
-            ? 0
-            : $this->lateFromIn($pmInTime, $schedule['pm_in']);
-        $pmOut = $amHasCompletePair && $pmInTime === null && $pmOutTime === null
-            ? 0
-            : $this->lateFromOut($pmOutTime, $schedule['pm_out']);
+        // The print format represents a single biometric punch as a half-day
+        // record. There is no missing arrival/departure pair to penalize in
+        // that case; otherwise one punch becomes a false late + undertime
+        // combination (for example, 07:56 on Aug 12 became 2h + 6h).
+        if ($this->isSinglePunchHalfDayRow($row)) {
+            return [
+                'nlateam' => 0,
+                'nlateoutam' => 0,
+                'nlatepm' => 0,
+                'nlateoutpm' => 0,
+                'otime' => $this->computeApprovedOtMinutes($employee, $date, $row, false),
+                'nday' => $dayCode,
+            ];
+        }
+
+        // A half-day is represented by an incomplete AM or PM pair. That
+        // half is already valued as 0.5 day, so neither its missing punch nor
+        // its remaining punch should create a late/undertime penalty. Only a
+        // complete half-day pair is evaluated for late and undertime.
+        $amIn = $amHasCompletePair ? $this->lateFromIn($amInTime, $schedule['am_in']) : 0;
+        $amOut = $amHasCompletePair ? $this->lateFromOut($amOutTime, $schedule['am_out']) : 0;
+        $pmIn = $pmHasCompletePair ? $this->lateFromIn($pmInTime, $schedule['pm_in']) : 0;
+        $pmOut = $pmHasCompletePair ? $this->lateFromOut($pmOutTime, $schedule['pm_out']) : 0;
 
         if ($this->isContinuousSingleInOutRow($row)) {
             $amOut = 0;
             $pmIn = 0;
-            $pmOut = $this->lateFromOut($row->pmout, $schedule['pm_out']);
-        }
-
-        if ($this->isSingleAmInPmInRow($row)) {
-            $amOut = 0;
-            // A PM IN without a PM OUT does not prove that the PM half was
-            // completed. Preserve the established missing-half marker.
-            $pmIn = 120;
-            $pmOut = 120;
+            // The two-punch continuous row is printed with Half Day markers
+            // for the missing AM OUT and PM IN. Do not turn the PM OUT into
+            // undertime while that row is being treated as half-day data.
+            $pmOut = 0;
         }
 
         if ($pmOut === 240 && $row && $this->approvedOtCoversMissingPmOut($employee, $date, $row)) {
@@ -1092,16 +1153,20 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             && ! empty($this->normalizeNullableTime($row->pmout ?? null));
     }
 
-    private function isSingleAmInPmInRow(?DtrRec $row): bool
+    private function isSinglePunchHalfDayRow(?DtrRec $row): bool
     {
         if (! $row) {
             return false;
         }
 
-        return ! empty($this->normalizeNullableTime($row->amin ?? null))
-            && empty($this->normalizeNullableTime($row->amout ?? null))
-            && ! empty($this->normalizeNullableTime($row->pmin ?? null))
-            && empty($this->normalizeNullableTime($row->pmout ?? null));
+        $punches = [
+            $this->normalizeNullableTime($row->amin ?? null),
+            $this->normalizeNullableTime($row->amout ?? null),
+            $this->normalizeNullableTime($row->pmin ?? null),
+            $this->normalizeNullableTime($row->pmout ?? null),
+        ];
+
+        return count(array_filter($punches, static fn (?string $punch): bool => $punch !== null)) === 1;
     }
 
     private function approvedRecordWindow(Ovtimerec $approval): ?array

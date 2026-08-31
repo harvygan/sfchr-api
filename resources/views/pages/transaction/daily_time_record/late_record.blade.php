@@ -98,6 +98,7 @@
             <select class="form-select" id="lateCutoff">
               <option value="1" selected>15th of the Month</option>
               <option value="2">30th of the Month</option>
+              <option value="3">15th and 30th of the Month</option>
             </select>
           </div>
         </div>
@@ -206,6 +207,7 @@
                 <select class="form-select" id="lateSalaryPostCutoff">
                   <option value="1">15th of the Month</option>
                   <option value="2">30th of the Month</option>
+                  <option value="3">15th and 30th of the Month</option>
                 </select>
               </div>
               <div class="col-md-2">

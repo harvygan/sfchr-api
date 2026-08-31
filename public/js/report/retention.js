@@ -14,7 +14,8 @@ function escapeHtml(value) {
 
 function badge(status) {
     const colors = { pending: 'warning', approved: 'info', rejected: 'danger', cancelled: 'secondary', completed: 'success' };
-    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(String(status || '').replaceAll('_', ' '))}</span>`;
+    const label = String(status || '').replaceAll('_', ' ');
+    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(label ? label.charAt(0).toUpperCase() + label.slice(1) : '')}</span>`;
 }
 
 function monthName(month) {
@@ -27,12 +28,16 @@ function payPeriodLabel(period) {
 }
 
 function retentionSummaryParams() {
-    return new URLSearchParams({month: $('#retentionSummaryMonth').val() || '', year: $('#retentionSummaryYear').val() || '', period_id: $('#retentionSummaryPeriod').val() || '', branch_id: $('#retentionSummaryBranch').val() || '', department_id: $('#retentionSummaryDepartment').val() || '', date_from: $('#retentionSummaryDateFrom').val() || '', date_to: $('#retentionSummaryDateTo').val() || ''}).toString();
+    return new URLSearchParams({month: $('#retentionSummaryMonth').val() || '', year: $('#retentionSummaryYear').val() || '', period_id: $('#retentionSummaryPeriod').val() || '', branch_id: $('#retentionSummaryBranch').val() || '', department_id: $('#retentionSummaryDepartment').val() || ''}).toString();
 }
 
 function authorizationParams() { return new URLSearchParams(filters()).toString(); }
 
-function activeExportParams() { return $('#retentionReportMode').val() === 'summary' ? retentionSummaryParams() : authorizationParams(); }
+function currentRetentionMode() {
+    return $('#retentionReportTabs .nav-link.active').data('retention-mode') || 'authorization';
+}
+
+function activeExportParams() { return currentRetentionMode() === 'summary' ? retentionSummaryParams() : authorizationParams(); }
 
 function loadRetentionPayrollSummary() {
     request({method: 'GET', url: ROUTES.payrollSummary, data: Object.fromEntries(new URLSearchParams(retentionSummaryParams())), successCallback: function (response) {
@@ -69,16 +74,102 @@ function validationError(xhr, fallback) {
     Swal.fire('Error', xhr?.responseJSON?.message || fallback, 'error');
 }
 
+function retentionFooterHost() {
+    return document.querySelector('.dt-bottom-host[data-table-host="retentionReportTable"]');
+}
+
+function retentionFooterInfoText(info) {
+    if (!info || info.recordsDisplay === 0) {
+        return 'Showing 0 to 0 of 0 entries';
+    }
+
+    return `Showing ${info.start + 1} to ${info.end} of ${info.recordsDisplay} entries`;
+}
+
+function retentionFooterPages(currentPage, totalPages) {
+    const pages = [];
+    const start = Math.max(0, currentPage - 1);
+    const end = Math.min(totalPages - 1, currentPage + 1);
+
+    for (let page = start; page <= end; page += 1) {
+        pages.push(page);
+    }
+
+    return pages;
+}
+
+function renderRetentionFooter() {
+    const host = retentionFooterHost();
+    if (!host || !retentionReportTable) return;
+
+    const info = retentionReportTable.page.info();
+    const currentPage = info.page;
+    const totalPages = Math.max(info.pages, 1);
+    const currentLength = retentionReportTable.page.len();
+    const pages = retentionFooterPages(currentPage, totalPages).map(page => `
+        <button type="button" class="dt-page-btn${page === currentPage ? ' is-active' : ''}" data-page="${page}">${page + 1}</button>
+    `).join('');
+
+    host.innerHTML = `
+        <div class="dt-bottom">
+            <div class="dt-footer__length">
+                <label class="dt-footer__label">
+                    <select class="dt-footer__select form-select form-select-sm" data-role="length">
+                        <option value="10" ${currentLength === 10 ? 'selected' : ''}>10</option>
+                        <option value="25" ${currentLength === 25 ? 'selected' : ''}>25</option>
+                        <option value="50" ${currentLength === 50 ? 'selected' : ''}>50</option>
+                        <option value="100" ${currentLength === 100 ? 'selected' : ''}>100</option>
+                    </select>
+                    <span>entries per page</span>
+                </label>
+            </div>
+            <div class="dt-footer__info">${retentionFooterInfoText(info)}</div>
+            <div class="dt-footer__paginate">
+                <button type="button" class="dt-page-btn${currentPage <= 0 ? ' is-disabled' : ''}" data-page="first" ${currentPage <= 0 ? 'disabled' : ''}>&laquo;</button>
+                <button type="button" class="dt-page-btn${currentPage <= 0 ? ' is-disabled' : ''}" data-page="prev" ${currentPage <= 0 ? 'disabled' : ''}>&lsaquo;</button>
+                ${pages}
+                <button type="button" class="dt-page-btn${currentPage >= totalPages - 1 ? ' is-disabled' : ''}" data-page="next" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&rsaquo;</button>
+                <button type="button" class="dt-page-btn${currentPage >= totalPages - 1 ? ' is-disabled' : ''}" data-page="last" ${currentPage >= totalPages - 1 ? 'disabled' : ''}>&raquo;</button>
+            </div>
+        </div>
+    `;
+
+    host.querySelector('[data-role="length"]').addEventListener('change', function () {
+        retentionReportTable.page.len(Number(this.value)).draw();
+    });
+
+    host.querySelectorAll('[data-page]').forEach(button => {
+        button.addEventListener('click', function () {
+            const target = this.getAttribute('data-page');
+
+            if (target === 'first') return retentionReportTable.page('first').draw('page');
+            if (target === 'prev') return retentionReportTable.page('previous').draw('page');
+            if (target === 'next') return retentionReportTable.page('next').draw('page');
+            if (target === 'last') return retentionReportTable.page('last').draw('page');
+
+            return retentionReportTable.page(Number(target)).draw('page');
+        });
+    });
+}
+
 function initTable() {
     retentionReportTable = $('#retentionReportTable').DataTable({
+        processing: true,
         paging: true,
         searching: true,
         ordering: false,
+        lengthChange: true,
         autoWidth: false,
-        scrollX: true,
-        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        responsive: false,
+        scrollX: false,
+        pageLength: 10,
+        dom: "<'dt-scroll'tr>",
+        columnDefs: [{ targets: [-1], orderable: false, searchable: false, className: 'text-end' }],
+        drawCallback: renderRetentionFooter,
         language: { emptyTable: 'No retention authorization requests found.' }
     });
+
+    renderRetentionFooter();
 
     $('#retentionReportSearch').on('keyup', function () {
         retentionReportTable.search(this.value).draw();
@@ -123,7 +214,7 @@ function loadRows() {
                 retentionReportTable.row.add([
                     escapeHtml(row.reference_no || ''),
                     `${escapeHtml(row.employee_code || '')} ${escapeHtml(row.employee_name || '')}`,
-                    money(row.deduction_amount),
+                    escapeHtml(row.deduction_display || money(row.deduction_amount)),
                     badge(row.status),
                     escapeHtml(row.approval_date || ''),
                     escapeHtml(row.created_by || ''),
@@ -205,7 +296,7 @@ function showDetails(id) {
                     { label: 'Operations Manager', value: snapshots.operations_manager }
                 ])}
                 ${detailBlock('Deduction Details', [
-                    { label: 'Deduction Amount', value: money(row.deduction_amount) },
+                    { label: 'Deduction', value: row.deduction_display || money(row.deduction_amount) },
                     { label: 'Total Amount', value: row.total_amount ? money(row.total_amount) : 'Open-ended' },
                     { label: 'Schedule', value: row.payment_schedule || 'Every payroll period' },
                     { label: 'Start Period', value: `${monthName(row.start_month)} ${row.start_year || '-'} / ${payPeriodLabel(row.start_pay_period)}` },
@@ -223,9 +314,9 @@ function showDetails(id) {
             request({ method: 'GET', url: ROUTES.breakdown.replace('__ID__', id), successCallback: function (breakdownResponse) {
                 const data = breakdownResponse.data || {};
                 const balances = data.balances || {};
-                const projected = (data.projected || []).map(item => `<tr><td>${item.installment}</td><td>${escapeHtml(item.scheduled_date)}</td><td>${escapeHtml(item.payroll_cutoff)}</td><td>${money(item.amount)}</td><td>${money(item.projected_remaining)}</td></tr>`).join('') || '<tr><td colspan="5">No projected deductions available.</td></tr>';
+                const projected = (data.projected || []).map(item => { const percentage = item.deduction_method === 'percentage'; const method = percentage ? `${item.deduction_percentage}% of Gross Income` : 'Fixed amount per cutoff'; const amount = item.actual_amount !== null && item.actual_amount !== undefined ? money(item.actual_amount) : (percentage ? 'Calculated at payroll' : money(item.amount)); return `<tr><td>${item.installment}</td><td>${escapeHtml(item.scheduled_date)}</td><td>${escapeHtml(item.payroll_cutoff)}</td><td>${escapeHtml(method)}</td><td>${escapeHtml(amount)}</td><td>${escapeHtml(item.status_display || item.status)}</td></tr>`; }).join('') || '<tr><td colspan="6">No deduction schedule is available.</td></tr>';
                 const actual = (data.actual || []).map(item => `<tr><td>${escapeHtml(item.date)}</td><td>${escapeHtml(item.type)}</td><td>${money(item.amount)}</td><td>${money(item.running_balance)}</td><td>${escapeHtml(item.payroll_run_key || item.reference_no || '')}</td></tr>`).join('') || '<tr><td colspan="5">No actual retention deductions have been posted.</td></tr>';
-                $('#retentionBreakdownBody').html(`<div class="row g-2 mb-3">${[['Authorized',balances.authorized_amount],['Actual Saved',balances.actual_saved],['Withdrawn',balances.withdrawn],['Available',balances.current_available],['Remaining Authorized',balances.remaining_authorized]].map(item => `<div class="col-md-2"><small class="text-muted">${item[0]}</small><div class="fw-semibold">${money(item[1])}</div></div>`).join('')}</div><h6>Projected Plan</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>No.</th><th>Payroll Date</th><th>Cutoff</th><th>Amount</th><th>Remaining</th></tr></thead><tbody>${projected}</tbody></table></div><h6 class="mt-3">Actual Payroll Deduction History</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Balance</th><th>Payroll Run</th></tr></thead><tbody>${actual}</tbody></table></div>`);
+                $('#retentionBreakdownBody').html(`<div class="row g-2 mb-3">${[['Authorized',balances.authorized_amount],['Actual Saved',balances.actual_saved],['Withdrawn',balances.withdrawn],['Available',balances.current_available],['Remaining Authorized',balances.remaining_authorized]].map(item => `<div class="col-md-2"><small class="text-muted">${item[0]}</small><div class="fw-semibold">${money(item[1])}</div></div>`).join('')}</div><h6>Deduction Schedule</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>No.</th><th>Payroll Date</th><th>Cutoff</th><th>Method</th><th>Actual Amount</th><th>Status</th></tr></thead><tbody>${projected}</tbody></table></div><h6 class="mt-3">Actual Payroll Deduction History</h6><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>Balance</th><th>Payroll Run</th></tr></thead><tbody>${actual}</tbody></table></div>`);
             }});
         },
         errorCallback: function (xhr) {
@@ -274,20 +365,26 @@ $(function () {
         $('#retentionAuthorizationFilters').toggleClass('d-none', summary);
         $('#btnRetentionPrintSettings').toggleClass('d-none', summary);
         $('#retentionReportSearch').toggleClass('d-none', summary);
+        $('#retentionReportTabs .nav-link').each(function () {
+            const active = $(this).data('retention-mode') === mode;
+            $(this).toggleClass('active', active).attr('aria-selected', active ? 'true' : 'false');
+        });
         $('#retentionReportTitle').text(summary ? 'Retention Payroll Deduction Summary' : 'Retention Authorization Report');
         $('#retentionReportSubtitle').text(summary ? 'Actual posted retention payroll deductions only.' : 'Monitor Authorization to Deduct requests and print historical Authorization to Deduct forms from snapshots.');
         if (retentionReportTable) retentionReportTable.columns.adjust().draw(false);
         if (summary) loadRetentionPayrollSummary();
     }
-    $('#retentionReportMode').on('change', function () { setRetentionMode(this.value); });
+    $('#retentionReportTabs').on('click', '[data-retention-mode]', function () {
+        setRetentionMode($(this).data('retention-mode'));
+    });
     $('#btnRetentionExportExcel, #btnRetentionExportPdf').on('click', function () {
-        const summary = $('#retentionReportMode').val() === 'summary';
+        const summary = currentRetentionMode() === 'summary';
         const pdf = this.id.endsWith('Pdf');
         const route = summary ? (pdf ? ROUTES.payrollSummaryPdf : ROUTES.payrollSummaryExcel) : (pdf ? ROUTES.authorizationPdf : ROUTES.authorizationExcel);
         window.location.href = route + '?' + activeExportParams();
     });
     $('#btnRetentionSummaryExcel, #btnRetentionSummaryPdf').on('click', function () { const route = this.id.endsWith('Excel') ? ROUTES.payrollSummaryExcel : ROUTES.payrollSummaryPdf; window.location.href = route + '?' + retentionSummaryParams(); });
-    $('#retentionSummaryMonth, #retentionSummaryYear, #retentionSummaryPeriod, #retentionSummaryDateFrom, #retentionSummaryDateTo').on('change', function () { if (!$('#retentionPayrollSummaryPanel').hasClass('d-none')) loadRetentionPayrollSummary(); });
+    $('#retentionSummaryMonth, #retentionSummaryYear, #retentionSummaryPeriod').on('change', function () { if (!$('#retentionPayrollSummaryPanel').hasClass('d-none')) loadRetentionPayrollSummary(); });
 
     $('#retentionReportStatus, #retentionReportDateFrom, #retentionReportDateTo').on('change', loadRows);
 
@@ -298,7 +395,7 @@ $(function () {
     if (PERMISSIONS.managePrintSettings) {
         $('#btnRetentionPrintSettings').on('click', openPrintSettings);
     }
-    setRetentionMode($('#retentionReportMode').val() || 'authorization');
+    setRetentionMode(currentRetentionMode());
 
     if (PERMISSIONS.manageReportSettings) {
         $('#btnRetentionReportSettings').on('click', function () {

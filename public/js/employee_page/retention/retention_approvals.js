@@ -94,7 +94,7 @@ function loadRows() {
             (response.data || []).forEach(function (row) {
                 retentionApprovalsTable.row.add([
                     escapeHtml(row.reference_no || ''),
-                    money(row.deduction_amount),
+                    escapeHtml(row.deduction_display),
                     badge(row.status),
                     escapeHtml(row.created_at || ''),
                     escapeHtml(row.requested_by || ''),
@@ -158,10 +158,11 @@ function renderDetails(row) {
             { label: 'Request Date', value: row.created_at },
             { label: 'Status', value: badge(row.status), html: true },
             { label: 'Requested By', value: row.requested_by },
-            { label: 'Deduction Amount', value: money(row.deduction_amount) },
+            { label: 'Deduction', value: row.deduction_display },
             { label: 'Total Amount', value: row.total_amount ? money(row.total_amount) : 'Open-ended' },
             { label: 'Payment Schedule', value: row.payment_schedule || 'Every payroll period' },
-            { label: 'Start Date', value: `${monthName(row.start_month)} ${row.start_year || '-'} / ${payPeriodLabel(row.start_pay_period)}` }
+            { label: 'Start Cutoff', value: row.deduction_start_label || `${monthName(row.start_month)} ${row.start_year || '-'} / ${payPeriodLabel(row.start_pay_period)}` },
+            { label: 'End Cutoff', value: row.deduction_end_label || '-' }
         ])}
         ${detailBlock('Employee Information Snapshot', [
             { label: 'Employee Name', value: snapshots.employee_name },

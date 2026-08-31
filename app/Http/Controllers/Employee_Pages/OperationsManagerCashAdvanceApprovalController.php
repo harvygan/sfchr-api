@@ -37,7 +37,7 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
             ->with(['employee', 'operationsManager', 'approvedByEmployee', 'departmentApprover'])
             ->where(function ($query) use ($manager) {
                 $query->where(function ($new) use ($manager) {
-                    $new->where('workflow_version', 'department_head_substitute_v1')
+                    $new->whereIn('workflow_version', [CashAdvance::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1, CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2])
                         ->where('department_approver_employee_id', (int) $manager->id);
                 })->orWhere(function ($legacy) use ($manager) {
                     $legacy->whereNull('workflow_version')
@@ -92,7 +92,7 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
             ->with(['employee', 'operationsManager', 'approvedByEmployee', 'departmentApprover'])
             ->where(function ($query) {
                 $query->where(function ($new) {
-                    $new->where('workflow_version', 'department_head_substitute_v1')
+                    $new->whereIn('workflow_version', [CashAdvance::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1, CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2])
                         ->where('department_approver_employee_id', (int) $this->currentEmployee()->id);
                 })->orWhere(function ($legacy) {
                     $legacy->whereNull('workflow_version')

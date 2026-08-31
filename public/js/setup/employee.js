@@ -275,16 +275,6 @@ function initModalSelect2() {
 }
 
 function load_Branch() {
-  let cached = null;
-  try { cached = localStorage.getItem('branches'); } catch (e) { cached = null; }
-
-  if (cached) {
-    try {
-      populateBranchDropdown(JSON.parse(cached));
-      return Promise.resolve();
-    } catch (e) {}
-  }
-
   return new Promise((resolve, reject) => {
     ajaxRequest({
       method: 'GET',
@@ -302,7 +292,6 @@ function load_Branch() {
 
         populateBranchDropdown(branches);
 
-        try { localStorage.setItem('branches', JSON.stringify(branches)); } catch (e) {}
         resolve();
       },
       errorCallback: reject
@@ -311,16 +300,6 @@ function load_Branch() {
 }
 
 function load_Department() {
-  let cached = null;
-  try { cached = localStorage.getItem('departments'); } catch (e) { cached = null; }
-
-  if (cached) {
-    try {
-      populateDepartmentDropdown(JSON.parse(cached));
-      return Promise.resolve();
-    } catch (e) {}
-  }
-
   return new Promise((resolve, reject) => {
     ajaxRequest({
       method: 'GET',
@@ -330,7 +309,6 @@ function load_Department() {
         const depts = res.data?.department || [];
         populateDepartmentDropdown(depts);
 
-        try { localStorage.setItem('departments', JSON.stringify(depts)); } catch (e) {}
         resolve();
       },
       errorCallback: reject

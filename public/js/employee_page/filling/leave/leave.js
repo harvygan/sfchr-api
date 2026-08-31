@@ -166,15 +166,15 @@ $(function () {
         }
 
         if (value === 'checked by department head') {
-            return '<span class="badge bg-info text-dark">Checked by Department Head</span>';
+            return '<span class="badge bg-info text-dark">Checked by Department Approver</span>';
         }
 
         if (value === 'for checking of department head') {
-            return '<span class="badge bg-warning text-dark">For checking of Department Head</span>';
+            return '<span class="badge bg-warning text-dark">For checking of Department Approver</span>';
         }
 
         if (value === 'disapproved by department head') {
-            return '<span class="badge bg-danger">Disapproved by Department Head</span>';
+            return '<span class="badge bg-danger">Disapproved by Department Approver</span>';
         }
 
         if (value === 'disapproved') {

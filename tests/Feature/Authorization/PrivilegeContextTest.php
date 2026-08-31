@@ -14,6 +14,7 @@ class PrivilegeContextTest extends AuthorizationContextTestCase
     {
         $manage = $this->permission('assign permissions', Permission::CONTEXT_ADMIN, 'setup', 'Page');
         $employeePermission = $this->permission('employee feature', Permission::CONTEXT_EMPLOYEE);
+        $employeeApprovalPermission = $this->permission('employee approval leave', Permission::CONTEXT_EMPLOYEE, 'approval', 'Permission');
         $adminPermission = $this->permission('admin feature', Permission::CONTEXT_ADMIN);
         $shared = $this->permission('employee official business print', Permission::CONTEXT_SHARED);
         $adminRole = $this->role('Privilege Admin', false);
@@ -33,6 +34,7 @@ class PrivilegeContextTest extends AuthorizationContextTestCase
         $this->assertTrue($adminNames->contains($adminPermission->name));
         $this->assertTrue($adminNames->contains($shared->name));
         $this->assertFalse($adminNames->contains($employeePermission->name));
+        $this->assertFalse($adminNames->contains($employeeApprovalPermission->name));
 
         $this->actingAs($admin)->postJson('/setup/privileges/save', [
             'role_id' => $employeeRole->id,

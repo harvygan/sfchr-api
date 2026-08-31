@@ -44,9 +44,17 @@ class EmployeeTravelPassController extends Controller
 
     public function list()
     {
+        $employee = $this->employee();
+
         return response()->json([
-            'data' => TravelPass::with(['operationsManager', 'departmentApprover'])
-                ->where('employee_id', $this->employee()->id)
+            'data' => TravelPass::select(['id', 'employee_id', 'operations_manager_employee_id', 'department_approver_employee_id', 'driver', 'vehicle_plate', 'travel_date', 'status', 'created_at'])
+                ->with(['operationsManager', 'departmentApprover'])
+                ->where(function ($query) use ($employee) {
+                    $query->where('employee_id', $employee->id)
+                        ->orWhereHas('passengers', function ($passengerQuery) use ($employee) {
+                            $passengerQuery->where('employee_id', $employee->id);
+                        });
+                })
                 ->latest()
                 ->get(),
         ]);
@@ -79,29 +87,11 @@ class EmployeeTravelPassController extends Controller
         ]);
 
         $resolution = $this->departmentApproverResolver->resolve($employee, 'travel_pass', $validated['travel_date']);
-        if ($resolution->mode === DepartmentApproverResolver::MODE_MANUAL_REQUIRED) {
-            if ($resolution->fallbackCandidates === []) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
-            }
-            try {
-                $approver = $this->departmentApproverResolver->validateManualSelection($employee, 'travel_pass', $validated['travel_date'], null, (int) ($validated['department_approver_employee_id'] ?? 0));
-            } catch (\InvalidArgumentException $e) {
-                throw ValidationException::withMessages(['department_approver_employee_id' => $e->getMessage()]);
-            }
-            $source = DepartmentApproverResolver::SOURCE_MANUAL;
-        } else {
-            $approver = $resolution->approver;
-            $source = $resolution->approverType;
-        }
+        $approver = $resolution->approver;
+        $source = $resolution->approverType;
 
         if (! $approver) {
-            throw ValidationException::withMessages(['department_approver_employee_id' => 'No available Department Head can approve this filing. Please contact HR or the System Administrator.']);
-        }
-
-        if ((int) $validated['driver_employee_id'] === (int) $employee->id) {
-            throw ValidationException::withMessages([
-                'driver_employee_id' => 'You must select a different employee as Driver.',
-            ]);
+            throw ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
         }
 
         $driver = EmployeeModel::query()->findOrFail($validated['driver_employee_id']);
@@ -156,7 +146,13 @@ class EmployeeTravelPassController extends Controller
 
     public function print(int $id)
     {
-        $pass = TravelPass::where('employee_id', $this->employee()->id)->findOrFail($id);
+        $employee = $this->employee();
+        $pass = TravelPass::where(function ($query) use ($employee) {
+            $query->where('employee_id', $employee->id)
+                ->orWhereHas('passengers', function ($passengerQuery) use ($employee) {
+                    $passengerQuery->where('employee_id', $employee->id);
+                });
+        })->findOrFail($id);
 
         return view('pages.employee_page.filling.travel_pass.print', $this->printService->payload($pass));
     }

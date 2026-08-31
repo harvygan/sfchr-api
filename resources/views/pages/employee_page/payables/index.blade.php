@@ -196,6 +196,11 @@
             </div>
         </div>
         <div class="col-12 col-sm-6 col-xl">
+            <div class="card payables-summary-card is-loan">
+                <div class="card-body"><div><small class="payables-summary-label">Government Loan</small><h5 class="payables-summary-value" id="sumGovernmentLoan">0.00</h5></div><div class="payables-summary-icon"><i class="bi bi-building"></i></div></div>
+            </div>
+        </div>
+        <div class="col-12 col-sm-6 col-xl">
             <div class="card payables-summary-card is-total">
                 <div class="card-body">
                     <div>
@@ -246,6 +251,7 @@
                         <select id="payablesTypeFilter" class="form-select">
                             <option value="">All Types</option>
                             <option value="loan">Loan</option>
+                            <option value="government_loan">Government Loan</option>
                             <option value="cash_advance">Cash Advance</option>
                             <option value="other">Other Charge</option>
                         </select>
@@ -312,8 +318,9 @@ window.pageConfig = {
     routes: {
         list: @json(route('employee_page.payables.list')),
         show: @json(route('employee_page.payables.show', ['id' => '__ID__'])),
-        showLoan: @json(route('employee_page.payables.show_loan', ['id' => '__ID__']))
-        ,additionalDeduction: @json(route('employee_page.payables.additional_deduction', ['id' => '__ID__']))
+        showLoan: @json(route('employee_page.payables.show_loan', ['id' => '__ID__'])),
+        showGovernmentLoan: @json(route('employee_page.payables.show_government_loan', ['id' => '__ID__'])),
+        additionalDeduction: @json(route('employee_page.payables.additional_deduction', ['id' => '__ID__']))
     }
 };
 </script>

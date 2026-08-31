@@ -16,6 +16,7 @@ class EmployeeRetentionRequest extends Model
     public const STATUS_COMPLETED = 'completed';
 
     public const TYPE_FIXED_AMOUNT = 'fixed_amount';
+    public const TYPE_PERCENTAGE = 'percentage';
     public const MODE_PAYROLL_DEDUCTION = 'payroll_deduction';
     public const ORIGIN_ADMIN_CREATED = 'admin_created';
     public const ORIGIN_EMPLOYEE_FILED = 'employee_filed';
@@ -31,14 +32,20 @@ class EmployeeRetentionRequest extends Model
         'requested_by_user_id',
         'request_origin',
         'deduction_amount',
+        'deduction_percentage',
         'retention_type',
         'total_amount',
         'deduction_type',
+        'deduction_method',
         'mode_of_payment',
         'payment_schedule',
         'start_month',
         'start_year',
         'start_pay_period',
+        'end_month',
+        'end_year',
+        'end_pay_period',
+        'scheduled_installment_count',
         'deduction_start_date',
         'deduction_end_date',
         'deduction_frequency',
@@ -91,10 +98,15 @@ class EmployeeRetentionRequest extends Model
         'department_approver_employee_id' => 'integer',
         'operations_manager_action_user_id' => 'integer',
         'deduction_amount' => 'float',
+        'deduction_percentage' => 'float',
         'total_amount' => 'float',
         'start_month' => 'integer',
         'start_year' => 'integer',
         'start_pay_period' => 'integer',
+        'end_month' => 'integer',
+        'end_year' => 'integer',
+        'end_pay_period' => 'integer',
+        'scheduled_installment_count' => 'integer',
         'deduction_start_date' => 'date',
         'deduction_end_date' => 'date',
         'deduction_frequency' => 'string',
@@ -120,6 +132,11 @@ class EmployeeRetentionRequest extends Model
     public function approvedSetting()
     {
         return $this->belongsTo(EmployeeRetentionSetting::class, 'approved_setting_id', 'id');
+    }
+
+    public function schedules()
+    {
+        return $this->hasMany(EmployeeRetentionSchedule::class, 'employee_retention_request_id');
     }
 
     public function requestedBy()

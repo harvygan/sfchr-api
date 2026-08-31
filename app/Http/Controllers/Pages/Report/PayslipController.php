@@ -19,6 +19,7 @@ use App\Models\EvalTime;
 use App\Models\Ovtimerec;
 use App\Models\PayslipPrintSetting;
 use App\Services\Payroll\PayrollAttendanceCalculator;
+use App\Services\Payroll\NightDifferentialCalculator;
 
 class PayslipController extends Controller
 {
@@ -28,6 +29,7 @@ class PayslipController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly PayrollAttendanceCalculator $attendanceCalculator,
+        private readonly NightDifferentialCalculator $nightDifferentialCalculator,
     )
     {
         $this->middleware('permission:report payslip view')->only([
@@ -585,7 +587,7 @@ class PayslipController extends Controller
             ['HDMF Salary Loan', $money($this->amountForPayslipLines($deductions, ['hdmf salary'])), true],
             ['HDMF Calamity Loan', $money($this->amountForPayslipLines($deductions, ['hdmf calamity'])), true],
             ['Jewelry', $money($this->amountForPayslipLines($deductions, ['jewelry'])), true],
-            ['Vale', $money($this->amountForPayslipLines($deductions, ['vale'])), true],
+            ['Cash Advance / Vale', $money($this->amountForPayslipLines($deductions, ['cash advance', 'vale', 'bale'])), true],
             ['Retention', $money($this->amountForPayslipLines($deductions, ['retention'])), true],
             ['Charge', $money($this->amountForPayslipLines($deductions, ['charge'])), true],
             ['Other Charges', $money($this->amountForPayslipLines($deductions, ['other'])), true],
@@ -1104,14 +1106,18 @@ class PayslipController extends Controller
         $this->applyCoverageScope($releaseRowsQuery, $filters, 'pr');
         $this->applyReleasedScope($releaseRowsQuery, 'pr');
 
+        $releaseColumns = [
+            'pr.paytype',
+            'pr.payid',
+            'pr.eeamt',
+        ];
+        if (Schema::hasColumn('payrelease', 'government_loan_id')) {
+            $releaseColumns[] = 'pr.government_loan_id';
+        }
         $releaseRows = $releaseRowsQuery
             ->orderBy('pr.paytype')
             ->orderBy('pr.payid')
-            ->get([
-                'pr.paytype',
-                'pr.payid',
-                'pr.eeamt',
-            ]);
+            ->get($releaseColumns);
 
         if ($releaseRows->isEmpty()) {
             return null;
@@ -1126,6 +1132,22 @@ class PayslipController extends Controller
             ->pluck('name', 'id')
             ->mapWithKeys(fn ($v, $k) => [(int) $k => $v])
             ->all();
+
+        $governmentLoanLabels = [];
+        if (Schema::hasTable('government_loans')) {
+            $governmentLoanIds = $releaseRows->pluck('government_loan_id')->filter()->unique()->values();
+            if ($governmentLoanIds->isNotEmpty()) {
+                $governmentLoanLabels = DB::table('government_loans as gl')
+                    ->join('government_loan_agencies as ga', 'ga.id', '=', 'gl.government_loan_agency_id')
+                    ->join('government_loan_types as gt', 'gt.id', '=', 'gl.government_loan_type_id')
+                    ->whereIn('gl.id', $governmentLoanIds)
+                    ->get(['gl.id', 'ga.code as agency_code', 'gt.name as loan_type'])
+                    ->mapWithKeys(fn (object $loan): array => [
+                        (int) $loan->id => trim((string) $loan->agency_code.' '.(string) $loan->loan_type),
+                    ])
+                    ->all();
+            }
+        }
 
         $earnings = [];
         $deductions = [];
@@ -1163,7 +1185,10 @@ class PayslipController extends Controller
             }
 
             if (in_array($payType, [4,5,6,7], true)) {
-                $label = $deductionNames[$payId] ?? ('Deduction #' . $payId);
+                $governmentLoanId = (int) ($row->government_loan_id ?? 0);
+                $label = $governmentLoanId > 0
+                    ? ($governmentLoanLabels[$governmentLoanId] ?? 'Government Loan')
+                    : ($deductionNames[$payId] ?? ('Deduction #' . $payId));
                 $this->pushLine($deductions, $label, $amount);
                 if (!$this->isGovernmentDeduction($label)) {
                     $this->pushLine($otherCharges, $label, $amount);
@@ -1227,6 +1252,7 @@ class PayslipController extends Controller
         $regularOvertimeHours = 0.0;
         $restDayOvertimeHours = 0.0;
         $nightShiftOvertimeHours = 0.0;
+        $nightShiftHours = $this->nightDifferentialCalculator->hoursForEmployee($employee, $dateFrom, $dateTo);
         $regularHolidayOvertimeHours = 0.0;
         $specialHolidayOvertimeHours = 0.0;
         $regularHolidayRestDayHours = 0.0;
@@ -1384,7 +1410,7 @@ class PayslipController extends Controller
             'rest_day_overtime_hours' => round($restDayOvertimeHours, 2),
             'overtime_per_hour' => $this->benefitHourlyRate($hourlyRate, ['R-OT']),
             'rest_day_overtime_per_hour' => $this->benefitHourlyRate($hourlyRate, ['RD-OT']),
-            'night_shift_hours' => 0.0,
+            'night_shift_hours' => round($nightShiftHours, 2),
             'night_shift_overtime_hours' => round($nightShiftOvertimeHours, 2),
             'regular_holiday_hours' => 0.0,
             'regular_holiday_worked_hours' => round($regularHolidayWorkedHours, 2),

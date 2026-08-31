@@ -1,6 +1,7 @@
 @extends('layouts.app')
 @section('title','Travel Pass')
 @push('styles')
+<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/travel.css') }}">
 <style>
 #tpModal .modal-body .passenger-section { background: #f8fafc; border-radius: 12px; padding: 16px; margin-top: 12px; border: 1px solid #e9ecef; }
@@ -14,31 +15,45 @@
 </style>
 @endpush
 @section('content')
-<div class="card border-0 shadow-sm">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div>
-            <h5 class="mb-0 fw-semibold">Travel Pass Filing</h5>
-            <small class="text-muted">File a travel pass. The Department Head or Substitute is resolved automatically.</small>
+<div class="page-section" id="employeeTravel" role="tabpanel">
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h5 class="mb-0 fw-semibold">Travel Pass Filing</h5>
+                <small class="text-muted">File a travel pass. The configured Branch and Department Approver is resolved automatically.</small>
+            </div>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <input
+                    type="text"
+                    id="tpSearch"
+                    class="form-control form-control-sm table-search"
+                    placeholder="Search travel pass..."
+                >
+
+                <button type="button" class="btn btn-primary btn-sm px-3" data-bs-toggle="modal" data-bs-target="#tpModal">
+                    <i class="bi bi-plus-lg"></i> Add New
+                </button>
+            </div>
         </div>
-        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#tpModal">
-            <i class="bi bi-plus-lg me-1"></i> Add Travel Pass
-        </button>
-    </div>
-    <div class="card-body p-3">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 w-100" id="tpTable">
-                <thead class="table-light">
-                    <tr>
-                        <th>Date</th>
-                        <th>Driver</th>
-                        <th>Vehicle &amp; Plate #</th>
-                        <th>Department Approver</th>
-                        <th>Status</th>
-                        <th class="text-center">Action</th>
-                    </tr>
-                </thead>
-                <tbody></tbody>
-            </table>
+
+        <div class="card-body p-3">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 w-100" id="tpTable">
+                    <thead class="table-light text-uppercase small">
+                        <tr>
+                            <th width="70">No.</th>
+                            <th width="130">Date</th>
+                            <th>Driver</th>
+                            <th width="190">Vehicle &amp; Plate #</th>
+                            <th>Department Approver</th>
+                            <th width="120">Status</th>
+                            <th width="140" class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
         </div>
     </div>
 </div>
@@ -81,7 +96,6 @@
                         <div class="department-approver-preview" data-department-approver data-department-approver-type="travel_pass" data-employee-selector="#tpEmployee" data-from-selector="#tpTravelDate" data-to-selector="#tpTravelDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
                             <div class="small text-muted" data-approver-mode></div>
                             <div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div>
-                            <select class="form-select" data-approver-fallback style="display:none"></select>
                         </div>
                         <input type="hidden" name="department_approver_employee_id" id="tpDepartmentApproverId">
                     </div>
@@ -90,7 +104,6 @@
                         <select class="form-select" id="tpDriverEmployee" name="driver_employee_id" required>
                             <option value="">Select driver</option>
                             @foreach($employees as $driver)
-                            @continue((int) $driver->id === (int) $employee->id)
                             <option value="{{ $driver->id }}">{{ $driver->full_name }}{{ $driver->position?->title ? ' - '.$driver->position->title : '' }}</option>
                             @endforeach
                         </select>
@@ -101,12 +114,12 @@
                         <input class="form-control" name="vehicle_plate" placeholder="e.g. Toyota - ABC 123" required>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label fw-semibold">Time Out</label>
-                        <input type="time" class="form-control" name="time_out" required>
-                    </div>
-                    <div class="col-md-3">
                         <label class="form-label fw-semibold">Time In</label>
                         <input type="time" class="form-control" name="time_in" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold">Time Out</label>
+                        <input type="time" class="form-control" name="time_out" required>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label fw-semibold">Purpose</label>

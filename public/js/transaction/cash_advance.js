@@ -225,22 +225,27 @@ function openAdditionalReview(button) {
 }
 
 function amortizationPreview() {
-    const approved = Number($('#approvedAmount').val() || 0);
-    const basis = $('#amortizationBasis').val();
-    const perPayroll = Number($('#deductionPerPayroll').val() || 0);
-    const payments = Number($('#numberOfPayments').val() || 0);
-    if (basis === 'deduction_amount' && approved > 0 && perPayroll > 0) $('#numberOfPayments').val(Math.ceil(approved / perPayroll));
-    if (basis === 'number_of_payments' && approved > 0 && payments > 0) $('#deductionPerPayroll').val((approved / payments).toFixed(2));
-    const effectivePayments = Number($('#numberOfPayments').val() || 0);
-    const effectiveDeduction = Number($('#deductionPerPayroll').val() || 0);
-    const finalPayment = approved > 0 && effectiveDeduction > 0 && effectivePayments > 0 ? Math.max(0, approved - effectiveDeduction * Math.max(0, effectivePayments - 1)) : 0;
-    $('#amortizationPreview').text(`Base recurring deduction: ${money(effectiveDeduction)}. Planned successful payments: ${effectivePayments}. Estimated final balance-capped payment: ${money(finalPayment)}. Skipped installments carry forward and may combine with the next normal installment. Full deduction is skipped at ₱500.00 or below.`);
-    $('#deductionPerPayrollGroup').toggle(basis === 'deduction_amount');
-    $('#numberOfPaymentsGroup').toggle(basis === 'number_of_payments');
+    const month = String($('#cashAdvanceEndMonth').val() || '').split('-');
+    $('#cashAdvanceEndYearValue').val(month[0] || '');
+    $('#cashAdvanceEndMonthValue').val(month[1] ? Number(month[1]) : '');
 }
 
 function syncDeductionFrequency() {
-    $('#deductionIntervalDays').val($('#deductionFrequency').val() === 'monthly_month_end' ? '30' : '15');
+    amortizationPreview();
+}
+
+function calculateCashAdvanceSchedule() {
+    amortizationPreview();
+    const id = $('#approveCashAdvanceId').val();
+    if (!id || !$('#cashAdvanceEndMonth').val()) return;
+    $.ajax({ type: 'POST', url: ROUTES.preview.replace('__ID__', id), data: $('#approveCashAdvanceForm').serialize(), headers: { 'X-CSRF-TOKEN': CSRF }, success: function(response) {
+        const data = response.data || {};
+        $('#cashAdvanceStartCutoff').val(data.start?.label || '-');
+        $('#cashAdvanceInstallmentCount').val(data.installment_count || 0);
+        $('#cashAdvanceRegularAmortization').val(money(data.regular_amortization));
+        $('#cashAdvanceFinalAmortization').val(money(data.final_amortization));
+        $('#amortizationPreview').text(`${data.installment_count || 0} canonical cutoff installment(s). Regular: ${money(data.regular_amortization)}. Final: ${money(data.final_amortization)}.`);
+    }, error: xhr => validationError(xhr, 'Unable to calculate the Cash Advance schedule.') });
 }
 
 function openApprove(id) {
@@ -248,10 +253,6 @@ function openApprove(id) {
         selectedRequest = response.data || {};
         $('#approveCashAdvanceId').val(id);
         $('#approvedAmount').val(selectedRequest.requested_amount || '');
-        $('#deductionPerPayroll').val('');
-        $('#numberOfPayments').val('');
-        $('#amortizationBasis').val('deduction_amount');
-        $('#startDeductionDate').val(new Date().toISOString().slice(0, 10));
         $('#deductionFrequency').val('semi_monthly').trigger('change');
         $('#approvalRemarks').val('');
         $('#approveCashAdvanceInfo').html(`
@@ -300,10 +301,9 @@ function showDetails(id) {
                 <div class="col-md-4"><small class="text-muted">Operations Manager</small><div>${escapeHtml(row.operations_manager_name || '')}</div></div>
                 <div class="col-md-4"><small class="text-muted">Manager Status</small><div>${badge(row.operations_manager_status || 'legacy')}</div></div>
             </div>
-            <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}. Start date: ${escapeHtml(row.start_deduction_date || '')}.</div>
+            <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}. Schedule: ${escapeHtml(row.start_cutoff_label || row.start_deduction_date || '')} through ${escapeHtml(row.end_cutoff_label || '')}.</div>
             ${detailTable('Projected Amortization Plan', row.schedules, [
                 { key: 'installment_sequence', label: 'No.' },
-                { key: 'scheduled_date', label: 'Scheduled Date' },
                 { key: 'payroll_cutoff_label', label: 'Payroll Cutoff' },
                 { key: 'base_amount', label: 'Base Amount' },
                 { key: 'additional_amount', label: 'Additional Amount' },
@@ -336,8 +336,9 @@ $(function () {
     $('#cashAdvanceViewToggle').on('click', function () {
         setCashAdvanceView(activeCashAdvanceView === 'cash_advances' ? 'additional_deductions' : 'cash_advances');
     });
-    $('#approvedAmount, #deductionPerPayroll, #numberOfPayments, #amortizationBasis').on('input change', amortizationPreview);
+    $('#approvedAmount, #cashAdvanceEndMonth, #cashAdvanceEndCutoff').on('input change', amortizationPreview);
     $('#deductionFrequency').on('change', syncDeductionFrequency);
+    $('#approvedAmount, #cashAdvanceEndMonth, #cashAdvanceEndCutoff, #deductionFrequency').on('change', calculateCashAdvanceSchedule);
 
     $(document).on('click', '.btn-approve-ca', function () { openApprove($(this).data('id')); });
     $(document).on('click', '.btn-reject-ca', function () { openReject($(this).data('id')); });
@@ -349,6 +350,7 @@ $(function () {
 
     $('#approveCashAdvanceForm').on('submit', function (event) {
         event.preventDefault();
+        amortizationPreview();
         const id = $('#approveCashAdvanceId').val();
         $.ajax({
             type: 'POST',

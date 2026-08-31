@@ -4,126 +4,154 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<style>
-    #retentionReportSearch {
-        width: 280px;
-    }
-
-    #retentionReportPage .retention-report-toolbar {
-        flex: 0 1 auto;
-        min-height: 0;
-    }
-
-    .retention-report-filters {
-        background: #f8fafc;
-        border: 1px solid rgba(15, 23, 42, .08);
-        border-radius: 12px;
-        padding: 14px;
-        margin-bottom: 14px;
-    }
-
-    .retention-report-filters .form-select,
-    .retention-report-filters .form-control {
-        height: 38px;
-    }
-
-    #retentionReportTable {
-        width: 100% !important;
-        margin: 0 !important;
-    }
-
-    #retentionReportTable th,
-    #retentionReportTable td {
-        white-space: nowrap;
-        vertical-align: middle;
-        font-size: .92rem;
-    }
-
-    .retention-detail-panel {
-        background: #f8fafc;
-        border: 1px solid rgba(15, 23, 42, .08);
-        border-radius: 14px;
-        padding: 14px;
-    }
-
-    @media (max-width: 575.98px) {
-        #retentionReportSearch {
-            width: 100%;
-        }
-
-        #retentionReportPage .retention-report-toolbar {
-            width: 100%;
-            justify-content: flex-start !important;
-        }
-    }
-</style>
+<link rel="stylesheet" href="{{ asset('assets/css/report/retention.css') }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="retentionReportPage">
+<div class="page-section" id="retentionReportPage" role="tabpanel">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
                 <h5 class="mb-0 fw-semibold" id="retentionReportTitle">Retention Authorization Report</h5>
                 <small class="text-muted" id="retentionReportSubtitle">Monitor Authorization to Deduct requests and print historical Authorization to Deduct forms from snapshots.</small>
             </div>
-            <div class="retention-report-toolbar d-flex gap-2 align-items-center justify-content-end flex-wrap">
-                <select class="form-select form-select-sm w-auto" id="retentionReportMode" aria-label="Report mode"><option value="authorization">Authorization Report</option><option value="summary">Payroll Deduction Summary</option></select>
-                <div class="dropdown"><button class="btn btn-outline-success btn-sm dropdown-toggle" data-bs-toggle="dropdown" type="button"><i class="bi bi-download"></i> Download</button><ul class="dropdown-menu dropdown-menu-end"><li><button class="dropdown-item" type="button" id="btnRetentionExportExcel">Excel</button></li><li><button class="dropdown-item" type="button" id="btnRetentionExportPdf">PDF</button></li></ul></div>
-                @can('report retention report settings manage')<button type="button" class="btn btn-outline-primary btn-sm" id="btnRetentionReportSettings"><i class="bi bi-gear"></i> Report Settings</button>@endcan
-                @can('report retention print settings manage')<button type="button" class="btn btn-outline-primary btn-sm" id="btnRetentionPrintSettings"><i class="bi bi-printer"></i> Print Settings</button>@endcan
+            <div class="retention-report-toolbar d-flex align-items-center gap-2 flex-wrap justify-content-end">
+                <div class="dropdown">
+                    <button class="btn btn-outline-success btn-sm" data-bs-toggle="dropdown" type="button">
+                        <i class="bi bi-download me-1"></i>Download <i class="bi bi-chevron-down ms-1"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><button class="dropdown-item" type="button" id="btnRetentionExportExcel">Excel</button></li>
+                        <li><button class="dropdown-item" type="button" id="btnRetentionExportPdf">PDF</button></li>
+                    </ul>
+                </div>
+
+                @can('report retention report settings manage')
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="btnRetentionReportSettings">
+                        <i class="bi bi-gear me-1"></i>Report Settings
+                    </button>
+                @endcan
+
+                @can('report retention print settings manage')
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="btnRetentionPrintSettings">
+                        <i class="bi bi-printer me-1"></i>Print Settings
+                    </button>
+                @endcan
                 <input type="text" class="form-control form-control-sm table-search" id="retentionReportSearch" placeholder="Search reference or employee...">
             </div>
         </div>
         <div class="card-body p-3">
-<div id="retentionAuthorizationPanel">
-            <div class="retention-report-filters" id="retentionAuthorizationFilters">
-                <div class="row g-3 align-items-end">
-                    <div class="col-lg-4 col-md-6">
-                        <label class="form-label fw-semibold mb-1">Status</label>
-                        <select class="form-select" id="retentionReportStatus">
-                            <option value="all">All</option>
-                            <option value="pending">Pending</option>
-                            <option value="approved">Approved</option>
-                            <option value="rejected">Rejected</option>
-                            <option value="cancelled">Cancelled</option>
-                            <option value="completed">Completed</option>
-                        </select>
+            <ul class="nav nav-tabs retention-report-tabs mb-3" id="retentionReportTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" type="button" role="tab" aria-selected="true" data-retention-mode="authorization">
+                        Authorization Report
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" type="button" role="tab" aria-selected="false" data-retention-mode="summary">
+                        Payroll Deduction Summary
+                    </button>
+                </li>
+            </ul>
+
+            <div id="retentionAuthorizationPanel">
+                <div class="retention-report-filters" id="retentionAuthorizationFilters">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-lg-4 col-md-6">
+                            <label class="form-label fw-semibold mb-1" for="retentionReportStatus">Status</label>
+                            <select class="form-select" id="retentionReportStatus">
+                                <option value="all">All</option>
+                                <option value="pending">Pending</option>
+                                <option value="approved">Approved</option>
+                                <option value="rejected">Rejected</option>
+                                <option value="cancelled">Cancelled</option>
+                                <option value="completed">Completed</option>
+                            </select>
+                        </div>
+                        <div class="col-lg-4 col-md-6">
+                            <label class="form-label fw-semibold mb-1" for="retentionReportDateFrom">Date From</label>
+                            <input type="date" class="form-control" id="retentionReportDateFrom" value="{{ now()->subMonth()->format('Y-m-d') }}">
+                        </div>
+                        <div class="col-lg-4 col-md-6">
+                            <label class="form-label fw-semibold mb-1" for="retentionReportDateTo">Date To</label>
+                            <input type="date" class="form-control" id="retentionReportDateTo" value="{{ now()->format('Y-m-d') }}">
+                        </div>
                     </div>
-                    <div class="col-lg-4 col-md-6">
-                        <label class="form-label fw-semibold mb-1">Date From</label>
-                        <input type="date" class="form-control" id="retentionReportDateFrom" value="{{ now()->subMonth()->format('Y-m-d') }}">
+                </div>
+
+                <div class="table-shell">
+                    <div class="table-responsive">
+                        <div class="table-scroll">
+                            <table class="table table-hover align-middle mb-0 retentionReportTable" id="retentionReportTable">
+                                <thead>
+                                    <tr>
+                                        <th>Reference No.</th>
+                                        <th>Employee</th>
+                                        <th>Amount</th>
+                                        <th>Status</th>
+                                        <th>Approval Date</th>
+                                        <th>Created By</th>
+                                        <th class="text-end">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
                     </div>
-                    <div class="col-lg-4 col-md-6">
-                        <label class="form-label fw-semibold mb-1">Date To</label>
-                        <input type="date" class="form-control" id="retentionReportDateTo" value="{{ now()->format('Y-m-d') }}">
-                    </div>
+                    <div class="dt-bottom-host" data-table-host="retentionReportTable"></div>
                 </div>
             </div>
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 w-100" id="retentionReportTable">
-                    <thead class="table-light text-uppercase small">
-                        <tr>
-                            <th>Reference No.</th>
-                            <th>Employee</th>
-                            <th>Amount</th>
-                            <th>Status</th>
-                            <th>Approval Date</th>
-                            <th>Created By</th>
-                            <th class="text-end">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+            <div class="d-none" id="retentionPayrollSummaryPanel">
+                <div class="retention-report-filters">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-xl-3 col-lg-4 col-md-6">
+                            <label class="form-label fw-semibold mb-1" for="retentionSummaryMonth">Month</label>
+                            <select class="form-select" id="retentionSummaryMonth">
+                                @foreach(range(1, 12) as $month)
+                                    <option value="{{ $month }}" @selected(now()->month === $month)>{{ \Carbon\Carbon::create()->month($month)->format('F') }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-xl-3 col-lg-4 col-md-6">
+                            <label class="form-label fw-semibold mb-1" for="retentionSummaryYear">Year</label>
+                            <input class="form-control" type="number" id="retentionSummaryYear" value="{{ now()->year }}">
+                        </div>
+                        <div class="col-xl-3 col-lg-4 col-md-6">
+                            <label class="form-label fw-semibold mb-1" for="retentionSummaryPeriod">Payroll Period / Cutoff</label>
+                            <select class="form-select" id="retentionSummaryPeriod">
+                                <option value="1">15th Cutoff</option>
+                                <option value="2">30th Cutoff</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-text mt-2">Canonical Retention deductions are matched by Year, Month, and Cutoff. Flexible payroll coverage dates do not change schedule identity.</div>
+                </div>
+
+                <div class="retention-summary-table-shell table-responsive">
+                    <div class="table-scroll">
+                        <table class="table table-hover align-middle mb-0 retentionSummaryTable" id="retentionPayrollSummaryTable">
+                            <thead>
+                                <tr>
+                                    <th>Employee No.</th>
+                                    <th>Name</th>
+                                    <th>Type of Retention</th>
+                                    <th class="text-end">Retention Amount</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                            <tfoot>
+                                <tr>
+                                    <th colspan="3" class="text-end">Total</th>
+                                    <th class="text-end" id="retentionPayrollSummaryTotal">0.00</th>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
-        <div class="d-none" id="retentionPayrollSummaryPanel">
-            <div class="retention-report-filters"><div class="row g-3 align-items-end"><div class="col-xl-2 col-lg-3 col-md-6"><label class="form-label fw-semibold mb-1">Month</label><input class="form-control" type="number" id="retentionSummaryMonth" min="1" max="12" value="{{ now()->month }}"></div><div class="col-xl-2 col-lg-3 col-md-6"><label class="form-label fw-semibold mb-1">Year</label><input class="form-control" type="number" id="retentionSummaryYear" value="{{ now()->year }}"></div><div class="col-xl-3 col-lg-3 col-md-6"><label class="form-label fw-semibold mb-1">Payroll Period / Cutoff</label><select class="form-select" id="retentionSummaryPeriod"><option value="1">15th Payroll</option><option value="2">Month-End Payroll</option></select></div><div class="col-xl-2 col-lg-3 col-md-6"><label class="form-label fw-semibold mb-1">Coverage From</label><input class="form-control" type="date" id="retentionSummaryDateFrom"></div><div class="col-xl-2 col-lg-3 col-md-6"><label class="form-label fw-semibold mb-1">Coverage To</label><input class="form-control" type="date" id="retentionSummaryDateTo"></div></div></div><div class="table-responsive"><table class="table table-sm" id="retentionPayrollSummaryTable"><thead><tr><th>EMPLOYEE NO.</th><th>NAME</th><th>TYPE OF RETENTION</th><th class="text-end">RETENTION AMOUNT</th></tr></thead><tbody></tbody><tfoot><tr><th colspan="3" class="text-end">TOTAL</th><th class="text-end" id="retentionPayrollSummaryTotal">0.00</th></tr></tfoot></table></div>
-        </div>
-        </div>
     </div>
-</div>
 
 <div class="modal fade" id="retentionReportDetailsModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">

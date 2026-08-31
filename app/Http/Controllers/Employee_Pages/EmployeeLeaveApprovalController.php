@@ -138,7 +138,7 @@ class EmployeeLeaveApprovalController extends Controller
                 'can_approve'           => $this->isPending($leave),
                 'can_disapprove'        => $this->isPending($leave),
                 'recommendation_status' => match ((int) ($leave->supervisorApprovalRecord?->rem ?? 0)) {
-                    1 => 'Checked by Department Head',
+                    1 => 'Checked by Department Approver',
                     2 => 'Disapproved',
                     default => 'Pending',
                 },
@@ -179,7 +179,7 @@ class EmployeeLeaveApprovalController extends Controller
                 'message' => 'Leave application checked successfully.',
                 'activity' => $this->buildLeaveApprovalActivity(
                     $lockedLeave,
-                    'Checked by Department Head',
+                    'Checked by Department Approver',
                     $validated['recommendation_remark'] ?? null,
                     'recommendation_remark'
                 ),

@@ -6,12 +6,13 @@ namespace App\Services\Payroll;
 
 final class CashAdvanceDeductionPolicy
 {
-    public const MINIMUM_PROTECTED_TAKE_HOME = 500.00;
-
+    /**
+     * @deprecated Phase 2 routes protected Cash Advance decisions through
+     * PayrollDeductionCapacityService. This compatibility shim deliberately
+     * makes no independent floor decision.
+     */
     public function skipReason(?float $projectedNetBeforeCashAdvance, ?float $grossEarnings, float $due): ?string
     {
-        if ($grossEarnings !== null && round($grossEarnings, 2) <= 0) return 'no_salary';
-        if ($projectedNetBeforeCashAdvance !== null && round($projectedNetBeforeCashAdvance - $due, 2) <= self::MINIMUM_PROTECTED_TAKE_HOME) return 'minimum_take_home';
         return null;
     }
 }

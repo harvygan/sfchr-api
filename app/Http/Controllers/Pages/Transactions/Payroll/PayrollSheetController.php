@@ -505,12 +505,17 @@ class PayrollSheetController extends Controller
             ->orderBy('pr.emid');
 
         $this->applyCoverageScope($releaseRowsQuery, $filters, 'pr');
-        $releaseRows = $releaseRowsQuery->get([
+        $releaseColumns = [
                 'pr.emid',
                 'pr.paytype',
                 'pr.payid',
                 DB::raw('SUM(COALESCE(pr.eeamt,0)) as amount'),
-            ]);
+            ];
+        if (Schema::hasColumn('payrelease', 'government_loan_id')) {
+            $releaseRowsQuery->groupBy('pr.government_loan_id');
+            $releaseColumns[] = 'pr.government_loan_id';
+        }
+        $releaseRows = $releaseRowsQuery->get($releaseColumns);
 
         $releaseStatusQuery = DB::table('payrelease as pr')
             ->join('employee as e', 'e.id', '=', 'pr.emid')
@@ -581,7 +586,9 @@ class PayrollSheetController extends Controller
                 $payType = (int) $releaseRow->paytype;
                 $payId = (int) $releaseRow->payid;
                 $amount = round((float) $releaseRow->amount, 2);
-                $key = $payType === 1 ? 'salary' : 'p' . $payType . '_' . $payId;
+                $key = $payType === 1
+                    ? 'salary'
+                    : ((int) ($releaseRow->government_loan_id ?? 0) > 0 ? 'government_loan' : 'p' . $payType . '_' . $payId);
 
                 $cells[$key] = round(($cells[$key] ?? 0) + $amount, 2);
 
@@ -704,6 +711,15 @@ class PayrollSheetController extends Controller
             }
 
             if (in_array($payType, [4, 5, 6, 7], true)) {
+                if ((int) ($row->government_loan_id ?? 0) > 0) {
+                    $columnMap['government_loan'] = [
+                        'key' => 'government_loan',
+                        'label' => 'Government Loan',
+                        'paytype' => 5,
+                        'payid' => 0,
+                    ];
+                    continue;
+                }
                 $meta = $deductionMeta[$payId] ?? ['name' => 'Deduction ' . $payId];
                 $key = 'p' . $payType . '_' . $payId;
                 $columnMap[$key] = [
