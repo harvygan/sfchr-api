@@ -139,7 +139,7 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
         self::assertTrue($this->resolver->hasAllWorkflowPermissions($this->alice));
     }
 
-    public function test_dedicated_non_employee_role_with_complete_employee_context_bundle_is_eligible(): void
+    public function test_employee_approver_role_with_complete_employee_context_bundle_is_eligible(): void
     {
         $dedicated = $this->employee('Dedicated', $this->branch2, $this->hr);
         $account = $this->dedicatedAccount($dedicated, 'dedicated-approver', $this->requiredPermissionNames());
@@ -155,7 +155,7 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
             'effective_to' => null,
         ], null);
 
-        self::assertFalse((bool) $account->roles->first()->is_employee_role);
+        self::assertTrue((bool) $account->roles->first()->is_employee_role);
         self::assertTrue($this->resolver->isUsableDepartmentApproverAccount($account));
         foreach (\App\Support\Authorization\DepartmentApproverPermissionBundle::DERIVED_ACTION_ABILITIES as $ability) {
             self::assertTrue($account->can($ability), $ability);
@@ -167,12 +167,12 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
         $assignableNames = $permissionContext->allowedQuery($role = $account->roles->first())->pluck('name');
         self::assertEmpty(array_diff($this->requiredPermissionNames(), $assignableNames->all()));
 
-        $unrelatedEmployeePermission = Permission::create([
-            'name' => 'unrelated employee-only permission',
+        $unrelatedAdminPermission = Permission::create([
+            'name' => 'unrelated admin-only permission',
             'guard_name' => 'web',
-            'permission_context' => 'employee',
+            'permission_context' => 'admin',
         ]);
-        self::assertTrue($permissionContext->incompatible($role, [$unrelatedEmployeePermission])->contains('id', $unrelatedEmployeePermission->id));
+        self::assertTrue($permissionContext->incompatible($role, [$unrelatedAdminPermission])->contains('id', $unrelatedAdminPermission->id));
     }
 
     public function test_dedicated_role_missing_one_required_permission_is_ineligible(): void
@@ -422,11 +422,11 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
 
     private function dedicatedAccount(EmployeeModel $employee, string $roleName, array $permissionNames): UserModel
     {
-        $role = Role::create(['name' => $roleName, 'guard_name' => 'web', 'is_employee_role' => false]);
+        $role = Role::create(['name' => $roleName, 'guard_name' => 'web', 'is_employee_role' => true]);
         $role->givePermissionTo(Permission::query()->whereIn('name', $permissionNames)->get());
         $account = UserModel::create([
             'employee_id' => $employee->id,
-            'account_context' => 'backoffice',
+            'account_context' => 'employee',
             'username' => $roleName,
             'spassword' => bcrypt('x'),
         ]);

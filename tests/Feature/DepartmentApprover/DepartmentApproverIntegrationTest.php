@@ -760,12 +760,12 @@ final class DepartmentApproverIntegrationTest extends TestCase
     {
         $dedicated = $this->employee('DedicatedApprover', 1);
         $dedicated->update(['dept' => $this->department->id, 'branch' => $this->filer->branch]);
-        $role = Role::create(['name' => 'dedicated-approver', 'guard_name' => 'web', 'is_employee_role' => false]);
+        $role = Role::create(['name' => 'dedicated-approver', 'guard_name' => 'web', 'is_employee_role' => true]);
         $required = array_values(array_unique(array_merge(...array_values(DepartmentApproverResolver::PERMISSIONS))));
         $role->givePermissionTo(Permission::query()->whereIn('name', $required)->get());
         $account = UserModel::create([
             'employee_id' => $dedicated->id,
-            'account_context' => UserModel::CONTEXT_BACK_OFFICE,
+            'account_context' => UserModel::CONTEXT_EMPLOYEE,
             'username' => 'dedicated-approver',
             'uname' => 'dedicated-approver',
             'fullname' => $dedicated->full_name,
@@ -805,7 +805,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'status' => CashAdvance::STATUS_PENDING,
         ]);
 
-        self::assertFalse((bool) $role->is_employee_role);
+        self::assertTrue((bool) $role->is_employee_role);
         self::assertTrue($this->resolver->isUsableDepartmentApproverAccount($account));
         self::assertTrue($this->resolver->departmentSetupCandidates()->contains('id', $dedicated->id));
         self::assertSame($dedicated->id, $this->resolver->resolve($this->filer, 'cash_advance', now())->approver?->id);
@@ -815,7 +815,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame('healthy', $scope['status']);
 
         $login = $this->postJson('/login', ['username' => 'dedicated-approver', 'password' => 'secret']);
-        $login->assertOk()->assertJsonPath('redirect', route('employee_page.approval.leave.index'));
+        $login->assertOk()->assertJsonPath('redirect', route('employee_page.dashboard'));
         self::assertSame(1, app(\App\Services\Employee\ApprovalNotificationService::class)->pendingApprovalCounts($account)['cash_advance_requests']);
 
         // This focused fixture does not build the unrelated Memo domain queried by

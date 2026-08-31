@@ -89,7 +89,12 @@ final class DepartmentApproverResolver
 
     public function isUsableDepartmentApproverAccount(?UserModel $account): bool
     {
-        if (! $account || ! $account->hasResolvedAccountContext() || ! is_numeric($account->employee_id)) return false;
+        if (! $account
+            || ! $account->isEmployeeAccount()
+            || ! $account->hasResolvedAccountContext()
+            || ! is_numeric($account->employee_id)) {
+            return false;
+        }
 
         $employee = $account->relationLoaded('employee') ? $account->employee : $account->employee()->first();
         if (! $employee || (int) $employee->emrem !== 1 || $employee->inactive_date !== null) return false;
@@ -141,11 +146,13 @@ final class DepartmentApproverResolver
         if ($employee->relationLoaded('userAccounts')) {
             return $employee->userAccounts->filter(
                 fn (UserModel $account) => (int) $account->employee_id === (int) $employee->id
+                    && $account->isEmployeeAccount()
                     && $account->hasResolvedAccountContext()
             )->values();
         }
         return UserModel::query()->where('employee_id', (int) $employee->id)->get()
-            ->filter(fn (UserModel $account) => $account->hasResolvedAccountContext())->values();
+            ->filter(fn (UserModel $account) => $account->isEmployeeAccount()
+                && $account->hasResolvedAccountContext())->values();
     }
 
     private function accountHasPermission(UserModel $account, string $permission): bool
@@ -176,6 +183,7 @@ final class DepartmentApproverResolver
 
         return $roles->count() === 1
             && $role?->guard_name === 'web'
-            && $role->hasResolvedContext();
+            && $role->hasResolvedContext()
+            && $role->isEmployeeContext();
     }
 }

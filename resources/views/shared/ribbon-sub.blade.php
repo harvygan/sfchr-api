@@ -6,48 +6,68 @@
       <div class="rb-group rb-group--balanced">
         <div class="rb-group-title">Contribution</div>
         <div class="rb-group-items">
+          @can('view contribution report')
           <a class="rb-tile" href="{{ url('/report/contribution') }}">
             <i class="fi-rr-users" data-rb-icon="/images/report-icons/contribution.png"></i><span>Contribution</span>
           </a>
+          @endcan
+          @can('view contribution summary report')
           <a class="rb-tile" href="{{ url('/report/contribution/summary') }}">
             <i class="fi-rr-chart-pie-alt" data-rb-icon="/images/report-icons/summary.png"></i><span>Summary</span>
           </a>
+          @endcan
         </div>
       </div>
 
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">DTR Post</div>
         <div class="rb-group-items">
+          @can('report dtrpost deduction salary')
           <a class="rb-tile rb-tile--hero" href="{{ url('/report/DTRPost/DeductionSalary') }}">
             <i class="fi-rr-money-bills" data-rb-icon="/images/report-icons/deduction salary.png"></i><span>Deduction Salary</span>
           </a>
+          @endcan
+          @can('report dtrpost leave credit')
           <a class="rb-tile" href="{{ url('/report/DTRPost/LeaveCredit') }}">
             <i class="fi-rr-document"></i><span>Leave Credit</span>
           </a>
+          @endcan
+          @can('report dtrpost overtime salary')
           <a class="rb-tile" href="{{ url('/report/DTRPost/OvertimeSalary') }}">
             <i class="fi-rr-time-check" data-rb-icon="/images/report-icons/overtime salary.png"></i><span>Overtime Salary</span>
           </a>
+          @endcan
+          @can('report dtrpost late summary')
           <a class="rb-tile" href="{{ url('/report/DTRPost/DTRLateSummary') }}">
             <i class="fi-rr-clock" data-rb-icon="/images/report-icons/late summary.png"></i><span>DTR Late Summary</span>
           </a>
+          @endcan
         </div>
       </div>
 
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">DTR Filing</div>
         <div class="rb-group-items">
+          @can('report leave')
           <a class="rb-tile" href="{{ url('/report/DTRFilling/leave') }}">
             <i class="fi-rr-calendar-day" data-rb-icon="/images/transaction-icons/leave.png"></i><span>Leave</span>
           </a>
+          @endcan
+          @can('report official business')
           <a class="rb-tile" href="{{ url('/report/DTRFilling/OfficialBusiness') }}">
             <i class="fi-rr-briefcase" data-rb-icon="/images/transaction-icons/official business time.png"></i><span>Official Business</span>
           </a>
+          @endcan
+          @can('report overtime claim')
           <a class="rb-tile" href="{{ url('/report/DTRFilling/OverTimeClaim') }}">
             <i class="fi-rr-alarm-clock" data-rb-icon="/images/transaction-icons/overtime claim.png"></i><span>Overtime Claim</span>
           </a>
+          @endcan
+          @can('report overtime request')
           <a class="rb-tile" href="{{ url('/report/DTRFilling/OverTimeRequest') }}">
             <i class="fi-rr-badge-check" data-rb-icon="/images/transaction-icons/overtime.png"></i><span>Overtime Request</span>
           </a>
+          @endcan
           @can('report travel pass view')<a class="rb-tile" href="{{ url('/report/DTRFilling/TravelPass') }}">
             <i class="fi-rr-plane-alt" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
           </a>@endcan
@@ -57,51 +77,73 @@
       <div class="rb-group rb-group--balanced">
         <div class="rb-group-title">Employee</div>
         <div class="rb-group-items">
+          @can('report employee birthday of the month')
           <a class="rb-tile" href="{{ url('/report/employee/BirthdayOfTheMonth') }}">
             <i class="fi-rr-gift" data-rb-icon="/images/report-icons/birthday.png"></i><span>Birthday Of The Month</span>
           </a>
+          @endcan
+          @can('report employee deduction leave')
           <a class="rb-tile" href="{{ url('/report/employee/DeductionLeave') }}">
             <i class="fi-rr-document" data-rb-icon="/images/report-icons/deduction leave.png"></i><span>Deduction Leave</span>
           </a>
+          @endcan
+          @can('report employee information')
           <a class="rb-tile" href="{{ url('/report/employee/information') }}">
             <i class="fi-rr-comment-alt" data-rb-icon="/images/report-icons/employee information.png"></i><span>Information</span>
           </a>
+          @endcan
         </div>
       </div>
 
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">Leave Credit</div>
         <div class="rb-group-items">
+          @can('report leave credit individual')
           <a class="rb-tile rb-tile--hero" href="{{ url('/report/LeaveCredit/individual') }}">
             <i class="fi-rr-user" data-rb-icon="/images/report-icons/individual leave credit.png"></i><span>Individual</span>
           </a>
+          @endcan
+          @can('report leave credit monitoring')
           <a class="rb-tile" href="{{ url('/report/LeaveCredit/monitoring') }}">
             <i class="fi-rr-chart-line-up"></i><span>Monitoring</span>
           </a>
+          @endcan
+          @can('report leave credit monthly')
           <a class="rb-tile" href="{{ url('/report/LeaveCredit/monthly') }}">
             <i class="fi-rr-calendar-lines"></i><span>Monthly</span>
           </a>
+          @endcan
+          @can('report leave credit summary')
           <a class="rb-tile" href="{{ url('/report/LeaveCredit/summary') }}">
             <i class="fi-rr-clipboard-list"></i><span>Summary</span>
           </a>
+          @endcan
         </div>
       </div>
 
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">Loan</div>
         <div class="rb-group-items">
+          @can('report loan branch')
           <a class="rb-tile rb-tile--hero" href="{{ url('/report/loan/branch') }}">
             <i class="fi-rr-bank" data-rb-icon="/images/report-icons/loan branch.png"></i><span>Branch</span>
           </a>
+          @endcan
+          @can('report loan individual')
           <a class="rb-tile" href="{{ url('/report/loan/individual') }}">
             <i class="fi-rr-user"></i><span>Individual</span>
           </a>
+          @endcan
+          @can('report loan monthly period')
           <a class="rb-tile" href="{{ url('/report/loan/monthlyPeriod') }}">
             <i class="fi-rr-calendar-lines"></i><span>Monthly Period</span>
           </a>
+          @endcan
+          @can('report loan summary')
           <a class="rb-tile" href="{{ url('/report/loan/summary') }}">
             <i class="fi-rr-chart-pie-alt"></i><span>Summary</span>
           </a>
+          @endcan
         </div>
       </div>
 
@@ -112,17 +154,21 @@
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">Payroll Reports</div>
         <div class="rb-group-items">
+          @can('report payroll view')
           <a class="rb-tile rb-tile--hero" href="{{ url('/report/payroll') }}">
             <i class="fi-rr-wallet" data-rb-icon="/images/transaction-icons/payroll salary.png"></i><span>Payroll</span>
           </a>
+          @endcan
           @can('report payroll compliance view')
           <a class="rb-tile" href="{{ route('report.payroll.compliance.index') }}">
             <i class="fi-rr-file-spreadsheet" data-rb-icon="/images/report-icons/payroll compliance.png"></i><span>Payroll Compliance</span>
           </a>
           @endcan
+          @can('report payslip view')
           <a class="rb-tile" href="{{ url('/report/payslip') }}">
             <i class="fi-rr-file-invoice-dollar" data-rb-icon="/images/report-icons/payslip.png"></i><span>Payslip</span>
           </a>
+          @endcan
           @can('report activity logs view')
           <a class="rb-tile" href="{{ url('/report/activitylogs') }}">
             <i class="fi-rr-clipboard-list"></i><span>Activity Logs</span>
@@ -134,9 +180,11 @@
       <div class="rb-group rb-group--balanced">
         <div class="rb-group-title">Employee Records</div>
         <div class="rb-group-items">
+          @can('report company issued items')
           <a class="rb-tile" href="{{ url('/report/company-issued-items/monitoring') }}">
             <i class="fi-rr-box-open" data-rb-icon="/images/report-icons/report issued item.png"></i><span>Issued Items</span>
           </a>
+          @endcan
           @can('transaction employee account charges view')
           <a class="rb-tile" href="{{ route('report.account_charges.index') }}">
             <i class="fi-rr-receipt" data-rb-icon="/images/transaction-icons/account charges.png"></i><span>Account Charges</span>
@@ -168,9 +216,11 @@
             <i class="fi-rr-calendar-day" data-rb-icon="/images/transaction-icons/holiday.png"></i><span>Holiday</span>
           </a>
           @endCan
+          @can('transother loan')
           <a class="rb-tile" href="{{ url('/transaction/loan') }}">
             <i class="fi-rr-bank" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Loan</span>
           </a>
+          @endcan
           @can('transaction government loan manage')
           <a class="rb-tile" href="{{ url('/transaction/government-loans') }}">
             <i class="fi-rr-landmark" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Government Loans</span>
@@ -201,38 +251,56 @@
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">Employee</div>
         <div class="rb-group-items">
+          @can('view employee salary')
           <a class="rb-tile rb-tile--hero" href="{{ url('/transaction/employee/salary') }}">
             <i class="fi-rr-money-bills" data-rb-icon="/images/transaction-icons/employee salary.png"></i><span>Salary</span>
           </a>
+          @endcan
+          @can('view adjustment benefit')
           <a class="rb-tile" href="{{ url('/transaction/employee/adjustment_benefits') }}">
             <i class="fi-rr-settings" data-rb-icon="/images/transaction-icons/adjustment benefit.png"></i><span>Adjustment Benefits</span>
           </a>
+          @endcan
+          @can('view adjustment deduction')
           <a class="rb-tile" href="{{ url('/transaction/employee/adjustment_deductions') }}">
             <i class="fi-rr-badge-percent" data-rb-icon="/images/transaction-icons/adjustment deduction.png"></i><span>Adjustment Deduction</span>
           </a>
+          @endcan
+          @can('view employee benefits')
           <a class="rb-tile" href="{{ url('/transaction/employee/benefits') }}">
             <i class="fi-rr-gift" data-rb-icon="/images/transaction-icons/employee-benefit.png"></i><span>Benefits</span>
           </a>
+          @endcan
+          @can('view dtr schedule')
           <a class="rb-tile" href="{{ url('/transaction/employee/dtr-schedule') }}">
             <i class="fi-rr-calendar-clock" data-rb-icon="/images/transaction-icons/employee dtr schedule.png"></i><span>DTR Schedule</span>
           </a>
+          @endcan
+          @can('view leave credit')
           <a class="rb-tile" href="{{ url('/transaction/employee/leave_credit') }}">
             <i class="fi-rr-calendar-lines" data-rb-icon="/images/transaction-icons/employee leave credit.png"></i><span>Leave Credit</span>
           </a>
+          @endcan
+          @can('view obligatory deduction')
           <a class="rb-tile" href="{{ url('/transaction/employee/obligatory_deduction') }}">
             <i class="fi-rr-shield-check" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Obligatory Deduction</span>
           </a>
+          @endcan
+          @can('transaction company issued items')
           <a class="rb-tile" href="{{ url('/transaction/company-issued-items') }}">
             <i class="fi-rr-box-open" data-rb-icon="/images/transaction-icons/transaction issue items.png"></i><span>Issued Items</span>
           </a>
+          @endcan
           @can('view per employee deduction')
           <a class="rb-tile" href="{{ url('/transaction/employee/per_employee_deduction') }}">
             <i class="fi-rr-user-add" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Per Employee Deduction</span>
           </a>
           @endcan
+          @can('view employee resign')
           <a class="rb-tile" href="{{ url('/transaction/employee/resign') }}">
             <i class="fi-rr-user" data-rb-icon="/images/transaction-icons/employee resign.png"></i><span>Resign</span>
           </a>
+          @endcan
         </div>
       </div>
 
@@ -262,41 +330,57 @@
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">Daily Time Record</div>
         <div class="rb-group-items">
+          @can('transdtr dtrrecord')
           <a class="rb-tile rb-tile--hero" href="{{ url('/transaction/daily_time_record/dtr_record') }}">
             <i class="fi-rr-time-past" data-rb-icon="/images/transaction-icons/dtr record.png"></i><span>DTR Record</span>
           </a>
+          @endcan
           @can('transdtr monitoring view')
           <a class="rb-tile" href="{{ url('/transaction/daily_time_record/monitoring') }}">
             <i class="fi-rr-chart-line-up"></i><span>Monitoring</span>
           </a>
           @endcan
+          @can('transact late record view')
           <a class="rb-tile" href="{{ url('/transaction/daily_time_record/late_record') }}">
             <i class="fi-rr-alarm-clock" data-rb-icon="/images/transaction-icons/late record.png"></i><span>Late Record</span>
           </a>
+          @endcan
+          @can('transact overtime record view')
           <a class="rb-tile" href="{{ url('/transaction/daily_time_record/overtime_record') }}">
             <i class="fi-rr-time-check" data-rb-icon="/images/transaction-icons/overtime.png"></i><span>Overtime</span>
           </a>
+          @endcan
         </div>
       </div>
 
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">DTR Filing</div>
         <div class="rb-group-items">
+          @can('transact dtr adjustment view')
           <a class="rb-tile rb-tile--hero" href="{{ url('/transaction/dtr_filling/dtr_adjustment') }}">
             <i class="fi-rr-settings" data-rb-icon="/images/transaction-icons/dtr adjustment.png"></i><span>DTR Adjustment</span>
           </a>
+          @endcan
+          @can('transaction leave')
           <a class="rb-tile" href="{{ url('/transaction/dtr_filling/leave') }}">
             <i class="fi-rr-calendar-lines" data-rb-icon="/images/transaction-icons/leave.png"></i><span>Leave</span>
           </a>
+          @endcan
+          @can('transaction official business')
           <a class="rb-tile" href="{{ url('/transaction/dtr_filling/ob_time') }}">
             <i class="fi-rr-briefcase" data-rb-icon="/images/transaction-icons/official business time.png"></i><span>OB Time</span>
           </a>
+          @endcan
+          @can('transaction overtime claim')
           <a class="rb-tile" href="{{ url('/transaction/dtr_filling/overtime_claim') }}">
             <i class="fi-rr-time-check" data-rb-icon="/images/transaction-icons/overtime claim.png"></i><span>Overtime Claim</span>
           </a>
+          @endcan
+          @can('view overtime request transaction')
           <a class="rb-tile" href="{{ url('/transaction/dtr_filling/overtime_request') }}">
             <i class="fi-rr-badge-check" data-rb-icon="/images/transaction-icons/overtime.png"></i><span>Overtime Request</span>
           </a>
+          @endcan
           @can('transaction travel pass view')<a class="rb-tile" href="{{ url('/transaction/dtr_filling/travel_pass') }}">
             <i class="fi-rr-truck-side" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
           </a>@endcan
@@ -311,15 +395,21 @@
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">Payroll</div>
         <div class="rb-group-items">
+          @can('transaction payroll salary')
           <a class="rb-tile rb-tile--hero" href="{{ url('/transaction/payroll/salary') }}">
             <i class="fi-rr-wallet" data-rb-icon="/images/transaction-icons/payroll salary.png"></i><span>Salary</span>
           </a>
+          @endcan
+          @can('view payroll sheet')
           <a class="rb-tile" href="{{ url('/transaction/payroll/payroll_sheet') }}">
             <i class="fi-rr-document"></i><span>Payroll Sheet</span>
           </a>
+          @endcan
+          @can('view payroll other benefits')
           <a class="rb-tile" href="{{ url('/transaction/payroll/other_benefits') }}">
             <i class="fi-rr-gift" data-rb-icon="/images/transaction-icons/other benefits.png"></i><span>Other Benefits</span>
           </a>
+          @endcan
         </div>
       </div>
 
@@ -350,15 +440,21 @@
             <i class="fi-rr-badge-percent" data-rb-icon="/images/setup-icon/deduction.png"></i><span>Deduction</span>
           </a>
           @endCan
+          @can('view company issued items')
           <a class="rb-tile" href="{{ url('setup/company-issued-items') }}">
             <i class="fi-rr-box-open" data-rb-icon="/images/setup-icon/setup issued item.png"></i><span>Company Issued Items</span>
           </a>
+          @endcan
+          @can('view memos')
           <a class="rb-tile" href="{{ url('setup/memos') }}">
             <i class="fi-rr-clipboard-list" data-rb-icon="/images/setup-icon/memo.png"></i><span>Memos</span>
           </a>
+          @endcan
+          @can('view announcements')
           <a class="rb-tile" href="{{ url('setup/announcements') }}">
             <i class="fi-rr-comment-alt" data-rb-icon="/images/setup-icon/announcement.png"></i><span>Announcements</span>
           </a>
+          @endcan
         </div>
       </div>
 
@@ -416,32 +512,40 @@
     @endif
 
     @if($isEmployeeContext)
-    @if($isRegularEmployeeContext)
+    @if($isEmployeeContext)
     <section class="rb-page {{ $activeRibbon === 'filling' ? 'is-active' : '' }}" data-ribbon-page="filling">
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">Leave</div>
         <div class="rb-group-items">
+          @can('view employee leave')
           <a class="rb-tile rb-tile--hero" href="{{ url('/employee_page/filling/leave') }}">
             <i class="fi-rr-calendar-day" data-rb-icon="/images/transaction-icons/leave.png"></i><span>Leave</span>
           </a>
+          @endcan
           @can('employee travel pass filing')<a class="rb-tile" href="{{ route('employee_page.filling.travel_pass.index') }}">
             <i class="fi-rr-plane" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
           </a>@endcan
+          @can('view employee official business')
           <a class="rb-tile" href="{{ url('/employee_page/filling/official_business/index') }}">
             <i class="fi-rr-briefcase" data-rb-icon="/images/transaction-icons/official business time.png"></i><span>Official Business</span>
           </a>
+          @endcan
         </div>
       </div>
 
       <div class="rb-group rb-group--balanced">
         <div class="rb-group-title">Overtime</div>
         <div class="rb-group-items">
+          @can('view employee overtime request')
           <a class="rb-tile" href="{{ url('/employee_page/filling/overtime_request/index') }}">
             <i class="fi-rr-time-past" data-rb-icon="/images/transaction-icons/overtime.png"></i><span>Overtime Request</span>
           </a>
+          @endcan
+          @can('view employee overtime claim')
           <a class="rb-tile" href="{{ url('/employee_page/filling/overtime_claim') }}">
             <i class="fi-rr-money-bills" data-rb-icon="/images/transaction-icons/overtime claim.png"></i><span>Overtime Claim</span>
           </a>
+          @endcan
         </div>
       </div>
 
@@ -604,20 +708,24 @@
       @endcan
     </section>
 
-    @if($isRegularEmployeeContext)
+    @if($isEmployeeContext)
     <section class="rb-page {{ $activeRibbon === 'employee-others' ? 'is-active' : '' }}" data-ribbon-page="employee-others">
       <div class="rb-group rb-group--hero">
         <div class="rb-group-title">Others</div>
         <div class="rb-group-items">
+          @can('view employee announcements')
           <a class="rb-tile rb-tile--hero rb-tile--hero-wide" href="{{ route('employee_page.announcements.index') }}">
             <i class="fi-rr-comment-alt" data-rb-icon="/images/setup-icon/announcement.png"></i><span>Announcements</span>
             @if($employeeAnnouncementHasUnseen)
               <span class="rb-tile-dot" aria-label="Unread announcements"></span>
             @endif
           </a>
+          @endcan
+          @can('view employee memos')
           <a class="rb-tile" href="{{ route('employee_page.memos.index') }}">
             <i class="fi-rr-clipboard-list" data-rb-icon="/images/setup-icon/memo.png"></i><span>Memos</span>
           </a>
+          @endcan
           @can('view employee payables')
           <a class="rb-tile" href="{{ route('employee_page.payables.index') }}">
             <i class="fi-rr-receipt" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Payables</span>
@@ -633,15 +741,21 @@
             <i class="fi-rr-landmark" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Government Loans</span>
           </a>
           @endcan
+          @can('view employee issued items')
           <a class="rb-tile" href="{{ route('employee_page.employee_issued_items.index') }}">
             <i class="fi-rr-box-open" data-rb-icon="/images/transaction-icons/transaction issue items.png"></i><span>Issued Items</span>
           </a>
+          @endcan
+          @can('employee payslip.view')
           <a class="rb-tile" href="{{ route('employee_page.employee_pay_slip.index') }}">
             <i class="fi-rr-file-invoice-dollar" data-rb-icon="/images/report-icons/payslip.png"></i><span>PaySlip</span>
           </a>
+          @endcan
+          @can('employee_page.mydtr.view')
           <a class="rb-tile" href="{{ route('employee_page.employee_mydtr.index') }}">
             <i class="fi-rr-calendar-clock" data-rb-icon="/images/transaction-icons/dtr record.png"></i><span>MyDTR</span>
           </a>
+          @endcan
         </div>
       </div>
     </section>

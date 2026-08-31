@@ -4,7 +4,6 @@ namespace App\Services\Authorization;
 
 use App\Models\UserManagement\UserModel;
 use App\Support\Authorization\LegacyRoleContextManifest;
-use App\Support\Authorization\DepartmentApproverPermissionBundle;
 use Database\Seeders\PermissionContextSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -234,9 +233,7 @@ class AuthorizationContextDeploymentInspector
                 ->orWhereNull('p.guard_name')
                 ->orWhere('p.guard_name', '<>', 'web')
                 ->orWhere(fn ($x) => $x->where('r.is_employee_role', true)->where('p.permission_context', 'admin'))
-                ->orWhere(fn ($x) => $x->where('r.is_employee_role', false)
-                    ->where('p.permission_context', 'employee')
-                    ->whereNotIn('p.name', DepartmentApproverPermissionBundle::names())))
+                ->orWhere(fn ($x) => $x->where('r.is_employee_role', false)->where('p.permission_context', 'employee')))
             ->exists();
     }
 
@@ -250,12 +247,7 @@ class AuthorizationContextDeploymentInspector
                 ->orWhereNull('p.guard_name')
                 ->orWhere('p.guard_name', '<>', 'web')
                 ->orWhere(fn ($x) => $x->where('u.account_context', 'employee')->where('p.permission_context', 'admin'))
-                ->orWhere(fn ($x) => $x->where('u.account_context', 'backoffice')
-                    ->where('p.permission_context', 'employee')
-                    ->where(function ($permission): void {
-                        $permission->whereNull('u.employee_id')
-                            ->orWhereNotIn('p.name', DepartmentApproverPermissionBundle::names());
-                    })))
+                ->orWhere(fn ($x) => $x->where('u.account_context', 'backoffice')->where('p.permission_context', 'employee')))
             ->exists();
     }
 

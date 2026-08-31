@@ -4,7 +4,6 @@ namespace App\Services\Authorization;
 
 use App\Models\Permission;
 use App\Models\Role;
-use App\Support\Authorization\DepartmentApproverPermissionBundle;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -14,16 +13,7 @@ class PermissionContextService
     {
         return Permission::query()
             ->where('guard_name', $role->guard_name)
-            ->where(function (Builder $query) use ($role): void {
-                $query->whereIn('permission_context', $role->allowedPermissionContexts());
-
-                if ($role->guard_name === 'web' && $role->isBackOfficeContext()) {
-                    $query->orWhere(function (Builder $approverPermissions): void {
-                        $approverPermissions->where('permission_context', Permission::CONTEXT_EMPLOYEE)
-                            ->whereIn('name', DepartmentApproverPermissionBundle::names());
-                    });
-                }
-            });
+            ->whereIn('permission_context', $role->allowedPermissionContexts());
     }
 
     public function incompatible(Role $role, iterable $permissions): Collection
@@ -31,8 +21,7 @@ class PermissionContextService
         return collect($permissions)
             ->filter(fn ($permission) => $permission instanceof Permission)
             ->filter(fn (Permission $permission) => ! $permission->hasResolvedContext()
-                || (! $permission->isCompatibleWithRole($role)
-                    && ! $this->isDedicatedApproverPermissionForBackOfficeRole($role, $permission)))
+                || ! $permission->isCompatibleWithRole($role))
             ->values();
     }
 
@@ -40,14 +29,6 @@ class PermissionContextService
     {
         return $role->isEmployeeContext()
             ? 'employee or shared'
-            : 'admin, shared, or Department Approver employee permissions';
-    }
-
-    private function isDedicatedApproverPermissionForBackOfficeRole(Role $role, Permission $permission): bool
-    {
-        return $role->guard_name === 'web'
-            && $role->isBackOfficeContext()
-            && $permission->permission_context === Permission::CONTEXT_EMPLOYEE
-            && DepartmentApproverPermissionBundle::contains($permission->name);
+            : 'admin or shared';
     }
 }

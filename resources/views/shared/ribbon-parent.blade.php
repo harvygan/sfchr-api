@@ -1,13 +1,8 @@
 @php
     $path = request()->path();
     $authUser = Auth::user();
-    $isRegularEmployeeContext = $authUser instanceof \App\Models\UserManagement\UserModel
+    $isEmployeeContext = $authUser instanceof \App\Models\UserManagement\UserModel
         && $authUser->hasValidEmployeeContext();
-    $isDedicatedApproverContext = $authUser instanceof \App\Models\UserManagement\UserModel
-        && ! $isRegularEmployeeContext
-        && app(\App\Services\Approval\DepartmentApproverResolver::class)
-            ->isUsableDepartmentApproverAccount($authUser);
-    $isEmployeeContext = $isRegularEmployeeContext || $isDedicatedApproverContext;
     $isBackOfficeContext = $authUser instanceof \App\Models\UserManagement\UserModel
         && $authUser->hasValidBackOfficeContext();
     $userFullname = trim((string) ($authUser->fullname ?? 'User'));
@@ -119,7 +114,7 @@
     data-active-ribbon="{{ $activeRibbon }}">
 
     <div class="rb-top">
-        <a class="rb-brand" href="{{ $isDedicatedApproverContext ? route('employee_page.approval.leave.index') : ($isEmployeeContext ? route('employee_page.dashboard') : url('/dashboard')) }}">
+        <a class="rb-brand" href="{{ $isEmployeeContext ? route('employee_page.dashboard') : url('/dashboard') }}">
             <span class="rb-brand-text">HR MANAGEMENT</span>
         </a>
 
@@ -153,7 +148,6 @@
 
 
             @if($isEmployeeContext)
-            @if($isRegularEmployeeContext)
             <button
                 class="rb-tab {{ request()->routeIs('employee_page.dashboard') ? 'is-active' : '' }}"
                 type="button"
@@ -168,8 +162,7 @@
               <span class="rb-tab-label rb-tab-label--full">Filing</span>
               <span class="rb-tab-label rb-tab-label--short">File</span>
             </button>
-            @endif
-            @if($isDedicatedApproverContext || $authUser->can('approval'))
+            @can('approval')
             <button class="rb-tab {{ $activeRibbon === 'approval' ? 'is-active' : '' }}" type="button" data-ribbon="approval" role="tab">
               <span class="rb-tab-label rb-tab-label--full">Approval</span>
               <span class="rb-tab-label rb-tab-label--short">Approval</span>
@@ -177,9 +170,8 @@
                   <span class="rb-tab-dot" aria-label="Pending approvals"></span>
               @endif
             </button>
-            @endif
+            @endcan
 
-            @if($isRegularEmployeeContext)
             <button class="rb-tab {{ $activeRibbon === 'employee-others' ? 'is-active' : '' }}" type="button" data-ribbon="employee-others" role="tab">
               <span class="rb-tab-label rb-tab-label--full">Others</span>
               <span class="rb-tab-label rb-tab-label--short">Other</span>
@@ -187,7 +179,6 @@
                   <span class="rb-tab-dot" aria-label="Unread announcements"></span>
               @endif
             </button>
-            @endif
             @endif
         </nav>
 

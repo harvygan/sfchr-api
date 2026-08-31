@@ -9,7 +9,6 @@ use App\Services\System\ActivityLogger;
 use App\Services\Memo\MemoRestrictionService;
 use App\Models\UserManagement\UserModel;
 use App\Services\Authorization\AccountContextService;
-use App\Services\Approval\DepartmentApproverResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,8 +22,7 @@ class LoginController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly MemoRestrictionService $memoRestrictionService,
-        private readonly AccountContextService $accountContext,
-        private readonly DepartmentApproverResolver $departmentApprovers
+        private readonly AccountContextService $accountContext
     ) {
     }
 
@@ -58,13 +56,8 @@ class LoginController extends Controller
             ], 401);
         }
 
-        $dedicatedApprover = false;
         try {
             $context = $this->accountContext->validate($user);
-            if ($context !== AccountContextService::EMPLOYEE && $this->departmentApprovers->isUsableDepartmentApproverAccount($user)) {
-                $context = AccountContextService::EMPLOYEE;
-                $dedicatedApprover = true;
-            }
         } catch (AuthorizationContextNotReadyException $exception) {
             report($exception);
 
@@ -74,33 +67,28 @@ class LoginController extends Controller
                 'message' => 'The application is temporarily unavailable while access configuration is being completed. Please try again later.',
             ], 503);
         } catch (\Throwable $exception) {
-            if ($this->departmentApprovers->isUsableDepartmentApproverAccount($user)) {
-                $context = AccountContextService::EMPLOYEE;
-                $dedicatedApprover = true;
-            } else {
-                $roleSummary = $user->roles()
-                    ->get(['roles.id', 'roles.name', 'roles.guard_name'])
-                    ->map(fn ($role) => sprintf('%d:%s[%s]', $role->id, $role->name, $role->guard_name))
-                    ->implode(', ');
+            $roleSummary = $user->roles()
+                ->get(['roles.id', 'roles.name', 'roles.guard_name'])
+                ->map(fn ($role) => sprintf('%d:%s[%s]', $role->id, $role->name, $role->guard_name))
+                ->implode(', ');
 
-                $this->logActivity(
-                    'login_denied',
-                    sprintf(
-                        'Login denied for invalid account context: user_id=%d, employee_id=%s, roles=%s, reason=%s.',
-                        (int) $user->id,
-                        $this->formatAuditValue($user->employee_id),
-                        $roleSummary !== '' ? $roleSummary : '(none)',
-                        $exception->getMessage()
-                    ),
-                    $user->employee_id ? (int) $user->employee_id : null
-                );
+            $this->logActivity(
+                'login_denied',
+                sprintf(
+                    'Login denied for invalid account context: user_id=%d, employee_id=%s, roles=%s, reason=%s.',
+                    (int) $user->id,
+                    $this->formatAuditValue($user->employee_id),
+                    $roleSummary !== '' ? $roleSummary : '(none)',
+                    $exception->getMessage()
+                ),
+                $user->employee_id ? (int) $user->employee_id : null
+            );
 
-                return response()->json([
-                    'status' => 403,
-                    'success' => false,
-                    'message' => 'This account is not configured for this application area. Please contact an administrator.',
-                ], 403);
-            }
+            return response()->json([
+                'status' => 403,
+                'success' => false,
+                'message' => 'This account is not configured for this application area. Please contact an administrator.',
+            ], 403);
         }
 
         Auth::login($user);
@@ -123,9 +111,7 @@ class LoginController extends Controller
             'status' => 200,
             'success' => true,
             'message' => 'Login successful',
-            'redirect' => $dedicatedApprover
-                ? route('employee_page.approval.leave.index')
-                : $this->resolveRedirectRoute($context, $employee),
+            'redirect' => $this->resolveRedirectRoute($context, $employee),
         ]);
     }
 
