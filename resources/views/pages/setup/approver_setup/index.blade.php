@@ -4,33 +4,44 @@
 
 @section('content')
 <style>
-  .approver-summary-card { border: 1px solid var(--bs-border-color); border-radius: .75rem; background: #fff; padding: .8rem 1rem; width: 100%; text-align: left; transition: .15s; }
-  button.approver-summary-card:hover, button.approver-summary-card.active { border-color: var(--bs-primary); box-shadow: 0 .2rem .7rem rgba(13,110,253,.12); }
-  .approver-summary-card .summary-value { display: block; font-size: 1.35rem; font-weight: 700; line-height: 1.1; }
-  .approver-summary-card .summary-label { color: var(--bs-secondary-color); font-size: .78rem; }
-  .approver-scope-table th, .approver-scope-table td { vertical-align: middle; }
-  .approver-scope-table td { white-space: normal; min-width: 8rem; }
-  .approver-scope-table td:first-child, .approver-scope-table td:nth-child(2) { min-width: 12rem; }
+  .approver-page .tab-content,
+  .approver-page .tab-pane.show.active { min-height: 0; }
+  .approver-page .tab-content { display: flex; flex: 1 1 auto; flex-direction: column; }
+  .approver-page .tab-pane.show.active { display: flex; flex: 1 1 auto; flex-direction: column; }
+  .approver-page .table-search { width: 260px; }
+  .approver-filters { background: #f8fafc; border: 1px solid rgba(15,23,42,.08); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .approver-filters .form-select,
+  .approver-filters .form-control { height: 38px; }
+  .approver-tabs .nav-link { font-weight: 600; }
   .approver-hierarchy-card { border: 1px solid var(--bs-border-color); border-radius: .75rem; padding: .85rem; background: var(--bs-tertiary-bg); }
   .approver-hierarchy-card + .approver-hierarchy-card { margin-top: .65rem; }
   .approver-assignment-name { font-weight: 600; overflow-wrap: anywhere; }
-  .approver-empty-state { border: 1px dashed var(--bs-border-color); border-radius: .75rem; padding: 2rem; text-align: center; background: var(--bs-tertiary-bg); }
   .approver-modal-scroll { max-height: 62vh; overflow-y: auto; }
-  #approverScopeTableWrap .dt-layout-row, #pendingApproverTableWrap .dt-layout-row { flex-wrap: wrap; gap: .5rem; }
-  #approverScopeTableWrap .dt-search input, #pendingApproverTableWrap .dt-search input { max-width: 100%; }
+  @media (max-width: 767.98px) { .approver-page .table-search { width: 100%; } }
 </style>
 
-<div class="page-section">
+<div class="page-section approver-page">
   <div class="card border-0 shadow-sm">
-    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
-        <h5 class="mb-1">Approver Setup</h5>
+        <h5 class="mb-0 fw-semibold">Approver Setup</h5>
         <small class="text-muted">Configure Department Approvers by Branch + Department. Each scope requires a Primary and may have one or more Backup Approvers.</small>
       </div>
-      @can('manage approver setup')<button class="btn btn-primary btn-sm" id="newApproverAssignment"><i class="fas fa-plus me-1"></i>New Assignment</button>@endcan
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <input type="text" id="approverSearch" class="form-control form-control-sm table-search" placeholder="Search approver scopes..." style="width: 260px;">
+        @can('manage approver setup')<button class="btn btn-primary btn-sm px-3" type="button" id="newApproverAssignment"><i class="fas fa-plus me-1"></i>New Assignment</button>@endcan
+      </div>
     </div>
-    <div class="card-body">
-      <ul class="nav nav-tabs mb-3" role="tablist">
+    <div class="card-body p-3">
+      <div class="approver-filters">
+        <div class="row g-3 align-items-end">
+          <div class="col-md-4"><label class="form-label fw-semibold mb-1" for="scopeBranchFilter">Branch</label><select class="form-select" id="scopeBranchFilter"><option value="">All Branches</option></select></div>
+          <div class="col-md-4"><label class="form-label fw-semibold mb-1" for="scopeDepartmentFilter">Department</label><select class="form-select" id="scopeDepartmentFilter"><option value="">All Departments</option></select></div>
+          <div class="col-md-4"><label class="form-label fw-semibold mb-1" for="scopeStatusFilter">Status</label><select class="form-select" id="scopeStatusFilter"><option value="">All Status</option><option value="configured">Configured</option><option value="healthy">Healthy</option><option value="missing_primary">Missing Primary</option><option value="primary_unavailable">Primary Unavailable</option><option value="permission_issue">Permission Issue</option></select></div>
+        </div>
+      </div>
+
+      <ul class="nav nav-tabs approver-tabs mb-3" role="tablist">
         <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#approverConfigurationPanel" type="button">Approver Configuration</button></li>
         @can('manage approver setup')
         <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#pendingReassignmentsPanel" type="button">Pending Reassignments <span class="badge bg-warning text-dark ms-1" id="pendingReassignmentCount">0</span></button></li>
@@ -39,39 +50,22 @@
 
       <div class="tab-content">
         <div class="tab-pane fade show active" id="approverConfigurationPanel">
-          <div class="row g-2 mb-3">
-            <div class="col-6 col-lg-3"><button type="button" class="approver-summary-card" data-summary-filter="configured"><span class="summary-value text-primary" id="configuredScopeCount">0</span><span class="summary-label">Configured Scopes</span></button></div>
-            <div class="col-6 col-lg-3"><button type="button" class="approver-summary-card" data-summary-filter="missing_primary"><span class="summary-value text-warning" id="missingPrimaryCount">0</span><span class="summary-label">Missing Primary</span></button></div>
-            <div class="col-6 col-lg-3"><button type="button" class="approver-summary-card" data-summary-filter="primary_unavailable"><span class="summary-value text-danger" id="primaryUnavailableCount">0</span><span class="summary-label">Primary Unavailable</span></button></div>
-            <div class="col-6 col-lg-3"><button type="button" class="approver-summary-card" data-summary-filter="healthy"><span class="summary-value text-success" id="healthyScopeCount">0</span><span class="summary-label">Healthy Scopes</span></button></div>
-          </div>
-
-          <div class="row g-2 align-items-end mb-3">
-            <div class="col-md-6 col-xl-4"><label class="form-label small mb-1" for="scopeBranchFilter">Branch</label><select class="form-select form-select-sm" id="scopeBranchFilter"><option value="">All Branches</option></select></div>
-            <div class="col-md-6 col-xl-4"><label class="form-label small mb-1" for="scopeDepartmentFilter">Department</label><select class="form-select form-select-sm" id="scopeDepartmentFilter"><option value="">All Departments</option></select></div>
-            <div class="col-md-6 col-xl-4"><label class="form-label small mb-1" for="scopeStatusFilter">Status</label><select class="form-select form-select-sm" id="scopeStatusFilter"><option value="">All</option><option value="configured">Configured</option><option value="healthy">Healthy</option><option value="missing_primary">Missing Primary</option><option value="primary_unavailable">Primary Unavailable</option><option value="permission_issue">Permission Issue</option></select></div>
-          </div>
-
-          <div id="approverScopeTableWrap">
-            <table class="table table-hover approver-scope-table mb-0 w-100" id="approverHealthTable" style="width:100%">
-              <thead class="table-light"><tr><th>Branch</th><th>Department</th><th>Primary Approver</th><th>Backup Approvers</th><th>Status</th><th class="text-end">Actions</th></tr></thead><tbody></tbody>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 w-100" id="approverHealthTable">
+              <thead class="table-light text-uppercase small"><tr><th width="70" class="text-center">#</th><th width="240">Branch</th><th width="240">Department</th><th width="230">Primary Approver</th><th>Backup Approvers</th><th width="170">Status</th><th width="140" class="text-end">Actions</th></tr></thead><tbody></tbody>
             </table>
           </div>
-          <div class="approver-empty-state d-none" id="approverScopeEmptyState">
-            <i class="fas fa-user-shield fa-2x text-muted mb-3"></i><h6>No Department Approvers have been configured yet.</h6>
-            <p class="text-muted mb-3">Start by assigning a Primary Approver to a Branch + Department scope.</p>
-            @can('manage approver setup')<button type="button" class="btn btn-primary btn-sm" id="configureFirstScope">Configure First Scope</button>@endcan
-          </div>
-          <div class="text-center text-muted py-4 d-none" id="approverScopeNoResults">No scopes match the selected filters.</div>
         </div>
 
         @can('manage approver setup')
         <div class="tab-pane fade" id="pendingReassignmentsPanel">
-          <div class="alert alert-light border small">Reassign pending Department approvals when the current Approver is unavailable. The system selects the next eligible configured Approver.</div>
-          <div id="pendingApproverTableWrap"><table class="table table-hover align-middle mb-0 w-100" id="pendingApproverRequests" style="width:100%">
-            <thead class="table-light"><tr><th>Workflow</th><th>Request ID</th><th>Employee</th><th>Branch / Department</th><th>Current Approver</th><th class="text-end">Action</th></tr></thead><tbody></tbody>
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div class="alert alert-light border small mb-0 flex-grow-1">Reassign pending Department approvals when the current Approver is unavailable. The system selects the next eligible configured Approver.</div>
+            <input type="search" class="form-control form-control-sm table-search" id="pendingApproverSearch" placeholder="Search pending approvals..." aria-label="Search pending approvals">
+          </div>
+          <div class="table-responsive"><table class="table table-hover align-middle mb-0 w-100" id="pendingApproverRequests">
+            <thead class="table-light text-uppercase small"><tr><th>Workflow</th><th>Request ID</th><th>Employee</th><th>Branch / Department</th><th>Current Approver</th><th width="140" class="text-end">Action</th></tr></thead><tbody></tbody>
           </table></div>
-          <div class="text-center text-muted py-4 d-none" id="pendingReassignmentEmpty">No pending Department approvals require reassignment.</div>
         </div>
         @endcan
       </div>

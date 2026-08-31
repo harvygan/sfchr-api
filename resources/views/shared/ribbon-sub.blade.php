@@ -383,7 +383,7 @@
           @endCan
           @can('view approver setup')
           <a class="rb-tile" href="{{ url('setup/approver-setup') }}">
-            <i class="fi-rr-user-check"></i><span>Approver Setup</span>
+            <i class="fi-rr-user-check" data-rb-icon="/images/setup-icon/approved.png"></i><span>Approver Setup</span>
           </a>
           @endCan
         </div>
@@ -465,12 +465,12 @@
           @endcan
           @can('employee retention withdrawal filing')
           <a class="rb-tile" href="{{ route('employee_page.filling.retention_withdrawal.index') }}">
-            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Retention Withdrawal</span>
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/retention withdrawal.png"></i><span>Retention Withdrawal</span>
           </a>
           @endcan
           @can('employee service charge filing view')
           <a class="rb-tile" href="{{ route('employee_page.filling.service_charge.index') }}">
-            <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Service Charge Filing</span>
+            <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/service charge.png"></i><span>Service Charge Filing</span>
           </a>
           @endcan
         </div>
@@ -552,7 +552,7 @@
           @endcan
           @can('operations manager retention withdrawal approvals view')
           <a class="rb-tile" href="{{ route('employee_page.approval.retention_withdrawals.index') }}">
-            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Retention Withdrawals</span>
+            <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/retention withdrawal.png"></i><span>Retention Withdrawals</span>
             @if(($employeeApprovalCounts['retention_withdrawal_requests'] ?? 0) > 0)
               <span class="rb-tile-dot" aria-label="Pending retention withdrawal requests"></span>
             @endif
@@ -594,7 +594,7 @@
         <div class="rb-group-title">Service Charge</div>
         <div class="rb-group-items">
           <a class="rb-tile" href="{{ route('employee_page.approval.service_charge.index') }}">
-            <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Service Charge</span>
+            <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/service charge.png"></i><span>Service Charge</span>
             @if(($employeeApprovalCounts['service_charge'] ?? 0) > 0)
               <span class="rb-tile-dot" aria-label="Pending service charge approvals"></span>
             @endif

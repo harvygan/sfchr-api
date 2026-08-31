@@ -65,4 +65,28 @@ final class ApproverSetupRedesignContractTest extends TestCase
         self::assertLessThan($departmentLock, $branchLock);
         self::assertStringContainsString('whereNull(\'deactivated_at\')', $service);
     }
+
+    public function test_approver_setup_uses_the_standard_filtered_setup_table_layout(): void
+    {
+        $view = file_get_contents(resource_path('views/pages/setup/approver_setup/index.blade.php'));
+        $js = file_get_contents(public_path('js/setup/approver_setup.js'));
+
+        self::assertStringContainsString('class="table-responsive"', $view);
+        self::assertStringContainsString('table-light text-uppercase small', $view);
+        self::assertStringContainsString('id="scopeBranchFilter"', $view);
+        self::assertStringContainsString('id="scopeDepartmentFilter"', $view);
+        self::assertStringContainsString('id="scopeStatusFilter"', $view);
+        self::assertStringContainsString('initializeScopeFilters()', $js);
+        self::assertStringContainsString("minimumResultsForSearch: Infinity", $js);
+        self::assertStringContainsString("<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>", $js);
+        $filterPosition = strpos($view, 'class="approver-filters"');
+        $tabPosition = strpos($view, 'class="nav nav-tabs approver-tabs');
+        self::assertNotFalse($filterPosition);
+        self::assertNotFalse($tabPosition);
+        self::assertLessThan($tabPosition, $filterPosition);
+        self::assertStringNotContainsString('approver-summary-card', $view);
+        self::assertStringNotContainsString('approverScopeEmptyState', $view.$js);
+        self::assertStringNotContainsString("scrollY: '40vh'", $js);
+        self::assertStringNotContainsString('scheduleTableHeight', $js);
+    }
 }

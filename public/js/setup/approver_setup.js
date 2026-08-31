@@ -3,7 +3,6 @@
 
   let state = { assignments: [], branches: [], departments: [], employees: [], health: { scopes: [] }, pending_requests: [] };
   let selectedScope = null;
-  let activeStatusFilter = '';
   let scopeTable = null;
   let pendingTable = null;
   let resizeTimer = null;
@@ -31,8 +30,9 @@
     fillSelect('approver_employee_id', state.employees, employeeLabel);
     fillFilter('scopeBranchFilter', state.branches, 'All Branches');
     fillFilter('scopeDepartmentFilter', state.departments, 'All Departments');
+    initializeScopeFilters();
     initializeEmployeeSearch();
-    renderSummary();
+    renderPendingCount();
     renderScopes();
     renderPendingRequests();
     if (selectedScope) refreshSelectedScope();
@@ -61,6 +61,24 @@
     return `${row.name}${context ? ` — ${context}` : ''}`;
   }
 
+  function initializeScopeFilters() {
+    if (!window.jQuery || !jQuery.fn.select2) return;
+
+    const base = { width: 'resolve', dropdownAutoWidth: false, allowClear: true };
+    const filters = [
+      ['#scopeBranchFilter', { placeholder: 'All Branches' }],
+      ['#scopeDepartmentFilter', { placeholder: 'All Departments' }],
+      ['#scopeStatusFilter', { placeholder: 'All Status', minimumResultsForSearch: Infinity }],
+    ];
+
+    filters.forEach(([selector, options]) => {
+      const select = jQuery(selector);
+      if (!select.length) return;
+      if (select.hasClass('select2-hidden-accessible')) select.select2('destroy');
+      select.select2({ ...base, ...options });
+    });
+  }
+
   function initializeEmployeeSearch() {
     if (!window.jQuery || !jQuery.fn.select2) return;
     const select = jQuery(form.elements.approver_employee_id);
@@ -68,32 +86,26 @@
     select.select2({ width: '100%', dropdownParent: jQuery(assignmentModalElement), placeholder: 'Search employee...', allowClear: true });
   }
 
-  function renderSummary() {
-    const scopes = state.health?.scopes || [];
-    document.getElementById('configuredScopeCount').textContent = state.health?.configured_scopes || 0;
-    document.getElementById('missingPrimaryCount').textContent = state.health?.missing_primary_scopes || 0;
-    document.getElementById('primaryUnavailableCount').textContent = state.health?.primary_unavailable_scopes || 0;
-    document.getElementById('healthyScopeCount').textContent = scopes.filter(row => row.status === 'healthy').length;
+  function renderPendingCount() {
     const pendingCount = document.getElementById('pendingReassignmentCount');
     if (pendingCount) pendingCount.textContent = String((state.pending_requests || []).length);
   }
 
   function renderScopes() {
     const scopes = state.health?.scopes || [];
-    const configured = Number(state.health?.configured_scopes || 0);
-    document.getElementById('approverScopeEmptyState').classList.toggle('d-none', configured !== 0 || scopes.length === 0);
     initializeScopeTable();
     if (!scopeTable) return;
     scopeTable.clear().rows.add(scopes.map(scopeRow)).draw();
     applyScopeFilters();
   }
 
-  function scopeRow(row) {
+  function scopeRow(row, index) {
     const assignments = assignmentsForScope(row).filter(item => ['current', 'scheduled'].includes(item.status));
     const primary = assignments.find(item => item.priority === 1 && item.status === 'current');
     const backups = assignments.filter(item => item.priority > 1);
     const backupNames = backups.length ? backups.map(item => `<span class="badge rounded-pill text-bg-light border me-1 mb-1">${escapeHtml(item.approver)}</span>`).join('') : '<span class="text-muted">—</span>';
     return [
+      index + 1,
       `<strong>${escapeHtml(row.branch)}</strong>`,
       `${escapeHtml(row.department)}<br><small class="text-muted">${row.employee_count} employee${row.employee_count === 1 ? '' : 's'}</small>`,
       primary ? `<span class="approver-assignment-name">${escapeHtml(primary.approver)}</span><br><small class="text-muted">${escapeHtml(primary.position || '')}</small>` : '<span class="text-muted">Not configured</span>',
@@ -111,19 +123,18 @@
       return;
     }
     scopeTable = jQuery('#approverHealthTable').DataTable({
+      processing: true,
       paging: true,
       searching: true,
-      ordering: true,
+      ordering: false,
       lengthChange: true,
       pageLength: 10,
       lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
-      responsive: false,
-      scrollX: true,
-      scrollY: '40vh',
-      scrollCollapse: true,
-      autoWidth: false,
-      order: [[0, 'asc'], [1, 'asc']],
-      columnDefs: [{ targets: [3, 5], orderable: false }],
+      dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+      columnDefs: [
+        { targets: 0, searchable: false, className: 'text-center' },
+        { targets: 6, searchable: false, className: 'text-end' },
+      ],
       language: {
         emptyTable: 'No active Branch / Department scopes found.',
         info: 'Showing _START_ to _END_ of _TOTAL_ scopes',
@@ -132,57 +143,19 @@
         lengthMenu: 'Show _MENU_',
       },
     });
-    scopeTable.on('draw', () => {
-      updateScopeTableVisibility();
-      scheduleTableHeight(scopeTable);
-    });
-    updateScopeTableVisibility();
-    scheduleTableHeight(scopeTable);
   }
 
   function applyScopeFilters() {
     if (!scopeTable) return;
     const branch = selectedOptionText('scopeBranchFilter');
     const department = selectedOptionText('scopeDepartmentFilter');
-    const status = activeStatusFilter || document.getElementById('scopeStatusFilter').value;
+    const status = document.getElementById('scopeStatusFilter')?.value || '';
     const statusLabels = { healthy: 'Healthy', missing_primary: 'Missing Primary', primary_unavailable: 'Primary Unavailable', permission_issue: 'Permission Issue' };
-    scopeTable.column(0).search(branch ? `^${regexEscape(branch)}$` : '', true, false);
-    scopeTable.column(1).search(department ? `^${regexEscape(department)}` : '', true, false);
-    scopeTable.column(2).search(status === 'configured' ? '^(?!Not configured$).+' : '', true, false);
-    scopeTable.column(4).search(status && status !== 'configured' ? `^${regexEscape(statusLabels[status] || status)}` : '', true, false);
+    scopeTable.column(1).search(branch ? `^${regexEscape(branch)}$` : '', true, false);
+    scopeTable.column(2).search(department ? `^${regexEscape(department)}` : '', true, false);
+    scopeTable.column(3).search(status === 'configured' ? '^(?!Not configured$).+' : '', true, false);
+    scopeTable.column(5).search(status && status !== 'configured' ? `^${regexEscape(statusLabels[status] || status)}` : '', true, false);
     scopeTable.page('first').draw();
-  }
-
-  function updateScopeTableVisibility() {
-    if (!scopeTable) return;
-    document.getElementById('approverScopeTableWrap').classList.remove('d-none');
-    document.getElementById('approverScopeNoResults').classList.add('d-none');
-  }
-
-  function scheduleTableHeight(table) {
-    if (!table) return;
-    window.requestAnimationFrame(() => adjustTableHeight(table));
-  }
-
-  function adjustTableHeight(table) {
-    const container = table.table().container();
-    if (!container || container.offsetParent === null) return;
-    const scrollBody = container.querySelector('.dt-scroll-body, .dataTables_scrollBody');
-    if (!scrollBody) return;
-
-    scrollBody.style.height = 'auto';
-    scrollBody.style.maxHeight = 'none';
-
-    const bodyRect = scrollBody.getBoundingClientRect();
-    const containerRect = container.getBoundingClientRect();
-    const footerHeight = Math.max(64, containerRect.bottom - bodyRect.bottom);
-    const availableHeight = Math.floor(window.innerHeight - bodyRect.top - footerHeight - 16);
-    const bodyHeight = Math.max(220, Math.min(availableHeight, 480));
-    const bodyTable = scrollBody.querySelector('table');
-    const contentHeight = Math.ceil(bodyTable?.getBoundingClientRect().height || scrollBody.scrollHeight);
-
-    scrollBody.style.maxHeight = `${bodyHeight}px`;
-    scrollBody.style.height = contentHeight > bodyHeight ? `${bodyHeight}px` : 'auto';
   }
 
   function scopeStatusBadge(row) {
@@ -301,7 +274,6 @@
     initializePendingTable();
     if (!pendingTable) return;
     pendingTable.clear().rows.add(rows.map(pendingRow)).draw();
-    document.getElementById('pendingReassignmentEmpty').classList.add('d-none');
   }
 
   function pendingRow(row, index) {
@@ -324,18 +296,14 @@
       return;
     }
     pendingTable = jQuery('#pendingApproverRequests').DataTable({
+      processing: true,
       paging: true,
       searching: true,
-      ordering: true,
+      ordering: false,
       lengthChange: true,
       pageLength: 10,
       lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
-      responsive: false,
-      scrollX: true,
-      scrollY: '40vh',
-      scrollCollapse: true,
-      autoWidth: false,
-      order: [[0, 'asc'], [1, 'asc']],
+      dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
       columnDefs: [{ targets: 5, orderable: false }],
       language: {
         emptyTable: 'No pending Department approvals require reassignment.',
@@ -345,8 +313,6 @@
         lengthMenu: 'Show _MENU_',
       },
     });
-    pendingTable.on('draw', () => scheduleTableHeight(pendingTable));
-    scheduleTableHeight(pendingTable);
   }
 
   function openReassignment(row) {
@@ -367,9 +333,9 @@
   function showErrors(error) { const message = friendlyError(error); const box = document.getElementById('approverAssignmentErrors'); box.textContent = message; box.classList.remove('d-none'); return message; }
 
   document.getElementById('newApproverAssignment')?.addEventListener('click', () => openScope(null, true));
-  document.getElementById('configureFirstScope')?.addEventListener('click', () => { const first = (state.health?.scopes || []).find(row => row.status === 'missing_primary') || (state.health?.scopes || [])[0]; if (first) openScope(first); });
-  document.querySelectorAll('[data-summary-filter]').forEach(button => button.addEventListener('click', () => { activeStatusFilter = button.dataset.summaryFilter === 'all' ? '' : button.dataset.summaryFilter; document.getElementById('scopeStatusFilter').value = activeStatusFilter; document.querySelectorAll('[data-summary-filter]').forEach(item => item.classList.toggle('active', item === button)); applyScopeFilters(); }));
-  ['scopeBranchFilter', 'scopeDepartmentFilter', 'scopeStatusFilter'].forEach(id => document.getElementById(id)?.addEventListener('change', event => { if (id === 'scopeStatusFilter') { activeStatusFilter = event.target.value; document.querySelectorAll('[data-summary-filter]').forEach(item => item.classList.remove('active')); } applyScopeFilters(); }));
+  document.getElementById('approverSearch')?.addEventListener('input', event => scopeTable?.search(event.target.value).draw());
+  document.getElementById('pendingApproverSearch')?.addEventListener('input', event => pendingTable?.search(event.target.value).draw());
+  ['scopeBranchFilter', 'scopeDepartmentFilter', 'scopeStatusFilter'].forEach(id => document.getElementById(id)?.addEventListener('change', applyScopeFilters));
   document.querySelector('#approverHealthTable tbody')?.addEventListener('click', event => { const button = event.target.closest('[data-configure-scope]'); if (!button) return; const [branchId, departmentId] = button.dataset.configureScope.split(':').map(Number); const scope = (state.health?.scopes || []).find(row => Number(row.branch_id) === branchId && Number(row.department_id) === departmentId); if (scope) openScope(scope); });
   document.getElementById('assignPrimaryButton')?.addEventListener('click', () => beginAssignment('primary'));
   document.getElementById('addBackupButton')?.addEventListener('click', () => beginAssignment('backup'));
@@ -399,8 +365,8 @@
     jQuery('button[data-bs-toggle="tab"]').on('shown.bs.tab', event => {
       const target = jQuery(event.target).data('bs-target');
       window.setTimeout(() => {
-        if (target === '#approverConfigurationPanel' && scopeTable) { scopeTable.columns.adjust(); scheduleTableHeight(scopeTable); }
-        if (target === '#pendingReassignmentsPanel' && pendingTable) { pendingTable.columns.adjust(); scheduleTableHeight(pendingTable); }
+        if (target === '#approverConfigurationPanel' && scopeTable) scopeTable.columns.adjust();
+        if (target === '#pendingReassignmentsPanel' && pendingTable) pendingTable.columns.adjust();
       }, 0);
     });
   }
@@ -410,7 +376,6 @@
       [scopeTable, pendingTable].forEach(table => {
         if (!table || table.table().container().offsetParent === null) return;
         table.columns.adjust();
-        scheduleTableHeight(table);
       });
     }, 120);
   });
