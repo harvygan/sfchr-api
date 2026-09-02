@@ -10,6 +10,8 @@ const DT_DOM =
 let dtrTable = null;
 let employeeDT = null;
 let EMPLOYEE_MODAL_ROWS = [];
+let WEEKLY_SCHEDULE = {};
+let NIGHT_DIFFERENTIAL = { enabled: true, start: '22:00', end: '05:00', rate_percent: 10 };
 
 $(document).ready(function () {
     initTables();
@@ -144,8 +146,8 @@ function initEvents() {
                     Swal.fire({
                         icon: 'success',
                         title: 'Saved!',
-                        timer: 1200,
-                        showConfirmButton: false
+                        text: res.message,
+                        confirmButtonText: 'OK'
                     });
 
                     bootstrap.Modal.getOrCreateInstance(document.getElementById('scheduleModal')).hide();
@@ -184,7 +186,11 @@ function initEvents() {
     });
 
     $('#btnClearAllTimes').on('click', function () {
-        clearAllTimes();
+        confirmAllRestDays();
+    });
+
+    $('#schedBody').on('change input', '.day-type, input[type="time"]', function () {
+        updateScheduleRow(this.closest('tr'));
     });
 }
 
@@ -458,8 +464,8 @@ window.openScheduleModal = function (scheduleId, empName) {
     $('#sched_subtitle').text(empName);
     $('#sched_period_label').text($('#periodMonth option:selected').text() + ' ' + period.year);
 
+    WEEKLY_SCHEDULE = {};
     buildScheduleRows(period.month, period.year);
-    clearAllTimes();
 
     const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('scheduleModal'));
     modal.show();
@@ -474,26 +480,12 @@ window.openScheduleModal = function (scheduleId, empName) {
         },
         success: function (res) {
             if (res?.status && res?.data?.schedule) {
-                const schedule = res.data.schedule;
-
-                Object.entries(schedule).forEach(function ([date, time]) {
-                    const row = document.querySelector(`#schedBody tr[data-date="${date}"]`);
-                    if (!row) {
-                        return;
-                    }
-
-                    const dateObj = new Date(date + 'T00:00:00');
-                    const dayOfWeek = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
-                    const label = `${date} (${dayOfWeek})`;
-
-                    row.innerHTML = `
-                        <td class="fw-semibold">${label}</td>
-                        <td class="text-center time-cell">${inputHtml('am_in', time.amintime)}</td>
-                        <td class="text-center time-cell">${inputHtml('am_out', time.amouttime)}</td>
-                        <td class="text-center time-cell">${inputHtml('pm_in', time.pmintime)}</td>
-                        <td class="text-center time-cell">${inputHtml('pm_out', time.pmouttime)}</td>
-                    `;
-                });
+                WEEKLY_SCHEDULE = res.data.weekly_schedule || {};
+                NIGHT_DIFFERENTIAL = res.data.night_differential || NIGHT_DIFFERENTIAL;
+                $('#nightDiffRule').text(NIGHT_DIFFERENTIAL.enabled
+                    ? `Night differential preview: ${normalizeTime(NIGHT_DIFFERENTIAL.start)}–${normalizeTime(NIGHT_DIFFERENTIAL.end)} at ${NIGHT_DIFFERENTIAL.rate_percent}% (actual worked time is used in payroll).`
+                    : 'Night differential is currently disabled in DTR Schedule settings.');
+                Object.entries(res.data.schedule).forEach(([date, schedule]) => renderScheduleRow(date, schedule));
             }
         },
         error: function (xhr) {
@@ -510,7 +502,7 @@ window.deleteMonthlyEmployee = function (scheduleId, empName) {
     Swal.fire({
         icon: 'warning',
         title: 'Delete ' + empName + '?',
-        text: 'This will remove the employee from the monthly list for this period.',
+        text: 'This removes the monthly override. The weekly schedule will be used after the DTR period is re-evaluated.',
         showCancelButton: true,
         confirmButtonText: 'Yes, delete',
         cancelButtonText: 'Cancel'
@@ -534,8 +526,8 @@ window.deleteMonthlyEmployee = function (scheduleId, empName) {
                     Swal.fire({
                         icon: 'success',
                         title: 'Deleted!',
-                        timer: 1000,
-                        showConfirmButton: false
+                        text: res.message,
+                        confirmButtonText: 'OK'
                     });
 
                     loadDtrMonthly();
@@ -576,13 +568,37 @@ function buildScheduleRows(month, year) {
         tbody.insertAdjacentHTML('beforeend', `
             <tr data-date="${iso}">
                 <td class="fw-semibold">${label}</td>
+                <td class="status-cell">${dayTypeHtml('rest')}</td>
                 ${timeCellHtml('am_in')}
                 ${timeCellHtml('am_out')}
                 ${timeCellHtml('pm_in')}
                 ${timeCellHtml('pm_out')}
+                <td class="night-cell text-center"><span class="night-preview text-muted">—</span></td>
             </tr>
         `);
+        updateScheduleRow(tbody.lastElementChild);
     }
+}
+
+function dayTypeHtml(value) {
+    const disabled = PERMISSIONS.update ? '' : 'disabled';
+    return `<select class="form-select form-select-sm day-type" ${disabled}>
+        <option value="work" ${value === 'work' ? 'selected' : ''}>Work Day</option>
+        <option value="rest" ${value !== 'work' ? 'selected' : ''}>Rest Day</option>
+    </select>`;
+}
+
+function renderScheduleRow(date, schedule) {
+    const row = document.querySelector(`#schedBody tr[data-date="${date}"]`);
+    if (!row) return;
+    const status = schedule.day_type === 'work' ? 'work' : 'rest';
+    row.querySelector('.day-type').value = status;
+    [['am_in','amintime'], ['am_out','amouttime'], ['pm_in','pmintime'], ['pm_out','pmouttime']]
+        .forEach(([key, property]) => {
+            const input = row.querySelector(`input[data-key="${key}"]`);
+            if (input) input.value = normalizeTime(schedule[property]);
+        });
+    updateScheduleRow(row);
 }
 
 function timeCellHtml(key) {
@@ -630,6 +646,7 @@ function collectSchedulePayload() {
 
         data.push({
             date: date,
+            day_type: tr.querySelector('.day-type')?.value || 'rest',
             am_in: getValue('am_in'),
             am_out: getValue('am_out'),
             pm_in: getValue('pm_in'),
@@ -651,35 +668,77 @@ function fillWeekdaysDefault() {
         return;
     }
 
-    document.querySelectorAll('#schedBody tr').forEach(function (tr) {
-        const date = tr.getAttribute('data-date');
-        const d = new Date(date + 'T00:00:00');
-        const dayOfWeek = d.getDay();
-
-        if (dayOfWeek === 0 || dayOfWeek === 6) {
-            return;
-        }
-
-        const amIn = tr.querySelector('input[data-key="am_in"]');
-        const amOut = tr.querySelector('input[data-key="am_out"]');
-        const pmIn = tr.querySelector('input[data-key="pm_in"]');
-        const pmOut = tr.querySelector('input[data-key="pm_out"]');
-
-        if (amIn) amIn.value = '08:05';
-        if (amOut) amOut.value = '12:00';
-        if (pmIn) pmIn.value = '13:00';
-        if (pmOut) pmOut.value = '17:00';
-    });
+    Object.entries(WEEKLY_SCHEDULE).forEach(([date, schedule]) => renderScheduleRow(date, schedule));
 }
 
-function clearAllTimes() {
+function setAllRestDays() {
     if (!PERMISSIONS.update) {
         return;
     }
 
-    document.querySelectorAll('#schedBody input[type="time"]').forEach(function (input) {
-        input.value = '';
+    document.querySelectorAll('#schedBody tr').forEach(function (row) {
+        row.querySelector('.day-type').value = 'rest';
+        row.querySelectorAll('input[type="time"]').forEach(input => input.value = '');
+        updateScheduleRow(row);
     });
+}
+
+function confirmAllRestDays() {
+    if (!PERMISSIONS.update) return;
+    Swal.fire({
+        icon: 'warning', title: 'Set every date as a rest day?',
+        text: 'All time fields in this modal will be cleared. Nothing changes until you click Save Schedule.',
+        showCancelButton: true, confirmButtonText: 'Set All Rest Days'
+    }).then(result => { if (result.isConfirmed) setAllRestDays(); });
+}
+
+function updateScheduleRow(row) {
+    if (!row) return;
+    const isRest = row.querySelector('.day-type')?.value !== 'work';
+    row.classList.toggle('rest-day-row', isRest);
+    row.querySelectorAll('input[type="time"]').forEach(input => {
+        input.disabled = isRest || !PERMISSIONS.update;
+        if (isRest) input.value = '';
+    });
+    const preview = row.querySelector('.night-preview');
+    if (!preview) return;
+    const minutes = isRest || !NIGHT_DIFFERENTIAL.enabled ? 0 : scheduledNightMinutes(row);
+    const overnight = rowIsOvernight(row);
+    preview.className = `night-preview badge ${minutes > 0 ? 'bg-primary' : overnight ? 'bg-warning text-dark' : 'bg-light text-muted'}`;
+    preview.textContent = minutes > 0 ? `${formatMinutes(minutes)} scheduled${overnight ? ' • overnight' : ''}` : (overnight ? 'Overnight' : 'None');
+}
+
+function rowIsOvernight(row) {
+    return [['am_in','am_out'], ['pm_in','pm_out']].some(([a,b]) => {
+        const start = row.querySelector(`[data-key="${a}"]`)?.value;
+        const end = row.querySelector(`[data-key="${b}"]`)?.value;
+        return start && end && timeMinutes(end) < timeMinutes(start);
+    });
+}
+
+function scheduledNightMinutes(row) {
+    return [['am_in','am_out'], ['pm_in','pm_out']].reduce((total, [a,b]) => {
+        const start = row.querySelector(`[data-key="${a}"]`)?.value;
+        const end = row.querySelector(`[data-key="${b}"]`)?.value;
+        if (!start || !end) return total;
+        let workStart = timeMinutes(start), workEnd = timeMinutes(end);
+        if (workEnd <= workStart) workEnd += 1440;
+        let nightStart = timeMinutes(NIGHT_DIFFERENTIAL.start), nightEnd = timeMinutes(NIGHT_DIFFERENTIAL.end);
+        if (nightEnd <= nightStart) nightEnd += 1440;
+        const overlap = (s1,e1,s2,e2) => Math.max(0, Math.min(e1,e2) - Math.max(s1,s2));
+        return total + overlap(workStart, workEnd, nightStart, nightEnd)
+            + overlap(workStart, workEnd, nightStart - 1440, nightEnd - 1440)
+            + overlap(workStart, workEnd, nightStart + 1440, nightEnd + 1440);
+    }, 0);
+}
+
+function timeMinutes(value) {
+    const [hours, minutes] = normalizeTime(value).split(':').map(Number);
+    return (hours || 0) * 60 + (minutes || 0);
+}
+
+function formatMinutes(minutes) {
+    return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
 function normalizeTime(value) {

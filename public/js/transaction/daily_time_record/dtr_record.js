@@ -1637,7 +1637,8 @@ function fillOtPostModal(data) {
 
     const tableRows = rows.map(function (r, idx) {
         r.selected = r.posted ? false : r.selected !== false;
-        const selectedBenefitId = r.benefit_id ?? data.default_benefit_id ?? '';
+        const selectedBenefitId = r.benefit_id
+            ?? (r.allow_default_benefit === false ? '' : (data.default_benefit_id ?? ''));
         if (!r.benefit_id && selectedBenefitId) {
             r.benefit_id = parseInt(selectedBenefitId, 10);
         }
@@ -2168,6 +2169,26 @@ async function saveAllAdjustments() {
         return;
     }
 
+    // OT values can be displayed from the filed record when one side is not
+    // yet stored in the final DTR. Saving either side must persist the full
+    // displayed pair so evaluation and posting use the same final range.
+    const saveInputSet = new Set(changedInputs);
+    changedInputs.forEach(function (changedInput) {
+        const field = changedInput.dataset.field || '';
+        if (field !== 'otin' && field !== 'otout') {
+            return;
+        }
+
+        const date = changedInput.dataset.date || '';
+        $('.adjust-input').filter(function () {
+            return (this.dataset.date || '') === date
+                && ['otin', 'otout'].includes(this.dataset.field || '');
+        }).each(function () {
+            saveInputSet.add(this);
+        });
+    });
+    const inputsToSave = Array.from(saveInputSet);
+
     const $button = $('#btnSaveAdjustments');
     const originalHtml = $button.html();
 
@@ -2176,7 +2197,7 @@ async function saveAllAdjustments() {
         .html('<span class="spinner-border spinner-border-sm me-1"></span> Saving...');
 
     try {
-        for (const el of changedInputs) {
+        for (const el of inputsToSave) {
             const value = el.value || '';
 
             await $.ajax({

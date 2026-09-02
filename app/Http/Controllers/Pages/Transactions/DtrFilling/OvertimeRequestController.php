@@ -10,8 +10,9 @@ use App\Models\ComBranch;
 use App\Models\Ovtime;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimereq;
-use App\Services\Payroll\OvertimeComputationService;
+use App\Services\DTR\OvertimeBenefitSuggestionService;
 use App\Services\DTR\OvertimeRegularScheduleService;
+use App\Services\Payroll\OvertimeComputationService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -25,10 +26,10 @@ class OvertimeRequestController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
+        private readonly OvertimeBenefitSuggestionService $overtimeBenefitSuggestionService,
         private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService,
         private readonly OvertimeComputationService $overtimeComputationService
-    )
-    {
+    ) {
         $this->middleware('permission:view overtime request transaction')
             ->only([
                 'index',
@@ -219,6 +220,16 @@ class OvertimeRequestController extends Controller
             ], 404);
         }
 
+        $employee = $row->employeeByDtr ?: $row->employee;
+        $benefitSuggestion = $employee
+            ? $this->overtimeBenefitSuggestionService->suggest(
+                $employee,
+                $this->requestRanges($row),
+                $row->dincfdate,
+                $row->dinctdate
+            )
+            : null;
+
         return response()->json([
             'status' => true,
             'data'   => [
@@ -239,6 +250,7 @@ class OvertimeRequestController extends Controller
                 'approved_payable_start_at' => optional($row->approved_payable_start_at ?? $row->ot_start_at)?->format('Y-m-d\TH:i'),
                 'approved_payable_end_at' => optional($row->approved_payable_end_at ?? $row->ot_end_at)?->format('Y-m-d\TH:i'),
                 'manual_adjustment_reason' => $row->manual_adjustment_reason,
+                'benefit_suggestion' => $benefitSuggestion,
             ],
         ]);
     }

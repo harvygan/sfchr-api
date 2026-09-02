@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Services\DTR\DtrEvaluationService;
+use App\Services\DTR\EmployeeScheduleResolver;
 use App\Services\DTR\OvertimeRegularScheduleService;
 use App\Models\DtrRec;
 use Illuminate\Support\Collection;
@@ -18,7 +19,8 @@ class DtrEvaluationServiceTest extends TestCase
     {
         parent::setUp();
 
-        $this->service = new DtrEvaluationService(new OvertimeRegularScheduleService());
+        $resolver = new EmployeeScheduleResolver();
+        $this->service = new DtrEvaluationService(new OvertimeRegularScheduleService($resolver), $resolver);
     }
 
     public function test_it_keeps_same_time_lunch_out_and_lunch_in_in_separate_slots(): void
@@ -163,6 +165,72 @@ class DtrEvaluationServiceTest extends TestCase
         $this->assertNull($row['pmout']);
         $this->assertSame('17:00:00', $row['otin']);
         $this->assertSame('19:00:00', $row['otout']);
+    }
+
+    public function test_complete_final_dtr_ot_pair_owns_the_adjusted_duration(): void
+    {
+        $method = new ReflectionMethod($this->service, 'finalDtrOtMinutes');
+
+        $sixHours = new DtrRec([
+            'otin' => '13:00:00',
+            'otout' => '19:00:00',
+        ]);
+        $fourHours = new DtrRec([
+            'otin' => '17:00:00',
+            'otout' => '21:00:00',
+        ]);
+
+        $this->assertSame(360, $method->invoke($this->service, $sixHours));
+        $this->assertSame(240, $method->invoke($this->service, $fourHours));
+    }
+
+    public function test_incomplete_final_dtr_ot_pair_falls_back_to_approved_evaluation(): void
+    {
+        $method = new ReflectionMethod($this->service, 'finalDtrOtMinutes');
+
+        $this->assertNull($method->invoke($this->service, new DtrRec([
+            'otin' => '18:00:00',
+            'otout' => null,
+        ])));
+    }
+
+    public function test_overnight_punches_keep_calendar_order_across_midnight(): void
+    {
+        $method = new ReflectionMethod($this->service, 'classifyPunchesBySchedule');
+        $row = $method->invoke($this->service, new Collection([
+            ['time' => '22:00:00', 'occurred_at' => '2026-09-02 22:00:00'],
+            ['time' => '06:00:00', 'occurred_at' => '2026-09-03 06:00:00'],
+        ]), [
+            'am_in' => null,
+            'am_out' => null,
+            'pm_in' => '22:00:00',
+            'pm_out' => '06:00:00',
+            'is_overnight' => true,
+            'is_rest_day' => false,
+        ]);
+
+        $this->assertSame('22:00:00', $row['pmin']);
+        $this->assertSame('06:00:00', $row['pmout']);
+    }
+
+    public function test_rest_day_punches_are_recorded_but_not_turned_into_ot_by_classification(): void
+    {
+        $method = new ReflectionMethod($this->service, 'classifyPunchesBySchedule');
+        $row = $method->invoke($this->service, new Collection([
+            ['time' => '08:00:00', 'type' => 'in'],
+            ['time' => '10:00:00', 'type' => 'out'],
+        ]), [
+            'am_in' => null,
+            'am_out' => null,
+            'pm_in' => null,
+            'pm_out' => null,
+            'is_overnight' => false,
+            'is_rest_day' => true,
+        ]);
+
+        $this->assertSame('08:00:00', $row['amin']);
+        $this->assertSame('10:00:00', $row['pmout']);
+        $this->assertArrayNotHasKey('otin', $row);
     }
 
     private function classify(array $logs): array

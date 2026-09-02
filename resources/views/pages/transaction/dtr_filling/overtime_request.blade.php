@@ -208,6 +208,7 @@
                             <select class="form-select select2" id="benefit_id" name="benefit_id" required>
                                 <option value="">Select benefit...</option>
                             </select>
+                            <div class="small mt-1 d-none" id="benefitSuggestion"></div>
                         </div>
 
                         <div class="col-md-6">
