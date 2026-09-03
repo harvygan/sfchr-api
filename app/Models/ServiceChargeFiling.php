@@ -70,6 +70,11 @@ class ServiceChargeFiling extends Model
         return $this->belongsTo(EmployeeModel::class, 'employee_id', 'id');
     }
 
+    public function payrollPeriodRecord()
+    {
+        return $this->belongsTo(Payperiodrec::class, 'payroll_period_id', 'id');
+    }
+
     public function filedByEmployee()
     {
         return $this->belongsTo(EmployeeModel::class, 'filed_by', 'id');

@@ -494,7 +494,7 @@ function openProcessModal(id) {
 
             resetHolidayRateState();
 
-            loadBenefits();
+            loadBenefits(row.benefit_suggestion || null);
             processModalInstance.show();
         },
         errorCallback: function (xhr) {
@@ -503,7 +503,7 @@ function openProcessModal(id) {
     });
 }
 
-function loadBenefits() {
+function loadBenefits(suggestion = null) {
     requestAjax({
         method: 'GET',
         url: ROUTES.benefits,
@@ -520,12 +520,20 @@ function loadBenefits() {
                 );
             });
 
-            $('#rate_per_hour').val('');
-            selectedBenefitRate = '';
+            const suggestedBenefitId = suggestion?.benefit_id ? String(suggestion.benefit_id) : '';
+            const hasSuggestedOption = suggestedBenefitId !== ''
+                && $benefit.find(`option[value="${suggestedBenefitId}"]`).length > 0;
+
+            $benefit.val(hasSuggestedOption ? suggestedBenefitId : '');
+            const rate = $benefit.find('option:selected').data('rate');
+            selectedBenefitRate = rate !== undefined && rate !== null ? String(rate) : '';
+            $('#rate_per_hour').val(selectedBenefitRate);
             applyDisplayedRate();
             if ($.fn.select2) {
-                $benefit.val('').trigger('change.select2');
+                $benefit.trigger('change.select2');
             }
+
+            renderBenefitSuggestion(suggestion, hasSuggestedOption);
 
             refreshHolidayRateNotice();
         },
@@ -539,9 +547,25 @@ function loadBenefits() {
                 $benefit.val('').trigger('change.select2');
             }
 
+            renderBenefitSuggestion(null, false);
+
             refreshHolidayRateNotice();
         }
     });
+}
+
+function renderBenefitSuggestion(suggestion, wasSelected) {
+    const $notice = $('#benefitSuggestion');
+
+    if (!suggestion?.message) {
+        $notice.addClass('d-none').removeClass('text-success text-warning').text('');
+        return;
+    }
+
+    $notice
+        .removeClass('d-none text-success text-warning')
+        .addClass(wasSelected ? 'text-success' : 'text-warning')
+        .text(suggestion.message);
 }
 
 function resetHolidayRateState() {

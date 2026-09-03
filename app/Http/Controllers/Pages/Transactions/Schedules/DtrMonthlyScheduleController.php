@@ -8,18 +8,22 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\SchedSpecial;
 use App\Models\SchedSpecialDetModel;
+use App\Models\AttendanceSetting;
+use App\Services\DTR\EmployeeScheduleResolver;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
 
 class DtrMonthlyScheduleController extends Controller
 {
     private const MODULE_KEY = 'dtr_monthly_schedule';
 
     public function __construct(
-        private readonly ActivityLogger $activityLogger
+        private readonly ActivityLogger $activityLogger,
+        private readonly EmployeeScheduleResolver $scheduleResolver
     ) {
         $this->middleware('permission:transched dtrmonthsched')->only([
             'index',
@@ -236,6 +240,8 @@ class DtrMonthlyScheduleController extends Controller
                 'emid' => $employee->dtrid,
                 'lmnth' => (int) $validated['month'],
                 'lyr' => (int) $validated['year'],
+                'initialized_from_weekly_at' => now(),
+                'is_active' => false,
             ]);
 
             $daysInMonth = cal_days_in_month(
@@ -245,15 +251,24 @@ class DtrMonthlyScheduleController extends Controller
             );
 
             $detailRows = [];
+            $weekly = $this->scheduleResolver->monthSnapshot(
+                $employee,
+                (int) $validated['year'],
+                (int) $validated['month']
+            );
 
             for ($day = 1; $day <= $daysInMonth; $day++) {
+                $date = sprintf('%04d-%02d-%02d', (int) $validated['year'], (int) $validated['month'], $day);
+                $resolved = $weekly[$date];
                 $detailRows[] = [
                     'schedspec' => $schedule->id,
-                    'specdate' => sprintf('%04d-%02d-%02d', (int) $validated['year'], (int) $validated['month'], $day),
-                    'amintime' => null,
-                    'amouttime' => null,
-                    'pmintime' => null,
-                    'pmouttime' => null,
+                    'specdate' => $date,
+                    'day_type' => $resolved['day_type'],
+                    'is_overnight' => $resolved['is_overnight'],
+                    'amintime' => $resolved['am_in'],
+                    'amouttime' => $resolved['am_out'],
+                    'pmintime' => $resolved['pm_in'],
+                    'pmouttime' => $resolved['pm_out'],
                     'aminottime' => null,
                     'amoutottime' => null,
                     'pminottime' => null,
@@ -325,6 +340,12 @@ class DtrMonthlyScheduleController extends Controller
                 ->orderBy('specdate')
                 ->get();
 
+            $employee = EmployeeModel::query()->where('dtrid', $schedule->emid)->firstOrFail();
+            $weekly = $this->scheduleResolver->monthSnapshot(
+                $employee,
+                (int) $validated['year'],
+                (int) $validated['month']
+            );
             $mapped = [];
 
             foreach ($details as $detail) {
@@ -332,7 +353,10 @@ class DtrMonthlyScheduleController extends Controller
                     ? $detail->specdate->format('Y-m-d')
                     : date('Y-m-d', strtotime((string) $detail->specdate));
 
-                $mapped[$dateKey] = [
+                $stored = [
+                    'source' => 'monthly',
+                    'day_type' => $detail->day_type ?: 'rest',
+                    'is_overnight' => (bool) $detail->is_overnight,
                     'amintime' => $this->displayTime($detail->amintime),
                     'amouttime' => $this->displayTime($detail->amouttime),
                     'pmintime' => $this->displayTime($detail->pmintime),
@@ -342,6 +366,10 @@ class DtrMonthlyScheduleController extends Controller
                     'pminottime' => $this->displayTime($detail->pminottime),
                     'pmoutottime' => $this->displayTime($detail->pmoutottime),
                 ];
+                $fallback = $weekly[$dateKey] ?? null;
+                $mapped[$dateKey] = $schedule->initialized_from_weekly_at === null && $detail->day_type === null
+                    ? $this->displaySchedule($fallback ?? [])
+                    : $stored;
             }
 
             return response()->json([
@@ -349,6 +377,14 @@ class DtrMonthlyScheduleController extends Controller
                 'data' => [
                     'sched_id' => $schedule->id,
                     'schedule' => $mapped,
+                    'weekly_schedule' => collect($weekly)->map(fn (array $row) => $this->displaySchedule($row))->all(),
+                    'initialized' => $schedule->initialized_from_weekly_at !== null,
+                    'night_differential' => [
+                        'enabled' => AttendanceSetting::getInt('night_diff_enabled', 1) === 1,
+                        'start' => AttendanceSetting::getString('night_diff_start_time', '22:00'),
+                        'end' => AttendanceSetting::getString('night_diff_end_time', '05:00'),
+                        'rate_percent' => AttendanceSetting::getFloat('night_diff_rate_percent', 10),
+                    ],
                 ],
             ]);
         } catch (\Throwable $e) {
@@ -399,6 +435,45 @@ class DtrMonthlyScheduleController extends Controller
                 ], 422);
             }
 
+            $daysInMonth = cal_days_in_month(CAL_GREGORIAN, (int) $validated['month'], (int) $validated['year']);
+            $rowValidator = Validator::make(['rows' => $rows], [
+                'rows' => ['required', 'array', 'size:' . $daysInMonth],
+                'rows.*.date' => ['required', 'date_format:Y-m-d'],
+                'rows.*.day_type' => ['required', 'in:work,rest'],
+                'rows.*.am_in' => ['nullable', 'date_format:H:i'],
+                'rows.*.am_out' => ['nullable', 'date_format:H:i'],
+                'rows.*.pm_in' => ['nullable', 'date_format:H:i'],
+                'rows.*.pm_out' => ['nullable', 'date_format:H:i'],
+            ]);
+            $rowValidator->after(function ($validator) use ($rows, $validated): void {
+                $prefix = sprintf('%04d-%02d-', (int) $validated['year'], (int) $validated['month']);
+                foreach ($rows as $index => $row) {
+                    if (! str_starts_with((string) ($row['date'] ?? ''), $prefix)) {
+                        $validator->errors()->add("rows.{$index}.date", 'The date must belong to the selected month.');
+                    }
+                    if (($row['day_type'] ?? '') !== 'work') {
+                        continue;
+                    }
+                    $amComplete = ! empty($row['am_in']) && ! empty($row['am_out']);
+                    $pmComplete = ! empty($row['pm_in']) && ! empty($row['pm_out']);
+                    $partialPair = (empty($row['am_in']) xor empty($row['am_out']))
+                        || (empty($row['pm_in']) xor empty($row['pm_out']));
+                    if ($partialPair || (! $amComplete && ! $pmComplete)) {
+                        $validator->errors()->add("rows.{$index}", 'A work day needs at least one complete IN/OUT pair.');
+                    }
+                    if (($amComplete && $row['am_in'] === $row['am_out']) || ($pmComplete && $row['pm_in'] === $row['pm_out'])) {
+                        $validator->errors()->add("rows.{$index}", 'IN and OUT cannot be the same time.');
+                    }
+                }
+            });
+            if ($rowValidator->fails()) {
+                return response()->json([
+                    'status' => false,
+                    'message' => $rowValidator->errors()->first(),
+                    'errors' => $rowValidator->errors(),
+                ], 422);
+            }
+
             $existingDetails = SchedSpecialDetModel::query()
                 ->where('schedspec', $schedule->id)
                 ->get()
@@ -412,38 +487,32 @@ class DtrMonthlyScheduleController extends Controller
 
             foreach ($rows as $row) {
                 $date = $row['date'] ?? null;
+                $isRest = $row['day_type'] === 'rest';
+                $amIn = $isRest ? null : $this->nullableTime($row['am_in'] ?? null);
+                $amOut = $isRest ? null : $this->nullableTime($row['am_out'] ?? null);
+                $pmIn = $isRest ? null : $this->nullableTime($row['pm_in'] ?? null);
+                $pmOut = $isRest ? null : $this->nullableTime($row['pm_out'] ?? null);
+                $overnight = $this->pairIsOvernight($amIn, $amOut) || $this->pairIsOvernight($pmIn, $pmOut);
 
-                if (! $date) {
-                    continue;
-                }
-
-                $existing = SchedSpecialDetModel::query()
-                    ->where('schedspec', $schedule->id)
-                    ->whereDate('specdate', $date)
-                    ->first();
-
-                if ($existing) {
-                    $existing->update([
-                        'amintime' => $this->nullableTime($row['am_in'] ?? null),
-                        'amouttime' => $this->nullableTime($row['am_out'] ?? null),
-                        'pmintime' => $this->nullableTime($row['pm_in'] ?? null),
-                        'pmouttime' => $this->nullableTime($row['pm_out'] ?? null),
-                    ]);
-                } else {
-                    SchedSpecialDetModel::query()->create([
-                        'schedspec' => $schedule->id,
-                        'specdate' => $date,
-                        'amintime' => $this->nullableTime($row['am_in'] ?? null),
-                        'amouttime' => $this->nullableTime($row['am_out'] ?? null),
-                        'pmintime' => $this->nullableTime($row['pm_in'] ?? null),
-                        'pmouttime' => $this->nullableTime($row['pm_out'] ?? null),
-                        'aminottime' => null,
-                        'amoutottime' => null,
-                        'pminottime' => null,
-                        'pmoutottime' => null,
-                    ]);
-                }
+                SchedSpecialDetModel::query()->updateOrCreate(
+                    ['schedspec' => $schedule->id, 'specdate' => $date],
+                    [
+                        'day_type' => $row['day_type'],
+                        'is_overnight' => $overnight,
+                        'amintime' => $amIn,
+                        'amouttime' => $amOut,
+                        'pmintime' => $pmIn,
+                        'pmouttime' => $pmOut,
+                    ]
+                );
             }
+
+            $schedule->update([
+                'initialized_from_weekly_at' => $schedule->initialized_from_weekly_at ?? now(),
+                // Saving edits makes this a pending draft. HR explicitly
+                // activates and applies it from Monthly Evaluated DTR.
+                'is_active' => false,
+            ]);
 
             DB::commit();
 
@@ -461,7 +530,7 @@ class DtrMonthlyScheduleController extends Controller
 
             return response()->json([
                 'status' => true,
-                'message' => 'Schedule updated successfully.',
+                'message' => 'Monthly schedule saved as pending. Open Monthly Evaluated DTR and click Evaluate to activate it.',
             ]);
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -529,7 +598,7 @@ class DtrMonthlyScheduleController extends Controller
 
             return response()->json([
                 'status' => true,
-                'message' => 'Schedule deleted successfully.',
+                'message' => 'Monthly override deleted. The weekly schedule is restored for future DTR evaluation; re-evaluate the period to refresh existing DTR results.',
             ]);
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -685,6 +754,24 @@ class DtrMonthlyScheduleController extends Controller
         }
 
         return null;
+    }
+
+    private function displaySchedule(array $schedule): array
+    {
+        return [
+            'source' => $schedule['source'] ?? 'weekly',
+            'day_type' => $schedule['day_type'] ?? 'rest',
+            'is_overnight' => (bool) ($schedule['is_overnight'] ?? false),
+            'amintime' => $this->displayTime($schedule['am_in'] ?? null),
+            'amouttime' => $this->displayTime($schedule['am_out'] ?? null),
+            'pmintime' => $this->displayTime($schedule['pm_in'] ?? null),
+            'pmouttime' => $this->displayTime($schedule['pm_out'] ?? null),
+        ];
+    }
+
+    private function pairIsOvernight(?string $start, ?string $end): bool
+    {
+        return $start !== null && $end !== null && strcmp($end, $start) < 0;
     }
 
     private function displayTime($value): ?string

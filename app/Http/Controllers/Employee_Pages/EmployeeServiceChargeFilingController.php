@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
+use App\Models\Payperiodrec;
 use App\Models\ServiceChargeFiling;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
@@ -31,6 +32,7 @@ class EmployeeServiceChargeFilingController extends Controller
         return view('pages.employee_page.filling.service_charge.index', [
             'employeeName' => $this->employeeName($employee),
             'employeeId' => (int) $employee->id,
+            'payrollPeriods' => Payperiodrec::query()->orderBy('id')->get(['id', 'title']),
         ]);
     }
 
@@ -42,6 +44,7 @@ class EmployeeServiceChargeFilingController extends Controller
         ]);
 
         $rows = ServiceChargeFiling::query()
+            ->with('payrollPeriodRecord:id,title')
             ->where('employee_id', (int) $employee->id)
             ->when(($validated['status'] ?? 'all') !== 'all', fn ($query) => $query->where('status', $validated['status']))
             ->orderByDesc('id')
@@ -65,14 +68,18 @@ class EmployeeServiceChargeFilingController extends Controller
         $employee = $this->currentEmployee();
         $validated = $request->validate([
             'id' => ['nullable', 'integer'],
+            'payroll_period_id' => ['required', 'integer', 'exists:payperiordrec,id'],
             'payroll_month' => ['required', 'integer', 'between:1,12'],
             'payroll_year' => ['required', 'integer', 'between:2000,2100'],
-            'payroll_period' => ['required', 'integer', Rule::in([1, 2, 3])],
             'filing_date' => ['required', 'date'],
             'service_charge_amount' => ['required', 'numeric', 'min:0.01'],
             'reason' => ['nullable', 'string', 'max:1000'],
             'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        // Payroll generation still reads the legacy payroll_period column.
+        // Keep it synchronized with the authoritative payperiordrec key.
+        $validated['payroll_period'] = (int) $validated['payroll_period_id'];
 
         if (!empty($validated['id'])) {
             $filing = ServiceChargeFiling::query()
@@ -126,13 +133,21 @@ class EmployeeServiceChargeFilingController extends Controller
 
     private function payload(ServiceChargeFiling $filing): array
     {
+        $periodId = (int) ($filing->payroll_period_id ?: $filing->payroll_period);
+        $periodTitle = trim((string) ($filing->payrollPeriodRecord?->title ?? ''));
+
+        if ($periodTitle === '' && $periodId > 0) {
+            $periodTitle = trim((string) (Payperiodrec::query()->whereKey($periodId)->value('title') ?? ''));
+        }
+
         return [
             'id' => (int) $filing->id,
             'filing_date' => optional($filing->filing_date)->format('Y-m-d'),
             'payroll_month' => (int) $filing->payroll_month,
             'payroll_year' => (int) $filing->payroll_year,
-            'payroll_period' => (int) $filing->payroll_period,
-            'payroll_period_text' => sprintf('%04d-%02d / %s', (int) $filing->payroll_year, (int) $filing->payroll_month, $this->periodLabel((int) $filing->payroll_period)),
+            'payroll_period_id' => $periodId,
+            'payroll_period' => $periodId,
+            'payroll_period_text' => sprintf('%04d-%02d / %s', (int) $filing->payroll_year, (int) $filing->payroll_month, $periodTitle !== '' ? $periodTitle : 'N/A'),
             'service_charge_amount' => (float) $filing->service_charge_amount,
             'reason' => $filing->reason ?? '',
             'remarks' => $filing->remarks ?? '',
@@ -159,16 +174,6 @@ class EmployeeServiceChargeFilingController extends Controller
     private function employeeName(?object $employee): string
     {
         return trim(($employee->lname ?? '') . ', ' . ($employee->fname ?? '') . (!empty($employee->mname) ? ' ' . $employee->mname : ''));
-    }
-
-    private function periodLabel(int $period): string
-    {
-        return match ($period) {
-            1 => '1st Cutoff',
-            2 => '2nd Cutoff',
-            3 => 'Whole Month',
-            default => 'N/A',
-        };
     }
 
     private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void

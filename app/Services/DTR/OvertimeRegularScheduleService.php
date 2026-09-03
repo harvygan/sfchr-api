@@ -3,11 +3,14 @@
 namespace App\Services\DTR;
 
 use App\Models\EmployeeModel;
-use App\Models\EmSched;
 use Carbon\Carbon;
 
 class OvertimeRegularScheduleService
 {
+    public function __construct(private readonly EmployeeScheduleResolver $scheduleResolver)
+    {
+    }
+
     public function clipRangesOutsideRegularSchedule(EmployeeModel $employee, array $ranges): array
     {
         $clipped = [];
@@ -83,8 +86,8 @@ class OvertimeRegularScheduleService
 
     private function regularWindowsForDate(EmployeeModel $employee, string $date): array
     {
-        $schedule = $this->resolveScheduleForDate($employee, $date);
-        if ($schedule === null) {
+        $schedule = $this->scheduleResolver->resolve($employee, $date);
+        if ($schedule['is_rest_day']) {
             return [];
         }
 
@@ -102,45 +105,6 @@ class OvertimeRegularScheduleService
         }
 
         return [['start' => $start, 'end' => $end]];
-    }
-
-    private function resolveScheduleForDate(EmployeeModel $employee, string $date): ?array
-    {
-        $weekdayMap = [
-            'Mon' => 1,
-            'Tue' => 2,
-            'Wed' => 3,
-            'Thu' => 4,
-            'Fri' => 5,
-            'Sat' => 6,
-            'Sun' => 7,
-        ];
-
-        $row = EmSched::query()
-            ->where('emid', (int) $employee->id)
-            ->where('sday', $weekdayMap[date('D', strtotime($date))] ?? 0)
-            ->where(function ($query) use ($date) {
-                $query->whereNull('effective_date')
-                    ->orWhereDate('effective_date', '<=', $date);
-            })
-            ->where(function ($query) use ($date) {
-                $query->whereNull('end_date')
-                    ->orWhereDate('end_date', '>=', $date);
-            })
-            ->orderByRaw('CASE WHEN effective_date IS NULL THEN 0 ELSE 1 END DESC')
-            ->orderByDesc('effective_date')
-            ->first();
-
-        if (! $row) {
-            return null;
-        }
-
-        return [
-            'am_in' => $this->normalizeTime($row->sinam ?? null),
-            'am_out' => $this->normalizeTime($row->soutam ?? null),
-            'pm_in' => $this->normalizeTime($row->sinpm ?? null),
-            'pm_out' => $this->normalizeTime($row->soutpm ?? null),
-        ];
     }
 
     private function subtractWindow(array $pieces, Carbon $removeStart, Carbon $removeEnd): array
@@ -168,14 +132,4 @@ class OvertimeRegularScheduleService
         return $result;
     }
 
-    private function normalizeTime($value): ?string
-    {
-        if (empty($value) || $value === '00:00:00' || $value === '0') {
-            return null;
-        }
-
-        $time = date('H:i:s', strtotime((string) $value));
-
-        return $time === '00:00:00' ? null : $time;
-    }
 }

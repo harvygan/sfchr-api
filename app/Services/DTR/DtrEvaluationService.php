@@ -5,14 +5,16 @@ namespace App\Services\DTR;
 use App\Models\DtrRec;
 use App\Models\DtrRecPrint;
 use App\Models\EmployeeModel;
-use App\Models\EmSched;
 use App\Models\EvalTime;
 use App\Models\AttendanceSetting;
 use App\Models\Ovtimerec;
 use App\Models\Ovtimereq;
 use App\Models\Ovtimeset;
+<<<<<<< HEAD
 use App\Models\SchedSpecial;
 use DateTime;
+=======
+>>>>>>> e0cb7b3ec70944227fe87a7d0a646ab9569778c5
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -22,7 +24,8 @@ class DtrEvaluationService
     private ?int $lateGraceMinutes = null;
 
     public function __construct(
-        private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService
+        private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService,
+        private readonly EmployeeScheduleResolver $scheduleResolver
     ) {
     }
 
@@ -54,7 +57,7 @@ class DtrEvaluationService
         }
 dd($employee->id."/". $dtrid."/". $from ."/". $to);
         foreach ($this->dateRange($from, $to) as $date) {
-            $schedule = $this->resolveScheduleForDate((int) $employee->id, $dtrid, $date);
+            $schedule = $this->scheduleResolver->resolve($employee, $date);
             $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
 
             if ($special !== null) {
@@ -69,8 +72,12 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
 =======
 
+<<<<<<< HEAD
             $logs = $this->resolveMachineLogsForDate($dtrid, $date, $schedule);
 >>>>>>> 35b9e8a2bd70ba649d5dd1e778d9d6337931050d
+=======
+            $logs = $this->resolveMachineLogsForDate($employee, $date, $schedule);
+>>>>>>> e0cb7b3ec70944227fe87a7d0a646ab9569778c5
             if ($logs->isEmpty()) {
                 $existingRow = $this->resolveCurrentDtrRow($dtrid, $date);
 
@@ -94,7 +101,12 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 =======
 
             $rawRow = $this->buildRegularRowFromLogs($logs, $schedule);
-            $approvedOtWindows = $this->approvedOtWindowsForDate($employee, $date);
+            // An approved request is still pending until HR creates an OT
+            // record. Keep the employee's actual PM OUT and suppress the OT
+            // split while the request has not yet been processed.
+            $approvedOtWindows = $this->hasProcessedOtRecord($employee, $date)
+                ? $this->approvedOtWindowsForDate($employee, $date)
+                : [];
             $row = $this->normalizeRegularAndOtPunches($rawRow, $schedule, $approvedOtWindows);
 >>>>>>> 1875a5428b19e9225816014b4ef8f67f5b45d3e5
             $this->persistRegularRow($dtrid, $date, $row);
@@ -137,7 +149,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             return;
         }
 
-        $schedule = $this->resolveScheduleForDate((int) $employee->id, $dtrid, $date);
+        $schedule = $this->scheduleResolver->resolve($employee, $date);
         $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
         $specialType = $special !== null ? (int) ($special['typerec'] ?? 0) : null;
         $payload = $this->buildEvalPayload($employee, $date, $row, $schedule, $specialType);
@@ -220,7 +232,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         $print->save();
     }
 
-    private function resolveMachineLogsForDate(string $dtrid, string $date, array $schedule = []): Collection
+    private function resolveMachineLogsForDate(EmployeeModel $employee, string $date, array $schedule = []): Collection
     {
         if (!Schema::hasTable('dtrmac')) {
             return collect();
@@ -232,8 +244,11 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             $dates[] = date('Y-m-d', strtotime($date . ' +1 day'));
         }
 
+        $previousDate = date('Y-m-d', strtotime($date . ' -1 day'));
+        $previousOvernightEnd = $this->overnightScheduleEnd($this->scheduleResolver->resolve($employee, $previousDate));
+
         return DB::table('dtrmac')
-            ->where('emid', $dtrid)
+            ->where('emid', (string) $employee->dtrid)
             ->whereIn('ddate', $dates)
             ->orderBy('ddate')
             ->orderBy('dtime')
@@ -246,7 +261,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             ->map(function ($row) {
 =======
             ->get(['ddate', 'dtime', 'dtype'])
-            ->map(function ($row) use ($date, $overnightEnd) {
+            ->map(function ($row) use ($date, $overnightEnd, $previousOvernightEnd) {
                 $time = $this->normalizeNullableTime($row->dtime ?? null);
                 $rowDate = date('Y-m-d', strtotime((string) ($row->ddate ?? $date)));
 
@@ -257,6 +272,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
                     'occurred_at' => $rowDate . ' ' . ($time ?? '00:00:00'),
                     'is_overnight_continuation' => $rowDate !== $date,
                     'overnight_end' => $overnightEnd,
+                    'previous_overnight_end' => $previousOvernightEnd,
                 ];
             })
             ->filter(function ($row) {
@@ -265,7 +281,8 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
                 }
 
                 if (!$row['is_overnight_continuation']) {
-                    return true;
+                    return $row['previous_overnight_end'] === null
+                        || $this->minutesOfDay($row['time']) > $this->minutesOfDay($row['previous_overnight_end']);
                 }
 
                 return $row['overnight_end'] !== null
@@ -290,6 +307,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         return null;
     }
 
+<<<<<<< HEAD
     private function resolveScheduleForDate(int $employeeId, string $dtrid, string $date): array
     {
 
@@ -349,6 +367,8 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         ];
     }
 
+=======
+>>>>>>> e0cb7b3ec70944227fe87a7d0a646ab9569778c5
     private function buildRegularRowFromLogs(Collection $logs, array $schedule): array
     {
 <<<<<<< HEAD
@@ -434,7 +454,9 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             ->sortBy('occurred_at')
             ->values();
 
-        $typedRow = $this->classifyPunchesByType($typedLogs, $schedule);
+        $typedRow = ($schedule['is_rest_day'] ?? false)
+            ? null
+            : $this->classifyPunchesByType($typedLogs, $schedule);
         if ($typedRow !== null) {
             return $typedRow;
         }
@@ -443,10 +465,18 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             ->pluck('time')
             ->map(fn ($time) => $this->normalizeNullableTime($time))
             ->filter()
+<<<<<<< HEAD
             ->sort()
             ->values()
             ->all();
 >>>>>>> 118214743094a01443f4431d5a873cab1be60b46
+=======
+            ->values();
+        if (! ($schedule['is_overnight'] ?? false)) {
+            $normalizedLogs = $normalizedLogs->sort()->values();
+        }
+        $normalizedLogs = $normalizedLogs->all();
+>>>>>>> e0cb7b3ec70944227fe87a7d0a646ab9569778c5
 
         $row = [
             'amin' => null,
@@ -492,6 +522,10 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 =======
         if ($normalizedLogs === []) {
             return $row;
+        }
+
+        if ($schedule['is_rest_day'] ?? false) {
+            return $this->classifyRestDayPunches($normalizedLogs);
         }
 
         if (count($normalizedLogs) === 2) {
@@ -550,6 +584,42 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
                     $used[$index] = true;
                 }
             }
+        }
+
+        return $row;
+    }
+
+    private function classifyRestDayPunches(array $logs): array
+    {
+        $row = ['amin' => null, 'amout' => null, 'pmin' => null, 'pmout' => null];
+        // 12:00/12:01 is normally an AM departure; use 12:30 as the
+        // schedule-independent boundary when a rest day has no AM/PM slots.
+        $morning = array_values(array_filter($logs, fn (string $time): bool => $this->minutesOfDay($time) < 750));
+        $afternoon = array_values(array_filter($logs, fn (string $time): bool => $this->minutesOfDay($time) >= 750));
+
+        if (count($logs) >= 4) {
+            [$row['amin'], $row['amout'], $row['pmin'], $row['pmout']] = array_slice($logs, 0, 4);
+
+            return $row;
+        }
+
+        if (count($morning) >= 2) {
+            $row['amin'] = $morning[0];
+            $row['amout'] = $morning[count($morning) - 1];
+        } elseif (count($morning) === 1) {
+            $row['amin'] = $morning[0];
+        }
+
+        if (count($afternoon) >= 2) {
+            $row['pmin'] = $afternoon[0];
+            $row['pmout'] = $afternoon[count($afternoon) - 1];
+        } elseif (count($afternoon) === 1) {
+            $row['pmout'] = $afternoon[0];
+        }
+
+        // A two-punch shift spanning noon is a continuous IN/OUT pair.
+        if (count($logs) === 2 && count($morning) === 1 && count($afternoon) === 1) {
+            $row = ['amin' => $logs[0], 'amout' => null, 'pmin' => null, 'pmout' => $logs[1]];
         }
 
         return $row;
@@ -614,13 +684,30 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             'latest'
         );
 
+        // For a normal daytime schedule, the final OUT after PM IN is the
+        // employee's actual departure. Do not discard a later biometric OUT
+        // merely because an earlier OUT is closer to the scheduled end time.
+        // Processed OT is separated from regular time later by
+        // normalizeRegularAndOtPunches().
+        if (! ($schedule['is_overnight'] ?? false) && $row['pmin'] !== null) {
+            $pmInMinute = $this->minutesOfDay($row['pmin']);
+            $finalOut = collect($outLogs)
+                ->filter(fn (string $time): bool => $this->minutesOfDay($time) > $pmInMinute)
+                ->sortBy(fn (string $time): int => $this->minutesOfDay($time))
+                ->last();
+
+            if ($finalOut !== null) {
+                $row['pmout'] = $finalOut;
+            }
+        }
+
         return $row;
     }
 
     private function takeBestTypedPunch(
         array $times,
         array &$used,
-        string $scheduleTime,
+        ?string $scheduleTime,
         array $window,
         string $prefer
     ): ?string {
@@ -684,7 +771,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             && $last >= ($pmOut - 120);
     }
 
-    private function bestPunchIndexForSlot(array $logs, array $used, string $scheduleTime, array $window, string $prefer): ?int
+    private function bestPunchIndexForSlot(array $logs, array $used, ?string $scheduleTime, array $window, string $prefer): ?int
     {
         $scheduleMinute = $this->minutesOfDay($scheduleTime);
         $bestIndex = null;
@@ -722,7 +809,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         return $bestIndex;
     }
 
-    private function slotWindow(string $time, int $beforeMinutes, int $afterMinutes): array
+    private function slotWindow(?string $time, int $beforeMinutes, int $afterMinutes): array
     {
         $minute = $this->minutesOfDay($time);
 
@@ -829,13 +916,20 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         }
 
         $holiday = $this->isHolidayPayEligible($employee) && $this->isHoliday($date, (int) ($employee->branch ?? 0));
-        if ($holiday) {
+
+        // A holiday changes the pay classification, but it does not erase an
+        // early departure when the employee actually worked. Continue through
+        // the normal schedule comparison so worked holiday rows still report
+        // late/undertime. Empty and incomplete halves remain penalty-free by
+        // the attendance-pair rules below.
+
+        if ($schedule['is_rest_day'] ?? false) {
             return [
                 'nlateam' => 0,
                 'nlateoutam' => 0,
                 'nlatepm' => 0,
                 'nlateoutpm' => 0,
-                'otime' => $this->computeApprovedOtMinutes($employee, $date, $row, true),
+                'otime' => $this->computeApprovedOtMinutes($employee, $date, $row, false),
                 'nday' => $dayCode,
             ];
         }
@@ -912,7 +1006,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             'nlateoutam' => $amOut,
             'nlatepm' => $pmIn,
             'nlateoutpm' => $pmOut,
-            'otime' => $this->computeApprovedOtMinutes($employee, $date, $row, false),
+            'otime' => $this->computeApprovedOtMinutes($employee, $date, $row, $holiday),
             'nday' => $dayCode,
         ];
     }
@@ -993,6 +1087,17 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
     private function computeApprovedOtMinutes(EmployeeModel $employee, string $date, ?DtrRec $row, bool $holiday): int
     {
+        // Approval alone does not make OT payroll/print-ready. HR must first
+        // create the processed OT record; Final DTR may then override its time.
+        if (! $this->hasProcessedOtRecord($employee, $date)) {
+            return 0;
+        }
+
+        $finalDtrOtMinutes = $this->finalDtrOtMinutes($row);
+        if ($finalDtrOtMinutes !== null) {
+            return $finalDtrOtMinutes;
+        }
+
         $approvedWindows = $this->approvedOtWindowsForDate($employee, $date);
         if ($approvedWindows === []) {
             return 0;
@@ -1025,6 +1130,37 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         }
 
         return max(0, (int) $total);
+    }
+
+    private function hasProcessedOtRecord(EmployeeModel $employee, string $date): bool
+    {
+        if (! Schema::hasTable('ovtimerec')) {
+            return false;
+        }
+
+        return Ovtimerec::query()
+            ->where('dtremid', $employee->dtrid)
+            ->whereDate('ddate', $date)
+            ->exists();
+    }
+
+    /**
+     * A complete OT pair in the final DTR is an HR adjustment and therefore
+     * owns the payable duration. Generated rows still use approved windows.
+     */
+    private function finalDtrOtMinutes(?DtrRec $row): ?int
+    {
+        if (! $row) {
+            return null;
+        }
+
+        $start = $this->normalizeNullableTime($row->otin ?? null);
+        $end = $this->normalizeNullableTime($row->otout ?? null);
+        if ($start === null || $end === null) {
+            return null;
+        }
+
+        return $this->windowMinutes($start, $end);
     }
 
     private function canUseApprovedOtWindowWithoutOut(DtrRec $row, string $payableStart): bool
@@ -1339,7 +1475,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
     private function scheduleWindows(array $schedule): array
     {
-        $special = ($schedule['source'] ?? 'regular') === 'special';
+        $special = in_array(($schedule['source'] ?? 'weekly'), ['special', 'monthly'], true);
 
         return [
             'am_in' => [

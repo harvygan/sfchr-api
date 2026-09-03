@@ -14,6 +14,8 @@ class SchedSpecialDetModel extends Model
     protected $fillable = [
         'schedspec',
         'specdate',
+        'day_type',
+        'is_overnight',
         'amintime',
         'amouttime',
         'pmintime',
@@ -28,6 +30,7 @@ class SchedSpecialDetModel extends Model
         'id' => 'integer',
         'schedspec' => 'integer',
         'specdate' => 'date',
+        'is_overnight' => 'boolean',
     ];
 
     public function scheduleSpecial()

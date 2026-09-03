@@ -18,7 +18,14 @@ class SchedSpecial extends Model
         'id',
         'emid',
         'lmnth',
-        'lyr'
+        'lyr',
+        'initialized_from_weekly_at',
+        'is_active',
+    ];
+
+    protected $casts = [
+        'initialized_from_weekly_at' => 'datetime',
+        'is_active' => 'boolean',
     ];
 
     public function employee()

@@ -139,8 +139,12 @@
         }
 
         #scheduleModal .time-cell{
-            min-width:150px;
+            min-width:138px;
         }
+
+        #scheduleModal .status-cell{ min-width:125px; }
+        #scheduleModal .night-cell{ min-width:150px; }
+        #scheduleModal tr.rest-day-row{ background:#f8fafc; }
 
         #scheduleModal .time-wrap{
             display:flex;
@@ -280,16 +284,17 @@
 
                         <div class="d-flex gap-2">
                             <button type="button" class="btn btn-outline-secondary btn-sm" id="btnAutoFillWeekdays">
-                                <i class="bi bi-magic"></i> Auto Fill Weekdays
+                                <i class="bi bi-arrow-repeat"></i> Copy Weekly Schedule
                             </button>
                             <button type="button" class="btn btn-outline-danger btn-sm" id="btnClearAllTimes">
-                                <i class="bi bi-eraser"></i> Clear
+                                <i class="bi bi-calendar-x"></i> Set All Rest Days
                             </button>
                         </div>
                     </div>
 
                     <div class="modal-note mb-3">
-                        Update the daily AM and PM schedule below, then save the schedule for the selected month.
+                        This starts from the effective weekly schedule. Saving creates a monthly override; run DTR evaluation for the affected period to apply it. Deleting the override restores the weekly schedule on the next evaluation.
+                        <div class="mt-1 fw-semibold" id="nightDiffRule"></div>
                     </div>
 
                     <div class="table-responsive">
@@ -297,8 +302,10 @@
                             <thead>
                             <tr>
                                 <th rowspan="2" style="min-width:180px;">Day</th>
+                                <th rowspan="2" class="status-cell">Day Status</th>
                                 <th colspan="2" class="text-center">AM</th>
                                 <th colspan="2" class="text-center">PM</th>
+                                <th rowspan="2" class="night-cell">Night Diff Preview</th>
                             </tr>
                             <tr>
                                 <th class="text-center time-cell">IN</th>

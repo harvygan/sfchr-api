@@ -27,6 +27,7 @@ use App\Models\SchedSpecial;
 use App\Services\DTR\DtrEvaluationService;
 use App\Services\DTR\DtrMachineLogParser;
 use App\Services\DTR\DtrOtEvaluationService;
+use App\Services\DTR\EmployeeScheduleResolver;
 use App\Services\Payroll\OvertimeComputationService;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
@@ -45,6 +46,7 @@ class DtrRecordController extends Controller
         private DtrEvaluationService $dtrEvaluationService,
         private DtrOtEvaluationService $dtrOtEvaluationService,
         private DtrMachineLogParser $dtrMachineLogParser,
+        private readonly EmployeeScheduleResolver $scheduleResolver,
         private readonly OvertimeComputationService $overtimeComputationService,
         private readonly ActivityLogger $activityLogger
     ) {
@@ -86,6 +88,8 @@ class DtrRecordController extends Controller
         $this->middleware('permission:transdtr dtrrecord evaluate')->only([
             'evaluateAll',
             'evaluateMonthlyAll',
+            'evaluateMonthlyOne',
+            'revertMonthlyOne',
             'evaluateOne',
             'evaluateOtOne',
         ]);
@@ -308,28 +312,38 @@ class DtrRecordController extends Controller
             ->from('schedspecial as ss')
             ->join('employee as e', 'e.dtrid', '=', 'ss.emid')
             ->select([
+                'ss.id as schedule_id',
                 'ss.emid as employee_id',
+                'ss.initialized_from_weekly_at',
+                'ss.is_active',
                 'e.lname',
                 'e.fname',
                 'e.mname',
             ])
-            ->where('ss.lmnth', str_pad((string) $month, 2, '0', STR_PAD_LEFT))
-            ->where('ss.lyr', (string) $year)
+            ->where('ss.lmnth', $month)
+            ->where('ss.lyr', $year)
             ->where('e.emrem', 1)
             ->orderBy('e.lname')
             ->orderBy('e.fname')
             ->orderBy('e.mname')
+            ->distinct()
             ->get();
 
         $list = $rows->values()->map(function ($row, int $index) {
             return [
                 'no'            => $index + 1,
+                'schedule_id'   => (int) $row->schedule_id,
                 'employee_id'   => (string) $row->employee_id,
                 'employee_name' => trim(
                     ($row->lname ?? '') . ', ' .
                     ($row->fname ?? '') .
                     (!empty($row->mname) ? ' ' . $row->mname : '')
                 ),
+                'configured'    => $row->initialized_from_weekly_at !== null,
+                'is_active'     => (bool) $row->is_active,
+                'status'        => $row->initialized_from_weekly_at === null
+                    ? 'Draft'
+                    : ((bool) $row->is_active ? 'Active' : 'Weekly Fallback'),
             ];
         });
 
@@ -401,18 +415,13 @@ class DtrRecordController extends Controller
             $processedRows = $processedOtRows[$date] ?? [];
             $otMinutes = (int) ($evalOtMap[$date] ?? 0);
 
-            if ($otMinutes <= 0 && $approvedOt) {
-                $otMinutes = (int) ($approvedOt['minutes'] ?? 0);
+            $finalDtrOtMinutes = $this->finalDtrOtMinutes($row);
+            if ($processedRows !== [] && $finalDtrOtMinutes !== null) {
+                $otMinutes = $finalDtrOtMinutes;
             }
 
-            if ($approvedOt) {
-                if (empty($row->otin) || (string) $row->otin === '0') {
-                    $row->otin = $approvedOt['in'] ?? '';
-                }
-
-                if (empty($row->otout) || (string) $row->otout === '0') {
-                    $row->otout = $approvedOt['out'] ?? '';
-                }
+            if ($processedRows !== [] && $otMinutes <= 0 && $approvedOt) {
+                $otMinutes = (int) ($approvedOt['minutes'] ?? 0);
             }
 
             if ($otMinutes > 0) {
@@ -442,14 +451,18 @@ class DtrRecordController extends Controller
                 $firstOt = $sortedOtRows->first();
                 if ($firstOt) {
                     if (! $this->isBlankDtrTime($firstOt->otin ?? null)) {
-                        $row->otin = $firstOt->otin;
+                        if ($this->isBlankDtrTime($row->otin ?? null)) {
+                            $row->otin = $firstOt->otin;
+                        }
                     }
 
                     if (! $this->isBlankDtrTime($firstOt->otout ?? null)) {
-                        $row->otout = $firstOt->otout;
+                        if ($this->isBlankDtrTime($row->otout ?? null)) {
+                            $row->otout = $firstOt->otout;
+                        }
                     }
 
-                    if (! empty($firstOt->otdtr)) {
+                    if (empty($row->otdtr) && ! empty($firstOt->otdtr)) {
                         $row->otdtr = $firstOt->otdtr;
                     }
                 }
@@ -472,6 +485,16 @@ class DtrRecordController extends Controller
                 });
 
                 return collect([$row])->merge($subRows);
+            }
+
+            if ($approvedOt) {
+                if ($this->isBlankDtrTime($row->otin ?? null)) {
+                    $row->otin = $approvedOt['in'] ?? '';
+                }
+
+                if ($this->isBlankDtrTime($row->otout ?? null)) {
+                    $row->otout = $approvedOt['out'] ?? '';
+                }
             }
 
             return collect([$row]);
@@ -1789,12 +1812,23 @@ class DtrRecordController extends Controller
             $firstOtIn  = $recordHasRealOtIn  ? $rawOtIn  : '';
             $firstOtOut = $recordHasRealOtOut ? $rawOtOut : '';
 
+            // A saved final DTR value is authoritative per field. A filed OT
+            // value fills only the missing side so both remain editable.
             if ($sortedOtRows->isNotEmpty()) {
                 $firstOt = $sortedOtRows->first();
-                if (! $this->isBlankDtrTime($firstOt->otin ?? null)) {
+                if (
+                    $firstOt
+                    && ! $recordHasRealOtIn
+                    && ! $this->isBlankDtrTime($firstOt->otin ?? null)
+                ) {
                     $firstOtIn = $firstOt->otin;
                 }
-                if (! $this->isBlankDtrTime($firstOt->otout ?? null)) {
+
+                if (
+                    $firstOt
+                    && ! $recordHasRealOtOut
+                    && ! $this->isBlankDtrTime($firstOt->otout ?? null)
+                ) {
                     $firstOtOut = $firstOt->otout;
                 }
             }
@@ -2456,15 +2490,7 @@ class DtrRecordController extends Controller
     {
         $month = is_numeric($request->month) ? (int) $request->month : (int) date('n');
         $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
-        $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
-
-        [$from, $to] = $this->resolveRange(
-            $month,
-            $year,
-            $cutoff,
-            $request->input('base_from'),
-            $request->input('base_to')
-        );
+        [$from, $to] = $this->calendarMonthRange($month, $year);
 
         if (!Schema::hasTable('schedspecial')) {
             return response()->json([
@@ -2475,19 +2501,26 @@ class DtrRecordController extends Controller
 
         $employees = DB::table('schedspecial as ss')
             ->join('employee as e', 'e.dtrid', '=', 'ss.emid')
-            ->where('ss.lmnth', str_pad((string) $month, 2, '0', STR_PAD_LEFT))
-            ->where('ss.lyr', (string) $year)
+            ->where('ss.lmnth', $month)
+            ->where('ss.lyr', $year)
+            ->whereNotNull('ss.initialized_from_weekly_at')
             ->where('e.emrem', 1)
             ->orderBy('e.lname')
             ->orderBy('e.fname')
             ->orderBy('e.mname')
-            ->get([
+            ->distinct()->get([
                 'e.id',
                 'e.dtrid',
             ]);
 
         DB::beginTransaction();
         try {
+            SchedSpecial::query()
+                ->where('lmnth', $month)
+                ->where('lyr', $year)
+                ->whereNotNull('initialized_from_weekly_at')
+                ->update(['is_active' => true]);
+
             $this->dtrEvaluationService->evaluate([
                 'employees' => $employees,
                 'from' => $from,
@@ -2500,7 +2533,7 @@ class DtrRecordController extends Controller
                 'update',
                 sprintf(
                     'Evaluated monthly DTR records for employees with special schedules: period=%s, range=%s to %s, employee_count=%d.',
-                    $this->formatPeriodLabel(str_pad((string) $month, 2, '0', STR_PAD_LEFT), (string) $year, $cutoff),
+                    sprintf('%04d-%02d', $year, $month),
                     $this->formatAuditValue($from),
                     $this->formatAuditValue($to),
                     $employees->count()
@@ -2509,7 +2542,7 @@ class DtrRecordController extends Controller
 
             return response()->json([
                 'status' => true,
-                'message' => 'Monthly DTR evaluation completed.',
+                'message' => sprintf('Activated and evaluated %d monthly schedule(s) for %s.', $employees->count(), date('F Y', strtotime($from))),
             ]);
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -2518,6 +2551,104 @@ class DtrRecordController extends Controller
             return response()->json([
                 'status' => false,
                 'message' => 'Monthly DTR evaluation failed. ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    public function evaluateMonthlyOne(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => ['required'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'min:2000', 'max:2100'],
+        ]);
+
+        return $this->setMonthlyScheduleUsage(
+            (string) $validated['employee_id'],
+            (int) $validated['month'],
+            (int) $validated['year'],
+            true
+        );
+    }
+
+    public function revertMonthlyOne(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'employee_id' => ['required'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'min:2000', 'max:2100'],
+        ]);
+
+        return $this->setMonthlyScheduleUsage(
+            (string) $validated['employee_id'],
+            (int) $validated['month'],
+            (int) $validated['year'],
+            false
+        );
+    }
+
+    private function setMonthlyScheduleUsage(string $dtrid, int $month, int $year, bool $activate): JsonResponse
+    {
+        $schedule = SchedSpecial::query()
+            ->where('emid', $dtrid)
+            ->where('lmnth', $month)
+            ->where('lyr', $year)
+            ->first();
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
+
+        if (! $schedule || ! $employee) {
+            return response()->json(['status' => false, 'message' => 'Monthly schedule or employee not found.'], 404);
+        }
+
+        if ($activate && $schedule->initialized_from_weekly_at === null) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Save the employee monthly schedule before evaluating it.',
+            ], 422);
+        }
+
+        [$from, $to] = $this->calendarMonthRange($month, $year);
+
+        DB::beginTransaction();
+        try {
+            $schedule->update(['is_active' => $activate]);
+            $this->dtrEvaluationService->evaluateEmployee($dtrid, $from, $to);
+            DB::commit();
+
+            $action = $activate ? 'activated and evaluated' : 'reverted to weekly schedule and reevaluated';
+            $this->logActivity(
+                'update',
+                sprintf(
+                    'Monthly DTR schedule %s: employee=%s, period=%04d-%02d, range=%s to %s.',
+                    $action,
+                    $this->formatEmployeeReference($employee, $dtrid),
+                    $year,
+                    $month,
+                    $from,
+                    $to
+                ),
+                $employee->id
+            );
+
+            return response()->json([
+                'status' => true,
+                'message' => $activate
+                    ? 'Monthly schedule activated and the month was evaluated.'
+                    : 'Monthly schedule reverted. The month was reevaluated using the weekly schedule.',
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('Monthly DTR schedule usage change failed', [
+                'employee_id' => $dtrid,
+                'month' => $month,
+                'year' => $year,
+                'activate' => $activate,
+                'message' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'status' => false,
+                'message' => 'Unable to update monthly schedule usage. ' . $e->getMessage(),
             ], 500);
         }
     }
@@ -3255,6 +3386,8 @@ class DtrRecordController extends Controller
         }
 
         $otRemarksMap = [];
+        $otBenefitCodesMap = [];
+        $processedOtDates = [];
         if (Schema::hasTable('ovtimerec')) {
             $otRemarks = Ovtimerec::query()
                 ->with('benefit:id,code,name')
@@ -3264,6 +3397,7 @@ class DtrRecordController extends Controller
                 ->get();
 
             foreach ($otRemarks->groupBy(fn ($row) => date('Y-m-d', strtotime((string) $row->ddate))) as $date => $records) {
+                $processedOtDates[$date] = true;
                 $labels = $records->map(function ($record) {
                     $benefit = $record->benefit;
                     if (!$benefit) {
@@ -3274,6 +3408,12 @@ class DtrRecordController extends Controller
                 })->filter()->unique()->values()->all();
 
                 $otRemarksMap[$date] = implode('; ', $labels);
+                $otBenefitCodesMap[$date] = $records
+                    ->map(fn ($record) => strtoupper(trim((string) ($record->benefit?->code ?? ''))))
+                    ->filter()
+                    ->unique()
+                    ->values()
+                    ->all();
             }
         }
 
@@ -3284,9 +3424,10 @@ class DtrRecordController extends Controller
         foreach ($evalMap as $evalDate => $evalRow) {
             $normalizedEvalDate = date('Y-m-d', strtotime((string) $evalDate));
 
-            // Official business is treated as authorized time. It must not
-            // contribute to the printed late or undertime totals.
-            if (isset($approvedObDates[$normalizedEvalDate]) || isset($holidayMap[$normalizedEvalDate])) {
+            // Official business is treated as authorized time. A holiday with
+            // actual attendance still follows the employee's effective
+            // schedule for late and undertime.
+            if (isset($approvedObDates[$normalizedEvalDate])) {
                 continue;
             }
 
@@ -3303,9 +3444,6 @@ class DtrRecordController extends Controller
 
         $days = [];
         $calculatedTotalOt = 0;
-        $scheduleRows = EmSched::query()
-            ->where('emid', (int) $employee->id)
-            ->get();
         $period = new \DatePeriod(
             clone $rangeStart,
             new \DateInterval('P1D'),
@@ -3328,36 +3466,41 @@ class DtrRecordController extends Controller
             $lateMinutes = (int) ($evalRow->nlateam ?? 0) + (int) ($evalRow->nlatepm ?? 0);
             $undertimeMinutes = (int) ($evalRow->nlateoutam ?? 0) + (int) ($evalRow->nlateoutpm ?? 0);
 
-            if (isset($approvedObDates[$date]) || isset($holidayMap[$date])) {
+            if (isset($approvedObDates[$date])) {
                 $lateAm = 0;
                 $latePm = 0;
                 $lateMinutes = 0;
                 $undertimeMinutes = 0;
             }
 
-            $otMinutes = (int) ($evalRow->otime ?? 0);
-            if ($otMinutes <= 0 && isset($approvedOtDetailMap[$date])) {
-                $otMinutes = (int) ($approvedOtDetailMap[$date]['minutes'] ?? 0);
-            }
-            if ($otMinutes <= 0 && $printRow && !empty($printRow->otdtr)) {
-                $otMinutes = $this->parseDurationMinutes($printRow->otdtr);
+            $otMinutes = 0;
+            if (isset($processedOtDates[$date])) {
+                $finalDtrOtMinutes = $this->finalDtrOtMinutes($printRow);
+                $otMinutes = $finalDtrOtMinutes ?? (int) ($evalRow->otime ?? 0);
+                if ($otMinutes <= 0 && isset($approvedOtDetailMap[$date])) {
+                    $otMinutes = (int) ($approvedOtDetailMap[$date]['minutes'] ?? 0);
+                }
+                if ($otMinutes <= 0 && $printRow && ! empty($printRow->otdtr)) {
+                    $otMinutes = $this->parseDurationMinutes($printRow->otdtr);
+                }
             }
 
-            $schedule = EmSched::selectEffectiveWeeklySchedule($scheduleRows, $date)
-                ->first(fn (EmSched $row): bool => (int) $row->sday === (int) $dateCursor->format('N'));
-            $isRestDay = $this->isDtrRestDay($scheduleRows, $schedule, $date);
+            $schedule = $this->scheduleResolver->resolve($employee, $date);
+            $isRestDay = (bool) $schedule['is_rest_day'];
             $holidayCode = $this->dtrHolidayCode($holidayMap[$date] ?? null);
 
-            // A biometric record on a rest day is displayed as rest-day OT
-            // even when no separate approved OT row was posted. This keeps
-            // the DTR faithful to the attendance record (for example,
-            // Sunday 08:00-10:00 becomes 2h 0m-rd).
-            if ($otMinutes <= 0 && $isRestDay && $printRow) {
-                $otMinutes = $this->workedMinutesFromDtrPrintRow($printRow);
-            }
+            // Once HR processes OT, the selected benefit is the authoritative
+            // payroll classification. RH-OT is not a rest-day benefit;
+            // RH-RD-OT explicitly is. The schedule remains the fallback when
+            // there is no processed benefit code.
+            [$otHolidayCode, $otIsRestDay] = $this->resolveDtrOtClassification(
+                $otBenefitCodesMap[$date] ?? [],
+                $holidayCode,
+                $isRestDay
+            );
 
             $calculatedTotalOt += max(0, $otMinutes);
-            $summaryOt = $this->formatDtrOtSummary($otMinutes, $holidayCode, $isRestDay);
+            $summaryOt = $this->formatDtrOtSummary($otMinutes, $otHolidayCode, $otIsRestDay);
 
             $amIn = $this->formatPrintTime($printRow->amin ?? '');
             $amOut = $this->formatPrintTime($printRow->amout ?? '');
@@ -3780,46 +3923,78 @@ class DtrRecordController extends Controller
 
     private function loadProcessedOtMinutesMap($dtrIds, string $from, string $to): array
     {
-        if ($dtrIds->isEmpty() || ! Schema::hasTable('ovtimerec')) {
+        if ($dtrIds->isEmpty()) {
             return [];
         }
 
-        $rows = Ovtimerec::query()
-            ->whereIn('dtremid', $dtrIds)
-            ->whereBetween('ddate', [$from, $to])
-            ->where(function ($query) {
-                $query->where('nohrs', '>', 0)
-                    ->orWhereNotNull('inpm')
-                    ->orWhereNotNull('outpm')
-                    ->orWhereNotNull('inam')
-                    ->orWhereNotNull('outam');
-            })
-            ->get();
+        $minutesByEmployeeDate = [];
 
-        $map = [];
-        foreach ($rows as $row) {
-            $key = (string) ($row->dtremid ?? '');
-            if ($key === '') {
-                continue;
-            }
+        if (Schema::hasTable('ovtimerec')) {
+            $rows = Ovtimerec::query()
+                ->whereIn('dtremid', $dtrIds)
+                ->whereBetween('ddate', [$from, $to])
+                ->where(function ($query) {
+                    $query->where('nohrs', '>', 0)
+                        ->orWhereNotNull('inpm')
+                        ->orWhereNotNull('outpm')
+                        ->orWhereNotNull('inam')
+                        ->orWhereNotNull('outam');
+                })
+                ->get();
 
-            $start = $this->normalizeNullableTime($row->inpm ?? null)
-                ?: $this->normalizeNullableTime($row->inam ?? null)
-                ?: $this->normalizeNullableTime($row->ftime ?? null);
-            $end = $this->normalizeNullableTime($row->outpm ?? null)
-                ?: $this->normalizeNullableTime($row->outam ?? null);
+            foreach ($rows as $row) {
+                $key = (string) ($row->dtremid ?? '');
+                $date = $row->ddate instanceof \DateTimeInterface
+                    ? $row->ddate->format('Y-m-d')
+                    : date('Y-m-d', strtotime((string) $row->ddate));
+                if ($key === '' || $date === '') {
+                    continue;
+                }
 
-            $minutes = (int) round(((float) ($row->nohrs ?? 0)) * 60);
-            if ($minutes <= 0 && $start !== null && $end !== null) {
-                $minutes = $this->windowMinutes($start, $end);
-            }
+                $start = $this->normalizeNullableTime($row->inpm ?? null)
+                    ?: $this->normalizeNullableTime($row->inam ?? null)
+                    ?: $this->normalizeNullableTime($row->ftime ?? null);
+                $end = $this->normalizeNullableTime($row->outpm ?? null)
+                    ?: $this->normalizeNullableTime($row->outam ?? null);
 
-            if ($minutes > 0) {
-                $map[$key] = ($map[$key] ?? 0) + $minutes;
+                $minutes = (int) round(((float) ($row->nohrs ?? 0)) * 60);
+                if ($minutes <= 0 && $start !== null && $end !== null) {
+                    $minutes = $this->windowMinutes($start, $end);
+                }
+
+                if ($minutes > 0) {
+                    $minutesByEmployeeDate[$key][$date] =
+                        ($minutesByEmployeeDate[$key][$date] ?? 0) + $minutes;
+                }
             }
         }
 
-        return $map;
+        // A complete pair in Final DTR replaces an existing processed duration.
+        // It must not add an approved-but-not-yet-processed date to payroll.
+        if (Schema::hasTable('dtrrec')) {
+            DtrRec::query()
+                ->whereIn('emid', $dtrIds)
+                ->whereBetween('dtrdate', [$from, $to])
+                ->get(['emid', 'dtrdate', 'otin', 'otout'])
+                ->each(function (DtrRec $row) use (&$minutesByEmployeeDate): void {
+                    $minutes = $this->finalDtrOtMinutes($row);
+                    if ($minutes === null || $minutes <= 0) {
+                        return;
+                    }
+
+                    $key = (string) $row->emid;
+                    $date = $row->dtrdate instanceof \DateTimeInterface
+                        ? $row->dtrdate->format('Y-m-d')
+                        : date('Y-m-d', strtotime((string) $row->dtrdate));
+                    if (isset($minutesByEmployeeDate[$key][$date])) {
+                        $minutesByEmployeeDate[$key][$date] = $minutes;
+                    }
+                });
+        }
+
+        return collect($minutesByEmployeeDate)
+            ->map(fn (array $dateMinutes) => array_sum($dateMinutes))
+            ->all();
     }
 
     private function loadApprovedOtMinutesMap($dtrIds, string $from, string $to): array
@@ -3935,6 +4110,21 @@ class DtrRecordController extends Controller
         }
 
         return max(0, (int) floor(($endTs - $startTs) / 60));
+    }
+
+    private function finalDtrOtMinutes($row): ?int
+    {
+        if (! $row) {
+            return null;
+        }
+
+        $start = $this->normalizeNullableTime($row->otin ?? null);
+        $end = $this->normalizeNullableTime($row->otout ?? null);
+        if ($start === null || $end === null) {
+            return null;
+        }
+
+        return $this->windowMinutes($start, $end);
     }
 
     private function getRemainingLateMinutesForPeriod(string $dtrid, int $month, int $year, string $cutoff, string $from, string $to): int
@@ -4095,6 +4285,15 @@ class DtrRecordController extends Controller
         $defaultBenefitId = null;
         $approvedOtRanges = $this->loadApprovedOtDetailMap($dtrid, $from, $to);
         $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
+        $finalOtRows = Schema::hasTable('dtrrec')
+            ? DtrRec::query()
+                ->where('emid', $dtrid)
+                ->whereBetween('dtrdate', [$from, $to])
+                ->get(['emid', 'dtrdate', 'otin', 'otout'])
+                ->keyBy(fn (DtrRec $row) => $row->dtrdate->format('Y-m-d'))
+            : collect();
+        $representedDates = [];
+        $i = 1;
 
         if (Schema::hasTable('ovtimerec')) {
             $processedRows = Ovtimerec::query()
@@ -4112,7 +4311,12 @@ class DtrRecordController extends Controller
                 ->orderBy('id')
                 ->get();
 
-            $i = 1;
+            $processedCountsByDate = $processedRows->countBy(fn (Ovtimerec $row) =>
+                $row->ddate instanceof \DateTimeInterface
+                    ? $row->ddate->format('Y-m-d')
+                    : date('Y-m-d', strtotime((string) $row->ddate))
+            );
+
             foreach ($processedRows as $processedRow) {
                 $rawStart = ($processedRow->inpm ?? null)
                     ?: ($processedRow->inam ?? null)
@@ -4141,8 +4345,19 @@ class DtrRecordController extends Controller
                     $end = $end ?: ($approvedRange['out'] ?? null);
                 }
 
-                $minutes = (int) round(((float) ($processedRow->nohrs ?? 0)) * 60);
-                if ($minutes <= 0 && $start !== null && $end !== null) {
+                $finalOtRow = $finalOtRows->get($displayDate);
+                $finalOtMinutes = $this->finalDtrOtMinutes($finalOtRow);
+                $useFinalDtr = $finalOtMinutes !== null
+                    && (int) ($processedCountsByDate[$displayDate] ?? 0) === 1;
+                if ($useFinalDtr) {
+                    $start = $this->normalizeNullableTime($finalOtRow->otin ?? null);
+                    $end = $this->normalizeNullableTime($finalOtRow->otout ?? null);
+                }
+
+                $minutes = $useFinalDtr
+                    ? (int) $finalOtMinutes
+                    : (int) round(((float) ($processedRow->nohrs ?? 0)) * 60);
+                if (! $useFinalDtr && $minutes <= 0 && $start !== null && $end !== null) {
                     $minutes = $this->windowMinutes($start, $end);
                 }
 
@@ -4197,18 +4412,18 @@ class DtrRecordController extends Controller
                     'holiday_rate_percent' => $holidayRatePercent,
                     'holiday_rate_applied' => $holidayRateApplied,
                     'benefit_id' => $benefitId > 0 ? $benefitId : null,
+                    'allow_default_benefit' => true,
                     'total' => $total,
                     'total_text' => number_format($total, 2),
                 ];
+                $representedDates[$displayDate] = true;
             }
 
-            if ($rows !== []) {
-                return [
-                    'rows' => $rows,
-                    'grand_total' => round($grandTotal, 2),
-                    'default_benefit_id' => $defaultBenefitId,
-                ];
-            }
+            return [
+                'rows' => $rows,
+                'grand_total' => round($grandTotal, 2),
+                'default_benefit_id' => $defaultBenefitId,
+            ];
         }
 
         $otByDate = $this->loadEvalOtDetailMap($dtrid, $from, $to);
@@ -4218,19 +4433,28 @@ class DtrRecordController extends Controller
             }
         }
 
+        foreach ($finalOtRows as $date => $finalOtRow) {
+            $finalOtMinutes = $this->finalDtrOtMinutes($finalOtRow);
+            if ($finalOtMinutes !== null && $finalOtMinutes > 0) {
+                $otByDate[$date] = $finalOtMinutes;
+            }
+        }
+
         ksort($otByDate);
 
-        $i = 1;
         foreach ($otByDate as $date => $minutes) {
             $minutes = (int) $minutes;
-            if ($minutes <= 0) {
+            $displayDate = date('Y-m-d', strtotime((string) $date));
+            if ($minutes <= 0 || isset($representedDates[$displayDate])) {
                 continue;
             }
 
             $hours = round($minutes / 60, 2);
             $hoursDecimal = $minutes / 60;
-            $displayDate = date('Y-m-d', strtotime((string) $date));
             $approvedRange = $approvedOtRanges[$displayDate] ?? [];
+            $finalOtRow = $finalOtRows->get($displayDate);
+            $finalTimeFrom = $this->normalizeNullableTime($finalOtRow->otin ?? null);
+            $finalTimeTo = $this->normalizeNullableTime($finalOtRow->otout ?? null);
             $holidayDetails = $employee
                 ? $this->overtimeComputationService->holidayRateDetails($employee, $displayDate)
                 : null;
@@ -4249,8 +4473,8 @@ class DtrRecordController extends Controller
                 'minutes' => $minutes,
                 'duration_text' => sprintf('%d:%02d', intdiv($minutes, 60), $minutes % 60),
                 'source_row_id' => null,
-                'time_from' => $approvedRange['in'] ?? null,
-                'time_to' => $approvedRange['out'] ?? null,
+                'time_from' => $finalTimeFrom ?: ($approvedRange['in'] ?? null),
+                'time_to' => $finalTimeTo ?: ($approvedRange['out'] ?? null),
                 'row_key' => 'legacy-' . $displayDate,
                 'hours' => number_format($hours, 2, '.', ''),
                 'rate_percent' => $ratePercent,
@@ -4262,6 +4486,7 @@ class DtrRecordController extends Controller
                 'holiday_rate_percent' => $holidayRatePercent,
                 'holiday_rate_applied' => $holidayRatePercent !== null && $holidayRatePercent > 0,
                 'benefit_id' => null,
+                'allow_default_benefit' => false,
                 'total' => $total,
                 'total_text' => number_format($total, 2),
             ];
@@ -4362,6 +4587,15 @@ class DtrRecordController extends Controller
         $end = new \DateTime(sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth));
 
         return [$start->format('Y-m-d'), $end->format('Y-m-d')];
+    }
+
+    /** @return array{0:string, 1:string} */
+    private function calendarMonthRange(int $month, int $year): array
+    {
+        $from = sprintf('%04d-%02d-01', $year, $month);
+        $to = date('Y-m-t', strtotime($from));
+
+        return [$from, $to];
     }
 
     private function normalizeTime($value): string
@@ -4543,6 +4777,43 @@ class DtrRecordController extends Controller
         };
     }
 
+    /** @return array{0:?string, 1:bool} */
+    private function resolveDtrOtClassification(array $benefitCodes, ?string $holidayCode, bool $isRestDay): array
+    {
+        $codes = collect($benefitCodes)
+            ->map(fn ($code) => strtoupper(trim((string) $code)))
+            ->filter()
+            ->values();
+
+        if ($codes->isEmpty()) {
+            return [$holidayCode, $isRestDay];
+        }
+
+        $recognized = $codes->filter(fn (string $code): bool => in_array($code, [
+            'R-OT',
+            'RD-OT',
+            'RH-OT',
+            'RH-RD-OT',
+            'SH-OT',
+            'SH-RD-OT',
+        ], true));
+
+        if ($recognized->isEmpty()) {
+            return [$holidayCode, $isRestDay];
+        }
+
+        $resolvedHoliday = $recognized->contains(fn (string $code): bool => str_starts_with($code, 'RH-'))
+            ? 'rh'
+            : ($recognized->contains(fn (string $code): bool => str_starts_with($code, 'SH-')) ? 'snw' : null);
+        $resolvedRestDay = $recognized->contains(fn (string $code): bool => in_array($code, [
+            'RD-OT',
+            'RH-RD-OT',
+            'SH-RD-OT',
+        ], true));
+
+        return [$resolvedHoliday, $resolvedRestDay];
+    }
+
     private function isDtrRestDay($scheduleRows, ?EmSched $schedule, string $date): bool
     {
         if ($scheduleRows->isEmpty()) {
@@ -4595,7 +4866,7 @@ class DtrRecordController extends Controller
         string $amOut,
         string $pmIn,
         string $pmOut,
-        ?EmSched $schedule = null
+        ?array $schedule = null
     ): array
     {
         $specialLabels = ['OB', 'LEAVE', 'TO', 'HOLIDAY', 'HALF DAY'];
@@ -4604,11 +4875,11 @@ class DtrRecordController extends Controller
         $hasPmIn = $this->isActualDtrPunch($pmIn, $specialLabels);
         $hasPmOut = $this->isActualDtrPunch($pmOut, $specialLabels);
         $amScheduled = $schedule === null
-            || $this->hasScheduledTime($schedule->sinam ?? null)
-            || $this->hasScheduledTime($schedule->soutam ?? null);
+            || $this->hasScheduledTime($schedule['am_in'] ?? null)
+            || $this->hasScheduledTime($schedule['am_out'] ?? null);
         $pmScheduled = $schedule === null
-            || $this->hasScheduledTime($schedule->sinpm ?? null)
-            || $this->hasScheduledTime($schedule->soutpm ?? null);
+            || $this->hasScheduledTime($schedule['pm_in'] ?? null)
+            || $this->hasScheduledTime($schedule['pm_out'] ?? null);
 
         if ($amScheduled && $hasAmIn && !$hasAmOut && trim($amOut) === '') {
             $amOut = 'Half Day';

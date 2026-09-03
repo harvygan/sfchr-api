@@ -80,7 +80,8 @@ const monthlyTable = $('#monthlyTable').DataTable({
         emptyTable: 'No monthly schedule records found.'
     },
     columnDefs: [
-        { targets: [2], orderable: false, searchable: false, className: 'text-end' }
+        { targets: [2], orderable: false, className: 'text-center' },
+        { targets: [3], orderable: false, searchable: false, className: 'text-end' }
     ]
 });
 
@@ -275,6 +276,10 @@ function bindEvents() {
         evaluateMonthlyAll();
     });
 
+    $('#monthlyPeriodMonth, #monthlyPeriodYear').on('change', function () {
+        loadMonthlyScheduleList();
+    });
+
     $('#btnSubmitAdjustPassword').on('click', function () {
         submitAdjustPassword();
     });
@@ -387,6 +392,12 @@ function initSelect2() {
 
     $('#periodMonth, #periodYear, #periodCutoff').select2({
         ...s2Base
+    });
+
+    $('#monthlyPeriodMonth, #monthlyPeriodYear').select2({
+        ...s2Base,
+        dropdownParent: $('#monthlyModal'),
+        minimumResultsForSearch: Infinity
     });
 
     $('#lateSalaryPostMonth, #lateSalaryPostYear, #lateSalaryPostCutoff, #lateSalaryDeductionType').select2({
@@ -1267,32 +1278,65 @@ function openMonthlyModal() {
         return;
     }
 
-    monthlyModal.show();
-
     const f = getFilters();
 
     if (!f.month || !f.year) {
         return;
     }
 
+    $('#monthlyPeriodMonth').val(String(f.month)).trigger('change.select2');
+    $('#monthlyPeriodYear').val(String(f.year)).trigger('change.select2');
+    monthlyModal.show();
+    loadMonthlyScheduleList();
+}
+
+function getMonthlySchedulePeriod() {
+    return {
+        month: parseInt($('#monthlyPeriodMonth').val(), 10),
+        year: parseInt($('#monthlyPeriodYear').val(), 10)
+    };
+}
+
+function loadMonthlyScheduleList() {
+    if (!PERMISSIONS.view || !$('#monthlyPeriodMonth').val() || !$('#monthlyPeriodYear').val()) {
+        return;
+    }
+
+    const period = getMonthlySchedulePeriod();
+
     request({
         method: 'GET',
         url: ROUTES.monthlyList,
-        data: f,
+        data: period,
         success: function (res) {
             const list = res.data?.list || [];
 
             const rows = list.map(function (r, idx) {
+                const statusClass = r.status === 'Active'
+                    ? 'bg-success'
+                    : (r.status === 'Weekly Fallback' ? 'bg-secondary' : 'bg-warning text-dark');
+                let actions = '<span class="text-muted small">No Access</span>';
+                if (PERMISSIONS.evaluate) {
+                    if (!r.configured) {
+                        actions = '<span class="text-muted small">Save schedule first</span>';
+                    } else {
+                        actions = `
+                            <div class="d-inline-flex gap-2">
+                                <button type="button" class="btn btn-warning btn-sm" onclick="evaluateMonthlyOne('${escapeJs(r.employee_id)}', '${escapeJs(r.employee_name)}')">
+                                    <i class="bi bi-play-fill"></i> Evaluate
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="revertMonthlyOne('${escapeJs(r.employee_id)}', '${escapeJs(r.employee_name)}')" ${r.is_active ? '' : 'disabled'}>
+                                    <i class="bi bi-arrow-counterclockwise"></i> Revert
+                                </button>
+                            </div>`;
+                    }
+                }
+
                 return [
                     r.no ?? (idx + 1),
                     escapeHtml(r.employee_name || ''),
-                    `<div class="text-end">
-                        ${PERMISSIONS.evaluate ? `
-                            <button type="button" class="btn btn-warning btn-sm" onclick="evaluateMonthlyOne('${escapeJs(r.employee_id)}')">
-                                Evaluate
-                            </button>
-                        ` : `<span class="text-muted small">No Access</span>`}
-                    </div>`
+                    `<span class="badge ${statusClass}">${escapeHtml(r.status || 'Draft')}</span>`,
+                    `<div class="text-end">${actions}</div>`
                 ];
             });
 
@@ -1637,7 +1681,8 @@ function fillOtPostModal(data) {
 
     const tableRows = rows.map(function (r, idx) {
         r.selected = r.posted ? false : r.selected !== false;
-        const selectedBenefitId = r.benefit_id ?? data.default_benefit_id ?? '';
+        const selectedBenefitId = r.benefit_id
+            ?? (r.allow_default_benefit === false ? '' : (data.default_benefit_id ?? ''));
         if (!r.benefit_id && selectedBenefitId) {
             r.benefit_id = parseInt(selectedBenefitId, 10);
         }
@@ -2168,6 +2213,26 @@ async function saveAllAdjustments() {
         return;
     }
 
+    // OT values can be displayed from the filed record when one side is not
+    // yet stored in the final DTR. Saving either side must persist the full
+    // displayed pair so evaluation and posting use the same final range.
+    const saveInputSet = new Set(changedInputs);
+    changedInputs.forEach(function (changedInput) {
+        const field = changedInput.dataset.field || '';
+        if (field !== 'otin' && field !== 'otout') {
+            return;
+        }
+
+        const date = changedInput.dataset.date || '';
+        $('.adjust-input').filter(function () {
+            return (this.dataset.date || '') === date
+                && ['otin', 'otout'].includes(this.dataset.field || '');
+        }).each(function () {
+            saveInputSet.add(this);
+        });
+    });
+    const inputsToSave = Array.from(saveInputSet);
+
     const $button = $('#btnSaveAdjustments');
     const originalHtml = $button.html();
 
@@ -2176,7 +2241,7 @@ async function saveAllAdjustments() {
         .html('<span class="spinner-border spinner-border-sm me-1"></span> Saving...');
 
     try {
-        for (const el of changedInputs) {
+        for (const el of inputsToSave) {
             const value = el.value || '';
 
             await $.ajax({
@@ -2257,71 +2322,82 @@ function evaluateMonthlyAll() {
         return;
     }
 
-    const f = getFilters();
-
-    if (!f.month || !f.year || !f.cutoff) {
+    const period = getMonthlySchedulePeriod();
+    if (!period.month || !period.year) {
         return;
     }
 
-    request({
-        method: 'POST',
-        url: ROUTES.evaluateMonthlyAll,
-        data: Object.assign({ _token: CSRF }, f),
-        success: function (res) {
-            if (res.status) {
-                Swal.fire({ icon: 'success', title: 'Evaluated!', timer: 1200, showConfirmButton: false });
-                monthlyModal.hide();
-                loadDtrRecords();
-            } else {
-                Swal.fire('Error', res.message || 'Evaluate failed.', 'error');
-            }
-        },
-        error: function (xhr) {
-            Swal.fire('Error', xhr?.responseJSON?.message || 'Evaluate failed.', 'error');
-        }
+    Swal.fire({
+        icon: 'question',
+        title: 'Activate all monthly schedules?',
+        text: 'This will evaluate the full selected calendar month using every saved monthly schedule.',
+        showCancelButton: true,
+        confirmButtonText: 'Evaluate All'
+    }).then(function (result) {
+        if (!result.isConfirmed) return;
+        runMonthlyScheduleAction(ROUTES.evaluateMonthlyAll, period, 'Evaluating monthly schedules...');
     });
 }
 
-function evaluateMonthlyOne(empDtrId) {
+function evaluateMonthlyOne(empDtrId, employeeName) {
     if (!PERMISSIONS.evaluate) {
         return;
     }
 
-    const f = getFilters();
+    const period = getMonthlySchedulePeriod();
+    Swal.fire({
+        icon: 'question',
+        title: 'Activate monthly schedule?',
+        text: `Use ${employeeName}'s monthly schedule and evaluate the full selected month?`,
+        showCancelButton: true,
+        confirmButtonText: 'Evaluate'
+    }).then(function (result) {
+        if (!result.isConfirmed) return;
+        runMonthlyScheduleAction(ROUTES.evaluateMonthlyOne, Object.assign({ employee_id: empDtrId }, period), 'Activating and evaluating...');
+    });
+}
+
+function revertMonthlyOne(empDtrId, employeeName) {
+    if (!PERMISSIONS.evaluate) return;
+
+    const period = getMonthlySchedulePeriod();
+    Swal.fire({
+        icon: 'warning',
+        title: 'Revert to weekly schedule?',
+        text: `${employeeName}'s saved monthly schedule will be kept, but the full selected month will be recalculated using the weekly schedule.`,
+        showCancelButton: true,
+        confirmButtonText: 'Revert Schedule'
+    }).then(function (result) {
+        if (!result.isConfirmed) return;
+        runMonthlyScheduleAction(ROUTES.revertMonthlyOne, Object.assign({ employee_id: empDtrId }, period), 'Reverting and reevaluating...');
+    });
+}
+
+function runMonthlyScheduleAction(url, data, loadingText) {
+    Swal.fire({
+        title: 'DTR Record',
+        text: loadingText,
+        allowOutsideClick: false,
+        allowEscapeKey: false,
+        didOpen: () => Swal.showLoading()
+    });
 
     request({
         method: 'POST',
-        url: ROUTES.evaluateOne,
-        data: Object.assign({
-            _token: CSRF,
-            emp_id: empDtrId,
-            monthly_mode: 1
-        }, f),
-        beforeSend: function() {
-                Swal.fire({
-                title: 'DTR Record',
-                text: 'Please wait while evaluating...',
-                allowOutsideClick: false,
-                allowEscapeKey: false,
-                didOpen: () => {
-                    Swal.showLoading();
-                }
-            });
-            },
+        url: url,
+        data: Object.assign({ _token: CSRF }, data),
         success: function (res) {
-            if (res.status) {
-                Swal.fire({ icon: 'success', title: 'Evaluated!', timer: 900, showConfirmButton: false });
-                loadDtrRecords();
-            } else {
-                Swal.fire('Error', res.message || 'Evaluate failed.', 'error');
+            if (!res.status) {
+                Swal.fire('Error', res.message || 'Operation failed.', 'error');
+                return;
             }
+            Swal.fire({ icon: 'success', title: 'Completed', text: res.message, confirmButtonText: 'OK' });
+            loadMonthlyScheduleList();
+            loadDtrRecords();
         },
         error: function (xhr) {
-            Swal.fire('Error', xhr?.responseJSON?.message || 'Evaluate failed.', 'error');
-        },
-         complete: function() {
-            Swal.close();
-            }
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Operation failed.', 'error');
+        }
     });
 }
 

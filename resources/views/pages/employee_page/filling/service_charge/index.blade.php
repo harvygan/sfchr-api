@@ -82,9 +82,9 @@
           <div class="col-md-4">
             <label class="form-label fw-semibold">Payroll Period</label>
             <select id="escPeriod" class="form-select">
-              <option value="1">1st Cutoff</option>
-              <option value="2">2nd Cutoff</option>
-              <option value="3">Whole Month</option>
+              @foreach($payrollPeriods as $payrollPeriod)
+                <option value="{{ $payrollPeriod->id }}">{{ trim($payrollPeriod->title ?? '') }}</option>
+              @endforeach
             </select>
           </div>
           <div class="col-md-6">
