@@ -6,6 +6,7 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeAccountCharge;
 use App\Models\EvalTime;
 use App\Models\Holiday;
+use App\Services\DTR\EmployeeScheduleResolver;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,7 @@ class PayrollSalaryGenerationService
         private readonly ContributionScheduleShareCalculator $contributionScheduleShareCalculator,
         private readonly NightDifferentialCalculator $nightDifferentialCalculator,
         private readonly PayrollProtectedDeductionOrchestrator $protectedDeductionOrchestrator,
+        private readonly EmployeeScheduleResolver $scheduleResolver,
     ) {
     }
 
@@ -685,12 +687,13 @@ class PayrollSalaryGenerationService
             $this->addBreakdownRow($breakdownRows, 1, (int) $salaryGrade->id, $basicSalary);
         }
 
-        // Keep the holiday premium separate from the employee's ordinary
-        // salary. The ordinary daily rate remains in the Salary column while
-        // the additional holiday amount is shown as Holiday Pay.
+        // Keep all holiday-related pay separate from the employee's ordinary
+        // salary. The ordinary daily rate remains in Salary while both
+        // worked-holiday premiums and no-work holiday entitlement are shown
+        // as Holiday Pay.
         $holidayPayBenefitId = $this->holidayPayBenefitId();
         if ($holidayPayBenefitId) {
-            $holidayPay = $this->holidayPremiumAmount($employee, $salaryGrade, $dateFrom, $dateTo);
+            $holidayPay = $this->holidayPayAmount($employee, $salaryGrade, $dateFrom, $dateTo);
             $this->addReleaseRow($releaseRows, 3, $holidayPayBenefitId, $holidayPay, 0, 0);
         }
 
@@ -1166,8 +1169,7 @@ class PayrollSalaryGenerationService
         $usesFixedSalary = $salaryBasis === EmployeeModel::SALARY_BASIS_FIXED;
         $attendanceDays = $usesFixedSalary
             ? 0.0
-            : $this->daysPresent((int) $employee->dtrid, $dateFrom, $dateTo)
-                + $this->paidHolidayEquivalentDays($employee, $dateFrom, $dateTo);
+            : $this->daysPresent((int) $employee->dtrid, $dateFrom, $dateTo);
         $scheduledDays = $usesFixedSalary && $coverageType !== 'cutoff'
             ? $this->scheduledPaidDays((int) $employee->id, $dateFrom, $dateTo)
             : 0.0;
@@ -1186,7 +1188,7 @@ class PayrollSalaryGenerationService
         return round($basicSalary, 2);
     }
 
-    private function holidayPremiumAmount(object $employee, object $salaryGrade, string $dateFrom, string $dateTo): float
+    private function holidayPayAmount(object $employee, object $salaryGrade, string $dateFrom, string $dateTo): float
     {
         $salaryBasis = EmployeeModel::effectiveSalaryBasis(
             $employee->employee_type ?? null,
@@ -1198,7 +1200,10 @@ class PayrollSalaryGenerationService
         }
 
         return round(
-            (float) ($salaryGrade->dayamt ?? 0) * $this->workedHolidayPremiumDays($employee, $dateFrom, $dateTo),
+            (float) ($salaryGrade->dayamt ?? 0) * (
+                $this->workedHolidayPremiumDays($employee, $dateFrom, $dateTo)
+                + $this->paidHolidayEquivalentDays($employee, $dateFrom, $dateTo)
+            ),
             2
         );
     }
@@ -1470,12 +1475,27 @@ class PayrollSalaryGenerationService
                         ->keyBy(fn ($dtrRow): string => Carbon::parse($dtrRow->dtrdate)->toDateString())
                     : collect();
 
+                // Attendance on a scheduled rest day belongs in rest-day
+                // overtime, not in basic salary. Keep the legacy fallback
+                // when no schedule has been configured for the employee.
+                $scheduleEmployee = EmployeeModel::query()
+                    ->where('dtrid', $dtrId)
+                    ->first(['id', 'dtrid', 'branch', 'work_category']);
+                $enforceWorkdaySchedule = $scheduleEmployee
+                    && Schema::hasTable('emsched')
+                    && DB::table('emsched')->where('emid', (int) $scheduleEmployee->id)->exists();
+
                 $daysWorked = 0.0;
                 foreach ($rows as $row) {
                     $date = Carbon::parse($row->{$dateColumn})->toDateString();
                     if (isset($holidayWorkedHalves[$date])) {
                         $workedHalves = (int) ($holidayWorkedHalves[$date]['worked_halves'] ?? 0);
                     } else {
+                        if ($enforceWorkdaySchedule
+                            && ($this->scheduleResolver->resolve($scheduleEmployee, $date)['is_rest_day'] ?? false)) {
+                            continue;
+                        }
+
                         $dtrRow = $dtrRows->get($date);
 
                         $workedHalves = 0;

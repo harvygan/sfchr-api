@@ -177,7 +177,7 @@ function resetForm() {
     $('#scAmount').val('');
     $('#scMonth').val($('#filterMonth').val()).trigger('change');
     $('#scYear').val($('#filterYear').val()).trigger('change');
-    $('#scPeriod').val('1').trigger('change');
+    $('#scPeriod').val($('#scPeriod option:first').val()).trigger('change');
     $('#scReason').val('');
     $('#scRemarks').val('');
 }
@@ -189,7 +189,7 @@ function payload() {
         service_charge_amount: $('#scAmount').val(),
         payroll_month: $('#scMonth').val(),
         payroll_year: $('#scYear').val(),
-        payroll_period: $('#scPeriod').val(),
+        payroll_period_id: $('#scPeriod').val(),
         reason: $('#scReason').val(),
         remarks: $('#scRemarks').val(),
         _token: CSRF
@@ -221,7 +221,7 @@ function editRow(id) {
         $('#scAmount').val(row.service_charge_amount);
         $('#scMonth').val(row.payroll_month).trigger('change');
         $('#scYear').val(row.payroll_year).trigger('change');
-        $('#scPeriod').val(row.payroll_period).trigger('change');
+        $('#scPeriod').val(row.payroll_period_id).trigger('change');
         $('#scReason').val(row.reason || '');
         $('#scRemarks').val(row.remarks || '');
         scModal.show();

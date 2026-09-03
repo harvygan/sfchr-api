@@ -83,7 +83,7 @@ function resetForm() {
     $('#escId').val('');
     $('#escFilingDate').val(new Date().toISOString().slice(0, 10));
     $('#escAmount').val('');
-    $('#escPeriod').val('1').trigger('change');
+    $('#escPeriod').val($('#escPeriod option:first').val()).trigger('change');
     $('#escReason').val('');
     $('#escRemarks').val('');
 }
@@ -98,7 +98,7 @@ function saveRow() {
             service_charge_amount: $('#escAmount').val(),
             payroll_month: $('#escMonth').val(),
             payroll_year: $('#escYear').val(),
-            payroll_period: $('#escPeriod').val(),
+            payroll_period_id: $('#escPeriod').val(),
             reason: $('#escReason').val(),
             remarks: $('#escRemarks').val(),
             _token: CSRF
@@ -120,7 +120,7 @@ function editRow(id) {
         $('#escAmount').val(row.service_charge_amount);
         $('#escMonth').val(row.payroll_month).trigger('change');
         $('#escYear').val(row.payroll_year).trigger('change');
-        $('#escPeriod').val(row.payroll_period).trigger('change');
+        $('#escPeriod').val(row.payroll_period_id).trigger('change');
         $('#escReason').val(row.reason || '');
         $('#escRemarks').val(row.remarks || '');
         modal.show();

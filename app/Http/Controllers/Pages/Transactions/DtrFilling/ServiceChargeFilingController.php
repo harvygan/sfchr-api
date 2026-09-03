@@ -9,6 +9,7 @@ use App\Models\BenefitModel;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
+use App\Models\Payperiodrec;
 use App\Models\ServiceChargeFiling;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
@@ -40,6 +41,7 @@ class ServiceChargeFilingController extends Controller
         return view('pages.transaction.dtr_filling.service_charge', [
             'branches' => ComBranch::query()->orderBy('name')->get(['id', 'name']),
             'departments' => DepartmentModel::query()->orderBy('name')->get(['id', 'name']),
+            'payrollPeriods' => Payperiodrec::query()->orderBy('id')->get(['id', 'title']),
         ]);
     }
 
@@ -81,11 +83,12 @@ class ServiceChargeFilingController extends Controller
             'to' => ['nullable', 'date', 'after_or_equal:from'],
             'month' => ['nullable', 'integer', 'between:1,12'],
             'year' => ['nullable', 'integer', 'between:2000,2100'],
-            'period' => ['nullable', 'integer', Rule::in([1, 2, 3])],
+            'period' => ['nullable', 'integer', 'exists:payperiordrec,id'],
         ]);
 
         $rows = ServiceChargeFiling::query()
             ->with([
+                'payrollPeriodRecord:id,title',
                 'employee:id,ecode,fname,mname,lname,dept,branch',
                 'employee.department:id,name',
                 'filedByEmployee:id,fname,mname,lname',
@@ -219,17 +222,20 @@ class ServiceChargeFilingController extends Controller
 
     private function validatedPayload(Request $request): array
     {
-        return $request->validate([
+        $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
-            'payroll_period_id' => ['nullable', 'integer'],
+            'payroll_period_id' => ['required', 'integer', 'exists:payperiordrec,id'],
             'payroll_month' => ['required', 'integer', 'between:1,12'],
             'payroll_year' => ['required', 'integer', 'between:2000,2100'],
-            'payroll_period' => ['required', 'integer', Rule::in([1, 2, 3])],
             'filing_date' => ['required', 'date'],
             'service_charge_amount' => ['required', 'numeric', 'min:0.01'],
             'reason' => ['nullable', 'string', 'max:1000'],
             'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
+
+        $validated['payroll_period'] = (int) $validated['payroll_period_id'];
+
+        return $validated;
     }
 
     private function canModify(ServiceChargeFiling $filing): bool
@@ -239,6 +245,13 @@ class ServiceChargeFilingController extends Controller
 
     private function payload(ServiceChargeFiling $filing, bool $details = false): array
     {
+        $periodId = (int) ($filing->payroll_period_id ?: $filing->payroll_period);
+        $periodTitle = trim((string) ($filing->payrollPeriodRecord?->title ?? ''));
+
+        if ($periodTitle === '' && $periodId > 0) {
+            $periodTitle = trim((string) (Payperiodrec::query()->whereKey($periodId)->value('title') ?? ''));
+        }
+
         $data = [
             'id' => (int) $filing->id,
             'employee_id' => (int) $filing->employee_id,
@@ -246,11 +259,12 @@ class ServiceChargeFilingController extends Controller
             'employee_name' => $filing->employee ? $this->employeeName($filing->employee) : '',
             'department' => $filing->employee?->department?->name ?? '',
             'filing_date' => optional($filing->filing_date)->format('Y-m-d'),
-            'payroll_period' => (int) ($filing->payroll_period ?? 0),
-            'payroll_period_label' => $this->periodLabel((int) ($filing->payroll_period ?? 0)),
+            'payroll_period_id' => $periodId,
+            'payroll_period' => $periodId,
+            'payroll_period_label' => $periodTitle !== '' ? $periodTitle : 'N/A',
             'payroll_month' => (int) ($filing->payroll_month ?? 0),
             'payroll_year' => (int) ($filing->payroll_year ?? 0),
-            'payroll_period_text' => $this->payrollPeriodText($filing),
+            'payroll_period_text' => sprintf('%04d-%02d / %s', (int) $filing->payroll_year, (int) $filing->payroll_month, $periodTitle !== '' ? $periodTitle : 'N/A'),
             'service_charge_amount' => (float) $filing->service_charge_amount,
             'reason' => $filing->reason ?? '',
             'remarks' => $filing->remarks ?? '',
@@ -300,21 +314,6 @@ class ServiceChargeFilingController extends Controller
         $middle = trim((string) ($employee->mname ?? ''));
 
         return trim($last . ', ' . $first . ($middle !== '' ? ' ' . $middle : ''));
-    }
-
-    private function payrollPeriodText(ServiceChargeFiling $filing): string
-    {
-        return sprintf('%04d-%02d / %s', (int) $filing->payroll_year, (int) $filing->payroll_month, $this->periodLabel((int) $filing->payroll_period));
-    }
-
-    private function periodLabel(int $period): string
-    {
-        return match ($period) {
-            1 => '1st Cutoff',
-            2 => '2nd Cutoff',
-            3 => 'Whole Month',
-            default => 'N/A',
-        };
     }
 
     private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void
