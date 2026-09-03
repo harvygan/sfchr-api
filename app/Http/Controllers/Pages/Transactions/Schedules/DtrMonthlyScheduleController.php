@@ -241,6 +241,7 @@ class DtrMonthlyScheduleController extends Controller
                 'lmnth' => (int) $validated['month'],
                 'lyr' => (int) $validated['year'],
                 'initialized_from_weekly_at' => now(),
+                'is_active' => false,
             ]);
 
             $daysInMonth = cal_days_in_month(
@@ -506,7 +507,12 @@ class DtrMonthlyScheduleController extends Controller
                 );
             }
 
-            $schedule->update(['initialized_from_weekly_at' => $schedule->initialized_from_weekly_at ?? now()]);
+            $schedule->update([
+                'initialized_from_weekly_at' => $schedule->initialized_from_weekly_at ?? now(),
+                // Saving edits makes this a pending draft. HR explicitly
+                // activates and applies it from Monthly Evaluated DTR.
+                'is_active' => false,
+            ]);
 
             DB::commit();
 
@@ -524,7 +530,7 @@ class DtrMonthlyScheduleController extends Controller
 
             return response()->json([
                 'status' => true,
-                'message' => 'Monthly override saved. Re-evaluate the DTR period to apply it to attendance and payroll.',
+                'message' => 'Monthly schedule saved as pending. Open Monthly Evaluated DTR and click Evaluate to activate it.',
             ]);
         } catch (\Throwable $e) {
             DB::rollBack();

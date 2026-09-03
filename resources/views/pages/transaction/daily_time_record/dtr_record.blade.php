@@ -510,7 +510,7 @@
 
         <button class="btn btn-primary btn-sm" type="button" id="btnMonthlyDtr">
           <i class="bi bi-calendar3"></i>
-          <span class="dtr-btn-full">Monthly Evaluated DTR</span>
+          <span class="dtr-btn-full">Monthly Schedule Evaluation</span>
           <span class="dtr-btn-short">Monthly DTR</span>
         </button>
 
@@ -655,22 +655,48 @@
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header px-4 py-3">
         <div>
-          <h5 class="modal-title fw-semibold mb-1">Monthly Evaluated DTR List</h5>
-          <small class="text-muted">Evaluate raw machine logs into employee DTR records for the selected period.</small>
+          <h5 class="modal-title fw-semibold mb-1">Monthly Schedule Evaluation</h5>
+          <small class="text-muted">Activate a saved monthly schedule or revert the employee to the weekly schedule.</small>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
       <div class="modal-body px-4 py-3 bg-light">
+        <div class="bg-white rounded-3 p-3 shadow-sm mb-3">
+          <div class="row g-3 align-items-end">
+            <div class="col-md-4">
+              <label for="monthlyPeriodMonth" class="form-label fw-semibold mb-1">Schedule Month</label>
+              <select id="monthlyPeriodMonth" class="form-select">
+                @foreach ([1 => 'January', 2 => 'February', 3 => 'March', 4 => 'April', 5 => 'May', 6 => 'June', 7 => 'July', 8 => 'August', 9 => 'September', 10 => 'October', 11 => 'November', 12 => 'December'] as $monthNumber => $monthName)
+                  <option value="{{ $monthNumber }}">{{ $monthName }}</option>
+                @endforeach
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label for="monthlyPeriodYear" class="form-label fw-semibold mb-1">Schedule Year</label>
+              <select id="monthlyPeriodYear" class="form-select">
+                @for ($monthlyYear = (int) date('Y') - 15; $monthlyYear <= (int) date('Y') + 5; $monthlyYear++)
+                  <option value="{{ $monthlyYear }}">{{ $monthlyYear }}</option>
+                @endfor
+              </select>
+            </div>
+            <div class="col-md-5">
+              <div class="small text-muted">
+                Evaluate activates the monthly override. Revert keeps the saved schedule but immediately recalculates that month from the weekly schedule.
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="table-responsive bg-white rounded-3 p-2 shadow-sm">
           <table class="table table-hover align-middle mb-0 w-100" id="monthlyTable">
             <thead class="table-light text-uppercase small">
               <tr>
                 <th width="80">No.</th>
                 <th>Name</th>
-                <th width="220" class="text-end">
+                <th width="130" class="text-center">Status</th>
+                <th width="260" class="text-end">
                   <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btnEvaluateMonthlyAll">
-                    <i class="bi bi-check2-square"></i> Evaluate
+                    <i class="bi bi-check2-square"></i> Evaluate All
                   </button>
                 </th>
               </tr>
@@ -1168,6 +1194,8 @@ window.pageConfig = {
     printAll: "{{ route('transaction.daily_time_record.dtr_record.print_all') }}",
     evaluate: "{{ route('transaction.daily_time_record.dtr_record.evaluate') }}",
     evaluateMonthlyAll: "{{ route('transaction.daily_time_record.dtr_record.evaluate.monthly.all') }}",
+    evaluateMonthlyOne: "{{ route('transaction.daily_time_record.dtr_record.evaluate.monthly.one') }}",
+    revertMonthlyOne: "{{ route('transaction.daily_time_record.dtr_record.revert.monthly.one') }}",
     evaluateOne: "{{ route('transaction.daily_time_record.dtr_record.evaluate.one') }}",
     evaluateOtOne: "{{ route('transaction.daily_time_record.dtr_record.evaluate.ot.one') }}",
     lateBreakdown: "{{ route('transaction.daily_time_record.dtr_record.late_breakdown') }}",

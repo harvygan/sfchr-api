@@ -22,7 +22,7 @@ class EmployeeScheduleResolver
             ->first();
 
         $detail = $monthly?->details->first();
-        if ($monthly && $detail && ($monthly->initialized_from_weekly_at !== null || $detail->day_type !== null)) {
+        if ($monthly && $monthly->is_active && $detail && ($monthly->initialized_from_weekly_at !== null || $detail->day_type !== null)) {
             return $this->normalize([
                 'source' => 'monthly',
                 'day_type' => $detail->day_type ?: 'rest',

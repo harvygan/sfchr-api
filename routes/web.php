@@ -1722,6 +1722,14 @@ Route::prefix('transaction')
                             ->name('evaluate.monthly.all')
                             ->middleware('permission:transdtr dtrrecord evaluate');
 
+                        Route::post('/evaluate-monthly-one', 'evaluateMonthlyOne')
+                            ->name('evaluate.monthly.one')
+                            ->middleware('permission:transdtr dtrrecord evaluate');
+
+                        Route::post('/revert-monthly-one', 'revertMonthlyOne')
+                            ->name('revert.monthly.one')
+                            ->middleware('permission:transdtr dtrrecord evaluate');
+
                         Route::post('/evaluate-one', 'evaluateOne')
                             ->name('evaluate.one')
                             ->middleware('permission:transdtr dtrrecord evaluate');

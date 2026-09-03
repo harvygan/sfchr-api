@@ -78,7 +78,12 @@ class DtrEvaluationService
             }
 
             $rawRow = $this->buildRegularRowFromLogs($logs, $schedule);
-            $approvedOtWindows = $this->approvedOtWindowsForDate($employee, $date);
+            // An approved request is still pending until HR creates an OT
+            // record. Keep the employee's actual PM OUT and suppress the OT
+            // split while the request has not yet been processed.
+            $approvedOtWindows = $this->hasProcessedOtRecord($employee, $date)
+                ? $this->approvedOtWindowsForDate($employee, $date)
+                : [];
             $row = $this->normalizeRegularAndOtPunches($rawRow, $schedule, $approvedOtWindows);
             $this->persistRegularRow($dtrid, $date, $row);
 
@@ -374,17 +379,7 @@ class DtrEvaluationService
         }
 
         if ($schedule['is_rest_day'] ?? false) {
-            $row['amin'] = $normalizedLogs[0];
-            if (count($normalizedLogs) === 2) {
-                $row['pmout'] = $normalizedLogs[1];
-            } elseif (count($normalizedLogs) >= 4) {
-                [$row['amin'], $row['amout'], $row['pmin'], $row['pmout']] = array_slice($normalizedLogs, 0, 4);
-            } elseif (count($normalizedLogs) === 3) {
-                $row['amout'] = $normalizedLogs[1];
-                $row['pmout'] = $normalizedLogs[2];
-            }
-
-            return $row;
+            return $this->classifyRestDayPunches($normalizedLogs);
         }
 
         if (count($normalizedLogs) === 2) {
@@ -448,6 +443,42 @@ class DtrEvaluationService
         return $row;
     }
 
+    private function classifyRestDayPunches(array $logs): array
+    {
+        $row = ['amin' => null, 'amout' => null, 'pmin' => null, 'pmout' => null];
+        // 12:00/12:01 is normally an AM departure; use 12:30 as the
+        // schedule-independent boundary when a rest day has no AM/PM slots.
+        $morning = array_values(array_filter($logs, fn (string $time): bool => $this->minutesOfDay($time) < 750));
+        $afternoon = array_values(array_filter($logs, fn (string $time): bool => $this->minutesOfDay($time) >= 750));
+
+        if (count($logs) >= 4) {
+            [$row['amin'], $row['amout'], $row['pmin'], $row['pmout']] = array_slice($logs, 0, 4);
+
+            return $row;
+        }
+
+        if (count($morning) >= 2) {
+            $row['amin'] = $morning[0];
+            $row['amout'] = $morning[count($morning) - 1];
+        } elseif (count($morning) === 1) {
+            $row['amin'] = $morning[0];
+        }
+
+        if (count($afternoon) >= 2) {
+            $row['pmin'] = $afternoon[0];
+            $row['pmout'] = $afternoon[count($afternoon) - 1];
+        } elseif (count($afternoon) === 1) {
+            $row['pmout'] = $afternoon[0];
+        }
+
+        // A two-punch shift spanning noon is a continuous IN/OUT pair.
+        if (count($logs) === 2 && count($morning) === 1 && count($afternoon) === 1) {
+            $row = ['amin' => $logs[0], 'amout' => null, 'pmin' => null, 'pmout' => $logs[1]];
+        }
+
+        return $row;
+    }
+
     private function classifyPunchesByType(Collection $logs, array $schedule): ?array
     {
         $inLogs = $logs
@@ -506,6 +537,23 @@ class DtrEvaluationService
             $this->slotWindow($schedule['pm_out'], 180, 300),
             'latest'
         );
+
+        // For a normal daytime schedule, the final OUT after PM IN is the
+        // employee's actual departure. Do not discard a later biometric OUT
+        // merely because an earlier OUT is closer to the scheduled end time.
+        // Processed OT is separated from regular time later by
+        // normalizeRegularAndOtPunches().
+        if (! ($schedule['is_overnight'] ?? false) && $row['pmin'] !== null) {
+            $pmInMinute = $this->minutesOfDay($row['pmin']);
+            $finalOut = collect($outLogs)
+                ->filter(fn (string $time): bool => $this->minutesOfDay($time) > $pmInMinute)
+                ->sortBy(fn (string $time): int => $this->minutesOfDay($time))
+                ->last();
+
+            if ($finalOut !== null) {
+                $row['pmout'] = $finalOut;
+            }
+        }
 
         return $row;
     }
@@ -701,16 +749,12 @@ class DtrEvaluationService
         }
 
         $holiday = $this->isHolidayPayEligible($employee) && $this->isHoliday($date, (int) ($employee->branch ?? 0));
-        if ($holiday) {
-            return [
-                'nlateam' => 0,
-                'nlateoutam' => 0,
-                'nlatepm' => 0,
-                'nlateoutpm' => 0,
-                'otime' => $this->computeApprovedOtMinutes($employee, $date, $row, true),
-                'nday' => $dayCode,
-            ];
-        }
+
+        // A holiday changes the pay classification, but it does not erase an
+        // early departure when the employee actually worked. Continue through
+        // the normal schedule comparison so worked holiday rows still report
+        // late/undertime. Empty and incomplete halves remain penalty-free by
+        // the attendance-pair rules below.
 
         if ($schedule['is_rest_day'] ?? false) {
             return [
@@ -795,7 +839,7 @@ class DtrEvaluationService
             'nlateoutam' => $amOut,
             'nlatepm' => $pmIn,
             'nlateoutpm' => $pmOut,
-            'otime' => $this->computeApprovedOtMinutes($employee, $date, $row, false),
+            'otime' => $this->computeApprovedOtMinutes($employee, $date, $row, $holiday),
             'nday' => $dayCode,
         ];
     }
