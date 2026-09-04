@@ -6,6 +6,7 @@ namespace App\Services\DTR;
 
 use App\Models\BenefitModel;
 use App\Models\EmployeeModel;
+use App\Models\Holiday;
 use Carbon\Carbon;
 
 class OvertimeBenefitSuggestionService
@@ -45,8 +46,21 @@ class OvertimeBenefitSuggestionService
             ];
         }
 
-        $benefit = $this->findBenefit($classification);
-        $label = $classification === self::REST_DAY ? 'Rest Day Overtime' : 'Regular Days Overtime';
+        $contexts = collect($dates)->map(fn (string $date): array => $this->dateContext($employee, $date));
+        $benefitCodes = $contexts->pluck('benefit_code')->filter()->unique()->values();
+
+        if ($benefitCodes->count() !== 1) {
+            return [
+                'schedule_type' => self::MIXED,
+                'benefit_id' => null,
+                'benefit_name' => null,
+                'message' => 'This request includes different holiday or schedule types. Select the benefit manually or process the dates separately.',
+            ];
+        }
+
+        $benefitCode = (string) $benefitCodes->first();
+        $benefit = $this->findBenefit($benefitCode);
+        $label = $benefitCode === 'RD-OT' ? 'Rest Day Overtime' : ($benefit?->name ?: $benefitCode);
         $dateText = count($dates) === 1 ? $dates[0] : implode(', ', $dates);
 
         if (! $benefit) {
@@ -58,9 +72,21 @@ class OvertimeBenefitSuggestionService
             ];
         }
 
-        $reason = $classification === self::REST_DAY
-            ? 'the employee has no work schedule'
-            : 'the employee has a regular work schedule';
+        $holidayNames = $contexts
+            ->pluck('holiday_name')
+            ->filter()
+            ->unique()
+            ->values();
+        $reason = $holidayNames->isNotEmpty()
+            ? sprintf(
+                '%s is a %s and the employee %s',
+                $holidayNames->implode(', '),
+                $contexts->first()['holiday_label'],
+                $classification === self::REST_DAY ? 'has no work schedule' : 'has a regular work schedule'
+            )
+            : ($classification === self::REST_DAY
+                ? 'the employee has no work schedule'
+                : 'the employee has a regular work schedule');
 
         return [
             'schedule_type' => $classification,
@@ -118,13 +144,55 @@ class OvertimeBenefitSuggestionService
         return $dates->unique()->values()->all();
     }
 
-    private function findBenefit(string $classification): ?BenefitModel
+    private function dateContext(EmployeeModel $employee, string $date): array
+    {
+        $isRestDay = (bool) $this->scheduleResolver->resolve($employee, $date)['is_rest_day'];
+        $holiday = $this->holidayForDate($employee, $date);
+        $holidayCode = $this->holidayCode($holiday);
+
+        $benefitCode = match ($holidayCode) {
+            'rh' => $isRestDay ? 'RH-RD-OT' : 'RH-OT',
+            'snw' => $isRestDay ? 'SH-RD-OT' : 'SH-OT',
+            default => $isRestDay ? 'RD-OT' : 'R-OT',
+        };
+
+        return [
+            'date' => $date,
+            'is_rest_day' => $isRestDay,
+            'benefit_code' => $benefitCode,
+            'holiday_name' => $holiday?->title,
+            'holiday_label' => $holidayCode === 'rh' ? 'regular holiday' : 'special non-working holiday',
+        ];
+    }
+
+    private function holidayForDate(EmployeeModel $employee, string $date): ?Holiday
+    {
+        return Holiday::query()
+            ->whereDate('ddate', $date)
+            ->whereIn('branchhol', [0, (int) ($employee->branch ?? 0)])
+            ->orderByDesc('branchhol')
+            ->first();
+    }
+
+    private function holidayCode(?Holiday $holiday): ?string
+    {
+        if (! $holiday) {
+            return null;
+        }
+
+        return match (strtolower(trim((string) $holiday->holiday_type))) {
+            'regular', 'regular_holiday' => 'rh',
+            'special_non_working', 'special_non-working', 'special', 'company', 'other' => 'snw',
+            default => null,
+        };
+    }
+
+    private function findBenefit(string $preferredCode): ?BenefitModel
     {
         $benefits = BenefitModel::query()
             ->where('typebeni', 2)
             ->get();
 
-        $preferredCode = $classification === self::REST_DAY ? 'RD-OT' : 'R-OT';
         $byCode = $benefits->first(
             fn (BenefitModel $benefit): bool => strtoupper(trim((string) $benefit->code)) === $preferredCode
         );
@@ -133,18 +201,24 @@ class OvertimeBenefitSuggestionService
             return $byCode;
         }
 
-        return $benefits->first(function (BenefitModel $benefit) use ($classification): bool {
+        return $benefits->first(function (BenefitModel $benefit) use ($preferredCode): bool {
             $name = strtolower(trim((string) $benefit->name));
             $isOvertime = str_contains($name, 'overtime');
 
-            if ($classification === self::REST_DAY) {
+            if (in_array($preferredCode, ['RD-OT', 'RH-RD-OT', 'SH-RD-OT'], true)) {
                 return $isOvertime && str_contains($name, 'rest day');
             }
 
-            return $isOvertime
-                && str_contains($name, 'regular')
-                && ! str_contains($name, 'holiday')
-                && ! str_contains($name, 'rest day');
+            if ($preferredCode === 'RH-OT') {
+                return $isOvertime && str_contains($name, 'regular holiday') && ! str_contains($name, 'rest day');
+            }
+
+            if ($preferredCode === 'SH-OT') {
+                return $isOvertime && (str_contains($name, 'special') || str_contains($name, 'non-working'))
+                    && ! str_contains($name, 'rest day');
+            }
+
+            return $isOvertime && str_contains($name, 'regular') && ! str_contains($name, 'holiday') && ! str_contains($name, 'rest day');
         });
     }
 }
