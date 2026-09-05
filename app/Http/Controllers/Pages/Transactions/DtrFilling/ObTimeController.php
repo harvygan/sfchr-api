@@ -280,16 +280,29 @@ class ObTimeController extends Controller
         $legacyRecord = !empty($validated['id'])
             ? OBTime::query()->officialBusiness()->where('id', $validated['id'])->where('dtremid', $employee->dtrid)->firstOrFail()
             : null;
-        $resolution = $legacyRecord && $legacyRecord->department_approver_source === null
-            ? null
-            : $this->departmentApproverResolver->resolve($employee, 'official_business', $validated['travel_from'], $validated['travel_to']);
-        $approverSource = $legacyRecord && $legacyRecord->department_approver_source === null
-            ? null
-            : $resolution->approverType;
-        if ($legacyRecord && $legacyRecord->department_approver_source === null) {
+        // Editing an approved HR record is a correction, not a new employee filing.
+        // Keep its existing approver/status so a save does not send it back through
+        // the immediate-superior approval queue. Rejected records are still routed
+        // through approval again after they are corrected.
+        $preserveApproval = $legacyRecord?->isApprovedOfficialBusiness() ?? false;
+        if ($preserveApproval) {
+            $approverSource = $legacyRecord->department_approver_source;
             $notedBy = EmployeeModel::query()->find((int) ($legacyRecord->noteid ?? 0));
+            if (! $notedBy) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'department_approver_employee_id' => 'The approved record has no approver assigned. Please contact an administrator before editing it.',
+                ]);
+            }
         } else {
-            $notedBy = $resolution->approver;
+            $resolution = $legacyRecord && $legacyRecord->department_approver_source === null
+                ? null
+                : $this->departmentApproverResolver->resolve($employee, 'official_business', $validated['travel_from'], $validated['travel_to']);
+            $approverSource = $legacyRecord && $legacyRecord->department_approver_source === null
+                ? null
+                : $resolution->approverType;
+            $notedBy = $legacyRecord && $legacyRecord->department_approver_source === null
+                ? EmployeeModel::query()->find((int) ($legacyRecord->noteid ?? 0))
+                : $resolution->approver;
             if (! $notedBy) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['department_approver_employee_id' => 'No eligible configured Department Approver can approve this filing. Please contact an administrator.']);
             }
@@ -298,7 +311,7 @@ class ObTimeController extends Controller
         $actionKey = !empty($validated['id']) ? 'update' : 'create';
         $activity = '';
 
-        DB::transaction(function () use ($validated, $employee, $notedBy, $approverSource, $allowancePayload, &$activity, $actionKey): void {
+        DB::transaction(function () use ($validated, $employee, $notedBy, $approverSource, $allowancePayload, $preserveApproval, &$activity, $actionKey): void {
             $oldSnapshot = null;
 
             if (!empty($validated['id'])) {
@@ -352,10 +365,12 @@ class ObTimeController extends Controller
             $ob->tinpm = $validated['pm_in'] . ':00';
             $ob->toutpm = $validated['pm_out'] . ':00';
             $ob->noday = $this->computeNumberOfDays($validated['travel_from'], $validated['travel_to']);
-            $ob->noteid = $notedBy->id;
-            $ob->department_approver_source = $approverSource;
-            $ob->noteapp = 1;
-            $ob->obtype = 0;
+            if (! $preserveApproval) {
+                $ob->noteid = $notedBy->id;
+                $ob->department_approver_source = $approverSource;
+                $ob->noteapp = 1;
+                $ob->obtype = 0;
+            }
             $ob->fill($allowancePayload);
             $ob->approved_allowance_amount = null;
             $ob->allowance_approval_remarks = null;
@@ -437,7 +452,9 @@ class ObTimeController extends Controller
         return response()->json([
             'status'  => true,
             'message' => !empty($validated['id'])
-                ? 'Official business updated successfully.'
+                ? ($preserveApproval
+                    ? 'Official business updated successfully. Existing approval was preserved.'
+                    : 'Official business updated successfully.')
                 : 'Official business saved successfully.',
         ]);
     }

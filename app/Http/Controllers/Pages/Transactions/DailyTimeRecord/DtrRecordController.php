@@ -3343,6 +3343,23 @@ class DtrRecordController extends Controller
             }
         }
 
+        $approvedTravelPassDates = [];
+        if (Schema::hasTable('obtimerec')
+            && Schema::hasTable('obtime')
+            && Schema::hasColumn('obtime', 'travel_pass_id')) {
+            $approvedTravelPassRows = DB::table('obtimerec as obr')
+                ->join('obtime as ob', 'ob.id', '=', 'obr.obtimeid')
+                ->where('obr.emdtrid', $employee->dtrid)
+                ->where('obr.obtype', 1)
+                ->whereNotNull('ob.travel_pass_id')
+                ->whereBetween('obr.ddate', [$from, $to])
+                ->get(['obr.ddate']);
+
+            foreach ($approvedTravelPassRows as $row) {
+                $approvedTravelPassDates[date('Y-m-d', strtotime((string) $row->ddate))] = true;
+            }
+        }
+
         $holidayMap = [];
         if (Schema::hasTable('holiday')) {
             Holiday::query()
@@ -3427,7 +3444,7 @@ class DtrRecordController extends Controller
             // Official business is treated as authorized time. A holiday with
             // actual attendance still follows the employee's effective
             // schedule for late and undertime.
-            if (isset($approvedObDates[$normalizedEvalDate])) {
+            if (isset($approvedObDates[$normalizedEvalDate]) || isset($approvedTravelPassDates[$normalizedEvalDate])) {
                 continue;
             }
 
@@ -3466,7 +3483,7 @@ class DtrRecordController extends Controller
             $lateMinutes = (int) ($evalRow->nlateam ?? 0) + (int) ($evalRow->nlatepm ?? 0);
             $undertimeMinutes = (int) ($evalRow->nlateoutam ?? 0) + (int) ($evalRow->nlateoutpm ?? 0);
 
-            if (isset($approvedObDates[$date])) {
+            if (isset($approvedObDates[$date]) || isset($approvedTravelPassDates[$date])) {
                 $lateAm = 0;
                 $latePm = 0;
                 $lateMinutes = 0;
@@ -3507,7 +3524,12 @@ class DtrRecordController extends Controller
             $pmIn = $this->formatPrintTime($printRow->pmin ?? '');
             $pmOut = $this->formatPrintTime($printRow->pmout ?? '');
 
-            if (isset($approvedObDates[$date])) {
+            if (isset($approvedTravelPassDates[$date])) {
+                $amIn = 'TP';
+                $amOut = 'TP';
+                $pmIn = 'TP';
+                $pmOut = 'TP';
+            } elseif (isset($approvedObDates[$date])) {
                 $amIn = 'OB';
                 $amOut = 'OB';
                 $pmIn = 'OB';
@@ -4651,7 +4673,7 @@ class DtrRecordController extends Controller
             return '';
         }
 
-        if (in_array($value, ['Leave', 'OB', 'TO', 'Holiday'])) {
+        if (in_array($value, ['Leave', 'OB', 'TO', 'TP', 'Holiday'])) {
             return $value;
         }
 
@@ -4869,7 +4891,7 @@ class DtrRecordController extends Controller
         ?array $schedule = null
     ): array
     {
-        $specialLabels = ['OB', 'LEAVE', 'TO', 'HOLIDAY', 'HALF DAY'];
+        $specialLabels = ['OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY'];
         $hasAmIn = $this->isActualDtrPunch($amIn, $specialLabels);
         $hasAmOut = $this->isActualDtrPunch($amOut, $specialLabels);
         $hasPmIn = $this->isActualDtrPunch($pmIn, $specialLabels);

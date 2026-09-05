@@ -2217,7 +2217,7 @@ class DtrRecordController extends Controller
             return '';
         }
 
-        if (in_array($value, ['Leave', 'OB', 'TO', 'Holiday'])) {
+        if (in_array($value, ['Leave', 'OB', 'TO', 'TP', 'Holiday'])) {
             return $value;
         }
 

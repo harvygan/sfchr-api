@@ -163,12 +163,30 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             return null;
         }
 
-        $row = DB::table('obtimerec')
-            ->where('emdtrid', $dtrid)
-            ->where('ddate', $date)
-            ->where('obtype', 1)
-            ->orderBy('id')
-            ->first();
+        $query = DB::table('obtimerec as obr')
+            ->where('obr.emdtrid', $dtrid)
+            ->where('obr.ddate', $date)
+            ->where('obr.obtype', 1);
+
+        $hasTravelPassLink = Schema::hasTable('obtime') && Schema::hasColumn('obtime', 'travel_pass_id');
+        if ($hasTravelPassLink) {
+            $query->leftJoin('obtime as ob', 'ob.id', '=', 'obr.obtimeid');
+        }
+
+        $selects = [
+            'obr.typerec',
+            'obr.tinam',
+            'obr.toutam',
+            'obr.tinpm',
+            'obr.toutpm',
+        ];
+        if ($hasTravelPassLink) {
+            $selects[] = 'ob.travel_pass_id';
+        }
+
+        $row = $query
+            ->orderBy('obr.id')
+            ->first($selects);
 
         if (!$row) {
             return null;
@@ -176,6 +194,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
         return [
             'typerec' => (int) ($row->typerec ?? 0),
+            'label' => !empty($row->travel_pass_id) ? 'TP' : null,
             'tinam' => $this->normalizeNullableTime($row->tinam ?? null),
             'toutam' => $this->normalizeNullableTime($row->toutam ?? null),
             'tinpm' => $this->normalizeNullableTime($row->tinpm ?? null),
@@ -213,7 +232,7 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             $print->pmin = $special['tinpm'] ?: '0';
             $print->pmout = $special['toutpm'] ?: '0';
         } else {
-            $label = match ((int) $special['typerec']) {
+            $label = $special['label'] ?? match ((int) $special['typerec']) {
                 1 => 'OB',
                 2 => 'Leave',
                 3 => 'TO',

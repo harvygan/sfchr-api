@@ -20,6 +20,7 @@ use App\Models\Ovtimerec;
 use App\Models\PayslipPrintSetting;
 use App\Services\Payroll\PayrollAttendanceCalculator;
 use App\Services\Payroll\NightDifferentialCalculator;
+use App\Services\Payroll\PayrollSalaryGenerationService;
 
 class PayslipController extends Controller
 {
@@ -30,6 +31,7 @@ class PayslipController extends Controller
         private readonly ActivityLogger $activityLogger,
         private readonly PayrollAttendanceCalculator $attendanceCalculator,
         private readonly NightDifferentialCalculator $nightDifferentialCalculator,
+        private readonly PayrollSalaryGenerationService $payrollSalaryGenerationService,
     )
     {
         $this->middleware('permission:report payslip view')->only([
@@ -1267,7 +1269,20 @@ class PayslipController extends Controller
                 ->whereBetween('ddate', [$dateFrom, $dateTo])
                 ->get(['nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm', 'otime']);
 
-            $daysWorked = $this->attendanceCalculator->daysWorked($evaluationRows);
+            // Keep the payslip's Days Worked value aligned with the payroll
+            // engine: count actual punch pairs, exclude scheduled rest days,
+            // and include worked holiday halves.
+            $daysWorked = $this->payrollSalaryGenerationService->attendanceDays(
+                (int) ($employee->dtrid ?? 0),
+                $dateFrom,
+                $dateTo
+            );
+            // Keep a legacy fallback for installations where the payroll
+            // attendance tables are unavailable, without using it when the
+            // schedule-aware calculation returns a valid value.
+            if ($daysWorked <= 0.0 && $evaluationRows->isNotEmpty()) {
+                $daysWorked = $this->attendanceCalculator->daysWorked($evaluationRows);
+            }
 
             foreach ($evaluationRows as $row) {
                 $lateMinutes += (int) ($row->nlateam ?? 0) + (int) ($row->nlatepm ?? 0);

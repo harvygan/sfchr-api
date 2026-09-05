@@ -114,21 +114,33 @@ class DtrEvaluationService
             $query->leftJoin('obtime as ob', 'ob.id', '=', 'obr.obtimeid');
 
             if (Schema::hasColumn('obtime', 'saplv')) {
-                $query->where('ob.saplv', 1);
+                if (Schema::hasColumn('obtime', 'travel_pass_id')) {
+                    $query->where(function ($statusQuery) {
+                        $statusQuery->where('ob.saplv', 1)
+                            ->orWhereNotNull('ob.travel_pass_id');
+                    });
+                } else {
+                    $query->where('ob.saplv', 1);
+                }
             } elseif (Schema::hasColumn('obtime', 'aplv')) {
                 $query->where('ob.aplv', 1);
             }
         }
 
+        $selects = [
+            'obr.typerec',
+            'obr.tinam',
+            'obr.toutam',
+            'obr.tinpm',
+            'obr.toutpm',
+        ];
+        if (Schema::hasTable('obtime') && Schema::hasColumn('obtime', 'travel_pass_id')) {
+            $selects[] = 'ob.travel_pass_id';
+        }
+
         $row = $query
             ->orderBy('obr.id')
-            ->first([
-                'obr.typerec',
-                'obr.tinam',
-                'obr.toutam',
-                'obr.tinpm',
-                'obr.toutpm',
-            ]);
+            ->first($selects);
 
         if (! $row) {
             return null;
@@ -136,6 +148,7 @@ class DtrEvaluationService
 
         return [
             'typerec' => (int) ($row->typerec ?? 0),
+            'label' => !empty($row->travel_pass_id) ? 'TP' : null,
             'tinam' => $this->normalizeNullableTime($row->tinam ?? null),
             'toutam' => $this->normalizeNullableTime($row->toutam ?? null),
             'tinpm' => $this->normalizeNullableTime($row->tinpm ?? null),
@@ -174,7 +187,7 @@ class DtrEvaluationService
             $print->pmin = $special['tinpm'] ?: '0';
             $print->pmout = $special['toutpm'] ?: '0';
         } else {
-            $label = match ((int) $special['typerec']) {
+            $label = $special['label'] ?? match ((int) $special['typerec']) {
                 1 => 'OB',
                 2 => 'Leave',
                 3 => 'TO',

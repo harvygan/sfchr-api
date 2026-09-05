@@ -236,6 +236,16 @@ class PayrollSalaryGenerationService
         return $count;
     }
 
+    /**
+     * Return the attendance-based days used by the basic-salary calculation.
+     * Reports use this same value so rest-day and incomplete punch rows are
+     * not displayed as full regular workdays.
+     */
+    public function attendanceDays(int $dtrId, string $dateFrom, string $dateTo, string $halfDayMode = 'half'): float
+    {
+        return $this->daysPresent($dtrId, $dateFrom, $dateTo, $halfDayMode);
+    }
+
     public function dataset(array $filters): array
     {
         $month = (int) $filters['month'];
