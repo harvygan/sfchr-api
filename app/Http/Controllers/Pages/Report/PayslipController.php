@@ -1292,14 +1292,31 @@ class PayslipController extends Controller
         }
 
         // EvalTime contains the total OT minutes, while Ovtimerec contains the
-        // selected benefit for each OT posting. Use the latter so the payslip
-        // can display the correct OT/holiday HRS buckets.
+        // selected benefit for each OT posting. Only rows with an emotadd
+        // posting record are payroll-posted; unposted Ovtimerec rows must not
+        // inflate the payslip's OT hours.
         if (Schema::hasTable('ovtimerec') && (int) ($employee->dtrid ?? 0) > 0) {
-            $overtimeRecords = Ovtimerec::query()
+            $overtimeRecordsQuery = Ovtimerec::query()
                 ->with('benefit:id,code,name')
                 ->where('dtremid', (int) $employee->dtrid)
-                ->whereBetween('ddate', [$dateFrom, $dateTo])
-                ->get(['ddate', 'benifid', 'nohrs']);
+                ->whereBetween('ddate', [$dateFrom, $dateTo]);
+
+            if (Schema::hasTable('emotadd') && Schema::hasColumn('emotadd', 'ot_row_key')) {
+                $overtimeRecordsQuery->whereExists(function ($query) use ($dateFrom, $dateTo): void {
+                    $query->selectRaw('1')
+                        ->from('emotadd as posted_ot')
+                        ->whereRaw("posted_ot.ot_row_key = CONCAT('ovtimerec-', ovtimerec.id)");
+
+                    if (Schema::hasColumn('emotadd', 'basedatefr')) {
+                        $query->whereDate('posted_ot.basedatefr', $dateFrom);
+                    }
+                    if (Schema::hasColumn('emotadd', 'basedateto')) {
+                        $query->whereDate('posted_ot.basedateto', $dateTo);
+                    }
+                });
+            }
+
+            $overtimeRecords = $overtimeRecordsQuery->get(['ddate', 'benifid', 'nohrs']);
 
             foreach ($overtimeRecords as $record) {
                 $hours = max(0.0, (float) ($record->nohrs ?? 0));

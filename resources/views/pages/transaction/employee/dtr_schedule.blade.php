@@ -358,7 +358,7 @@
 </div>
 
 <div class="modal fade" id="dtrSettingsModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-md modal-dialog-centered">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
     <form class="modal-content border-0 shadow" id="dtrSettingsForm">
       <div class="modal-header px-4 py-3">
         <div>
@@ -367,39 +367,59 @@
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
-      <div class="modal-body px-4 py-4">
-        <label class="form-label fw-semibold">Late Grace Period</label>
-        <div class="input-group">
-          <input type="number" min="0" max="120" step="1" class="form-control" id="lateGraceMinutes" name="dtr_late_grace_minutes" required>
-          <span class="input-group-text">minutes</span>
-        </div>
-        <div class="form-text">
-          Employees who time in within this number of minutes after scheduled time-in will not be marked late. If exceeded, late minutes are counted after the grace limit.
+      <div class="modal-body px-4 py-3">
+        <div class="row g-4">
+          <div class="col-12 col-md-6">
+            <label class="form-label fw-semibold mb-1">Late Grace Period</label>
+            <div class="input-group">
+              <input type="number" min="0" max="120" step="1" class="form-control" id="lateGraceMinutes" name="dtr_late_grace_minutes" required>
+              <span class="input-group-text">minutes</span>
+            </div>
+            <div class="form-text">Late minutes start after this time-in grace.</div>
+            <div class="form-check form-switch mt-2">
+              <input class="form-check-input" type="checkbox" role="switch" id="lateGracePerPunch" name="dtr_late_grace_per_punch">
+              <label class="form-check-label fw-semibold" for="lateGracePerPunch">Give grace at each time-in</label>
+            </div>
+            <div class="form-text small">On: full grace for every AM/PM time-in. Off: one grace allowance for the entire cutoff.</div>
+          </div>
+          <div class="col-12 col-md-6">
+            <label class="form-label fw-semibold mb-1">Undertime Grace Period</label>
+            <div class="input-group">
+              <input type="number" min="0" max="120" step="1" class="form-control" id="undertimeGraceMinutes" name="dtr_undertime_grace_minutes" required>
+              <span class="input-group-text">minutes</span>
+            </div>
+            <div class="form-text">Early minutes are ignored up to this time-out grace.</div>
+            <div class="form-check form-switch mt-2">
+              <input class="form-check-input" type="checkbox" role="switch" id="undertimeGracePerPunch" name="dtr_undertime_grace_per_punch">
+              <label class="form-check-label fw-semibold" for="undertimeGracePerPunch">Give grace at each time-out</label>
+            </div>
+            <div class="form-text small">On: full grace for every AM/PM time-out. Off: one grace allowance for the entire cutoff; excess early time is counted in full.</div>
+          </div>
         </div>
 
-        <hr class="my-4">
-        <div class="form-check mb-3">
+        <hr class="my-3">
+        <div class="form-check mb-2">
           <input class="form-check-input" type="checkbox" value="1" id="nightDiffEnabled" name="night_diff_enabled">
           <label class="form-check-label fw-semibold" for="nightDiffEnabled">Enable Night Shift Differential</label>
         </div>
-        <div class="row g-3">
+        <div class="row g-2">
           <div class="col-md-4">
-            <label class="form-label fw-semibold">Night Starts</label>
+            <label class="form-label fw-semibold mb-1">Night Starts</label>
             <input type="time" class="form-control" id="nightDiffStartTime" name="night_diff_start_time" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label fw-semibold">Night Ends</label>
+            <label class="form-label fw-semibold mb-1">Night Ends</label>
             <input type="time" class="form-control" id="nightDiffEndTime" name="night_diff_end_time" required>
           </div>
           <div class="col-md-4">
-            <label class="form-label fw-semibold">Premium Rate</label>
+            <label class="form-label fw-semibold mb-1">Premium Rate</label>
             <div class="input-group">
               <input type="number" min="0" max="100" step="0.01" class="form-control" id="nightDiffRatePercent" name="night_diff_rate_percent" required>
               <span class="input-group-text">%</span>
             </div>
           </div>
         </div>
-        <div class="form-text mt-2">
+        <div class="form-text mt-2 small">
           Default: 10:00 PM to 5:00 AM at 10%. Computation: daily rate ÷ 8 × night hours × premium rate.
         </div>
       </div>

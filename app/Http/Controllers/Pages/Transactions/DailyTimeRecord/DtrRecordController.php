@@ -3276,12 +3276,19 @@ class DtrRecordController extends Controller
 
         $approvedObDates = [];
         if (Schema::hasTable('obtimerec')) {
-            $approvedObRows = DB::table('obtimerec')
-                ->where('emdtrid', $employee->dtrid)
-                ->where('typerec', 1)
-                ->where('obtype', 1)
-                ->whereBetween('ddate', [$from, $to])
-                ->get(['ddate']);
+            $approvedObQuery = DB::table('obtimerec as obr')
+                ->where('obr.emdtrid', $employee->dtrid)
+                ->where('obr.typerec', 1)
+                ->whereBetween('obr.ddate', [$from, $to]);
+            if (Schema::hasTable('obtime')) {
+                $approvedObQuery->leftJoin('obtime as ob', 'ob.id', '=', 'obr.obtimeid')
+                    ->where(function ($query) {
+                        $query->where('obr.obtype', 1)->orWhere('ob.obtype', 1);
+                    });
+            } else {
+                $approvedObQuery->where('obr.obtype', 1);
+            }
+            $approvedObRows = $approvedObQuery->get(['obr.ddate']);
 
             foreach ($approvedObRows as $row) {
                 $approvedObDates[date('Y-m-d', strtotime((string) $row->ddate))] = true;
@@ -3295,7 +3302,9 @@ class DtrRecordController extends Controller
             $approvedTravelPassRows = DB::table('obtimerec as obr')
                 ->join('obtime as ob', 'ob.id', '=', 'obr.obtimeid')
                 ->where('obr.emdtrid', $employee->dtrid)
-                ->where('obr.obtype', 1)
+                ->where(function ($query) {
+                    $query->where('obr.obtype', 1)->orWhere('ob.obtype', 1);
+                })
                 ->whereNotNull('ob.travel_pass_id')
                 ->whereBetween('obr.ddate', [$from, $to])
                 ->get(['obr.ddate']);

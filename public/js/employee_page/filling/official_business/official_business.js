@@ -356,13 +356,6 @@ $(function () {
         $('#purpose').val('');
         $('#destination_from').val('');
         $('#destination').val('');
-        $('#obIsPayrollable').val('0');
-        $('#obAllowanceType').val('none');
-        $('#obAllowanceRate').val('0');
-        $('#obAllowanceDays').val('');
-        $('#obAllowanceAmount').val('0');
-        $('#obAllowanceRemarks').val('');
-        syncAllowanceFields();
         pickerTarget = null;
 
         resetEmployeePickerFilters();
@@ -372,40 +365,6 @@ $(function () {
         resetOBForm();
         $('#obModalLabel').text('Official Business');
         obModalInstance.show();
-    }
-
-    function daysBetweenInclusive(from, to) {
-        if (!from || !to) return 0;
-        const start = new Date(`${from}T00:00:00`);
-        const end = new Date(`${to}T00:00:00`);
-        if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return 0;
-        return Math.floor((end - start) / 86400000) + 1;
-    }
-
-    function syncAllowanceFields() {
-        const enabled = String($('#obIsPayrollable').val() || '0') === '1';
-        let type = String($('#obAllowanceType').val() || 'none');
-        // Choosing Yes should immediately expose the normal per-day workflow.
-        // The user enters the rate (and dates determine the days); the amount is
-        // calculated automatically below.
-        if (enabled && type === 'none') {
-            type = 'per_day';
-            $('#obAllowanceType').val(type);
-        }
-        $('.ob-allowance-field').toggle(enabled);
-        $('#obAllowanceAmount').prop('readonly', type !== 'custom');
-        if (!enabled || type === 'none') {
-            $('#obAllowanceRate, #obAllowanceDays, #obAllowanceAmount').val(type === 'none' ? '0' : '');
-            return;
-        }
-        if (type === 'per_day') {
-            const days = daysBetweenInclusive($('#travel_from').val(), $('#travel_to').val());
-            if (!$('#obAllowanceDays').val() || Number($('#obAllowanceDays').val()) <= 0) $('#obAllowanceDays').val(days || '');
-            $('#obAllowanceAmount').val((Number($('#obAllowanceRate').val() || 0) * Number($('#obAllowanceDays').val() || 0)).toFixed(2));
-        } else if (type === 'fixed') {
-            $('#obAllowanceDays').val('1');
-            $('#obAllowanceAmount').val(Number($('#obAllowanceRate').val() || 0).toFixed(2));
-        }
     }
 
     function editOB(id) {
@@ -440,14 +399,6 @@ $(function () {
                 $('#noted_by_id').val(row.noted_by_id ?? '');
                 $('#noted_by').val(row.noted_by ?? '');
                 $('#employee_name').val(row.employee_name ?? DEFAULTS.employeeName ?? '');
-                $('#obIsPayrollable').val(row.is_payrollable ? '1' : '0');
-                $('#obAllowanceType').val(row.allowance_type ?? 'none');
-                $('#obAllowanceRate').val(row.allowance_rate ?? '0');
-                $('#obAllowanceDays').val(row.allowance_days ?? '');
-                $('#obAllowanceAmount').val(row.allowance_amount ?? '0');
-                $('#obAllowanceRemarks').val(row.allowance_remarks ?? '');
-                syncAllowanceFields();
-
                 $('#obModalLabel').text('Edit Official Business');
                 obModalInstance.show();
             })
@@ -650,9 +601,6 @@ $(function () {
 
             submitOBForm();
         });
-
-        $('.ob-allowance-input').on('change keyup', syncAllowanceFields);
-        $('#travel_from, #travel_to').on('change', syncAllowanceFields);
 
         $(employeeModalEl).on('shown.bs.modal', function () {
             employeeModalTable.columns.adjust().draw(false);

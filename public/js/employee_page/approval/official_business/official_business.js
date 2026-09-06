@@ -155,6 +155,40 @@ let isDisapproving = false;
         $('#btnNoteOB').toggle(actionable);
         $('#btnDisapproveOB').toggle(actionable);
         $('#disapprove_reason').prop('disabled', !PERMISSIONS.edit || !actionable);
+        $('.approval-allowance-input').prop('disabled', !PERMISSIONS.edit || !actionable);
+    }
+
+    function syncAllowanceFields() {
+        const enabled = String($('#approval_is_payrollable').val() || '0') === '1';
+        let type = String($('#approval_allowance_type').val() || 'none');
+
+        if (enabled && type === 'none') {
+            type = 'per_day';
+            $('#approval_allowance_type').val(type);
+        }
+
+        $('.approval-allowance-field').toggle(enabled);
+        $('#approval_allowance_amount').prop('readonly', type !== 'custom');
+
+        if (!enabled || type === 'none') {
+            $('#approval_allowance_rate, #approval_allowance_days, #approval_allowance_amount').val(type === 'none' ? '0' : '');
+            return;
+        }
+
+        if (type === 'per_day') {
+            const from = new Date(`${$('#view_travel_from').text()}T00:00:00`);
+            const to = new Date(`${$('#view_travel_to').text()}T00:00:00`);
+            const days = !Number.isNaN(from.getTime()) && !Number.isNaN(to.getTime()) && to >= from
+                ? Math.floor((to - from) / 86400000) + 1
+                : 0;
+            if (!$('#approval_allowance_days').val() || Number($('#approval_allowance_days').val()) <= 0) {
+                $('#approval_allowance_days').val(days || '');
+            }
+            $('#approval_allowance_amount').val((Number($('#approval_allowance_rate').val() || 0) * Number($('#approval_allowance_days').val() || 0)).toFixed(2));
+        } else if (type === 'fixed') {
+            $('#approval_allowance_days').val('1');
+            $('#approval_allowance_amount').val(Number($('#approval_allowance_rate').val() || 0).toFixed(2));
+        }
     }
 
     function clearModal() {
@@ -176,7 +210,13 @@ let isDisapproving = false;
         $('#view_destination_from').text('');
         $('#view_destination').text('');
         $('#view_purpose').text('');
-        $('#view_allowance').text('');
+        $('#approval_is_payrollable').val('0');
+        $('#approval_allowance_type').val('none');
+        $('#approval_allowance_rate').val('0');
+        $('#approval_allowance_days').val('');
+        $('#approval_allowance_amount').val('0');
+        $('#approval_allowance_remarks').val('');
+        syncAllowanceFields();
         $('#disapprove_reason').val('');
         $('#btnNoteOB').prop('disabled', false);
         $('#btnDisapproveOB').prop('disabled', false);
@@ -202,10 +242,13 @@ let isDisapproving = false;
         $('#view_destination_from').text(row.destination_from || '');
         $('#view_destination').text(row.destination || '');
         $('#view_purpose').text(row.purpose || '');
-        const allowance = row.is_payrollable
-            ? `${Number(row.allowance_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${String(row.allowance_type || 'custom').replaceAll('_', ' ')})`
-            : 'None';
-        $('#view_allowance').text(allowance);
+        $('#approval_is_payrollable').val(row.is_payrollable ? '1' : '0');
+        $('#approval_allowance_type').val(row.allowance_type || 'none');
+        $('#approval_allowance_rate').val(row.allowance_rate ?? '0');
+        $('#approval_allowance_days').val(row.allowance_days ?? '');
+        $('#approval_allowance_amount').val(row.allowance_amount ?? '0');
+        $('#approval_allowance_remarks').val(row.allowance_remarks || '');
+        syncAllowanceFields();
         $('#view_status').text(row.status || '');
         $('#disapprove_reason').val(row.reason || '');
         setActionState(row);
@@ -302,7 +345,13 @@ let isDisapproving = false;
                 method: 'POST',
                 dataType: 'json',
                 data: {
-                    _token: CSRF
+                    _token: CSRF,
+                    is_payrollable: $('#approval_is_payrollable').val(),
+                    allowance_type: $('#approval_allowance_type').val(),
+                    allowance_rate: $('#approval_allowance_rate').val(),
+                    allowance_days: $('#approval_allowance_days').val(),
+                    allowance_amount: $('#approval_allowance_amount').val(),
+                    allowance_remarks: $('#approval_allowance_remarks').val()
                 },
                 success: function (response) {
                     if (response?.success || response?.status) {
@@ -431,6 +480,9 @@ let isDisapproving = false;
         $('#btnDisapproveOB').off('click.officialBusinessApproval').on('click.officialBusinessApproval', function () {
             disapproveRecord();
         });
+
+        $('.approval-allowance-input').off('input.officialBusinessApproval change.officialBusinessApproval')
+            .on('input.officialBusinessApproval change.officialBusinessApproval', syncAllowanceFields);
 
         $('#approvalModal').off('hidden.bs.modal.officialBusinessApproval').on('hidden.bs.modal.officialBusinessApproval', function () {
             clearModal();

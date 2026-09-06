@@ -16,12 +16,14 @@ class HolidayPayClassification extends Model
         'description',
         'default_no_work_pay_mode',
         'default_no_work_pay_percentage',
+        'default_rest_day_percentage',
         'sort_order',
         'is_active',
     ];
 
     protected $casts = [
         'default_no_work_pay_percentage' => 'decimal:2',
+        'default_rest_day_percentage' => 'decimal:2',
         'sort_order' => 'integer',
         'is_active' => 'boolean',
     ];

@@ -252,12 +252,50 @@
                                 </div>
                                 <div>
                                     <h6>Per Diem Allowance</h6>
-                                    <small>Allowance included after approval</small>
+                                    <small>Set the allowance before approving</small>
                                 </div>
                             </div>
 
                             <div class="oba-card-body">
-                                <div id="view_allowance" class="oba-content-box oba-content-box-compact"></div>
+                                <div class="row g-3">
+                                    <div class="col-md-4">
+                                        <label class="form-label" for="approval_is_payrollable">Per diem allowance?</label>
+                                        <select class="form-select approval-allowance-input" id="approval_is_payrollable">
+                                            <option value="0">No</option>
+                                            <option value="1">Yes</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="col-md-4 approval-allowance-field">
+                                        <label class="form-label" for="approval_allowance_type">Allowance Type</label>
+                                        <select class="form-select approval-allowance-input" id="approval_allowance_type">
+                                            <option value="none">None</option>
+                                            <option value="fixed">Fixed</option>
+                                            <option value="per_day">Per Day</option>
+                                            <option value="custom">Custom</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="col-md-4 approval-allowance-field">
+                                        <label class="form-label" for="approval_allowance_rate">Allowance Rate</label>
+                                        <input type="number" step="0.01" min="0" class="form-control approval-allowance-input" id="approval_allowance_rate" value="0">
+                                    </div>
+
+                                    <div class="col-md-4 approval-allowance-field">
+                                        <label class="form-label" for="approval_allowance_days">Allowance Days</label>
+                                        <input type="number" step="0.01" min="0" class="form-control approval-allowance-input" id="approval_allowance_days">
+                                    </div>
+
+                                    <div class="col-md-4 approval-allowance-field">
+                                        <label class="form-label" for="approval_allowance_amount">Allowance Amount</label>
+                                        <input type="number" step="0.01" min="0" class="form-control approval-allowance-input" id="approval_allowance_amount" value="0" readonly>
+                                    </div>
+
+                                    <div class="col-md-4 approval-allowance-field">
+                                        <label class="form-label" for="approval_allowance_remarks">Allowance Remarks</label>
+                                        <input type="text" maxlength="1000" class="form-control approval-allowance-input" id="approval_allowance_remarks">
+                                    </div>
+                                </div>
                             </div>
                         </div>
 

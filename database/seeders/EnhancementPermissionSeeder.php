@@ -353,6 +353,42 @@ class EnhancementPermissionSeeder extends Seeder
                 'updated_at' => now(),
             ]
         );
+
+        DB::table('attendance_settings')->updateOrInsert(
+            ['setting_key' => 'dtr_undertime_grace_minutes'],
+            [
+                'setting_value' => DB::table('attendance_settings')
+                    ->where('setting_key', 'dtr_undertime_grace_minutes')
+                    ->value('setting_value') ?? '0',
+                'description' => 'Global grace period in minutes before AM/PM time-out is counted as undertime.',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]
+        );
+
+        DB::table('attendance_settings')->updateOrInsert(
+            ['setting_key' => 'dtr_late_grace_per_punch'],
+            [
+                'setting_value' => DB::table('attendance_settings')
+                    ->where('setting_key', 'dtr_late_grace_per_punch')
+                    ->value('setting_value') ?? '1',
+                'description' => 'Apply late grace separately to each AM/PM time-in when enabled; otherwise share it across the payroll period.',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]
+        );
+
+        DB::table('attendance_settings')->updateOrInsert(
+            ['setting_key' => 'dtr_undertime_grace_per_punch'],
+            [
+                'setting_value' => DB::table('attendance_settings')
+                    ->where('setting_key', 'dtr_undertime_grace_per_punch')
+                    ->value('setting_value') ?? '1',
+                'description' => 'Apply undertime grace separately to each AM/PM time-out when enabled; otherwise share it across the payroll period.',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]
+        );
     }
 
     private function seedRetentionDeduction(): void

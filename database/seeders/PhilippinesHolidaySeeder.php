@@ -17,6 +17,8 @@ class PhilippinesHolidaySeeder extends Seeder
      * - pay_percentage: rate when the employee works on the holiday;
      * - no_work_pay_mode: treatment when the employee has no work;
      * - ot_percentage: OT factor multiplied by the worked-holiday rate.
+     * - rest_day_percentage: total first-eight-hours rate for rest-day work
+     *   (130% for regular holidays, 150% for special non-working holidays).
      */
     public function run(): void
     {
@@ -34,7 +36,7 @@ class PhilippinesHolidaySeeder extends Seeder
             'no_work_pay_mode' => 'regular_rate',
             'no_work_pay_percentage' => null,
             'ot_percentage' => 130.00,
-            'rest_day_percentage' => 78.00,
+            'rest_day_percentage' => 130.00,
             'is_paid' => true,
         ];
 
@@ -45,7 +47,7 @@ class PhilippinesHolidaySeeder extends Seeder
             'no_work_pay_mode' => 'no_pay',
             'no_work_pay_percentage' => null,
             'ot_percentage' => 130.00,
-            'rest_day_percentage' => 26.00,
+            'rest_day_percentage' => 150.00,
             'is_paid' => true,
         ];
 
@@ -112,7 +114,7 @@ class PhilippinesHolidaySeeder extends Seeder
                 'default_no_work_pay_mode' => 'regular_rate',
                 'default_no_work_pay_percentage' => null,
                 'default_ot_percentage' => 130.00,
-                'default_rest_day_percentage' => 78.00,
+                'default_rest_day_percentage' => 130.00,
                 'sort_order' => 1,
                 'is_active' => true,
             ],
@@ -124,7 +126,7 @@ class PhilippinesHolidaySeeder extends Seeder
                 'default_no_work_pay_mode' => 'no_pay',
                 'default_no_work_pay_percentage' => null,
                 'default_ot_percentage' => 130.00,
-                'default_rest_day_percentage' => 26.00,
+                'default_rest_day_percentage' => 150.00,
                 'sort_order' => 2,
                 'is_active' => true,
             ],

@@ -224,55 +224,6 @@
               </div>
             </div>
 
-            <div class="ob-card">
-              <div class="ob-card-head">
-                <div class="ob-card-head-icon">
-                  <i class="bi bi-cash-coin"></i>
-                </div>
-                <div>
-                  <h6>Per diem allowance</h6>
-                  <small>Added to payroll after Official Business approval</small>
-                </div>
-              </div>
-
-              <div class="ob-card-body">
-                <div class="row g-3">
-                  <div class="col-md-4">
-                    <label class="form-label">Per diem allowance?</label>
-                    <select class="form-select ob-allowance-input" name="is_payrollable" id="obIsPayrollable">
-                      <option value="0">No</option>
-                      <option value="1">Yes</option>
-                    </select>
-                  </div>
-                  <div class="col-md-4 ob-allowance-field">
-                    <label class="form-label">Allowance Type</label>
-                    <select class="form-select ob-allowance-input" name="allowance_type" id="obAllowanceType">
-                      <option value="none">None</option>
-                      <option value="fixed">Fixed</option>
-                      <option value="per_day">Per Day</option>
-                      <option value="custom">Custom</option>
-                    </select>
-                  </div>
-                  <div class="col-md-4 ob-allowance-field">
-                    <label class="form-label">Allowance Rate</label>
-                    <input type="number" step="0.01" min="0" class="form-control ob-allowance-input" name="allowance_rate" id="obAllowanceRate" value="0">
-                  </div>
-                  <div class="col-md-4 ob-allowance-field">
-                    <label class="form-label">Allowance Days</label>
-                    <input type="number" step="0.01" min="0" class="form-control ob-allowance-input" name="allowance_days" id="obAllowanceDays">
-                  </div>
-                  <div class="col-md-4 ob-allowance-field">
-                    <label class="form-label">Allowance Amount</label>
-                    <input type="number" step="0.01" min="0" class="form-control ob-allowance-input" name="allowance_amount" id="obAllowanceAmount" value="0" readonly>
-                  </div>
-                  <div class="col-md-4 ob-allowance-field">
-                    <label class="form-label">Allowance Remarks</label>
-                    <input type="text" maxlength="1000" class="form-control ob-allowance-input" name="allowance_remarks" id="obAllowanceRemarks">
-                  </div>
-                </div>
-              </div>
-            </div>
-
           </div>
         </div>
       </div>

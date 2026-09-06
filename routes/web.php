@@ -2572,6 +2572,10 @@ Route::prefix('transaction')
             ->name('add')
             ->middleware('permission:transother holiday add');
 
+        Route::post('/copy', 'copy')
+            ->name('copy')
+            ->middleware('permission:transother holiday add');
+
         Route::post('/classification-add', 'classificationAdd')
             ->name('classification-add')
             ->middleware('permission:transother holiday add');

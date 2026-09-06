@@ -9,6 +9,7 @@ use App\Models\ComBranch;
 use App\Models\Holiday;
 use App\Models\HolidayPayClassification;
 use App\Services\System\ActivityLogger;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,7 @@ class HolidayController extends Controller
 
         $this->middleware('permission:transother holiday add')->only([
             'add',
+            'copy',
             'classificationAdd',
         ]);
 
@@ -272,6 +274,105 @@ class HolidayController extends Controller
         ]);
     }
 
+    public function copy(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'source_year' => ['required', 'digits:4'],
+            'target_year' => ['required', 'digits:4', 'different:source_year'],
+            'holiday_ids' => ['required', 'array', 'min:1'],
+            'holiday_ids.*' => ['integer', 'distinct', 'exists:holiday,id'],
+        ]);
+
+        $sourceYear = (int) $validated['source_year'];
+        $targetYear = (int) $validated['target_year'];
+        $holidays = Holiday::query()
+            ->whereIn('id', $validated['holiday_ids'])
+            ->whereYear('ddate', $sourceYear)
+            ->orderBy('ddate')
+            ->get();
+
+        if ($holidays->isEmpty()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'None of the selected holidays belong to the source year.',
+            ], 422);
+        }
+
+        $copied = 0;
+        $skipped = 0;
+        $invalidDates = [];
+
+        DB::transaction(function () use ($holidays, $targetYear, &$copied, &$skipped, &$invalidDates): void {
+            foreach ($holidays as $holiday) {
+                $sourceDate = Carbon::parse($holiday->ddate);
+
+                try {
+                    $targetDate = Carbon::createSafe(
+                        $targetYear,
+                        (int) $sourceDate->month,
+                        (int) $sourceDate->day,
+                        0,
+                        0,
+                        0
+                    );
+                } catch (\Throwable) {
+                    $invalidDates[] = $sourceDate->format('m/d/Y');
+                    $skipped++;
+                    continue;
+                }
+
+                $exists = Holiday::query()
+                    ->whereDate('ddate', $targetDate->toDateString())
+                    ->where('branchhol', (int) $holiday->branchhol)
+                    ->exists();
+
+                if ($exists) {
+                    $skipped++;
+                    continue;
+                }
+
+                Holiday::create([
+                    'ddate' => $targetDate->toDateString(),
+                    'typehol' => (int) $holiday->typehol,
+                    'branchhol' => (int) $holiday->branchhol,
+                    'title' => $holiday->title,
+                    'holiday_type' => $holiday->holiday_type,
+                    'pay_mode' => $holiday->pay_mode,
+                    'pay_percentage' => $holiday->pay_percentage,
+                    'ot_percentage' => $holiday->ot_percentage,
+                    'rest_day_percentage' => $holiday->rest_day_percentage,
+                    'is_paid' => (bool) $holiday->is_paid,
+                    'no_work_pay_mode' => $holiday->no_work_pay_mode,
+                    'no_work_pay_percentage' => $holiday->no_work_pay_percentage,
+                ]);
+                $copied++;
+            }
+        });
+
+        $this->logActivity(
+            actionKey: 'create',
+            activity: sprintf(
+                'Copied holidays from year %d to %d: copied=%d, skipped=%d%s.',
+                $sourceYear,
+                $targetYear,
+                $copied,
+                $skipped,
+                $invalidDates ? ', invalid_dates=' . implode('|', $invalidDates) : ''
+            )
+        );
+
+        $message = sprintf('%d holiday%s copied to %d.', $copied, $copied === 1 ? '' : 's', $targetYear);
+        if ($skipped > 0) {
+            $message .= sprintf(' %d skipped because they already exist or have an invalid date.', $skipped);
+        }
+
+        return response()->json([
+            'status' => true,
+            'message' => $message,
+            'data' => ['copied' => $copied, 'skipped' => $skipped],
+        ]);
+    }
+
     public function save(Request $request): JsonResponse
     {
         $validated = $this->validatedPayload($request);
@@ -414,6 +515,8 @@ class HolidayController extends Controller
 
         $validated['no_work_pay_percentage'] = $validated['no_work_pay_percentage']
             ?? $classification?->default_no_work_pay_percentage;
+        $validated['rest_day_percentage'] = $validated['rest_day_percentage']
+            ?? $classification?->default_rest_day_percentage;
         $validated['is_paid'] = array_key_exists('is_paid', $validated)
             ? (bool) $validated['is_paid']
             : $validated['no_work_pay_mode'] !== 'no_pay';
@@ -461,6 +564,7 @@ class HolidayController extends Controller
             'description' => $classification->description,
             'default_no_work_pay_mode' => $classification->default_no_work_pay_mode,
             'default_no_work_pay_percentage' => $classification->default_no_work_pay_percentage,
+            'default_rest_day_percentage' => $classification->default_rest_day_percentage,
             'sort_order' => (int) $classification->sort_order,
             'is_active' => (bool) $classification->is_active,
         ];

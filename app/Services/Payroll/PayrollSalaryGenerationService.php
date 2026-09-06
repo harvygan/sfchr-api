@@ -6,6 +6,7 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeAccountCharge;
 use App\Models\EvalTime;
 use App\Models\Holiday;
+use App\Models\LeaveFile;
 use App\Services\DTR\EmployeeScheduleResolver;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -18,6 +19,8 @@ class PayrollSalaryGenerationService
     private ?array $deductionNameMap = null;
     private ?array $benefitMetaMap = null;
     private ?array $deductionMetaMap = null;
+    /** @var array<int, EmployeeModel|null> */
+    private array $scheduleEmployeeCache = [];
 
     public function __construct(
         private readonly PayrollAttendanceCalculator $attendanceCalculator,
@@ -1252,6 +1255,16 @@ class PayrollSalaryGenerationService
         foreach ($holidays as $date => $holiday) {
             $worked = min(2, max(0, (int) ($workedHalves[$date]['worked_halves'] ?? 0)));
             $unworkedFraction = (2 - $worked) / 2;
+            if ($unworkedFraction > 0
+                && (string) ($holiday->holiday_type ?? '') === 'regular'
+                && ! $this->hasRegularHolidayPrecedingDayEligibility($employee, $date)) {
+                // A regular holiday's no-work pay is conditional. Do not pay
+                // the unworked half unless the employee worked or had an
+                // approved paid leave day before the holiday (skipping any
+                // intervening non-working/rest days).
+                continue;
+            }
+
             $mode = $holiday->no_work_pay_mode
                 ?: (($holiday->is_paid ?? true) ? 'regular_rate' : 'no_pay');
 
@@ -1330,14 +1343,131 @@ class PayrollSalaryGenerationService
         $workedHalves = $this->holidayWorkedHalfCounts($employee, $dateFrom, $dateTo);
         $premiumDays = 0.0;
 
-        foreach ($workedHalves as $row) {
+        foreach ($workedHalves as $date => $row) {
             $holiday = $row['holiday'];
             $workedFraction = min(2, max(0, (int) $row['worked_halves'])) / 2;
-            $premiumPercent = max(0.0, (float) ($holiday->pay_percentage ?? 0) - 100.0);
+            $workedPayPercent = max(0.0, (float) ($holiday->pay_percentage ?? 0));
+
+            // Rest-day rates use the existing rest_day_percentage column:
+            // regular holiday: 200% x 130% = 260%;
+            // special non-working: 150% total rate.
+            if ($workedFraction > 0
+                && $this->isRestDayForEmployee($employee, (string) $date)) {
+                $restDayRate = max(0.0, (float) ($holiday->rest_day_percentage ?? 0));
+                if ((string) ($holiday->holiday_type ?? '') === 'regular' && $restDayRate > 0) {
+                    $workedPayPercent *= $restDayRate / 100;
+                } elseif ((string) ($holiday->holiday_type ?? '') === 'special_non_working'
+                    && $restDayRate > 0) {
+                    $workedPayPercent = $restDayRate;
+                }
+            }
+
+            $premiumPercent = max(0.0, $workedPayPercent - 100.0);
             $premiumDays += $workedFraction * ($premiumPercent / 100);
         }
 
         return round($premiumDays, 4);
+    }
+
+    /**
+     * A regular holiday's no-work pay is earned only when the employee
+     * worked or had approved paid leave on the preceding eligible workday.
+     * If the immediately preceding date is a holiday or rest day, continue
+     * walking backward until an eligible workday is found.
+     */
+    private function hasRegularHolidayPrecedingDayEligibility(object $employee, string $holidayDate): bool
+    {
+        $cursor = Carbon::parse($holidayDate)->subDay();
+
+        // A bounded search protects payroll generation from malformed data
+        // containing an unbroken run of rest/holiday dates.
+        for ($i = 0; $i < 366; $i++) {
+            $date = $cursor->toDateString();
+
+            if ($this->isEstablishmentNonWorkingDay($employee, $date)
+                || $this->isRestDayForEmployee($employee, $date)) {
+                $cursor->subDay();
+                continue;
+            }
+
+            return $this->hasWorkedOnDate($employee, $date)
+                || $this->hasApprovedPaidLeaveOnDate($employee, $date);
+        }
+
+        return false;
+    }
+
+    private function isRestDayForEmployee(object $employee, string $date): bool
+    {
+        $scheduleEmployee = $this->scheduleEmployee($employee);
+
+        return $scheduleEmployee
+            ? (bool) ($this->scheduleResolver->resolve($scheduleEmployee, $date)['is_rest_day'] ?? false)
+            : Carbon::parse($date)->isSunday();
+    }
+
+    private function scheduleEmployee(object $employee): ?EmployeeModel
+    {
+        if ($employee instanceof EmployeeModel) {
+            return $employee;
+        }
+
+        $employeeId = (int) ($employee->id ?? 0);
+        if ($employeeId <= 0) {
+            return null;
+        }
+
+        if (! array_key_exists($employeeId, $this->scheduleEmployeeCache)) {
+            $this->scheduleEmployeeCache[$employeeId] = EmployeeModel::query()->find($employeeId);
+        }
+
+        return $this->scheduleEmployeeCache[$employeeId];
+    }
+
+    private function isEstablishmentNonWorkingDay(object $employee, string $date): bool
+    {
+        if (! Schema::hasTable('holiday')) {
+            return false;
+        }
+
+        return Holiday::query()
+            ->whereDate('ddate', $date)
+            ->whereIn('branchhol', [0, (int) ($employee->branch ?? 0)])
+            ->exists();
+    }
+
+    private function hasWorkedOnDate(object $employee, string $date): bool
+    {
+        if (! Schema::hasTable('dtrrec')) {
+            return false;
+        }
+
+        $row = DB::table('dtrrec')
+            ->where('emid', (string) ($employee->dtrid ?? ''))
+            ->whereDate('dtrdate', $date)
+            ->first(['amin', 'amout', 'pmin', 'pmout']);
+
+        return $row !== null
+            && ($this->isActualPunchPair($row->amin ?? null, $row->amout ?? null)
+                || $this->isActualPunchPair($row->pmin ?? null, $row->pmout ?? null));
+    }
+
+    private function hasApprovedPaidLeaveOnDate(object $employee, string $date): bool
+    {
+        if (! Schema::hasTable('leavefile')) {
+            return false;
+        }
+
+        return LeaveFile::query()
+            ->where(function ($query) use ($employee): void {
+                $query->where('emid', (int) ($employee->id ?? 0))
+                    ->orWhere('emdtrid', (string) ($employee->dtrid ?? ''));
+            })
+            ->whereDate('dincfdate', '<=', $date)
+            ->whereDate('dinctdate', '>=', $date)
+            ->where('appday', '>', 0)
+            ->where('hrrev', 1)
+            ->exists();
     }
 
     private function isActualPunchPair(mixed $in, mixed $out): bool

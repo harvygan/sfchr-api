@@ -85,12 +85,47 @@ class DtrEvaluationServiceTest extends TestCase
         $this->assertSame(240, $method->invoke($this->service, null, '08:00:00'));
     }
 
+    public function test_late_grace_can_be_shared_across_time_ins_for_the_period(): void
+    {
+        (new ReflectionProperty($this->service, 'lateGraceMinutes'))->setValue($this->service, 30);
+        (new ReflectionProperty($this->service, 'lateGracePerPunch'))->setValue($this->service, false);
+        (new ReflectionProperty($this->service, 'lateGraceUsedMinutes'))->setValue($this->service, 0);
+        $method = new ReflectionMethod($this->service, 'lateFromIn');
+
+        $this->assertSame(0, $method->invoke($this->service, '08:20:00', '08:00:00'));
+        $this->assertSame(10, $method->invoke($this->service, '08:20:00', '08:00:00'));
+    }
+
     public function test_early_departures_are_counted_from_the_effective_schedule(): void
     {
         $method = new ReflectionMethod($this->service, 'lateFromOut');
 
         $this->assertSame(5, $method->invoke($this->service, '11:55:00', '12:00:00'));
         $this->assertSame(15, $method->invoke($this->service, '16:45:00', '17:00:00'));
+        $this->assertSame(0, $method->invoke($this->service, '17:00:00', '17:00:00'));
+        $this->assertSame(0, $method->invoke($this->service, '17:05:00', '17:00:00'));
+    }
+
+    public function test_undertime_grace_is_a_threshold_and_keeps_the_full_excess_departure(): void
+    {
+        $grace = new ReflectionProperty($this->service, 'undertimeGraceMinutes');
+        $grace->setValue($this->service, 3);
+        $method = new ReflectionMethod($this->service, 'lateFromOut');
+
+        $this->assertSame(0, $method->invoke($this->service, '16:57:00', '17:00:00'));
+        $this->assertSame(0, $method->invoke($this->service, '16:47:00', '16:50:00'));
+        $this->assertSame(4, $method->invoke($this->service, '16:46:00', '16:50:00'));
+    }
+
+    public function test_undertime_grace_can_be_shared_across_time_outs_for_the_period(): void
+    {
+        (new ReflectionProperty($this->service, 'undertimeGraceMinutes'))->setValue($this->service, 3);
+        (new ReflectionProperty($this->service, 'undertimeGracePerPunch'))->setValue($this->service, false);
+        (new ReflectionProperty($this->service, 'undertimeGraceUsedMinutes'))->setValue($this->service, 0);
+        $method = new ReflectionMethod($this->service, 'lateFromOut');
+
+        $this->assertSame(0, $method->invoke($this->service, '16:48:00', '16:50:00'));
+        $this->assertSame(4, $method->invoke($this->service, '16:46:00', '16:50:00'));
     }
 
     public function test_late_pm_out_is_capped_and_approved_ot_is_kept_separately(): void

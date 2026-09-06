@@ -627,6 +627,9 @@ function openDtrSettingsModal() {
         data: null,
         successCallback: function (res) {
             $('#lateGraceMinutes').val(res?.data?.dtr_late_grace_minutes ?? 0);
+            $('#lateGracePerPunch').prop('checked', String(res?.data?.dtr_late_grace_per_punch ?? 1) === '1');
+            $('#undertimeGraceMinutes').val(res?.data?.dtr_undertime_grace_minutes ?? 0);
+            $('#undertimeGracePerPunch').prop('checked', String(res?.data?.dtr_undertime_grace_per_punch ?? 1) === '1');
             $('#nightDiffEnabled').prop('checked', String(res?.data?.night_diff_enabled ?? 1) === '1');
             $('#nightDiffStartTime').val(res?.data?.night_diff_start_time ?? '22:00');
             $('#nightDiffEndTime').val(res?.data?.night_diff_end_time ?? '05:00');
@@ -652,6 +655,9 @@ function saveDtrSettings() {
         data: {
             _token: CSRF,
             dtr_late_grace_minutes: $('#lateGraceMinutes').val(),
+            dtr_late_grace_per_punch: $('#lateGracePerPunch').is(':checked') ? 1 : 0,
+            dtr_undertime_grace_minutes: $('#undertimeGraceMinutes').val(),
+            dtr_undertime_grace_per_punch: $('#undertimeGracePerPunch').is(':checked') ? 1 : 0,
             night_diff_enabled: $('#nightDiffEnabled').is(':checked') ? 1 : 0,
             night_diff_start_time: $('#nightDiffStartTime').val(),
             night_diff_end_time: $('#nightDiffEndTime').val(),

@@ -133,8 +133,6 @@ function bindEvents() {
         loadObTime();
     });
 
-    $('#ob_is_payrollable, #ob_allowance_type').on('change', syncAllowanceFields);
-    $('#ob_allowance_rate, #ob_allowance_days, #ob_date_from, #ob_date_to').on('input change', syncAllowanceFields);
 
     $('#btnOpenObModal').on('click', function () {
         if (!PERMISSIONS.create) {
@@ -547,13 +545,6 @@ function editOb(id) {
             $('#ob_pm_out').val((row.pm_out || '').slice(0, 5));
             $('#noted_by_id').val(row.noted_by_id || '');
             $('#noted_by_name').val(row.noted_by || '');
-            $('#ob_is_payrollable').val(row.is_payrollable ? '1' : '0');
-            $('#ob_allowance_type').val(row.allowance_type || 'none');
-            $('#ob_allowance_rate').val(row.allowance_rate ?? '0');
-            $('#ob_allowance_days').val(row.allowance_days ?? '');
-            $('#ob_allowance_amount').val(row.allowance_amount ?? '0');
-            $('#ob_allowance_remarks').val(row.allowance_remarks || '');
-            syncAllowanceFields();
 
             $('#obModalTitle').text('Edit Official Business');
             obModalInstance.show();
@@ -766,48 +757,6 @@ function renderStatus(status) {
     return '<span class="badge bg-warning text-dark">' + escapeHtml(raw) + '</span>';
 }
 
-function daysBetweenInclusive(from, to) {
-    if (!from || !to) return 0;
-
-    const start = new Date(`${from}T00:00:00`);
-    const end = new Date(`${to}T00:00:00`);
-
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
-        return 0;
-    }
-
-    return Math.floor((end - start) / 86400000) + 1;
-}
-
-function syncAllowanceFields() {
-    const enabled = String($('#ob_is_payrollable').val() || '0') === '1';
-    let type = String($('#ob_allowance_type').val() || 'none');
-
-    if (enabled && type === 'none') {
-        type = 'per_day';
-        $('#ob_allowance_type').val(type);
-    }
-
-    $('.ob-allowance-field').toggle(enabled);
-    $('#ob_allowance_amount').prop('readonly', type !== 'custom');
-
-    if (!enabled || type === 'none') {
-        $('#ob_allowance_rate, #ob_allowance_days, #ob_allowance_amount').val(type === 'none' ? '0' : '');
-        return;
-    }
-
-    if (type === 'per_day') {
-        const days = daysBetweenInclusive($('#ob_date_from').val(), $('#ob_date_to').val());
-        if (!$('#ob_allowance_days').val() || Number($('#ob_allowance_days').val()) <= 0) {
-            $('#ob_allowance_days').val(days || '');
-        }
-        $('#ob_allowance_amount').val((Number($('#ob_allowance_rate').val() || 0) * Number($('#ob_allowance_days').val() || 0)).toFixed(2));
-    } else if (type === 'fixed') {
-        $('#ob_allowance_days').val('1');
-        $('#ob_allowance_amount').val(Number($('#ob_allowance_rate').val() || 0).toFixed(2));
-    }
-}
-
 function resetObForm() {
     $('#obForm')[0].reset();
     $('#ob_id').val('');
@@ -824,13 +773,6 @@ function resetObForm() {
     $('#ob_am_out').val('12:00');
     $('#ob_pm_in').val('13:00');
     $('#ob_pm_out').val('17:00');
-    $('#ob_is_payrollable').val('0');
-    $('#ob_allowance_type').val('none');
-    $('#ob_allowance_rate').val('0');
-    $('#ob_allowance_days').val('');
-    $('#ob_allowance_amount').val('0');
-    $('#ob_allowance_remarks').val('');
-    syncAllowanceFields();
     $('#obModalTitle').text('Official Business');
 }
 
