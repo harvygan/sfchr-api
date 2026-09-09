@@ -5,10 +5,11 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/service_charge.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="employeeServiceChargePage" role="tabpanel">
+<div class="page-section employee-filing-page" id="employeeServiceChargePage" role="tabpanel">
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
@@ -16,7 +17,7 @@
         <small class="text-muted">File service charge amount. This does not use DTR, OT hours, or machine logs.</small>
       </div>
       <div class="d-flex align-items-center gap-2 flex-wrap">
-        <input type="text" id="escSearch" class="form-control form-control-sm table-search" placeholder="Search...">
+        <input type="text" id="escSearch" class="form-control form-control-sm table-search" placeholder="Search service charge...">
         @can('employee service charge filing create')
         <button type="button" class="btn btn-primary btn-sm px-3" id="btnAddEsc"><i class="bi bi-plus-lg"></i> Add New</button>
         @endcan
@@ -39,16 +40,17 @@
       </div>
 
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0 w-100" id="escTable">
+                        <table class="table table-hover align-middle mb-0 w-100" id="escTable">
           <thead class="table-light text-uppercase small">
             <tr>
+              <th width="70">No.</th>
               <th>Filing Date</th>
               <th>Payroll Period</th>
               <th class="text-end">Amount</th>
               <th>Status</th>
               <th>Applied</th>
               <th>Reason</th>
-              <th class="text-center">Actions</th>
+              <th class="text-end">Actions</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -58,18 +60,22 @@
   </div>
 </div>
 
-<div class="modal fade" id="escModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade employee-filing-modal" id="escModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header">
-        <div>
-          <h5 class="modal-title fw-bold mb-0">Service Charge Filing</h5>
-          <small class="text-muted">Employee: {{ $employeeName }}</small>
+        <div class="filing-modal-title">
+          <div class="filing-modal-title-icon"><i class="bi bi-receipt"></i></div>
+          <div>
+            <h5 class="modal-title fw-bold mb-0">Service Charge Filing</h5>
+            <small>Employee: {{ $employeeName }}</small>
+          </div>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="escId">
+        <div class="filing-form-section">
         <div class="row g-3">
           <div class="col-md-4">
             <label class="form-label fw-semibold">Filing Date</label>
@@ -112,10 +118,11 @@
             <textarea id="escRemarks" class="form-control" rows="3"></textarea>
           </div>
         </div>
+        </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-primary" id="btnSaveEsc">Save</button>
-        <button type="button" class="btn btn-danger" data-bs-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-lg me-1"></i> Close</button>
+        <button type="button" class="btn btn-primary" id="btnSaveEsc"><i class="bi bi-send me-1"></i> Submit</button>
       </div>
     </div>
   </div>

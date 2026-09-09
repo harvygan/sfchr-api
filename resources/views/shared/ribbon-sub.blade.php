@@ -224,21 +224,33 @@
           @can('transaction government loan manage')
           <a class="rb-tile" href="{{ url('/transaction/government-loans') }}">
             <i class="fi-rr-landmark" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Government Loans</span>
+            @if($backOfficeNotificationState['categories']['government_loan']['has_unread'] ?? false)
+              <span class="rb-tile-dot" aria-label="New government loan filings"></span>
+            @endif
           </a>
           @endcan
           @can('transaction cash advance')
           <a class="rb-tile" href="{{ url('/transaction/cash-advance') }}">
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Cash Advance</span>
+            @if($backOfficeNotificationState['categories']['cash_advance']['has_unread'] ?? false)
+              <span class="rb-tile-dot" aria-label="New cash advance filings"></span>
+            @endif
           </a>
           @endcan
           @can('transaction retention requests view')
           <a class="rb-tile" href="{{ route('transaction.retention_requests.index') }}">
             <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention Requests</span>
+            @if($backOfficeNotificationState['categories']['retention_requests']['has_unread'] ?? false)
+              <span class="rb-tile-dot" aria-label="New retention requests"></span>
+            @endif
           </a>
           @endcan
           @can('transaction retention withdrawals')
           <a class="rb-tile" href="{{ route('transaction.retention_withdrawals.index') }}">
             <i class="fi-rr-hand-holding-usd" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Retention Withdrawal Requests</span>
+            @if($backOfficeNotificationState['categories']['retention_withdrawals']['has_unread'] ?? false)
+              <span class="rb-tile-dot" aria-label="New retention withdrawal requests"></span>
+            @endif
           </a>
           @endcan
         </div>
@@ -364,29 +376,55 @@
           @can('transaction leave')
           <a class="rb-tile" href="{{ url('/transaction/dtr_filling/leave') }}">
             <i class="fi-rr-calendar-lines" data-rb-icon="/images/transaction-icons/leave.png"></i><span>Leave</span>
+            @if($backOfficeNotificationState['categories']['leave']['has_unread'] ?? false)
+              <span class="rb-tile-dot" aria-label="Pending HR leave approvals"></span>
+            @endif
           </a>
           @endcan
           @can('transaction official business')
           <a class="rb-tile" href="{{ url('/transaction/dtr_filling/ob_time') }}">
             <i class="fi-rr-briefcase" data-rb-icon="/images/transaction-icons/official business time.png"></i><span>OB Time</span>
+            @if($backOfficeNotificationState['categories']['official_business']['has_unread'] ?? false)
+              <span class="rb-tile-dot" aria-label="New official business filings"></span>
+            @endif
           </a>
           @endcan
           @can('transaction overtime claim')
           <a class="rb-tile" href="{{ url('/transaction/dtr_filling/overtime_claim') }}">
             <i class="fi-rr-time-check" data-rb-icon="/images/transaction-icons/overtime claim.png"></i><span>Overtime Claim</span>
+            @if($backOfficeNotificationState['categories']['overtime_claim']['has_unread'] ?? false)
+              <span class="rb-tile-dot" aria-label="Pending HR overtime claim approvals"></span>
+            @endif
           </a>
           @endcan
           @can('view overtime request transaction')
           <a class="rb-tile" href="{{ url('/transaction/dtr_filling/overtime_request') }}">
             <i class="fi-rr-badge-check" data-rb-icon="/images/transaction-icons/overtime.png"></i><span>Overtime Request</span>
+            @if($backOfficeNotificationState['categories']['overtime_request']['has_unread'] ?? false)
+              <span class="rb-tile-dot" aria-label="Pending HR overtime request approvals"></span>
+            @endif
+          </a>
+          @endcan
+          @can('transaction travel order')
+          <a class="rb-tile" href="{{ url('/transaction/dtr_filling/travel_order') }}">
+            <i class="fi-rr-globe" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Order</span>
+            @if($backOfficeNotificationState['categories']['travel_order']['has_unread'] ?? false)
+              <span class="rb-tile-dot" aria-label="New travel order filings"></span>
+            @endif
           </a>
           @endcan
           @can('transaction travel pass view')<a class="rb-tile" href="{{ url('/transaction/dtr_filling/travel_pass') }}">
             <i class="fi-rr-truck-side" data-rb-icon="/images/transaction-icons/travel order.png"></i><span>Travel Pass</span>
+            @if($backOfficeNotificationState['categories']['travel_pass']['has_unread'] ?? false)
+              <span class="rb-tile-dot" aria-label="New travel pass filings"></span>
+            @endif
           </a>@endcan
           @can('transaction service charge filing view')
           <a class="rb-tile" href="{{ route('transaction.dtr_filling.service_charge.index') }}">
             <i class="fi-rr-money-bill-wave" data-rb-icon="/images/transaction-icons/cash advance.png"></i><span>Service Charge</span>
+            @if($backOfficeNotificationState['categories']['service_charge']['has_unread'] ?? false)
+              <span class="rb-tile-dot" aria-label="New service charge filings"></span>
+            @endif
           </a>
           @endcan
         </div>

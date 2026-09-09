@@ -1,6 +1,96 @@
-$(function(){const c=window.retentionWithdrawalFilingConfig,r=(u,id)=>u.replace('__ID__',id),e=v=>$('<div>').text(v??'').html(),m=v=>Number(v||0).toLocaleString(undefined,{minimumFractionDigits:2}),b=s=>`<span class="badge bg-${s==='approved'||s==='released'?'success':s==='rejected'?'danger':'warning'}">${e(s||'-')}</span>`,t=$('#retentionWithdrawalFilingTable').DataTable({pageLength:10,searching:true,ordering:false,autoWidth:false,scrollX:true,dom:"<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",language:{emptyTable:'No retention withdrawal requests found.'}});
-function load(){ $.get(c.routes.list).done(q=>{t.clear();(q.data||[]).forEach(x=>t.row.add([e(x.created_at),m(x.requested_amount),e((x.withdrawal_type||'legacy').replaceAll('_',' ')),e(x.operations_manager),b(x.operations_manager_status),b(x.status),`<a class="btn btn-sm btn-outline-primary" target="_blank" href="${r(c.routes.print,x.id)}">Print</a>`]));t.draw()})}
-function dates(){ $.get(c.routes.activeSetting).done(q=>{$('#withdrawalDeductionStart').val(q.data?.deduction_start_cutoff||q.data?.deduction_start_date||'');$('#withdrawalDeductionEnd').val(q.data?.deduction_end_cutoff||q.data?.deduction_end_date||'')})}
-function toggle(){const end=$('input[name="withdrawal_type"]:checked').val()==='end_retention';$('.continue-date').toggleClass('d-none',end);$('.end-date').toggleClass('d-none',!end);$('#withdrawalEffectiveEnd').prop('required',end)}
-$('#retentionWithdrawalManager').select2({dropdownParent:$('#retentionWithdrawalFilingModal'),placeholder:'Select Operations Manager',ajax:{url:c.routes.employees,dataType:'json',delay:250,data:p=>({search:p.term||''}),processResults:q=>({results:(q.data||[]).filter(x=>String(x.id)!==String(c.employeeId||''))})}});
-$('.withdrawal-type').on('change',toggle);$('#retentionWithdrawalFilingModal').on('show.bs.modal',dates);$('#retentionWithdrawalFilingForm').on('submit',function(x){x.preventDefault();if(String($('#retentionWithdrawalManager').val()||'')===String(c.employeeId||'')){Swal.fire('Invalid Operations Manager','Please select a different employee as Operations Manager.','warning');return;}$.post(c.routes.store,$(this).serialize()).done(q=>{Swal.fire('Saved',q.message,'success');$('#retentionWithdrawalFilingModal').modal('hide');this.reset();toggle();load()}).fail(x=>Swal.fire('Error',x.responseJSON?.message||Object.values(x.responseJSON?.errors||{}).flat().join('<br>')||'Unable to submit request.','error'))});$('#retentionWithdrawalSearch').on('keyup',function(){t.search(this.value).draw()});toggle();load()});
+$(function () {
+    const config = window.retentionWithdrawalFilingConfig;
+    const route = (url, id) => String(url || '').replace('__ID__', id);
+    const escapeHtml = value => $('<div>').text(value ?? '').html();
+    const money = value => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const badge = status => {
+        const value = String(status || '-');
+        const color = value === 'approved' || value === 'released' ? 'success' : value === 'rejected' ? 'danger' : 'warning';
+        return `<span class="badge bg-${color}">${escapeHtml(value)}</span>`;
+    };
+
+    const table = $('#retentionWithdrawalFilingTable').DataTable({
+        processing: true,
+        paging: true,
+        searching: true,
+        ordering: false,
+        lengthChange: true,
+        autoWidth: false,
+        responsive: false,
+        scrollX: false,
+        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        pageLength: 10,
+        language: { emptyTable: 'No retention withdrawal requests found.' },
+        columnDefs: [{ targets: [7], orderable: false, searchable: false, className: 'text-end' }]
+    });
+
+    function load() {
+        $.get(config.routes.list).done(response => {
+            table.clear();
+            (response.data || []).forEach((row, index) => table.row.add([
+                index + 1,
+                escapeHtml(row.created_at),
+                money(row.requested_amount),
+                escapeHtml((row.withdrawal_type || 'legacy').replaceAll('_', ' ')),
+                escapeHtml(row.operations_manager),
+                badge(row.operations_manager_status),
+                badge(row.status),
+                `<div class="text-end"><a class="btn btn-sm btn-outline-primary" target="_blank" href="${route(config.routes.print, row.id)}"><i class="bi bi-printer me-1"></i> Print</a></div>`
+            ]));
+            table.draw();
+        }).fail(() => Swal.fire('Error', 'Unable to load retention withdrawal requests.', 'error'));
+    }
+
+    function loadDates() {
+        $.get(config.routes.activeSetting).done(response => {
+            $('#withdrawalDeductionStart').val(response.data?.deduction_start_cutoff || response.data?.deduction_start_date || '');
+            $('#withdrawalDeductionEnd').val(response.data?.deduction_end_cutoff || response.data?.deduction_end_date || '');
+        });
+    }
+
+    function toggleType() {
+        const ending = $('input[name="withdrawal_type"]:checked').val() === 'end_retention';
+        $('.continue-date').toggleClass('d-none', ending);
+        $('.end-date').toggleClass('d-none', !ending);
+        $('#withdrawalEffectiveEnd').prop('required', ending);
+    }
+
+    $('#retentionWithdrawalManager').select2({
+        dropdownParent: $('#retentionWithdrawalFilingModal'),
+        placeholder: 'Select Operations Manager',
+        ajax: {
+            url: config.routes.employees,
+            dataType: 'json',
+            delay: 250,
+            data: params => ({ search: params.term || '' }),
+            processResults: response => ({ results: (response.data || []).filter(row => String(row.id) !== String(config.employeeId || '')) })
+        }
+    });
+
+    $('.withdrawal-type').on('change', toggleType);
+    $('#retentionWithdrawalFilingModal').on('show.bs.modal', loadDates);
+    $('#retentionWithdrawalSearch').on('input', function () { table.search(this.value).draw(); });
+    $('#retentionWithdrawalStatus').on('change', function () {
+        table.column(6).search(this.value === 'all' ? '' : this.value).draw();
+    });
+
+    $('#retentionWithdrawalFilingForm').on('submit', function (event) {
+        event.preventDefault();
+        if (String($('#retentionWithdrawalManager').val() || '') === String(config.employeeId || '')) {
+            Swal.fire('Invalid Operations Manager', 'Please select a different employee as Operations Manager.', 'warning');
+            return;
+        }
+        $.post(config.routes.store, $(this).serialize())
+            .done(response => {
+                Swal.fire('Submitted', response.message || 'Retention withdrawal request submitted.', 'success');
+                $('#retentionWithdrawalFilingModal').modal('hide');
+                this.reset();
+                toggleType();
+                load();
+            })
+            .fail(xhr => Swal.fire('Error', xhr.responseJSON?.message || Object.values(xhr.responseJSON?.errors || {}).flat().join('<br>') || 'Unable to submit request.', 'error'));
+    });
+
+    toggleType();
+    load();
+});

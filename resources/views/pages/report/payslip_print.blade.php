@@ -197,8 +197,8 @@ html, body {
         @if(($settings['show_logo'] ?? true) && !empty($settings['logo_url']))
             <img class="company-logo" src="{{ $settings['logo_url'] }}" alt="Company Logo">
         @endif
-        <div><span class="label">Subsidiary Name</span>: {{ $plain($settings['company_name'] ?? null, 'A&D GROUP INCORPORATED') }}</div>
-        <div><span class="label">Subsidiary Address</span>: {{ $plain($settings['company_address'] ?? null, 'Buenavista, Santiago City') }}</div>
+        <div><span class="label">Subsidiary Name</span>: {{ $plain($slip['branch_name'] ?? null, 'Unassigned Branch') }}</div>
+        <div><span class="label">Subsidiary Address</span>: {{ $plain($slip['branch_address'] ?? null, 'No branch address recorded') }}</div>
     </div>
 
     <div class="title-and-employee">

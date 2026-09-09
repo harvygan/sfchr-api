@@ -69,13 +69,17 @@ function validationError(xhr, fallback) {
 
 function initTable() {
     cashAdvanceTable = $('#cashAdvanceTable').DataTable({
+        processing: false,
         paging: true,
         searching: true,
         ordering: false,
+        lengthChange: true,
         autoWidth: false,
         responsive: false,
         scrollX: true,
         dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        pageLength: 10,
+        columnDefs: [{ targets: [8], orderable: false, searchable: false, className: 'text-end' }],
         language: { emptyTable: 'No cash advance requests found.' }
     });
 
@@ -101,7 +105,7 @@ function loadRows() {
                     escapeHtml(row.requested_at || ''),
                     row.authorized_for_deduction ? '<span class="badge bg-success">Yes</span>' : '<span class="badge bg-danger">No</span>',
                     badge(row.status),
-                    `<div class="text-end d-flex gap-1 justify-content-end"><button type="button" class="btn btn-sm btn-outline-primary btn-view" data-id="${row.id}">View</button>${(row.status === 'approved' || row.status === 'ongoing') && !row.pending_additional_deduction_request ? `<button type="button" class="btn btn-sm btn-outline-warning btn-additional" data-id="${row.id}" title="Request additional recurring deduction">Additional</button>` : ''}${CAN_PRINT ? `<a target="_blank" class="btn btn-sm btn-outline-secondary" href="${ROUTES.print.replace('__ID__', row.id)}">Print</a>` : ''}</div>`
+                    `<div class="text-end d-flex gap-1 justify-content-end"><button type="button" class="btn btn-sm btn-outline-primary btn-view" data-id="${row.id}"><i class="bi bi-eye me-1"></i> View</button>${(row.status === 'approved' || row.status === 'ongoing') && !row.pending_additional_deduction_request ? `<button type="button" class="btn btn-sm btn-outline-warning btn-additional" data-id="${row.id}" title="Request additional recurring deduction"><i class="bi bi-plus-circle me-1"></i> Additional</button>` : ''}${CAN_PRINT ? `<a target="_blank" class="btn btn-sm btn-outline-secondary" href="${ROUTES.print.replace('__ID__', row.id)}"><i class="bi bi-printer me-1"></i> Print</a>` : ''}</div>`
                 ]);
             });
             cashAdvanceTable.draw();

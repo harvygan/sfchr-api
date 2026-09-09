@@ -25,13 +25,24 @@
     }
 
     function employeeOptions(selectedId) {
-        var html = '<option value="">External / manual passenger</option>';
+        var html = '<option value="">Select employee</option>';
+        var selectedEmployeeRecord = selectedEmployee(selectedId);
+
+        // The first passenger row represents the employee filing the Travel Pass.
+        // Keep that employee available when the row is initialized with C.employeeId.
+        if (selectedEmployeeRecord && String(selectedEmployeeRecord.id) === String(C.employeeId || '')) {
+            html += '<option value="' + escapeHtml(selectedEmployeeRecord.id) + '" selected>' +
+                escapeHtml(selectedEmployeeRecord.name) + '</option>';
+        }
+
         (C.employees || []).forEach(function (employee) {
             if (String(employee.id) === String(C.employeeId || '')) return;
             html += '<option value="' + escapeHtml(employee.id) + '"' +
                 (String(employee.id) === String(selectedId || '') ? ' selected' : '') +
                 '>' + escapeHtml(employee.name) + '</option>';
         });
+
+        html += '<option value="__manual__">External / manual passenger</option>';
         return html;
     }
 
@@ -42,26 +53,40 @@
     }
 
     function syncPassenger(row) {
-        var employee = selectedEmployee(row.find('.tp-passenger-employee').val());
-        var name = row.find('.tp-passenger-name');
+        var employeeSelect = row.find('.tp-passenger-employee');
+        var selectedValue = employeeSelect.val();
+        var employee = selectedEmployee(selectedValue);
+        var manualName = row.find('.tp-passenger-manual-name');
         var position = row.find('.tp-passenger-position');
+        var isManual = selectedValue === '__manual__';
+
+        row.find('.tp-passenger-employee-id').val(employee ? employee.id : '');
 
         if (employee) {
-            name.val(employee.name || '').prop('readonly', true);
+            manualName.val(employee.name || '').addClass('d-none').prop('readonly', true);
             position.val(employee.position || '').prop('readonly', true);
             return;
         }
 
-        name.prop('readonly', false);
-        position.prop('readonly', false);
+        if (isManual) {
+            manualName.removeClass('d-none').prop('readonly', false);
+            position.prop('readonly', false);
+            return;
+        }
+
+        manualName.val('').addClass('d-none').prop('readonly', true);
+        position.val('').prop('readonly', true);
     }
 
     function add(defaultEmployeeId) {
         rows++;
         var row = $(
             '<tr>' +
-                '<td><select class="form-select form-select-sm tp-passenger-employee" name="passengers[' + rows + '][employee_id]">' + employeeOptions(defaultEmployeeId) + '</select></td>' +
-                '<td><input class="form-control form-control-sm tp-passenger-name" name="passengers[' + rows + '][name]" placeholder="Passenger name"></td>' +
+                '<td>' +
+                    '<select class="form-select form-select-sm tp-passenger-employee">' + employeeOptions(defaultEmployeeId) + '</select>' +
+                    '<input type="hidden" class="tp-passenger-employee-id" name="passengers[' + rows + '][employee_id]">' +
+                    '<input class="form-control form-control-sm tp-passenger-manual-name d-none mt-2" name="passengers[' + rows + '][name]" placeholder="Passenger name">' +
+                '</td>' +
                 '<td><input class="form-control form-control-sm tp-passenger-position" name="passengers[' + rows + '][position]" placeholder="Position"></td>' +
                 '<td><input class="form-control form-control-sm" name="passengers[' + rows + '][signature]" placeholder="Signature name"></td>' +
                 '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger remove-passenger" title="Remove"><i class="bi bi-trash"></i></button></td>' +
@@ -161,8 +186,22 @@
             ]
         });
 
+        $.fn.dataTable.ext.search.push(function (settings, data) {
+            if (settings.nTable.id !== 'tpTable') return true;
+            const from = $('#tpDateFrom').val();
+            const to = $('#tpDateTo').val();
+            const match = String(data[1] || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+            if (!match) return true;
+            const value = `${match[3]}-${match[1]}-${match[2]}`;
+            return (!from || value >= from) && (!to || value <= to);
+        });
+
         $('#tpSearch').on('input.travelPassTable', function () {
             travelPassTable.search(this.value).draw();
+        });
+
+        $('#tpDateFrom, #tpDateTo').on('change', function () {
+            travelPassTable.draw();
         });
 
         if ($.fn.select2) {

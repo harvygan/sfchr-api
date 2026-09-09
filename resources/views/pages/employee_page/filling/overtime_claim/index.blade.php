@@ -5,10 +5,11 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/overtimeclaim.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="employeeOTClaim" role="tabpanel">
+<div class="page-section employee-filing-page" id="employeeOTClaim" role="tabpanel">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -62,7 +63,7 @@
     </div>
 </div>
 
-<div class="modal fade" id="ocModal" tabindex="-1" aria-labelledby="ocModalLabel" aria-hidden="true">
+<div class="modal fade employee-filing-modal" id="ocModal" tabindex="-1" aria-labelledby="ocModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form id="ocForm" class="modal-content">
             @csrf
@@ -187,12 +188,12 @@
             </div>
 
             <div class="modal-footer">
-                <button type="submit" class="btn btn-primary modal-btn" id="btnSubmitClaim">
-                    <i class="bi bi-send"></i> Claim
+                <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
+                    <i class="bi bi-x-lg me-1"></i> Close
                 </button>
 
-                <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
-                    <i class="bi bi-x-lg"></i> Close
+                <button type="submit" class="btn btn-primary modal-btn" id="btnSubmitClaim">
+                    <i class="bi bi-send me-1"></i> Submit
                 </button>
             </div>
         </form>

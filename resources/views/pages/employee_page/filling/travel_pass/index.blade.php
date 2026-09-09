@@ -3,11 +3,12 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/travel.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
 <style>
 #tpModal .modal-body .passenger-section { background: #f8fafc; border-radius: 12px; padding: 16px; margin-top: 12px; border: 1px solid #e9ecef; }
 #tpModal .modal-body .passenger-section h6 { font-weight: 700; color: #344054; margin-bottom: 12px; }
 #tpModal .modal-body .passenger-table-wrap { overflow-x: auto; }
-#tpModal .modal-body .passenger-table-wrap table { min-width: 820px; }
+#tpModal .modal-body .passenger-table-wrap table { min-width: 650px; }
 #tpModal .modal-body .passenger-table-wrap table th { white-space: nowrap; }
 #tpModal .modal-body .passenger-table-wrap table td { vertical-align: middle; }
 .empty-state { text-align: center; padding: 40px 20px; color: #6c757d; }
@@ -15,7 +16,7 @@
 </style>
 @endpush
 @section('content')
-<div class="page-section" id="employeeTravel" role="tabpanel">
+<div class="page-section employee-filing-page" id="employeeTravel" role="tabpanel">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -38,6 +39,18 @@
         </div>
 
         <div class="card-body p-3">
+            <div class="employee-filing-filters">
+                <div class="row g-3 align-items-end">
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold mb-1" for="tpDateFrom">Travel Date From</label>
+                        <input type="date" class="form-control" id="tpDateFrom" value="{{ now()->startOfMonth()->format('Y-m-d') }}">
+                    </div>
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold mb-1" for="tpDateTo">To</label>
+                        <input type="date" class="form-control" id="tpDateTo" value="{{ now()->format('Y-m-d') }}">
+                    </div>
+                </div>
+            </div>
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0 w-100" id="tpTable">
                     <thead class="table-light text-uppercase small">
@@ -58,21 +71,23 @@
     </div>
 </div>
 
-<div class="modal fade" id="tpModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade employee-filing-modal" id="tpModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <form class="modal-content" id="tpForm">
             @csrf
             <div class="modal-header">
-                <div>
-                    <h5 class="modal-title fw-semibold">
-                        <i class="bi bi-car-front me-2 text-primary"></i>
-                        New Travel Pass
-                    </h5>
-                    <small class="text-muted">Fill in travel and passenger details</small>
+                <div class="filing-modal-title">
+                    <div class="filing-modal-title-icon"><i class="bi bi-car-front"></i></div>
+                    <div>
+                        <h5 class="modal-title fw-semibold">New Travel Pass</h5>
+                        <small>Fill in travel and passenger details.</small>
+                    </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
+                <div class="filing-form-section">
+                    <div class="filing-section-title">Travel Details</div>
                 <div class="row g-3">
                     <div class="col-md-3">
                         <label class="form-label fw-semibold">Employee</label>
@@ -95,7 +110,7 @@
                         <input type="hidden" id="tpEmployee" value="{{ $employee->id }}">
                         <div class="department-approver-preview" data-department-approver data-department-approver-type="travel_pass" data-employee-selector="#tpEmployee" data-from-selector="#tpTravelDate" data-to-selector="#tpTravelDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
                             <div class="small text-muted" data-approver-mode></div>
-                            <div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div>
+                            <div class="form-control bg-light" data-approver-display>Resolving Department approver…</div>
                         </div>
                         <input type="hidden" name="department_approver_employee_id" id="tpDepartmentApproverId">
                     </div>
@@ -126,6 +141,7 @@
                         <textarea class="form-control" name="purpose" placeholder="State the purpose of travel" rows="3" required></textarea>
                     </div>
                 </div>
+                </div>
 
                 <div class="passenger-section">
                     <div class="d-flex justify-content-between align-items-center mb-2">
@@ -138,8 +154,7 @@
                         <table class="table table-bordered mb-0">
                             <thead class="table-light">
                                 <tr>
-                                    <th style="min-width:220px">Employee</th>
-                                    <th style="min-width:180px">Name</th>
+                                    <th style="min-width:220px">Passenger</th>
                                     <th style="min-width:140px">Position</th>
                                     <th style="min-width:140px">Signature</th>
                                     <th style="width:60px" class="text-center"></th>
@@ -151,7 +166,7 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-lg me-1"></i> Cancel</button>
                 <button type="submit" class="btn btn-primary px-4">
                     <i class="bi bi-send me-1"></i> Submit
                 </button>
@@ -171,5 +186,5 @@ window.travelPassConfig = {
     csrf: @json(csrf_token())
 };
 </script>
-<script src="{{ asset('js/employee_page/filling/travel_pass/travel_pass.js') }}"></script>
+<script src="{{ asset('js/employee_page/filling/travel_pass/travel_pass.js') }}?v={{ filemtime(public_path('js/employee_page/filling/travel_pass/travel_pass.js')) }}"></script>
 @endpush

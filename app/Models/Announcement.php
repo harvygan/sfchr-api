@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\UserManagement\UserModel;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -46,6 +47,24 @@ class Announcement extends Model
     public function views(): HasMany
     {
         return $this->hasMany(AnnouncementView::class, 'announcement_id', 'id');
+    }
+
+    public function displayPostedAt(): ?Carbon
+    {
+        $postedAt = $this->posted_at;
+        $createdAt = $this->created_at;
+
+        // Older announcements only captured a date, which was stored at midnight.
+        // When that date is the creation date, use the creation timestamp so the
+        // UI does not report a misleading 12:00 AM posting time.
+        if ($postedAt
+            && $createdAt
+            && $postedAt->format('H:i:s') === '00:00:00'
+            && $postedAt->toDateString() === $createdAt->toDateString()) {
+            return $createdAt->copy();
+        }
+
+        return $postedAt?->copy() ?? $createdAt?->copy();
     }
 
     public function scopeVisibleToEmployee(Builder $query, ?int $employeeId): Builder

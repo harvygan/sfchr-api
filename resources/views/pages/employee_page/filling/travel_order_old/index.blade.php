@@ -5,10 +5,11 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/travel.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="employeeTravel" role="tabpanel">
+<div class="page-section employee-filing-page" id="employeeTravel" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -69,7 +70,7 @@
 
 </div>
 
-<div class="modal fade" id="travelModal" tabindex="-1" aria-labelledby="travelModalLabel" aria-hidden="true">
+<div class="modal fade employee-filing-modal" id="travelModal" tabindex="-1" aria-labelledby="travelModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <form id="travelForm" class="modal-content">
       @csrf
@@ -259,20 +260,23 @@
         </button>
 
         <button type="submit" class="btn btn-primary modal-btn" id="btnSaveTravel">
-          <i class="bi bi-check2-circle"></i> Save Travel Order
+          <i class="bi bi-send me-1"></i> Submit
         </button>
       </div>
     </form>
   </div>
 </div>
 
-<div class="modal fade" id="employeeModal" tabindex="-1">
+<div class="modal fade employee-filing-modal" id="employeeModal" tabindex="-1">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0 shadow-lg rounded-3">
       <div class="modal-header">
-        <div>
-          <h5 class="modal-title fw-bold mb-0">Employee List</h5>
-          <small class="text-muted">Choose employee for checked by / approved by</small>
+        <div class="filing-modal-title">
+          <div class="filing-modal-title-icon"><i class="bi bi-people"></i></div>
+          <div>
+            <h5 class="modal-title fw-bold mb-0">Employee List</h5>
+            <small class="text-muted">Choose employee for checked by / approved by</small>
+          </div>
         </div>
 
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -326,7 +330,7 @@
   </div>
 </div>
 
-<div class="modal fade" id="itineraryModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade employee-filing-modal" id="itineraryModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
@@ -395,7 +399,7 @@
   </div>
 </div>
 
-<div class="modal fade" id="itineraryEntryModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade employee-filing-modal" id="itineraryEntryModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <form id="itineraryEntryForm" class="modal-content">
       @csrf
@@ -465,7 +469,7 @@
         </button>
 
         <button type="submit" class="btn btn-primary modal-btn">
-          <i class="bi bi-check2-circle"></i> Save Itinerary
+          <i class="bi bi-send me-1"></i> Submit
         </button>
       </div>
     </form>

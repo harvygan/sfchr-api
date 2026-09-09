@@ -10,13 +10,17 @@ $(function () {
     modal = new bootstrap.Modal(document.getElementById('escModal'));
     initSelects();
     table = $('#escTable').DataTable({
+        processing: true,
         paging: true,
         searching: true,
-        ordering: true,
+        ordering: false,
         lengthChange: true,
         autoWidth: false,
+        responsive: false,
+        pageLength: 10,
         dom: "<'dt-scroll'tr>" + "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        columnDefs: [{ targets: [2], className: 'text-end' }, { targets: [6], className: 'text-center', orderable: false }]
+        language: { emptyTable: 'No service charge filing found.' },
+        columnDefs: [{ targets: [3], className: 'text-end' }, { targets: [7], className: 'text-end', orderable: false, searchable: false }]
     });
     bindEvents();
     loadRows();
@@ -57,8 +61,9 @@ function badge(status) {
 function loadRows() {
     ajax({ url: ROUTES.list, data: { status: $('#escStatus').val() } }).done(function (res) {
         table.clear();
-        (res.data || []).forEach(function (row) {
+        (res.data || []).forEach(function (row, index) {
             table.row.add([
+                index + 1,
                 escapeHtml(row.filing_date || ''),
                 escapeHtml(row.payroll_period_text || ''),
                 money(row.service_charge_amount),
@@ -73,7 +78,7 @@ function loadRows() {
 }
 
 function actions(row) {
-    let html = '<div class="d-flex justify-content-center gap-1">';
+    let html = '<div class="d-flex justify-content-end gap-1">';
     if (PERMISSIONS.create && row.can_edit) html += `<button class="btn btn-outline-success btn-sm btn-edit" data-id="${row.id}"><i class="bi bi-pencil-square"></i></button>`;
     if (PERMISSIONS.create && row.can_cancel) html += `<button class="btn btn-outline-danger btn-sm btn-cancel" data-id="${row.id}"><i class="bi bi-trash"></i></button>`;
     return html + '</div>';

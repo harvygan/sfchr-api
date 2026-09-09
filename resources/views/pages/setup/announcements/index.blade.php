@@ -162,8 +162,8 @@
             <input type="text" class="form-control" name="title" required>
           </div>
           <div class="col-md-3">
-            <label class="form-label">Date Posted</label>
-            <input type="date" class="form-control" name="posted_at">
+            <label class="form-label">Date &amp; Time Posted</label>
+            <input type="datetime-local" class="form-control" name="posted_at" step="60">
           </div>
           <div class="col-md-3">
             <label class="form-label">Status</label>

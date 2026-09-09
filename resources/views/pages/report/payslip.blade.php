@@ -204,11 +204,11 @@
       </div>
       <div class="modal-body">
         <div class="row g-3">
-          <div class="col-md-6">
+          <div class="col-md-6 d-none">
             <label class="form-label fw-semibold">Company Name</label>
             <input class="form-control" name="company_name" required>
           </div>
-          <div class="col-md-6">
+          <div class="col-md-6 d-none">
             <label class="form-label fw-semibold">Company Address</label>
             <input class="form-control" name="company_address">
           </div>

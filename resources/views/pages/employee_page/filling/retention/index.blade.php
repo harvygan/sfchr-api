@@ -2,23 +2,47 @@
 
 @section('title', 'Retention Filing')
 
+@push('styles')
+<link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
+@endpush
+
 @section('content')
-<div class="page-section" id="employeeRetentionFilingPage">
-    <div class="card shadow-sm">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+<div class="page-section employee-filing-page" id="employeeRetentionFilingPage">
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
                 <h5 class="mb-0 fw-semibold">Retention Filing</h5>
                 <small class="text-muted">File your voluntary retention savings request for Department approval.</small>
             </div>
-            <button class="btn btn-primary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#retentionFilingModal">
-                <i class="bi bi-plus-circle"></i> New Retention Request
-            </button>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <input type="text" class="form-control form-control-sm table-search" id="retentionFilingSearch" placeholder="Search retention filings...">
+                <button class="btn btn-primary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#retentionFilingModal">
+                    <i class="bi bi-plus-lg"></i> Add New
+                </button>
+            </div>
         </div>
         <div class="card-body">
+            <div class="employee-filing-filters">
+                <div class="row g-3 align-items-end">
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold mb-1" for="retentionFilingStatus">Status</label>
+                        <select class="form-select" id="retentionFilingStatus">
+                            <option value="all">All Status</option>
+                            <option value="pending">Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="rejected">Rejected</option>
+                            <option value="cancelled">Cancelled</option>
+                            <option value="completed">Completed</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
             <div class="table-responsive">
-                <table class="table table-hover align-middle w-100" id="retentionFilingTable">
-                    <thead>
+                <table class="table table-hover align-middle mb-0 w-100" id="retentionFilingTable">
+                    <thead class="table-light text-uppercase small">
                         <tr>
+                            <th width="70">No.</th>
                             <th>Reference No.</th>
                             <th>Deduction</th>
                             <th>Type</th>
@@ -36,17 +60,21 @@
     </div>
 </div>
 
-<div class="modal fade" id="retentionFilingModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+<div class="modal fade employee-filing-modal" id="retentionFilingModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <form class="modal-content" id="retentionFilingForm">
             <div class="modal-header">
-                <div>
-                    <h5 class="modal-title fw-semibold">Retention Request Form</h5>
-                    <small class="text-muted">Complete the details that will appear on the printable request form.</small>
+                <div class="filing-modal-title">
+                    <div class="filing-modal-title-icon"><i class="bi bi-piggy-bank"></i></div>
+                    <div>
+                        <h5 class="modal-title fw-semibold">Retention Request Form</h5>
+                        <small>Complete the details that will appear on the printable request form.</small>
+                    </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
+                <div class="filing-form-section">
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label">Employee Name</label>
@@ -83,7 +111,7 @@
                     <div class="col-12">
                         <label class="form-label">Department Approver</label>
                         <div class="department-approver-preview" data-department-approver data-department-approver-type="retention" data-employee-selector="#departmentApproverEmployee" data-from-selector="#retentionApproverDate" data-to-selector="#retentionApproverDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
-                            <input type="hidden" id="departmentApproverEmployee" value="{{ $employee->id }}"><input type="hidden" id="retentionApproverDate" value="{{ $today }}"><input type="hidden" name="department_approver_employee_id"><div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div>
+                            <input type="hidden" id="departmentApproverEmployee" value="{{ $employee->id }}"><input type="hidden" id="retentionApproverDate" value="{{ $today }}"><input type="hidden" name="department_approver_employee_id"><div class="small text-muted" data-approver-mode></div><div class="form-control bg-light" data-approver-display>Resolving Department approver…</div>
                         </div>
                     </div>
                     <div class="col-12">
@@ -96,10 +124,11 @@
                         </div>
                     </div>
                 </div>
+                </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-                <button type="submit" class="btn btn-primary" id="btnSubmitRetentionFiling">Submit Request</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-lg me-1"></i> Close</button>
+                <button type="submit" class="btn btn-primary" id="btnSubmitRetentionFiling"><i class="bi bi-send me-1"></i> Submit</button>
             </div>
         </form>
     </div>

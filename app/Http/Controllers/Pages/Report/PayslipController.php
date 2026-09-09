@@ -525,8 +525,8 @@ class PayslipController extends Controller
             }
         }
 
-        $this->xlsxAddCell($rows, $companyColumn . $startRow, $settings['company_name'] ?? 'A&D GROUP INCORPORATED', 1);
-        $this->xlsxAddCell($rows, $companyColumn . ($startRow + 1), $settings['company_address'] ?? 'Buenavista, Santiago City', 1);
+        $this->xlsxAddCell($rows, $companyColumn . $startRow, $plain($slip['branch_name'] ?? null, 'Unassigned Branch'), 1);
+        $this->xlsxAddCell($rows, $companyColumn . ($startRow + 1), $plain($slip['branch_address'] ?? null, 'No branch address recorded'), 1);
         $this->xlsxAddCell($rows, 'J' . $startRow, $settings['copy_label'] ?? 'OFFICE COPY', 3);
 
         $this->xlsxAddPair($rows, $startRow + 2, 'A', 'Name of employee', $plain($slip['employee_name'] ?? null));
@@ -1068,6 +1068,7 @@ class PayslipController extends Controller
         $onHold       = $filters['on_hold'];
 
         $employee = DB::table('employee as e')
+            ->leftJoin('combranch as b', 'b.id', '=', 'e.branch')
             ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
             ->leftJoin('emposition as p', 'p.id', '=', 'e.empos')
             ->leftJoin('emsalary as es', 'es.emid', '=', 'e.id')
@@ -1085,6 +1086,8 @@ class PayslipController extends Controller
                 'e.lname',
                 'e.fname',
                 'e.mname',
+                'b.name as branch_name',
+                'b.address as branch_address',
                 'd.name as department_name',
                 'p.title as position_name',
                 'sg.code as salary_grade_code',
@@ -1214,6 +1217,8 @@ class PayslipController extends Controller
             'employee_no' => $employee->ecode ?: ($employee->dtrid ?: $employee->id),
             'acct_no' => $employee->bankacc ?? '',
             'employee_name' => $this->formatEmployeeName($employee->lname ?? '', $employee->fname ?? '', $employee->mname ?? ''),
+            'branch_name' => $employee->branch_name ?? '',
+            'branch_address' => $employee->branch_address ?? '',
             'department_name' => $this->resolveDepartmentName($employee),
             'position_name' => $this->resolvePositionName($employee),
             'salary_grade_code' => $employee->salary_grade_code ?? '',
