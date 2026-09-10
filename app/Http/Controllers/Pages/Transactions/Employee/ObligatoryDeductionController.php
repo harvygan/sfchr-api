@@ -117,9 +117,10 @@ class ObligatoryDeductionController extends Controller
             ])
             ->map(function ($row) {
                 return [
-                    'id'   => (int) $row->id,
-                    'code' => $row->code ?? ('DED-' . $row->id),
-                    'name' => $row->name ?? '',
+                    'id'             => (int) $row->id,
+                    'code'           => $row->code ?? ('DED-' . $row->id),
+                    'name'           => $row->name ?? '',
+                    'exemption_key'  => $this->deductionExemptionKey($row),
                 ];
             })
             ->values();
@@ -135,6 +136,11 @@ class ObligatoryDeductionController extends Controller
 
         if (Schema::hasColumn('employee', 'obligatory_deduction_exempt')) {
             $employeeSelect[] = 'employee.obligatory_deduction_exempt';
+        }
+        foreach (array_values($this->contributionExemptionFields()) as $field) {
+            if (Schema::hasColumn('employee', $field)) {
+                $employeeSelect[] = 'employee.' . $field;
+            }
         }
 
         $employees = EmployeeModel::query()
@@ -178,12 +184,15 @@ class ObligatoryDeductionController extends Controller
 
         $rows = [];
         foreach ($employees as $index => $employee) {
-            $isExempt = (int) ($employee->obligatory_deduction_exempt ?? 0) === 1;
+            $exemptions = $this->employeeExemptions($employee);
             $row = [
                 'no'            => $index + 1,
                 'employee_id'   => (int) $employee->id,
                 'employee_name' => $this->employeeName($employee),
-                'exempt'        => $isExempt,
+                'exempt'        => $exemptions['legacy'],
+                'sss_exempt'    => $exemptions['sss'],
+                'philhealth_exempt' => $exemptions['philhealth'],
+                'pagibig_exempt' => $exemptions['pagibig'],
                 'bs'            => (float) ($salaryMap[$employee->id]->bs ?? 0),
                 'values'        => [],
             ];
@@ -192,7 +201,7 @@ class ObligatoryDeductionController extends Controller
                 $deductionValues = $valueMap[$employee->id][$column['id']] ?? [];
                 $automaticAmount = (float) ($deductionValues['eeamt'] ?? 0);
                 $additionalAmount = (float) ($deductionValues['dextra'] ?? 0);
-                $row['values'][$column['id']] = $isExempt
+                $row['values'][$column['id']] = $this->deductionIsExempt($column, $exemptions)
                     ? $additionalAmount
                     : $automaticAmount + $additionalAmount;
             }
@@ -227,6 +236,11 @@ class ObligatoryDeductionController extends Controller
 
             if (Schema::hasColumn('employee', 'obligatory_deduction_exempt')) {
                 $employeeSelect[] = 'employee.obligatory_deduction_exempt';
+            }
+            foreach (array_values($this->contributionExemptionFields()) as $field) {
+                if (Schema::hasColumn('employee', $field)) {
+                    $employeeSelect[] = 'employee.' . $field;
+                }
             }
 
             $employees = EmployeeModel::query()
@@ -281,6 +295,7 @@ class ObligatoryDeductionController extends Controller
 
             foreach ($employees as $employee) {
                 $salary = $salaryRows[$employee->id] ?? null;
+                $exemptions = $this->employeeExemptions($employee);
 
                 $monthlySalary = (float) ($salary->sgamount ?? 0);
                 $halfSalary = (float) ($salary->sghalf ?? 0);
@@ -333,7 +348,7 @@ class ObligatoryDeductionController extends Controller
                         $employerContribution *= ((float) ($deduction->emcontri ?? 0) / 100);
                     }
 
-                    if ((int) ($employee->obligatory_deduction_exempt ?? 0) === 1) {
+                    if ($this->deductionIsExempt($deduction, $exemptions)) {
                         $employeeContribution = 0;
                         $employerContribution = 0;
                     }
@@ -408,28 +423,79 @@ class ObligatoryDeductionController extends Controller
     {
         $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'contribution' => ['nullable', Rule::in(array_keys($this->contributionExemptionFields()))],
             'exempt' => ['required', 'boolean'],
         ]);
 
-        if (! Schema::hasColumn('employee', 'obligatory_deduction_exempt')) {
+        $employee = EmployeeModel::query()->findOrFail((int) $validated['employee_id']);
+        $newValue = (int) $validated['exempt'];
+        $contribution = $validated['contribution'] ?? null;
+
+        if ($contribution === null) {
+            if (! Schema::hasColumn('employee', 'obligatory_deduction_exempt')) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'The obligatory deduction exemption field is not available yet.',
+                ], 422);
+            }
+
+            $payload = ['obligatory_deduction_exempt' => $newValue];
+            foreach (array_values($this->contributionExemptionFields()) as $field) {
+                if (Schema::hasColumn('employee', $field)) {
+                    $payload[$field] = $newValue;
+                }
+            }
+            $employee->update($payload);
+
+            $this->logActivity(
+                actionKey: 'update',
+                activity: sprintf(
+                    'Updated all obligatory deduction exemptions: employee=%s; status=%s.',
+                    $this->employeeName($employee),
+                    $newValue === 1 ? 'Exempt' : 'Included'
+                ),
+                employeeId: (int) $employee->id
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => $newValue === 1
+                    ? 'Employee marked exempt from all automatic obligatory deductions.'
+                    : 'Employee included in all automatic obligatory deductions.',
+                'exempt' => $newValue === 1,
+            ]);
+        }
+
+        $field = $this->contributionExemptionFields()[$contribution];
+        if (! Schema::hasColumn('employee', $field)) {
             return response()->json([
                 'success' => false,
-                'message' => 'The obligatory deduction exemption field is not available yet.',
+                'message' => 'The contribution exemption fields are not available yet. Run the latest migration first.',
             ], 422);
         }
 
-        $employee = EmployeeModel::query()->findOrFail((int) $validated['employee_id']);
-        $oldValue = (int) ($employee->obligatory_deduction_exempt ?? 0);
-        $newValue = (int) $validated['exempt'];
+        $oldValue = (int) ($employee->{$field} ?? 0);
 
-        $employee->update([
-            'obligatory_deduction_exempt' => $newValue,
-        ]);
+        $payload = [$field => $newValue];
+        // A specific choice switches the employee from the legacy global
+        // exemption to the independent contribution settings.
+        if (Schema::hasColumn('employee', 'obligatory_deduction_exempt')) {
+            $payload['obligatory_deduction_exempt'] = 0;
+        }
+        $employee->update($payload);
+
+        $labels = [
+            'sss' => 'SSS',
+            'philhealth' => 'PhilHealth',
+            'pagibig' => 'Pag-IBIG/HDMF',
+        ];
+        $label = $labels[$contribution] ?? ucfirst($contribution);
 
         $this->logActivity(
             actionKey: 'update',
             activity: sprintf(
-                'Updated obligatory deduction exemption: employee=%s; status=%s -> %s.',
+                'Updated %s deduction exemption: employee=%s; status=%s -> %s.',
+                $label,
                 $this->employeeName($employee),
                 $oldValue === 1 ? 'Exempt' : 'Included',
                 $newValue === 1 ? 'Exempt' : 'Included'
@@ -440,9 +506,10 @@ class ObligatoryDeductionController extends Controller
         return response()->json([
             'success' => true,
             'message' => $newValue === 1
-                ? 'Employee marked as exempt from automatic obligatory deductions.'
-                : 'Employee included in automatic obligatory deductions.',
+                ? $label . ' contribution exemption enabled.'
+                : $label . ' contribution exemption disabled.',
             'exempt' => $newValue === 1,
+            'contribution' => $contribution,
         ]);
     }
 
@@ -878,6 +945,65 @@ class ObligatoryDeductionController extends Controller
             ($employee->fname ?? '') .
             (!empty($employee->mname) ? ' ' . $employee->mname : '')
         );
+    }
+
+    private function contributionExemptionFields(): array
+    {
+        return [
+            'sss' => 'sss_exempt',
+            'philhealth' => 'philhealth_exempt',
+            'pagibig' => 'pagibig_exempt',
+        ];
+    }
+
+    private function employeeExemptions($employee): array
+    {
+        $legacy = (int) ($employee->obligatory_deduction_exempt ?? 0) === 1;
+
+        return [
+            'legacy' => $legacy,
+            'sss' => $legacy || (int) ($employee->sss_exempt ?? 0) === 1,
+            'philhealth' => $legacy || (int) ($employee->philhealth_exempt ?? 0) === 1,
+            'pagibig' => $legacy || (int) ($employee->pagibig_exempt ?? 0) === 1,
+        ];
+    }
+
+    private function deductionExemptionKey($deduction): ?string
+    {
+        $code = strtolower(trim((string) ($deduction->code ?? '')));
+        $name = strtolower(trim((string) ($deduction->name ?? '')));
+        $text = preg_replace('/[^a-z0-9]+/', ' ', $code . ' ' . $name) ?? '';
+
+        // Loans are separate deductions and should not be removed when the
+        // employee is exempt from the corresponding statutory contribution.
+        if (str_contains($text, 'loan')) {
+            return null;
+        }
+
+        if (str_contains($text, 'sss')) {
+            return 'sss';
+        }
+
+        if (str_contains($text, 'philhealth') || str_contains($text, 'phil health') || str_contains($text, 'phic')) {
+            return 'philhealth';
+        }
+
+        if (str_contains($text, 'pagibig') || str_contains($text, 'pag ibig') || str_contains($text, 'hdmf')) {
+            return 'pagibig';
+        }
+
+        return null;
+    }
+
+    private function deductionIsExempt($deduction, array $exemptions): bool
+    {
+        if (($exemptions['legacy'] ?? false) === true) {
+            return true;
+        }
+
+        $key = $this->deductionExemptionKey($deduction);
+
+        return $key !== null && ($exemptions[$key] ?? false) === true;
     }
 
     private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void

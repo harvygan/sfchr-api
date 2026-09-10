@@ -104,6 +104,31 @@ class ObligatoryDeductionPayrollContractTest extends TestCase
         self::assertStringContainsString("obligatory_deduction_exempt'", $migration);
     }
 
+    public function test_obligatory_exemption_can_be_selected_per_contribution(): void
+    {
+        $controller = $this->source('app/Http/Controllers/Pages/Transactions/Employee/ObligatoryDeductionController.php');
+        $service = $this->source('app/Services/Payroll/PayrollSalaryGenerationService.php');
+        $script = $this->source('public/js/transaction/employee/obligatory_deduction.js');
+        $migration = $this->source('database/migrations/2026_09_10_000005_add_contribution_exemptions_to_employee_table.php');
+
+        foreach (['sss_exempt', 'philhealth_exempt', 'pagibig_exempt'] as $field) {
+            self::assertStringContainsString($field, $controller);
+            self::assertStringContainsString($field, $migration);
+        }
+
+        self::assertStringContainsString("'contribution'", $controller);
+        self::assertStringContainsString('deductionExemptionKey', $controller);
+        self::assertStringContainsString('deductionExemptionKey', $service);
+        self::assertStringContainsString("contribution: contribution", $script);
+        self::assertStringContainsString('function buildExemptionHead', $script);
+        self::assertStringContainsString('function loadExemptions', $script);
+        self::assertStringContainsString("id=\"exemptionBranch\"", $this->source('resources/views/pages/transaction/employee/obligatory_deduction.blade.php'));
+        self::assertStringContainsString("id=\"exemptionDepartment\"", $this->source('resources/views/pages/transaction/employee/obligatory_deduction.blade.php'));
+        self::assertStringContainsString("$('#exemptionPeriod').select2", $script);
+        self::assertStringContainsString('sourceColumns = columns && columns.length ? columns : currentColumns', $script);
+        self::assertStringContainsString("id=\"btnExempt\"", $this->source('resources/views/pages/transaction/employee/obligatory_deduction.blade.php'));
+    }
+
     public function test_saving_additional_amounts_runs_automatic_recalculation_before_reload(): void
     {
         $script = $this->source('public/js/transaction/employee/obligatory_deduction.js');

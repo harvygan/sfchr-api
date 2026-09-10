@@ -4,7 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
-<link rel="stylesheet" href="{{ asset('assets/css/transaction/employee/obligatorydeduction.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/transaction/employee/obligatorydeduction.css') }}?v={{ filemtime(public_path('assets/css/transaction/employee/obligatorydeduction.css')) }}">
 @endpush
 
 @section('content')
@@ -15,7 +15,7 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Obligatory Deduction</h5>
-        <small class="text-muted">Check Exempt to skip automatic amounts. Additional entries still apply.</small>
+        <small class="text-muted">Use Exempt to choose contribution-specific exemptions. Additional entries still apply.</small>
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end od-toolbar">
@@ -29,6 +29,9 @@
         >
 
         @can('update obligatory deduction')
+        <button class="btn btn-outline-primary btn-sm px-3 fw-semibold" id="btnExempt" type="button">
+          <i class="bi bi-check2-square"></i> Exempt
+        </button>
         <button class="btn btn-success btn-sm px-3 fw-semibold" id="btnAdditional" type="button">
           <i class="bi bi-plus-circle"></i> Additional
         </button>
@@ -41,21 +44,21 @@
       <div class="od-filters">
         <div class="row g-3 align-items-end">
 
-          <div class="col-lg-3 col-md-6">
+           <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Branch</label>
             <select class="form-select" id="filterBranch">
               <option value="">All Branch</option>
             </select>
           </div>
 
-          <div class="col-lg-4 col-md-6">
+           <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Department</label>
             <select class="form-select" id="filterDepartment">
               <option value="">All Department</option>
             </select>
           </div>
 
-          <div class="col-lg-3 col-md-6">
+           <div class="col-lg-4 col-md-6">
             <label class="form-label fw-semibold mb-1">Monthly Period</label>
             <select class="form-select" id="filterPeriod">
               <option value="15" selected>15th of the Month</option>
@@ -64,14 +67,7 @@
             </select>
           </div>
 
-          <div class="col-lg-2 col-md-6">
-            <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
-            <div class="text-muted small">
-              Auto-load on filter change
-            </div>
-          </div>
-
-        </div>
+         </div>
       </div>
 
       <div class="table-shell">
@@ -95,6 +91,81 @@
     </div>
   </div>
 
+</div>
+
+<div class="modal fade" id="exemptionModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg rounded-3">
+
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title fw-bold mb-0">Exempt Obligatory Deduction</h5>
+          <small class="text-muted">Check an employee's contribution to exempt only that automatic deduction.</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="od-filters mb-3">
+          <div class="row g-3 align-items-end">
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Branch</label>
+            <select class="form-select form-select-sm" id="exemptionBranch">
+              <option value="">All Branch</option>
+            </select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Department</label>
+            <select class="form-select form-select-sm" id="exemptionDepartment">
+              <option value="">All Department</option>
+            </select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Monthly Period</label>
+            <select class="form-select form-select-sm" id="exemptionPeriod"></select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Search</label>
+            <input
+              type="text"
+              id="exemptionSearch"
+              class="form-control form-control-sm table-search"
+              placeholder="Search employee..."
+            >
+          </div>
+          </div>
+        </div>
+
+        <div class="table-shell modal-table-shell">
+          <div class="table-responsive">
+            <div class="table-scroll">
+              <table class="table table-hover align-middle mb-0 obligatoryTable" id="exemptionTable">
+                <thead>
+                  <tr id="exemptionHeadRow">
+                    <th class="col-no text-center">No.</th>
+                    <th class="col-name">Name</th>
+                    <th class="col-bs text-center">BS</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="dt-bottom-host" data-table-host="exemptionTable"></div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-danger fw-semibold" type="button" data-bs-dismiss="modal">
+          <i class="bi bi-x-lg"></i> Close
+        </button>
+      </div>
+
+    </div>
+  </div>
 </div>
 
 <div class="modal fade" id="additionalModal" tabindex="-1" aria-hidden="true">

@@ -165,7 +165,8 @@
    TABLE SHELL
 ========================================= */
 #obligatory_deduction .table-shell,
-#additionalModal .table-shell{
+#additionalModal .table-shell,
+#exemptionModal .table-shell{
   display:flex;
   flex-direction:column;
   flex:1 1 auto;
@@ -180,7 +181,8 @@
 }
 
 #obligatory_deduction .table-responsive,
-#additionalModal .table-responsive{
+#additionalModal .table-responsive,
+#exemptionModal .table-responsive{
   display:flex;
   flex-direction:column;
   flex:1 1 auto;
@@ -193,7 +195,8 @@
 }
 
 #obligatory_deduction .table-scroll,
-#additionalModal .table-scroll{
+#additionalModal .table-scroll,
+#exemptionModal .table-scroll{
   position:relative;
   flex:1 1 auto;
   min-height:0;
@@ -208,20 +211,23 @@
 }
 
 #obligatory_deduction .table-scroll::-webkit-scrollbar,
-#additionalModal .table-scroll::-webkit-scrollbar{
+#additionalModal .table-scroll::-webkit-scrollbar,
+#exemptionModal .table-scroll::-webkit-scrollbar{
   width:10px;
   height:10px;
 }
 
 #obligatory_deduction .table-scroll::-webkit-scrollbar-thumb,
-#additionalModal .table-scroll::-webkit-scrollbar-thumb{
+#additionalModal .table-scroll::-webkit-scrollbar-thumb,
+#exemptionModal .table-scroll::-webkit-scrollbar-thumb{
   background:#cbd5e1;
   border:2px solid #fff;
   border-radius:999px;
 }
 
 #obligatory_deduction .table-scroll::-webkit-scrollbar-track,
-#additionalModal .table-scroll::-webkit-scrollbar-track{
+#additionalModal .table-scroll::-webkit-scrollbar-track,
+#exemptionModal .table-scroll::-webkit-scrollbar-track{
   background:#fff;
 }
 
@@ -229,21 +235,27 @@
   max-height:50vh;
 }
 
+#exemptionModal .modal-table-shell .table-scroll{
+  max-height:60vh;
+}
+
 #obligatory_deduction .dataTables_wrapper,
-#additionalModal .dataTables_wrapper{
+#additionalModal .dataTables_wrapper,
+#exemptionModal .dataTables_wrapper{
   display:flex;
   flex-direction:column;
   flex:1 1 auto;
   min-height:0;
-  width:max-content;
+  width:100%;
   min-width:100%;
   overflow:visible;
 }
 
 #obligatory_deduction .dt-scroll,
-#additionalModal .dt-scroll{
+#additionalModal .dt-scroll,
+#exemptionModal .dt-scroll{
   display:block;
-  width:max-content;
+  width:100%;
   min-width:100%;
   overflow:visible;
 }
@@ -252,7 +264,8 @@
    EXTERNAL FOOTER HOST
 ========================================= */
 #obligatory_deduction .dt-bottom-host,
-#additionalModal .dt-bottom-host{
+#additionalModal .dt-bottom-host,
+#exemptionModal .dt-bottom-host{
   flex:0 0 auto;
   width:100%;
   min-width:0;
@@ -265,12 +278,14 @@
 }
 
 #obligatory_deduction .dt-bottom-host:empty,
-#additionalModal .dt-bottom-host:empty{
+#additionalModal .dt-bottom-host:empty,
+#exemptionModal .dt-bottom-host:empty{
   display:none;
 }
 
 #obligatory_deduction .dt-bottom,
-#additionalModal .dt-bottom{
+#additionalModal .dt-bottom,
+#exemptionModal .dt-bottom{
   display:grid;
   grid-template-columns:max-content 1fr max-content;
   align-items:center;
@@ -289,17 +304,22 @@
 #obligatory_deduction .dt-footer__paginate,
 #additionalModal .dt-footer__length,
 #additionalModal .dt-footer__info,
-#additionalModal .dt-footer__paginate{
+#additionalModal .dt-footer__paginate,
+#exemptionModal .dt-footer__length,
+#exemptionModal .dt-footer__info,
+#exemptionModal .dt-footer__paginate{
   min-width:0;
 }
 
 #obligatory_deduction .dt-footer__length,
-#additionalModal .dt-footer__length{
+#additionalModal .dt-footer__length,
+#exemptionModal .dt-footer__length{
   justify-self:start;
 }
 
 #obligatory_deduction .dt-footer__label,
-#additionalModal .dt-footer__label{
+#additionalModal .dt-footer__label,
+#exemptionModal .dt-footer__label{
   display:inline-flex;
   align-items:center;
   gap:8px;
@@ -311,7 +331,8 @@
 }
 
 #obligatory_deduction .dt-footer__select,
-#additionalModal .dt-footer__select{
+#additionalModal .dt-footer__select,
+#exemptionModal .dt-footer__select{
   width:70px;
   min-width:70px;
   height:36px;
@@ -326,13 +347,15 @@
 }
 
 #obligatory_deduction .dt-footer__select:focus,
-#additionalModal .dt-footer__select:focus{
+#additionalModal .dt-footer__select:focus,
+#exemptionModal .dt-footer__select:focus{
   border-color:rgba(43,87,154,.35);
   box-shadow:0 0 0 .15rem rgba(43,87,154,.10) !important;
 }
 
 #obligatory_deduction .dt-footer__info,
-#additionalModal .dt-footer__info{
+#additionalModal .dt-footer__info,
+#exemptionModal .dt-footer__info{
   text-align:center;
   color:#374151;
   font-size:14px;
@@ -341,7 +364,8 @@
 }
 
 #obligatory_deduction .dt-footer__paginate,
-#additionalModal .dt-footer__paginate{
+#additionalModal .dt-footer__paginate,
+#exemptionModal .dt-footer__paginate{
   justify-self:end;
   display:flex;
   align-items:center;
@@ -350,7 +374,8 @@
 }
 
 #obligatory_deduction .dt-page-btn,
-#additionalModal .dt-page-btn{
+#additionalModal .dt-page-btn,
+#exemptionModal .dt-page-btn{
   border:1px solid transparent;
   background:#fff;
   color:#475569;
@@ -369,14 +394,16 @@
 }
 
 #obligatory_deduction .dt-page-btn:hover:not(.is-disabled):not(.is-active),
-#additionalModal .dt-page-btn:hover:not(.is-disabled):not(.is-active){
+#additionalModal .dt-page-btn:hover:not(.is-disabled):not(.is-active),
+#exemptionModal .dt-page-btn:hover:not(.is-disabled):not(.is-active){
   background:#f8fafc;
   border-color:rgba(15,23,42,.10);
   color:#111827;
 }
 
 #obligatory_deduction .dt-page-btn.is-active,
-#additionalModal .dt-page-btn.is-active{
+#additionalModal .dt-page-btn.is-active,
+#exemptionModal .dt-page-btn.is-active{
   background:#fff;
   border-color:rgba(15,23,42,.14);
   color:#111827;
@@ -384,7 +411,8 @@
 }
 
 #obligatory_deduction .dt-page-btn.is-disabled,
-#additionalModal .dt-page-btn.is-disabled{
+#additionalModal .dt-page-btn.is-disabled,
+#exemptionModal .dt-page-btn.is-disabled{
   opacity:.45;
   cursor:not-allowed;
 }
@@ -459,18 +487,41 @@
 
 #obligTable .col-no,
 #additionalTable .col-no{
-  min-width:80px;
-  width:80px;
+  min-width:64px;
+  width:64px;
 }
 
 #obligTable .col-name,
 #additionalTable .col-name{
-  min-width:240px;
+  min-width:0;
+  width:210px;
+  max-width:210px;
 }
 
-#obligTable .col-exempt{
-  min-width:100px;
-  width:100px;
+#exemptionTable .col-no{
+  min-width:64px;
+  width:64px;
+}
+
+#exemptionTable .col-name{
+  min-width:220px;
+  width:auto;
+}
+
+#exemptionTable .col-bs{
+  min-width:120px;
+  width:120px;
+}
+
+#exemptionTable .col-exemption,
+#exemptionTable .col-dynamic{
+  min-width:120px;
+  width:120px;
+}
+
+#exemptionTable thead th:not(:nth-child(2)),
+#exemptionTable tbody td:not(:nth-child(2)){
+  text-align:center;
 }
 
 #obligTable .col-bs{
@@ -489,7 +540,17 @@
   overflow:hidden;
 }
 
+#exemptionModal .modal-content{
+  border:0;
+  border-radius:8px;
+  overflow:hidden;
+}
+
 #additionalModal .modal-header{
+  border-bottom:1px solid rgba(15,23,42,.08);
+}
+
+#exemptionModal .modal-header{
   border-bottom:1px solid rgba(15,23,42,.08);
 }
 
@@ -515,6 +576,10 @@
     width:100%;
   }
 
+  #exemptionSearch{
+    width:100%;
+  }
+
   .od-section-head{
     grid-template-columns:1fr;
     align-items:start;
@@ -529,7 +594,8 @@
 
 @media (max-width: 767.98px){
   #obligatory_deduction .dt-bottom,
-  #additionalModal .dt-bottom{
+  #additionalModal .dt-bottom,
+  #exemptionModal .dt-bottom{
     grid-template-columns:1fr;
     gap:.65rem;
   }
@@ -539,18 +605,23 @@
   #obligatory_deduction .dt-footer__paginate,
   #additionalModal .dt-footer__length,
   #additionalModal .dt-footer__info,
-  #additionalModal .dt-footer__paginate{
+  #additionalModal .dt-footer__paginate,
+  #exemptionModal .dt-footer__length,
+  #exemptionModal .dt-footer__info,
+  #exemptionModal .dt-footer__paginate{
     justify-self:stretch;
   }
 
   #obligatory_deduction .dt-footer__info,
-  #additionalModal .dt-footer__info{
+  #additionalModal .dt-footer__info,
+  #exemptionModal .dt-footer__info{
     text-align:left;
     white-space:normal;
   }
 
   #obligatory_deduction .dt-footer__paginate,
-  #additionalModal .dt-footer__paginate{
+  #additionalModal .dt-footer__paginate,
+  #exemptionModal .dt-footer__paginate{
     justify-self:start;
     flex-wrap:wrap;
   }

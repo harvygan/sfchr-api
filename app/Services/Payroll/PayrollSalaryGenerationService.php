@@ -55,6 +55,11 @@ class PayrollSalaryGenerationService
         if (Schema::hasColumn('employee', 'obligatory_deduction_exempt')) {
             $employeeSelect[] = 'e.obligatory_deduction_exempt';
         }
+        foreach (['sss_exempt', 'philhealth_exempt', 'pagibig_exempt'] as $field) {
+            if (Schema::hasColumn('employee', $field)) {
+                $employeeSelect[] = 'e.' . $field;
+            }
+        }
 
         $query = DB::table('employee as e')
             ->join('emsalary as es', 'es.emid', '=', 'e.id')
@@ -697,6 +702,7 @@ class PayrollSalaryGenerationService
         $basicSalary = $this->computeBasicSalary($employee, $salaryGrade, $dateFrom, $dateTo, $cutoff, $coverageType);
         $sssId = $this->regularSssDeductionId();
         $obligatoryDeductionExempt = (int) ($employee->obligatory_deduction_exempt ?? 0) === 1;
+        $contributionExemptions = $this->employeeContributionExemptions($employee);
         $previousSecondQuincena = $this->previousSecondQuincenaNet($employeeId, $month, $year);
 
         $releaseRows = [];
@@ -807,7 +813,7 @@ class PayrollSalaryGenerationService
         // or a custom date range and must not replace the monthly SSS base.
         $scheduledSssRow = null;
 
-        foreach ($this->scheduledDeductions($employeeId, $cutoff, $obligatoryDeductionExempt) as $row) {
+        foreach ($this->scheduledDeductions($employeeId, $cutoff, $obligatoryDeductionExempt, $contributionExemptions) as $row) {
             $payId = (int) ($row->payid ?? 0);
             if ($sssId && $payId === $sssId) {
                 $scheduledSssRow = $row;
@@ -895,7 +901,7 @@ class PayrollSalaryGenerationService
         $hasAdditionalSss = $scheduledSssRow !== null
             && (float) ($scheduledSssRow->dextra ?? 0) !== 0.0;
 
-        if ($sssId && $sssScheduleRates !== null && (! $obligatoryDeductionExempt || $hasAdditionalSss)) {
+        if ($sssId && $sssScheduleRates !== null && (! $contributionExemptions['sss'] || $hasAdditionalSss)) {
             $hasSavedSssAmount = $scheduledSssRow !== null
                 && (
                     (float) ($scheduledSssRow->eeamt ?? 0) !== 0.0
@@ -2153,7 +2159,7 @@ class PayrollSalaryGenerationService
             ]);
     }
 
-    private function scheduledDeductions(int $employeeId, int $cutoff, bool $obligatoryDeductionExempt = false): Collection
+    private function scheduledDeductions(int $employeeId, int $cutoff, bool $obligatoryDeductionExempt = false, array $contributionExemptions = []): Collection
     {
         if (!Schema::hasTable('emdeduc') || !Schema::hasTable('deducsched') || !Schema::hasTable('deduction')) {
             return collect();
@@ -2171,13 +2177,7 @@ class PayrollSalaryGenerationService
 
         $erSelect = $erColumn ? "COALESCE(ed.{$erColumn},0)" : '0';
         $extraSelect = $extraColumn ? "COALESCE(ed.{$extraColumn},0)" : '0';
-        $eeAmountSelect = $obligatoryDeductionExempt
-            ? "(0 + {$extraSelect}) as eeamt"
-            : "(COALESCE(ed.{$eeColumn},0) + {$extraSelect}) as eeamt";
-
-        if ($obligatoryDeductionExempt) {
-            $erSelect = '0';
-        }
+        $eeAmountSelect = "(COALESCE(ed.{$eeColumn},0) + {$extraSelect}) as eeamt";
 
         $query = DB::table('emdeduc as ed')
             ->join('deduction as d', 'd.id', '=', 'ed.deducid')
@@ -2194,8 +2194,20 @@ class PayrollSalaryGenerationService
         }
 
         return $query
-            ->selectRaw("d.id as payid, {$eeAmountSelect}, {$extraSelect} as dextra, {$erSelect} as eramt, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon")
+            ->selectRaw("d.id as payid, {$eeAmountSelect}, {$extraSelect} as dextra, {$erSelect} as eramt, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon, COALESCE(d.code,'') as code, COALESCE(d.name,'') as name")
             ->get()
+            ->map(function ($row) use ($obligatoryDeductionExempt, $contributionExemptions) {
+                $key = $this->deductionExemptionKey($row);
+                $isExempt = $obligatoryDeductionExempt
+                    || ($key !== null && ($contributionExemptions[$key] ?? false) === true);
+
+                if ($isExempt) {
+                    $row->eeamt = (float) ($row->dextra ?? 0);
+                    $row->eramt = 0.0;
+                }
+
+                return $row;
+            })
             ->filter(fn ($row) => (float) $row->eeamt != 0.0 || (float) $row->eramt != 0.0)
             ->values();
     }
@@ -3062,6 +3074,42 @@ class PayrollSalaryGenerationService
             ->first(['id']);
 
         return $fallback ? (int) $fallback->id : null;
+    }
+
+    private function employeeContributionExemptions(object $employee): array
+    {
+        $legacy = (int) ($employee->obligatory_deduction_exempt ?? 0) === 1;
+
+        return [
+            'sss' => $legacy || (int) ($employee->sss_exempt ?? 0) === 1,
+            'philhealth' => $legacy || (int) ($employee->philhealth_exempt ?? 0) === 1,
+            'pagibig' => $legacy || (int) ($employee->pagibig_exempt ?? 0) === 1,
+        ];
+    }
+
+    private function deductionExemptionKey($deduction): ?string
+    {
+        $code = strtolower(trim((string) ($deduction->code ?? '')));
+        $name = strtolower(trim((string) ($deduction->name ?? '')));
+        $text = preg_replace('/[^a-z0-9]+/', ' ', $code . ' ' . $name) ?? '';
+
+        if (str_contains($text, 'loan')) {
+            return null;
+        }
+
+        if (str_contains($text, 'sss')) {
+            return 'sss';
+        }
+
+        if (str_contains($text, 'philhealth') || str_contains($text, 'phil health') || str_contains($text, 'phic')) {
+            return 'philhealth';
+        }
+
+        if (str_contains($text, 'pagibig') || str_contains($text, 'pag ibig') || str_contains($text, 'hdmf')) {
+            return 'pagibig';
+        }
+
+        return null;
     }
 
     private function sssContributionFromBase(int $sssId, float $sssBase): array
