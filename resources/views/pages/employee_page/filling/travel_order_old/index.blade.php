@@ -510,6 +510,6 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/employee_page/filling/travel_order/travel_order.js') }}"></script>
+<script src="{{ asset('js/employee_page/filling/travel_order/travel_order.js') }}?v={{ filemtime(public_path('js/employee_page/filling/travel_order/travel_order.js')) }}"></script>
 <script src="{{ asset('js/employee_page/filling/travel_order/travel_order_print.js') }}"></script>
 @endpush

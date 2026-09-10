@@ -97,3 +97,116 @@ function ajaxRequestWithLoad({
         }
     });
 }
+
+/*
+ * Employee filing submit guard.
+ *
+ * This is intentionally opt-in.  It does not intercept every AJAX request or
+ * every form in the application; employee filing scripts call it immediately
+ * before they send a create/update request.
+ */
+(function (window, $) {
+    const states = new WeakMap();
+
+    function resolveElement(target) {
+        if (!target) {
+            return null;
+        }
+
+        if (target.jquery) {
+            return target[0] || null;
+        }
+
+        if (typeof target === 'string') {
+            return document.querySelector(target);
+        }
+
+        return target instanceof Element ? target : null;
+    }
+
+    function controlsFor(element) {
+        if (element.matches('button, input[type="submit"]')) {
+            return $(element);
+        }
+
+        return $(element).find('button[type="submit"], button:not([type]), input[type="submit"]');
+    }
+
+    function setControlContent(control, content) {
+        if (control.tagName === 'INPUT') {
+            control.value = content;
+            return;
+        }
+
+        control.innerHTML = content;
+    }
+
+    function begin(target) {
+        const element = resolveElement(target);
+
+        if (!element) {
+            return true;
+        }
+
+        if (states.has(element)) {
+            return false;
+        }
+
+        const records = [];
+        controlsFor(element).each(function () {
+            records.push({
+                control: this,
+                disabled: this.disabled,
+                content: this.tagName === 'INPUT' ? this.value : this.innerHTML,
+                ariaBusy: this.getAttribute('aria-busy')
+            });
+
+            this.disabled = true;
+            this.setAttribute('aria-busy', 'true');
+            setControlContent(
+                this,
+                this.tagName === 'INPUT'
+                    ? 'Submitting...'
+                    : '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Submitting...'
+            );
+        });
+
+        states.set(element, records);
+        return true;
+    }
+
+    function end(target) {
+        const element = resolveElement(target);
+
+        if (!element) {
+            return;
+        }
+
+        const records = states.get(element);
+        if (!records) {
+            return;
+        }
+
+        records.forEach(function (record) {
+            record.control.disabled = record.disabled;
+            setControlContent(record.control, record.content);
+
+            if (record.ariaBusy === null) {
+                record.control.removeAttribute('aria-busy');
+            } else {
+                record.control.setAttribute('aria-busy', record.ariaBusy);
+            }
+        });
+
+        states.delete(element);
+    }
+
+    function active(target) {
+        const element = resolveElement(target);
+        return Boolean(element && states.has(element));
+    }
+
+    window.employeeSubmitGuardBegin = begin;
+    window.employeeSubmitGuardEnd = end;
+    window.employeeSubmitGuardActive = active;
+})(window, window.jQuery);

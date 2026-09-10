@@ -698,5 +698,5 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/employee_page/filling/leave/leave.js') }}"></script>
+<script src="{{ asset('js/employee_page/filling/leave/leave.js') }}?v={{ filemtime(public_path('js/employee_page/filling/leave/leave.js')) }}"></script>
 @endpush

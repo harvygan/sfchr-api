@@ -224,5 +224,5 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/employee_page/filling/overtime_claim/overtime_claim.js') }}"></script>
+<script src="{{ asset('js/employee_page/filling/overtime_claim/overtime_claim.js') }}?v={{ filemtime(public_path('js/employee_page/filling/overtime_claim/overtime_claim.js')) }}"></script>
 @endpush

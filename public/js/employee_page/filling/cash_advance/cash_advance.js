@@ -228,6 +228,11 @@ $(function () {
             return;
         }
 
+        const form = this;
+        if (!employeeSubmitGuardBegin(form)) {
+            return;
+        }
+
         request({
             method: 'POST',
             url: ROUTES.store,
@@ -235,12 +240,14 @@ $(function () {
             processData: false,
             contentType: false,
             successCallback: function (response) {
+                employeeSubmitGuardEnd(form);
                 $('#cashAdvanceModal').modal('hide');
                 $('#cashAdvanceForm')[0].reset();
                 Swal.fire('Saved', response.message || 'Cash advance request submitted.', 'success');
                 loadRows();
             },
             errorCallback: function (xhr) {
+                employeeSubmitGuardEnd(form);
                 validationError(xhr, 'Failed to submit cash advance request.');
             }
         });
@@ -253,8 +260,13 @@ $(function () {
     $('#additionalDeductionForm').on('submit', function (event) {
         event.preventDefault();
         const id = $('#additionalChargeId').val();
+        const form = this;
+        if (!employeeSubmitGuardBegin(form)) {
+            return;
+        }
+
         request({ method: 'POST', url: ROUTES.additionalDeduction.replace('__ID__', id), data: new FormData(this), processData: false, contentType: false,
-            successCallback: response => { $('#additionalDeductionModal').modal('hide'); Swal.fire('Submitted', response.message || 'Additional deduction request submitted.', 'success'); loadRows(); },
-            errorCallback: xhr => validationError(xhr, 'Failed to submit additional deduction request.') });
+            successCallback: response => { employeeSubmitGuardEnd(form); $('#additionalDeductionModal').modal('hide'); Swal.fire('Submitted', response.message || 'Additional deduction request submitted.', 'success'); loadRows(); },
+            errorCallback: xhr => { employeeSubmitGuardEnd(form); validationError(xhr, 'Failed to submit additional deduction request.'); } });
     });
 });

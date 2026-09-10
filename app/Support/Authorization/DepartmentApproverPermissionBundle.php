@@ -14,6 +14,7 @@ final class DepartmentApproverPermissionBundle
         'retention_withdrawal' => ['operations manager retention withdrawal approvals approve', 'operations manager retention withdrawal approvals view'],
         'cash_advance' => ['operations manager cash advance approvals approve', 'operations manager cash advance approvals view'],
         'government_loan' => ['employee government loan approvals approve', 'employee government loan approvals view'],
+        'service_charge' => ['employee service charge approval approve', 'employee service charge approval view'],
     ];
 
     /**
@@ -27,6 +28,7 @@ final class DepartmentApproverPermissionBundle
         'operations manager retention withdrawal approvals reject',
         'operations manager cash advance approvals reject',
         'employee government loan approvals reject',
+        'employee service charge approval disapprove',
     ];
 
     /** @return array<int, string> */

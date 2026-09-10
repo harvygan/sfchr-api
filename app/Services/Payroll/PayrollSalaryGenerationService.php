@@ -35,24 +35,30 @@ class PayrollSalaryGenerationService
 
     public function employeeQuery(?int $branchId, ?int $departmentId, int $onHold = 0, ?int $employeeId = null)
     {
+        $employeeSelect = [
+            'e.id',
+            'e.dtrid',
+            'e.ecode',
+            'e.bankacc',
+            'e.lname',
+            'e.fname',
+            'e.mname',
+            'e.branch',
+            'e.dept',
+            'e.employee_type',
+            'e.work_category',
+            'es.salid',
+            'es.emstat',
+            'es.ohs',
+        ];
+
+        if (Schema::hasColumn('employee', 'obligatory_deduction_exempt')) {
+            $employeeSelect[] = 'e.obligatory_deduction_exempt';
+        }
+
         $query = DB::table('employee as e')
             ->join('emsalary as es', 'es.emid', '=', 'e.id')
-            ->select([
-                'e.id',
-                'e.dtrid',
-                'e.ecode',
-                'e.bankacc',
-                'e.lname',
-                'e.fname',
-                'e.mname',
-                'e.branch',
-                'e.dept',
-                'e.employee_type',
-                'e.work_category',
-                'es.salid',
-                'es.emstat',
-                'es.ohs',
-            ])
+            ->select($employeeSelect)
             ->where('e.emrem', 1)
             ->when($branchId, fn ($q) => $q->where('e.branch', $branchId))
             ->when($departmentId, fn ($q) => $q->where('e.dept', $departmentId))
@@ -690,6 +696,7 @@ class PayrollSalaryGenerationService
         $employeeId = (int) $employee->id;
         $basicSalary = $this->computeBasicSalary($employee, $salaryGrade, $dateFrom, $dateTo, $cutoff, $coverageType);
         $sssId = $this->regularSssDeductionId();
+        $obligatoryDeductionExempt = (int) ($employee->obligatory_deduction_exempt ?? 0) === 1;
         $previousSecondQuincena = $this->previousSecondQuincenaNet($employeeId, $month, $year);
 
         $releaseRows = [];
@@ -800,7 +807,7 @@ class PayrollSalaryGenerationService
         // or a custom date range and must not replace the monthly SSS base.
         $scheduledSssRow = null;
 
-        foreach ($this->scheduledDeductions($employeeId, $cutoff) as $row) {
+        foreach ($this->scheduledDeductions($employeeId, $cutoff, $obligatoryDeductionExempt) as $row) {
             $payId = (int) ($row->payid ?? 0);
             if ($sssId && $payId === $sssId) {
                 $scheduledSssRow = $row;
@@ -872,7 +879,7 @@ class PayrollSalaryGenerationService
             }
         }
 
-        foreach ($this->withholdingTaxRows($employeeId, $cutoff) as $row) {
+        foreach ($this->withholdingTaxRows($employeeId, $cutoff, $obligatoryDeductionExempt) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $this->addReleaseRow($releaseRows, 7, $payId, $amount, 0, 0);
@@ -885,7 +892,10 @@ class PayrollSalaryGenerationService
             ? $this->deductionScheduleRates($sssId, $cutoff)
             : null;
 
-        if ($sssId && $sssScheduleRates !== null) {
+        $hasAdditionalSss = $scheduledSssRow !== null
+            && (float) ($scheduledSssRow->dextra ?? 0) !== 0.0;
+
+        if ($sssId && $sssScheduleRates !== null && (! $obligatoryDeductionExempt || $hasAdditionalSss)) {
             $hasSavedSssAmount = $scheduledSssRow !== null
                 && (
                     (float) ($scheduledSssRow->eeamt ?? 0) !== 0.0
@@ -2143,7 +2153,7 @@ class PayrollSalaryGenerationService
             ]);
     }
 
-    private function scheduledDeductions(int $employeeId, int $cutoff): Collection
+    private function scheduledDeductions(int $employeeId, int $cutoff, bool $obligatoryDeductionExempt = false): Collection
     {
         if (!Schema::hasTable('emdeduc') || !Schema::hasTable('deducsched') || !Schema::hasTable('deduction')) {
             return collect();
@@ -2161,6 +2171,13 @@ class PayrollSalaryGenerationService
 
         $erSelect = $erColumn ? "COALESCE(ed.{$erColumn},0)" : '0';
         $extraSelect = $extraColumn ? "COALESCE(ed.{$extraColumn},0)" : '0';
+        $eeAmountSelect = $obligatoryDeductionExempt
+            ? "(0 + {$extraSelect}) as eeamt"
+            : "(COALESCE(ed.{$eeColumn},0) + {$extraSelect}) as eeamt";
+
+        if ($obligatoryDeductionExempt) {
+            $erSelect = '0';
+        }
 
         $query = DB::table('emdeduc as ed')
             ->join('deduction as d', 'd.id', '=', 'ed.deducid')
@@ -2177,7 +2194,7 @@ class PayrollSalaryGenerationService
         }
 
         return $query
-            ->selectRaw("d.id as payid, (COALESCE(ed.{$eeColumn},0) + {$extraSelect}) as eeamt, {$extraSelect} as dextra, {$erSelect} as eramt, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon")
+            ->selectRaw("d.id as payid, {$eeAmountSelect}, {$extraSelect} as dextra, {$erSelect} as eramt, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->eeamt != 0.0 || (float) $row->eramt != 0.0)
             ->values();
@@ -2739,16 +2756,25 @@ class PayrollSalaryGenerationService
             ->values();
     }
 
-    private function withholdingTaxRows(int $employeeId, int $cutoff): Collection
+    private function withholdingTaxRows(int $employeeId, int $cutoff, bool $obligatoryDeductionExempt = false): Collection
     {
         if (!Schema::hasTable('emdeduc') || !Schema::hasTable('deduction') || !Schema::hasTable('deducsched')) {
             return collect();
         }
 
         $eeColumn = $this->firstExistingColumn('emdeduc', ['amt', 'eeamt', 'amount']);
+        $extraColumn = $this->firstExistingColumn('emdeduc', ['dextra']);
         $periodColumn = $this->firstExistingColumn('emdeduc', ['dperiod', 'period', 'payprd']);
         if (!$eeColumn || !$periodColumn) {
             return collect();
+        }
+
+        $eeSelect = "COALESCE(ed.{$eeColumn},0)";
+        $extraSelect = $extraColumn ? "COALESCE(ed.{$extraColumn},0)" : '0';
+        $amountSelect = "({$eeSelect} + {$extraSelect})";
+
+        if ($obligatoryDeductionExempt) {
+            $amountSelect = "CASE WHEN COALESCE(d.obliga,0) = 1 THEN {$extraSelect} ELSE {$amountSelect} END";
         }
 
         $withholdingDeduction = DB::table('deducsched as ds')
@@ -2767,7 +2793,7 @@ class PayrollSalaryGenerationService
             ->where('ed.emid', $employeeId)
             ->where('ed.deducid', (int) $withholdingDeduction->id)
             ->where("ed.{$periodColumn}", $cutoff)
-            ->selectRaw("d.id as payid, COALESCE(ed.{$eeColumn},0) as amount, COALESCE(d.ssscon,0) as ssscon")
+            ->selectRaw("d.id as payid, {$amountSelect} as amount, COALESCE(d.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->amount != 0.0)
             ->values();

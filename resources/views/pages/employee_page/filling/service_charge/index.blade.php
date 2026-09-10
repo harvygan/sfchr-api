@@ -14,7 +14,7 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Service Charge Filing</h5>
-        <small class="text-muted">File service charge amount. This does not use DTR, OT hours, or machine logs.</small>
+        <small class="text-muted">File service charge amount. The configured Department Approver is resolved automatically.</small>
       </div>
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <input type="text" id="escSearch" class="form-control form-control-sm table-search" placeholder="Search service charge...">
@@ -31,6 +31,7 @@
             <select id="escStatus" class="form-select">
               <option value="all">All Status</option>
               <option value="pending">Pending</option>
+              <option value="department_approved">Department Approved</option>
               <option value="approved">Approved</option>
               <option value="disapproved">Disapproved</option>
               <option value="cancelled">Cancelled</option>
@@ -46,6 +47,7 @@
               <th width="70">No.</th>
               <th>Filing Date</th>
               <th>Payroll Period</th>
+              <th>Department Approver</th>
               <th class="text-end">Amount</th>
               <th>Status</th>
               <th>Applied</th>
@@ -110,12 +112,17 @@
             </select>
           </div>
           <div class="col-md-6">
+            <label class="form-label fw-semibold">Department Approver</label>
+            <div class="department-approver-preview" data-department-approver data-department-approver-type="service_charge" data-employee-selector="#escDepartmentApproverEmployee" data-from-selector="#escFilingDate" data-to-selector="#escFilingDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
+              <input type="hidden" id="escDepartmentApproverEmployee" value="{{ $employeeId }}">
+              <div class="small text-muted" data-approver-mode></div>
+              <div class="form-control bg-light" data-approver-display>Resolving Department approver…</div>
+            </div>
+            <small class="text-muted">Automatically selected from Approver Setup for your Branch and Department.</small>
+          </div>
+          <div class="col-md-12">
             <label class="form-label fw-semibold">Reason</label>
             <textarea id="escReason" class="form-control" rows="3"></textarea>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Remarks</label>
-            <textarea id="escRemarks" class="form-control" rows="3"></textarea>
           </div>
         </div>
         </div>
@@ -144,5 +151,5 @@ window.pageConfig = {
   }
 };
 </script>
-<script src="{{ asset('js/employee_page/filling/service_charge/service_charge.js') }}"></script>
+<script src="{{ asset('js/employee_page/filling/service_charge/service_charge.js') }}?v={{ filemtime(public_path('js/employee_page/filling/service_charge/service_charge.js')) }}"></script>
 @endpush

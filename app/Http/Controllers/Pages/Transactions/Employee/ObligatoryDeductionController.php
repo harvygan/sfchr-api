@@ -14,6 +14,7 @@ use App\Services\System\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -33,6 +34,7 @@ class ObligatoryDeductionController extends Controller
         $this->middleware('permission:update obligatory deduction')->only([
             'update',
             'additionalSave',
+            'exemptionSave',
         ]);
 
         $this->middleware('permission:view per employee deduction|view obligatory deduction')->only([
@@ -122,15 +124,21 @@ class ObligatoryDeductionController extends Controller
             })
             ->values();
 
+        $employeeSelect = [
+            'employee.id',
+            'employee.lname',
+            'employee.fname',
+            'employee.mname',
+            'employee.branch',
+            'employee.dept',
+        ];
+
+        if (Schema::hasColumn('employee', 'obligatory_deduction_exempt')) {
+            $employeeSelect[] = 'employee.obligatory_deduction_exempt';
+        }
+
         $employees = EmployeeModel::query()
-            ->select([
-                'employee.id',
-                'employee.lname',
-                'employee.fname',
-                'employee.mname',
-                'employee.branch',
-                'employee.dept',
-            ])
+            ->select($employeeSelect)
             ->when(!empty($validated['branch_id']), function ($query) use ($validated) {
                 $query->where('employee.branch', $validated['branch_id']);
             })
@@ -170,16 +178,23 @@ class ObligatoryDeductionController extends Controller
 
         $rows = [];
         foreach ($employees as $index => $employee) {
+            $isExempt = (int) ($employee->obligatory_deduction_exempt ?? 0) === 1;
             $row = [
                 'no'            => $index + 1,
                 'employee_id'   => (int) $employee->id,
                 'employee_name' => $this->employeeName($employee),
+                'exempt'        => $isExempt,
                 'bs'            => (float) ($salaryMap[$employee->id]->bs ?? 0),
                 'values'        => [],
             ];
 
             foreach ($columns as $column) {
-                $row['values'][$column['id']] = (float) ($valueMap[$employee->id][$column['id']]['total'] ?? 0);
+                $deductionValues = $valueMap[$employee->id][$column['id']] ?? [];
+                $automaticAmount = (float) ($deductionValues['eeamt'] ?? 0);
+                $additionalAmount = (float) ($deductionValues['dextra'] ?? 0);
+                $row['values'][$column['id']] = $isExempt
+                    ? $additionalAmount
+                    : $automaticAmount + $additionalAmount;
             }
 
             $rows[] = $row;
@@ -204,12 +219,18 @@ class ObligatoryDeductionController extends Controller
         DB::beginTransaction();
 
         try {
+            $employeeSelect = [
+                'employee.id',
+                'employee.branch',
+                'employee.dept',
+            ];
+
+            if (Schema::hasColumn('employee', 'obligatory_deduction_exempt')) {
+                $employeeSelect[] = 'employee.obligatory_deduction_exempt';
+            }
+
             $employees = EmployeeModel::query()
-                ->select([
-                    'employee.id',
-                    'employee.branch',
-                    'employee.dept',
-                ])
+                ->select($employeeSelect)
                 ->when(!empty($validated['branch_id']), function ($query) use ($validated) {
                     $query->where('employee.branch', $validated['branch_id']);
                 })
@@ -312,6 +333,11 @@ class ObligatoryDeductionController extends Controller
                         $employerContribution *= ((float) ($deduction->emcontri ?? 0) / 100);
                     }
 
+                    if ((int) ($employee->obligatory_deduction_exempt ?? 0) === 1) {
+                        $employeeContribution = 0;
+                        $employerContribution = 0;
+                    }
+
                     $existing = DB::table('emdeduc')
                         ->where('deducid', $deductionId)
                         ->where('emid', $employee->id)
@@ -376,6 +402,48 @@ class ObligatoryDeductionController extends Controller
                 'message' => 'Unable to update obligatory deductions. ' . $e->getMessage(),
             ], 500);
         }
+    }
+
+    public function exemptionSave(Request $request)
+    {
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'exempt' => ['required', 'boolean'],
+        ]);
+
+        if (! Schema::hasColumn('employee', 'obligatory_deduction_exempt')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The obligatory deduction exemption field is not available yet.',
+            ], 422);
+        }
+
+        $employee = EmployeeModel::query()->findOrFail((int) $validated['employee_id']);
+        $oldValue = (int) ($employee->obligatory_deduction_exempt ?? 0);
+        $newValue = (int) $validated['exempt'];
+
+        $employee->update([
+            'obligatory_deduction_exempt' => $newValue,
+        ]);
+
+        $this->logActivity(
+            actionKey: 'update',
+            activity: sprintf(
+                'Updated obligatory deduction exemption: employee=%s; status=%s -> %s.',
+                $this->employeeName($employee),
+                $oldValue === 1 ? 'Exempt' : 'Included',
+                $newValue === 1 ? 'Exempt' : 'Included'
+            ),
+            employeeId: (int) $employee->id
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => $newValue === 1
+                ? 'Employee marked as exempt from automatic obligatory deductions.'
+                : 'Employee included in automatic obligatory deductions.',
+            'exempt' => $newValue === 1,
+        ]);
     }
 
     public function additionalList(Request $request)

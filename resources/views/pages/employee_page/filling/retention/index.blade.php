@@ -151,5 +151,5 @@ window.retentionFilingConfig = {
     csrfToken: @json(csrf_token())
 };
 </script>
-<script src="{{ asset('js/employee_page/filling/retention/employee_retention_filing.js') }}"></script>
+<script src="{{ asset('js/employee_page/filling/retention/employee_retention_filing.js') }}?v={{ filemtime(public_path('js/employee_page/filling/retention/employee_retention_filing.js')) }}"></script>
 @endpush

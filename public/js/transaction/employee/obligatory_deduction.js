@@ -97,6 +97,7 @@ function buildMainHead(columns) {
       <tr id="obligHeadRow">
         <th class="col-no text-center">No.</th>
         <th class="col-name">Name</th>
+        <th class="col-exempt text-center">Exempt</th>
         <th class="col-bs text-center">BS</th>
     `;
 
@@ -121,6 +122,29 @@ function buildAdditionalHead(columns) {
 
     html += `</tr>`;
     $('#additionalHeadRow').replaceWith(html);
+}
+
+function rowIsExempt(row) {
+    return row?.exempt === true
+        || row?.exempt === 1
+        || String(row?.exempt ?? '') === '1';
+}
+
+function makeExemptionCheckbox(row) {
+    const disabled = PERMISSIONS.edit ? '' : 'disabled';
+    const checked = rowIsExempt(row) ? 'checked' : '';
+
+    return `
+      <input
+        type="checkbox"
+        class="form-check-input obligatory-exemption"
+        data-employee-id="${row.employee_id}"
+        aria-label="Exempt ${escapeHtml(row.employee_name ?? '')} from automatic obligatory deductions"
+        title="Exempt from automatic obligatory deductions; Additional amounts still apply"
+        ${checked}
+        ${disabled}
+      >
+    `;
 }
 
 function initMainTable() {
@@ -391,6 +415,7 @@ function autoUpdateAndLoad() {
             loadObligatory();
         },
         errorCallback: function (xhr) {
+            $('#obligTable .obligatory-exemption').prop('disabled', false);
             setStatus('Update failed', 'error');
 
             Swal.fire({
@@ -444,6 +469,7 @@ function renderObligatory(rows) {
         const line = [
             row.no ?? '',
             escapeHtml(row.employee_name ?? ''),
+            makeExemptionCheckbox(row),
             `<div class="od-money">${money(row.bs ?? 0)}</div>`
         ];
 
@@ -853,6 +879,45 @@ function bindEvents() {
         if (personalDT) {
             personalDT.search(this.value).draw();
         }
+    });
+
+    $('#obligTable').on('change', '.obligatory-exemption', function () {
+        if (!PERMISSIONS.edit || !ROUTES.exemptionSave) {
+            return;
+        }
+
+        const $checkbox = $(this);
+        const employeeId = $checkbox.data('employee-id');
+        const exempt = $checkbox.is(':checked') ? 1 : 0;
+        const previous = exempt === 1 ? 0 : 1;
+
+        $checkbox.prop('disabled', true);
+        setStatus('Saving exemption…', 'loading');
+
+        ajaxRequestCompat({
+            method: 'POST',
+            url: ROUTES.exemptionSave,
+            data: {
+                employee_id: employeeId,
+                exempt: exempt,
+                _token: CSRF
+            },
+            successCallback: function () {
+                setStatus('Updating…', 'loading');
+                autoUpdateAndLoad();
+            },
+            errorCallback: function (xhr) {
+                $checkbox.prop('checked', previous === 1);
+                $checkbox.prop('disabled', false);
+                setStatus('Update failed', 'error');
+
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Failed',
+                    text: xhr?.responseJSON?.message || 'Unable to save employee exemption.'
+                });
+            }
+        });
     });
 
     $('#filterBranch').on('change', function () {

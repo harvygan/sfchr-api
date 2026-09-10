@@ -12,7 +12,7 @@
   ========================== --}}
   <script src="{{ asset('assets/js/jquery-3.7.1.min.js') }}"></script>
   <script src="{{ asset('assets/js/bootstrap.bundle.min.js') }}"></script>
-  <script src="{{ asset('assets/js/custom/utils.js') }}"></script>
+  <script src="{{ asset('assets/js/custom/utils.js') }}?v={{ filemtime(public_path('assets/js/custom/utils.js')) }}"></script>
   <script src="{{ asset('/assets/js/vendor/DataTables/datatables.min.js') }}"></script>
   <script src="{{ asset('assets/js/sweetalert.min.js') }}"></script>
   <script src="{{ asset('theme/js/select2.min.js') }}"></script>

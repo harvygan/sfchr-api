@@ -133,21 +133,31 @@
   form?.addEventListener('submit', async event => {
     event.preventDefault();
     error.classList.add('d-none');
-    const response = await fetch(cfg.routes.store, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'X-CSRF-TOKEN': cfg.csrf },
-      body: new FormData(form)
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      error.textContent = message(payload);
+    if (!employeeSubmitGuardBegin(form)) return;
+
+    try {
+      const response = await fetch(cfg.routes.store, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': cfg.csrf },
+        body: new FormData(form)
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        employeeSubmitGuardEnd(form);
+        error.textContent = message(payload);
+        error.classList.remove('d-none');
+        return;
+      }
+      employeeSubmitGuardEnd(form);
+      form.reset();
+      bootstrap.Modal.getInstance(document.querySelector('#governmentLoanFilingModal'))?.hide();
+      Swal.fire('Submitted', payload.message || 'Government loan request submitted.', 'success');
+      await load();
+    } catch (exception) {
+      employeeSubmitGuardEnd(form);
+      error.textContent = 'The request could not be confirmed. Please check your requests before trying again.';
       error.classList.remove('d-none');
-      return;
     }
-    form.reset();
-    bootstrap.Modal.getInstance(document.querySelector('#governmentLoanFilingModal'))?.hide();
-    Swal.fire('Submitted', payload.message || 'Government loan request submitted.', 'success');
-    await load();
   });
 
   $('#governmentLoanEmployeeTable tbody').on('click', '[data-show]', async function () {

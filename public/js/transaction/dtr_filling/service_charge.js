@@ -105,8 +105,9 @@ function money(value) {
 
 function statusBadge(status) {
     const value = String(status || 'pending');
-    const cls = value === 'approved' ? 'bg-success' : value === 'disapproved' ? 'bg-danger' : value === 'cancelled' ? 'bg-secondary' : 'bg-warning text-dark';
-    return `<span class="badge ${cls}">${escapeHtml(value)}</span>`;
+    const cls = value === 'approved' ? 'bg-success' : value === 'department_approved' ? 'bg-info text-dark' : value === 'disapproved' ? 'bg-danger' : value === 'cancelled' ? 'bg-secondary' : 'bg-warning text-dark';
+    const label = value === 'department_approved' ? 'Department Approved' : value.charAt(0).toUpperCase() + value.slice(1);
+    return `<span class="badge ${cls}">${escapeHtml(label)}</span>`;
 }
 
 function loadEmployees() {
@@ -179,7 +180,6 @@ function resetForm() {
     $('#scYear').val($('#filterYear').val()).trigger('change');
     $('#scPeriod').val($('#scPeriod option:first').val()).trigger('change');
     $('#scReason').val('');
-    $('#scRemarks').val('');
 }
 
 function payload() {
@@ -191,7 +191,6 @@ function payload() {
         payroll_year: $('#scYear').val(),
         payroll_period_id: $('#scPeriod').val(),
         reason: $('#scReason').val(),
-        remarks: $('#scRemarks').val(),
         _token: CSRF
     };
 }
@@ -223,7 +222,6 @@ function editRow(id) {
         $('#scYear').val(row.payroll_year).trigger('change');
         $('#scPeriod').val(row.payroll_period_id).trigger('change');
         $('#scReason').val(row.reason || '');
-        $('#scRemarks').val(row.remarks || '');
         scModal.show();
     });
 }
@@ -238,8 +236,13 @@ function showDetails(id) {
               <div class="col-md-6"><strong>Payroll Period:</strong><br>${escapeHtml(row.payroll_period_text || '')}</div>
               <div class="col-md-6"><strong>Amount:</strong><br>${money(row.service_charge_amount)}</div>
               <div class="col-md-6"><strong>Status:</strong><br>${statusBadge(row.status)}</div>
+              <div class="col-md-6"><strong>Department Approver:</strong><br>${escapeHtml(row.department_approver || '—')}</div>
+              <div class="col-md-6"><strong>Department Approved By:</strong><br>${escapeHtml(row.department_approved_by || '—')}</div>
+              <div class="col-md-6"><strong>Disapproved By:</strong><br>${escapeHtml(row.disapproved_by || '—')}</div>
+              <div class="col-md-6"><strong>Disapproved At:</strong><br>${escapeHtml(row.disapproved_at || '—')}</div>
+              ${row.status === 'pending' ? '<div class="col-12"><div class="alert alert-warning mb-0">Waiting for the configured Department Approver to approve this filing before HR can act.</div></div>' : ''}
               <div class="col-12"><strong>Reason:</strong><br>${escapeHtml(row.reason || '')}</div>
-              <div class="col-12"><strong>Remarks:</strong><br>${escapeHtml(row.remarks || '')}</div>
+              ${row.disapproval_reason ? `<div class="col-12"><strong>Disapproval Notes:</strong><br>${escapeHtml(row.disapproval_reason)}</div>` : ''}
             </div>
         `);
         $('#btnApproveServiceCharge').toggle(Boolean(PERMISSIONS.approve && row.can_approve));
@@ -258,21 +261,38 @@ function approveRow(id) {
 }
 
 function disapproveRow(id) {
-    Swal.fire({
-        title: 'Disapprove service charge',
-        input: 'textarea',
-        inputLabel: 'Reason',
-        inputValidator: value => !value ? 'Reason is required.' : undefined,
-        showCancelButton: true
-    }).then(function (result) {
-        if (!result.isConfirmed) return;
-        ajax({ method: 'POST', url: route(ROUTES.disapprove, id), data: { reason: result.value, _token: CSRF } })
-            .done(function (res) {
-                Swal.fire('Disapproved', res.message || 'Service charge disapproved.', 'success');
-                scViewModal.hide();
-                loadRows();
-            });
-    });
+    const openReasonDialog = function () {
+        Swal.fire({
+            title: 'Disapprove service charge',
+            input: 'textarea',
+            inputLabel: 'Reason',
+            inputPlaceholder: 'Enter the reason for disapproval',
+            inputAttributes: { 'aria-label': 'Reason for disapproval' },
+            inputValidator: value => !String(value || '').trim() ? 'Reason is required.' : undefined,
+            showCancelButton: true,
+            didOpen: function () {
+                Swal.getInput()?.focus();
+            }
+        }).then(function (result) {
+            if (!result.isConfirmed) return;
+            ajax({ method: 'POST', url: route(ROUTES.disapprove, id), data: { reason: result.value, _token: CSRF } })
+                .done(function (res) {
+                    Swal.fire('Disapproved', res.message || 'Service charge disapproved.', 'success');
+                    loadRows();
+                });
+        });
+    };
+
+    // Bootstrap's modal focus trap can steal focus from SweetAlert's textarea.
+    // Close the details modal first, then open the reason dialog.
+    const detailsModal = document.getElementById('serviceChargeViewModal');
+    if (detailsModal?.classList.contains('show')) {
+        $('#serviceChargeViewModal').one('hidden.bs.modal', openReasonDialog);
+        scViewModal.hide();
+        return;
+    }
+
+    openReasonDialog();
 }
 
 function cancelRow(id) {

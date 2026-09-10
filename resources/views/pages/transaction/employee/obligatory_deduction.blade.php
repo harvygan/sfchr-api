@@ -15,7 +15,7 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Obligatory Deduction</h5>
-        <small class="text-muted">Obligatory deduction columns. Additional entries are editable.</small>
+        <small class="text-muted">Check Exempt to skip automatic amounts. Additional entries still apply.</small>
       </div>
 
       <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end od-toolbar">
@@ -166,6 +166,7 @@ window.pageConfig = {
         departments: @json(route('transaction.employee.obligatory_deduction.departments')),
         list: @json(route('transaction.employee.obligatory_deduction.list')),
         update: @json(route('transaction.employee.obligatory_deduction.update')),
+        exemptionSave: @json(route('transaction.employee.obligatory_deduction.exemption.save')),
         additionalList: @json(route('transaction.employee.obligatory_deduction.additional.list')),
         additionalSave: @json(route('transaction.employee.obligatory_deduction.additional.save')),
         personalOptions: '',

@@ -239,7 +239,7 @@ final class BackOfficeNotificationService
                 ->all(),
 
             self::CATEGORY_SERVICE_CHARGE => ServiceChargeFiling::query()
-                ->where('status', ServiceChargeFiling::STATUS_PENDING)
+                ->where('status', ServiceChargeFiling::STATUS_DEPARTMENT_APPROVED)
                 ->where(function ($query) {
                     $query->whereNull('applied_to_payroll')->orWhere('applied_to_payroll', false);
                 })

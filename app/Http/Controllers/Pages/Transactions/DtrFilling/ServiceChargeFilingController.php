@@ -11,6 +11,7 @@ use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Models\Payperiodrec;
 use App\Models\ServiceChargeFiling;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +22,10 @@ class ServiceChargeFilingController extends Controller
 {
     private const MODULE_KEY = 'service_charge_filing';
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly DepartmentApproverResolver $departmentApproverResolver,
+    )
     {
         $this->middleware('permission:transaction service charge filing view')->only([
             'index',
@@ -78,7 +82,7 @@ class ServiceChargeFilingController extends Controller
         $validated = $request->validate([
             'employee_id' => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
-            'status' => ['nullable', Rule::in(['pending', 'approved', 'disapproved', 'cancelled', 'all'])],
+            'status' => ['nullable', Rule::in(['pending', 'department_approved', 'approved', 'disapproved', 'cancelled', 'all'])],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],
             'month' => ['nullable', 'integer', 'between:1,12'],
@@ -92,7 +96,10 @@ class ServiceChargeFilingController extends Controller
                 'employee:id,ecode,fname,mname,lname,dept,branch',
                 'employee.department:id,name',
                 'filedByEmployee:id,fname,mname,lname',
+                'departmentApprover:id,fname,mname,lname',
+                'checkedByEmployee:id,fname,mname,lname',
                 'approvedByEmployee:id,fname,mname,lname',
+                'disapprovedByEmployee:id,fname,mname,lname',
             ])
             ->when(!empty($validated['employee_id']), fn ($query) => $query->where('employee_id', (int) $validated['employee_id']))
             ->when(!empty($validated['department_id']), function ($query) use ($validated) {
@@ -117,6 +124,8 @@ class ServiceChargeFilingController extends Controller
         $serviceCharge->loadMissing([
             'employee.department',
             'filedByEmployee',
+            'departmentApprover',
+            'checkedByEmployee',
             'approvedByEmployee',
             'disapprovedByEmployee',
             'cancelledByEmployee',
@@ -129,10 +138,12 @@ class ServiceChargeFilingController extends Controller
     {
         $validated = $this->validatedPayload($request);
         $actor = $this->actorEmployeeId();
+        $routing = $this->resolveDepartmentApprover((int) $validated['employee_id']);
 
         $filing = ServiceChargeFiling::query()->create(array_merge($validated, [
             'status' => ServiceChargeFiling::STATUS_PENDING,
             'filed_by' => $actor,
+            ...$routing,
         ]));
 
         $this->logActivity(
@@ -141,7 +152,7 @@ class ServiceChargeFilingController extends Controller
             (int) $filing->employee_id
         );
 
-        return response()->json(['status' => true, 'message' => 'Service charge filed successfully.', 'data' => $this->payload($filing->loadMissing('employee'))]);
+        return response()->json(['status' => true, 'message' => 'Service charge filed successfully.', 'data' => $this->payload($filing->loadMissing(['employee', 'departmentApprover']))]);
     }
 
     public function update(Request $request, ServiceChargeFiling $serviceCharge): JsonResponse
@@ -151,7 +162,8 @@ class ServiceChargeFilingController extends Controller
         }
 
         $validated = $this->validatedPayload($request);
-        $serviceCharge->update($validated);
+        $routing = $this->resolveDepartmentApprover((int) $validated['employee_id']);
+        $serviceCharge->update(array_merge($validated, $routing));
 
         $this->logActivity('update', 'Updated service charge filing: id=' . (int) $serviceCharge->id . '.', (int) $serviceCharge->employee_id);
 
@@ -160,15 +172,13 @@ class ServiceChargeFilingController extends Controller
 
     public function approve(ServiceChargeFiling $serviceCharge): JsonResponse
     {
-        if ($serviceCharge->status !== ServiceChargeFiling::STATUS_PENDING) {
-            return response()->json(['status' => false, 'message' => 'Only pending service charge filings can be approved.'], 422);
+        if (!$this->canHrAct($serviceCharge)) {
+            return response()->json(['status' => false, 'message' => 'The Department Approver must approve this filing before HR can approve it.'], 422);
         }
 
         $actor = $this->actorEmployeeId();
         $serviceCharge->update([
             'status' => ServiceChargeFiling::STATUS_APPROVED,
-            'checked_by' => $actor,
-            'checked_at' => now(),
             'approved_by' => $actor,
             'approved_at' => now(),
             'disapproved_by' => null,
@@ -178,7 +188,7 @@ class ServiceChargeFilingController extends Controller
 
         $this->logActivity('approve', 'Approved service charge filing: id=' . (int) $serviceCharge->id . '.', (int) $serviceCharge->employee_id);
 
-        return response()->json(['status' => true, 'message' => 'Service charge approved successfully.']);
+        return response()->json(['status' => true, 'message' => 'Service charge approved by HR successfully.']);
     }
 
     public function disapprove(Request $request, ServiceChargeFiling $serviceCharge): JsonResponse
@@ -190,6 +200,10 @@ class ServiceChargeFilingController extends Controller
         $validated = $request->validate([
             'reason' => ['required', 'string', 'max:1000'],
         ]);
+
+        if (!$this->canHrAct($serviceCharge)) {
+            return response()->json(['status' => false, 'message' => 'The Department Approver must approve this filing before HR can disapprove it.'], 422);
+        }
 
         $serviceCharge->update([
             'status' => ServiceChargeFiling::STATUS_DISAPPROVED,
@@ -243,6 +257,24 @@ class ServiceChargeFilingController extends Controller
         return $filing->status === ServiceChargeFiling::STATUS_PENDING && !$filing->applied_to_payroll;
     }
 
+    private function canHrAct(ServiceChargeFiling $filing): bool
+    {
+        return $filing->status === ServiceChargeFiling::STATUS_DEPARTMENT_APPROVED
+            && !$filing->applied_to_payroll;
+    }
+
+    /** @return array{department_approver_employee_id: int, department_approver_source: string} */
+    private function resolveDepartmentApprover(int $employeeId): array
+    {
+        $employee = EmployeeModel::query()->findOrFail($employeeId);
+        $resolution = $this->departmentApproverResolver->resolveOrFail($employee, 'service_charge');
+
+        return [
+            'department_approver_employee_id' => (int) $resolution->approver->id,
+            'department_approver_source' => (string) $resolution->approverType,
+        ];
+    }
+
     private function payload(ServiceChargeFiling $filing, bool $details = false): array
     {
         $periodId = (int) ($filing->payroll_period_id ?: $filing->payroll_period);
@@ -271,15 +303,28 @@ class ServiceChargeFilingController extends Controller
             'status' => $filing->status,
             'applied_to_payroll' => (bool) $filing->applied_to_payroll,
             'filed_by' => $filing->filedByEmployee ? $this->employeeName($filing->filedByEmployee) : '',
-            'approved_by' => $filing->approvedByEmployee ? $this->employeeName($filing->approvedByEmployee) : '',
+            'department_approver' => $filing->departmentApprover ? $this->employeeName($filing->departmentApprover) : '',
+            'department_approved_by' => $filing->checkedByEmployee && $filing->checked_at
+                ? $this->employeeName($filing->checkedByEmployee)
+                : '',
+            'disapproved_by' => $filing->disapprovedByEmployee
+                ? $this->employeeName($filing->disapprovedByEmployee)
+                : '',
+            // Do not display a stale assignment as an approval. `approved_by`
+            // is only meaningful after the filing has been approved.
+            'approved_by' => $filing->status === ServiceChargeFiling::STATUS_APPROVED && $filing->approvedByEmployee
+                ? $this->employeeName($filing->approvedByEmployee)
+                : '',
             'can_edit' => $this->canModify($filing),
             'can_cancel' => $this->canModify($filing),
-            'can_approve' => $filing->status === ServiceChargeFiling::STATUS_PENDING,
-            'can_disapprove' => $filing->status === ServiceChargeFiling::STATUS_PENDING,
+            'can_approve' => $this->canHrAct($filing),
+            'can_disapprove' => $this->canHrAct($filing),
         ];
 
         if ($details) {
+            $data['department_approved_at'] = optional($filing->checked_at)->format('Y-m-d H:i:s');
             $data['approved_at'] = optional($filing->approved_at)->format('Y-m-d H:i:s');
+            $data['disapproved_at'] = optional($filing->disapproved_at)->format('Y-m-d H:i:s');
             $data['disapproval_reason'] = $filing->disapproval_reason ?? '';
             $data['applied_at'] = optional($filing->applied_at)->format('Y-m-d H:i:s');
         }

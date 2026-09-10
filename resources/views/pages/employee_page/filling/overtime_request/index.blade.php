@@ -301,5 +301,5 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/employee_page/filling/overtime_request/overtime_request.js') }}"></script>
+<script src="{{ asset('js/employee_page/filling/overtime_request/overtime_request.js') }}?v={{ filemtime(public_path('js/employee_page/filling/overtime_request/overtime_request.js')) }}"></script>
 @endpush

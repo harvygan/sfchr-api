@@ -106,19 +106,22 @@
     $('#retentionFilingForm').on('submit', function (event) {
         event.preventDefault();
         syncEndPeriod();
-        const button = $('#btnSubmitRetentionFiling').prop('disabled', true);
+        const form = this;
+        if (!employeeSubmitGuardBegin(form)) return;
+
         $.post(config.routes.store, $(this).serialize() + '&_token=' + encodeURIComponent(config.csrfToken))
             .done(function (response) {
+                employeeSubmitGuardEnd(form);
                 bootstrap.Modal.getInstance(filingModal).hide();
                 $('#retentionFilingForm')[0].reset();
                 Swal.fire('Submitted', response.message || 'Retention request filed.', 'success');
                 loadRows();
             })
             .fail(function (xhr) {
+                employeeSubmitGuardEnd(form);
                 const errors = xhr.responseJSON?.errors || {};
                 Swal.fire('Unable to submit', Object.values(errors)[0]?.[0] || xhr.responseJSON?.message || 'Please review the request details.', 'error');
-            })
-            .always(function () { button.prop('disabled', false); });
+            });
     });
 
     loadRows();

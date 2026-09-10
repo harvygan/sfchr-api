@@ -504,6 +504,10 @@ $(function () {
     function submitOTForm() {
         ensureOneOtSegment();
         syncInclusiveDatesFromSegments();
+        const form = $otForm[0];
+        if (!employeeSubmitGuardBegin(form)) {
+            return;
+        }
 
         ajaxRequest({
             url: ROUTES.store,
@@ -512,6 +516,7 @@ $(function () {
         })
             .done(function (res) {
                 if (res?.status || res?.success) {
+                    employeeSubmitGuardEnd(form);
                     Swal.fire({
                         icon: 'success',
                         title: res.message || 'Overtime request saved successfully.',
@@ -525,9 +530,11 @@ $(function () {
                     return;
                 }
 
+                employeeSubmitGuardEnd(form);
                 Swal.fire('Error', res?.message || 'Failed to save overtime request.', 'error');
             })
             .fail(function (xhr) {
+                employeeSubmitGuardEnd(form);
                 if (xhr.status === 422 && xhr.responseJSON?.errors) {
                     const errors = xhr.responseJSON.errors;
                     const firstKey = Object.keys(errors)[0];

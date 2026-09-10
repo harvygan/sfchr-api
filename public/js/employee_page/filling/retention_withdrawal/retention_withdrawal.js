@@ -80,15 +80,19 @@ $(function () {
             Swal.fire('Invalid Operations Manager', 'Please select a different employee as Operations Manager.', 'warning');
             return;
         }
+        const form = this;
+        if (!employeeSubmitGuardBegin(form)) return;
+
         $.post(config.routes.store, $(this).serialize())
             .done(response => {
+                employeeSubmitGuardEnd(form);
                 Swal.fire('Submitted', response.message || 'Retention withdrawal request submitted.', 'success');
                 $('#retentionWithdrawalFilingModal').modal('hide');
                 this.reset();
                 toggleType();
                 load();
             })
-            .fail(xhr => Swal.fire('Error', xhr.responseJSON?.message || Object.values(xhr.responseJSON?.errors || {}).flat().join('<br>') || 'Unable to submit request.', 'error'));
+            .fail(xhr => { employeeSubmitGuardEnd(form); Swal.fire('Error', xhr.responseJSON?.message || Object.values(xhr.responseJSON?.errors || {}).flat().join('<br>') || 'Unable to submit request.', 'error'); });
     });
 
     toggleType();

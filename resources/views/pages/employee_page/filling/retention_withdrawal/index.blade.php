@@ -206,5 +206,5 @@ window.retentionWithdrawalFilingConfig = {
     csrfToken: @json(csrf_token())
 };
 </script>
-<script src="{{ asset('js/employee_page/filling/retention_withdrawal/retention_withdrawal.js') }}"></script>
+<script src="{{ asset('js/employee_page/filling/retention_withdrawal/retention_withdrawal.js') }}?v={{ filemtime(public_path('js/employee_page/filling/retention_withdrawal/retention_withdrawal.js')) }}"></script>
 @endpush

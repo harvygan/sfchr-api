@@ -20,7 +20,7 @@ $(function () {
         pageLength: 10,
         dom: "<'dt-scroll'tr>" + "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         language: { emptyTable: 'No service charge filing found.' },
-        columnDefs: [{ targets: [3], className: 'text-end' }, { targets: [7], className: 'text-end', orderable: false, searchable: false }]
+        columnDefs: [{ targets: [4], className: 'text-end' }, { targets: [8], className: 'text-end', orderable: false, searchable: false }]
     });
     bindEvents();
     loadRows();
@@ -54,8 +54,9 @@ function escapeHtml(value) { return String(value ?? '').replaceAll('&', '&amp;')
 function money(value) { return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function badge(status) {
     const value = String(status || 'pending');
-    const cls = value === 'approved' ? 'bg-success' : value === 'disapproved' ? 'bg-danger' : value === 'cancelled' ? 'bg-secondary' : 'bg-warning text-dark';
-    return `<span class="badge ${cls}">${escapeHtml(value)}</span>`;
+    const cls = value === 'approved' ? 'bg-success' : value === 'department_approved' ? 'bg-info text-dark' : value === 'disapproved' ? 'bg-danger' : value === 'cancelled' ? 'bg-secondary' : 'bg-warning text-dark';
+    const label = value === 'department_approved' ? 'Department Approved' : value.charAt(0).toUpperCase() + value.slice(1);
+    return `<span class="badge ${cls}">${escapeHtml(label)}</span>`;
 }
 
 function loadRows() {
@@ -66,6 +67,7 @@ function loadRows() {
                 index + 1,
                 escapeHtml(row.filing_date || ''),
                 escapeHtml(row.payroll_period_text || ''),
+                escapeHtml(row.department_approver || '—'),
                 money(row.service_charge_amount),
                 badge(row.status),
                 row.applied_to_payroll ? '<span class="badge bg-success">Yes</span>' : '<span class="badge bg-secondary">No</span>',
@@ -90,10 +92,12 @@ function resetForm() {
     $('#escAmount').val('');
     $('#escPeriod').val($('#escPeriod option:first').val()).trigger('change');
     $('#escReason').val('');
-    $('#escRemarks').val('');
 }
 
 function saveRow() {
+    const submitButton = document.getElementById('btnSaveEsc');
+    if (!employeeSubmitGuardBegin(submitButton)) return;
+
     ajax({
         method: 'POST',
         url: ROUTES.store,
@@ -105,14 +109,15 @@ function saveRow() {
             payroll_year: $('#escYear').val(),
             payroll_period_id: $('#escPeriod').val(),
             reason: $('#escReason').val(),
-            remarks: $('#escRemarks').val(),
             _token: CSRF
         }
     }).done(function (res) {
+        employeeSubmitGuardEnd(submitButton);
         Swal.fire('Saved', res.message || 'Service charge saved.', 'success');
         modal.hide();
         loadRows();
     }).fail(function (xhr) {
+        employeeSubmitGuardEnd(submitButton);
         Swal.fire('Failed', xhr.responseJSON?.message || 'Unable to save service charge.', 'error');
     });
 }
@@ -127,7 +132,6 @@ function editRow(id) {
         $('#escYear').val(row.payroll_year).trigger('change');
         $('#escPeriod').val(row.payroll_period_id).trigger('change');
         $('#escReason').val(row.reason || '');
-        $('#escRemarks').val(row.remarks || '');
         modal.show();
     });
 }

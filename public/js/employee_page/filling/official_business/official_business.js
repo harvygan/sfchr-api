@@ -437,6 +437,11 @@ $(function () {
             return;
         }
 
+        const form = $obForm[0];
+        if (!employeeSubmitGuardBegin(form)) {
+            return;
+        }
+
         ajaxRequest({
             url: ROUTES.store,
             method: 'POST',
@@ -444,10 +449,12 @@ $(function () {
         })
             .done(function (res) {
                 if (!(res?.status || res?.success)) {
+                    employeeSubmitGuardEnd(form);
                     showError(res?.message || 'Failed to save official business.');
                     return;
                 }
 
+                employeeSubmitGuardEnd(form);
                 Swal.fire({
                     icon: 'success',
                     title: res.message || 'Official business saved successfully.',
@@ -460,6 +467,7 @@ $(function () {
                 resetOBForm();
             })
             .fail(function (xhr) {
+                employeeSubmitGuardEnd(form);
                 if (xhr.status === 422 && showValidationErrors(xhr)) {
                     return;
                 }

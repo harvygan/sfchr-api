@@ -13,6 +13,7 @@ use App\Models\GovernmentLoan;
 use App\Models\LeaveFile;
 use App\Models\OBTime;
 use App\Models\Ovtimereq;
+use App\Models\ServiceChargeFiling;
 use App\Models\TravelPass;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -65,6 +66,7 @@ final class DepartmentApproverReassignmentService
             ['retention_withdrawal', EmployeeRetentionWithdrawalRequest::query()->with(['employee.branchDetail', 'employee.department', 'departmentApprover'])->where('status', 'pending')->where('operations_manager_status', 'pending')->get(), 'department_approver_employee_id'],
             ['cash_advance', CashAdvance::query()->with(['employee.branchDetail', 'employee.department', 'departmentApprover'])->where('status', 'pending')->where('operations_manager_status', 'pending')->get(), 'department_approver_employee_id'],
             ['government_loan', GovernmentLoan::query()->with(['employee.branchDetail', 'employee.department', 'departmentApprover'])->where('status', GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL)->get(), 'department_approver_employee_id'],
+            ['service_charge', ServiceChargeFiling::query()->with(['employee.branchDetail', 'employee.department', 'departmentApprover'])->where('status', ServiceChargeFiling::STATUS_PENDING)->where('applied_to_payroll', false)->whereNotNull('department_approver_employee_id')->get(), 'department_approver_employee_id'],
         ];
 
         return collect($sets)->flatMap(function (array $set) {
@@ -93,6 +95,7 @@ final class DepartmentApproverReassignmentService
             'retention_withdrawal' => EmployeeRetentionWithdrawalRequest::query()->lockForUpdate()->findOrFail($id),
             'cash_advance' => CashAdvance::query()->lockForUpdate()->findOrFail($id),
             'government_loan' => GovernmentLoan::query()->lockForUpdate()->findOrFail($id),
+            'service_charge' => ServiceChargeFiling::query()->lockForUpdate()->findOrFail($id),
             default => throw ValidationException::withMessages(['workflow_type' => 'Unsupported Department Approver workflow.']),
         };
 
@@ -122,6 +125,7 @@ final class DepartmentApproverReassignmentService
             'overtime_request' => (int) ($record->appreq ?? 0) === 0 && (int) ($record->delclaim ?? 0) === 0,
             'retention', 'retention_withdrawal', 'cash_advance' => $record->status === 'pending' && $record->operations_manager_status === 'pending',
             'government_loan' => $record->status === GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL,
+            'service_charge' => $record->status === ServiceChargeFiling::STATUS_PENDING && !$record->applied_to_payroll,
             default => false,
         };
     }

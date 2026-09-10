@@ -247,8 +247,14 @@ class ApprovalNotificationService
             ->where('status', ServiceChargeFiling::STATUS_PENDING)
             ->where('applied_to_payroll', false)
             ->where(function ($owner) use ($employee) {
-                $owner->where('approved_by', $employee->id)
-                    ->orWhereNull('approved_by');
+                $owner->where('department_approver_employee_id', $employee->id)
+                    ->orWhere(function ($legacy) use ($employee) {
+                        $legacy->whereNull('department_approver_employee_id')
+                            ->where(function ($approved) use ($employee) {
+                                $approved->where('approved_by', $employee->id)
+                                    ->orWhereNull('approved_by');
+                            });
+                    });
             })
             ->count();
     }

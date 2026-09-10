@@ -61,5 +61,5 @@
   <div class="modal-body" id="governmentLoanEmployeeDetailBody"><div class="text-center py-5 text-muted">Loading…</div></div>
 </div></div></div>
 <script>window.governmentLoanEmployeeConfig={csrf:@json(csrf_token()),routes:{list:@json(route('employee_page.filling.government_loans.list')),store:@json(route('employee_page.filling.government_loans.store')),show:@json(route('employee_page.filling.government_loans.show',['id'=>'__ID__'])),attachment:@json(route('employee_page.filling.government_loans.attachment',['loanId'=>'__LOAN__','attachmentId'=>'__ATTACHMENT__']))},types:@json($agencies->mapWithKeys(fn($a)=>[$a->id=>$a->loanTypes->map(fn($t)=>['id'=>$t->id,'name'=>$t->name])]))};</script>
-<script src="{{ asset('js/employee_page/filling/government_loan.js') }}"></script>
+<script src="{{ asset('js/employee_page/filling/government_loan.js') }}?v={{ filemtime(public_path('js/employee_page/filling/government_loan.js')) }}"></script>
 @endsection

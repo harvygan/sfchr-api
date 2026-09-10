@@ -468,6 +468,11 @@
   min-width:240px;
 }
 
+#obligTable .col-exempt{
+  min-width:100px;
+  width:100px;
+}
+
 #obligTable .col-bs{
   min-width:160px;
 }

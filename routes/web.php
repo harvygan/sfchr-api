@@ -2886,6 +2886,10 @@ Route::prefix('employee')
                     ->name('update')
                     ->middleware('permission:update obligatory deduction');
 
+                Route::post('/exemption', 'exemptionSave')
+                    ->name('exemption.save')
+                    ->middleware('permission:update obligatory deduction');
+
                 Route::get('/additional/list', 'additionalList')
                     ->name('additional.list')
                     ->middleware('permission:view obligatory deduction');
