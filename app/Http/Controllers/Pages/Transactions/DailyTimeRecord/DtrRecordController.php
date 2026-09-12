@@ -233,14 +233,15 @@ class DtrRecordController extends Controller
         $postedOtMap = [];
         $postedOtCountMap = [];
         if (!$dtrIds->isEmpty() && Schema::hasTable('emotadd')) {
-            $postedOtRows = DB::table('emotadd')
+            $postedOtQuery = DB::table('emotadd')
                 ->selectRaw('emdtrid, COALESCE(SUM(payeeamt),0) AS total_amount, COUNT(*) AS total_count')
                 ->whereIn('emdtrid', $dtrIds)
                 ->where('monot', str_pad((string) $month, 2, '0', STR_PAD_LEFT))
                 ->where('yrot', (string) $year)
                 ->where('typeot', $cutoff)
-                ->when(Schema::hasColumn('emotadd', 'basedatefr'), fn ($query) => $query->whereDate('basedatefr', $from))
-                ->when(Schema::hasColumn('emotadd', 'basedateto'), fn ($query) => $query->whereDate('basedateto', $to))
+                ;
+            $this->scopePostedOtToDateRange($postedOtQuery, $from, $to);
+            $postedOtRows = $postedOtQuery
                 ->groupBy('emdtrid')
                 ->get();
 
@@ -1238,8 +1239,6 @@ class DtrRecordController extends Controller
                 ->where('monot', str_pad((string) $month, 2, '0', STR_PAD_LEFT))
                 ->where('yrot', (string) $year)
                 ->where('typeot', $cutoff)
-                ->when(Schema::hasColumn('emotadd', 'basedatefr'), fn ($query) => $query->whereDate('basedatefr', $from))
-                ->when(Schema::hasColumn('emotadd', 'basedateto'), fn ($query) => $query->whereDate('basedateto', $to))
                 ->whereNotNull('ot_row_key')
                 ->pluck('ot_row_key')
                 ->map(fn ($key) => (string) $key)
@@ -1315,12 +1314,6 @@ class DtrRecordController extends Controller
                 ->where(function ($query) {
                     $query->where('payrelease', 0)->orWhereNull('payrelease');
                 });
-            if (Schema::hasColumn('emotadd', 'basedatefr')) {
-                $postedRowQuery->whereDate('basedatefr', $validated['base_from']);
-            }
-            if (Schema::hasColumn('emotadd', 'basedateto')) {
-                $postedRowQuery->whereDate('basedateto', $validated['base_to']);
-            }
             if ($postedRowQuery->exists()) {
                 return response()->json([
                     'status' => false,
@@ -1428,17 +1421,25 @@ class DtrRecordController extends Controller
                 });
 
             if (Schema::hasColumn('emotadd', 'ot_row_key') && $selectedRowKeys !== []) {
-                $deleteQuery->where(function ($query) use ($selectedRowKeys) {
+                $deleteQuery->where(function ($query) use ($selectedRowKeys, $validated) {
                     $query->whereIn('ot_row_key', $selectedRowKeys)
-                        ->orWhereNull('ot_row_key');
+                        ->orWhere(function ($legacy) use ($validated) {
+                            $legacy->whereNull('ot_row_key');
+                            if (Schema::hasColumn('emotadd', 'basedatefr')) {
+                                $legacy->whereDate('basedatefr', $validated['base_from']);
+                            }
+                            if (Schema::hasColumn('emotadd', 'basedateto')) {
+                                $legacy->whereDate('basedateto', $validated['base_to']);
+                            }
+                        });
                 });
-            }
-
-            if (Schema::hasColumn('emotadd', 'basedatefr')) {
-                $deleteQuery->whereDate('basedatefr', $validated['base_from']);
-            }
-            if (Schema::hasColumn('emotadd', 'basedateto')) {
-                $deleteQuery->whereDate('basedateto', $validated['base_to']);
+            } else {
+                if (Schema::hasColumn('emotadd', 'basedatefr')) {
+                    $deleteQuery->whereDate('basedatefr', $validated['base_from']);
+                }
+                if (Schema::hasColumn('emotadd', 'basedateto')) {
+                    $deleteQuery->whereDate('basedateto', $validated['base_to']);
+                }
             }
             $deleteQuery->delete();
 
@@ -3060,11 +3061,20 @@ class DtrRecordController extends Controller
         if (!empty($validated['cutoff'])) {
             $query->where('eo.typeot', (string) $validated['cutoff']);
         }
-        if (Schema::hasColumn('emotadd', 'basedatefr') && !empty($validated['base_from'])) {
-            $query->whereDate('eo.basedatefr', $validated['base_from']);
-        }
-        if (Schema::hasColumn('emotadd', 'basedateto') && !empty($validated['base_to'])) {
-            $query->whereDate('eo.basedateto', $validated['base_to']);
+        if (!empty($validated['base_from']) && !empty($validated['base_to'])) {
+            $this->scopePostedOtToDateRange(
+                $query,
+                (string) $validated['base_from'],
+                (string) $validated['base_to'],
+                'eo.'
+            );
+        } else {
+            if (Schema::hasColumn('emotadd', 'basedatefr') && !empty($validated['base_from'])) {
+                $query->whereDate('eo.basedatefr', $validated['base_from']);
+            }
+            if (Schema::hasColumn('emotadd', 'basedateto') && !empty($validated['base_to'])) {
+                $query->whereDate('eo.basedateto', $validated['base_to']);
+            }
         }
 
         $rows = $query->get($select);
@@ -3506,6 +3516,12 @@ class DtrRecordController extends Controller
                 );
             }
 
+            $specialLabels = ['OB', 'LEAVE', 'TO', 'TP', 'HOLIDAY', 'HALF DAY'];
+            $amInIsBiometric = $this->isActualDtrPunch($amIn, $specialLabels);
+            $amOutIsBiometric = $this->isActualDtrPunch($amOut, $specialLabels);
+            $pmInIsBiometric = $this->isActualDtrPunch($pmIn, $specialLabels);
+            $pmOutIsBiometric = $this->isActualDtrPunch($pmOut, $specialLabels);
+
             $days[] = [
                 'day' => $spansMultipleMonths ? $dateCursor->format('M j') : $dateCursor->format('j'),
                 'date' => $date,
@@ -3515,6 +3531,11 @@ class DtrRecordController extends Controller
                 'am_out' => $amOut,
                 'pm_in' => $pmIn,
                 'pm_out' => $pmOut,
+                'is_rest_day' => $isRestDay,
+                'am_in_is_biometric' => $amInIsBiometric,
+                'am_out_is_biometric' => $amOutIsBiometric,
+                'pm_in_is_biometric' => $pmInIsBiometric,
+                'pm_out_is_biometric' => $pmOutIsBiometric,
                 'late_am' => $this->comdhm($lateAm),
                 'late_pm' => $this->comdhm($latePm),
                 'undertime' => $this->comdhm($lateAm + $latePm),
@@ -4473,6 +4494,48 @@ class DtrRecordController extends Controller
             'grand_total' => round($grandTotal, 2),
             'default_benefit_id' => $defaultBenefitId,
         ];
+    }
+
+    /**
+     * Limit posted OT to the selected source dates without requiring the
+     * original base-range metadata to match exactly. Detailed postings carry
+     * the actual OT date; aggregate/legacy postings fall back to overlapping
+     * coverage dates.
+     */
+    private function scopePostedOtToDateRange($query, string $from, string $to, string $prefix = '')
+    {
+        $otDate = $prefix . 'ot_date';
+        $coverageFrom = $prefix . 'basedatefr';
+        $coverageTo = $prefix . 'basedateto';
+        $hasOtDate = Schema::hasColumn('emotadd', 'ot_date');
+        $hasCoverage = Schema::hasColumn('emotadd', 'basedatefr')
+            && Schema::hasColumn('emotadd', 'basedateto');
+
+        if ($hasOtDate) {
+            $query->where(function ($range) use ($otDate, $coverageFrom, $coverageTo, $hasCoverage, $from, $to) {
+                $range->where(function ($dated) use ($otDate, $from, $to) {
+                    $dated->whereNotNull($otDate)
+                        ->whereBetween($otDate, [$from, $to]);
+                });
+
+                if ($hasCoverage) {
+                    $range->orWhere(function ($legacy) use ($otDate, $coverageFrom, $coverageTo, $from, $to) {
+                        $legacy->whereNull($otDate)
+                            ->whereDate($coverageFrom, '<=', $to)
+                            ->whereDate($coverageTo, '>=', $from);
+                    });
+                }
+            });
+
+            return $query;
+        }
+
+        if ($hasCoverage) {
+            $query->whereDate($coverageFrom, '<=', $to)
+                ->whereDate($coverageTo, '>=', $from);
+        }
+
+        return $query;
     }
 
     private function deleteRangeByDate(string $table, array $dateColumns, string $from, string $to): int
