@@ -800,7 +800,7 @@ class PayrollSalaryGenerationService
             $this->addBreakdownRow($breakdownRows, 99, 1, $previousSecondQuincena);
         }
 
-        foreach ($this->overtimeRows((int) $employee->dtrid, $month, $year, $cutoff, $dateFrom, $dateTo) as $row) {
+        foreach ($this->overtimeRows((int) $employee->dtrid, $month, $year, $cutoff, $dateFrom, $dateTo, $coverageType) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $this->addReleaseRow($releaseRows, 2, $payId, $amount, 0, 0);
@@ -934,7 +934,7 @@ class PayrollSalaryGenerationService
         // gross earnings before any deduction.
         $retentionRows = $this->retentionDeductionService()->dueRowsForEmployee($employeeId, $month, $year, $cutoff, $dateTo, $coverageType, $grossForRetention);
 
-        foreach ($this->lateRows($employeeId, (int) $employee->dtrid, $month, $year, $cutoff, $dateFrom, $dateTo) as $row) {
+        foreach ($this->lateRows($employeeId, (int) $employee->dtrid, $month, $year, $cutoff, $dateFrom, $dateTo, $coverageType) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $payType = ((int) ($row->taxable ?? 0) === 1) ? 4 : 6;
@@ -1741,7 +1741,8 @@ class PayrollSalaryGenerationService
         int $year,
         int $cutoff,
         string $dateFrom,
-        string $dateTo
+        string $dateTo,
+        string $coverageType = 'cutoff'
     ): Collection
     {
         if (!Schema::hasTable('emotadd')) {
@@ -1759,12 +1760,14 @@ class PayrollSalaryGenerationService
             return collect();
         }
 
+        $schedulePeriod = $this->schedulePeriodForPayroll($coverageType, $cutoff);
+
         $query = DB::table('emotadd')
             ->selectRaw("{$benefitCol} as payid, SUM(COALESCE({$amountCol},0)) as amount")
             ->where($employeeCol, $dtrId)
             ->where($monthCol, str_pad((string) $month, 2, '0', STR_PAD_LEFT))
             ->where($yearCol, (string) $year)
-            ->where($periodCol, $cutoff)
+            ->where($periodCol, $schedulePeriod)
             ;
 
         // Overtime postings are also keyed by payroll month/cutoff for
@@ -2767,7 +2770,7 @@ class PayrollSalaryGenerationService
         return $rows->values();
     }
 
-    private function lateRows(int $employeeId, int $dtrId, int $month, int $year, int $cutoff, $basedatefr, $basedateto): Collection
+    private function lateRows(int $employeeId, int $dtrId, int $month, int $year, int $cutoff, $basedatefr, $basedateto, string $coverageType = 'cutoff'): Collection
     {
         if (!Schema::hasTable('emlatededuc') || !Schema::hasTable('deduction')) {
             return collect();
@@ -2794,6 +2797,7 @@ class PayrollSalaryGenerationService
             ->where("eld.basedateto", $basedateto);
 
         $targetMonth = str_pad((string) $month, 2, '0', STR_PAD_LEFT);
+        $schedulePeriod = $this->schedulePeriodForPayroll($coverageType, $cutoff);
 
         if ($postMonthColumn && $postYearColumn && $postPeriodColumn) {
             // Late records are created from a DTR source period, but their
@@ -2810,14 +2814,15 @@ class PayrollSalaryGenerationService
                 $targetMonth,
                 $month,
                 $year,
-                $cutoff
+                $cutoff,
+                $schedulePeriod
             ) {
                 $periodQuery
-                    ->where(function ($postQuery) use ($postMonthColumn, $postYearColumn, $postPeriodColumn, $targetMonth, $month, $year, $cutoff) {
+                    ->where(function ($postQuery) use ($postMonthColumn, $postYearColumn, $postPeriodColumn, $targetMonth, $month, $year, $schedulePeriod) {
                         $postQuery
                             ->whereIn("eld.{$postMonthColumn}", [$targetMonth, $month])
                             ->whereIn("eld.{$postYearColumn}", [(string) $year, $year])
-                            ->where("eld.{$postPeriodColumn}", $cutoff);
+                            ->where("eld.{$postPeriodColumn}", $schedulePeriod);
                     })
                     ->orWhere(function ($legacyQuery) use (
                         $postMonthColumn,
