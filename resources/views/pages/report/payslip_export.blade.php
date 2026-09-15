@@ -84,8 +84,8 @@
                         <td style="width:54px;"><img src="{{ $settings['logo_url'] }}" alt="Logo" style="width:46px;height:46px;object-fit:contain;"></td>
                     @endif
                     <td>
-                        <div class="company-name">{{ $plain($settings['company_name'] ?? null, 'A&D GROUP INCORPORATED') }}</div>
-                        <div class="bold">{{ $plain($settings['company_address'] ?? null, 'Buenavista, Santiago City') }}</div>
+                        <div class="company-name">{{ $plain($slip['branch_name'] ?? null, 'Unassigned Branch') }}</div>
+                        <div class="bold">{{ $plain($slip['branch_address'] ?? null, 'No branch address recorded') }}</div>
                     </td>
                 </tr>
             </table>

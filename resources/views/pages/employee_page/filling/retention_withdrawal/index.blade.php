@@ -4,6 +4,7 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
 <style>
     #employeeRetentionWithdrawalPage .retention-withdrawal-search {
         width: 280px;
@@ -43,7 +44,7 @@
 @endpush
 
 @section('content')
-<div class="page-section" id="employeeRetentionWithdrawalPage">
+<div class="page-section employee-filing-page" id="employeeRetentionWithdrawalPage">
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
@@ -51,14 +52,29 @@
                 <small class="text-muted">File a savings withdrawal request for Operations Manager review.</small>
             </div>
             <div class="d-flex gap-2 flex-wrap">
-                <button class="btn btn-primary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#retentionWithdrawalFilingModal">
-                    <i class="bi bi-plus-circle"></i> File Withdrawal
-                </button>
                 <input class="form-control form-control-sm table-search retention-withdrawal-search" id="retentionWithdrawalSearch" placeholder="Search withdrawal requests...">
+                <button class="btn btn-primary btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#retentionWithdrawalFilingModal">
+                    <i class="bi bi-plus-lg"></i> Add New
+                </button>
             </div>
         </div>
 
         <div class="card-body">
+            <div class="employee-filing-filters">
+                <div class="row g-3 align-items-end">
+                    <div class="col-lg-3 col-md-6">
+                        <label class="form-label fw-semibold mb-1" for="retentionWithdrawalStatus">Status</label>
+                        <select class="form-select" id="retentionWithdrawalStatus">
+                            <option value="all">All Status</option>
+                            <option value="pending">Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="released">Released</option>
+                            <option value="rejected">Rejected</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
             <div class="retention-withdrawal-panel mb-3">
                 <div class="small text-muted">
                     Select <strong>Continue Retention</strong> to withdraw savings while deductions continue, or
@@ -67,9 +83,10 @@
             </div>
 
             <div class="table-responsive">
-                <table class="table table-hover align-middle w-100" id="retentionWithdrawalFilingTable">
+                <table class="table table-hover align-middle mb-0 w-100" id="retentionWithdrawalFilingTable">
                     <thead class="table-light text-uppercase small">
                         <tr>
+                            <th width="70">No.</th>
                             <th>Date Requested</th>
                             <th>Amount</th>
                             <th>Type</th>
@@ -86,14 +103,17 @@
     </div>
 </div>
 
-<div class="modal fade" id="retentionWithdrawalFilingModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade employee-filing-modal" id="retentionWithdrawalFilingModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <form class="modal-content" id="retentionWithdrawalFilingForm">
             @csrf
             <div class="modal-header">
-                <div>
-                    <h5 class="modal-title fw-semibold">Retention Withdrawal Request</h5>
-                    <small class="text-muted">Complete the details that will appear on the printable form.</small>
+                <div class="filing-modal-title">
+                    <div class="filing-modal-title-icon"><i class="bi bi-wallet2"></i></div>
+                    <div>
+                        <h5 class="modal-title fw-semibold">Retention Withdrawal Request</h5>
+                        <small>Complete the details that will appear on the printable form.</small>
+                    </div>
                 </div>
                 <button class="btn-close" type="button" data-bs-dismiss="modal"></button>
             </div>
@@ -125,7 +145,7 @@
                             <input type="hidden" name="department_approver_employee_id" id="departmentApproverEmployeeId">
                             <input type="hidden" id="withdrawalRequestDate" value="{{ now()->toDateString() }}">
                             <div class="department-approver-preview" data-department-approver data-department-approver-type="retention_withdrawal" data-employee-selector="#departmentApproverEmployee" data-from-selector="#withdrawalRequestDate" data-to-selector="#withdrawalRequestDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
-                                <input type="hidden" id="departmentApproverEmployee" value="{{ $employee->id }}"><div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div>
+                                <input type="hidden" id="departmentApproverEmployee" value="{{ $employee->id }}"><div class="small text-muted" data-approver-mode></div><div class="form-control bg-light" data-approver-display>Resolving Department approver…</div>
                             </div>
                         </div>
                         <div class="col-12">
@@ -164,8 +184,8 @@
             </div>
 
             <div class="modal-footer">
-                <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Close</button>
-                <button class="btn btn-primary" type="submit" id="btnSubmitRetentionWithdrawal">Submit Request</button>
+                <button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal"><i class="bi bi-x-lg me-1"></i> Close</button>
+                <button class="btn btn-primary" type="submit" id="btnSubmitRetentionWithdrawal"><i class="bi bi-send me-1"></i> Submit</button>
             </div>
         </form>
     </div>
@@ -186,5 +206,5 @@ window.retentionWithdrawalFilingConfig = {
     csrfToken: @json(csrf_token())
 };
 </script>
-<script src="{{ asset('js/employee_page/filling/retention_withdrawal/retention_withdrawal.js') }}"></script>
+<script src="{{ asset('js/employee_page/filling/retention_withdrawal/retention_withdrawal.js') }}?v={{ filemtime(public_path('js/employee_page/filling/retention_withdrawal/retention_withdrawal.js')) }}"></script>
 @endpush

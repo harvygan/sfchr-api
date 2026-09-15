@@ -28,6 +28,10 @@
         'service_charge' => 0,
         'total' => 0,
     ];
+    $backOfficeNotificationState = [
+        'has_unread' => false,
+        'categories' => [],
+    ];
 
     if ($isEmployeeContext) {
         $employeeRecord = \App\Models\EmployeeModel::query()
@@ -46,6 +50,7 @@
             $userPhotoUrl = $employeeRecord->eminfo?->photo_url;
             $employeeAnnouncementHasUnseen = \App\Models\Announcement::query()
                 ->where('is_active', true)
+                ->visibleToEmployee($employeeRecord->id)
                 ->where(function ($query) use ($employeeRecord) {
                     $query->whereDoesntHave('views', function ($viewQuery) use ($employeeRecord) {
                         $viewQuery->where('employee_id', $employeeRecord->id);
@@ -61,6 +66,15 @@
             ->pendingApprovalCounts($authUser);
         $employeeApprovalHasPending = ($employeeApprovalCounts['total'] ?? 0) > 0;
     }
+
+    if ($isBackOfficeContext) {
+        $backOfficeNotificationState = app(\App\Services\BackOfficeNotificationService::class)
+            ->state($authUser);
+    }
+
+    $backOfficeNotificationHasUnread = (bool) ($backOfficeNotificationState['has_unread'] ?? false);
+    $backOfficeTransactionsHaveUnread = (bool) ($backOfficeNotificationState['transactions_has_unread'] ?? $backOfficeNotificationHasUnread);
+    $backOfficeUtilitiesHaveUnread = (bool) ($backOfficeNotificationState['utilities_has_unread'] ?? $backOfficeNotificationHasUnread);
 
     $activeRibbon = match (true) {
         $path === 'dashboard' => null,
@@ -126,9 +140,12 @@
                 </button>
             @endcan
 
-             @can('transaction')
+            @can('transaction')
                 <button class="rb-tab {{ $activeRibbon === 'transactions' ? 'is-active' : '' }}" type="button" data-ribbon="transactions" role="tab">
-              <span>Transactions</span>
+                    <span>Transactions</span>
+                  @if($backOfficeTransactionsHaveUnread)
+                      <span class="rb-tab-dot" aria-label="New employee filings or pending HR approvals"></span>
+                  @endif
                 </button>
             @endcan
 
@@ -140,7 +157,10 @@
 
             @canany(['transaction', 'reports'])
                 <button class="rb-tab {{ $activeRibbon === 'utilities' ? 'is-active' : '' }}" type="button" data-ribbon="utilities" role="tab">
-                  <span>Utilities</span>
+                    <span>Utilities</span>
+                  @if($backOfficeUtilitiesHaveUnread)
+                      <span class="rb-tab-dot" aria-label="New employee filings or pending HR approvals"></span>
+                  @endif
                 </button>
             @endcanany
             @endif

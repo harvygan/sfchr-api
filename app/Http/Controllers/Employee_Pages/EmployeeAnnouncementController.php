@@ -159,20 +159,23 @@ class EmployeeAnnouncementController extends Controller
         $seenAt = $view?->seen_at;
         $updatedAt = $announcement->updated_at ?? $announcement->posted_at;
         $isSeen = $seenAt && $updatedAt ? $seenAt->greaterThanOrEqualTo($updatedAt) : (bool) $seenAt;
+        $postedAt = $announcement->displayPostedAt()?->timezone($timezone);
+        $seenAtLocal = $seenAt?->copy()->timezone($timezone);
         $attachments = $this->employeeAttachmentItems($announcement);
 
         return [
             'id' => $announcement->id,
             'title' => $announcement->title,
             'description' => $announcement->description,
-            'posted_at' => optional($announcement->posted_at)?->timezone($timezone)?->format('Y-m-d H:i:s'),
-            'posted_at_date' => optional($announcement->posted_at)?->timezone($timezone)?->format('Y-m-d'),
-            'posted_at_label' => optional($announcement->posted_at)?->timezone($timezone)?->format('M d, Y h:i A'),
+            'posted_at' => $postedAt?->format('Y-m-d H:i:s'),
+            'posted_at_input' => $postedAt?->format('Y-m-d\TH:i'),
+            'posted_at_date' => $postedAt?->format('Y-m-d'),
+            'posted_at_label' => $postedAt?->format('M d, Y h:i A'),
             'posted_by_name' => $announcement->postedBy?->fullname ?? $announcement->postedBy?->username,
             'attachments' => $attachments,
             'attachment_count' => count($attachments),
             'is_seen' => $isSeen,
-            'seen_at_label' => optional($seenAt)?->timezone($timezone)?->format('M d, Y h:i A'),
+            'seen_at_label' => $seenAtLocal?->format('M d, Y h:i A'),
         ];
     }
 

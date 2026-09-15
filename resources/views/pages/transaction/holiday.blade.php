@@ -88,6 +88,9 @@
         <button class="btn btn-primary" type="button" id="btnAddHoliday">
           <i class="bi bi-plus-circle"></i> Add New
         </button>
+        <button class="btn btn-outline-success" type="button" id="btnCopyHolidays">
+          <i class="bi bi-copy"></i> Copy Holidays
+        </button>
         @endcan
 
         @if(auth()->user()?->can('transother holiday add') || auth()->user()?->can('transother holiday upd'))
@@ -144,7 +147,7 @@
               <th style="width:150px;">No-Work Pay</th>
               <th style="width:105px;">No-Work %</th>
               <th style="width:110px;">OT Factor %</th>
-              <th style="width:130px;">Rest-Day Add-on %</th>
+              <th style="width:140px;">Rest-Day Work Rate %</th>
               <th style="width:120px;" class="text-center">Action</th>
               <th style="display:none;">ID</th>
               <th style="display:none;">BranchID</th>
@@ -155,6 +158,7 @@
               <th style="display:none;">PaidRaw</th>
               <th style="display:none;">NoWorkModeRaw</th>
               <th style="display:none;">NoWorkPercentageRaw</th>
+              <th style="display:none;">RestDayRaw</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -346,8 +350,9 @@
             <input type="number" step="0.01" min="0" max="500" class="form-control" id="h_ot_percentage" name="ot_percentage">
           </div>
           <div class="col-md-4">
-            <label class="form-label">Rest-Day Add-on %</label>
+            <label class="form-label" id="h_rest_day_label">Rest-Day Work Rate %</label>
             <input type="number" step="0.01" min="0" max="500" class="form-control" id="h_rest_day_percentage" name="rest_day_percentage">
+            <small class="text-muted" id="h_rest_day_help">Regular holiday: 200% × this rate (normally 130%) = 260% for the first 8 hours.</small>
           </div>
 
         </div>
@@ -365,6 +370,51 @@
     </form>
   </div>
 </div>
+
+<div class="modal fade" id="copyHolidayModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg rounded-3">
+      <div class="modal-header border-0 pb-0">
+        <div>
+          <h5 class="modal-title fw-semibold">
+            <i class="bi bi-copy me-2 text-success"></i> Copy Holidays
+          </h5>
+          <small class="text-muted">Copy selected holiday rules into the year currently selected on this page.</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="row g-3 align-items-end mb-3">
+          <div class="col-md-5">
+            <label class="form-label fw-semibold" for="copySourceYear">Copy from year</label>
+            <select class="form-select" id="copySourceYear"></select>
+          </div>
+          <div class="col-md-7">
+            <div class="text-muted small pb-2">Target year: <strong id="copyTargetYear"></strong></div>
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+          <span class="fw-semibold">Holidays to copy</span>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="copySelectAll" checked>
+            <label class="form-check-label" for="copySelectAll">Select all</label>
+          </div>
+        </div>
+
+        <div id="copyHolidayList" class="list-group"></div>
+      </div>
+
+      <div class="modal-footer border-0 pt-0">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-success" id="copyHolidayBtn">
+          <i class="bi bi-copy me-1"></i> Copy Selected Holidays
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
 @endsection
 
 @push('scripts')
@@ -376,6 +426,7 @@ window.pageConfig = {
         branchList: @json(route('transaction.holiday.branch-list')),
         classificationList: @json(route('transaction.holiday.classification-list')),
         add: @json(route('transaction.holiday.add')),
+        copy: @json(route('transaction.holiday.copy')),
         classificationAdd: @json(route('transaction.holiday.classification-add')),
         update: @json(route('transaction.holiday.update')),
         classificationUpdate: @json(route('transaction.holiday.classification-update')),

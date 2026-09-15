@@ -599,6 +599,11 @@ $(function () {
             payload += '&_method=PUT';
         }
 
+        const form = $leaveForm[0];
+        if (!employeeSubmitGuardBegin(form)) {
+            return;
+        }
+
         ajaxRequest({
             url: url,
             method: 'POST',
@@ -606,10 +611,12 @@ $(function () {
         })
             .done(function (res) {
                 if (!res?.success) {
+                    employeeSubmitGuardEnd(form);
                     showError(res?.message || 'Failed to save leave record.');
                     return;
                 }
 
+                employeeSubmitGuardEnd(form);
                 leaveModalInstance.hide();
 
                 Swal.fire({
@@ -623,6 +630,7 @@ $(function () {
                 loadLeave();
             })
             .fail(function (xhr) {
+                employeeSubmitGuardEnd(form);
                 if (xhr.status === 422 && showValidationErrors(xhr)) {
                     return;
                 }
@@ -633,6 +641,10 @@ $(function () {
 
     function submitDtrForm() {
         const leaveId = $('#dtr_leave_id').val();
+        const form = $leaveDtrForm[0];
+        if (!employeeSubmitGuardBegin(form)) {
+            return;
+        }
 
         ajaxRequest({
             url: apiUrl(ROUTES.dtrSave, leaveId),
@@ -641,10 +653,12 @@ $(function () {
         })
             .done(function (res) {
                 if (!res?.success) {
+                    employeeSubmitGuardEnd(form);
                     showError(res?.message || 'Failed to save DTR schedule.');
                     return;
                 }
 
+                employeeSubmitGuardEnd(form);
                 leaveDtrModalInstance.hide();
 
                 Swal.fire({
@@ -657,6 +671,7 @@ $(function () {
                 loadLeave();
             })
             .fail(function (xhr) {
+                employeeSubmitGuardEnd(form);
                 if (xhr.status === 422 && showValidationErrors(xhr)) {
                     return;
                 }

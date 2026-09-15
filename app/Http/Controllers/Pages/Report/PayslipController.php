@@ -525,8 +525,8 @@ class PayslipController extends Controller
             }
         }
 
-        $this->xlsxAddCell($rows, $companyColumn . $startRow, $settings['company_name'] ?? 'A&D GROUP INCORPORATED', 1);
-        $this->xlsxAddCell($rows, $companyColumn . ($startRow + 1), $settings['company_address'] ?? 'Buenavista, Santiago City', 1);
+        $this->xlsxAddCell($rows, $companyColumn . $startRow, $plain($slip['branch_name'] ?? null, 'Unassigned Branch'), 1);
+        $this->xlsxAddCell($rows, $companyColumn . ($startRow + 1), $plain($slip['branch_address'] ?? null, 'No branch address recorded'), 1);
         $this->xlsxAddCell($rows, 'J' . $startRow, $settings['copy_label'] ?? 'OFFICE COPY', 3);
 
         $this->xlsxAddPair($rows, $startRow + 2, 'A', 'Name of employee', $plain($slip['employee_name'] ?? null));
@@ -1068,6 +1068,7 @@ class PayslipController extends Controller
         $onHold       = $filters['on_hold'];
 
         $employee = DB::table('employee as e')
+            ->leftJoin('combranch as b', 'b.id', '=', 'e.branch')
             ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
             ->leftJoin('emposition as p', 'p.id', '=', 'e.empos')
             ->leftJoin('emsalary as es', 'es.emid', '=', 'e.id')
@@ -1085,6 +1086,8 @@ class PayslipController extends Controller
                 'e.lname',
                 'e.fname',
                 'e.mname',
+                'b.name as branch_name',
+                'b.address as branch_address',
                 'd.name as department_name',
                 'p.title as position_name',
                 'sg.code as salary_grade_code',
@@ -1214,6 +1217,8 @@ class PayslipController extends Controller
             'employee_no' => $employee->ecode ?: ($employee->dtrid ?: $employee->id),
             'acct_no' => $employee->bankacc ?? '',
             'employee_name' => $this->formatEmployeeName($employee->lname ?? '', $employee->fname ?? '', $employee->mname ?? ''),
+            'branch_name' => $employee->branch_name ?? '',
+            'branch_address' => $employee->branch_address ?? '',
             'department_name' => $this->resolveDepartmentName($employee),
             'position_name' => $this->resolvePositionName($employee),
             'salary_grade_code' => $employee->salary_grade_code ?? '',
@@ -1292,14 +1297,31 @@ class PayslipController extends Controller
         }
 
         // EvalTime contains the total OT minutes, while Ovtimerec contains the
-        // selected benefit for each OT posting. Use the latter so the payslip
-        // can display the correct OT/holiday HRS buckets.
+        // selected benefit for each OT posting. Only rows with an emotadd
+        // posting record are payroll-posted; unposted Ovtimerec rows must not
+        // inflate the payslip's OT hours.
         if (Schema::hasTable('ovtimerec') && (int) ($employee->dtrid ?? 0) > 0) {
-            $overtimeRecords = Ovtimerec::query()
+            $overtimeRecordsQuery = Ovtimerec::query()
                 ->with('benefit:id,code,name')
                 ->where('dtremid', (int) $employee->dtrid)
-                ->whereBetween('ddate', [$dateFrom, $dateTo])
-                ->get(['ddate', 'benifid', 'nohrs']);
+                ->whereBetween('ddate', [$dateFrom, $dateTo]);
+
+            if (Schema::hasTable('emotadd') && Schema::hasColumn('emotadd', 'ot_row_key')) {
+                $overtimeRecordsQuery->whereExists(function ($query) use ($dateFrom, $dateTo): void {
+                    $query->selectRaw('1')
+                        ->from('emotadd as posted_ot')
+                        ->whereRaw("posted_ot.ot_row_key = CONCAT('ovtimerec-', ovtimerec.id)");
+
+                    if (Schema::hasColumn('emotadd', 'basedatefr')) {
+                        $query->whereDate('posted_ot.basedatefr', $dateFrom);
+                    }
+                    if (Schema::hasColumn('emotadd', 'basedateto')) {
+                        $query->whereDate('posted_ot.basedateto', $dateTo);
+                    }
+                });
+            }
+
+            $overtimeRecords = $overtimeRecordsQuery->get(['ddate', 'benifid', 'nohrs']);
 
             foreach ($overtimeRecords as $record) {
                 $hours = max(0.0, (float) ($record->nohrs ?? 0));

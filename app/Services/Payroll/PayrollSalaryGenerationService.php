@@ -6,6 +6,7 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeAccountCharge;
 use App\Models\EvalTime;
 use App\Models\Holiday;
+use App\Models\LeaveFile;
 use App\Services\DTR\EmployeeScheduleResolver;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -18,6 +19,8 @@ class PayrollSalaryGenerationService
     private ?array $deductionNameMap = null;
     private ?array $benefitMetaMap = null;
     private ?array $deductionMetaMap = null;
+    /** @var array<int, EmployeeModel|null> */
+    private array $scheduleEmployeeCache = [];
 
     public function __construct(
         private readonly PayrollAttendanceCalculator $attendanceCalculator,
@@ -32,24 +35,35 @@ class PayrollSalaryGenerationService
 
     public function employeeQuery(?int $branchId, ?int $departmentId, int $onHold = 0, ?int $employeeId = null)
     {
+        $employeeSelect = [
+            'e.id',
+            'e.dtrid',
+            'e.ecode',
+            'e.bankacc',
+            'e.lname',
+            'e.fname',
+            'e.mname',
+            'e.branch',
+            'e.dept',
+            'e.employee_type',
+            'e.work_category',
+            'es.salid',
+            'es.emstat',
+            'es.ohs',
+        ];
+
+        if (Schema::hasColumn('employee', 'obligatory_deduction_exempt')) {
+            $employeeSelect[] = 'e.obligatory_deduction_exempt';
+        }
+        foreach (['sss_exempt', 'philhealth_exempt', 'pagibig_exempt'] as $field) {
+            if (Schema::hasColumn('employee', $field)) {
+                $employeeSelect[] = 'e.' . $field;
+            }
+        }
+
         $query = DB::table('employee as e')
             ->join('emsalary as es', 'es.emid', '=', 'e.id')
-            ->select([
-                'e.id',
-                'e.dtrid',
-                'e.ecode',
-                'e.bankacc',
-                'e.lname',
-                'e.fname',
-                'e.mname',
-                'e.branch',
-                'e.dept',
-                'e.employee_type',
-                'e.work_category',
-                'es.salid',
-                'es.emstat',
-                'es.ohs',
-            ])
+            ->select($employeeSelect)
             ->where('e.emrem', 1)
             ->when($branchId, fn ($q) => $q->where('e.branch', $branchId))
             ->when($departmentId, fn ($q) => $q->where('e.dept', $departmentId))
@@ -687,6 +701,8 @@ class PayrollSalaryGenerationService
         $employeeId = (int) $employee->id;
         $basicSalary = $this->computeBasicSalary($employee, $salaryGrade, $dateFrom, $dateTo, $cutoff, $coverageType);
         $sssId = $this->regularSssDeductionId();
+        $obligatoryDeductionExempt = (int) ($employee->obligatory_deduction_exempt ?? 0) === 1;
+        $contributionExemptions = $this->employeeContributionExemptions($employee);
         $previousSecondQuincena = $this->previousSecondQuincenaNet($employeeId, $month, $year);
 
         $releaseRows = [];
@@ -797,7 +813,7 @@ class PayrollSalaryGenerationService
         // or a custom date range and must not replace the monthly SSS base.
         $scheduledSssRow = null;
 
-        foreach ($this->scheduledDeductions($employeeId, $cutoff) as $row) {
+        foreach ($this->scheduledDeductions($employeeId, $cutoff, $obligatoryDeductionExempt, $contributionExemptions) as $row) {
             $payId = (int) ($row->payid ?? 0);
             if ($sssId && $payId === $sssId) {
                 $scheduledSssRow = $row;
@@ -869,7 +885,7 @@ class PayrollSalaryGenerationService
             }
         }
 
-        foreach ($this->withholdingTaxRows($employeeId, $cutoff) as $row) {
+        foreach ($this->withholdingTaxRows($employeeId, $cutoff, $obligatoryDeductionExempt) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $this->addReleaseRow($releaseRows, 7, $payId, $amount, 0, 0);
@@ -882,7 +898,10 @@ class PayrollSalaryGenerationService
             ? $this->deductionScheduleRates($sssId, $cutoff)
             : null;
 
-        if ($sssId && $sssScheduleRates !== null) {
+        $hasAdditionalSss = $scheduledSssRow !== null
+            && (float) ($scheduledSssRow->dextra ?? 0) !== 0.0;
+
+        if ($sssId && $sssScheduleRates !== null && (! $contributionExemptions['sss'] || $hasAdditionalSss)) {
             $hasSavedSssAmount = $scheduledSssRow !== null
                 && (
                     (float) ($scheduledSssRow->eeamt ?? 0) !== 0.0
@@ -1252,6 +1271,16 @@ class PayrollSalaryGenerationService
         foreach ($holidays as $date => $holiday) {
             $worked = min(2, max(0, (int) ($workedHalves[$date]['worked_halves'] ?? 0)));
             $unworkedFraction = (2 - $worked) / 2;
+            if ($unworkedFraction > 0
+                && (string) ($holiday->holiday_type ?? '') === 'regular'
+                && ! $this->hasRegularHolidayPrecedingDayEligibility($employee, $date)) {
+                // A regular holiday's no-work pay is conditional. Do not pay
+                // the unworked half unless the employee worked or had an
+                // approved paid leave day before the holiday (skipping any
+                // intervening non-working/rest days).
+                continue;
+            }
+
             $mode = $holiday->no_work_pay_mode
                 ?: (($holiday->is_paid ?? true) ? 'regular_rate' : 'no_pay');
 
@@ -1330,14 +1359,131 @@ class PayrollSalaryGenerationService
         $workedHalves = $this->holidayWorkedHalfCounts($employee, $dateFrom, $dateTo);
         $premiumDays = 0.0;
 
-        foreach ($workedHalves as $row) {
+        foreach ($workedHalves as $date => $row) {
             $holiday = $row['holiday'];
             $workedFraction = min(2, max(0, (int) $row['worked_halves'])) / 2;
-            $premiumPercent = max(0.0, (float) ($holiday->pay_percentage ?? 0) - 100.0);
+            $workedPayPercent = max(0.0, (float) ($holiday->pay_percentage ?? 0));
+
+            // Rest-day rates use the existing rest_day_percentage column:
+            // regular holiday: 200% x 130% = 260%;
+            // special non-working: 150% total rate.
+            if ($workedFraction > 0
+                && $this->isRestDayForEmployee($employee, (string) $date)) {
+                $restDayRate = max(0.0, (float) ($holiday->rest_day_percentage ?? 0));
+                if ((string) ($holiday->holiday_type ?? '') === 'regular' && $restDayRate > 0) {
+                    $workedPayPercent *= $restDayRate / 100;
+                } elseif ((string) ($holiday->holiday_type ?? '') === 'special_non_working'
+                    && $restDayRate > 0) {
+                    $workedPayPercent = $restDayRate;
+                }
+            }
+
+            $premiumPercent = max(0.0, $workedPayPercent - 100.0);
             $premiumDays += $workedFraction * ($premiumPercent / 100);
         }
 
         return round($premiumDays, 4);
+    }
+
+    /**
+     * A regular holiday's no-work pay is earned only when the employee
+     * worked or had approved paid leave on the preceding eligible workday.
+     * If the immediately preceding date is a holiday or rest day, continue
+     * walking backward until an eligible workday is found.
+     */
+    private function hasRegularHolidayPrecedingDayEligibility(object $employee, string $holidayDate): bool
+    {
+        $cursor = Carbon::parse($holidayDate)->subDay();
+
+        // A bounded search protects payroll generation from malformed data
+        // containing an unbroken run of rest/holiday dates.
+        for ($i = 0; $i < 366; $i++) {
+            $date = $cursor->toDateString();
+
+            if ($this->isEstablishmentNonWorkingDay($employee, $date)
+                || $this->isRestDayForEmployee($employee, $date)) {
+                $cursor->subDay();
+                continue;
+            }
+
+            return $this->hasWorkedOnDate($employee, $date)
+                || $this->hasApprovedPaidLeaveOnDate($employee, $date);
+        }
+
+        return false;
+    }
+
+    private function isRestDayForEmployee(object $employee, string $date): bool
+    {
+        $scheduleEmployee = $this->scheduleEmployee($employee);
+
+        return $scheduleEmployee
+            ? (bool) ($this->scheduleResolver->resolve($scheduleEmployee, $date)['is_rest_day'] ?? false)
+            : Carbon::parse($date)->isSunday();
+    }
+
+    private function scheduleEmployee(object $employee): ?EmployeeModel
+    {
+        if ($employee instanceof EmployeeModel) {
+            return $employee;
+        }
+
+        $employeeId = (int) ($employee->id ?? 0);
+        if ($employeeId <= 0) {
+            return null;
+        }
+
+        if (! array_key_exists($employeeId, $this->scheduleEmployeeCache)) {
+            $this->scheduleEmployeeCache[$employeeId] = EmployeeModel::query()->find($employeeId);
+        }
+
+        return $this->scheduleEmployeeCache[$employeeId];
+    }
+
+    private function isEstablishmentNonWorkingDay(object $employee, string $date): bool
+    {
+        if (! Schema::hasTable('holiday')) {
+            return false;
+        }
+
+        return Holiday::query()
+            ->whereDate('ddate', $date)
+            ->whereIn('branchhol', [0, (int) ($employee->branch ?? 0)])
+            ->exists();
+    }
+
+    private function hasWorkedOnDate(object $employee, string $date): bool
+    {
+        if (! Schema::hasTable('dtrrec')) {
+            return false;
+        }
+
+        $row = DB::table('dtrrec')
+            ->where('emid', (string) ($employee->dtrid ?? ''))
+            ->whereDate('dtrdate', $date)
+            ->first(['amin', 'amout', 'pmin', 'pmout']);
+
+        return $row !== null
+            && ($this->isActualPunchPair($row->amin ?? null, $row->amout ?? null)
+                || $this->isActualPunchPair($row->pmin ?? null, $row->pmout ?? null));
+    }
+
+    private function hasApprovedPaidLeaveOnDate(object $employee, string $date): bool
+    {
+        if (! Schema::hasTable('leavefile')) {
+            return false;
+        }
+
+        return LeaveFile::query()
+            ->where(function ($query) use ($employee): void {
+                $query->where('emid', (int) ($employee->id ?? 0))
+                    ->orWhere('emdtrid', (string) ($employee->dtrid ?? ''));
+            })
+            ->whereDate('dincfdate', '<=', $date)
+            ->whereDate('dinctdate', '>=', $date)
+            ->where('appday', '>', 0)
+            ->where('hrrev', 1)
+            ->exists();
     }
 
     private function isActualPunchPair(mixed $in, mixed $out): bool
@@ -2013,7 +2159,7 @@ class PayrollSalaryGenerationService
             ]);
     }
 
-    private function scheduledDeductions(int $employeeId, int $cutoff): Collection
+    private function scheduledDeductions(int $employeeId, int $cutoff, bool $obligatoryDeductionExempt = false, array $contributionExemptions = []): Collection
     {
         if (!Schema::hasTable('emdeduc') || !Schema::hasTable('deducsched') || !Schema::hasTable('deduction')) {
             return collect();
@@ -2031,6 +2177,7 @@ class PayrollSalaryGenerationService
 
         $erSelect = $erColumn ? "COALESCE(ed.{$erColumn},0)" : '0';
         $extraSelect = $extraColumn ? "COALESCE(ed.{$extraColumn},0)" : '0';
+        $eeAmountSelect = "(COALESCE(ed.{$eeColumn},0) + {$extraSelect}) as eeamt";
 
         $query = DB::table('emdeduc as ed')
             ->join('deduction as d', 'd.id', '=', 'ed.deducid')
@@ -2047,8 +2194,20 @@ class PayrollSalaryGenerationService
         }
 
         return $query
-            ->selectRaw("d.id as payid, (COALESCE(ed.{$eeColumn},0) + {$extraSelect}) as eeamt, {$extraSelect} as dextra, {$erSelect} as eramt, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon")
+            ->selectRaw("d.id as payid, {$eeAmountSelect}, {$extraSelect} as dextra, {$erSelect} as eramt, COALESCE(d.taxable,0) as taxable, COALESCE(d.ssscon,0) as ssscon, COALESCE(d.code,'') as code, COALESCE(d.name,'') as name")
             ->get()
+            ->map(function ($row) use ($obligatoryDeductionExempt, $contributionExemptions) {
+                $key = $this->deductionExemptionKey($row);
+                $isExempt = $obligatoryDeductionExempt
+                    || ($key !== null && ($contributionExemptions[$key] ?? false) === true);
+
+                if ($isExempt) {
+                    $row->eeamt = (float) ($row->dextra ?? 0);
+                    $row->eramt = 0.0;
+                }
+
+                return $row;
+            })
             ->filter(fn ($row) => (float) $row->eeamt != 0.0 || (float) $row->eramt != 0.0)
             ->values();
     }
@@ -2609,16 +2768,25 @@ class PayrollSalaryGenerationService
             ->values();
     }
 
-    private function withholdingTaxRows(int $employeeId, int $cutoff): Collection
+    private function withholdingTaxRows(int $employeeId, int $cutoff, bool $obligatoryDeductionExempt = false): Collection
     {
         if (!Schema::hasTable('emdeduc') || !Schema::hasTable('deduction') || !Schema::hasTable('deducsched')) {
             return collect();
         }
 
         $eeColumn = $this->firstExistingColumn('emdeduc', ['amt', 'eeamt', 'amount']);
+        $extraColumn = $this->firstExistingColumn('emdeduc', ['dextra']);
         $periodColumn = $this->firstExistingColumn('emdeduc', ['dperiod', 'period', 'payprd']);
         if (!$eeColumn || !$periodColumn) {
             return collect();
+        }
+
+        $eeSelect = "COALESCE(ed.{$eeColumn},0)";
+        $extraSelect = $extraColumn ? "COALESCE(ed.{$extraColumn},0)" : '0';
+        $amountSelect = "({$eeSelect} + {$extraSelect})";
+
+        if ($obligatoryDeductionExempt) {
+            $amountSelect = "CASE WHEN COALESCE(d.obliga,0) = 1 THEN {$extraSelect} ELSE {$amountSelect} END";
         }
 
         $withholdingDeduction = DB::table('deducsched as ds')
@@ -2637,7 +2805,7 @@ class PayrollSalaryGenerationService
             ->where('ed.emid', $employeeId)
             ->where('ed.deducid', (int) $withholdingDeduction->id)
             ->where("ed.{$periodColumn}", $cutoff)
-            ->selectRaw("d.id as payid, COALESCE(ed.{$eeColumn},0) as amount, COALESCE(d.ssscon,0) as ssscon")
+            ->selectRaw("d.id as payid, {$amountSelect} as amount, COALESCE(d.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->amount != 0.0)
             ->values();
@@ -2906,6 +3074,42 @@ class PayrollSalaryGenerationService
             ->first(['id']);
 
         return $fallback ? (int) $fallback->id : null;
+    }
+
+    private function employeeContributionExemptions(object $employee): array
+    {
+        $legacy = (int) ($employee->obligatory_deduction_exempt ?? 0) === 1;
+
+        return [
+            'sss' => $legacy || (int) ($employee->sss_exempt ?? 0) === 1,
+            'philhealth' => $legacy || (int) ($employee->philhealth_exempt ?? 0) === 1,
+            'pagibig' => $legacy || (int) ($employee->pagibig_exempt ?? 0) === 1,
+        ];
+    }
+
+    private function deductionExemptionKey($deduction): ?string
+    {
+        $code = strtolower(trim((string) ($deduction->code ?? '')));
+        $name = strtolower(trim((string) ($deduction->name ?? '')));
+        $text = preg_replace('/[^a-z0-9]+/', ' ', $code . ' ' . $name) ?? '';
+
+        if (str_contains($text, 'loan')) {
+            return null;
+        }
+
+        if (str_contains($text, 'sss')) {
+            return 'sss';
+        }
+
+        if (str_contains($text, 'philhealth') || str_contains($text, 'phil health') || str_contains($text, 'phic')) {
+            return 'philhealth';
+        }
+
+        if (str_contains($text, 'pagibig') || str_contains($text, 'pag ibig') || str_contains($text, 'hdmf')) {
+            return 'pagibig';
+        }
+
+        return null;
     }
 
     private function sssContributionFromBase(int $sssId, float $sssBase): array

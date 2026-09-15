@@ -264,15 +264,10 @@ class ObTimeController extends Controller
             'pm_out'       => ['required', 'date_format:H:i'],
             'noted_by_id'  => ['nullable', 'integer', 'exists:employee,id'],
             'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
-            'is_payrollable' => ['nullable', 'boolean'],
-            'allowance_type' => ['nullable', 'in:none,fixed,per_day,custom'],
-            'allowance_rate' => ['nullable', 'numeric', 'min:0'],
-            'allowance_days' => ['nullable', 'numeric', 'min:0'],
-            'allowance_amount' => ['nullable', 'numeric', 'min:0'],
-            'allowance_remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $allowancePayload = $this->computedAllowancePayload($validated);
+        // Per diem is assigned by the approver, never by the employee/HR filer.
+        $allowancePayload = $this->computedAllowancePayload(['is_payrollable' => false]);
 
         $employee = EmployeeModel::query()
             ->select('id', 'dtrid', 'dept', 'emrem', 'ecode', 'lname', 'fname', 'mname')
@@ -371,15 +366,17 @@ class ObTimeController extends Controller
                 $ob->noteapp = 1;
                 $ob->obtype = 0;
             }
-            $ob->fill($allowancePayload);
-            $ob->approved_allowance_amount = null;
-            $ob->allowance_approval_remarks = null;
-            $ob->allowance_approved_by = null;
-            $ob->allowance_approved_at = null;
-            $ob->allowance_applied_to_payroll = false;
-            $ob->allowance_payroll_id = null;
-            $ob->allowance_payrelease_id = null;
-            $ob->allowance_applied_at = null;
+            if (! $preserveApproval) {
+                $ob->fill($allowancePayload);
+                $ob->approved_allowance_amount = null;
+                $ob->allowance_approval_remarks = null;
+                $ob->allowance_approved_by = null;
+                $ob->allowance_approved_at = null;
+                $ob->allowance_applied_to_payroll = false;
+                $ob->allowance_payroll_id = null;
+                $ob->allowance_payrelease_id = null;
+                $ob->allowance_applied_at = null;
+            }
             $ob->save();
 
             $ob->dailyRecords()->delete();
@@ -396,7 +393,10 @@ class ObTimeController extends Controller
                     'toutam'   => $validated['am_out'] . ':00',
                     'tinpm'    => $validated['pm_in'] . ':00',
                     'toutpm'   => $validated['pm_out'] . ':00',
-                    'obtype'   => 0,
+                    // Keep the approved classification when an approved OB
+                    // record is edited; otherwise DTR print/evaluation will
+                    // treat the recreated daily rows as pending.
+                    'obtype'   => $preserveApproval ? 1 : 0,
                 ]);
             }
 

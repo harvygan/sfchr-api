@@ -547,6 +547,9 @@ class DtrScheduleController extends Controller
             'status' => true,
             'data' => [
                 'dtr_late_grace_minutes' => AttendanceSetting::getInt('dtr_late_grace_minutes', 0),
+                'dtr_late_grace_per_punch' => AttendanceSetting::getInt('dtr_late_grace_per_punch', 1),
+                'dtr_undertime_grace_minutes' => AttendanceSetting::getInt('dtr_undertime_grace_minutes', 0),
+                'dtr_undertime_grace_per_punch' => AttendanceSetting::getInt('dtr_undertime_grace_per_punch', 1),
                 'night_diff_enabled' => AttendanceSetting::getInt('night_diff_enabled', 1),
                 'night_diff_start_time' => AttendanceSetting::getString('night_diff_start_time', '22:00'),
                 'night_diff_end_time' => AttendanceSetting::getString('night_diff_end_time', '05:00'),
@@ -559,6 +562,9 @@ class DtrScheduleController extends Controller
     {
         $validated = $request->validate([
             'dtr_late_grace_minutes' => ['required', 'integer', 'min:0', 'max:120'],
+            'dtr_late_grace_per_punch' => ['required', 'boolean'],
+            'dtr_undertime_grace_minutes' => ['required', 'integer', 'min:0', 'max:120'],
+            'dtr_undertime_grace_per_punch' => ['required', 'boolean'],
             'night_diff_enabled' => ['required', 'boolean'],
             'night_diff_start_time' => ['required', 'date_format:H:i'],
             'night_diff_end_time' => ['required', 'date_format:H:i'],
@@ -567,11 +573,32 @@ class DtrScheduleController extends Controller
 
         $oldValue = AttendanceSetting::getInt('dtr_late_grace_minutes', 0);
         $newValue = (int) $validated['dtr_late_grace_minutes'];
+        $oldPerPunch = AttendanceSetting::getInt('dtr_late_grace_per_punch', 1);
+        $newPerPunch = (int) $validated['dtr_late_grace_per_punch'];
+        $oldUndertimeValue = AttendanceSetting::getInt('dtr_undertime_grace_minutes', 0);
+        $newUndertimeValue = (int) $validated['dtr_undertime_grace_minutes'];
+        $oldUndertimePerPunch = AttendanceSetting::getInt('dtr_undertime_grace_per_punch', 1);
+        $newUndertimePerPunch = (int) $validated['dtr_undertime_grace_per_punch'];
 
         AttendanceSetting::setValue(
             'dtr_late_grace_minutes',
             $newValue,
             'Global grace period in minutes before AM/PM time-in is counted as late.'
+        );
+        AttendanceSetting::setValue(
+            'dtr_late_grace_per_punch',
+            $newPerPunch,
+            'Apply the late grace period separately to each AM/PM time-in when enabled; otherwise share it across the payroll period.'
+        );
+        AttendanceSetting::setValue(
+            'dtr_undertime_grace_minutes',
+            $newUndertimeValue,
+            'Global grace period in minutes before AM/PM time-out is counted as undertime.'
+        );
+        AttendanceSetting::setValue(
+            'dtr_undertime_grace_per_punch',
+            $newUndertimePerPunch,
+            'Apply the undertime grace period separately to each AM/PM time-out when enabled; otherwise share it across the payroll period.'
         );
 
         AttendanceSetting::setValue(
@@ -598,9 +625,15 @@ class DtrScheduleController extends Controller
         $this->logActivity(
             actionKey: 'update',
             activity: sprintf(
-                'Updated DTR late grace period setting: %d minutes -> %d minutes.',
+                'Updated DTR grace periods: late %d -> %d minutes (per time-in %d -> %d); undertime %d -> %d minutes (per time-out %d -> %d).',
                 $oldValue,
-                $newValue
+                $newValue,
+                $oldPerPunch,
+                $newPerPunch,
+                $oldUndertimeValue,
+                $newUndertimeValue,
+                $oldUndertimePerPunch,
+                $newUndertimePerPunch
             )
         );
 
@@ -609,6 +642,9 @@ class DtrScheduleController extends Controller
             'message' => 'DTR settings saved successfully.',
             'data' => [
                 'dtr_late_grace_minutes' => $newValue,
+                'dtr_late_grace_per_punch' => $newPerPunch,
+                'dtr_undertime_grace_minutes' => $newUndertimeValue,
+                'dtr_undertime_grace_per_punch' => $newUndertimePerPunch,
             ],
         ]);
     }

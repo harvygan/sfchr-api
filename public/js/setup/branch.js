@@ -31,6 +31,8 @@ $(document).ready(function () {
       formData[field.name] = field.value;
     });
 
+    if (!validateBranchCoordinates(formData)) return;
+
     const isUpdate = formData.id && formData.id !== '';
     const url = isUpdate
                 ? window.branchRoutes.update
@@ -84,10 +86,11 @@ $(document).ready(function () {
             text: err.responseJSON.message
           });
         } else {
+          const serverMessage = err?.responseJSON?.message || err?.responseJSON?.error;
           Swal.fire({
             icon: 'error',
             title: 'Server Error',
-            text: 'Something went wrong. Please try again later.'
+            text: serverMessage || 'Something went wrong. Please try again later.'
           });
         }
         console.error('Error saving branch:', err);
@@ -95,7 +98,96 @@ $(document).ready(function () {
     });
   });
 
+  $('#getBranchLocation').on('click', getBranchLocation);
+
 });
+
+function validateBranchCoordinates(formData) {
+  const latitude = formData.emplat === '' ? null : Number(formData.emplat);
+  const longitude = formData.emplng === '' ? null : Number(formData.emplng);
+
+  if (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) {
+    showBranchGeolocationMessage('Latitude must be between -90 and 90.', true);
+    $('#branchLatitude').trigger('focus');
+    return false;
+  }
+
+  if (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180)) {
+    showBranchGeolocationMessage('Longitude must be between -180 and 180.', true);
+    $('#branchLongitude').trigger('focus');
+    return false;
+  }
+
+  return true;
+}
+
+function getBranchLocation() {
+  if (!navigator.geolocation) {
+    showBranchGeolocationMessage('Geolocation is not supported by this browser.', true);
+    return;
+  }
+
+  const $button = $('#getBranchLocation');
+  $button.prop('disabled', true);
+  showBranchGeolocationMessage('Getting your current location...', false);
+
+  requestBranchLocation(false, function () {
+    $button.prop('disabled', false);
+  });
+}
+
+function requestBranchLocation(useHighAccuracy, finished) {
+  navigator.geolocation.getCurrentPosition(
+    function (position) {
+      $('#branchLatitude').val(position.coords.latitude.toFixed(6));
+      $('#branchLongitude').val(position.coords.longitude.toFixed(6));
+      showBranchGeolocationMessage('Current location loaded. Review the coordinates before saving.', false);
+      finished();
+    },
+    function (error) {
+      // Desktop browsers often resolve normal location faster than high accuracy.
+      // If that first request times out, retry once using the more precise provider.
+      if (!useHighAccuracy && error.code === 3) {
+        showBranchGeolocationMessage('Still locating you… trying a more precise location request.', false);
+        requestBranchLocation(true, finished);
+        return;
+      }
+
+      let message = 'Unable to get your current location.';
+
+      if (error.code === 1) {
+        message = 'Location permission was denied.';
+      } else if (error.code === 3) {
+        message = 'Unable to determine your location. Check that Windows location services are enabled, then try again.';
+      } else if (error.code === 2) {
+        message = 'Your current location is unavailable. Check your device location settings and try again.';
+      }
+
+      showBranchGeolocationMessage(message, true);
+      finished();
+    },
+    {
+      enableHighAccuracy: useHighAccuracy,
+      timeout: useHighAccuracy ? 60000 : 30000,
+      maximumAge: useHighAccuracy ? 0 : 60000
+    }
+  );
+}
+
+function showBranchGeolocationMessage(message, isError) {
+  const $message = $('#branchGeolocationMessage');
+  $message.text(message)
+    .toggleClass('text-danger', isError)
+    .toggleClass('text-muted', !isError);
+
+  if (isError && message && typeof Swal !== 'undefined') {
+    Swal.fire({
+      icon: 'warning',
+      title: 'Geolocation',
+      text: message
+    });
+  }
+}
 
 // Open modal for adding/updating branch
 function openBranchModal(branch = null) {
@@ -111,11 +203,17 @@ function openBranchModal(branch = null) {
     $('#branchForm select[name="headid"]').val(branch.headid || '');
     $('#branchForm input[name="address"]').val(branch.address);
     $('#branchForm input[name="telno"]').val(branch.telno);
+    $('#branchLatitude').val(branch.emplat ?? '');
+    $('#branchLongitude').val(branch.emplng ?? '');
   } else {
     $('#branchModalTitle').text('Add Branch');
     $('#branchModalSubmit').html('<i class="fas fa-save me-1"></i> Save Branch');
     $('#branchForm input[name="id"]').val('');
+    $('#branchLatitude').val('');
+    $('#branchLongitude').val('');
   }
+
+  showBranchGeolocationMessage('', false);
 
   $('#branchModal').modal('show');
 }
@@ -237,4 +335,3 @@ function deleteBranch(id, code = '', name = '') {
 
 // ✅ IMPORTANT: make sure onclick can see it
 window.deleteBranch = deleteBranch;
-

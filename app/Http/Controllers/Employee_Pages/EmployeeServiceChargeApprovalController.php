@@ -36,14 +36,20 @@ class EmployeeServiceChargeApprovalController extends Controller
     {
         $approver = $this->currentEmployee();
         $validated = $request->validate([
-            'status' => ['nullable', Rule::in(['pending', 'approved', 'disapproved', 'cancelled', 'all'])],
+            'status' => ['nullable', Rule::in(['pending', 'department_approved', 'approved', 'disapproved', 'cancelled', 'all'])],
         ]);
 
         $rows = ServiceChargeFiling::query()
-            ->with(['employee:id,ecode,fname,mname,lname,dept', 'employee.department:id,name'])
+            ->with(['employee:id,ecode,fname,mname,lname,dept', 'employee.department:id,name', 'departmentApprover:id,fname,mname,lname'])
             ->where(function ($query) use ($approver) {
-                $query->where('approved_by', (int) $approver->id)
-                    ->orWhereNull('approved_by');
+                $query->where('department_approver_employee_id', (int) $approver->id)
+                    ->orWhere(function ($legacy) use ($approver) {
+                        $legacy->whereNull('department_approver_employee_id')
+                            ->where(function ($owner) use ($approver) {
+                                $owner->where('approved_by', (int) $approver->id)
+                                    ->orWhereNull('approved_by');
+                            });
+                    });
             })
             ->when(($validated['status'] ?? 'pending') !== 'all', fn ($query) => $query->where('status', $validated['status'] ?? 'pending'))
             ->orderByDesc('id')
@@ -56,7 +62,7 @@ class EmployeeServiceChargeApprovalController extends Controller
 
     public function show(ServiceChargeFiling $serviceCharge): JsonResponse
     {
-        $serviceCharge->loadMissing(['employee.department', 'filedByEmployee', 'approvedByEmployee']);
+        $serviceCharge->loadMissing(['employee.department', 'filedByEmployee', 'approvedByEmployee', 'departmentApprover']);
         return response()->json(['status' => true, 'data' => $this->payload($serviceCharge, true)]);
     }
 
@@ -69,16 +75,19 @@ class EmployeeServiceChargeApprovalController extends Controller
         }
 
         $serviceCharge->update([
-            'status' => ServiceChargeFiling::STATUS_APPROVED,
+            'status' => ServiceChargeFiling::STATUS_DEPARTMENT_APPROVED,
             'checked_by' => (int) $approver->id,
             'checked_at' => now(),
-            'approved_by' => (int) $approver->id,
-            'approved_at' => now(),
+            'approved_by' => null,
+            'approved_at' => null,
+            'disapproved_by' => null,
+            'disapproved_at' => null,
+            'disapproval_reason' => null,
         ]);
 
         $this->logActivity('approve', 'Approved service charge filing: id=' . (int) $serviceCharge->id . '.', (int) $serviceCharge->employee_id);
 
-        return response()->json(['status' => true, 'message' => 'Service charge approved successfully.']);
+        return response()->json(['status' => true, 'message' => 'Service charge approved by the Department Approver. Awaiting HR final approval.']);
     }
 
     public function disapprove(Request $request, ServiceChargeFiling $serviceCharge): JsonResponse
@@ -94,6 +103,8 @@ class EmployeeServiceChargeApprovalController extends Controller
 
         $serviceCharge->update([
             'status' => ServiceChargeFiling::STATUS_DISAPPROVED,
+            'approved_by' => null,
+            'approved_at' => null,
             'disapproved_by' => (int) $approver->id,
             'disapproved_at' => now(),
             'disapproval_reason' => $validated['reason'],
@@ -110,6 +121,11 @@ class EmployeeServiceChargeApprovalController extends Controller
             return false;
         }
 
+        if (!empty($filing->department_approver_employee_id)) {
+            return (int) $filing->department_approver_employee_id === (int) $approver->id;
+        }
+
+        // Legacy rows did not have a separate routing-owner column.
         return empty($filing->approved_by) || (int) $filing->approved_by === (int) $approver->id;
     }
 
@@ -126,6 +142,7 @@ class EmployeeServiceChargeApprovalController extends Controller
             'reason' => $filing->reason ?? '',
             'remarks' => $filing->remarks ?? '',
             'status' => $filing->status,
+            'department_approver' => $filing->departmentApprover?->full_name ?? '',
             'action_label' => 'View',
             'can_approve' => $filing->status === ServiceChargeFiling::STATUS_PENDING,
             'can_disapprove' => $filing->status === ServiceChargeFiling::STATUS_PENDING,

@@ -40,8 +40,9 @@ function escapeHtml(value) { return String(value ?? '').replaceAll('&', '&amp;')
 function money(value) { return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function badge(status) {
     const value = String(status || 'pending');
-    const cls = value === 'approved' ? 'bg-success' : value === 'disapproved' ? 'bg-danger' : value === 'cancelled' ? 'bg-secondary' : 'bg-warning text-dark';
-    return `<span class="badge ${cls}">${escapeHtml(value)}</span>`;
+    const cls = value === 'approved' ? 'bg-success' : value === 'department_approved' ? 'bg-info text-dark' : value === 'disapproved' ? 'bg-danger' : value === 'cancelled' ? 'bg-secondary' : 'bg-warning text-dark';
+    const label = value === 'department_approved' ? 'Department Approved' : value.charAt(0).toUpperCase() + value.slice(1);
+    return `<span class="badge ${cls}">${escapeHtml(label)}</span>`;
 }
 
 function loadRows() {
@@ -72,6 +73,8 @@ function showRow(id) {
             <div class="col-md-6"><strong>Department:</strong><br>${escapeHtml(row.department || '')}</div>
             <div class="col-md-6"><strong>Payroll Period:</strong><br>${escapeHtml(row.payroll_period_text || '')}</div>
             <div class="col-md-6"><strong>Amount:</strong><br>${money(row.service_charge_amount)}</div>
+            <div class="col-md-6"><strong>Status:</strong><br>${badge(row.status)}</div>
+            <div class="col-md-6"><strong>Department Approver:</strong><br>${escapeHtml(row.department_approver || '—')}</div>
             <div class="col-12"><strong>Reason:</strong><br>${escapeHtml(row.reason || '')}</div>
             <div class="col-12"><strong>Remarks:</strong><br>${escapeHtml(row.remarks || '')}</div>
           </div>
@@ -91,18 +94,33 @@ function approve(id) {
 }
 
 function disapprove(id) {
-    Swal.fire({
-        title: 'Disapprove service charge',
-        input: 'textarea',
-        inputLabel: 'Reason',
-        inputValidator: value => !value ? 'Reason is required.' : undefined,
-        showCancelButton: true
-    }).then(function (result) {
-        if (!result.isConfirmed) return;
-        ajax({ method: 'POST', url: route(ROUTES.disapprove, id), data: { reason: result.value, _token: CSRF } }).done(function (res) {
-            Swal.fire('Disapproved', res.message || 'Service charge disapproved.', 'success');
-            modal.hide();
-            loadRows();
+    const openReasonDialog = function () {
+        Swal.fire({
+            title: 'Disapprove service charge',
+            input: 'textarea',
+            inputLabel: 'Reason',
+            inputPlaceholder: 'Enter the reason for disapproval',
+            inputAttributes: { 'aria-label': 'Reason for disapproval' },
+            inputValidator: value => !String(value || '').trim() ? 'Reason is required.' : undefined,
+            showCancelButton: true,
+            didOpen: function () {
+                Swal.getInput()?.focus();
+            }
+        }).then(function (result) {
+            if (!result.isConfirmed) return;
+            ajax({ method: 'POST', url: route(ROUTES.disapprove, id), data: { reason: result.value, _token: CSRF } }).done(function (res) {
+                Swal.fire('Disapproved', res.message || 'Service charge disapproved.', 'success');
+                loadRows();
+            });
         });
-    });
+    };
+
+    const detailsModal = document.getElementById('scaModal');
+    if (detailsModal?.classList.contains('show')) {
+        $('#scaModal').one('hidden.bs.modal', openReasonDialog);
+        modal.hide();
+        return;
+    }
+
+    openReasonDialog();
 }

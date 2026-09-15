@@ -74,7 +74,7 @@ function initDataTable() {
         columnDefs: [
             { targets: [0], className: 'text-center' },
             { targets: [12], className: 'text-center', orderable: false, searchable: false },
-            { targets: [13, 14, 15, 16, 17, 18, 19, 20, 21], visible: false, searchable: false }
+            { targets: [13, 14, 15, 16, 17, 18, 19, 20, 21, 22], visible: false, searchable: false }
         ]
     });
 }
@@ -196,7 +196,8 @@ function loadHoliday() {
                     r.pay_mode ?? '',
                     r.is_paid ? '1' : '0',
                     r.no_work_pay_mode ?? (r.is_paid ? 'regular_rate' : 'no_pay'),
-                    r.no_work_pay_percentage ?? ''
+                    r.no_work_pay_percentage ?? '',
+                    r.rest_day_percentage ?? ''
                 ];
             });
 
@@ -227,6 +228,121 @@ function resetHolidayModal() {
         $('#h_pay_mode').val('');
         $('#h_is_paid').val('1');
     }
+
+    syncRestDayFieldLabel();
+}
+
+let copyHolidayRows = [];
+
+function renderCopyHolidayRows() {
+    const list = $('#copyHolidayList');
+    list.empty();
+
+    if (!copyHolidayRows.length) {
+        list.html('<div class="text-center text-muted py-4">No holidays found for the selected source year.</div>');
+        $('#copySelectAll').prop('checked', false).prop('disabled', true);
+        return;
+    }
+
+    $('#copySelectAll').prop('checked', true).prop('disabled', false);
+    copyHolidayRows.forEach(function (holiday) {
+        const id = escapeHtml(holiday.id);
+        list.append(`
+            <label class="list-group-item d-flex align-items-center gap-2">
+                <input class="form-check-input copy-holiday-check" type="checkbox" value="${id}" checked>
+                <span class="flex-grow-1">
+                    <strong>${escapeHtml(holiday.date || '')}</strong>
+                    <span class="ms-2">${escapeHtml(holiday.description || '')}</span>
+                    <small class="d-block text-muted">${escapeHtml(holiday.branch || 'All')} · ${escapeHtml(holiday.holiday_type || 'Not specified')}</small>
+                </span>
+            </label>
+        `);
+    });
+}
+
+function loadCopySource() {
+    const sourceYear = $('#copySourceYear').val();
+    $('#copyHolidayList').html('<div class="text-center text-muted py-4">Loading holidays...</div>');
+    $('#copySelectAll').prop('disabled', true);
+
+    ajaxRequestCompat({
+        method: 'GET',
+        url: ROUTES.load,
+        data: { year: sourceYear },
+        successCallback: function (res) {
+            copyHolidayRows = res.data || [];
+            renderCopyHolidayRows();
+        },
+        errorCallback: function () {
+            copyHolidayRows = [];
+            $('#copyHolidayList').html('<div class="text-center text-danger py-4">Unable to load holidays for this year.</div>');
+        }
+    });
+}
+
+function openCopyHolidayModal() {
+    if (!PERMISSIONS.create) return;
+
+    const targetYear = $('#hYear').val();
+    if (!targetYear) {
+        Swal.fire('Select a target year', 'Choose a specific target year before copying holidays.', 'info');
+        return;
+    }
+
+    const currentYear = new Date().getFullYear();
+    const sourceOptions = [];
+    for (let year = currentYear - 15; year <= currentYear + 2; year += 1) {
+        sourceOptions.push(`<option value="${year}">${year}</option>`);
+    }
+    $('#copySourceYear').html(sourceOptions.join(''));
+    $('#copyTargetYear').text(targetYear);
+    const defaultSource = String(Number(targetYear) - 1);
+    $('#copySourceYear').val(sourceOptions.some((option) => option.includes(`value="${defaultSource}"`)) ? defaultSource : String(currentYear));
+    $('#copySelectAll').prop('checked', true);
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('copyHolidayModal')).show();
+    loadCopySource();
+}
+
+function copySelectedHolidays() {
+    if (!PERMISSIONS.create) return;
+
+    const sourceYear = $('#copySourceYear').val();
+    const targetYear = $('#hYear').val();
+    const holidayIds = $('.copy-holiday-check:checked').map(function () { return $(this).val(); }).get();
+
+    if (!holidayIds.length) {
+        Swal.fire('Select a holiday', 'Select at least one holiday to copy.', 'info');
+        return;
+    }
+
+    Swal.fire({
+        title: `Copy ${holidayIds.length} holiday${holidayIds.length === 1 ? '' : 's'}?`,
+        text: `The selected holidays will be created for ${targetYear}. Existing matching dates will be skipped.`,
+        icon: 'question',
+        showCancelButton: true,
+        confirmButtonText: 'Copy Holidays'
+    }).then(function (result) {
+        if (!result.isConfirmed) return;
+
+        ajaxRequestCompat({
+            method: 'POST',
+            url: ROUTES.copy,
+            data: {
+                _token: CSRF,
+                source_year: sourceYear,
+                target_year: targetYear,
+                holiday_ids: holidayIds
+            },
+            successCallback: function (res) {
+                Swal.fire('Copied', res.message || 'Holidays copied.', 'success');
+                bootstrap.Modal.getInstance(document.getElementById('copyHolidayModal'))?.hide();
+                loadHoliday();
+            },
+            errorCallback: function (xhr) {
+                handleValidationError(xhr, 'Failed to copy holidays.');
+            }
+        });
+    });
 }
 
 function classificationLabel(code) {
@@ -269,6 +385,21 @@ function syncPaidHolidayDefault() {
     if (!selected) return;
 
     $('#h_is_paid').val(selected.default_no_work_pay_mode === 'no_pay' ? '0' : '1');
+}
+
+function syncRestDayFieldLabel() {
+    const isRegular = $('#h_holiday_type').val() === 'regular';
+    if (isRegular && !$('#h_rest_day_percentage').val()) {
+        $('#h_rest_day_percentage').val('130');
+    }
+    const isSpecial = $('#h_holiday_type').val() === 'special_non_working';
+    if (isSpecial && !$('#h_rest_day_percentage').val()) {
+        $('#h_rest_day_percentage').val('150');
+    }
+    $('#h_rest_day_label').text('Rest-Day Work Rate %');
+    $('#h_rest_day_help').text(isRegular
+        ? 'Regular holiday: 200% × this factor (normally 130%) = 260% for the first 8 hours.'
+        : 'For special non-working holidays, use 150% for rest-day work during the first 8 hours; OT also applies the OT factor.');
 }
 
 function resetClassificationForm() {
@@ -529,7 +660,7 @@ function editHoliday(id) {
         $('#h_date').val(rawDate);
         $('#h_pay_percentage').val(rowData[7] === '-' ? '' : rowData[7]);
         $('#h_ot_percentage').val(rowData[10] === '-' ? '' : rowData[10]);
-        $('#h_rest_day_percentage').val(rowData[11] === '-' ? '' : rowData[11]);
+        $('#h_rest_day_percentage').val(rowData[22] || '');
 
         if ($.fn.select2) {
             $('#h_type').val(String(type)).trigger('change.select2');
@@ -645,7 +776,10 @@ function bindEvents() {
         openClassificationSettings();
     });
 
-    $('#h_holiday_type').on('change', syncPaidHolidayDefault);
+    $('#h_holiday_type').on('change', function () {
+        syncPaidHolidayDefault();
+        syncRestDayFieldLabel();
+    });
 
     $('#btnAddClassification').on('click', function () {
         showClassificationForm();
@@ -671,6 +805,17 @@ function bindEvents() {
     $('#btnAddHoliday').on('click', function () {
         openHolidayModal(false);
     });
+
+    $('#btnCopyHolidays').on('click', openCopyHolidayModal);
+    $('#copySourceYear').on('change', loadCopySource);
+    $('#copySelectAll').on('change', function () {
+        $('.copy-holiday-check').prop('checked', this.checked);
+    });
+    $('#copyHolidayList').on('change', '.copy-holiday-check', function () {
+        const total = $('.copy-holiday-check').length;
+        $('#copySelectAll').prop('checked', total > 0 && $('.copy-holiday-check:checked').length === total);
+    });
+    $('#copyHolidayBtn').on('click', copySelectedHolidays);
 
     $('#holidayTable tbody').on('click', '.btn-edit-holiday', function () {
         editHoliday($(this).data('id'));

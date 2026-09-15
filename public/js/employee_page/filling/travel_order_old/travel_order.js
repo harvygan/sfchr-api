@@ -521,6 +521,11 @@ $(function () {
     }
 
     function submitTravelForm() {
+        const form = $travelForm[0];
+        if (!employeeSubmitGuardBegin(form)) {
+            return;
+        }
+
         ajaxRequest({
             url: ROUTES.store,
             method: 'POST',
@@ -528,6 +533,7 @@ $(function () {
         })
             .done(function (res) {
                 if (res?.status || res?.success) {
+                    employeeSubmitGuardEnd(form);
                     Swal.fire({
                         icon: 'success',
                         title: res.message || 'Travel order saved successfully.',
@@ -541,9 +547,11 @@ $(function () {
                     return;
                 }
 
+                employeeSubmitGuardEnd(form);
                 Swal.fire('Error', res?.message || 'Failed to save travel order.', 'error');
             })
             .fail(function (xhr) {
+                employeeSubmitGuardEnd(form);
                 if (xhr.status === 422 && xhr.responseJSON?.errors) {
                     const errors = xhr.responseJSON.errors;
                     const firstKey = Object.keys(errors)[0];
@@ -557,6 +565,10 @@ $(function () {
 
     function submitItineraryForm() {
         const travelOrderId = $('#itinerary_travel_order_id').val();
+        const form = $itineraryEntryForm[0];
+        if (!employeeSubmitGuardBegin(form)) {
+            return;
+        }
 
         ajaxRequest({
             url: routeWithId(ROUTES.itineraryStore, travelOrderId),
@@ -565,6 +577,7 @@ $(function () {
         })
             .done(function (res) {
                 if (res?.status || res?.success) {
+                    employeeSubmitGuardEnd(form);
                     itineraryEntryModalInstance.hide();
                     resetItineraryEntryForm();
                     loadItineraries(travelOrderId);
@@ -578,9 +591,11 @@ $(function () {
                     return;
                 }
 
+                employeeSubmitGuardEnd(form);
                 Swal.fire('Error', res?.message || 'Failed to save itinerary.', 'error');
             })
             .fail(function (xhr) {
+                employeeSubmitGuardEnd(form);
                 if (xhr.status === 422 && xhr.responseJSON?.errors) {
                     const errors = xhr.responseJSON.errors;
                     const firstKey = Object.keys(errors)[0];

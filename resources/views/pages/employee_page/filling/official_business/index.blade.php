@@ -5,10 +5,11 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/officialbusiness.css') }}?v={{ filemtime(public_path('assets/css/employee_page/officialbusiness.css')) }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
 @endpush
 
 @section('content')
-<div class="page-section" id="employeeOB" role="tabpanel">
+<div class="page-section employee-filing-page" id="employeeOB" role="tabpanel">
 
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -71,7 +72,7 @@
 
 </div>
 
-<div class="modal fade" id="obModal" tabindex="-1" aria-labelledby="obModalLabel" aria-hidden="true">
+<div class="modal fade employee-filing-modal" id="obModal" tabindex="-1" aria-labelledby="obModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <form id="obForm" class="modal-content">
       @csrf
@@ -132,7 +133,7 @@
                     <div class="department-approver-preview" data-department-approver data-department-approver-type="official_business" data-employee-selector="#departmentApproverEmployee" data-from-selector="#travel_from" data-to-selector="#travel_to" data-preview-route="{{ route('approval.department-approver-preview') }}">
                       <input type="hidden" id="departmentApproverEmployee" value="{{ auth()->user()?->employee_id }}">
                       <input type="hidden" name="department_approver_employee_id">
-                      <div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div>
+                      <div class="small text-muted" data-approver-mode></div><div class="form-control bg-light" data-approver-display>Resolving Department approver…</div>
                     </div>
                   </div>
                 </div>
@@ -224,55 +225,6 @@
               </div>
             </div>
 
-            <div class="ob-card">
-              <div class="ob-card-head">
-                <div class="ob-card-head-icon">
-                  <i class="bi bi-cash-coin"></i>
-                </div>
-                <div>
-                  <h6>Per diem allowance</h6>
-                  <small>Added to payroll after Official Business approval</small>
-                </div>
-              </div>
-
-              <div class="ob-card-body">
-                <div class="row g-3">
-                  <div class="col-md-4">
-                    <label class="form-label">Per diem allowance?</label>
-                    <select class="form-select ob-allowance-input" name="is_payrollable" id="obIsPayrollable">
-                      <option value="0">No</option>
-                      <option value="1">Yes</option>
-                    </select>
-                  </div>
-                  <div class="col-md-4 ob-allowance-field">
-                    <label class="form-label">Allowance Type</label>
-                    <select class="form-select ob-allowance-input" name="allowance_type" id="obAllowanceType">
-                      <option value="none">None</option>
-                      <option value="fixed">Fixed</option>
-                      <option value="per_day">Per Day</option>
-                      <option value="custom">Custom</option>
-                    </select>
-                  </div>
-                  <div class="col-md-4 ob-allowance-field">
-                    <label class="form-label">Allowance Rate</label>
-                    <input type="number" step="0.01" min="0" class="form-control ob-allowance-input" name="allowance_rate" id="obAllowanceRate" value="0">
-                  </div>
-                  <div class="col-md-4 ob-allowance-field">
-                    <label class="form-label">Allowance Days</label>
-                    <input type="number" step="0.01" min="0" class="form-control ob-allowance-input" name="allowance_days" id="obAllowanceDays">
-                  </div>
-                  <div class="col-md-4 ob-allowance-field">
-                    <label class="form-label">Allowance Amount</label>
-                    <input type="number" step="0.01" min="0" class="form-control ob-allowance-input" name="allowance_amount" id="obAllowanceAmount" value="0" readonly>
-                  </div>
-                  <div class="col-md-4 ob-allowance-field">
-                    <label class="form-label">Allowance Remarks</label>
-                    <input type="text" maxlength="1000" class="form-control ob-allowance-input" name="allowance_remarks" id="obAllowanceRemarks">
-                  </div>
-                </div>
-              </div>
-            </div>
-
           </div>
         </div>
       </div>
@@ -287,21 +239,24 @@
         </button>
 
         <button type="submit" class="btn btn-primary modal-btn">
-          <i class="bi bi-check2-circle"></i> Save Official Business
+          <i class="bi bi-send me-1"></i> Submit
         </button>
       </div>
     </form>
   </div>
 </div>
 
-<div class="modal fade" id="employeeModal" tabindex="-1">
+<div class="modal fade employee-filing-modal" id="employeeModal" tabindex="-1">
   <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content border-0 shadow-lg rounded-3">
 
       <div class="modal-header">
-        <div>
-          <h5 class="modal-title fw-bold mb-0" id="employeeModalLabel">Employee List</h5>
-          <small class="text-muted">Choose the approving employee</small>
+        <div class="filing-modal-title">
+          <div class="filing-modal-title-icon"><i class="bi bi-people"></i></div>
+          <div>
+            <h5 class="modal-title fw-bold mb-0" id="employeeModalLabel">Employee List</h5>
+            <small class="text-muted">Choose the approving employee</small>
+          </div>
         </div>
 
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

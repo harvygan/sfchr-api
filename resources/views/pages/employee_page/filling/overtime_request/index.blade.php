@@ -5,11 +5,12 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/employee_page/overtimerequest.css') }}">
+<link rel="stylesheet" href="{{ asset('assets/css/employee_page/employee-filing.css') }}?v={{ filemtime(public_path('assets/css/employee_page/employee-filing.css')) }}">
 
 @endpush
 
 @section('content')
-<div class="page-section" id="employeeOT" role="tabpanel">
+<div class="page-section employee-filing-page" id="employeeOT" role="tabpanel">
 
     <div class="card border-0 shadow-sm">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -70,7 +71,7 @@
 </div>
 
 @can('employee filling overtime request')
-<div class="modal fade" id="otModal" tabindex="-1" aria-labelledby="otModalLabel" aria-hidden="true">
+<div class="modal fade employee-filing-modal" id="otModal" tabindex="-1" aria-labelledby="otModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <form id="otForm" class="modal-content">
             @csrf
@@ -167,7 +168,7 @@
                                     <div class="ot-input-block" data-department-approver data-department-approver-type="overtime_request" data-employee-selector="#departmentApproverEmployee" data-from-selector="#inclusive_from" data-to-selector="#inclusive_to" data-preview-route="{{ route('approval.department-approver-preview') }}">
                                         <input type="hidden" id="departmentApproverEmployee" value="{{ $employeeId }}">
                                         <label class="form-label">Department Approver</label>
-                                    <div class="small text-muted" data-approver-mode></div><div class="form-control-plaintext" data-approver-display>Resolving Department approver…</div>
+                                    <div class="small text-muted" data-approver-mode></div><div class="form-control bg-light" data-approver-display>Resolving Department approver…</div>
                                     </div>
                                 </div>
                             </div>
@@ -255,7 +256,7 @@
                 </button>
 
                 <button type="submit" class="btn btn-primary modal-btn">
-                    <i class="bi bi-check2-circle"></i> Save Overtime Request
+                    <i class="bi bi-send me-1"></i> Submit
                 </button>
             </div>
         </form>
@@ -300,5 +301,5 @@ window.pageConfig = {
     }
 };
 </script>
-<script src="{{ asset('js/employee_page/filling/overtime_request/overtime_request.js') }}"></script>
+<script src="{{ asset('js/employee_page/filling/overtime_request/overtime_request.js') }}?v={{ filemtime(public_path('js/employee_page/filling/overtime_request/overtime_request.js')) }}"></script>
 @endpush

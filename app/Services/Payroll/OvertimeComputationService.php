@@ -79,7 +79,7 @@ class OvertimeComputationService
         $holidayPayPercent = 0.0;
         $otFactorPercent = 0.0;
         $holidayOtRate = 0.0;
-        $restDayAdditional = 0.0;
+        $restDayRatePercent = 0.0;
 
         // No-work pay and worked/OT pay are separate rules. A holiday may be
         // unpaid when nobody works, but still has a premium rate when OT is
@@ -92,7 +92,20 @@ class OvertimeComputationService
                 : self::LEGACY_OT_RATE_PERCENT;
 
             if ($isRestDay) {
-                $restDayAdditional = (float) ($holiday->rest_day_percentage ?? 0);
+                $restDayRatePercent = max(0.0, (float) ($holiday->rest_day_percentage ?? 0));
+                if ($restDayRatePercent > 0 && $holidayPayPercent > 0) {
+                    if ((string) ($holiday->holiday_type ?? '') === 'regular') {
+                        // Regular holiday + rest-day OT:
+                        // 200% holiday x 130% rest-day x 130% OT = 338%.
+                        $holidayOtRate = $holidayPayPercent
+                            * $restDayRatePercent / 100
+                            * $otFactorPercent / 100;
+                    } elseif ((string) ($holiday->holiday_type ?? '') === 'special_non_working') {
+                        // Special non-working holiday + rest-day OT:
+                        // 150% rest-day rate x 130% OT = 195%.
+                        $holidayOtRate = $restDayRatePercent * $otFactorPercent / 100;
+                    }
+                }
             }
         }
 
@@ -104,12 +117,14 @@ class OvertimeComputationService
             'holiday_pay_eligible' => $this->isHolidayPayEligible($employee),
             'holiday_percentage' => $holidayPayPercent,
             'ot_factor_percentage' => $otFactorPercent,
-            'rest_day_percentage' => $restDayAdditional,
+            // This is the total first-eight-hours rest-day work rate used by
+            // the holiday rule (130% for regular holidays, 150% for SNW).
+            'rest_day_percentage' => $restDayRatePercent,
             'no_work_pay_mode' => $holiday?->no_work_pay_mode
                 ?: (($holiday?->is_paid ?? true) ? 'regular_rate' : 'no_pay'),
             'no_work_pay_percentage' => $holiday?->no_work_pay_percentage,
             'rate_percent' => round(
-                ($holidayOtRate > 0 ? $holidayOtRate : self::LEGACY_OT_RATE_PERCENT) + $restDayAdditional,
+                ($holidayOtRate > 0 ? $holidayOtRate : self::LEGACY_OT_RATE_PERCENT),
                 2
             ),
         ];

@@ -84,6 +84,51 @@ class ObligatoryDeductionPayrollContractTest extends TestCase
         self::assertStringContainsString('$salaryBase > max((float) $highestBracket->sgrage1, $highestRangeEnd)', $controller);
     }
 
+    public function test_obligatory_exemption_is_employee_level_and_preserves_additional_amounts(): void
+    {
+        $controller = $this->source('app/Http/Controllers/Pages/Transactions/Employee/ObligatoryDeductionController.php');
+        $service = $this->source('app/Services/Payroll/PayrollSalaryGenerationService.php');
+        $script = $this->source('public/js/transaction/employee/obligatory_deduction.js');
+        $migration = $this->source('database/migrations/2026_09_09_000001_add_obligatory_deduction_exemption_to_employee_table.php');
+
+        self::assertStringContainsString("'obligatory_deduction_exempt'", $controller);
+        self::assertStringContainsString('function exemptionSave', $controller);
+        self::assertStringContainsString('$additionalAmount', $controller);
+        self::assertStringContainsString('$employeeContribution = 0;', $controller);
+        self::assertStringContainsString('bool $obligatoryDeductionExempt = false', $service);
+        self::assertStringContainsString('$hasAdditionalSss', $service);
+        self::assertStringContainsString('withholdingTaxRows($employeeId, $cutoff, $obligatoryDeductionExempt)', $service);
+        self::assertStringContainsString('CASE WHEN COALESCE(d.obliga,0) = 1', $service);
+        self::assertStringContainsString('obligatory-exemption', $script);
+        self::assertStringContainsString('ROUTES.exemptionSave', $script);
+        self::assertStringContainsString("obligatory_deduction_exempt'", $migration);
+    }
+
+    public function test_obligatory_exemption_can_be_selected_per_contribution(): void
+    {
+        $controller = $this->source('app/Http/Controllers/Pages/Transactions/Employee/ObligatoryDeductionController.php');
+        $service = $this->source('app/Services/Payroll/PayrollSalaryGenerationService.php');
+        $script = $this->source('public/js/transaction/employee/obligatory_deduction.js');
+        $migration = $this->source('database/migrations/2026_09_10_000005_add_contribution_exemptions_to_employee_table.php');
+
+        foreach (['sss_exempt', 'philhealth_exempt', 'pagibig_exempt'] as $field) {
+            self::assertStringContainsString($field, $controller);
+            self::assertStringContainsString($field, $migration);
+        }
+
+        self::assertStringContainsString("'contribution'", $controller);
+        self::assertStringContainsString('deductionExemptionKey', $controller);
+        self::assertStringContainsString('deductionExemptionKey', $service);
+        self::assertStringContainsString("contribution: contribution", $script);
+        self::assertStringContainsString('function buildExemptionHead', $script);
+        self::assertStringContainsString('function loadExemptions', $script);
+        self::assertStringContainsString("id=\"exemptionBranch\"", $this->source('resources/views/pages/transaction/employee/obligatory_deduction.blade.php'));
+        self::assertStringContainsString("id=\"exemptionDepartment\"", $this->source('resources/views/pages/transaction/employee/obligatory_deduction.blade.php'));
+        self::assertStringContainsString("$('#exemptionPeriod').select2", $script);
+        self::assertStringContainsString('sourceColumns = columns && columns.length ? columns : currentColumns', $script);
+        self::assertStringContainsString("id=\"btnExempt\"", $this->source('resources/views/pages/transaction/employee/obligatory_deduction.blade.php'));
+    }
+
     public function test_saving_additional_amounts_runs_automatic_recalculation_before_reload(): void
     {
         $script = $this->source('public/js/transaction/employee/obligatory_deduction.js');

@@ -19,15 +19,13 @@
     </thead>
     <tbody>
         @foreach($days as $row)
-            @php
-            @endphp
             <tr>
                 <td>{{ $row['date_label'] }}</td>
                 <td>{{ $row['weekday'] }}</td>
-                <td>{{ $row['am_in'] }}</td>
-                <td>{{ $row['am_out'] }}</td>
-                <td>{{ $row['pm_in'] }}</td>
-                <td>{{ $row['pm_out'] }}</td>
+                <td class="{{ !empty($row['is_rest_day']) && !empty($row['am_in_is_biometric']) ? 'red-text' : '' }}">{{ $row['am_in'] }}</td>
+                <td class="{{ !empty($row['is_rest_day']) && !empty($row['am_out_is_biometric']) ? 'red-text' : '' }}">{{ $row['am_out'] }}</td>
+                <td class="{{ !empty($row['is_rest_day']) && !empty($row['pm_in_is_biometric']) ? 'red-text' : '' }}">{{ $row['pm_in'] }}</td>
+                <td class="{{ !empty($row['is_rest_day']) && !empty($row['pm_out_is_biometric']) ? 'red-text' : '' }}">{{ $row['pm_out'] }}</td>
                 <td class="red-text">{{ $row['summary_late'] }}</td>
                 <td class="red-text">{{ $row['summary_undertime'] }}</td>
                 <td class="red-text">{{ $row['summary_ot'] }}</td>

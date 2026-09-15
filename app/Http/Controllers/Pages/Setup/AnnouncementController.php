@@ -8,6 +8,7 @@ use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Services\System\ActivityLogger;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -140,7 +141,7 @@ class AnnouncementController extends Controller
                 'images' => $attachmentPaths,
                 'target_employee_ids' => $this->normalizeTargetEmployeeIds($validated['employee_ids'] ?? []),
                 'posted_by' => auth()->id(),
-                'posted_at' => $validated['posted_at'] ?? now(),
+                'posted_at' => $this->normalizePostedAt($validated['posted_at'] ?? null),
                 'is_active' => (bool) $validated['is_active'],
             ]);
 
@@ -195,7 +196,7 @@ class AnnouncementController extends Controller
                 'description' => $validated['description'],
                 'images' => $newPaths,
                 'target_employee_ids' => $this->normalizeTargetEmployeeIds($validated['employee_ids'] ?? []),
-                'posted_at' => $validated['posted_at'] ?? $announcement->posted_at ?? now(),
+                'posted_at' => $this->normalizePostedAt($validated['posted_at'] ?? null, $announcement->posted_at),
                 'is_active' => (bool) $validated['is_active'],
             ]);
 
@@ -273,6 +274,8 @@ class AnnouncementController extends Controller
 
     private function transformAnnouncement(Announcement $announcement): array
     {
+        $timezone = config('app.timezone', 'Asia/Manila');
+        $postedAt = $announcement->displayPostedAt()?->timezone($timezone);
         $attachments = $this->setupAttachmentItems($announcement);
 
         return [
@@ -286,14 +289,34 @@ class AnnouncementController extends Controller
                 ->values()
                 ->all(),
             'attachments' => $attachments,
-            'posted_at' => optional($announcement->posted_at)->format('Y-m-d H:i:s'),
-            'posted_at_label' => optional($announcement->posted_at)->format('M d, Y h:i A'),
+            'posted_at' => $postedAt?->format('Y-m-d H:i:s'),
+            'posted_at_input' => $postedAt?->format('Y-m-d\TH:i'),
+            'posted_at_label' => $postedAt?->format('M d, Y h:i A'),
             'posted_by_name' => $announcement->postedBy?->fullname ?? $announcement->postedBy?->username,
             'is_active' => (bool) $announcement->is_active,
             'target_employee_ids' => $announcement->audience_summary['employee_ids'],
             'audience_count' => $announcement->audience_summary['count'],
             'is_for_all_employees' => $announcement->audience_summary['is_all'],
         ];
+    }
+
+    private function normalizePostedAt(?string $value, ?Carbon $fallback = null): Carbon
+    {
+        $timezone = config('app.timezone', 'Asia/Manila');
+
+        if (blank($value)) {
+            return ($fallback?->copy() ?? now($timezone))
+                ->timezone($timezone)
+                ->seconds(0);
+        }
+
+        $value = trim($value);
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $value) === 1) {
+            return Carbon::createFromFormat('Y-m-d\TH:i', $value, $timezone)->seconds(0);
+        }
+
+        return Carbon::parse($value, $timezone)->seconds(0);
     }
 
     private function setupAttachmentItems(Announcement $announcement): array

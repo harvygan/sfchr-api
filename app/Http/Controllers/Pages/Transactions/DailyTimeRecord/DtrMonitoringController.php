@@ -17,6 +17,8 @@ use Illuminate\View\View;
 
 class DtrMonitoringController extends Controller
 {
+    private ?int $undertimeGraceMinutesCache = null;
+
     public function __construct(private readonly ActivityLogger $activityLogger)
     {
         $this->middleware('permission:transdtr monitoring view')->only(['index', 'load']);
@@ -559,7 +561,25 @@ class DtrMonitoringController extends Controller
             return 0;
         }
 
-        return max(0, (int) floor(($scheduled - $actual) / 60));
+        $minutes = max(0, (int) floor(($scheduled - $actual) / 60));
+
+        // Monitoring decisions are evaluated one date at a time. Respect the
+        // configured per-time-out threshold here; the full cutoff scope is
+        // applied when the employee DTR is evaluated for payroll.
+        return $minutes > $this->undertimeGraceMinutes() ? $minutes : 0;
+    }
+
+    private function undertimeGraceMinutes(): int
+    {
+        if ($this->undertimeGraceMinutesCache !== null) {
+            return $this->undertimeGraceMinutesCache;
+        }
+
+        if (! Schema::hasTable('attendance_settings')) {
+            return $this->undertimeGraceMinutesCache = 0;
+        }
+
+        return $this->undertimeGraceMinutesCache = max(0, min(120, AttendanceSetting::getInt('dtr_undertime_grace_minutes', 0)));
     }
 
     private function loadApprovedOtMap($dtrIds, ?string $from, ?string $to): array

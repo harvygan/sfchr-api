@@ -158,7 +158,7 @@ Route::middleware('guest')->group(function () {
     Route::post('login', [LoginController::class, 'login'])->name('api-post-login');
 });
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'backoffice.notifications.read'])->group(function () {
     Route::post('approval/department-approver-preview', DepartmentApproverPreviewController::class)
         ->name('approval.department-approver-preview');
     Route::get('dashboard', [DashboardController::class, 'index'])
@@ -2576,6 +2576,10 @@ Route::prefix('transaction')
             ->name('add')
             ->middleware('permission:transother holiday add');
 
+        Route::post('/copy', 'copy')
+            ->name('copy')
+            ->middleware('permission:transother holiday add');
+
         Route::post('/classification-add', 'classificationAdd')
             ->name('classification-add')
             ->middleware('permission:transother holiday add');
@@ -2884,6 +2888,10 @@ Route::prefix('employee')
 
                 Route::post('/update', 'update')
                     ->name('update')
+                    ->middleware('permission:update obligatory deduction');
+
+                Route::post('/exemption', 'exemptionSave')
+                    ->name('exemption.save')
                     ->middleware('permission:update obligatory deduction');
 
                 Route::get('/additional/list', 'additionalList')

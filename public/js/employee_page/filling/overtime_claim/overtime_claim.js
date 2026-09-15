@@ -254,6 +254,10 @@ $(function () {
     function submitClaim() {
         const id = $('#claim_id').val();
         clearError();
+        const form = $ocForm[0];
+        if (!employeeSubmitGuardBegin(form)) {
+            return;
+        }
 
         ajaxRequest({
             url: apiUrl(ROUTES.claim, id),
@@ -266,6 +270,7 @@ $(function () {
         })
             .done(function (res) {
                 if (res?.status || res?.success) {
+                    employeeSubmitGuardEnd(form);
                     Swal.fire({
                         icon: 'success',
                         title: res.message || 'Overtime claim submitted successfully.',
@@ -276,10 +281,12 @@ $(function () {
                     ocModalInstance.hide();
                     loadOTClaims();
                 } else {
+                    employeeSubmitGuardEnd(form);
                     showError(res?.message || 'Failed to submit overtime claim.');
                 }
             })
             .fail(function (xhr) {
+                employeeSubmitGuardEnd(form);
                 if (xhr.status === 422 && showValidationErrors(xhr)) {
                     return;
                 }

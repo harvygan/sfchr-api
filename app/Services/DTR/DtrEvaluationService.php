@@ -22,6 +22,11 @@ use Illuminate\Support\Facades\Schema;
 class DtrEvaluationService
 {
     private ?int $lateGraceMinutes = null;
+    private ?bool $lateGracePerPunch = null;
+    private int $lateGraceUsedMinutes = 0;
+    private ?int $undertimeGraceMinutes = null;
+    private ?bool $undertimeGracePerPunch = null;
+    private int $undertimeGraceUsedMinutes = 0;
 
     public function __construct(
         private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService,
@@ -55,7 +60,16 @@ class DtrEvaluationService
         if (!$employee) {
             return;
         }
+<<<<<<< HEAD
 dd($employee->id."/". $dtrid."/". $from ."/". $to);
+=======
+
+        // A shared late-grace allowance is scoped to this employee's selected
+        // evaluation period (normally one payroll cutoff).
+        $this->lateGraceUsedMinutes = 0;
+        $this->undertimeGraceUsedMinutes = 0;
+
+>>>>>>> a9644f59675184247f7f11f93c7c095f698d13bb
         foreach ($this->dateRange($from, $to) as $date) {
             $schedule = $this->scheduleResolver->resolve($employee, $date);
             $special = $this->resolveApprovedSpecialRecord($dtrid, $date);
@@ -144,6 +158,9 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             return;
         }
 
+        $this->lateGraceUsedMinutes = 0;
+        $this->undertimeGraceUsedMinutes = 0;
+
         $row = $this->resolveCurrentDtrRow($dtrid, $date);
         if (!$row) {
             return;
@@ -165,12 +182,17 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
 
         $query = DB::table('obtimerec as obr')
             ->where('obr.emdtrid', $dtrid)
-            ->where('obr.ddate', $date)
-            ->where('obr.obtype', 1);
+            ->where('obr.ddate', $date);
 
-        $hasTravelPassLink = Schema::hasTable('obtime') && Schema::hasColumn('obtime', 'travel_pass_id');
-        if ($hasTravelPassLink) {
+        $hasObtimeLink = Schema::hasTable('obtime');
+        $hasTravelPassLink = $hasObtimeLink && Schema::hasColumn('obtime', 'travel_pass_id');
+        if ($hasObtimeLink) {
             $query->leftJoin('obtime as ob', 'ob.id', '=', 'obr.obtimeid');
+            $query->where(function ($subQuery) {
+                $subQuery->where('obr.obtype', 1)->orWhere('ob.obtype', 1);
+            });
+        } else {
+            $query->where('obr.obtype', 1);
         }
 
         $selects = [
@@ -1470,10 +1492,23 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             return 240;
         }
 
-        // Grace period uses the less harsh basis: only minutes after the grace limit are late.
-        $graceLimit = date('H:i:s', strtotime('+' . $this->lateGraceMinutes() . ' minutes', strtotime($official)));
-        $diff = $this->timeDiffMinutes($graceLimit, $actual);
-        return $diff < 1 ? 0 : $diff;
+        $actualTs = strtotime($actual);
+        $officialTs = strtotime($official);
+        if ($actualTs === false || $officialTs === false || $actualTs <= $officialTs) {
+            return 0;
+        }
+
+        $rawLateMinutes = (int) floor(($actualTs - $officialTs) / 60);
+        $grace = $this->lateGraceMinutes();
+
+        if ($this->lateGracePerPunch()) {
+            return max(0, $rawLateMinutes - $grace);
+        }
+
+        $remainingGrace = max(0, $grace - $this->lateGraceUsedMinutes);
+        $this->lateGraceUsedMinutes += min($rawLateMinutes, $remainingGrace);
+
+        return max(0, $rawLateMinutes - $remainingGrace);
     }
 
     private function lateFromOut($actual, string $official): int
@@ -1488,8 +1523,26 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
             return 240;
         }
 
-        $diff = $this->timeDiffMinutes($actual, $official);
-        return $diff < 1 ? 0 : $diff;
+        $actualTs = strtotime($actual);
+        $officialTs = strtotime($official);
+        if ($actualTs === false || $officialTs === false || $actualTs >= $officialTs) {
+            return 0;
+        }
+
+        $diff = (int) floor(($officialTs - $actualTs) / 60);
+
+        $grace = $this->undertimeGraceMinutes();
+        if ($this->undertimeGracePerPunch()) {
+            return $diff > $grace ? $diff : 0;
+        }
+
+        // In shared mode, consume one allowance across the selected period.
+        // Once the allowance is exhausted, retain the full early-departure
+        // duration rather than charging only the excess over the allowance.
+        $remainingGrace = max(0, $grace - $this->undertimeGraceUsedMinutes);
+        $this->undertimeGraceUsedMinutes += min($diff, $remainingGrace);
+
+        return $diff > $remainingGrace ? $diff : 0;
     }
 
     private function scheduleWindows(array $schedule): array
@@ -1527,6 +1580,59 @@ dd($employee->id."/". $dtrid."/". $from ."/". $to);
         }
 
         return $this->lateGraceMinutes = max(0, min(120, AttendanceSetting::getInt('dtr_late_grace_minutes', 0)));
+    }
+
+    private function lateGracePerPunch(): bool
+    {
+        if ($this->lateGracePerPunch !== null) {
+            return $this->lateGracePerPunch;
+        }
+
+        try {
+            if (! Schema::hasTable('attendance_settings')) {
+                return $this->lateGracePerPunch = true;
+            }
+
+            return $this->lateGracePerPunch = AttendanceSetting::getInt('dtr_late_grace_per_punch', 1) === 1;
+        } catch (\Throwable) {
+            return $this->lateGracePerPunch = true;
+        }
+    }
+
+    private function undertimeGraceMinutes(): int
+    {
+        if ($this->undertimeGraceMinutes !== null) {
+            return $this->undertimeGraceMinutes;
+        }
+
+        try {
+            if (! Schema::hasTable('attendance_settings')) {
+                return $this->undertimeGraceMinutes = 0;
+            }
+
+            return $this->undertimeGraceMinutes = max(0, min(120, AttendanceSetting::getInt('dtr_undertime_grace_minutes', 0)));
+        } catch (\Throwable) {
+            // Keep the evaluator usable in contexts without a configured DB
+            // connection (for example isolated unit tests).
+            return $this->undertimeGraceMinutes = 0;
+        }
+    }
+
+    private function undertimeGracePerPunch(): bool
+    {
+        if ($this->undertimeGracePerPunch !== null) {
+            return $this->undertimeGracePerPunch;
+        }
+
+        try {
+            if (! Schema::hasTable('attendance_settings')) {
+                return $this->undertimeGracePerPunch = true;
+            }
+
+            return $this->undertimeGracePerPunch = AttendanceSetting::getInt('dtr_undertime_grace_per_punch', 1) === 1;
+        } catch (\Throwable) {
+            return $this->undertimeGracePerPunch = true;
+        }
     }
 
     private function betweenWindow(int $value, array $window): bool

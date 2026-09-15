@@ -10,13 +10,17 @@ $(function () {
     modal = new bootstrap.Modal(document.getElementById('escModal'));
     initSelects();
     table = $('#escTable').DataTable({
+        processing: true,
         paging: true,
         searching: true,
-        ordering: true,
+        ordering: false,
         lengthChange: true,
         autoWidth: false,
+        responsive: false,
+        pageLength: 10,
         dom: "<'dt-scroll'tr>" + "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
-        columnDefs: [{ targets: [2], className: 'text-end' }, { targets: [6], className: 'text-center', orderable: false }]
+        language: { emptyTable: 'No service charge filing found.' },
+        columnDefs: [{ targets: [4], className: 'text-end' }, { targets: [8], className: 'text-end', orderable: false, searchable: false }]
     });
     bindEvents();
     loadRows();
@@ -50,17 +54,20 @@ function escapeHtml(value) { return String(value ?? '').replaceAll('&', '&amp;')
 function money(value) { return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function badge(status) {
     const value = String(status || 'pending');
-    const cls = value === 'approved' ? 'bg-success' : value === 'disapproved' ? 'bg-danger' : value === 'cancelled' ? 'bg-secondary' : 'bg-warning text-dark';
-    return `<span class="badge ${cls}">${escapeHtml(value)}</span>`;
+    const cls = value === 'approved' ? 'bg-success' : value === 'department_approved' ? 'bg-info text-dark' : value === 'disapproved' ? 'bg-danger' : value === 'cancelled' ? 'bg-secondary' : 'bg-warning text-dark';
+    const label = value === 'department_approved' ? 'Department Approved' : value.charAt(0).toUpperCase() + value.slice(1);
+    return `<span class="badge ${cls}">${escapeHtml(label)}</span>`;
 }
 
 function loadRows() {
     ajax({ url: ROUTES.list, data: { status: $('#escStatus').val() } }).done(function (res) {
         table.clear();
-        (res.data || []).forEach(function (row) {
+        (res.data || []).forEach(function (row, index) {
             table.row.add([
+                index + 1,
                 escapeHtml(row.filing_date || ''),
                 escapeHtml(row.payroll_period_text || ''),
+                escapeHtml(row.department_approver || '—'),
                 money(row.service_charge_amount),
                 badge(row.status),
                 row.applied_to_payroll ? '<span class="badge bg-success">Yes</span>' : '<span class="badge bg-secondary">No</span>',
@@ -73,7 +80,7 @@ function loadRows() {
 }
 
 function actions(row) {
-    let html = '<div class="d-flex justify-content-center gap-1">';
+    let html = '<div class="d-flex justify-content-end gap-1">';
     if (PERMISSIONS.create && row.can_edit) html += `<button class="btn btn-outline-success btn-sm btn-edit" data-id="${row.id}"><i class="bi bi-pencil-square"></i></button>`;
     if (PERMISSIONS.create && row.can_cancel) html += `<button class="btn btn-outline-danger btn-sm btn-cancel" data-id="${row.id}"><i class="bi bi-trash"></i></button>`;
     return html + '</div>';
@@ -85,10 +92,12 @@ function resetForm() {
     $('#escAmount').val('');
     $('#escPeriod').val($('#escPeriod option:first').val()).trigger('change');
     $('#escReason').val('');
-    $('#escRemarks').val('');
 }
 
 function saveRow() {
+    const submitButton = document.getElementById('btnSaveEsc');
+    if (!employeeSubmitGuardBegin(submitButton)) return;
+
     ajax({
         method: 'POST',
         url: ROUTES.store,
@@ -100,14 +109,15 @@ function saveRow() {
             payroll_year: $('#escYear').val(),
             payroll_period_id: $('#escPeriod').val(),
             reason: $('#escReason').val(),
-            remarks: $('#escRemarks').val(),
             _token: CSRF
         }
     }).done(function (res) {
+        employeeSubmitGuardEnd(submitButton);
         Swal.fire('Saved', res.message || 'Service charge saved.', 'success');
         modal.hide();
         loadRows();
     }).fail(function (xhr) {
+        employeeSubmitGuardEnd(submitButton);
         Swal.fire('Failed', xhr.responseJSON?.message || 'Unable to save service charge.', 'error');
     });
 }
@@ -122,7 +132,6 @@ function editRow(id) {
         $('#escYear').val(row.payroll_year).trigger('change');
         $('#escPeriod').val(row.payroll_period_id).trigger('change');
         $('#escReason').val(row.reason || '');
-        $('#escRemarks').val(row.remarks || '');
         modal.show();
     });
 }

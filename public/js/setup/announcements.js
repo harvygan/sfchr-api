@@ -175,7 +175,7 @@ function renderAnnouncementTable(records) {
       renderAnnouncementAudienceBadge(item),
       attachmentHtml,
       statusBadge,
-      `<div>${escapeHtml(item.posted_at ? item.posted_at.substring(0, 10) : '-')}</div><small class="text-muted">${escapeHtml(item.posted_by_name || '')}</small>`,
+      `<div>${escapeHtml(item.posted_at_label || '-')}</div><small class="text-muted">${escapeHtml(item.posted_by_name || '')}</small>`,
       `
         <button type="button" class="btn btn-sm btn-outline-success me-1" onclick="openAnnouncementModal(${item.id})"><i class="fas fa-edit"></i></button>
         <button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteAnnouncement(${item.id}, '${escapeQuote(item.title)}')"><i class="fas fa-trash"></i></button>
@@ -216,7 +216,7 @@ function openAnnouncementModal(id = null) {
     $('#announcementForm input[name="id"]').val(item.id);
     $('#announcementForm input[name="title"]').val(item.title || '');
     $('#announcementForm textarea[name="description"]').val(item.description || '');
-    $('#announcementForm input[name="posted_at"]').val(item.posted_at ? item.posted_at.substring(0, 10) : '');
+    $('#announcementForm input[name="posted_at"]').val(item.posted_at_input || announcementDateTimeInputValue(item.posted_at));
     $('#announcementForm select[name="is_active"]').val(item.is_active ? '1' : '0').trigger('change');
 
     if (Array.isArray(item.target_employee_ids) && item.target_employee_ids.length) {
@@ -236,12 +236,24 @@ function openAnnouncementModal(id = null) {
   } else {
     $('#announcementModalTitle').text('New Announcement');
     $('#announcementForm select[name="is_active"]').val('1').trigger('change');
-    $('#announcementForm input[name="posted_at"]').val(new Date().toISOString().slice(0, 10));
+    $('#announcementForm input[name="posted_at"]').val(announcementDateTimeInputValue());
   }
 
   renderAnnouncementEmployeePickerTable();
   syncSelectedAnnouncementEmployees();
   announcementModalInstance?.show();
+}
+
+function announcementDateTimeInputValue(value = null) {
+  if (value) {
+    const normalized = String(value).replace(' ', 'T');
+    return normalized.substring(0, 16);
+  }
+
+  const now = new Date();
+  const pad = (part) => String(part).padStart(2, '0');
+
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
 function resetAnnouncementAudienceFilters() {

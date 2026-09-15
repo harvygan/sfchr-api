@@ -8,17 +8,22 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\Payperiodrec;
 use App\Models\ServiceChargeFiling;
+use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class EmployeeServiceChargeFilingController extends Controller
 {
     private const MODULE_KEY = 'employee_service_charge_filing';
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly DepartmentApproverResolver $departmentApproverResolver,
+    )
     {
         $this->middleware('permission:employee service charge filing view')->only(['index', 'list', 'show']);
         $this->middleware('permission:employee service charge filing create')->only(['store', 'cancel']);
@@ -40,11 +45,11 @@ class EmployeeServiceChargeFilingController extends Controller
     {
         $employee = $this->currentEmployee();
         $validated = $request->validate([
-            'status' => ['nullable', Rule::in(['pending', 'approved', 'disapproved', 'cancelled', 'all'])],
+            'status' => ['nullable', Rule::in(['pending', 'department_approved', 'approved', 'disapproved', 'cancelled', 'all'])],
         ]);
 
         $rows = ServiceChargeFiling::query()
-            ->with('payrollPeriodRecord:id,title')
+            ->with(['payrollPeriodRecord:id,title', 'departmentApprover:id,fname,mname,lname'])
             ->where('employee_id', (int) $employee->id)
             ->when(($validated['status'] ?? 'all') !== 'all', fn ($query) => $query->where('status', $validated['status']))
             ->orderByDesc('id')
@@ -80,6 +85,18 @@ class EmployeeServiceChargeFilingController extends Controller
         // Payroll generation still reads the legacy payroll_period column.
         // Keep it synchronized with the authoritative payperiordrec key.
         $validated['payroll_period'] = (int) $validated['payroll_period_id'];
+        $resolution = $this->departmentApproverResolver->resolve($employee, 'service_charge', now()->toDateString());
+
+        if (!$resolution->approver) {
+            throw ValidationException::withMessages([
+                'department_approver_employee_id' => 'No eligible configured Department Approver can approve this service charge filing. Please contact an administrator.',
+            ]);
+        }
+
+        $routing = [
+            'department_approver_employee_id' => (int) $resolution->approver->id,
+            'department_approver_source' => $resolution->approverType,
+        ];
 
         if (!empty($validated['id'])) {
             $filing = ServiceChargeFiling::query()
@@ -91,19 +108,23 @@ class EmployeeServiceChargeFilingController extends Controller
                 return response()->json(['status' => false, 'message' => 'This service charge filing can no longer be edited.'], 422);
             }
 
-            $filing->update($validated);
+            $filing->update(array_merge($validated, $routing, [
+                // `approved_by` is the person who actually approves the filing;
+                // it must not contain a supervisor merely because the filing was edited.
+                'approved_by' => null,
+            ]));
             $this->logActivity('update', 'Updated employee service charge filing: id=' . (int) $filing->id . '.', (int) $employee->id);
 
             return response()->json(['status' => true, 'message' => 'Service charge updated successfully.']);
         }
 
-        $approverId = $employee->superid ?: null;
-
         $filing = ServiceChargeFiling::query()->create(array_merge($validated, [
             'employee_id' => (int) $employee->id,
             'status' => ServiceChargeFiling::STATUS_PENDING,
             'filed_by' => (int) $employee->id,
-            'approved_by' => $approverId,
+            ...$routing,
+            // A pending filing has no approver until someone actually approves it.
+            'approved_by' => null,
         ]));
 
         $this->logActivity('create', 'Filed employee service charge: id=' . (int) $filing->id . '.', (int) $employee->id);
@@ -152,6 +173,7 @@ class EmployeeServiceChargeFilingController extends Controller
             'reason' => $filing->reason ?? '',
             'remarks' => $filing->remarks ?? '',
             'status' => $filing->status,
+            'department_approver' => $filing->departmentApprover?->full_name ?? '',
             'applied_to_payroll' => (bool) $filing->applied_to_payroll,
             'can_edit' => $this->canModify($filing),
             'can_cancel' => $this->canModify($filing),

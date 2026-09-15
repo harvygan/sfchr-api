@@ -3,7 +3,19 @@
 
     const config = window.retentionFilingConfig;
     const filingModal = document.getElementById('retentionFilingModal');
-    const table = $('#retentionFilingTable').DataTable({ order: [[6, 'desc']], pageLength: 10 });
+    const table = $('#retentionFilingTable').DataTable({
+        processing: true,
+        paging: true,
+        searching: true,
+        ordering: false,
+        lengthChange: true,
+        autoWidth: false,
+        responsive: false,
+        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        pageLength: 10,
+        language: { emptyTable: 'No retention filing found.' },
+        columnDefs: [{ targets: [8], orderable: false, searchable: false, className: 'text-end' }]
+    });
 
     function escapeHtml(value) {
         return $('<div>').text(value ?? '').html();
@@ -27,6 +39,7 @@
             table.clear();
             (response.data || []).forEach(function (row) {
                 table.row.add([
+                    table.rows().count() + 1,
                     escapeHtml(row.reference_no),
                     escapeHtml(row.deduction_display),
                     escapeHtml(row.retention_type),
@@ -34,7 +47,7 @@
                     escapeHtml(row.department_approver),
                     badge(row.status),
                     escapeHtml(row.created_at),
-                    `<div class="text-end"><button class="btn btn-sm btn-outline-primary btn-print-retention" data-id="${row.id}">Print</button></div>`
+                    `<div class="text-end"><button class="btn btn-sm btn-outline-primary btn-print-retention" data-id="${row.id}"><i class="bi bi-printer"></i> Print</button></div>`
                 ]);
             });
             table.draw();
@@ -82,22 +95,33 @@
         window.openPrintPreview(route(config.routes.print, $(this).data('id')), 'Retention Request Form Preview');
     });
 
+    $('#retentionFilingSearch').on('input', function () {
+        table.search(this.value).draw();
+    });
+
+    $('#retentionFilingStatus').on('change', function () {
+        table.column(6).search(this.value === 'all' ? '' : this.value).draw();
+    });
+
     $('#retentionFilingForm').on('submit', function (event) {
         event.preventDefault();
         syncEndPeriod();
-        const button = $('#btnSubmitRetentionFiling').prop('disabled', true);
+        const form = this;
+        if (!employeeSubmitGuardBegin(form)) return;
+
         $.post(config.routes.store, $(this).serialize() + '&_token=' + encodeURIComponent(config.csrfToken))
             .done(function (response) {
+                employeeSubmitGuardEnd(form);
                 bootstrap.Modal.getInstance(filingModal).hide();
                 $('#retentionFilingForm')[0].reset();
                 Swal.fire('Submitted', response.message || 'Retention request filed.', 'success');
                 loadRows();
             })
             .fail(function (xhr) {
+                employeeSubmitGuardEnd(form);
                 const errors = xhr.responseJSON?.errors || {};
                 Swal.fire('Unable to submit', Object.values(errors)[0]?.[0] || xhr.responseJSON?.message || 'Please review the request details.', 'error');
-            })
-            .always(function () { button.prop('disabled', false); });
+            });
     });
 
     loadRows();

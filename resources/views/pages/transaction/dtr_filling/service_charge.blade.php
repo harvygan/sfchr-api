@@ -58,6 +58,7 @@
             <select id="filterStatus" class="form-select">
               <option value="all">All Status</option>
               <option value="pending">Pending</option>
+              <option value="department_approved">Department Approved</option>
               <option value="approved">Approved</option>
               <option value="disapproved">Disapproved</option>
               <option value="cancelled">Cancelled</option>
@@ -152,13 +153,9 @@
               @endforeach
             </select>
           </div>
-          <div class="col-md-6">
+          <div class="col-md-12">
             <label class="form-label fw-semibold">Reason</label>
             <textarea id="scReason" class="form-control" rows="3"></textarea>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Remarks</label>
-            <textarea id="scRemarks" class="form-control" rows="3"></textarea>
           </div>
         </div>
       </div>
@@ -213,5 +210,5 @@ window.pageConfig = {
   }
 };
 </script>
-<script src="{{ asset('js/transaction/dtr_filling/service_charge.js') }}"></script>
+<script src="{{ asset('js/transaction/dtr_filling/service_charge.js') }}?v={{ filemtime(public_path('js/transaction/dtr_filling/service_charge.js')) }}"></script>
 @endpush

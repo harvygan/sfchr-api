@@ -14,13 +14,16 @@ if (window.location.pathname.includes('/transaction/employee/per_employee_deduct
 
 let obligDT = null;
 let addDT = null;
+let exemptDT = null;
 let personalDT = null;
 let currentColumns = [];
 let currentAdditionalColumns = [];
+let currentExemptionColumns = [];
 let additionalModal = null;
+let exemptionModal = null;
 let personalDeductionModal = null;
 
-const TABLE_IDS = ['obligTable', 'additionalTable', 'personalDeductionTable'];
+const TABLE_IDS = ['obligTable', 'additionalTable', 'exemptionTable', 'personalDeductionTable'];
 const stickySyncFrames = {};
 
 function ajaxRequestCompat(options) {
@@ -108,6 +111,56 @@ function buildMainHead(columns) {
     $('#obligHeadRow').replaceWith(html);
 }
 
+function exemptionLabel(column) {
+    return column?.code || column?.name || 'Contribution';
+}
+
+function uniqueExemptionColumns(columns) {
+    const seen = {};
+    const mainColumns = (currentColumns || []).reduce(function (map, column) {
+        map[String(column?.id)] = column;
+        return map;
+    }, {});
+    const sourceColumns = columns && columns.length ? columns : currentColumns;
+
+    return (sourceColumns || []).map(function (column) {
+        // Keep the modal tied to the same dynamic column metadata as the
+        // obligatory table, even if an older cached response omits the key.
+        return {
+            ...(mainColumns[String(column?.id)] || {}),
+            ...column
+        };
+    }).filter(function (column) {
+        const id = String(column?.id ?? '');
+        if (!id || seen[id]) {
+            return false;
+        }
+
+        seen[id] = true;
+        return true;
+    });
+}
+
+function buildExemptionHead(columns) {
+    let html = `
+      <tr id="exemptionHeadRow">
+        <th class="col-no text-center">No.</th>
+        <th class="col-name">Name</th>
+        <th class="col-bs text-center">BS</th>
+    `;
+
+    columns.forEach(function (column) {
+        html += `<th class="col-dynamic text-center">${escapeHtml(column.code ?? '')}</th>`;
+    });
+
+    html += `</tr>`;
+    if ($('#exemptionHeadRow').length) {
+        $('#exemptionHeadRow').replaceWith(html);
+    } else {
+        $('#exemptionTable thead').html(html);
+    }
+}
+
 function buildAdditionalHead(columns) {
     let html = `
       <tr id="additionalHeadRow">
@@ -121,6 +174,30 @@ function buildAdditionalHead(columns) {
 
     html += `</tr>`;
     $('#additionalHeadRow').replaceWith(html);
+}
+
+function rowContributionIsExempt(row, contribution) {
+    const value = row?.[`${contribution}_exempt`];
+
+    return value === true || value === 1 || String(value ?? '') === '1';
+}
+
+function makeExemptionCheckbox(row, contribution, label) {
+    const disabled = PERMISSIONS.edit ? '' : 'disabled';
+    const checked = rowContributionIsExempt(row, contribution) ? 'checked' : '';
+
+    return `
+      <input
+        type="checkbox"
+        class="form-check-input obligatory-exemption"
+        data-employee-id="${row.employee_id}"
+        data-contribution="${contribution}"
+        aria-label="Exempt ${escapeHtml(row.employee_name ?? '')} from ${label} contribution"
+        title="Skip automatic ${label} contribution; additional amount still applies"
+        ${checked}
+        ${disabled}
+      >
+    `;
 }
 
 function initMainTable() {
@@ -232,6 +309,43 @@ function initPersonalTable() {
     });
 }
 
+function initExemptionTable() {
+    if (!$('#exemptionTable').length) {
+        return;
+    }
+
+    if ($.fn.DataTable.isDataTable('#exemptionTable')) {
+        $('#exemptionTable').DataTable().destroy();
+    }
+
+    $('#exemptionTable tbody').empty();
+    exemptDT = null;
+
+    exemptDT = $('#exemptionTable').DataTable({
+        paging: true,
+        searching: true,
+        ordering: true,
+        lengthChange: true,
+        autoWidth: false,
+        responsive: false,
+        scrollX: false,
+        dom: dtDom(),
+        language: {
+            emptyTable: 'No employees or contributions found for this period.'
+        },
+        columnDefs: [
+            { targets: [0], className: 'text-center' },
+            { targets: '_all', defaultContent: '' }
+        ],
+        drawCallback: function () {
+            queueTableSync('exemptionTable');
+        },
+        initComplete: function () {
+            queueTableSync('exemptionTable');
+        }
+    });
+}
+
 function initSelect2() {
     if (!$.fn.select2) {
         return;
@@ -257,6 +371,29 @@ function initSelect2() {
     $('#filterPeriod').select2({
         ...s2Base,
         minimumResultsForSearch: Infinity
+    });
+
+    // The modal uses the same period options as the main table. Copy them
+    // before Select2 initializes so the modal control is never empty/native.
+    syncExemptionFilters();
+    $('#exemptionBranch').select2({
+        ...s2Base,
+        placeholder: 'All Branch',
+        allowClear: true,
+        dropdownParent: $('#exemptionModal').length ? $('#exemptionModal') : $(document.body)
+    });
+
+    $('#exemptionDepartment').select2({
+        ...s2Base,
+        placeholder: 'All Department',
+        allowClear: true,
+        dropdownParent: $('#exemptionModal').length ? $('#exemptionModal') : $(document.body)
+    });
+
+    $('#exemptionPeriod').select2({
+        ...s2Base,
+        minimumResultsForSearch: Infinity,
+        dropdownParent: $('#exemptionModal').length ? $('#exemptionModal') : $(document.body)
     });
 
     $('#personalStatusFilter, #personalModeFilter').select2({
@@ -365,14 +502,63 @@ function loadDepartments(branchId, callback = null) {
     });
 }
 
-function autoUpdateAndLoad() {
+function loadExemptionDepartments(branchId, callback = null) {
+    const $department = $('#exemptionDepartment');
+
+    if (!ROUTES.departments || !$department.length) {
+        if (typeof callback === 'function') {
+            callback();
+        }
+        return;
+    }
+
+    ajaxRequestCompat({
+        method: 'GET',
+        url: ROUTES.departments,
+        data: {
+            branch_id: branchId || ''
+        },
+        successCallback: function (res) {
+            const rows = res.data || [];
+
+            $department.empty().append('<option value="">All Department</option>');
+
+            rows.forEach(function (row) {
+                $department.append(`<option value="${row.id}">${escapeHtml(row.name)}</option>`);
+            });
+
+            $department.val('');
+
+            if ($.fn.select2) {
+                $department.trigger('change.select2');
+            }
+
+            if (typeof callback === 'function') {
+                callback();
+            }
+        },
+        errorCallback: function () {
+            $department.html('<option value="">All Department</option>').val('');
+
+            if ($.fn.select2) {
+                $department.trigger('change.select2');
+            }
+
+            if (typeof callback === 'function') {
+                callback();
+            }
+        }
+    });
+}
+
+function autoUpdateAndLoad(afterLoad = null) {
     if (!ROUTES.update || !$('#obligTable').length) {
-        loadObligatory();
+        loadObligatory(afterLoad);
         return;
     }
 
     if (!PERMISSIONS.edit) {
-        loadObligatory();
+        loadObligatory(afterLoad);
         return;
     }
 
@@ -388,9 +574,10 @@ function autoUpdateAndLoad() {
             _token: CSRF
         },
         successCallback: function () {
-            loadObligatory();
+            loadObligatory(afterLoad);
         },
         errorCallback: function (xhr) {
+            $('#obligTable .obligatory-exemption, #exemptionTable .obligatory-exemption').prop('disabled', false);
             setStatus('Update failed', 'error');
 
             Swal.fire({
@@ -402,7 +589,7 @@ function autoUpdateAndLoad() {
     });
 }
 
-function loadObligatory() {
+function loadObligatory(afterLoad = null) {
     if (!ROUTES.list || !$('#obligTable').length) {
         return;
     }
@@ -423,14 +610,68 @@ function loadObligatory() {
             initMainTable();
             renderObligatory(res.data || []);
             setStatus('Loaded', 'success');
+            if (typeof afterLoad === 'function') {
+                afterLoad();
+            }
         },
         errorCallback: function () {
             buildMainHead([]);
             initMainTable();
             renderObligatory([]);
             setStatus('Failed to load', 'error');
+            if (typeof afterLoad === 'function') {
+                afterLoad();
+            }
         }
     });
+}
+
+function syncExemptionSelect(sourceSelector, targetSelector) {
+    const $source = $(sourceSelector);
+    const $target = $(targetSelector);
+
+    if (!$source.length || !$target.length) {
+        return;
+    }
+
+    // Build clean option HTML from the source (strips any Select2-added data-select2-id
+    // attributes so they don't corrupt the target's own Select2 instance).
+    const cleanOptions = $source.find('option').map(function () {
+        const selected = this.selected ? ' selected' : '';
+        return `<option value="${escapeHtml(this.value)}"${selected}>${escapeHtml(this.text)}</option>`;
+    }).get().join('');
+
+    const currentOptions = $target.find('option').map(function () {
+        return `<option value="${escapeHtml(this.value)}">${escapeHtml(this.text)}</option>`;
+    }).get().join('');
+
+    if (cleanOptions.replace(/\s*selected/g, '') !== currentOptions.replace(/\s*selected/g, '')) {
+        $target.html(cleanOptions);
+    }
+
+    $target.val($source.val());
+
+    if ($.fn.select2 && $target.hasClass('select2-hidden-accessible')) {
+        $target.trigger('change.select2');
+    }
+}
+
+function syncExemptionFilters() {
+    // The modal has the same filter choices as the main obligatory table.
+    syncExemptionSelect('#filterBranch', '#exemptionBranch');
+    syncExemptionSelect('#filterDepartment', '#exemptionDepartment');
+    syncExemptionSelect('#filterPeriod', '#exemptionPeriod');
+}
+
+function syncExemptionPeriod() {
+    syncExemptionSelect('#filterPeriod', '#exemptionPeriod');
+}
+
+function refreshOpenExemptionModal() {
+    if ($('#exemptionModal').hasClass('show')) {
+        syncExemptionFilters();
+        loadExemptions();
+    }
 }
 
 function renderObligatory(rows) {
@@ -462,6 +703,78 @@ function renderObligatory(rows) {
     }
 
     queueTableSync('obligTable');
+}
+
+function loadExemptions() {
+    if (!ROUTES.list || !$('#exemptionTable').length) {
+        return;
+    }
+
+    ajaxRequestCompat({
+        method: 'GET',
+        url: ROUTES.list,
+        data: {
+            branch_id: $('#exemptionBranch').val(),
+            department_id: $('#exemptionDepartment').val(),
+            period: $('#exemptionPeriod').val() || $('#filterPeriod').val()
+        },
+        successCallback: function (res) {
+            if ($.fn.DataTable.isDataTable('#exemptionTable')) {
+                $('#exemptionTable').DataTable().destroy();
+                $('#exemptionTable tbody').empty();
+                exemptDT = null;
+            }
+            currentExemptionColumns = uniqueExemptionColumns(res.columns || []);
+            buildExemptionHead(currentExemptionColumns);
+            initExemptionTable();
+            renderExemptions(res.data || []);
+        },
+        errorCallback: function () {
+            if ($.fn.DataTable.isDataTable('#exemptionTable')) {
+                $('#exemptionTable').DataTable().destroy();
+                $('#exemptionTable tbody').empty();
+                exemptDT = null;
+            }
+            currentExemptionColumns = [];
+            buildExemptionHead([]);
+            initExemptionTable();
+            renderExemptions([]);
+        }
+    });
+}
+
+function renderExemptions(rows) {
+    if (!exemptDT) {
+        return;
+    }
+
+    exemptDT.clear();
+
+    rows.forEach(function (row) {
+        const line = [
+            row.no ?? '',
+            escapeHtml(row.employee_name ?? ''),
+            `<div class="od-money">${money(row.bs ?? 0)}</div>`
+        ];
+
+        currentExemptionColumns.forEach(function (column) {
+            const key = column.exemption_key;
+            line.push(key
+                ? makeExemptionCheckbox(row, key, exemptionLabel(column))
+                : `<div class="od-money">${money((row.values || {})[column.id] ?? 0)}</div>`);
+        });
+
+        exemptDT.row.add(line);
+    });
+
+    exemptDT.draw(false);
+    exemptDT.columns.adjust().draw(false);
+
+    if ($('#exemptionSearch').val()) {
+        exemptDT.search($('#exemptionSearch').val()).draw();
+    }
+
+    queueTableSync('exemptionTable');
 }
 
 function loadAdditional() {
@@ -849,20 +1162,72 @@ function bindEvents() {
         }
     });
 
+    $('#exemptionSearch').on('keyup', function () {
+        if (exemptDT) {
+            exemptDT.search(this.value).draw();
+        }
+    });
+
     $('#personalSearch').on('keyup', function () {
         if (personalDT) {
             personalDT.search(this.value).draw();
         }
     });
 
+    $('#obligTable, #exemptionTable').on('change', '.obligatory-exemption', function () {
+        if (!PERMISSIONS.edit || !ROUTES.exemptionSave) {
+            return;
+        }
+
+        const $checkbox = $(this);
+        const employeeId = $checkbox.data('employee-id');
+        const contribution = $checkbox.data('contribution');
+        const exempt = $checkbox.is(':checked') ? 1 : 0;
+        const previous = exempt === 1 ? 0 : 1;
+
+        $checkbox.prop('disabled', true);
+        setStatus('Saving exemption…', 'loading');
+
+        ajaxRequestCompat({
+            method: 'POST',
+            url: ROUTES.exemptionSave,
+            data: {
+                employee_id: employeeId,
+                contribution: contribution,
+                exempt: exempt,
+                _token: CSRF
+            },
+            successCallback: function () {
+                setStatus('Updating…', 'loading');
+                autoUpdateAndLoad(function () {
+                    if ($('#exemptionModal').hasClass('show')) {
+                        loadExemptions();
+                    }
+                });
+            },
+            errorCallback: function (xhr) {
+                $checkbox.prop('checked', previous === 1);
+                $checkbox.prop('disabled', false);
+                setStatus('Update failed', 'error');
+
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Failed',
+                    text: xhr?.responseJSON?.message || 'Unable to save employee exemption.'
+                });
+            }
+        });
+    });
+
     $('#filterBranch').on('change', function () {
         loadDepartments($(this).val(), function () {
-            autoUpdateAndLoad();
+            autoUpdateAndLoad(refreshOpenExemptionModal);
         });
     });
 
     $('#filterDepartment, #filterPeriod').on('change', function () {
-        autoUpdateAndLoad();
+        syncExemptionFilters();
+        autoUpdateAndLoad(refreshOpenExemptionModal);
     });
 
     $('#btnAdditional').on('click', function () {
@@ -877,6 +1242,35 @@ function bindEvents() {
         }
 
         loadAdditional();
+    });
+
+    $('#btnExempt').on('click', function () {
+        if (!PERMISSIONS.edit) {
+            return;
+        }
+
+        $('#exemptionSearch').val('');
+        syncExemptionFilters();
+
+        if (exemptionModal) {
+            exemptionModal.show();
+        }
+
+        loadExemptions();
+    });
+
+    $('#exemptionBranch').on('change', function () {
+        loadExemptionDepartments($(this).val(), function () {
+            loadExemptions();
+        });
+    });
+
+    $('#exemptionDepartment').on('change', function () {
+        loadExemptions();
+    });
+
+    $('#exemptionPeriod').on('change', function () {
+        loadExemptions();
     });
 
     $('#btnAdditionalSave').on('click', function () {
@@ -920,6 +1314,15 @@ function bindEvents() {
 
         if (addDT) {
             addDT.columns.adjust().draw(false);
+        }
+    });
+
+    $('#exemptionModal').on('shown.bs.modal', function () {
+        adjustVisibleTables();
+        queueAllTableSync();
+
+        if (exemptDT) {
+            exemptDT.columns.adjust().draw(false);
         }
     });
 
@@ -1005,6 +1408,7 @@ function syncVisibleStickyHeaders() {
 function getTableApiById(tableId) {
     if (tableId === 'obligTable') return obligDT;
     if (tableId === 'additionalTable') return addDT;
+    if (tableId === 'exemptionTable') return exemptDT;
     if (tableId === 'personalDeductionTable') return personalDT;
     return null;
 }
@@ -1132,6 +1536,8 @@ $(document).ready(function () {
 
     const additionalModalEl = document.getElementById('additionalModal');
     additionalModal = additionalModalEl ? new bootstrap.Modal(additionalModalEl) : null;
+    const exemptionModalEl = document.getElementById('exemptionModal');
+    exemptionModal = exemptionModalEl ? new bootstrap.Modal(exemptionModalEl) : null;
     const personalDeductionModalEl = document.getElementById('personalDeductionModal');
     personalDeductionModal = personalDeductionModalEl ? new bootstrap.Modal(personalDeductionModalEl) : null;
 

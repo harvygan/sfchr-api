@@ -17,6 +17,7 @@
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <select id="scaStatus" class="form-select form-select-sm" style="width:170px">
           <option value="pending">Pending</option>
+          <option value="department_approved">Department Approved</option>
           <option value="approved">Approved</option>
           <option value="disapproved">Disapproved</option>
           <option value="cancelled">Cancelled</option>
@@ -84,5 +85,5 @@ window.pageConfig = {
   }
 };
 </script>
-<script src="{{ asset('js/employee_page/approval/service_charge/service_charge.js') }}"></script>
+<script src="{{ asset('js/employee_page/approval/service_charge/service_charge.js') }}?v={{ filemtime(public_path('js/employee_page/approval/service_charge/service_charge.js')) }}"></script>
 @endpush

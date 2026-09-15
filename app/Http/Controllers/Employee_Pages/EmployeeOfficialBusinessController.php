@@ -224,15 +224,10 @@ class EmployeeOfficialBusinessController extends Controller
             'pm_out'       => ['required', 'date_format:H:i'],
             'noted_by_id'  => ['nullable', 'integer', 'exists:employee,id'],
             'department_approver_employee_id' => ['nullable', 'integer', 'exists:employee,id'],
-            'is_payrollable' => ['nullable', 'boolean'],
-            'allowance_type' => ['nullable', 'in:none,fixed,per_day,custom'],
-            'allowance_rate' => ['nullable', 'numeric', 'min:0'],
-            'allowance_days' => ['nullable', 'numeric', 'min:0'],
-            'allowance_amount' => ['nullable', 'numeric', 'min:0'],
-            'allowance_remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $allowancePayload = $this->computedAllowancePayload($validated);
+        // Per diem is assigned by the approver, never by the employee filing the request.
+        $allowancePayload = $this->computedAllowancePayload(['is_payrollable' => false]);
 
         $employee = $this->currentEmployee();
 

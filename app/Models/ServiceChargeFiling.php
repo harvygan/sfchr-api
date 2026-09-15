@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 class ServiceChargeFiling extends Model
 {
     public const STATUS_PENDING = 'pending';
+    public const STATUS_DEPARTMENT_APPROVED = 'department_approved';
     public const STATUS_APPROVED = 'approved';
     public const STATUS_DISAPPROVED = 'disapproved';
     public const STATUS_CANCELLED = 'cancelled';
@@ -27,6 +28,8 @@ class ServiceChargeFiling extends Model
         'remarks',
         'status',
         'filed_by',
+        'department_approver_employee_id',
+        'department_approver_source',
         'checked_by',
         'checked_at',
         'approved_by',
@@ -51,6 +54,7 @@ class ServiceChargeFiling extends Model
         'filing_date' => 'date:Y-m-d',
         'service_charge_amount' => 'float',
         'filed_by' => 'integer',
+        'department_approver_employee_id' => 'integer',
         'checked_by' => 'integer',
         'checked_at' => 'datetime:Y-m-d H:i:s',
         'approved_by' => 'integer',
@@ -78,6 +82,11 @@ class ServiceChargeFiling extends Model
     public function filedByEmployee()
     {
         return $this->belongsTo(EmployeeModel::class, 'filed_by', 'id');
+    }
+
+    public function departmentApprover()
+    {
+        return $this->belongsTo(EmployeeModel::class, 'department_approver_employee_id', 'id');
     }
 
     public function checkedByEmployee()

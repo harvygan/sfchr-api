@@ -176,11 +176,20 @@ class EmployeeOfficialBusinessApprovalController extends Controller
         ]);
     }
 
-    public function note(int $id): JsonResponse
+    public function note(Request $request, int $id): JsonResponse
     {
         abort_unless(auth()->user()?->can('employee approval official business'), 403);
 
         $approver = $this->currentEmployee();
+
+        $validated = $request->validate([
+            'is_payrollable' => ['nullable', 'boolean'],
+            'allowance_type' => ['nullable', 'in:none,fixed,per_day,custom'],
+            'allowance_rate' => ['nullable', 'numeric', 'min:0'],
+            'allowance_days' => ['nullable', 'numeric', 'min:0'],
+            'allowance_amount' => ['nullable', 'numeric', 'min:0'],
+            'allowance_remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
 
         $row = OBTime::query()
             ->officialBusiness()
@@ -195,19 +204,24 @@ class EmployeeOfficialBusinessApprovalController extends Controller
         abort_if(!$row, 404, 'Official business record not found.');
         abort_if(!in_array((int) $row->noteapp, [1, 2], true), 422, 'Only pending official business records can be approved.');
 
-        DB::transaction(function () use ($row, $approver) {
+        $allowancePayload = $this->computedAllowancePayload($validated, $row);
+
+        DB::transaction(function () use ($row, $approver, $allowancePayload) {
             $row->noteapp = 0;
             $row->saplv = 0;
             $row->aplv = 0;
             $row->obtype = 1;
             $row->superid = 0;
             $row->suppapp = $approver->id;
+            $row->fill($allowancePayload);
             if ((bool) $row->is_payrollable) {
                 $row->approved_allowance_amount = round((float) ($row->allowance_amount ?? 0), 2);
                 $row->allowance_approved_by = $approver->id;
                 $row->allowance_approved_at = now();
+                $row->allowance_approval_remarks = $row->allowance_remarks;
             } else {
                 $row->approved_allowance_amount = null;
+                $row->allowance_approval_remarks = null;
                 $row->allowance_approved_by = null;
                 $row->allowance_approved_at = null;
             }
@@ -357,6 +371,44 @@ class EmployeeOfficialBusinessApprovalController extends Controller
         }
 
         return substr((string) $value, 0, 8);
+    }
+
+    private function computedAllowancePayload(array $validated, OBTime $row): array
+    {
+        $enabled = (bool) ($validated['is_payrollable'] ?? false);
+        $type = $enabled ? (string) ($validated['allowance_type'] ?? 'none') : 'none';
+        $rate = round((float) ($validated['allowance_rate'] ?? 0), 2);
+        $days = $validated['allowance_days'] ?? null;
+        $days = $days === null || $days === '' ? null : round((float) $days, 2);
+        $amount = round((float) ($validated['allowance_amount'] ?? 0), 2);
+
+        if (!$enabled || $type === 'none') {
+            return [
+                'is_payrollable' => false,
+                'allowance_type' => 'none',
+                'allowance_rate' => 0,
+                'allowance_days' => null,
+                'allowance_amount' => 0,
+                'allowance_remarks' => null,
+            ];
+        }
+
+        if ($type === 'per_day') {
+            $days ??= (float) (Carbon::parse($row->dfdate)->startOfDay()->diffInDays(Carbon::parse($row->dtdate)->startOfDay()) + 1);
+            $amount = round($rate * $days, 2);
+        } elseif ($type === 'fixed') {
+            $days = 1;
+            $amount = $rate;
+        }
+
+        return [
+            'is_payrollable' => true,
+            'allowance_type' => $type,
+            'allowance_rate' => $rate,
+            'allowance_days' => $days,
+            'allowance_amount' => $amount,
+            'allowance_remarks' => trim((string) ($validated['allowance_remarks'] ?? '')) ?: null,
+        ];
     }
 
     private function formatEmployeeReference(?EmployeeModel $employee): string
