@@ -47,19 +47,33 @@ class ScheduleOfDeductions extends Controller
 
     public function load(Request $request): JsonResponse
     {
-        $period = (int) $request->period;
+        $context = $this->scheduleContext($request);
+
+        if ($context === null) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Invalid schedule type or period.',
+            ], 422);
+        }
+
+        $scheduleType = $context['schedule_type'];
+        $period = $context['period'];
+        $storagePeriod = $context['storage_period'];
 
         $rows = DeductionScheduleModel::with('deduction:id,name')
-            ->where('schedtype', $period)
+            ->where('schedtype', $storagePeriod)
             ->orderBy('id')
-            ->get(['id', 'deducid', 'econtri', 'emcontri']);
+            ->get(['id', 'deducid', 'econtri', 'emcontri', 'schedtype']);
 
-        $mapped = $rows->map(function ($row) {
+        $mapped = $rows->map(function ($row) use ($scheduleType, $period) {
             return [
                 'id' => $row->id,
                 'name' => $row->deduction?->name ?? '',
                 'eme' => (string) ($row->econtri ?? 0),
                 'emr' => (string) ($row->emcontri ?? 0),
+                'schedtype' => (int) $row->schedtype,
+                'schedule_type' => $scheduleType,
+                'period' => $period,
             ];
         });
 
@@ -73,9 +87,18 @@ class ScheduleOfDeductions extends Controller
 
     public function options(Request $request): JsonResponse
     {
-        $period = (int) ($request->period ?? 1);
+        $context = $this->scheduleContext($request);
 
-        $existingDeductionIds = DeductionScheduleModel::where('schedtype', $period)
+        if ($context === null) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Invalid schedule type or period.',
+            ], 422);
+        }
+
+        $storagePeriod = $context['storage_period'];
+
+        $existingDeductionIds = DeductionScheduleModel::where('schedtype', $storagePeriod)
             ->pluck('deducid');
 
         $rows = DeductionModel::query()
@@ -93,14 +116,26 @@ class ScheduleOfDeductions extends Controller
 
     public function add(Request $request): JsonResponse
     {
-        $request->validate([
+        $validated = $request->validate([
             'deduction_id' => 'required|integer|exists:deduction,id',
-            'period' => 'required|integer|in:1,2,3',
         ]);
 
+        $context = $this->scheduleContext($request);
+
+        if ($context === null) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Invalid schedule type or period.',
+            ], 422);
+        }
+
+        $scheduleType = $context['schedule_type'];
+        $period = $context['period'];
+        $storagePeriod = $context['storage_period'];
+
         $exist = DeductionScheduleModel::where([
-            ['deducid', $request->deduction_id],
-            ['schedtype', $request->period],
+            ['deducid', $validated['deduction_id']],
+            ['schedtype', $storagePeriod],
         ])->exists();
 
         if ($exist) {
@@ -111,8 +146,8 @@ class ScheduleOfDeductions extends Controller
         }
 
         $row = DeductionScheduleModel::create([
-            'deducid' => $request->deduction_id,
-            'schedtype' => $request->period,
+            'deducid' => $validated['deduction_id'],
+            'schedtype' => $storagePeriod,
             'econtri' => 0,
             'emcontri' => 0,
         ]);
@@ -120,9 +155,9 @@ class ScheduleOfDeductions extends Controller
         $this->logActivity(
             actionKey: 'create',
             activity: sprintf(
-                'Added deduction schedule entry: id=%d, schedtype=%d, deduction=%s, econtri=%s, emcontri=%s.',
+                'Added deduction schedule entry: id=%d, schedtype=%s, deduction=%s, econtri=%s, emcontri=%s.',
                 (int) $row->id,
-                (int) $row->schedtype,
+                $this->scheduleLabel($scheduleType, $period),
                 $this->deductionAuditLabel((int) $row->deducid),
                 (string) ($row->econtri ?? 0),
                 (string) ($row->emcontri ?? 0)
@@ -139,8 +174,8 @@ class ScheduleOfDeductions extends Controller
     {
         $request->validate([
             'id' => 'required|integer|exists:deducsched,id',
-            'eme' => 'required|integer|in:0,50,100',
-            'emr' => 'required|integer|in:0,50,100',
+            'eme' => 'required|integer|in:0,20,25,50,100',
+            'emr' => 'required|integer|in:0,20,25,50,100',
         ]);
 
         $row = DeductionScheduleModel::find($request->id);
@@ -156,9 +191,9 @@ class ScheduleOfDeductions extends Controller
         $this->logActivity(
             actionKey: 'update',
             activity: sprintf(
-                'Updated deduction schedule contribution: id=%d, schedtype=%d, deduction=%s, econtri=%s -> %s, emcontri=%s -> %s.',
+                'Updated deduction schedule contribution: id=%d, schedtype=%s, deduction=%s, econtri=%s -> %s, emcontri=%s -> %s.',
                 (int) $row->id,
-                (int) $row->schedtype,
+                $this->scheduleLabelForStorage((int) $row->schedtype),
                 $this->deductionAuditLabel((int) $row->deducid),
                 (string) ($oldEcontri ?? 0),
                 (string) $request->eme,
@@ -185,9 +220,9 @@ class ScheduleOfDeductions extends Controller
         }
 
         $logMessage = sprintf(
-            'Deleted deduction schedule entry: id=%d, schedtype=%d, deduction=%s, econtri=%s, emcontri=%s.',
+            'Deleted deduction schedule entry: id=%d, schedtype=%s, deduction=%s, econtri=%s, emcontri=%s.',
             (int) $row->id,
-            (int) $row->schedtype,
+            $this->scheduleLabelForStorage((int) $row->schedtype),
             $this->deductionAuditLabel((int) $row->deducid),
             (string) ($row->econtri ?? 0),
             (string) ($row->emcontri ?? 0)
@@ -232,5 +267,68 @@ class ScheduleOfDeductions extends Controller
             $deduction->code ?: 'Unknown',
             $deduction->name ?: 'Unknown'
         );
+    }
+
+    /**
+     * Regular schedules keep their existing 1-3 storage values. Weekly
+     * schedules use 4-8 so a weekly 1st Week cannot collide with the regular
+     * 15th-of-the-month schedule, which also uses the value 1.
+     *
+     * @return array{schedule_type:string, period:int, storage_period:int}|null
+     */
+    private function scheduleContext(Request $request): ?array
+    {
+        $scheduleType = strtolower(trim((string) $request->input('schedule_type', 'regular')));
+        $period = (int) $request->input('period', 1);
+
+        if (! in_array($scheduleType, ['regular', 'weekly'], true)) {
+            return null;
+        }
+
+        $allowedPeriods = $scheduleType === 'weekly' ? range(1, 5) : [1, 2, 3];
+        if (! in_array($period, $allowedPeriods, true)) {
+            return null;
+        }
+
+        return [
+            'schedule_type' => $scheduleType,
+            'period' => $period,
+            'storage_period' => $scheduleType === 'weekly' ? $period + 3 : $period,
+        ];
+    }
+
+    private function scheduleLabel(string $scheduleType, int $period): string
+    {
+        if ($scheduleType === 'weekly') {
+            return sprintf('%s Week', $this->ordinal($period));
+        }
+
+        return match ($period) {
+            1 => '15th of the Month',
+            2 => '30th of the Month',
+            3 => '15th and 30th of the Month',
+            default => 'Unknown',
+        };
+    }
+
+    private function scheduleLabelForStorage(int $storagePeriod): string
+    {
+        if ($storagePeriod >= 4 && $storagePeriod <= 8) {
+            return $this->scheduleLabel('weekly', $storagePeriod - 3);
+        }
+
+        return $this->scheduleLabel('regular', $storagePeriod);
+    }
+
+    private function ordinal(int $value): string
+    {
+        return match ($value) {
+            1 => '1st',
+            2 => '2nd',
+            3 => '3rd',
+            4 => '4th',
+            5 => '5th',
+            default => (string) $value,
+        };
     }
 }

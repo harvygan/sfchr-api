@@ -46,25 +46,31 @@ class ScheduleOfBenefits extends Controller
 
     public function load(Request $request): JsonResponse
     {
-        $period = $this->normalizePeriod($request->get('period', 1));
-        if (!$period) {
+        $context = $this->scheduleContext($request);
+        if ($context === null) {
             return response()->json([
                 'status' => false,
-                'message' => 'Invalid schedule type.',
+                'message' => 'Invalid schedule type or period.',
             ], 422);
         }
 
+        $scheduleType = $context['schedule_type'];
+        $period = $context['period'];
+        $storagePeriod = $context['storage_period'];
+
         $rows = BenefitScheduleModel::with('benefit:id,name')
-            ->where('schedtype', $period)
+            ->where('schedtype', $storagePeriod)
             ->orderBy('id')
             ->get(['id', 'beneid', 'schedtype', 'benshare']);
 
-        $mapped = $rows->map(function ($row) {
+        $mapped = $rows->map(function ($row) use ($scheduleType, $period) {
             return [
                 'id'        => $row->id,
                 'name'      => $row->benefit?->name ?? '',
                 'schedtype' => (int) $row->schedtype,
                 'rate'      => (string) ($row->benshare ?? 100),
+                'schedule_type' => $scheduleType,
+                'period' => $period,
             ];
         });
 
@@ -76,15 +82,17 @@ class ScheduleOfBenefits extends Controller
 
     public function options(Request $request): JsonResponse
     {
-        $period = $this->normalizePeriod($request->get('period', 1));
-        if (!$period) {
+        $context = $this->scheduleContext($request);
+        if ($context === null) {
             return response()->json([
                 'status' => false,
-                'message' => 'Invalid schedule type.',
+                'message' => 'Invalid schedule type or period.',
             ], 422);
         }
 
-        $existingBenefitIds = BenefitScheduleModel::where('schedtype', $period)
+        $storagePeriod = $context['storage_period'];
+
+        $existingBenefitIds = BenefitScheduleModel::where('schedtype', $storagePeriod)
             ->pluck('beneid');
 
         $benefits = BenefitModel::query()
@@ -103,14 +111,23 @@ class ScheduleOfBenefits extends Controller
     public function add(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'period'     => 'required|integer|in:1,2,3',
             'benefit_id' => 'required|integer|exists:benefit,id',
         ]);
 
-        $period = (int) $validated['period'];
+        $context = $this->scheduleContext($request);
+        if ($context === null) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Invalid schedule type or period.',
+            ], 422);
+        }
+
+        $scheduleType = $context['schedule_type'];
+        $period = $context['period'];
+        $storagePeriod = $context['storage_period'];
         $benefitId = (int) $validated['benefit_id'];
 
-        $alreadyExists = BenefitScheduleModel::where('schedtype', $period)
+        $alreadyExists = BenefitScheduleModel::where('schedtype', $storagePeriod)
             ->where('beneid', $benefitId)
             ->exists();
 
@@ -124,10 +141,10 @@ class ScheduleOfBenefits extends Controller
         $benefit = BenefitModel::query()->findOrFail($benefitId);
         $schedule = null;
 
-        DB::transaction(function () use (&$schedule, $benefitId, $period) {
+        DB::transaction(function () use (&$schedule, $benefitId, $storagePeriod) {
             $schedule = BenefitScheduleModel::create([
                 'beneid'    => $benefitId,
-                'schedtype' => $period,
+                'schedtype' => $storagePeriod,
                 'benshare'  => 100,
             ]);
         });
@@ -140,7 +157,7 @@ class ScheduleOfBenefits extends Controller
                 $benefit->id,
                 $benefit->code ?? 'Unknown',
                 $benefit->name ?? 'Unknown',
-                $this->periodLabel($period),
+                $this->scheduleLabel($scheduleType, $period),
                 100
             )
         );
@@ -181,7 +198,7 @@ class ScheduleOfBenefits extends Controller
                 (int) $row->beneid,
                 $row->benefit?->code ?? 'Unknown',
                 $row->benefit?->name ?? 'Unknown',
-                $this->periodLabel((int) $row->schedtype),
+                $this->scheduleLabelForStorage((int) $row->schedtype),
                 $oldRate,
                 $newRate
             )
@@ -216,7 +233,7 @@ class ScheduleOfBenefits extends Controller
         $benefitId = (int) $row->beneid;
         $benefitCode = $row->benefit?->code ?? 'Unknown';
         $benefitName = $row->benefit?->name ?? 'Unknown';
-        $scheduleType = $this->periodLabel((int) $row->schedtype);
+        $scheduleType = $this->scheduleLabelForStorage((int) $row->schedtype);
         $employeeShare = (int) ($row->benshare ?? 100);
 
         DB::transaction(function () use ($row) {
@@ -242,20 +259,66 @@ class ScheduleOfBenefits extends Controller
         ]);
     }
 
-    private function normalizePeriod($period): ?int
+    /**
+     * Regular schedules keep their existing 1-3 storage values. Weekly
+     * schedules use 4-8 so a weekly period cannot collide with a regular
+     * 15th/30th benefit schedule.
+     *
+     * @return array{schedule_type:string, period:int, storage_period:int}|null
+     */
+    private function scheduleContext(Request $request): ?array
     {
-        $period = (int) $period;
+        $scheduleType = strtolower(trim((string) $request->input('schedule_type', 'regular')));
+        $period = (int) $request->input('period', 1);
 
-        return in_array($period, [1, 2, 3], true) ? $period : null;
+        if (! in_array($scheduleType, ['regular', 'weekly'], true)) {
+            return null;
+        }
+
+        $allowedPeriods = $scheduleType === 'weekly' ? range(1, 5) : [1, 2, 3];
+        if (! in_array($period, $allowedPeriods, true)) {
+            return null;
+        }
+
+        return [
+            'schedule_type' => $scheduleType,
+            'period' => $period,
+            'storage_period' => $scheduleType === 'weekly' ? $period + 3 : $period,
+        ];
     }
 
-    private function periodLabel(int $period): string
+    private function scheduleLabel(string $scheduleType, int $period): string
     {
+        if ($scheduleType === 'weekly') {
+            return sprintf('%s Week', $this->ordinal($period));
+        }
+
         return match ($period) {
             1 => '15th of the Month',
             2 => '30th of the Month',
             3 => '15th and 30th of the Month',
             default => 'Unknown',
+        };
+    }
+
+    private function scheduleLabelForStorage(int $storagePeriod): string
+    {
+        if ($storagePeriod >= 4 && $storagePeriod <= 8) {
+            return $this->scheduleLabel('weekly', $storagePeriod - 3);
+        }
+
+        return $this->scheduleLabel('regular', $storagePeriod);
+    }
+
+    private function ordinal(int $value): string
+    {
+        return match ($value) {
+            1 => '1st',
+            2 => '2nd',
+            3 => '3rd',
+            4 => '4th',
+            5 => '5th',
+            default => (string) $value,
         };
     }
 

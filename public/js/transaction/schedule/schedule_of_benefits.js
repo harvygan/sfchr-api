@@ -7,6 +7,20 @@ let sobTable = null;
 let sobPickTable = null;
 let sobModalInstance = null;
 
+const REGULAR_PERIODS = [
+    { value: '1', label: '15th of the Month' },
+    { value: '2', label: '30th of the Month' },
+    { value: '3', label: '15th and 30th of the Month' }
+];
+
+const WEEKLY_PERIODS = [
+    { value: '1', label: '1st Week' },
+    { value: '2', label: '2nd Week' },
+    { value: '3', label: '3rd Week' },
+    { value: '4', label: '4th Week' },
+    { value: '5', label: '5th Week' }
+];
+
 $(document).ready(function () {
     initScheduleOfBenefitsPage();
 });
@@ -90,12 +104,12 @@ function initSobSelect2() {
         dropdownAutoWidth: false
     };
 
-    $('#monthlyPeriod').select2({
+    $('#sobScheduleType, #monthlyPeriod').select2({
         ...s2Base,
         minimumResultsForSearch: Infinity
     });
 
-    $('#sob_modal_period').select2({
+    $('#sob_modal_schedule_type, #sob_modal_period').select2({
         ...s2Base,
         minimumResultsForSearch: Infinity,
         dropdownParent: $('#sobModal')
@@ -116,11 +130,27 @@ function bindSobEvents() {
         loadScheduleBenefits();
     });
 
+    $('#sobScheduleType').on('change', function () {
+        setPeriodOptions('#monthlyPeriod', getScheduleType(), '1');
+
+        if (PERMISSIONS.view) {
+            loadScheduleBenefits();
+        }
+    });
+
     $('#sob_modal_period').on('change', function () {
         if (!PERMISSIONS.create && !PERMISSIONS.update) {
             return;
         }
         loadBenefitOptions();
+    });
+
+    $('#sob_modal_schedule_type').on('change', function () {
+        setPeriodOptions('#sob_modal_period', getModalScheduleType(), '1');
+
+        if (PERMISSIONS.create || PERMISSIONS.update) {
+            loadBenefitOptions();
+        }
     });
 
     $('#btnAddSob').on('click', function () {
@@ -166,23 +196,55 @@ function applySobPermissions() {
 
     if (!PERMISSIONS.view) {
         $('#sobSearch').prop('disabled', true);
+        $('#sobScheduleType').prop('disabled', true);
         $('#monthlyPeriod').prop('disabled', true).trigger('change.select2');
     }
 
     if (!PERMISSIONS.create && !PERMISSIONS.update) {
+        $('#sob_modal_schedule_type').prop('disabled', true).trigger('change.select2');
         $('#sob_modal_period').prop('disabled', true).trigger('change.select2');
     }
+}
+
+function setPeriodOptions(selector, scheduleType, selectedValue = '1') {
+    const periods = scheduleType === 'weekly' ? WEEKLY_PERIODS : REGULAR_PERIODS;
+    const $select = $(selector);
+    const selected = periods.some((period) => period.value === String(selectedValue))
+        ? String(selectedValue)
+        : periods[0].value;
+
+    $select.empty();
+    periods.forEach(function (period) {
+        $select.append($('<option>', {
+            value: period.value,
+            text: period.label
+        }));
+    });
+
+    $select.val(selected).trigger('change.select2');
 }
 
 function getPeriod() {
     return $('#monthlyPeriod').val();
 }
 
+function getScheduleType() {
+    return $('#sobScheduleType').val() || 'regular';
+}
+
 function getModalPeriod() {
     return $('#sob_modal_period').val();
 }
 
-function periodLabel(period) {
+function getModalScheduleType() {
+    return $('#sob_modal_schedule_type').val() || 'regular';
+}
+
+function periodLabel(period, scheduleType = 'regular') {
+    if (String(scheduleType) === 'weekly') {
+        return WEEKLY_PERIODS.find((item) => item.value === String(period))?.label || '-';
+    }
+
     if (String(period) === '1') return '15th of the Month';
     if (String(period) === '2') return '30th of the Month';
     if (String(period) === '3') return '15th and 30th of the Month';
@@ -229,6 +291,7 @@ function loadScheduleBenefits() {
         method: 'GET',
         url: ROUTES.load,
         data: {
+            schedule_type: getScheduleType(),
             period: getPeriod()
         },
         successCallback: function (res) {
@@ -254,7 +317,8 @@ function renderScheduleBenefits(rows) {
         const schedId = row.id ?? '';
         const benefitName = row.name ?? '';
         const rateVal = String(row.rate ?? '100');
-        const schedType = row.schedtype ?? '';
+        const scheduleTypeValue = row.schedule_type ?? getScheduleType();
+        const period = row.period ?? getPeriod();
 
         const rateSelect = `
             <select class="form-select form-select-sm rate-select" data-id="${schedId}" ${PERMISSIONS.update ? '' : 'disabled'}>
@@ -264,7 +328,7 @@ function renderScheduleBenefits(rows) {
         `;
 
         const scheduleType = `
-            <span class="schedule-pill">${escapeHtml(periodLabel(schedType))}</span>
+            <span class="schedule-pill">${escapeHtml(periodLabel(period, scheduleTypeValue))}</span>
         `;
 
         const action = PERMISSIONS.delete
@@ -295,7 +359,9 @@ function renderScheduleBenefits(rows) {
 }
 
 function openSobModal() {
-    $('#sob_modal_period').val(getPeriod()).trigger('change');
+    const scheduleType = getScheduleType();
+    $('#sob_modal_schedule_type').val(scheduleType).trigger('change.select2');
+    setPeriodOptions('#sob_modal_period', scheduleType, getPeriod());
     if (sobModalInstance) {
         sobModalInstance.show();
     } else {
@@ -309,6 +375,7 @@ function loadBenefitOptions() {
         method: 'GET',
         url: ROUTES.options,
         data: {
+            schedule_type: getModalScheduleType(),
             period: getModalPeriod()
         },
         successCallback: function (res) {
@@ -364,6 +431,7 @@ function selectBenefit(benefitId) {
         url: ROUTES.add,
         data: {
             _token: CSRF,
+            schedule_type: getModalScheduleType(),
             period: getModalPeriod(),
             benefit_id: benefitId
         },

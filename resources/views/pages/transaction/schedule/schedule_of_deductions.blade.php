@@ -175,8 +175,16 @@
                 <div class="sod-filters">
                     <div class="row g-3 align-items-end">
 
-                        <div class="col-lg-5 col-md-6">
-                            <label class="form-label fw-semibold mb-1">View Schedule Type</label>
+                        <div class="col-lg-3 col-md-6">
+                            <label class="form-label fw-semibold mb-1">Payroll Type</label>
+                            <select class="form-select" id="sodScheduleType">
+                                <option value="regular" selected>Regular Cut-Off</option>
+                                <option value="weekly">Weekly</option>
+                            </select>
+                        </div>
+
+                        <div class="col-lg-4 col-md-6">
+                            <label class="form-label fw-semibold mb-1">View Schedule Period</label>
                             <select class="form-select" id="monthlyPeriod">
                                 <option value="1" selected>15th of the Month</option>
                                 <option value="2">30th of the Month</option>
@@ -187,7 +195,7 @@
                         <div class="col-lg-7 col-md-6">
                             <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
                             <div class="text-muted small">
-                                Filter affects the table view only. Schedule type is selected when adding a deduction.
+                                Filter affects the table view only. Employee and employer shares can be set independently for each schedule period.
                             </div>
                         </div>
 
@@ -232,8 +240,16 @@
 
                     <div class="inner-card mb-3">
                         <div class="row g-3 align-items-end">
-                            <div class="col-lg-6">
-                                <label class="modal-section-title">Schedule Type</label>
+                            <div class="col-lg-4">
+                                <label class="modal-section-title">Payroll Type</label>
+                                <select class="form-select schedtype-select" id="sod_modal_schedule_type">
+                                    <option value="regular" selected>Regular Cut-Off</option>
+                                    <option value="weekly">Weekly</option>
+                                </select>
+                            </div>
+
+                            <div class="col-lg-4">
+                                <label class="modal-section-title">Schedule Period</label>
                                 <select class="form-select schedtype-select" id="sod_modal_period">
                                     <option value="1">15th of the Month</option>
                                     <option value="2">30th of the Month</option>
@@ -241,7 +257,7 @@
                                 </select>
                             </div>
 
-                            <div class="col-lg-6">
+                            <div class="col-lg-4">
                                 <label class="modal-section-title">Quick Info</label>
                                 <div class="deduction-pill">
                                     <i class="bi bi-calendar2-check"></i>

@@ -10,6 +10,20 @@ const DT_DOM =
 let sodTable = null;
 let sodPickTable = null;
 
+const REGULAR_PERIODS = [
+    { value: '1', label: '15th of the Month' },
+    { value: '2', label: '30th of the Month' },
+    { value: '3', label: '15th and 30th of the Month' }
+];
+
+const WEEKLY_PERIODS = [
+    { value: '1', label: '1st Week' },
+    { value: '2', label: '2nd Week' },
+    { value: '3', label: '3rd Week' },
+    { value: '4', label: '4th Week' },
+    { value: '5', label: '5th Week' }
+];
+
 $(document).ready(function () {
     initTables();
     initControls();
@@ -77,11 +91,27 @@ function initControls() {
         loadScheduleDeductions();
     });
 
+    $('#sodScheduleType').on('change', function () {
+        setPeriodOptions('#monthlyPeriod', getScheduleType(), '1');
+
+        if (PERMISSIONS.view) {
+            loadScheduleDeductions();
+        }
+    });
+
     $('#sod_modal_period').on('change', function () {
         if (!PERMISSIONS.add) {
             return;
         }
         loadDeductionOptions();
+    });
+
+    $('#sod_modal_schedule_type').on('change', function () {
+        setPeriodOptions('#sod_modal_period', getModalScheduleType(), '1');
+
+        if (PERMISSIONS.add) {
+            loadDeductionOptions();
+        }
     });
 
     $('#btnSodAdd').on('click', function () {
@@ -108,6 +138,7 @@ function applyPermissionUI() {
     }
 
     if (!PERMISSIONS.view) {
+        $('#sodScheduleType').prop('disabled', true);
         $('#monthlyPeriod').prop('disabled', true);
         $('#sodSearch').prop('disabled', true);
     }
@@ -124,23 +155,53 @@ function initSelect2Filters() {
         minimumResultsForSearch: Infinity
     };
 
-    $('#monthlyPeriod').select2(baseConfig);
+    $('#sodScheduleType, #monthlyPeriod').select2(baseConfig);
 
-    $('#sod_modal_period').select2({
+    $('#sod_modal_schedule_type, #sod_modal_period').select2({
         ...baseConfig,
         dropdownParent: $('#sodModal')
     });
+}
+
+function setPeriodOptions(selector, scheduleType, selectedValue = '1') {
+    const periods = scheduleType === 'weekly' ? WEEKLY_PERIODS : REGULAR_PERIODS;
+    const $select = $(selector);
+    const selected = periods.some((period) => period.value === String(selectedValue))
+        ? String(selectedValue)
+        : periods[0].value;
+
+    $select.empty();
+    periods.forEach(function (period) {
+        $select.append($('<option>', {
+            value: period.value,
+            text: period.label
+        }));
+    });
+
+    $select.val(selected).trigger('change.select2');
 }
 
 function getPeriod() {
     return $('#monthlyPeriod').val();
 }
 
+function getScheduleType() {
+    return $('#sodScheduleType').val() || 'regular';
+}
+
 function getModalPeriod() {
     return $('#sod_modal_period').val();
 }
 
-function periodLabel(period) {
+function getModalScheduleType() {
+    return $('#sod_modal_schedule_type').val() || 'regular';
+}
+
+function periodLabel(period, scheduleType = 'regular') {
+    if (String(scheduleType) === 'weekly') {
+        return WEEKLY_PERIODS.find((item) => item.value === String(period))?.label || '-';
+    }
+
     switch (String(period)) {
         case '1':
             return '15th of the Month';
@@ -161,14 +222,18 @@ function loadScheduleDeductions() {
     request({
         method: 'GET',
         url: ROUTES.load,
-        data: { period: getPeriod() },
+        data: {
+            schedule_type: getScheduleType(),
+            period: getPeriod()
+        },
         success: function (res) {
             const list = Array.isArray(res?.data?.list) ? res.data.list : [];
 
             const rows = list.map(function (row, index) {
                 const schedId = row.id ?? '';
                 const name = row.name ?? '';
-                const schedType = row.schedtype ?? getPeriod();
+                const scheduleType = row.schedule_type ?? getScheduleType();
+                const period = row.period ?? getPeriod();
                 const emeVal = String(row.eme ?? '0');
                 const emrVal = String(row.emr ?? '0');
 
@@ -177,7 +242,7 @@ function loadScheduleDeductions() {
 
                 const scheduleBadge = `
                     <span class="badge rounded-pill text-bg-light border text-dark fw-semibold px-3 py-2">
-                        ${escapeHtml(periodLabel(schedType))}
+                        ${escapeHtml(periodLabel(period, scheduleType))}
                     </span>
                 `;
 
@@ -207,6 +272,8 @@ function buildRateSelect(typeClass, schedId, selectedValue, disabled) {
     return `
         <select class="form-select form-select-sm contri-select ${typeClass}" data-id="${schedId}" ${disabledAttr}>
             <option value="0" ${selectedValue === '0' ? 'selected' : ''}>0%</option>
+            <option value="20" ${selectedValue === '20' ? 'selected' : ''}>20%</option>
+            <option value="25" ${selectedValue === '25' ? 'selected' : ''}>25%</option>
             <option value="50" ${selectedValue === '50' ? 'selected' : ''}>50%</option>
             <option value="100" ${selectedValue === '100' ? 'selected' : ''}>100%</option>
         </select>
@@ -254,7 +321,9 @@ function openSodModal() {
         return;
     }
 
-    $('#sod_modal_period').val(getPeriod()).trigger('change');
+    const scheduleType = getScheduleType();
+    $('#sod_modal_schedule_type').val(scheduleType).trigger('change.select2');
+    setPeriodOptions('#sod_modal_period', scheduleType, getPeriod());
 
     const modalEl = document.getElementById('sodModal');
     const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
@@ -271,7 +340,10 @@ function loadDeductionOptions() {
     request({
         method: 'GET',
         url: ROUTES.options,
-        data: { period: getModalPeriod() },
+        data: {
+            schedule_type: getModalScheduleType(),
+            period: getModalPeriod()
+        },
         success: function (res) {
             const opts = Array.isArray(res?.data?.list)
                 ? res.data.list
@@ -318,6 +390,7 @@ function selectDeduction(deductionId) {
         url: ROUTES.add,
         data: {
             _token: CSRF,
+            schedule_type: getModalScheduleType(),
             period: getModalPeriod(),
             deduction_id: deductionId
         },

@@ -54,8 +54,15 @@ class AdjustmentDeductionController extends Controller
         $validated = $request->validate([
             'month'  => 'nullable|integer|min:1|max:12',
             'year'   => 'nullable|integer',
-            'period' => 'nullable|integer|in:1,2',
+            'schedule_type' => 'nullable|string|in:regular,weekly',
+            'period' => 'nullable|integer',
         ]);
+
+        $scheduleType = (string) ($validated['schedule_type'] ?? 'regular');
+        $displayPeriod = filled($validated['period'] ?? null)
+            ? (int) $validated['period']
+            : null;
+        [, , $storagePeriod] = $this->normalizePeriodSelection($scheduleType, $displayPeriod);
 
         $query = EmployeeDeductionAdjustModel::with(['employee', 'deduction']);
 
@@ -67,8 +74,12 @@ class AdjustmentDeductionController extends Controller
             $query->where('yr', (int) $validated['year']);
         }
 
-        if (!empty($validated['period'])) {
-            $query->where('period', (int) $validated['period']);
+        if ($storagePeriod !== null) {
+            $query->where('period', $storagePeriod);
+        } elseif ($scheduleType === 'weekly') {
+            $query->whereBetween('period', [4, 8]);
+        } else {
+            $query->whereBetween('period', [1, 3]);
         }
 
         $rows = $query->orderByDesc('yr')
@@ -95,6 +106,8 @@ class AdjustmentDeductionController extends Controller
                     'emid'           => $row->emid,
                     'amt'            => $row->amt,
                     'period'         => $row->period,
+                    'post_period'    => $this->displayPeriod((int) $row->period),
+                    'schedule_type'  => $this->scheduleTypeForPeriod((int) $row->period),
                     'mnth'           => $row->mnth,
                     'yr'             => $row->yr,
                     'employee_name'  => $employeeName,
@@ -163,6 +176,8 @@ class AdjustmentDeductionController extends Controller
                 'emid'          => $row->emid,
                 'amt'           => $row->amt,
                 'period'        => $row->period,
+                'post_period'   => $this->displayPeriod((int) $row->period),
+                'schedule_type' => $this->scheduleTypeForPeriod((int) $row->period),
                 'mnth'          => $row->mnth,
                 'yr'            => $row->yr,
                 'employee_name' => $employeeName,
@@ -176,16 +191,23 @@ class AdjustmentDeductionController extends Controller
             'deducid' => 'required|integer|exists:deduction,id',
             'emid'    => 'required|integer|exists:employee,id',
             'amt'     => 'required|numeric|min:0.01',
-            'period'  => 'required|in:1,2',
+            'schedule_type' => 'nullable|string|in:regular,weekly',
+            'period'  => 'required|integer',
             'mnth'    => 'required|integer|min:1|max:12',
             'yr'      => 'required|integer|min:2000|max:2100',
         ]);
+
+        $scheduleType = (string) ($validated['schedule_type'] ?? 'regular');
+        [, , $storagePeriod] = $this->normalizePeriodSelection(
+            $scheduleType,
+            (int) $validated['period']
+        );
 
         $row = EmployeeDeductionAdjustModel::create([
             'deducid' => $validated['deducid'],
             'emid'    => $validated['emid'],
             'amt'     => $validated['amt'],
-            'period'  => $validated['period'],
+            'period'  => $storagePeriod,
             'mnth'    => $validated['mnth'],
             'yr'      => $validated['yr'],
         ]);
@@ -219,10 +241,17 @@ class AdjustmentDeductionController extends Controller
             'deducid' => 'required|integer|exists:deduction,id',
             'emid'    => 'required|integer|exists:employee,id',
             'amt'     => 'required|numeric|min:0.01',
-            'period'  => 'required|in:1,2',
+            'schedule_type' => 'nullable|string|in:regular,weekly',
+            'period'  => 'required|integer',
             'mnth'    => 'required|integer|min:1|max:12',
             'yr'      => 'required|integer|min:2000|max:2100',
         ]);
+
+        $scheduleType = (string) ($validated['schedule_type'] ?? 'regular');
+        [, , $storagePeriod] = $this->normalizePeriodSelection(
+            $scheduleType,
+            (int) $validated['period']
+        );
 
         $row = EmployeeDeductionAdjustModel::with(['employee', 'deduction'])->findOrFail($id);
 
@@ -237,7 +266,7 @@ class AdjustmentDeductionController extends Controller
             'deducid' => $validated['deducid'],
             'emid'    => $validated['emid'],
             'amt'     => $validated['amt'],
-            'period'  => $validated['period'],
+            'period'  => $storagePeriod,
             'mnth'    => $validated['mnth'],
             'yr'      => $validated['yr'],
         ]);
@@ -353,11 +382,52 @@ class AdjustmentDeductionController extends Controller
         );
     }
 
+    private function normalizePeriodSelection(string $scheduleType, ?int $displayPeriod): array
+    {
+        if ($displayPeriod === null) {
+            return [$scheduleType, null, null];
+        }
+
+        if ($scheduleType === 'regular' && in_array($displayPeriod, [1, 2, 3], true)) {
+            return [$scheduleType, $displayPeriod, $displayPeriod];
+        }
+
+        if ($scheduleType === 'weekly' && in_array($displayPeriod, [1, 2, 3, 4, 5], true)) {
+            return [$scheduleType, $displayPeriod, $displayPeriod + 3];
+        }
+
+        abort(422, 'Invalid payroll period for the selected payroll type.');
+    }
+
+    private function scheduleTypeForPeriod(int $storagePeriod): string
+    {
+        return $storagePeriod >= 4 && $storagePeriod <= 8 ? 'weekly' : 'regular';
+    }
+
+    private function displayPeriod(int $storagePeriod): int
+    {
+        return $this->scheduleTypeForPeriod($storagePeriod) === 'weekly'
+            ? $storagePeriod - 3
+            : $storagePeriod;
+    }
+
     private function periodLabel(int $period): string
     {
+        if ($this->scheduleTypeForPeriod($period) === 'weekly') {
+            return match ($period - 3) {
+                1 => '1st Week',
+                2 => '2nd Week',
+                3 => '3rd Week',
+                4 => '4th Week',
+                5 => '5th Week',
+                default => 'Unknown',
+            };
+        }
+
         return match ($period) {
-            1 => '1st Cutoff',
-            2 => '2nd Cutoff',
+            1 => '15th of the Month',
+            2 => '30th of the Month',
+            3 => '15th & 30th of the Month',
             default => 'Unknown',
         };
     }

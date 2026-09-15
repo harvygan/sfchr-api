@@ -99,7 +99,7 @@
           <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
             <label class="form-label fw-semibold mb-1">Payroll Period</label>
             <select id="psCutoff" class="form-select">
-              @foreach(($periods ?? []) as $periodId => $periodTitle)
+                @foreach(($periods ?? []) as $periodId => $periodTitle)
                 <option value="{{ $periodId }}">{{ $periodTitle }}</option>
               @endforeach
             </select>
@@ -108,9 +108,8 @@
           <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6">
             <label class="form-label fw-semibold mb-1">Coverage Type</label>
             <select id="psCoverageType" class="form-select">
-              <option value="cutoff">Regular Cutoff</option>
+              <option value="cutoff">Regular Cut-Off</option>
               <option value="weekly">Weekly</option>
-              <option value="custom">Custom Date Range</option>
             </select>
           </div>
 

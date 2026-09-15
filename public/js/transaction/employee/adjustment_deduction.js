@@ -26,6 +26,21 @@ const monthNames = {
     '12': 'December'
 };
 
+const periodOptions = {
+    regular: [
+        { value: '1', label: '15th of the Month' },
+        { value: '2', label: '30th of the Month' },
+        { value: '3', label: '15th & 30th of the Month' }
+    ],
+    weekly: [
+        { value: '1', label: '1st Week' },
+        { value: '2', label: '2nd Week' },
+        { value: '3', label: '3rd Week' },
+        { value: '4', label: '4th Week' },
+        { value: '5', label: '5th Week' }
+    ]
+};
+
 const dtDom =
     "<'dt-scroll'tr>" +
     "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
@@ -106,10 +121,32 @@ function monthLabel(month) {
     return monthNames[m] ?? month ?? '';
 }
 
-function periodLabel(period) {
-    if (String(period) === '1') return '15th of the Month';
-    if (String(period) === '2') return '30th of the Month';
-    return period ?? '';
+function periodLabel(row) {
+    const scheduleType = row.schedule_type || (Number(row.period) >= 4 ? 'weekly' : 'regular');
+    const period = Number(row.post_period ?? row.period ?? 0);
+    const option = (periodOptions[scheduleType] || []).find((item) => Number(item.value) === period);
+
+    return option?.label || '';
+}
+
+function refreshPeriodOptions(scheduleSelector, periodSelector, preferredPeriod = '', includeAll = false) {
+    const scheduleType = $(scheduleSelector).val() || 'regular';
+    const options = periodOptions[scheduleType] || periodOptions.regular;
+    const current = String(preferredPeriod || $(periodSelector).val() || '');
+    const selected = options.some((option) => option.value === current) ? current : '';
+    const $period = $(periodSelector);
+
+    $period.empty();
+    $period.append(includeAll ? '<option value="">All Period</option>' : '<option value="">Select period</option>');
+
+    options.forEach(function (option) {
+        $period.append(new Option(option.label, option.value, false, option.value === selected));
+    });
+
+    $period.val(selected);
+    if ($.fn.select2 && $period.hasClass('select2-hidden-accessible')) {
+        $period.trigger('change.select2');
+    }
 }
 
 function restrictMoneyInput(selector) {
@@ -204,6 +241,11 @@ function initSelect2() {
         allowClear: true
     });
 
+    $('#filterPayrollType').select2({
+        ...s2Base,
+        minimumResultsForSearch: Infinity
+    });
+
     $('#filterPeriod').select2({
         ...s2Base,
         placeholder: 'All Period',
@@ -240,6 +282,12 @@ function initSelect2() {
         dropdownParent: $('#addDeductionModal')
     });
 
+    $('#adScheduleType').select2({
+        ...s2Base,
+        dropdownParent: $('#addDeductionModal'),
+        minimumResultsForSearch: Infinity
+    });
+
     $('#adPeriod').select2({
         ...s2Base,
         dropdownParent: $('#addDeductionModal')
@@ -258,6 +306,12 @@ function initSelect2() {
     $('#edYear').select2({
         ...s2Base,
         dropdownParent: $('#editDeductionModal')
+    });
+
+    $('#edScheduleType').select2({
+        ...s2Base,
+        dropdownParent: $('#editDeductionModal'),
+        minimumResultsForSearch: Infinity
     });
 
     $('#edPeriod').select2({
@@ -303,7 +357,7 @@ function renderDeductions(rows = []) {
             row.deduction_name ?? '',
             monthLabel(row.mnth),
             row.yr ?? '',
-            `<span class="period-badge">${periodLabel(row.period)}</span>`,
+            `<span class="period-badge">${periodLabel(row)}</span>`,
             renderActionButtons(row)
         ]);
     });
@@ -318,6 +372,7 @@ function loadDeductions() {
         data: {
             month: $('#filterMonth').val(),
             year: $('#filterYear').val(),
+            schedule_type: $('#filterPayrollType').val(),
             period: $('#filterPeriod').val()
         },
         successCallback: function (res) {
@@ -335,6 +390,8 @@ function resetAddForm() {
     $('#adEmployeeId').val('');
     $('#adEmployeeName').val('');
     $('#adAmount').val('');
+    $('#adScheduleType').val('regular');
+    refreshPeriodOptions('#adScheduleType', '#adPeriod', '', false);
 
     if ($.fn.select2) {
         $('#adDeduction').val('').trigger('change');
@@ -520,6 +577,19 @@ function bindEvents() {
         loadDeductions();
     });
 
+    $('#filterPayrollType').on('change', function () {
+        refreshPeriodOptions('#filterPayrollType', '#filterPeriod', '', true);
+        loadDeductions();
+    });
+
+    $('#adScheduleType').on('change', function () {
+        refreshPeriodOptions('#adScheduleType', '#adPeriod');
+    });
+
+    $('#edScheduleType').on('change', function () {
+        refreshPeriodOptions('#edScheduleType', '#edPeriod');
+    });
+
     $('#btnSaveDeduction').on('click', function () {
         if (!PERMISSIONS.create) {
             return;
@@ -531,6 +601,7 @@ function bindEvents() {
             amt: $('#adAmount').val().replace(/,/g, ''),
             mnth: $('#adMonth').val(),
             yr: $('#adYear').val(),
+            schedule_type: $('#adScheduleType').val(),
             period: $('#adPeriod').val(),
             _token: CSRF
         };
@@ -568,9 +639,11 @@ function bindEvents() {
                 $('#edEmployeeId').val(row.emid ?? '');
                 $('#edEmployeeName').val(row.employee_name ?? '');
                 $('#edAmount').val(money(row.amt));
+                $('#edScheduleType').val(row.schedule_type || (Number(row.period) >= 4 ? 'weekly' : 'regular')).trigger('change');
+                refreshPeriodOptions('#edScheduleType', '#edPeriod', String(row.post_period ?? (Number(row.period) >= 4 ? Number(row.period) - 3 : row.period)), false);
                 $('#edMonth').val(String(row.mnth ?? '')).trigger('change');
                 $('#edYear').val(String(row.yr ?? '')).trigger('change');
-                $('#edPeriod').val(String(row.period ?? '')).trigger('change');
+                $('#edPeriod').val(String(row.post_period ?? row.period ?? '')).trigger('change');
 
                 editDeductionModal.show();
             },
@@ -593,6 +666,7 @@ function bindEvents() {
             amt: $('#edAmount').val().replace(/,/g, ''),
             mnth: $('#edMonth').val(),
             yr: $('#edYear').val(),
+            schedule_type: $('#edScheduleType').val(),
             period: $('#edPeriod').val(),
             _token: CSRF,
             _method: 'PUT'
@@ -654,6 +728,9 @@ $(document).ready(function () {
     restrictMoneyInput('#adAmount');
     restrictMoneyInput('#edAmount');
     initTables();
+    refreshPeriodOptions('#filterPayrollType', '#filterPeriod', '', true);
+    refreshPeriodOptions('#adScheduleType', '#adPeriod');
+    refreshPeriodOptions('#edScheduleType', '#edPeriod');
     initSelect2();
 
     addDeductionModal = new bootstrap.Modal(document.getElementById('addDeductionModal'));

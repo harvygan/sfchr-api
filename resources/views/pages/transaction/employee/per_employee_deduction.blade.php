@@ -5,6 +5,17 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
 <link rel="stylesheet" href="{{ asset('assets/css/transaction/employee/obligatorydeduction.css') }}">
+<style>
+  #personalEmployeeSearch{
+    width:280px;
+  }
+
+  #personalEmployeeTable th,
+  #personalEmployeeTable td{
+    white-space:nowrap;
+    vertical-align:middle;
+  }
+</style>
 @endpush
 
 @section('content')
@@ -58,6 +69,24 @@
               <option value="custom">Custom</option>
             </select>
           </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Payroll Type</label>
+            <select class="form-select" id="personalScheduleTypeFilter">
+              <option value="regular">Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
+            </select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Post Period</label>
+            <select class="form-select" id="personalPeriodFilter">
+              <option value="">All Post Periods</option>
+              <option value="1">15th of the Month</option>
+              <option value="2">30th of the Month</option>
+              <option value="3">15th &amp; 30th of the Month</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -72,7 +101,8 @@
                   <th>Deduction Type</th>
                   <th class="text-end">Amount</th>
                   <th>Mode</th>
-                  <th>Period</th>
+                  <th>Payroll Type</th>
+                  <th>Post Period</th>
                   <th>Start Date</th>
                   <th>End Date</th>
                   <th class="text-end">Remaining Balance</th>
@@ -108,9 +138,25 @@
       <div class="modal-body">
         <input type="hidden" id="personalDeductionId">
         <div class="row g-3">
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Employee</label>
-            <select class="form-select" id="personalEmployee"></select>
+          <div class="col-12">
+            <div class="row align-items-center">
+              <label class="col-md-2 col-form-label fw-semibold">Employee</label>
+              <div class="col-md-10">
+                <input type="hidden" id="personalEmployee">
+                <div class="input-group">
+                  <input
+                    type="text"
+                    class="form-control"
+                    id="personalEmployeeName"
+                    placeholder="Select employee..."
+                    readonly
+                  >
+                  <button type="button" class="btn btn-outline-primary" id="btnPickPersonalEmployee">
+                    <i class="bi bi-search"></i> Pick
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="col-md-6">
@@ -134,11 +180,19 @@
           </div>
 
           <div class="col-md-4">
-            <label class="form-label fw-semibold">Payroll Period</label>
+            <label class="form-label fw-semibold">Payroll Type</label>
+            <select class="form-select" id="personalScheduleType">
+              <option value="regular">Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
+            </select>
+          </div>
+
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Post Period</label>
             <select class="form-select" id="personalPeriod">
-              <option value="1">1st Cutoff</option>
-              <option value="2">2nd Cutoff</option>
-              <option value="3">15th &amp; 30th</option>
+              <option value="1">15th of the Month</option>
+              <option value="2">30th of the Month</option>
+              <option value="3">15th &amp; 30th of the Month</option>
             </select>
           </div>
 
@@ -182,6 +236,64 @@
         <button class="btn btn-danger fw-semibold" type="button" data-bs-dismiss="modal">
           <i class="bi bi-x-lg"></i> Close
         </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade" id="personalEmployeeModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg rounded-3">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title fw-bold mb-0">Employee List</h5>
+          <small class="text-muted">Select an employee</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="row g-3 align-items-end mb-3">
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold">Branch</label>
+            <select class="form-select" id="personalEmployeeBranchFilter">
+              <option value="">All Branch</option>
+            </select>
+          </div>
+
+          <div class="col-lg-4 col-md-6">
+            <label class="form-label fw-semibold">Department</label>
+            <select class="form-select" id="personalEmployeeDepartmentFilter">
+              <option value="">All Department</option>
+            </select>
+          </div>
+
+          <div class="col-lg-5 col-md-12 d-flex justify-content-end">
+            <input
+              type="text"
+              id="personalEmployeeSearch"
+              class="form-control form-control-sm table-search"
+              placeholder="Search employee..."
+            >
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="table table-hover align-middle w-100" id="personalEmployeeTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th width="70">No.</th>
+                <th width="140">Code</th>
+                <th>Name</th>
+                <th width="200">Designation</th>
+                <th width="240">Department</th>
+                <th width="200">Branch</th>
+                <th width="120" class="text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>
