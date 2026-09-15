@@ -103,12 +103,37 @@
 
           <div class="col-md-6">
             <label class="form-label">Telephone</label>
-            <input type="tel" class="form-control" name="telno" placeholder="+1 234 567 890">
+            <input type="tel" class="form-control" name="telno" placeholder="+1 234 567 890" required>
+            <div class="invalid-feedback">Telephone is required</div>
           </div>
 
           <div class="col-12">
             <label class="form-label">Address</label>
             <input type="text" class="form-control" name="address" placeholder="Street, City, Country">
+          </div>
+
+          <div class="col-12">
+            <label class="form-label">Geolocation</label>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1" for="branchLatitude">Latitude</label>
+                <input type="number" class="form-control" id="branchLatitude" name="emplat"
+                       min="-90" max="90" step="0.000001" inputmode="decimal"
+                       placeholder="e.g. 14.123456">
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label small text-muted mb-1" for="branchLongitude">Longitude</label>
+                <input type="number" class="form-control" id="branchLongitude" name="emplng"
+                       min="-180" max="180" step="0.000001" inputmode="decimal"
+                       placeholder="e.g. 121.123456">
+              </div>
+            </div>
+
+            <button type="button" class="btn btn-outline-secondary btn-sm mt-3" id="getBranchLocation">
+              <i class="fas fa-location-crosshairs me-1"></i> Get Current Location
+            </button>
+            <div id="branchGeolocationMessage" class="small mt-2" role="status" aria-live="polite"></div>
           </div>
 
         </div>
