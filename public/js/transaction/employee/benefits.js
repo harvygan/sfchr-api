@@ -3,6 +3,21 @@ const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 
+const PERIOD_OPTIONS = {
+    regular: [
+        { value: '1', label: '15th of the Month' },
+        { value: '2', label: '30th of the Month' },
+        { value: '3', label: '15th & 30th of the Month' }
+    ],
+    weekly: [
+        { value: '1', label: '1st Week' },
+        { value: '2', label: '2nd Week' },
+        { value: '3', label: '3rd Week' },
+        { value: '4', label: '4th Week' },
+        { value: '5', label: '5th Week' }
+    ]
+};
+
 let benefitsDT = null;
 let stickySyncFrame = null;
 
@@ -210,6 +225,29 @@ function queueStickyHeaderSync() {
     });
 }
 
+function refreshPeriodOptions(preferredPeriod = '') {
+    const scheduleType = $('#filterPayrollType').val() || 'regular';
+    const options = PERIOD_OPTIONS[scheduleType] || PERIOD_OPTIONS.regular;
+    const currentPeriod = String(preferredPeriod || $('#filterPeriod').val() || '');
+    const fallbackPeriod = scheduleType === 'weekly' ? '1' : '3';
+    const selectedPeriod = options.some((option) => option.value === currentPeriod)
+        ? currentPeriod
+        : fallbackPeriod;
+
+    const $period = $('#filterPeriod');
+    $period.empty();
+
+    options.forEach(function (option) {
+        $period.append(`<option value="${option.value}">${escapeHtml(option.label)}</option>`);
+    });
+
+    $period.val(selectedPeriod);
+
+    if ($.fn.select2 && $period.hasClass('select2-hidden-accessible')) {
+        $period.trigger('change.select2');
+    }
+}
+
 function initSelect2() {
     if (!$.fn.select2) {
         return;
@@ -233,6 +271,13 @@ function initSelect2() {
             ...options,
             placeholder: 'All Department',
             allowClear: true
+        });
+    }
+
+    if (!$('#filterPayrollType').hasClass('select2-hidden-accessible')) {
+        $('#filterPayrollType').select2({
+            ...options,
+            minimumResultsForSearch: Infinity
         });
     }
 
@@ -389,6 +434,7 @@ function loadBenefits() {
         data: {
             branch_id: $('#filterBranch').val(),
             department_id: $('#filterDepartment').val(),
+            schedule_type: $('#filterPayrollType').val(),
             period: $('#filterPeriod').val()
         },
         successCallback: function (res) {
@@ -507,6 +553,7 @@ function saveBenefitCell($input) {
             employee_id: employeeId,
             benefit_id: benefitId,
             amount: value,
+            schedule_type: $('#filterPayrollType').val(),
             period: $('#filterPeriod').val()
         },
         successCallback: function (res) {
@@ -543,6 +590,11 @@ function bindEvents() {
 
     $('#filterBranch').on('change', function () {
         loadDepartments();
+        loadBenefits();
+    });
+
+    $('#filterPayrollType').on('change', function () {
+        refreshPeriodOptions();
         loadBenefits();
     });
 
@@ -584,6 +636,7 @@ function bindEvents() {
 }
 
 $(document).ready(function () {
+    refreshPeriodOptions();
     initSelect2();
     bindEvents();
 

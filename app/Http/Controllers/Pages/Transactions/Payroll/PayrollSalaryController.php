@@ -244,7 +244,11 @@ class PayrollSalaryController extends Controller
             'employee_id' => ['nullable', 'integer'],
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
-            'cutoff' => ['required', 'integer', 'in:1,2,3'],
+            'cutoff' => [
+                'required',
+                'integer',
+                'in:' . ($coverageType === 'weekly' ? '1,2,3,4,5' : '1,2,3'),
+            ],
             'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly,custom'],
             'on_hold' => ['nullable', 'integer', 'in:0,1'],
         ];
@@ -294,7 +298,8 @@ class PayrollSalaryController extends Controller
             $filters['year'],
             $filters['cutoff'],
             $filters['base_date_from'] ?? null,
-            $filters['base_date_to'] ?? null
+            $filters['base_date_to'] ?? null,
+            $filters['payroll_coverage_type'] ?? 'cutoff'
         );
 
         $branchName = $this->resolveBranchName($filters['branch_id'] ?? null);
@@ -308,12 +313,10 @@ class PayrollSalaryController extends Controller
             'month_label' => date('F', strtotime(sprintf('%04d-%02d-01', $filters['year'], $filters['month']))),
             'year' => $filters['year'],
             'cutoff' => $filters['cutoff'],
-            'cutoff_label' => match ($filters['cutoff']) {
-                1 => '15th of the Month',
-                2 => '30th of the Month',
-                3 => '15th & 30th of the Month',
-                default => '',
-            },
+            'cutoff_label' => $this->cutoffLabel(
+                $filters['cutoff'],
+                $filters['payroll_coverage_type'] ?? 'cutoff'
+            ),
             'coverage_type' => $filters['payroll_coverage_type'] ?? 'cutoff',
             'coverage_label' => $this->coverageLabel($filters['payroll_coverage_type'] ?? 'cutoff'),
             'range_from' => $from,
@@ -423,14 +426,18 @@ class PayrollSalaryController extends Controller
             (int) $filters['year'],
             (int) $filters['cutoff'],
             $filters['base_date_from'] ?? null,
-            $filters['base_date_to'] ?? null
+            $filters['base_date_to'] ?? null,
+            $filters['payroll_coverage_type'] ?? 'cutoff'
         );
 
         return sprintf(
             'period=%s %d, cutoff=%s, coverage=%s, range=%s to %s, branch=%s, department=%s, employee=%s, on_hold=%s',
             date('F', strtotime(sprintf('%04d-%02d-01', (int) $filters['year'], (int) $filters['month']))),
             (int) $filters['year'],
-            $this->cutoffLabel((int) $filters['cutoff']),
+            $this->cutoffLabel(
+                (int) $filters['cutoff'],
+                $filters['payroll_coverage_type'] ?? 'cutoff'
+            ),
             $this->coverageLabel($filters['payroll_coverage_type'] ?? 'cutoff'),
             $rangeFrom,
             $rangeTo,
@@ -441,8 +448,19 @@ class PayrollSalaryController extends Controller
         );
     }
 
-    private function cutoffLabel(int $cutoff): string
+    private function cutoffLabel(int $cutoff, string $coverageType = 'cutoff'): string
     {
+        if ($coverageType === 'weekly') {
+            return match ($cutoff) {
+                1 => '1st Week',
+                2 => '2nd Week',
+                3 => '3rd Week',
+                4 => '4th Week',
+                5 => '5th Week',
+                default => 'Unknown Week',
+            };
+        }
+
         return match ($cutoff) {
             1 => '15th of the Month',
             2 => '30th of the Month',
@@ -456,7 +474,7 @@ class PayrollSalaryController extends Controller
         return match ($coverageType) {
             'weekly' => 'Weekly',
             'custom' => 'Custom Date Range',
-            default => 'Regular Cutoff',
+            default => 'Regular Cut-Off',
         };
     }
 

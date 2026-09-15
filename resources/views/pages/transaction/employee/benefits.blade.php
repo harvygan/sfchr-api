@@ -47,17 +47,25 @@
           </div>
 
           <div class="col-lg-3 col-md-6">
-            <label class="form-label fw-semibold mb-1">Schedule Type</label>
-            <select class="form-select" id="filterPeriod">
-              <option value="1">15th of the Month</option>
-              <option value="2">30th of the Month</option>
-              <option value="3">15th and 30th of the Month</option>
+            <label class="form-label fw-semibold mb-1">Payroll Type</label>
+            <select class="form-select" id="filterPayrollType">
+              <option value="regular">Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
             </select>
           </div>
 
           <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Post Period</label>
+            <select class="form-select" id="filterPeriod">
+              <option value="1">15th of the Month</option>
+              <option value="2">30th of the Month</option>
+              <option value="3">15th &amp; 30th of the Month</option>
+            </select>
+          </div>
+
+          <div class="col-12">
             <div class="mini-note">
-              Changes are saved automatically after you stop typing.
+              Benefit amounts are maintained separately for each selected payroll period. Changes are saved automatically after you stop typing.
             </div>
           </div>
         </div>

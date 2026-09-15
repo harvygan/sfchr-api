@@ -104,7 +104,8 @@ class PayrollSalaryGenerationService
             $year,
             $cutoff,
             $filters['base_date_from'] ?? null,
-            $filters['base_date_to'] ?? null
+            $filters['base_date_to'] ?? null,
+            $coverageType
         );
 
         $employees = $this->employeeQuery($branchId, $departmentId, $onHold, $employeeId)->get();
@@ -185,7 +186,8 @@ class PayrollSalaryGenerationService
             $year,
             $cutoff,
             $filters['base_date_from'] ?? null,
-            $filters['base_date_to'] ?? null
+            $filters['base_date_to'] ?? null,
+            $coverageType
         );
 
         $employeeIds = $this->employeeQuery(
@@ -276,7 +278,8 @@ class PayrollSalaryGenerationService
             $year,
             $cutoff,
             $filters['base_date_from'] ?? null,
-            $filters['base_date_to'] ?? null
+            $filters['base_date_to'] ?? null,
+            $coverageType
         );
 
         $employees = $this->employeeQuery($branchId, $departmentId, $onHold, $employeeId)->get();
@@ -402,7 +405,8 @@ class PayrollSalaryGenerationService
             $year,
             $cutoff,
             $filters['base_date_from'] ?? null,
-            $filters['base_date_to'] ?? null
+            $filters['base_date_to'] ?? null,
+            $coverageType
         );
 
         $employee = $this->employeeQuery(
@@ -483,13 +487,34 @@ class PayrollSalaryGenerationService
         ];
     }
 
-    public function resolveRange(int $month, int $year, int $cutoff, ?string $baseDateFrom = null, ?string $baseDateTo = null): array
+    public function resolveRange(
+        int $month,
+        int $year,
+        int $cutoff,
+        ?string $baseDateFrom = null,
+        ?string $baseDateTo = null,
+        string $coverageType = 'cutoff'
+    ): array
     {
         if ($baseDateFrom && $baseDateTo) {
             return [$baseDateFrom, $baseDateTo];
         }
 
         $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+
+        if ($coverageType === 'weekly' && $cutoff >= 1 && $cutoff <= 5) {
+            $startDay = (($cutoff - 1) * 7) + 1;
+            $endDay = min($startDay + 6, $daysInMonth);
+
+            if ($startDay > $daysInMonth) {
+                return ['', ''];
+            }
+
+            return [
+                sprintf('%04d-%02d-%02d', $year, $month, $startDay),
+                sprintf('%04d-%02d-%02d', $year, $month, $endDay),
+            ];
+        }
 
         return match ($cutoff) {
             1 => [sprintf('%04d-%02d-01', $year, $month), sprintf('%04d-%02d-15', $year, $month)],
@@ -507,6 +532,20 @@ class PayrollSalaryGenerationService
             : 'cutoff';
     }
 
+    /**
+     * Return the schedule table period for the selected payroll run.
+     *
+     * Regular periods retain their legacy values 1-3. Weekly periods use
+     * 4-8, corresponding to 1st-5th Week, so they cannot accidentally read
+     * the Regular 15th/30th schedule rows that also use values 1-3.
+     */
+    private function schedulePeriodForPayroll(string $coverageType, int $cutoff): int
+    {
+        return $coverageType === 'weekly' && $cutoff >= 1 && $cutoff <= 5
+            ? $cutoff + 3
+            : $cutoff;
+    }
+
     private function applyCoverageScope($query, string $coverageType, ?string $dateFrom, ?string $dateTo, string $table = 'payrelease'): void
     {
         if (!Schema::hasColumn($table, 'payroll_coverage_type')) {
@@ -514,9 +553,28 @@ class PayrollSalaryGenerationService
         }
 
         if ($coverageType === 'cutoff') {
-            $query->where(function ($scope) use ($table) {
+            $query->where(function ($scope) use ($table, $dateFrom, $dateTo) {
                 $scope->whereNull("{$table}.payroll_coverage_type")
                     ->orWhere("{$table}.payroll_coverage_type", 'cutoff');
+
+                // Keep payroll generated before coverage types were reduced
+                // to Regular/Weekly visible when its selected date basis
+                // matches the current filters. This is a read/lock/delete
+                // compatibility path for legacy custom rows; new Regular
+                // payroll continues to use the cutoff scope above.
+                if (
+                    $dateFrom
+                    && $dateTo
+                    && Schema::hasColumn($table, 'payroll_coverage_from')
+                    && Schema::hasColumn($table, 'payroll_coverage_to')
+                ) {
+                    $scope->orWhere(function ($legacy) use ($table, $dateFrom, $dateTo) {
+                        $legacy
+                            ->where("{$table}.payroll_coverage_type", 'custom')
+                            ->where("{$table}.payroll_coverage_from", $dateFrom)
+                            ->where("{$table}.payroll_coverage_to", $dateTo);
+                    });
+                }
             });
 
             return;
@@ -652,7 +710,7 @@ class PayrollSalaryGenerationService
             // A canonical protected obligation is owned by employee + payroll
             // year/month/post period, not by the coverage presentation. When
             // an unreleased draft is regenerated after switching between a
-            // custom range and regular cutoff, reverse every draft decision
+            // custom range and Regular Cut-Off, reverse every draft decision
             // for that same canonical cycle before evaluating capacity again.
             $draftCoverageRuns = DB::table('payrelease')
                 ->where('emid', (int) $employeeId)
@@ -699,6 +757,7 @@ class PayrollSalaryGenerationService
         }
 
         $employeeId = (int) $employee->id;
+        $schedulePeriod = $this->schedulePeriodForPayroll($coverageType, $cutoff);
         $basicSalary = $this->computeBasicSalary($employee, $salaryGrade, $dateFrom, $dateTo, $cutoff, $coverageType);
         $sssId = $this->regularSssDeductionId();
         $obligatoryDeductionExempt = (int) ($employee->obligatory_deduction_exempt ?? 0) === 1;
@@ -741,7 +800,7 @@ class PayrollSalaryGenerationService
             $this->addBreakdownRow($breakdownRows, 99, 1, $previousSecondQuincena);
         }
 
-        foreach ($this->overtimeRows((int) $employee->dtrid, $month, $year, $cutoff, $dateFrom, $dateTo) as $row) {
+        foreach ($this->overtimeRows((int) $employee->dtrid, $month, $year, $cutoff, $dateFrom, $dateTo, $coverageType) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $this->addReleaseRow($releaseRows, 2, $payId, $amount, 0, 0);
@@ -750,7 +809,7 @@ class PayrollSalaryGenerationService
             }
         }
 
-        foreach ($this->scheduledBenefits($employeeId, (int) $employee->dtrid, $cutoff, $dateFrom, $dateTo) as $row) {
+        foreach ($this->scheduledBenefits($employeeId, (int) $employee->dtrid, $cutoff, $dateFrom, $dateTo, $coverageType) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $payType = ((int) ($row->tax ?? 0) === 1) ? 2 : 3;
@@ -760,7 +819,7 @@ class PayrollSalaryGenerationService
             }
         }
 
-        foreach ($this->adjustedBenefits($employeeId, $month, $year, $cutoff) as $row) {
+        foreach ($this->adjustedBenefits($employeeId, $month, $year, $schedulePeriod) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $payType = ((int) ($row->tax ?? 0) === 1) ? 2 : 3;
@@ -813,7 +872,7 @@ class PayrollSalaryGenerationService
         // or a custom date range and must not replace the monthly SSS base.
         $scheduledSssRow = null;
 
-        foreach ($this->scheduledDeductions($employeeId, $cutoff, $obligatoryDeductionExempt, $contributionExemptions) as $row) {
+        foreach ($this->scheduledDeductions($employeeId, $cutoff, $coverageType, $obligatoryDeductionExempt, $contributionExemptions) as $row) {
             $payId = (int) ($row->payid ?? 0);
             if ($sssId && $payId === $sssId) {
                 $scheduledSssRow = $row;
@@ -847,7 +906,7 @@ class PayrollSalaryGenerationService
             }
         }
 
-        foreach ($this->adjustedDeductions($employeeId, $month, $year, $cutoff) as $row) {
+        foreach ($this->adjustedDeductions($employeeId, $month, $year, $schedulePeriod) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $payType = ((int) ($row->taxable ?? 0) === 1) ? 4 : 6;
@@ -857,7 +916,7 @@ class PayrollSalaryGenerationService
             }
         }
 
-        foreach ($this->loanRows($employeeId, $month, $year, $cutoff) as $row) {
+        foreach ($this->loanRows($employeeId, $month, $year, $cutoff, $coverageType) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $this->addReleaseRow($releaseRows, 5, $payId, $amount, 0, (int) ($row->lnid ?? 0));
@@ -875,7 +934,7 @@ class PayrollSalaryGenerationService
         // gross earnings before any deduction.
         $retentionRows = $this->retentionDeductionService()->dueRowsForEmployee($employeeId, $month, $year, $cutoff, $dateTo, $coverageType, $grossForRetention);
 
-        foreach ($this->lateRows($employeeId, (int) $employee->dtrid, $month, $year, $cutoff, $dateFrom, $dateTo) as $row) {
+        foreach ($this->lateRows($employeeId, (int) $employee->dtrid, $month, $year, $cutoff, $dateFrom, $dateTo, $coverageType) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $payType = ((int) ($row->taxable ?? 0) === 1) ? 4 : 6;
@@ -885,7 +944,7 @@ class PayrollSalaryGenerationService
             }
         }
 
-        foreach ($this->withholdingTaxRows($employeeId, $cutoff, $obligatoryDeductionExempt) as $row) {
+        foreach ($this->withholdingTaxRows($employeeId, $cutoff, $coverageType, $obligatoryDeductionExempt) as $row) {
             $payId = (int) ($row->payid ?? 0);
             $amount = round((float) ($row->amount ?? 0), 2);
             $this->addReleaseRow($releaseRows, 7, $payId, $amount, 0, 0);
@@ -895,7 +954,7 @@ class PayrollSalaryGenerationService
         }
 
         $sssScheduleRates = $sssId
-            ? $this->deductionScheduleRates($sssId, $cutoff)
+            ? $this->deductionScheduleRates($sssId, $cutoff, $coverageType)
             : null;
 
         $hasAdditionalSss = $scheduledSssRow !== null
@@ -926,10 +985,10 @@ class PayrollSalaryGenerationService
                     $sssScheduleRates['employer']
                 );
 
-                $this->upsertEmployeeDeduction($employeeId, $sssId, $cutoff, $sssEe, $sssEr);
+                $this->upsertEmployeeDeduction($employeeId, $sssId, $schedulePeriod, $sssEe, $sssEr);
             }
 
-            $sssPayrollEe = round($sssEe + $this->employeeDeductionAdditional($employeeId, $sssId, $cutoff), 2);
+            $sssPayrollEe = round($sssEe + $this->employeeDeductionAdditional($employeeId, $sssId, $schedulePeriod), 2);
 
             if ($sssPayrollEe > 0 || $sssEr > 0) {
                 $this->addReleaseRow($releaseRows, 4, $sssId, $sssPayrollEe, $sssEr, 0);
@@ -1682,7 +1741,8 @@ class PayrollSalaryGenerationService
         int $year,
         int $cutoff,
         string $dateFrom,
-        string $dateTo
+        string $dateTo,
+        string $coverageType = 'cutoff'
     ): Collection
     {
         if (!Schema::hasTable('emotadd')) {
@@ -1700,12 +1760,14 @@ class PayrollSalaryGenerationService
             return collect();
         }
 
+        $schedulePeriod = $this->schedulePeriodForPayroll($coverageType, $cutoff);
+
         $query = DB::table('emotadd')
             ->selectRaw("{$benefitCol} as payid, SUM(COALESCE({$amountCol},0)) as amount")
             ->where($employeeCol, $dtrId)
             ->where($monthCol, str_pad((string) $month, 2, '0', STR_PAD_LEFT))
             ->where($yearCol, (string) $year)
-            ->where($periodCol, $cutoff)
+            ->where($periodCol, $schedulePeriod)
             ;
 
         // Overtime postings are also keyed by payroll month/cutoff for
@@ -1742,7 +1804,14 @@ class PayrollSalaryGenerationService
             ->get();
     }
 
-    private function scheduledBenefits(int $employeeId, int $dtrId, int $cutoff, string $dateFrom, string $dateTo): Collection
+    private function scheduledBenefits(
+        int $employeeId,
+        int $dtrId,
+        int $cutoff,
+        string $dateFrom,
+        string $dateTo,
+        string $coverageType = 'cutoff'
+    ): Collection
     {
         if (!Schema::hasTable('benesched') || !Schema::hasTable('benefit') || !Schema::hasTable('embenefit')) {
             return collect();
@@ -1752,6 +1821,7 @@ class PayrollSalaryGenerationService
         $employeeBenefitId = $this->firstExistingColumn('embenefit', ['benefitid', 'beneid']);
         $scheduleBenefitId = $this->firstExistingColumn('benesched', ['beneid', 'benefitid']);
         $scheduleShare = $this->firstExistingColumn('benesched', ['benshare', 'share']);
+        $employeeBenefitPeriod = Schema::hasColumn('embenefit', 'schedtype');
 
         if (!$embenefitAmtCol || !$employeeBenefitId || !$scheduleBenefitId || !$scheduleShare) {
             return collect();
@@ -1764,19 +1834,25 @@ class PayrollSalaryGenerationService
             ? "COALESCE(b.per_day_half_day_mode, 'half')"
             : "'half'";
 
-        // A benefit scheduled for "15th and 30th" (period 3) applies to
-        // either half-month payroll. If a benefit has both a specific
-        // schedule and a combined schedule, prefer the specific schedule
-        // so it is released only once and uses its configured share.
-        $schedulePeriods = $cutoff === 3 ? [3] : [$cutoff, 3];
+        // Regular schedules keep their existing 1-3 values. Weekly schedules
+        // use 4-8 so a weekly period cannot inherit a regular 15th/30th
+        // benefit schedule just because both use a numeric period of 1 or 2.
+        $schedulePeriod = $this->schedulePeriodForPayroll($coverageType, $cutoff);
+        $schedulePeriods = $coverageType === 'weekly'
+            ? [$schedulePeriod]
+            : ($cutoff === 3 ? [3] : [$cutoff, 3]);
 
         $rows = DB::table('benesched as bs')
             ->join('benefit as b', 'b.id', '=', "bs.{$scheduleBenefitId}")
-            ->join('embenefit as eb', function ($join) use ($employeeId, $employeeBenefitId) {
+            ->join('embenefit as eb', function ($join) use ($employeeId, $employeeBenefitId, $employeeBenefitPeriod) {
                 $join->on("eb.{$employeeBenefitId}", '=', 'b.id')->where('eb.emid', '=', $employeeId);
+
+                if ($employeeBenefitPeriod) {
+                    $join->whereColumn('eb.schedtype', 'bs.schedtype');
+                }
             })
             ->whereIn('bs.schedtype', $schedulePeriods)
-            ->orderByRaw('CASE WHEN bs.schedtype = ? THEN 0 ELSE 1 END', [$cutoff])
+            ->orderByRaw('CASE WHEN bs.schedtype = ? THEN 0 ELSE 1 END', [$schedulePeriod])
             ->orderBy('bs.id')
             ->selectRaw("b.id as payid, COALESCE(eb.{$embenefitAmtCol},0) as base_amount, COALESCE(bs.{$scheduleShare},0) as benefit_share, {$computationType} as computation_type, {$halfDayMode} as per_day_half_day_mode, COALESCE(b.tax,0) as tax, COALESCE(b.ssscon,0) as ssscon")
             ->get();
@@ -2159,7 +2235,13 @@ class PayrollSalaryGenerationService
             ]);
     }
 
-    private function scheduledDeductions(int $employeeId, int $cutoff, bool $obligatoryDeductionExempt = false, array $contributionExemptions = []): Collection
+    private function scheduledDeductions(
+        int $employeeId,
+        int $cutoff,
+        string $coverageType = 'cutoff',
+        bool $obligatoryDeductionExempt = false,
+        array $contributionExemptions = []
+    ): Collection
     {
         if (!Schema::hasTable('emdeduc') || !Schema::hasTable('deducsched') || !Schema::hasTable('deduction')) {
             return collect();
@@ -2175,17 +2257,19 @@ class PayrollSalaryGenerationService
             return collect();
         }
 
+        $schedulePeriod = $this->schedulePeriodForPayroll($coverageType, $cutoff);
+
         $erSelect = $erColumn ? "COALESCE(ed.{$erColumn},0)" : '0';
         $extraSelect = $extraColumn ? "COALESCE(ed.{$extraColumn},0)" : '0';
         $eeAmountSelect = "(COALESCE(ed.{$eeColumn},0) + {$extraSelect}) as eeamt";
 
         $query = DB::table('emdeduc as ed')
             ->join('deduction as d', 'd.id', '=', 'ed.deducid')
-            ->join('deducsched as ds', function ($join) use ($cutoff, $scheduleDeducId) {
-                $join->on("ds.{$scheduleDeducId}", '=', 'd.id')->where('ds.schedtype', '=', $cutoff);
+            ->join('deducsched as ds', function ($join) use ($schedulePeriod, $scheduleDeducId) {
+                $join->on("ds.{$scheduleDeducId}", '=', 'd.id')->where('ds.schedtype', '=', $schedulePeriod);
             })
             ->where('ed.emid', $employeeId)
-            ->where("ed.{$periodColumn}", $cutoff)
+            ->where("ed.{$periodColumn}", $schedulePeriod)
             ->where('d.obliga', '1');
 
         if (Schema::hasTable('taxtableno')) {
@@ -2254,14 +2338,16 @@ class PayrollSalaryGenerationService
             return collect();
         }
 
+        $schedulePeriod = $this->schedulePeriodForPayroll($coverageType, $cutoff);
+        $schedulePeriods = $coverageType === 'weekly'
+            ? [$schedulePeriod]
+            : array_values(array_unique([$cutoff, 3]));
+
         $query = DB::table('emdeduc as ed')
             ->join('deduction as d', 'd.id', '=', 'ed.deducid')
             ->where('ed.emid', $employeeId)
             ->where('ed.source_type', 'per_employee')
-            ->where(function ($q) use ($cutoff, $periodColumn) {
-                $q->where("ed.{$periodColumn}", $cutoff)
-                    ->orWhere("ed.{$periodColumn}", 3);
-            });
+            ->whereIn("ed.{$periodColumn}", $schedulePeriods);
 
         // A canonical Retention authorization is the sole source of Retention
         // for that employee. Legacy free-standing Retention rows remain usable
@@ -2576,11 +2662,25 @@ class PayrollSalaryGenerationService
         }
     }
 
-    private function loanRows(int $employeeId, int $month, int $year, int $cutoff): Collection
+    private function loanRows(
+        int $employeeId,
+        int $month,
+        int $year,
+        int $cutoff,
+        string $coverageType = 'cutoff'
+    ): Collection
     {
         if (!Schema::hasTable('emloan') || !Schema::hasTable('emloansched') || !Schema::hasTable('deduction') || !Schema::hasTable('deducsched')) {
             return collect();
         }
+
+        $schedulePeriod = $this->schedulePeriodForPayroll($coverageType, $cutoff);
+        $configuredPeriods = $coverageType === 'weekly'
+            ? [$schedulePeriod]
+            : array_values(array_unique([$cutoff, 3]));
+        $employeePeriods = $coverageType === 'weekly'
+            ? [$schedulePeriod]
+            : array_values(array_unique([$cutoff, 3, 1, 2]));
 
         $loanDeductionIds = DB::table('deduction as d')
             ->join('emloan as el', 'd.id', '=', 'el.deduction')
@@ -2588,7 +2688,7 @@ class PayrollSalaryGenerationService
             ->join('deducsched as ds', 'ds.deducid', '=', 'd.id')
             ->where('els.lmnth', $month)
             ->where('els.lyr', $year)
-            ->whereIn('els.lperiod', [$cutoff, 3])
+            ->whereIn('els.lperiod', $configuredPeriods)
             ->groupBy('el.deduction')
             ->pluck('el.deduction')
             ->map(fn ($id) => (int) $id)
@@ -2608,7 +2708,7 @@ class PayrollSalaryGenerationService
                 ->where('el.deduction', $deductionId)
                 ->where('els.lmnth', $month)
                 ->where('els.lyr', $year)
-                ->whereIn('els.lperiod', [$cutoff, 3, 1, 2])
+                ->whereIn('els.lperiod', $employeePeriods)
                 ->orderBy('el.id')
                 ->get([
                     'el.id as lnid',
@@ -2625,8 +2725,15 @@ class PayrollSalaryGenerationService
             $first = $loanItems->first();
             $amount = round((float) $loanItems
                 ->groupBy('lnid')
-                ->sum(function ($loanRows) use ($cutoff) {
+                ->sum(function ($loanRows) use ($cutoff, $coverageType, $schedulePeriod) {
                     $loanRows = collect($loanRows);
+
+                    if ($coverageType === 'weekly') {
+                        return $loanRows
+                            ->filter(fn ($item) => (int) ($item->lperiod ?? 0) === $schedulePeriod)
+                            ->sum(fn ($item) => (float) ($item->amortization ?? 0));
+                    }
+
                     $hasExplicitRows = $loanRows->contains(
                         fn ($item) => in_array((int) ($item->lperiod ?? 0), [1, 2], true)
                     );
@@ -2663,7 +2770,7 @@ class PayrollSalaryGenerationService
         return $rows->values();
     }
 
-    private function lateRows(int $employeeId, int $dtrId, int $month, int $year, int $cutoff, $basedatefr, $basedateto): Collection
+    private function lateRows(int $employeeId, int $dtrId, int $month, int $year, int $cutoff, $basedatefr, $basedateto, string $coverageType = 'cutoff'): Collection
     {
         if (!Schema::hasTable('emlatededuc') || !Schema::hasTable('deduction')) {
             return collect();
@@ -2690,6 +2797,7 @@ class PayrollSalaryGenerationService
             ->where("eld.basedateto", $basedateto);
 
         $targetMonth = str_pad((string) $month, 2, '0', STR_PAD_LEFT);
+        $schedulePeriod = $this->schedulePeriodForPayroll($coverageType, $cutoff);
 
         if ($postMonthColumn && $postYearColumn && $postPeriodColumn) {
             // Late records are created from a DTR source period, but their
@@ -2706,14 +2814,15 @@ class PayrollSalaryGenerationService
                 $targetMonth,
                 $month,
                 $year,
-                $cutoff
+                $cutoff,
+                $schedulePeriod
             ) {
                 $periodQuery
-                    ->where(function ($postQuery) use ($postMonthColumn, $postYearColumn, $postPeriodColumn, $targetMonth, $month, $year, $cutoff) {
+                    ->where(function ($postQuery) use ($postMonthColumn, $postYearColumn, $postPeriodColumn, $targetMonth, $month, $year, $schedulePeriod) {
                         $postQuery
                             ->whereIn("eld.{$postMonthColumn}", [$targetMonth, $month])
                             ->whereIn("eld.{$postYearColumn}", [(string) $year, $year])
-                            ->where("eld.{$postPeriodColumn}", $cutoff);
+                            ->where("eld.{$postPeriodColumn}", $schedulePeriod);
                     })
                     ->orWhere(function ($legacyQuery) use (
                         $postMonthColumn,
@@ -2768,7 +2877,12 @@ class PayrollSalaryGenerationService
             ->values();
     }
 
-    private function withholdingTaxRows(int $employeeId, int $cutoff, bool $obligatoryDeductionExempt = false): Collection
+    private function withholdingTaxRows(
+        int $employeeId,
+        int $cutoff,
+        string $coverageType = 'cutoff',
+        bool $obligatoryDeductionExempt = false
+    ): Collection
     {
         if (!Schema::hasTable('emdeduc') || !Schema::hasTable('deduction') || !Schema::hasTable('deducsched')) {
             return collect();
@@ -2781,6 +2895,8 @@ class PayrollSalaryGenerationService
             return collect();
         }
 
+        $schedulePeriod = $this->schedulePeriodForPayroll($coverageType, $cutoff);
+
         $eeSelect = "COALESCE(ed.{$eeColumn},0)";
         $extraSelect = $extraColumn ? "COALESCE(ed.{$extraColumn},0)" : '0';
         $amountSelect = "({$eeSelect} + {$extraSelect})";
@@ -2792,7 +2908,7 @@ class PayrollSalaryGenerationService
         $withholdingDeduction = DB::table('deducsched as ds')
             ->join('deduction as d', 'ds.deducid', '=', 'd.id')
             ->where('d.deductype', '4')
-            ->where('ds.schedtype', $cutoff)
+            ->where('ds.schedtype', $schedulePeriod)
             ->orderBy('d.id')
             ->first(['d.id']);
 
@@ -2804,7 +2920,7 @@ class PayrollSalaryGenerationService
             ->join('deduction as d', 'd.id', '=', 'ed.deducid')
             ->where('ed.emid', $employeeId)
             ->where('ed.deducid', (int) $withholdingDeduction->id)
-            ->where("ed.{$periodColumn}", $cutoff)
+            ->where("ed.{$periodColumn}", $schedulePeriod)
             ->selectRaw("d.id as payid, {$amountSelect} as amount, COALESCE(d.ssscon,0) as ssscon")
             ->get()
             ->filter(fn ($row) => (float) $row->amount != 0.0)
@@ -3168,15 +3284,17 @@ class PayrollSalaryGenerationService
      *
      * @return array{employee: int, employer: int}|null
      */
-    private function deductionScheduleRates(int $deductionId, int $cutoff): ?array
+    private function deductionScheduleRates(int $deductionId, int $cutoff, string $coverageType = 'cutoff'): ?array
     {
         if (!Schema::hasTable('deducsched')) {
             return null;
         }
 
+        $schedulePeriod = $this->schedulePeriodForPayroll($coverageType, $cutoff);
+
         $row = DB::table('deducsched')
             ->where('deducid', $deductionId)
-            ->where('schedtype', $cutoff)
+            ->where('schedtype', $schedulePeriod)
             ->first(['econtri', 'emcontri']);
 
         if (!$row) {
@@ -3189,7 +3307,7 @@ class PayrollSalaryGenerationService
         ];
     }
 
-    private function employeeDeductionAdditional(int $employeeId, int $deductionId, int $cutoff): float
+    private function employeeDeductionAdditional(int $employeeId, int $deductionId, int $schedulePeriod): float
     {
         if (
             !Schema::hasTable('emdeduc')
@@ -3208,13 +3326,13 @@ class PayrollSalaryGenerationService
 
         $amount = DB::table('emdeduc as ed')
             ->join('deduction as d', 'd.id', '=', 'ed.deducid')
-            ->join('deducsched as ds', function ($join) use ($cutoff, $scheduleDeducId) {
+            ->join('deducsched as ds', function ($join) use ($schedulePeriod, $scheduleDeducId) {
                 $join->on("ds.{$scheduleDeducId}", '=', 'd.id')
-                    ->where('ds.schedtype', '=', $cutoff);
+                    ->where('ds.schedtype', '=', $schedulePeriod);
             })
             ->where('ed.emid', $employeeId)
             ->where('ed.deducid', $deductionId)
-            ->where("ed.{$periodColumn}", $cutoff)
+            ->where("ed.{$periodColumn}", $schedulePeriod)
             ->where('d.obliga', '1')
             ->value('ed.dextra');
 

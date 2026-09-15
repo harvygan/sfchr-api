@@ -55,7 +55,7 @@ class PayrollSheetController extends Controller
             ->orderBy('name')
             ->get();
 
-        $periods = $this->payPeriodOptions();
+        $periods = $this->regularCutoffOptions();
 
         $this->logActivity(
             actionKey: 'view',
@@ -92,8 +92,10 @@ class PayrollSheetController extends Controller
 
     public function toggleHold(Request $request)
     {
-        $allowedPeriods = array_keys($this->payPeriodOptions());
         $coverageType = $request->input('payroll_coverage_type', 'cutoff');
+        $allowedPeriods = $coverageType === 'weekly'
+            ? [1, 2, 3, 4, 5]
+            : array_keys($this->regularCutoffOptions());
 
         $rules = [
             'employee_id' => ['required', 'integer'],
@@ -173,7 +175,7 @@ class PayrollSheetController extends Controller
                 $this->employeeAuditLabel($employeeId),
                 date('F', strtotime(sprintf('%04d-%02d-01', $year, $month))),
                 $year,
-                $this->cutoffLabel($cutoff),
+                $this->cutoffLabel($cutoff, $coverageType),
                 $this->holdLabel($previousOnHold),
                 $this->holdLabel($onHold)
             ),
@@ -660,7 +662,10 @@ class PayrollSheetController extends Controller
             'month_label' => date('F', strtotime(sprintf('%04d-%02d-01', $filters['year'], $filters['month']))),
             'year' => $filters['year'],
             'cutoff' => $filters['cutoff'],
-            'cutoff_label' => $this->cutoffLabel($filters['cutoff']),
+            'cutoff_label' => $this->cutoffLabel(
+                $filters['cutoff'],
+                $filters['payroll_coverage_type'] ?? 'cutoff'
+            ),
             'coverage_type' => $filters['payroll_coverage_type'] ?? 'cutoff',
             'coverage_label' => $this->coverageLabel($filters['payroll_coverage_type'] ?? 'cutoff'),
             'range_from' => $filters['base_date_from'] ?? null,
@@ -775,8 +780,10 @@ class PayrollSheetController extends Controller
 
     private function validatedFilters(Request $request): array
     {
-        $allowedPeriods = array_keys($this->payPeriodOptions());
         $coverageType = $request->input('payroll_coverage_type', 'cutoff');
+        $allowedPeriods = $coverageType === 'weekly'
+            ? [1, 2, 3, 4, 5]
+            : array_keys($this->regularCutoffOptions());
 
         $rules = [
             'branch' => ['nullable', 'integer'],
@@ -820,9 +827,29 @@ class PayrollSheetController extends Controller
         $coverageType = $filters['payroll_coverage_type'] ?? 'cutoff';
 
         if ($coverageType === 'cutoff') {
-            $query->where(function ($scope) use ($alias) {
-                $scope->whereNull("{$alias}.payroll_coverage_type")
-                    ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
+            $query->where(function ($scope) use ($alias, $filters) {
+                $scope->where(function ($regular) use ($alias) {
+                    $regular->whereNull("{$alias}.payroll_coverage_type")
+                        ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
+                });
+
+                // Keep payroll generated before coverage types were reduced
+                // to Regular/Weekly visible when its selected date basis
+                // matches the current filters. New Regular payroll continues
+                // to use the cutoff scope above.
+                if (
+                    !empty($filters['base_date_from'])
+                    && !empty($filters['base_date_to'])
+                    && Schema::hasColumn('payrelease', 'payroll_coverage_from')
+                    && Schema::hasColumn('payrelease', 'payroll_coverage_to')
+                ) {
+                    $scope->orWhere(function ($legacy) use ($alias, $filters) {
+                        $legacy
+                            ->where("{$alias}.payroll_coverage_type", 'custom')
+                            ->where("{$alias}.payroll_coverage_from", $filters['base_date_from'])
+                            ->where("{$alias}.payroll_coverage_to", $filters['base_date_to']);
+                    });
+                }
             });
 
             return;
@@ -844,7 +871,7 @@ class PayrollSheetController extends Controller
         return match ($coverageType) {
             'weekly' => 'Weekly',
             'custom' => 'Custom Date Range',
-            default => 'Regular Cutoff',
+            default => 'Regular Cut-Off',
         };
     }
 
@@ -874,6 +901,15 @@ class PayrollSheetController extends Controller
         ];
     }
 
+    private function regularCutoffOptions(): array
+    {
+        return [
+            1 => '15th of the Month',
+            2 => '30th of the Month',
+            3 => '15th & 30th of the Month',
+        ];
+    }
+
     private function formatEmployeeName(?string $lname, ?string $fname, ?string $mname): string
     {
         $middleInitial = $mname ? strtoupper(substr(trim($mname), 0, 1)) . '.' : '';
@@ -885,9 +921,22 @@ class PayrollSheetController extends Controller
         );
     }
 
-    private function cutoffLabel(int $cutoff): string
+    private function cutoffLabel(int $cutoff, string $coverageType = 'cutoff'): string
     {
-        return $this->payPeriodOptions()[$cutoff] ?? ('Period ' . $cutoff);
+        if ($coverageType === 'weekly') {
+            return match ($cutoff) {
+                1 => '1st Week',
+                2 => '2nd Week',
+                3 => '3rd Week',
+                4 => '4th Week',
+                5 => '5th Week',
+                default => 'Unknown Week',
+            };
+        }
+
+        return $this->regularCutoffOptions()[$cutoff]
+            ?? $this->payPeriodOptions()[$cutoff]
+            ?? ('Period ' . $cutoff);
     }
 
     private function downloadCsv(array $payload)
@@ -1022,7 +1071,10 @@ class PayrollSheetController extends Controller
             $departmentLabel,
             date('F', strtotime(sprintf('%04d-%02d-01', $filters['year'], $filters['month']))),
             $filters['year'],
-            $this->cutoffLabel((int) $filters['cutoff']),
+            $this->cutoffLabel(
+                (int) $filters['cutoff'],
+                $filters['payroll_coverage_type'] ?? 'cutoff'
+            ),
             $this->holdLabel($filters['on_hold'])
         );
     }

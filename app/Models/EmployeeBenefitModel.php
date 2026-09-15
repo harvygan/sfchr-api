@@ -17,7 +17,13 @@ class EmployeeBenefitModel extends Model
         'id',
         'emid',
         'benefitid',
+        'schedtype',
         'amt'
+    ];
+
+    protected $casts = [
+        'schedtype' => 'integer',
+        'amt' => 'decimal:2',
     ];
 
     public function employee()

@@ -98,10 +98,15 @@ class ObligatoryDeductionController extends Controller
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
-            'period'        => ['required', 'in:1,2,3,15,30'],
+            'schedule_type' => ['nullable', 'in:regular,weekly'],
+            'period'        => ['required', 'string'],
         ]);
 
-        $period = $this->normalizePeriod((string) $validated['period']);
+        $schedule = $this->obligatoryScheduleContext(
+            (string) ($validated['period'] ?? ''),
+            (string) ($validated['schedule_type'] ?? 'regular')
+        );
+        $period = $schedule['storage_period'];
 
         $columns = DB::table('deduction as d')
             ->join('deducsched as ds', function ($join) use ($period) {
@@ -124,6 +129,13 @@ class ObligatoryDeductionController extends Controller
                 ];
             })
             ->values();
+
+        if ($columns->isEmpty()) {
+            return response()->json([
+                'columns' => [],
+                'data' => [],
+            ]);
+        }
 
         $employeeSelect = [
             'employee.id',
@@ -220,10 +232,15 @@ class ObligatoryDeductionController extends Controller
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
-            'period'        => ['required', 'in:1,2,3,15,30'],
+            'schedule_type' => ['nullable', 'in:regular,weekly'],
+            'period'        => ['required', 'string'],
         ]);
 
-        $period = $this->normalizePeriod((string) $validated['period']);
+        $schedule = $this->obligatoryScheduleContext(
+            (string) ($validated['period'] ?? ''),
+            (string) ($validated['schedule_type'] ?? 'regular')
+        );
+        $period = $schedule['storage_period'];
 
         DB::beginTransaction();
 
@@ -389,7 +406,8 @@ class ObligatoryDeductionController extends Controller
                     $this->formatFilterAudit(
                         !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null,
                         !empty($validated['department_id']) ? (int) $validated['department_id'] : null,
-                        $period
+                        $period,
+                        $schedule['schedule_type']
                     ),
                     $employees->count(),
                     $deductions->count(),
@@ -518,10 +536,15 @@ class ObligatoryDeductionController extends Controller
         $validated = $request->validate([
             'branch_id'     => ['nullable', 'integer'],
             'department_id' => ['nullable', 'integer'],
-            'period'        => ['required', 'in:1,2,3,15,30'],
+            'schedule_type' => ['nullable', 'in:regular,weekly'],
+            'period'        => ['required', 'string'],
         ]);
 
-        $period = $this->normalizePeriod((string) $validated['period']);
+        $schedule = $this->obligatoryScheduleContext(
+            (string) ($validated['period'] ?? ''),
+            (string) ($validated['schedule_type'] ?? 'regular')
+        );
+        $period = $schedule['storage_period'];
 
         $columns = DB::table('deduction as d')
             ->join('deducsched as ds', function ($join) use ($period) {
@@ -543,6 +566,13 @@ class ObligatoryDeductionController extends Controller
                 ];
             })
             ->values();
+
+        if ($columns->isEmpty()) {
+            return response()->json([
+                'columns' => [],
+                'data' => [],
+            ]);
+        }
 
         $employees = EmployeeModel::query()
             ->select([
@@ -605,14 +635,19 @@ class ObligatoryDeductionController extends Controller
     public function additionalSave(Request $request)
     {
         $validated = $request->validate([
-            'period'              => ['required', 'in:1,2,3,15,30'],
+            'schedule_type'       => ['nullable', 'in:regular,weekly'],
+            'period'              => ['required', 'string'],
             'items'               => ['required', 'array'],
             'items.*.employee_id' => ['required', 'integer'],
             'items.*.values'      => ['required', 'array'],
             'items.*.values.*'    => ['required', 'numeric', 'min:0'],
         ]);
 
-        $period = $this->normalizePeriod((string) $validated['period']);
+        $schedule = $this->obligatoryScheduleContext(
+            (string) ($validated['period'] ?? ''),
+            (string) ($validated['schedule_type'] ?? 'regular')
+        );
+        $period = $schedule['storage_period'];
 
         $allowedDeductionIds = DB::table('deduction as d')
             ->join('deducsched as ds', function ($join) use ($period) {
@@ -714,15 +749,26 @@ class ObligatoryDeductionController extends Controller
 
     public function personalOptions()
     {
-        $employees = EmployeeModel::query()
-            ->select('id', 'ecode', 'lname', 'fname', 'mname')
-            ->where('emrem', 1)
-            ->orderBy('lname')
-            ->orderBy('fname')
+        $employees = DB::table('employee as e')
+            ->leftJoin('comoffice as d', 'd.id', '=', 'e.dept')
+            ->leftJoin('combranch as b', 'b.id', '=', 'e.branch')
+            ->leftJoin('emposition as p', 'p.id', '=', 'e.empos')
+            ->selectRaw("\n                e.id,\n                e.ecode as code,\n                e.branch as branch_id,\n                e.dept as department_id,\n                TRIM(CONCAT(COALESCE(e.lname,''), ', ', COALESCE(e.fname,''), IFNULL(CONCAT(' ', e.mname), ''))) as employee_name,\n                p.title as designation,\n                d.name as department,\n                b.name as branch\n            ")
+            ->where('e.emrem', 1)
+            ->orderBy('e.lname')
+            ->orderBy('e.fname')
+            ->limit(2000)
             ->get()
             ->map(fn ($employee) => [
                 'id' => (int) $employee->id,
-                'text' => trim($this->employeeName($employee) . (!empty($employee->ecode) ? ' (' . $employee->ecode . ')' : '')),
+                'text' => trim(($employee->employee_name ?? '') . (!empty($employee->code) ? ' (' . $employee->code . ')' : '')),
+                'code' => (string) ($employee->code ?? ''),
+                'employee_name' => (string) ($employee->employee_name ?? ''),
+                'branch_id' => $employee->branch_id,
+                'department_id' => $employee->department_id,
+                'designation' => (string) ($employee->designation ?? ''),
+                'department' => (string) ($employee->department ?? ''),
+                'branch' => (string) ($employee->branch ?? ''),
             ])
             ->values();
 
@@ -749,7 +795,14 @@ class ObligatoryDeductionController extends Controller
             'deduction_id' => ['nullable', 'integer'],
             'status' => ['nullable', Rule::in(['active', 'inactive', 'completed', 'all'])],
             'deduction_mode' => ['nullable', Rule::in(['one_time', 'every_cutoff', 'monthly', 'custom', 'all'])],
+            'schedule_type' => ['nullable', Rule::in(['regular', 'weekly', 'all'])],
+            'period' => ['nullable', 'string'],
         ]);
+
+        $scheduleType = $validated['schedule_type'] ?? 'all';
+        $storedPeriod = !empty($validated['period'])
+            ? $this->personalStoredPeriod((string) $validated['period'], $scheduleType === 'weekly' ? 'weekly' : 'regular')
+            : null;
 
         $rows = EmployeeDeductionModel::query()
             ->with(['employee:id,ecode,lname,fname,mname', 'deduction:id,code,name'])
@@ -758,29 +811,41 @@ class ObligatoryDeductionController extends Controller
             ->when(!empty($validated['deduction_id']), fn ($query) => $query->where('deducid', (int) $validated['deduction_id']))
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', fn ($query) => $query->where('status', $validated['status']))
             ->when(!empty($validated['deduction_mode']) && $validated['deduction_mode'] !== 'all', fn ($query) => $query->where('deduction_mode', $validated['deduction_mode']))
+            ->when($scheduleType === 'regular', fn ($query) => $query->whereBetween('dperiod', [1, 3]))
+            ->when($scheduleType === 'weekly', fn ($query) => $query->whereBetween('dperiod', [4, 8]))
+            ->when($storedPeriod !== null, fn ($query) => $query->where('dperiod', $storedPeriod))
             ->orderByDesc('id')
             ->get()
-            ->map(fn (EmployeeDeductionModel $row) => [
-                'id' => (int) $row->id,
-                'employee_id' => (int) $row->emid,
-                'employee_code' => (string) ($row->employee?->ecode ?? ''),
-                'employee_name' => $row->employee ? $this->employeeName($row->employee) : '',
-                'deduction_id' => (int) $row->deducid,
-                'deduction_name' => $row->deduction?->name ?? '',
-                'deduction_code' => $row->deduction?->code ?? '',
-                'amount' => (float) ($row->eeamt ?? 0),
-                'deduction_mode' => $row->deduction_mode ?? 'every_cutoff',
-                'deduction_mode_label' => $this->deductionModeLabel($row->deduction_mode ?? 'every_cutoff'),
-                'period' => (string) ($row->dperiod ?? '3'),
-                'period_label' => $this->periodLabel((string) ($row->dperiod ?? '3')),
-                'start_date' => optional($row->start_date)->format('Y-m-d'),
-                'end_date' => optional($row->end_date)->format('Y-m-d'),
-                'number_of_payments' => $row->number_of_payments,
-                'remaining_payments' => $row->remaining_payments,
-                'remaining_balance' => (float) ($row->remaining_balance ?? 0),
-                'status' => $row->status ?? 'active',
-                'remarks' => $row->remarks ?? '',
-            ])
+            ->map(function (EmployeeDeductionModel $row) {
+                $storedPeriod = (int) ($row->dperiod ?? 3);
+                $scheduleType = $this->personalScheduleType($storedPeriod);
+
+                return [
+                    'id' => (int) $row->id,
+                    'employee_id' => (int) $row->emid,
+                    'employee_code' => (string) ($row->employee?->ecode ?? ''),
+                    'employee_name' => $row->employee ? $this->employeeName($row->employee) : '',
+                    'deduction_id' => (int) $row->deducid,
+                    'deduction_name' => $row->deduction?->name ?? '',
+                    'deduction_code' => $row->deduction?->code ?? '',
+                    'amount' => (float) ($row->eeamt ?? 0),
+                    'deduction_mode' => $row->deduction_mode ?? 'every_cutoff',
+                    'deduction_mode_label' => $this->deductionModeLabel($row->deduction_mode ?? 'every_cutoff'),
+                    'schedule_type' => $scheduleType,
+                    'schedule_type_label' => $this->personalScheduleTypeLabel($scheduleType),
+                    'period' => (string) $this->personalDisplayPeriod($storedPeriod),
+                    'post_period' => (string) $this->personalDisplayPeriod($storedPeriod),
+                    'period_label' => $this->personalPeriodLabel($storedPeriod),
+                    'stored_period' => (string) $storedPeriod,
+                    'start_date' => optional($row->start_date)->format('Y-m-d'),
+                    'end_date' => optional($row->end_date)->format('Y-m-d'),
+                    'number_of_payments' => $row->number_of_payments,
+                    'remaining_payments' => $row->remaining_payments,
+                    'remaining_balance' => (float) ($row->remaining_balance ?? 0),
+                    'status' => $row->status ?? 'active',
+                    'remarks' => $row->remarks ?? '',
+                ];
+            })
             ->values();
 
         return response()->json(['data' => $rows]);
@@ -794,7 +859,8 @@ class ObligatoryDeductionController extends Controller
             'deduction_id' => ['required', 'integer', 'exists:deduction,id'],
             'amount' => ['required', 'numeric', 'min:0'],
             'deduction_mode' => ['required', Rule::in(['one_time', 'every_cutoff', 'monthly', 'custom'])],
-            'period' => ['required', Rule::in(['1', '2', '3', '15', '30'])],
+            'schedule_type' => ['nullable', Rule::in(['regular', 'weekly'])],
+            'period' => ['required', 'string'],
             'start_date' => ['nullable', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'number_of_payments' => ['nullable', 'integer', 'min:1'],
@@ -802,7 +868,8 @@ class ObligatoryDeductionController extends Controller
             'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $period = $this->normalizePeriod((string) $validated['period']);
+        $scheduleType = $validated['schedule_type'] ?? 'regular';
+        $period = $this->personalStoredPeriod((string) $validated['period'], $scheduleType);
         $amount = round((float) $validated['amount'], 2);
         $numberOfPayments = !empty($validated['number_of_payments'])
             ? (int) $validated['number_of_payments']
@@ -861,7 +928,7 @@ class ObligatoryDeductionController extends Controller
                 (int) $validated['employee_id'],
                 (int) $validated['deduction_id'],
                 number_format($amount, 2, '.', ''),
-                $validated['deduction_mode']
+                $validated['deduction_mode'] . ', schedule=' . $this->personalScheduleTypeLabel($scheduleType) . ', period=' . $this->personalPeriodLabel($period)
             ),
             employeeId: (int) $validated['employee_id']
         );
@@ -890,12 +957,128 @@ class ObligatoryDeductionController extends Controller
         ]);
     }
 
-    private function normalizePeriod(string $period): string
+    /**
+     * Regular schedules use storage periods 1-3. Weekly schedules use 4-8,
+     * matching the deduction schedule page without colliding with regular
+     * cutoff periods.
+     *
+     * @return array{schedule_type:string, period:int, storage_period:int}
+     */
+    private function obligatoryScheduleContext(string $period, string $scheduleType = 'regular'): array
     {
-        return match ($period) {
-            '15' => '1',
-            '30' => '2',
-            default => $period,
+        $scheduleType = strtolower(trim($scheduleType));
+        $period = trim($period);
+
+        if ($scheduleType === 'weekly') {
+            $displayPeriod = (int) $period;
+
+            if ((string) $displayPeriod !== $period || $displayPeriod < 1 || $displayPeriod > 5) {
+                throw ValidationException::withMessages([
+                    'period' => 'Weekly deductions must use a post period from 1st Week through 5th Week.',
+                ]);
+            }
+
+            return [
+                'schedule_type' => 'weekly',
+                'period' => $displayPeriod,
+                'storage_period' => $displayPeriod + 3,
+            ];
+        }
+
+        $displayPeriod = match ($period) {
+            '15' => 1,
+            '30' => 2,
+            default => (int) $period,
+        };
+
+        if ((string) $displayPeriod !== $period && !in_array($period, ['15', '30'], true)) {
+            throw ValidationException::withMessages([
+                'period' => 'Regular deductions must use the 15th, 30th, or 15th & 30th post period.',
+            ]);
+        }
+
+        if ($displayPeriod < 1 || $displayPeriod > 3) {
+            throw ValidationException::withMessages([
+                'period' => 'Regular deductions must use the 15th, 30th, or 15th & 30th post period.',
+            ]);
+        }
+
+        return [
+            'schedule_type' => 'regular',
+            'period' => $displayPeriod,
+            'storage_period' => $displayPeriod,
+        ];
+    }
+
+    private function personalStoredPeriod(string $period, string $scheduleType): int
+    {
+        $period = trim($period);
+
+        if ($scheduleType === 'weekly') {
+            $displayPeriod = (int) $period;
+
+            if ((string) $displayPeriod !== $period || $displayPeriod < 1 || $displayPeriod > 5) {
+                throw ValidationException::withMessages([
+                    'period' => 'Weekly deductions must use a post period from 1st Week through 5th Week.',
+                ]);
+            }
+
+            return $displayPeriod + 3;
+        }
+
+        if ($period === '15') {
+            return 1;
+        }
+
+        if ($period === '30') {
+            return 2;
+        }
+
+        $storedPeriod = (int) $period;
+        if ((string) $storedPeriod !== $period || $storedPeriod < 1 || $storedPeriod > 3) {
+            throw ValidationException::withMessages([
+                'period' => 'Regular deductions must use the 15th, 30th, or 15th & 30th post period.',
+            ]);
+        }
+
+        return $storedPeriod;
+    }
+
+    private function personalScheduleType(int $storedPeriod): string
+    {
+        return $storedPeriod >= 4 && $storedPeriod <= 8 ? 'weekly' : 'regular';
+    }
+
+    private function personalScheduleTypeLabel(string $scheduleType): string
+    {
+        return $scheduleType === 'weekly' ? 'Weekly' : 'Regular Cut-Off';
+    }
+
+    private function personalDisplayPeriod(int $storedPeriod): int
+    {
+        return $this->personalScheduleType($storedPeriod) === 'weekly'
+            ? $storedPeriod - 3
+            : $storedPeriod;
+    }
+
+    private function personalPeriodLabel(int $storedPeriod): string
+    {
+        if ($this->personalScheduleType($storedPeriod) === 'weekly') {
+            return match ($this->personalDisplayPeriod($storedPeriod)) {
+                1 => '1st Week',
+                2 => '2nd Week',
+                3 => '3rd Week',
+                4 => '4th Week',
+                5 => '5th Week',
+                default => 'Unknown',
+            };
+        }
+
+        return match ($storedPeriod) {
+            1 => '15th of the Month',
+            2 => '30th of the Month',
+            3 => '15th & 30th of the Month',
+            default => 'Unknown',
         };
     }
 
@@ -1019,11 +1202,12 @@ class ObligatoryDeductionController extends Controller
         }
     }
 
-    private function formatFilterAudit(?int $branchId, ?int $departmentId, string $period): string
+    private function formatFilterAudit(?int $branchId, ?int $departmentId, int|string $period, string $scheduleType = 'regular'): string
     {
         return sprintf(
-            'period=%s, branch=%s, department=%s',
-            $this->periodLabel($period),
+            'schedule=%s, period=%s, branch=%s, department=%s',
+            $scheduleType === 'weekly' ? 'Weekly' : 'Regular Cut-Off',
+            $this->periodLabel((string) $period),
             $this->branchAuditLabel($branchId),
             $this->departmentAuditLabel($departmentId)
         );
@@ -1058,9 +1242,14 @@ class ObligatoryDeductionController extends Controller
     private function periodLabel(string $period): string
     {
         return match ($period) {
-            '1' => '1st Cutoff',
-            '2' => '2nd Cutoff',
-            '3' => 'Period 3',
+            '1' => '15th of the Month',
+            '2' => '30th of the Month',
+            '3' => '15th & 30th of the Month',
+            '4' => '1st Week',
+            '5' => '2nd Week',
+            '6' => '3rd Week',
+            '7' => '4th Week',
+            '8' => '5th Week',
             default => 'Unknown',
         };
     }

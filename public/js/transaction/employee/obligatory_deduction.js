@@ -22,6 +22,9 @@ let currentExemptionColumns = [];
 let additionalModal = null;
 let exemptionModal = null;
 let personalDeductionModal = null;
+let personalEmployeeModal = null;
+let personalEmployeeTable = null;
+let personalEmployeeRowsCache = [];
 
 const TABLE_IDS = ['obligTable', 'additionalTable', 'exemptionTable', 'personalDeductionTable'];
 const stickySyncFrames = {};
@@ -80,6 +83,58 @@ function money(value) {
 function toNumber(value) {
     const number = Number(String(value ?? 0).replace(/,/g, ''));
     return Number.isNaN(number) ? 0 : number;
+}
+
+const PERSONAL_PERIOD_OPTIONS = {
+    regular: [
+        { value: '1', label: '15th of the Month' },
+        { value: '2', label: '30th of the Month' },
+        { value: '3', label: '15th & 30th of the Month' }
+    ],
+    weekly: [
+        { value: '1', label: '1st Week' },
+        { value: '2', label: '2nd Week' },
+        { value: '3', label: '3rd Week' },
+        { value: '4', label: '4th Week' },
+        { value: '5', label: '5th Week' }
+    ]
+};
+
+function syncPersonalPeriodOptions(selector, scheduleType, selectedValue = null, includeAll = false) {
+    const $period = $(selector);
+    if (!$period.length) {
+        return;
+    }
+
+    const type = scheduleType === 'weekly' ? 'weekly' : 'regular';
+    const options = PERSONAL_PERIOD_OPTIONS[type] || PERSONAL_PERIOD_OPTIONS.regular;
+    const previousValue = selectedValue === null ? $period.val() : String(selectedValue);
+    const fallbackValue = includeAll ? '' : (type === 'weekly' ? '1' : '3');
+
+    $period.empty();
+    if (includeAll) {
+        $period.append('<option value="">All Post Periods</option>');
+    }
+
+    options.forEach(function (option) {
+        $period.append(`<option value="${option.value}">${escapeHtml(option.label)}</option>`);
+    });
+
+    const nextValue = options.some(option => option.value === previousValue)
+        ? previousValue
+        : fallbackValue;
+
+    $period.val(nextValue);
+    if ($.fn.select2) {
+        $period.trigger('change.select2');
+    }
+}
+
+function obligatoryScheduleData(scheduleTypeSelector = '#filterScheduleType', periodSelector = '#filterPeriod') {
+    return {
+        schedule_type: $(scheduleTypeSelector).val() || 'regular',
+        period: $(periodSelector).val() || '1'
+    };
 }
 
 function escapeHtml(str) {
@@ -296,8 +351,8 @@ function initPersonalTable() {
             emptyTable: 'No per-employee deductions found.'
         },
         columnDefs: [
-            { targets: [3, 8], className: 'text-end' },
-            { targets: [9, 12], className: 'text-center' },
+            { targets: [3, 9], className: 'text-end' },
+            { targets: [10, 13], className: 'text-center' },
             { targets: '_all', defaultContent: '' }
         ],
         drawCallback: function () {
@@ -306,6 +361,35 @@ function initPersonalTable() {
         initComplete: function () {
             queueTableSync('personalDeductionTable');
         }
+    });
+}
+
+function initPersonalEmployeeTable() {
+    if (!$('#personalEmployeeTable').length) {
+        return;
+    }
+
+    if ($.fn.DataTable.isDataTable('#personalEmployeeTable')) {
+        $('#personalEmployeeTable').DataTable().destroy();
+    }
+
+    personalEmployeeTable = $('#personalEmployeeTable').DataTable({
+        processing: false,
+        paging: true,
+        searching: true,
+        ordering: true,
+        lengthChange: true,
+        autoWidth: false,
+        responsive: false,
+        scrollX: false,
+        dom: "<'dt-scroll'tr><'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
+        language: {
+            emptyTable: 'No employees found.'
+        },
+        columnDefs: [
+            { targets: -1, orderable: false, searchable: false, className: 'text-center' },
+            { targets: '_all', defaultContent: '' }
+        ]
     });
 }
 
@@ -368,7 +452,14 @@ function initSelect2() {
         allowClear: true
     });
 
-    $('#filterPeriod').select2({
+    syncPersonalPeriodOptions(
+        '#filterPeriod',
+        $('#filterScheduleType').val() || 'regular',
+        $('#filterPeriod').val(),
+        false
+    );
+
+    $('#filterScheduleType, #filterPeriod').select2({
         ...s2Base,
         minimumResultsForSearch: Infinity
     });
@@ -390,18 +481,43 @@ function initSelect2() {
         dropdownParent: $('#exemptionModal').length ? $('#exemptionModal') : $(document.body)
     });
 
+    $('#exemptionScheduleType').select2({
+        ...s2Base,
+        minimumResultsForSearch: Infinity,
+        dropdownParent: $('#exemptionModal').length ? $('#exemptionModal') : $(document.body)
+    });
+
     $('#exemptionPeriod').select2({
         ...s2Base,
         minimumResultsForSearch: Infinity,
         dropdownParent: $('#exemptionModal').length ? $('#exemptionModal') : $(document.body)
     });
 
-    $('#personalStatusFilter, #personalModeFilter').select2({
+    syncPersonalPeriodOptions(
+        '#personalPeriodFilter',
+        $('#personalScheduleTypeFilter').val() || 'regular',
+        $('#personalPeriodFilter').val(),
+        true
+    );
+    syncPersonalPeriodOptions(
+        '#personalPeriod',
+        $('#personalScheduleType').val() || 'regular',
+        $('#personalPeriod').val(),
+        false
+    );
+
+    $('#personalStatusFilter, #personalModeFilter, #personalScheduleTypeFilter, #personalPeriodFilter').select2({
         ...s2Base,
         minimumResultsForSearch: Infinity
     });
 
-    $('#personalEmployee, #personalDeductionType, #personalMode, #personalPeriod, #personalStatus').select2({
+    $('#personalEmployeeBranchFilter, #personalEmployeeDepartmentFilter').select2({
+        ...s2Base,
+        minimumResultsForSearch: Infinity,
+        dropdownParent: $('#personalEmployeeModal').length ? $('#personalEmployeeModal') : $(document.body)
+    });
+
+    $('#personalDeductionType, #personalMode, #personalScheduleType, #personalPeriod, #personalStatus').select2({
         ...s2Base,
         dropdownParent: $('#personalDeductionModal').length ? $('#personalDeductionModal') : $(document.body)
     });
@@ -570,7 +686,7 @@ function autoUpdateAndLoad(afterLoad = null) {
         data: {
             branch_id: $('#filterBranch').val(),
             department_id: $('#filterDepartment').val(),
-            period: $('#filterPeriod').val(),
+            ...obligatoryScheduleData(),
             _token: CSRF
         },
         successCallback: function () {
@@ -602,7 +718,7 @@ function loadObligatory(afterLoad = null) {
         data: {
             branch_id: $('#filterBranch').val(),
             department_id: $('#filterDepartment').val(),
-            period: $('#filterPeriod').val()
+            ...obligatoryScheduleData()
         },
         successCallback: function (res) {
             currentColumns = res.columns || [];
@@ -660,11 +776,18 @@ function syncExemptionFilters() {
     // The modal has the same filter choices as the main obligatory table.
     syncExemptionSelect('#filterBranch', '#exemptionBranch');
     syncExemptionSelect('#filterDepartment', '#exemptionDepartment');
-    syncExemptionSelect('#filterPeriod', '#exemptionPeriod');
+    const scheduleType = $('#filterScheduleType').val() || 'regular';
+    $('#exemptionScheduleType').val(scheduleType).trigger('change.select2');
+    syncPersonalPeriodOptions('#exemptionPeriod', scheduleType, $('#filterPeriod').val(), false);
 }
 
 function syncExemptionPeriod() {
-    syncExemptionSelect('#filterPeriod', '#exemptionPeriod');
+    syncPersonalPeriodOptions(
+        '#exemptionPeriod',
+        $('#exemptionScheduleType').val() || 'regular',
+        $('#exemptionPeriod').val(),
+        false
+    );
 }
 
 function refreshOpenExemptionModal() {
@@ -716,6 +839,7 @@ function loadExemptions() {
         data: {
             branch_id: $('#exemptionBranch').val(),
             department_id: $('#exemptionDepartment').val(),
+            schedule_type: $('#exemptionScheduleType').val() || 'regular',
             period: $('#exemptionPeriod').val() || $('#filterPeriod').val()
         },
         successCallback: function (res) {
@@ -788,7 +912,7 @@ function loadAdditional() {
         data: {
             branch_id: $('#filterBranch').val(),
             department_id: $('#filterDepartment').val(),
-            period: $('#filterPeriod').val()
+            ...obligatoryScheduleData()
         },
         successCallback: function (res) {
             currentAdditionalColumns = res.columns || [];
@@ -870,13 +994,11 @@ function loadPersonalOptions(callback = null) {
         url: ROUTES.personalOptions,
         data: {},
         successCallback: function (res) {
-            const $employee = $('#personalEmployee');
             const $deduction = $('#personalDeductionType');
 
-            $employee.empty().append('<option value="">Select Employee</option>');
-            (res.employees || []).forEach(function (row) {
-                $employee.append(`<option value="${row.id}">${escapeHtml(row.text)}</option>`);
-            });
+            personalEmployeeRowsCache = res.employees || [];
+            populatePersonalEmployeeFilters(personalEmployeeRowsCache);
+            renderPersonalEmployeeRows(personalEmployeeRowsCache);
 
             $deduction.empty().append('<option value="">Select Deduction</option>');
             (res.deductions || []).forEach(function (row) {
@@ -884,7 +1006,6 @@ function loadPersonalOptions(callback = null) {
             });
 
             if ($.fn.select2) {
-                $employee.trigger('change.select2');
                 $deduction.trigger('change.select2');
             }
 
@@ -893,6 +1014,98 @@ function loadPersonalOptions(callback = null) {
             }
         }
     });
+}
+
+function populatePersonalEmployeeFilters(rows) {
+    const branchValues = new Map();
+    const departmentValues = new Map();
+
+    rows.forEach(function (row) {
+        const branchId = String(row.branch_id ?? '');
+        const departmentId = String(row.department_id ?? '');
+
+        if (branchId && !branchValues.has(branchId)) {
+            branchValues.set(branchId, row.branch || branchId);
+        }
+        if (departmentId && !departmentValues.has(departmentId)) {
+            departmentValues.set(departmentId, row.department || departmentId);
+        }
+    });
+
+    const $branch = $('#personalEmployeeBranchFilter');
+    const $department = $('#personalEmployeeDepartmentFilter');
+    const currentBranch = $branch.val() || '';
+    const currentDepartment = $department.val() || '';
+
+    $branch.empty().append('<option value="">All Branch</option>');
+    [...branchValues.entries()]
+        .sort((a, b) => String(a[1]).localeCompare(String(b[1])))
+        .forEach(([id, name]) => {
+            $branch.append(`<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`);
+        });
+
+    $department.empty().append('<option value="">All Department</option>');
+    [...departmentValues.entries()]
+        .sort((a, b) => String(a[1]).localeCompare(String(b[1])))
+        .forEach(([id, name]) => {
+            $department.append(`<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`);
+        });
+
+    $branch.val($branch.find(`option[value="${currentBranch}"]`).length ? currentBranch : '');
+    $department.val($department.find(`option[value="${currentDepartment}"]`).length ? currentDepartment : '');
+
+    if ($.fn.select2) {
+        $branch.trigger('change.select2');
+        $department.trigger('change.select2');
+    }
+}
+
+function renderPersonalEmployeeRows(rows = []) {
+    if (!personalEmployeeTable) {
+        return;
+    }
+
+    const branchFilter = String($('#personalEmployeeBranchFilter').val() || '');
+    const departmentFilter = String($('#personalEmployeeDepartmentFilter').val() || '');
+
+    personalEmployeeTable.clear();
+
+    rows
+        .filter(function (row) {
+            if (branchFilter && String(row.branch_id ?? '') !== branchFilter) return false;
+            if (departmentFilter && String(row.department_id ?? '') !== departmentFilter) return false;
+            return true;
+        })
+        .forEach(function (row, index) {
+            const id = row.id ?? '';
+            const name = row.employee_name || row.text || '';
+
+            personalEmployeeTable.row.add([
+                index + 1,
+                escapeHtml(row.code || ''),
+                escapeHtml(name),
+                escapeHtml(row.designation || ''),
+                escapeHtml(row.department || ''),
+                escapeHtml(row.branch || ''),
+                `<button type="button" class="btn btn-sm btn-outline-primary fw-semibold btn-pick-personal-employee" data-id="${escapeHtml(id)}" data-name="${escapeHtml(name)}">Select</button>`
+            ]);
+        });
+
+    personalEmployeeTable.draw(false);
+    personalEmployeeTable.columns.adjust().draw(false);
+}
+
+function openPersonalEmployeePicker() {
+    if (!personalEmployeeModal) {
+        return;
+    }
+
+    $('#personalEmployeeSearch').val('');
+    $('#personalEmployeeBranchFilter').val('').trigger('change.select2');
+    $('#personalEmployeeDepartmentFilter').val('').trigger('change.select2');
+    personalEmployeeTable.search('').draw();
+    renderPersonalEmployeeRows(personalEmployeeRowsCache);
+    personalEmployeeModal.show();
 }
 
 function loadPersonalDeductions() {
@@ -905,7 +1118,9 @@ function loadPersonalDeductions() {
         url: ROUTES.personalList,
         data: {
             status: $('#personalStatusFilter').val(),
-            deduction_mode: $('#personalModeFilter').val()
+            deduction_mode: $('#personalModeFilter').val(),
+            schedule_type: $('#personalScheduleTypeFilter').val(),
+            period: $('#personalPeriodFilter').val()
         },
         successCallback: function (res) {
             renderPersonalDeductions(res.data || []);
@@ -943,6 +1158,7 @@ function renderPersonalDeductions(rows) {
             escapeHtml(row.deduction_name || ''),
             `<div class="od-money">${money(row.amount || 0)}</div>`,
             escapeHtml(row.deduction_mode_label || ''),
+            escapeHtml(row.schedule_type_label || ''),
             escapeHtml(row.period_label || ''),
             escapeHtml(row.start_date || ''),
             escapeHtml(row.end_date || ''),
@@ -966,11 +1182,13 @@ function renderPersonalDeductions(rows) {
 
 function resetPersonalForm() {
     $('#personalDeductionId').val('');
-    $('#personalEmployee').val('').trigger('change');
+    $('#personalEmployee').val('');
+    $('#personalEmployeeName').val('');
     $('#personalDeductionType').val('').trigger('change');
     $('#personalAmount').val('');
     $('#personalMode').val('every_cutoff').trigger('change');
-    $('#personalPeriod').val('3').trigger('change');
+    $('#personalScheduleType').val('regular').trigger('change');
+    syncPersonalPeriodOptions('#personalPeriod', 'regular', '3', false);
     $('#personalStartDate').val('');
     $('#personalEndDate').val('');
     $('#personalNumberOfPayments').val('');
@@ -980,11 +1198,15 @@ function resetPersonalForm() {
 
 function fillPersonalForm(row) {
     $('#personalDeductionId').val(row.id || '');
-    $('#personalEmployee').val(row.employee_id || '').trigger('change');
+    $('#personalEmployee').val(row.employee_id || '');
+    $('#personalEmployeeName').val(row.employee_name || '');
     $('#personalDeductionType').val(row.deduction_id || '').trigger('change');
     $('#personalAmount').val(row.amount || 0);
     $('#personalMode').val(row.deduction_mode || 'every_cutoff').trigger('change');
-    $('#personalPeriod').val(row.period || '3').trigger('change');
+    const storedPeriod = Number(row.stored_period || 0);
+    const scheduleType = row.schedule_type || (storedPeriod >= 4 ? 'weekly' : 'regular');
+    $('#personalScheduleType').val(scheduleType).trigger('change');
+    syncPersonalPeriodOptions('#personalPeriod', scheduleType, row.post_period || row.period || '3', false);
     $('#personalStartDate').val(row.start_date || '');
     $('#personalEndDate').val(row.end_date || '');
     $('#personalNumberOfPayments').val(row.number_of_payments || '');
@@ -1015,6 +1237,7 @@ function savePersonalDeduction() {
             deduction_id: $('#personalDeductionType').val(),
             amount: $('#personalAmount').val(),
             deduction_mode: $('#personalMode').val(),
+            schedule_type: $('#personalScheduleType').val(),
             period: $('#personalPeriod').val(),
             start_date: $('#personalStartDate').val(),
             end_date: $('#personalEndDate').val(),
@@ -1120,7 +1343,7 @@ function saveAdditional() {
         method: 'POST',
         url: ROUTES.additionalSave,
         data: {
-            period: $('#filterPeriod').val(),
+            ...obligatoryScheduleData(),
             items: payload,
             _token: CSRF
         },
@@ -1225,6 +1448,12 @@ function bindEvents() {
         });
     });
 
+    $('#filterScheduleType').on('change', function () {
+        syncPersonalPeriodOptions('#filterPeriod', $(this).val(), null, false);
+        syncExemptionFilters();
+        autoUpdateAndLoad(refreshOpenExemptionModal);
+    });
+
     $('#filterDepartment, #filterPeriod').on('change', function () {
         syncExemptionFilters();
         autoUpdateAndLoad(refreshOpenExemptionModal);
@@ -1269,6 +1498,11 @@ function bindEvents() {
         loadExemptions();
     });
 
+    $('#exemptionScheduleType').on('change', function () {
+        syncPersonalPeriodOptions('#exemptionPeriod', $(this).val(), null, false);
+        loadExemptions();
+    });
+
     $('#exemptionPeriod').on('change', function () {
         loadExemptions();
     });
@@ -1288,12 +1522,35 @@ function bindEvents() {
         }
     });
 
+    $('#btnPickPersonalEmployee').on('click', function () {
+        openPersonalEmployeePicker();
+    });
+
+    $('#personalEmployeeSearch').on('keyup', function () {
+        if (personalEmployeeTable) {
+            personalEmployeeTable.search(this.value).draw();
+        }
+    });
+
+    $('#personalEmployeeBranchFilter, #personalEmployeeDepartmentFilter').on('change', function () {
+        renderPersonalEmployeeRows(personalEmployeeRowsCache);
+    });
+
     $('#btnPersonalSave').on('click', function () {
         savePersonalDeduction();
     });
 
-    $('#personalStatusFilter, #personalModeFilter').on('change', function () {
+    $('#personalScheduleTypeFilter').on('change', function () {
+        syncPersonalPeriodOptions('#personalPeriodFilter', $(this).val(), null, true);
         loadPersonalDeductions();
+    });
+
+    $('#personalStatusFilter, #personalModeFilter, #personalPeriodFilter').on('change', function () {
+        loadPersonalDeductions();
+    });
+
+    $('#personalScheduleType').on('change', function () {
+        syncPersonalPeriodOptions('#personalPeriod', $(this).val(), null, false);
     });
 
     $('#personalDeductionTable tbody').on('click', '.btn-personal-edit', function () {
@@ -1306,6 +1563,18 @@ function bindEvents() {
 
     $('#personalDeductionTable tbody').on('click', '.btn-personal-deactivate', function () {
         deactivatePersonalDeduction($(this).data('id'));
+    });
+
+    $('#personalEmployeeTable tbody').on('click', '.btn-pick-personal-employee', function () {
+        const id = $(this).attr('data-id') || '';
+        const name = $('<div>').html($(this).attr('data-name') || '').text();
+
+        $('#personalEmployee').val(id);
+        $('#personalEmployeeName').val(name);
+
+        if (personalEmployeeModal) {
+            personalEmployeeModal.hide();
+        }
     });
 
     $('#additionalModal').on('shown.bs.modal', function () {
@@ -1328,10 +1597,23 @@ function bindEvents() {
 
     $('#personalDeductionModal').on('shown.bs.modal', function () {
         if ($.fn.select2) {
-            $('#personalEmployee, #personalDeductionType, #personalMode, #personalPeriod, #personalStatus').select2({
+            $('#personalDeductionType, #personalMode, #personalScheduleType, #personalPeriod, #personalStatus').select2({
                 width: 'resolve',
                 dropdownParent: $('#personalDeductionModal')
             });
+        }
+    });
+
+    $('#personalEmployeeModal').on('shown.bs.modal', function () {
+        if ($.fn.select2) {
+            $('#personalEmployeeBranchFilter, #personalEmployeeDepartmentFilter').select2({
+                width: 'resolve',
+                dropdownParent: $('#personalEmployeeModal')
+            });
+        }
+
+        if (personalEmployeeTable) {
+            personalEmployeeTable.columns.adjust().draw(false);
         }
     });
 }
@@ -1540,10 +1822,13 @@ $(document).ready(function () {
     exemptionModal = exemptionModalEl ? new bootstrap.Modal(exemptionModalEl) : null;
     const personalDeductionModalEl = document.getElementById('personalDeductionModal');
     personalDeductionModal = personalDeductionModalEl ? new bootstrap.Modal(personalDeductionModalEl) : null;
+    const personalEmployeeModalEl = document.getElementById('personalEmployeeModal');
+    personalEmployeeModal = personalEmployeeModalEl ? new bootstrap.Modal(personalEmployeeModalEl) : null;
 
     bindEvents();
     initMainTable();
     initPersonalTable();
+    initPersonalEmployeeTable();
 
     if (PERMISSIONS.view && $('#obligTable').length) {
         loadBranches();

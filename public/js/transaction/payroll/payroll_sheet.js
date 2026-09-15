@@ -10,13 +10,25 @@ let payrollSheetRequestSequence = 0;
 let payrollReleaseSummary = { employee_count: 0, payroll_row_count: 0 };
 const TABLE_IDS = ['payrollSheetTable'];
 const stickySyncFrames = {};
+let regularPayrollSheetPeriodOptions = [];
+const WEEKLY_PAYROLL_SHEET_PERIOD_OPTIONS = [
+    { value: '1', label: '1st Week' },
+    { value: '2', label: '2nd Week' },
+    { value: '3', label: '3rd Week' },
+    { value: '4', label: '4th Week' },
+    { value: '5', label: '5th Week' }
+];
 
 $(document).ready(function () {
+    regularPayrollSheetPeriodOptions = $('#psCutoff option').map(function () {
+        return { value: String(this.value), label: $(this).text() };
+    }).get();
     initPayrollSheetSelect2();
     restorePayrollSheetFilterState();
     bindPayrollSheetEvents();
     bindResizeEvents();
     applyPayrollSheetPermissions();
+    syncPayrollSheetPeriodOptions();
     syncPayrollSheetCoverageDates();
     savePayrollSheetFilterState();
     adjustVisibleTables();
@@ -57,6 +69,7 @@ function bindPayrollSheetEvents() {
         }
 
         if (['psMonth', 'psYear', 'psCutoff', 'psCoverageType'].includes(this.id)) {
+            syncPayrollSheetPeriodOptions();
             syncPayrollSheetCoverageDates();
         }
 
@@ -203,7 +216,6 @@ function restorePayrollSheetFilterState() {
         '#psDept': saved.department,
         '#psMonth': saved.month,
         '#psYear': saved.year,
-        '#psCutoff': saved.cutoff,
         '#psCoverageType': saved.coverageType
     };
 
@@ -220,6 +232,21 @@ function restorePayrollSheetFilterState() {
             }
         }
     });
+
+    syncPayrollSheetPeriodOptions();
+
+    const $savedCutoff = $('#psCutoff');
+    const hasSavedCutoff = saved.cutoff !== undefined && saved.cutoff !== null
+        && $savedCutoff.find('option').filter(function () {
+            return String(this.value) === String(saved.cutoff) && !this.disabled;
+        }).length > 0;
+
+    if (hasSavedCutoff) {
+        $savedCutoff.val(saved.cutoff);
+        if ($savedCutoff.hasClass('select2-hidden-accessible')) {
+            $savedCutoff.trigger('change.select2');
+        }
+    }
 
     if (typeof saved.coverageFrom === 'string') {
         $('#psCoverageFrom').val(saved.coverageFrom);
@@ -268,7 +295,18 @@ function computePayrollSheetCoverageDates() {
     const daysInMonth = new Date(year, month, 0).getDate();
 
     if (coverageType === 'weekly') {
-        return { fromDate: `${year}-${monthPadded}-01`, toDate: `${year}-${monthPadded}-07` };
+        const week = Math.min(Math.max(parseInt(cutoff, 10) || 1, 1), 5);
+        const startDay = ((week - 1) * 7) + 1;
+        const endDay = Math.min(startDay + 6, daysInMonth);
+
+        if (startDay > daysInMonth) {
+            return { fromDate: '', toDate: '' };
+        }
+
+        return {
+            fromDate: `${year}-${monthPadded}-${String(startDay).padStart(2, '0')}`,
+            toDate: `${year}-${monthPadded}-${String(endDay).padStart(2, '0')}`
+        };
     }
 
     if (cutoff === '1') {
@@ -282,17 +320,66 @@ function computePayrollSheetCoverageDates() {
     return { fromDate: `${year}-${monthPadded}-01`, toDate: `${year}-${monthPadded}-${String(daysInMonth).padStart(2, '0')}` };
 }
 
+function syncPayrollSheetPeriodOptions() {
+    const $select = $('#psCutoff');
+    if (!$select.length) {
+        return;
+    }
+
+    const isWeekly = String($('#psCoverageType').val() || 'cutoff') === 'weekly';
+    const options = isWeekly ? WEEKLY_PAYROLL_SHEET_PERIOD_OPTIONS : regularPayrollSheetPeriodOptions;
+    const currentValue = String($select.val() || '1');
+    const previousMode = $select.data('coverage-mode');
+    const switchedFromWeeklyToRegular = !isWeekly && previousMode === 'weekly' && ['4', '5'].includes(currentValue);
+    const selectedValue = !switchedFromWeeklyToRegular
+        && options.some(option => option.value === currentValue)
+        ? currentValue
+        : '1';
+    const optionSignature = options.map(option => `${option.value}:${option.label}`).join('|');
+    const needsRebuild = $select.data('period-options') !== optionSignature;
+
+    if (needsRebuild) {
+        $select.empty();
+        options.forEach(function (option) {
+            $('<option>', {
+                value: option.value,
+                text: option.label
+            }).appendTo($select);
+        });
+        $select.data('period-options', optionSignature);
+    }
+
+    $select.data('coverage-mode', isWeekly ? 'weekly' : 'regular');
+    $select.val(selectedValue);
+    if ($select.hasClass('select2-hidden-accessible')) {
+        $select.trigger('change.select2');
+    }
+}
+
 function syncPayrollSheetCoverageDates() {
     const coverageType = $('#psCoverageType').val() || 'cutoff';
-    $('.ps-coverage-range').toggle(coverageType !== 'cutoff');
+    $('.ps-coverage-range').show();
 
     if (coverageType === 'custom') {
         return;
     }
 
+    const $from = $('#psCoverageFrom');
+    const $to = $('#psCoverageTo');
+
+    // Coverage dates are user-selected payroll inputs. Preserve saved or
+    // manually entered values and only provide defaults when a field is blank.
+    if ($from.val() && $to.val()) {
+        return;
+    }
+
     const dates = computePayrollSheetCoverageDates();
-    $('#psCoverageFrom').val(dates.fromDate);
-    $('#psCoverageTo').val(dates.toDate);
+    if (!$from.val()) {
+        $from.val(dates.fromDate);
+    }
+    if (!$to.val()) {
+        $to.val(dates.toDate);
+    }
 }
 
 function loadPayrollSheet() {

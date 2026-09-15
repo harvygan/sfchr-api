@@ -60,6 +60,24 @@
   #ebAmount{
     text-align:right;
   }
+
+  #addBenefitModal .modal-dialog,
+  #editBenefitModal .modal-dialog{
+    width:calc(100% - 2rem);
+    max-width:1200px;
+  }
+
+  #addBenefitModal .modal-body,
+  #editBenefitModal .modal-body{
+    min-height:260px;
+  }
+
+  @media (max-width: 767.98px){
+    #addBenefitModal .modal-dialog,
+    #editBenefitModal .modal-dialog{
+      width:calc(100% - 1rem);
+    }
+  }
 </style>
 @endpush
 
@@ -118,18 +136,26 @@
           </div>
 
           <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Payroll Type</label>
+            <select class="form-select" id="filterPayrollType">
+              <option value="regular">Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
+            </select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Payroll Period</label>
             <select class="form-select" id="filterPeriod">
               <option value="">All</option>
               <option value="1">15th of the Month</option>
               <option value="2">30th of the Month</option>
+              <option value="3">15th &amp; 30th of the Month</option>
             </select>
           </div>
 
-          <div class="col-lg-4 col-md-6">
-            <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
+          <div class="col-12">
             <div class="text-muted small">
-              Records refresh automatically when filters change.
+              Records refresh automatically when filters change. Existing adjustment records remain under their original regular period.
             </div>
           </div>
 
@@ -167,7 +193,7 @@
 </div>
 
 <div class="modal fade" id="addBenefitModal" tabindex="-1" aria-labelledby="addBenefitModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
+  <div class="modal-dialog modal-xl modal-dialog-centered">
     <div class="modal-content border-0 shadow-lg rounded-4">
 
       <div class="modal-header px-4 py-3">
@@ -222,12 +248,12 @@
                 </div>
               </div>
 
-              <div class="col-md-4">
+              <div class="col-md-3">
                 <label for="abAmount" class="form-label fw-semibold">Amount</label>
                 <input type="text" class="form-control" id="abAmount" name="amt" placeholder="0.00" autocomplete="off">
               </div>
 
-              <div class="col-md-3">
+              <div class="col-md-2">
                 <label for="abMonth" class="form-label fw-semibold">Month</label>
                 <select class="form-select" id="abMonth" name="mnth">
                   <option value="">Month</option>
@@ -249,12 +275,21 @@
                 </select>
               </div>
 
+              <div class="col-md-2">
+                <label for="abScheduleType" class="form-label fw-semibold">Payroll Type</label>
+                <select class="form-select" id="abScheduleType" name="schedule_type">
+                  <option value="regular">Regular Cut-Off</option>
+                  <option value="weekly">Weekly</option>
+                </select>
+              </div>
+
               <div class="col-md-3">
                 <label for="abPeriod" class="form-label fw-semibold">Period</label>
                 <select class="form-select" id="abPeriod" name="period">
                   <option value="">Select period</option>
                   <option value="1">15th of the Month</option>
                   <option value="2">30th of the Month</option>
+                  <option value="3">15th &amp; 30th of the Month</option>
                 </select>
               </div>
 
@@ -275,7 +310,7 @@
 </div>
 
 <div class="modal fade" id="editBenefitModal" tabindex="-1" aria-labelledby="editBenefitModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
+  <div class="modal-dialog modal-xl modal-dialog-centered">
     <div class="modal-content border-0 shadow-lg rounded-4">
 
       <div class="modal-header px-4 py-3">
@@ -331,12 +366,12 @@
                 </div>
               </div>
 
-              <div class="col-md-4">
+              <div class="col-md-3">
                 <label for="ebAmount" class="form-label fw-semibold">Amount</label>
                 <input type="text" class="form-control" id="ebAmount" name="amt" placeholder="0.00" autocomplete="off">
               </div>
 
-              <div class="col-md-3">
+              <div class="col-md-2">
                 <label for="ebMonth" class="form-label fw-semibold">Month</label>
                 <select class="form-select" id="ebMonth" name="mnth">
                   <option value="">Month</option>
@@ -358,12 +393,21 @@
                 </select>
               </div>
 
+              <div class="col-md-2">
+                <label for="ebScheduleType" class="form-label fw-semibold">Payroll Type</label>
+                <select class="form-select" id="ebScheduleType" name="schedule_type">
+                  <option value="regular">Regular Cut-Off</option>
+                  <option value="weekly">Weekly</option>
+                </select>
+              </div>
+
               <div class="col-md-3">
                 <label for="ebPeriod" class="form-label fw-semibold">Period</label>
                 <select class="form-select" id="ebPeriod" name="period">
                   <option value="">Select period</option>
                   <option value="1">15th of the Month</option>
                   <option value="2">30th of the Month</option>
+                  <option value="3">15th &amp; 30th of the Month</option>
                 </select>
               </div>
 
