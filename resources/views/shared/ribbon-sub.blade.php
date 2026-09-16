@@ -493,6 +493,11 @@
             <i class="fi-rr-comment-alt" data-rb-icon="/images/setup-icon/announcement.png"></i><span>Announcements</span>
           </a>
           @endcan
+          @can('view events')
+          <a class="rb-tile" href="{{ route('setup.events.index') }}">
+            <i class="fi-rr-calendar" data-rb-icon="/images/setup-icon/events.png"></i><span>Events</span>
+          </a>
+          @endcan
         </div>
       </div>
 

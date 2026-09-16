@@ -24,6 +24,34 @@ class FeaturePermissionSeeder extends Seeder
 
         $permissions = [
             [
+                'name' => 'view events',
+                'fname' => 'Events',
+                'group' => 'setup',
+                'sub_group' => 'Page',
+                'sub_name' => 'Events',
+            ],
+            [
+                'name' => 'create events',
+                'fname' => 'Create Events',
+                'group' => 'setup',
+                'sub_group' => 'Permission',
+                'sub_name' => 'Events',
+            ],
+            [
+                'name' => 'update events',
+                'fname' => 'Update Events',
+                'group' => 'setup',
+                'sub_group' => 'Permission',
+                'sub_name' => 'Events',
+            ],
+            [
+                'name' => 'delete events',
+                'fname' => 'Delete Events',
+                'group' => 'setup',
+                'sub_group' => 'Permission',
+                'sub_name' => 'Events',
+            ],
+            [
                 'name' => 'view company issued items',
                 'fname' => 'Company Issued Items',
                 'group' => 'setup',

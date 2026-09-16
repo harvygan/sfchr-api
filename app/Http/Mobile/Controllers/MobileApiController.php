@@ -128,32 +128,119 @@ final class MobileApiController
     public function countsToday(Request $request): JsonResponse { if ($error = $this->input($request, ['dtrdate'])) return $error; $rows = $this->statusToday($request)->getData(true)['rows']; return $this->ok(['data' => ['present' => collect($rows)->where('status', 'Present')->count(), 'absent' => collect($rows)->where('status', 'Absent')->count(), 'onLeave' => collect($rows)->where('status', 'On Leave')->count()]]); }
     public function monthStatus(Request $request): JsonResponse { $request->validate(['emid' => ['required','integer'], 'year' => ['required','integer'], 'month' => ['required','integer','between:1,12']]); $r = $this->mobile->resolve($request->all()); if (!$r['dtrid']) return $this->fail('Employee not found', 404); $start = sprintf('%04d-%02d-01', $request->year, $request->month); $monthStart = \Carbon\Carbon::parse($start); $monthEnd = $monthStart->copy()->endOfMonth(); $leaveDates = $this->mobile->approvedLeaveDates((int) $r['emid'], $monthStart->toDateString(), $monthEnd->toDateString()); $days = []; $date = $monthStart->copy(); while ($date->month == (int) $request->month) { $row = $this->mobile->dtrRow($r['dtrid'], $date->toDateString()); $dateKey = $date->toDateString(); $days[] = ['date' => $dateKey, 'weekday' => $date->format('D'), 'day' => $date->day, 'status' => in_array($dateKey, $leaveDates, true) ? 'On Leave' : ($row && collect(['amin','amout','pmin','pmout'])->contains(fn ($f) => !empty($row->{$f})) ? 'Present' : 'Absent')]; $date->addDay(); } return $this->ok(['rows' => $days]); }
 
-    public function events(Request $request): JsonResponse { $r = $this->mobile->resolve($request->all()); if (!$r['emid'] && !$r['ecode']) return $this->fail('emid or ecode required'); $q = DB::table('dtrevent_emp as ee')->join('dtrevent as e', 'e.id', '=', 'ee.event_id')->where(function ($q) use ($r) { $q->where('ee.emid', $r['emid'])->orWhere('ee.ecode', $r['ecode']); }); return $this->ok(['rows' => $q->orderBy('e.event_date')->orderBy('e.time_start')->get(['ee.id as event_emp_id','ee.event_id','ee.emid','ee.ecode','ee.employee_name','ee.assigned_location','ee.time_in','ee.time_out','e.event_date','e.event_name','e.event_location','e.time_start','e.time_end','e.timein_limit','e.timeout_limit','e.is_open']), 'resolved_identity' => ['emid' => $r['emid'], 'ecode' => $r['ecode']]]); }
-    public function eventDetails(Request $request): JsonResponse { if ($error = $this->input($request, ['event_id'])) return $error; $response = $this->events($request); $rows = $response->getData(true)['rows']; foreach ($rows as $row) if ((int) ($row['event_id'] ?? 0) === (int) $request->event_id) return $this->ok(['row' => $row]); return $this->fail('Event not found for employee', 404); }
+    public function events(Request $request): JsonResponse
+    {
+        $r = $this->mobile->resolve($request->all());
+        if (!$r['emid'] && !$r['ecode']) return $this->fail('emid or ecode required');
+
+        // Return ALL events so every employee can see them, with their own
+        // attendance data (time_in / time_out) when an assignment row exists.
+        $rows = DB::table('events as e')
+            ->leftJoin('event_assignments as a', function ($join) use ($r) {
+                $join->on('a.event_id', '=', 'e.id')
+                    ->where(function ($q) use ($r) {
+                        $q->where('a.employee_id', $r['emid'])
+                          ->orWhere('a.employee_code', $r['ecode']);
+                    });
+            })
+            ->orderBy('e.event_date')->orderBy('e.event_time')
+            ->get($this->mobileEventColumns());
+
+        return $this->ok(['rows' => $rows, 'resolved_identity' => ['emid' => $r['emid'], 'ecode' => $r['ecode']]]);
+    }
+
+    public function eventDetails(Request $request): JsonResponse
+    {
+        if ($error = $this->input($request, ['event_id'])) return $error;
+        $r = $this->mobile->resolve($request->all());
+        if (!$r['emid'] && !$r['ecode']) return $this->fail('emid or ecode required');
+        $row = $this->eventQuery($r, (int) $request->event_id)->first($this->mobileEventColumns());
+        return $row ? $this->ok(['row' => $row]) : $this->fail('Event not found', 404);
+    }
+
     public function eventRecord(Request $request): JsonResponse
     {
         if ($error = $this->input($request, ['event_id', 'device_id', 'field'])) return $error;
         if (!in_array((string) $request->field, ['time_in', 'time_out'], true)) return $this->fail('field must be time_in or time_out');
         $r = $this->mobile->resolve($request->all()); if (!$r['emid']) return $this->fail('emid or ecode is required');
-        $event = DB::table('dtrevent_emp as ee')->join('dtrevent as e', 'e.id', '=', 'ee.event_id')->where('ee.event_id', (int) $request->event_id)->where('ee.emid', $r['emid'])->first(['ee.*','e.event_name','e.event_location','e.event_date','e.time_start','e.time_end','e.timein_limit','e.timeout_limit','e.is_open']);
-        if (!$event) return $this->fail('Event not found for employee', 404);
+
+        // Fetch the event (no assignment row required yet)
+        $event = DB::table('events as e')
+            ->leftJoin('event_assignments as a', function ($join) use ($r) {
+                $join->on('a.event_id', '=', 'e.id')
+                    ->where(function ($q) use ($r) {
+                        $q->where('a.employee_id', $r['emid'])
+                          ->orWhere('a.employee_code', $r['ecode']);
+                    });
+            })
+            ->where('e.id', (int) $request->event_id)
+            ->first(['a.id as assignment_id','a.time_in','a.time_out','e.title','e.description','e.address','e.latitude','e.longitude','e.event_date','e.event_time']);
+
+        if (!$event) return $this->fail('Event not found', 404);
+        if ($request->filled('device_id') && !DB::table('empdev')->where('emid', $r['emid'])->where('device_id', (string) $request->device_id)->exists()) return $this->fail('Device is not registered for this employee.', 403);
         [$today, $serverTime] = $this->mobile->now();
         if ((string) $event->event_date !== $today) return $this->fail('This event is not available today.', 403, ['event_date' => $event->event_date, 'server_date' => $today]);
-        if (!(int) $event->is_open) return $this->fail('Event is closed.', 403);
         $lat = is_numeric($request->lat) ? (float) $request->lat : null; $lng = is_numeric($request->lng) ? (float) $request->lng : null;
         if ($lat === null || $lng === null) return $this->fail('Latitude and longitude are required');
-        $branches = DB::table('combranch')->whereNotNull('emplat')->whereNotNull('emplng')->get(['code','address','emplat','emplng']);
-        if ($branches->isEmpty()) return $this->fail('No branch locations configured.', 400);
-        $branch = $branches->sortBy(fn ($b) => $this->mobile->distance($lat, $lng, (float) $b->emplat, (float) $b->emplng))->first(); $distance = $this->mobile->distance($lat, $lng, (float) $branch->emplat, (float) $branch->emplng); $radius = (float) env('MOBILE_LOCATION_RADIUS_METERS', 100);
-        if ($distance > $radius) return $this->fail('Not on assigned branch location.', 403, ['assigned_branch_code' => $branch->code, 'assigned_branch_address' => $this->mobile->cleanLocation($branch->address), 'distance_meters' => (int) round($distance), 'allowed_radius_meters' => $radius]);
-        $limit = $request->field === 'time_in' ? ($event->timein_limit ?: $event->time_start) : ($event->timeout_limit ?: $event->time_end);
-        $limit = date('H:i:s', strtotime((string) $limit) + 600); $start = $request->field === 'time_in' ? (string) $event->time_start : (string) $event->time_end;
+        if ($event->latitude === null || $event->longitude === null) return $this->fail('This event has no location configured.', 422);
+        $distance = $this->mobile->distance($lat, $lng, (float) $event->latitude, (float) $event->longitude); $radius = (float) env('EVENT_LOCATION_RADIUS_METERS', 100);
+        if ($distance > $radius) return $this->fail('You are outside the event location.', 403, ['distance_meters' => (int) round($distance), 'allowed_radius_meters' => $radius]);
+        $start = (string) $event->event_time;
+        $limit = $request->field === 'time_in' ? date('H:i:s', strtotime($start) + 600) : '23:59:59';
         if ($serverTime < $start || $serverTime > $limit) return $this->fail($request->field === 'time_in' ? 'Time in is not available yet.' : 'Time out is not available yet.', 403, ['allowed_start' => $start, 'allowed_until' => $limit, 'server_time' => $serverTime]);
         if ($request->field === 'time_in' && $event->time_in) return $this->fail('Time in already recorded.');
         if ($request->field === 'time_out' && !$event->time_in) return $this->fail('Record time in first.');
         if ($request->field === 'time_out' && $event->time_out) return $this->fail('Time out already recorded.');
-        DB::table('dtrevent_emp')->where('event_id', (int) $request->event_id)->where('emid', $r['emid'])->update([(string) $request->field => $serverTime, 'actual_location' => $this->mobile->cleanLocation($request->location)]);
+        $prefix = $request->field === 'time_in' ? 'time_in' : 'time_out';
+
+        // Auto-create the assignment row if the employee has none yet, then record attendance
+        $employeeInfo = DB::table('employee')->where('id', $r['emid'])->first(['ecode', 'fname', 'mname', 'lname']);
+        DB::table('event_assignments')->updateOrInsert(
+            ['event_id' => (int) $request->event_id, 'employee_id' => $r['emid']],
+            array_filter([
+                'employee_code' => $r['ecode'] ?? ($employeeInfo->ecode ?? null),
+                'employee_name' => $employeeInfo ? trim(implode(' ', array_filter([$employeeInfo->fname, $employeeInfo->mname, $employeeInfo->lname]))) : null,
+                $request->field => $serverTime,
+                "{$prefix}_latitude" => $lat,
+                "{$prefix}_longitude" => $lng,
+                "distance_at_{$prefix}" => (int) round($distance),
+                'updated_at' => now(),
+                'created_at' => now(),
+            ], fn ($v) => $v !== null)
+        );
         return $this->eventDetails($request);
+    }
+
+    private function eventQuery(array $identity, int $eventId)
+    {
+        return DB::table('events as e')
+            ->leftJoin('event_assignments as a', function ($join) use ($identity) {
+                $join->on('a.event_id', '=', 'e.id')
+                    ->where(function ($q) use ($identity) {
+                        $q->where('a.employee_id', $identity['emid'])
+                          ->orWhere('a.employee_code', $identity['ecode']);
+                    });
+            })
+            ->where('e.id', $eventId);
+    }
+
+    private function mobileEventColumns(): array
+    {
+        return [
+            'e.id as event_id',
+            DB::raw('a.id as event_emp_id'),
+            DB::raw('a.employee_id as emid'),
+            DB::raw('a.employee_code as ecode'),
+            DB::raw('a.employee_name'),
+            DB::raw('a.time_in'),
+            DB::raw('a.time_out'),
+            'e.title as event_name', 'e.description', 'e.address as event_location', 'e.address',
+            'e.latitude', 'e.longitude', 'e.event_date', 'e.event_time as time_start',
+            DB::raw("'23:59:59' as time_end"),
+            DB::raw("TIME(DATE_ADD(CONCAT(e.event_date, ' ', e.event_time), INTERVAL 10 MINUTE)) as timein_limit"),
+            DB::raw("'23:59:59' as timeout_limit"),
+            DB::raw('1 as is_open'),
+        ];
     }
     public function notifications(Request $request): JsonResponse { $r = $this->mobile->resolve($request->query()); if (!$r['emid']) return $this->fail('emid or ecode is required'); $q = DB::table('emp_notification as n')->leftJoin('dtrevent as e','e.id','=','n.event_id')->where('n.emid',$r['emid']); if ($request->boolean('unreadOnly')) $q->where('n.is_read',0); return $this->ok(['rows' => $q->orderByDesc('n.created_at')->limit(min((int) ($request->limit ?? 20),100))->get(['n.*','e.event_name','e.event_location','e.event_date','e.time_start','e.time_end']), 'resolved_identity' => ['emid' => $r['emid'], 'ecode' => $r['ecode']]]); }
     public function notificationRead(Request $request): JsonResponse { if ($request->boolean('mark_all')) { $r=$this->mobile->resolve($request->all()); $updated=DB::table('emp_notification')->where('emid',$r['emid'])->where('is_read',0)->update(['is_read'=>1,'read_at'=>now()]); } else { if ($error=$this->input($request,['id'])) return $error; $updated=DB::table('emp_notification')->where('id',(int)$request->id)->update(['is_read'=>1,'read_at'=>now()]); } return $this->ok(['updated'=>$updated]); }

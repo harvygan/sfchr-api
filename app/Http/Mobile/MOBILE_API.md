@@ -32,3 +32,25 @@ All request bodies are JSON. Successful responses use `{"ok":true,...}`; failure
 | POST | `/api/notifications/read` | No | Mark notification `id` or all for `emid` as read |
 
 The current Flutter app authenticates its normal flow through device registration plus local device authentication, matching the old mobile server. Attendance calls do not send a bearer token. `/api/login` remains a compatibility endpoint for the unused legacy `AuthService`; it verifies the existing `muser` password hash but does not replace Laravel's session authentication.
+
+## Local Flutter connection
+
+Run Laravel so it listens beyond the loopback interface:
+
+```text
+php artisan serve --host=0.0.0.0 --port=8000
+```
+
+On Windows, this project requires PHP 8.3 or newer. If `php -v` reports an older runtime, invoke Artisan with the installed compatible PHP executable, for example:
+
+```text
+C:\php85\php.exe artisan serve --host=0.0.0.0 --port=8000
+```
+
+For an Android emulator, the Flutter app can reach the host computer at `10.0.2.2`. For a physical device, use the computer's LAN IPv4 address. The app also accepts an explicit override:
+
+```text
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000
+```
+
+The `/api/health` endpoint must return HTTP 200 before Events and attendance requests can work. Run `php artisan migrate --force` after pulling the Events migrations, including `event_assignments`.
