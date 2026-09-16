@@ -6,6 +6,17 @@ const PERMISSIONS = CFG.permissions || {};
 let table;
 let modal;
 
+const SERVICE_CHARGE_PERIOD_OPTIONS = {
+    regular: [
+        { value: '1', label: '15th of the Month' },
+        { value: '2', label: '30th of the Month' },
+        { value: '3', label: '15th and 30th of the Month' }
+    ],
+    weekly: [1, 2, 3, 4, 5].map(function (period) {
+        return { value: String(period), label: `${period}${period === 1 ? 'st' : period === 2 ? 'nd' : period === 3 ? 'rd' : 'th'} Week` };
+    })
+};
+
 $(function () {
     modal = new bootstrap.Modal(document.getElementById('escModal'));
     initSelects();
@@ -27,18 +38,33 @@ $(function () {
 });
 
 function initSelects() {
+    syncPeriodOptions('regular', '1');
     if (!$.fn.select2) return;
 
     $('#escStatus').select2({ width: '100%' });
-    $('#escMonth, #escYear, #escPeriod').select2({
+    $('#escMonth, #escYear, #escScheduleType, #escPeriod').select2({
         width: '100%',
         dropdownParent: $('#escModal')
     });
 }
 
+function syncPeriodOptions(scheduleType, selectedValue) {
+    const options = SERVICE_CHARGE_PERIOD_OPTIONS[scheduleType] || SERVICE_CHARGE_PERIOD_OPTIONS.regular;
+    const selected = String(selectedValue || options[0].value);
+    const $period = $('#escPeriod');
+
+    $period.empty();
+    options.forEach(function (option) {
+        $period.append(new Option(option.label, option.value, false, option.value === selected));
+    });
+    $period.val(options.some(option => option.value === selected) ? selected : options[0].value);
+    $period.trigger('change');
+}
+
 function bindEvents() {
     $('#escSearch').on('keyup', function () { table.search(this.value).draw(); });
     $('#escStatus').on('change', loadRows);
+    $('#escScheduleType').on('change', function () { syncPeriodOptions($(this).val(), null); });
     $('#btnAddEsc').on('click', function () { resetForm(); modal.show(); });
     $('#btnSaveEsc').on('click', saveRow);
     $('#escTable tbody').on('click', '.btn-edit', function () { editRow($(this).data('id')); });
@@ -90,7 +116,8 @@ function resetForm() {
     $('#escId').val('');
     $('#escFilingDate').val(new Date().toISOString().slice(0, 10));
     $('#escAmount').val('');
-    $('#escPeriod').val($('#escPeriod option:first').val()).trigger('change');
+    $('#escScheduleType').val('regular').trigger('change');
+    syncPeriodOptions('regular', '1');
     $('#escReason').val('');
 }
 
@@ -107,7 +134,8 @@ function saveRow() {
             service_charge_amount: $('#escAmount').val(),
             payroll_month: $('#escMonth').val(),
             payroll_year: $('#escYear').val(),
-            payroll_period_id: $('#escPeriod').val(),
+            schedule_type: $('#escScheduleType').val(),
+            period: $('#escPeriod').val(),
             reason: $('#escReason').val(),
             _token: CSRF
         }
@@ -130,7 +158,9 @@ function editRow(id) {
         $('#escAmount').val(row.service_charge_amount);
         $('#escMonth').val(row.payroll_month).trigger('change');
         $('#escYear').val(row.payroll_year).trigger('change');
-        $('#escPeriod').val(row.payroll_period_id).trigger('change');
+        const scheduleType = row.schedule_type || 'regular';
+        $('#escScheduleType').val(scheduleType).trigger('change');
+        syncPeriodOptions(scheduleType, String(row.period || '1'));
         $('#escReason').val(row.reason || '');
         modal.show();
     });

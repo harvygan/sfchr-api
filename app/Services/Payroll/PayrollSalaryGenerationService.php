@@ -831,7 +831,7 @@ class PayrollSalaryGenerationService
 
         $serviceChargeBenefitId = $this->serviceChargeBenefitId();
         if ($serviceChargeBenefitId) {
-            foreach ($this->serviceChargeFilings($employeeId, $month, $year, $cutoff) as $row) {
+            foreach ($this->serviceChargeFilings($employeeId, $month, $year, $cutoff, $coverageType) as $row) {
                 $this->addReleaseRow(
                     rows: $releaseRows,
                     payType: 3,
@@ -1181,7 +1181,8 @@ class PayrollSalaryGenerationService
                     employeeId: $employeeId,
                     month: $month,
                     year: $year,
-                    cutoff: $cutoff
+                    cutoff: $cutoff,
+                    coverageType: $coverageType
                 );
             }
 
@@ -1914,17 +1915,25 @@ class PayrollSalaryGenerationService
             ->values();
     }
 
-    private function serviceChargeFilings(int $employeeId, int $month, int $year, int $cutoff): Collection
+    private function serviceChargeFilings(
+        int $employeeId,
+        int $month,
+        int $year,
+        int $cutoff,
+        string $coverageType = 'cutoff'
+    ): Collection
     {
         if (!Schema::hasTable('service_charge_filings')) {
             return collect();
         }
 
+        $schedulePeriod = $this->schedulePeriodForPayroll($coverageType, $cutoff);
+
         return DB::table('service_charge_filings')
             ->where('employee_id', $employeeId)
             ->where('payroll_month', $month)
             ->where('payroll_year', $year)
-            ->where('payroll_period', $cutoff)
+            ->where('payroll_period', $schedulePeriod)
             ->where('status', 'approved')
             ->where(function ($query) {
                 $query->whereNull('applied_to_payroll')
@@ -1989,18 +1998,27 @@ class PayrollSalaryGenerationService
             ]);
     }
 
-    private function markServiceChargeApplied(int $serviceChargeFilingId, int $employeeId, int $month, int $year, int $cutoff): void
+    private function markServiceChargeApplied(
+        int $serviceChargeFilingId,
+        int $employeeId,
+        int $month,
+        int $year,
+        int $cutoff,
+        string $coverageType = 'cutoff'
+    ): void
     {
         if (!Schema::hasTable('service_charge_filings')) {
             return;
         }
+
+        $schedulePeriod = $this->schedulePeriodForPayroll($coverageType, $cutoff);
 
         DB::table('service_charge_filings')
             ->where('id', $serviceChargeFilingId)
             ->where('employee_id', $employeeId)
             ->where('payroll_month', $month)
             ->where('payroll_year', $year)
-            ->where('payroll_period', $cutoff)
+            ->where('payroll_period', $schedulePeriod)
             ->where('status', 'approved')
             ->update([
                 'applied_to_payroll' => true,

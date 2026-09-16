@@ -79,21 +79,24 @@
         <input type="hidden" id="escId">
         <div class="filing-form-section">
         <div class="row g-3">
-          <div class="col-md-4">
+          <div class="col-md-3">
             <label class="form-label fw-semibold">Filing Date</label>
             <input type="date" id="escFilingDate" class="form-control" value="{{ now()->format('Y-m-d') }}">
           </div>
-          <div class="col-md-4">
+          <div class="col-md-3">
             <label class="form-label fw-semibold">Amount</label>
             <input type="number" min="0.01" step="0.01" id="escAmount" class="form-control">
           </div>
-          <div class="col-md-4">
-            <label class="form-label fw-semibold">Payroll Period</label>
-            <select id="escPeriod" class="form-select">
-              @foreach($payrollPeriods as $payrollPeriod)
-                <option value="{{ $payrollPeriod->id }}">{{ trim($payrollPeriod->title ?? '') }}</option>
-              @endforeach
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Schedule Type</label>
+            <select id="escScheduleType" class="form-select">
+              <option value="regular">Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
             </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Post Period</label>
+            <select id="escPeriod" class="form-select"></select>
           </div>
           <div class="col-md-6">
             <label class="form-label fw-semibold">Payroll Month</label>

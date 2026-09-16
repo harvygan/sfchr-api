@@ -39,6 +39,22 @@ class DtrLatePostCoverageContractTest extends TestCase
         self::assertStringContainsString("DB::table('laterecordpost')->where('id', \$post->id)->update", $migration);
     }
 
+    public function test_legacy_dtr_posting_accepts_weekly_post_periods(): void
+    {
+        $lateController = $this->source('app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrLateRecordController.php');
+        $overtimeController = $this->source('app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrOvertimeController.php');
+        $lateView = $this->source('resources/views/pages/transaction/daily_time_record/late_record.blade.php');
+        $overtimeView = $this->source('resources/views/pages/transaction/daily_time_record/overtime_record.blade.php');
+
+        foreach (['1st Week', '2nd Week', '3rd Week', '4th Week', '5th Week'] as $label) {
+            self::assertStringContainsString($label, $lateView);
+            self::assertStringContainsString($label, $overtimeView);
+        }
+
+        self::assertStringContainsString("'post_cutoff' => ['required', 'string', 'in:1,2,3,4,5,6,7,8,15,30,1530']", $lateController);
+        self::assertStringContainsString("'post_cutoff'  => ['required', 'string', 'in:15,30,1530,1,2,3,4,5,6,7,8']", $overtimeController);
+    }
+
     private function source(string $relativePath): string
     {
         $source = file_get_contents(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath));

@@ -6,7 +6,6 @@ namespace App\Http\Controllers\Employee_Pages;
 
 use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
-use App\Models\Payperiodrec;
 use App\Models\ServiceChargeFiling;
 use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
@@ -37,7 +36,6 @@ class EmployeeServiceChargeFilingController extends Controller
         return view('pages.employee_page.filling.service_charge.index', [
             'employeeName' => $this->employeeName($employee),
             'employeeId' => (int) $employee->id,
-            'payrollPeriods' => Payperiodrec::query()->orderBy('id')->get(['id', 'title']),
         ]);
     }
 
@@ -73,7 +71,9 @@ class EmployeeServiceChargeFilingController extends Controller
         $employee = $this->currentEmployee();
         $validated = $request->validate([
             'id' => ['nullable', 'integer'],
-            'payroll_period_id' => ['required', 'integer', 'exists:payperiordrec,id'],
+            'payroll_period_id' => ['nullable', 'integer', 'exists:payperiordrec,id'],
+            'schedule_type' => ['nullable', Rule::in(['regular', 'weekly'])],
+            'period' => ['nullable', 'string'],
             'payroll_month' => ['required', 'integer', 'between:1,12'],
             'payroll_year' => ['required', 'integer', 'between:2000,2100'],
             'filing_date' => ['required', 'date'],
@@ -82,9 +82,9 @@ class EmployeeServiceChargeFilingController extends Controller
             'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        // Payroll generation still reads the legacy payroll_period column.
-        // Keep it synchronized with the authoritative payperiordrec key.
-        $validated['payroll_period'] = (int) $validated['payroll_period_id'];
+        $period = $this->resolvePeriodPayload($validated);
+        unset($validated['schedule_type'], $validated['period']);
+        $validated = array_merge($validated, $period);
         $resolution = $this->departmentApproverResolver->resolve($employee, 'service_charge', now()->toDateString());
 
         if (!$resolution->approver) {
@@ -154,12 +154,13 @@ class EmployeeServiceChargeFilingController extends Controller
 
     private function payload(ServiceChargeFiling $filing): array
     {
-        $periodId = (int) ($filing->payroll_period_id ?: $filing->payroll_period);
-        $periodTitle = trim((string) ($filing->payrollPeriodRecord?->title ?? ''));
-
-        if ($periodTitle === '' && $periodId > 0) {
-            $periodTitle = trim((string) (Payperiodrec::query()->whereKey($periodId)->value('title') ?? ''));
-        }
+        $storagePeriod = (int) ($filing->payroll_period ?: $filing->payroll_period_id);
+        $scheduleType = $this->periodScheduleType($storagePeriod);
+        $displayPeriod = $this->displayPeriod($storagePeriod);
+        $periodId = $scheduleType === 'regular'
+            ? (int) ($filing->payroll_period_id ?: $storagePeriod)
+            : null;
+        $periodTitle = $this->periodLabel($storagePeriod);
 
         return [
             'id' => (int) $filing->id,
@@ -167,7 +168,9 @@ class EmployeeServiceChargeFilingController extends Controller
             'payroll_month' => (int) $filing->payroll_month,
             'payroll_year' => (int) $filing->payroll_year,
             'payroll_period_id' => $periodId,
-            'payroll_period' => $periodId,
+            'payroll_period' => $storagePeriod,
+            'schedule_type' => $scheduleType,
+            'period' => $displayPeriod,
             'payroll_period_text' => sprintf('%04d-%02d / %s', (int) $filing->payroll_year, (int) $filing->payroll_month, $periodTitle !== '' ? $periodTitle : 'N/A'),
             'service_charge_amount' => (float) $filing->service_charge_amount,
             'reason' => $filing->reason ?? '',
@@ -178,6 +181,82 @@ class EmployeeServiceChargeFilingController extends Controller
             'can_edit' => $this->canModify($filing),
             'can_cancel' => $this->canModify($filing),
         ];
+    }
+
+    private function resolvePeriodPayload(array $validated): array
+    {
+        $scheduleType = strtolower(trim((string) ($validated['schedule_type'] ?? '')));
+        $period = trim((string) ($validated['period'] ?? ''));
+
+        if ($scheduleType === '' && $period === '') {
+            $scheduleType = 'regular';
+            $period = (string) ($validated['payroll_period_id'] ?? '');
+        }
+
+        if ($scheduleType === 'weekly') {
+            $displayPeriod = (int) $period;
+            if ((string) $displayPeriod !== $period || $displayPeriod < 1 || $displayPeriod > 5) {
+                throw ValidationException::withMessages([
+                    'period' => 'Weekly service charges must use a post period from 1st Week through 5th Week.',
+                ]);
+            }
+
+            return [
+                'payroll_period_id' => null,
+                'payroll_period' => $displayPeriod + 3,
+            ];
+        }
+
+        $displayPeriod = match ($period) {
+            '15' => 1,
+            '30' => 2,
+            '1530' => 3,
+            default => (int) $period,
+        };
+
+        if ((string) $displayPeriod !== $period && !in_array($period, ['15', '30', '1530'], true)) {
+            throw ValidationException::withMessages([
+                'period' => 'Regular service charges must use the 15th, 30th, or 15th & 30th post period.',
+            ]);
+        }
+
+        if ($displayPeriod < 1 || $displayPeriod > 3) {
+            throw ValidationException::withMessages([
+                'period' => 'Regular service charges must use the 15th, 30th, or 15th & 30th post period.',
+            ]);
+        }
+
+        return [
+            'payroll_period_id' => $displayPeriod,
+            'payroll_period' => $displayPeriod,
+        ];
+    }
+
+    private function periodScheduleType(int $storagePeriod): string
+    {
+        return $storagePeriod >= 4 && $storagePeriod <= 8 ? 'weekly' : 'regular';
+    }
+
+    private function displayPeriod(int $storagePeriod): int
+    {
+        return $this->periodScheduleType($storagePeriod) === 'weekly'
+            ? $storagePeriod - 3
+            : $storagePeriod;
+    }
+
+    private function periodLabel(int $storagePeriod): string
+    {
+        return match ($storagePeriod) {
+            1 => '15th of the Month',
+            2 => '30th of the Month',
+            3 => '15th and 30th of the Month',
+            4 => '1st Week',
+            5 => '2nd Week',
+            6 => '3rd Week',
+            7 => '4th Week',
+            8 => '5th Week',
+            default => 'N/A',
+        };
     }
 
     private function canModify(ServiceChargeFiling $filing): bool

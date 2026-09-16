@@ -9,6 +9,21 @@ let scViewModal;
 let selectedId = null;
 let employeeOptionsLoaded = false;
 
+const SERVICE_CHARGE_PERIOD_OPTIONS = {
+    regular: [
+        { value: '1', label: '15th of the Month' },
+        { value: '2', label: '30th of the Month' },
+        { value: '3', label: '15th and 30th of the Month' }
+    ],
+    weekly: [
+        { value: '1', label: '1st Week' },
+        { value: '2', label: '2nd Week' },
+        { value: '3', label: '3rd Week' },
+        { value: '4', label: '4th Week' },
+        { value: '5', label: '5th Week' }
+    ]
+};
+
 $(function () {
     scModal = new bootstrap.Modal(document.getElementById('serviceChargeModal'));
     scViewModal = new bootstrap.Modal(document.getElementById('serviceChargeViewModal'));
@@ -20,9 +35,27 @@ $(function () {
 });
 
 function initSelects() {
+    syncPeriodOptions('#filterPeriod', $('#filterScheduleType').val() || 'regular', '', true);
+    syncPeriodOptions('#scPeriod', $('#scScheduleType').val() || 'regular', '1', false);
     if (!$.fn.select2) return;
-    $('#filterMonth, #filterYear, #filterPeriod, #filterStatus, #filterDepartment').select2({ width: '100%' });
-    $('#scEmployee, #scMonth, #scYear, #scPeriod').select2({ width: '100%', dropdownParent: $('#serviceChargeModal') });
+
+    $('#filterMonth, #filterYear, #filterScheduleType, #filterPeriod, #filterStatus, #filterDepartment').select2({ width: '100%' });
+    $('#scEmployee, #scMonth, #scYear, #scScheduleType, #scPeriod').select2({ width: '100%', dropdownParent: $('#serviceChargeModal') });
+}
+
+function syncPeriodOptions(selector, scheduleType, selectedValue, includeAll) {
+    const $select = $(selector);
+    if (!$select.length) return;
+
+    const options = SERVICE_CHARGE_PERIOD_OPTIONS[scheduleType === 'weekly' ? 'weekly' : 'regular'];
+    const current = String(selectedValue ?? $select.val() ?? '');
+    const valid = options.some(option => option.value === current);
+    let html = includeAll ? '<option value="">All Periods</option>' : '';
+    html += options.map(function (option) {
+        const selected = valid && option.value === current ? ' selected' : (!valid && !includeAll && option === options[0] ? ' selected' : '');
+        return `<option value="${option.value}"${selected}>${escapeHtml(option.label)}</option>`;
+    }).join('');
+    $select.html(html).trigger('change.select2');
 }
 
 function initTable() {
@@ -48,6 +81,10 @@ function bindEvents() {
     });
 
     $('#filterMonth, #filterYear, #filterPeriod, #filterStatus, #filterDepartment, #filterFrom').on('change', loadRows);
+    $('#filterScheduleType').on('change', function () {
+        syncPeriodOptions('#filterPeriod', $(this).val(), '', true);
+        loadRows();
+    });
 
     $('#btnAddServiceCharge').on('click', function () {
         resetForm();
@@ -55,6 +92,10 @@ function bindEvents() {
     });
 
     $('#btnSaveServiceCharge').on('click', saveRow);
+
+    $('#scScheduleType').on('change', function () {
+        syncPeriodOptions('#scPeriod', $(this).val(), null, false);
+    });
 
     $('#serviceChargeTable tbody').on('click', '.btn-view-sc', function () {
         showDetails($(this).data('id'));
@@ -130,6 +171,7 @@ function loadRows() {
             month: $('#filterMonth').val(),
             year: $('#filterYear').val(),
             period: $('#filterPeriod').val(),
+            schedule_type: $('#filterScheduleType').val(),
             status: $('#filterStatus').val(),
             department_id: $('#filterDepartment').val(),
             from: $('#filterFrom').val()
@@ -178,7 +220,8 @@ function resetForm() {
     $('#scAmount').val('');
     $('#scMonth').val($('#filterMonth').val()).trigger('change');
     $('#scYear').val($('#filterYear').val()).trigger('change');
-    $('#scPeriod').val($('#scPeriod option:first').val()).trigger('change');
+    $('#scScheduleType').val('regular').trigger('change');
+    syncPeriodOptions('#scPeriod', 'regular', '1', false);
     $('#scReason').val('');
 }
 
@@ -189,7 +232,8 @@ function payload() {
         service_charge_amount: $('#scAmount').val(),
         payroll_month: $('#scMonth').val(),
         payroll_year: $('#scYear').val(),
-        payroll_period_id: $('#scPeriod').val(),
+        schedule_type: $('#scScheduleType').val(),
+        period: $('#scPeriod').val(),
         reason: $('#scReason').val(),
         _token: CSRF
     };
@@ -220,7 +264,8 @@ function editRow(id) {
         $('#scAmount').val(row.service_charge_amount);
         $('#scMonth').val(row.payroll_month).trigger('change');
         $('#scYear').val(row.payroll_year).trigger('change');
-        $('#scPeriod').val(row.payroll_period_id).trigger('change');
+        $('#scScheduleType').val(row.schedule_type || 'regular').trigger('change');
+        syncPeriodOptions('#scPeriod', row.schedule_type || 'regular', String(row.period || '1'), false);
         $('#scReason').val(row.reason || '');
         scModal.show();
     });

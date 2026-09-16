@@ -131,13 +131,16 @@ class EmployeeServiceChargeApprovalController extends Controller
 
     private function payload(ServiceChargeFiling $filing, bool $details = false): array
     {
+        $storagePeriod = (int) ($filing->payroll_period ?: $filing->payroll_period_id);
+        $periodTitle = $this->periodLabel($storagePeriod);
+
         $data = [
             'id' => (int) $filing->id,
             'employee_code' => $filing->employee?->ecode ?? '',
             'employee_name' => $filing->employee ? $this->employeeName($filing->employee) : '',
             'department' => $filing->employee?->department?->name ?? '',
             'filing_date' => optional($filing->filing_date)->format('Y-m-d'),
-            'payroll_period_text' => sprintf('%04d-%02d / %s', (int) $filing->payroll_year, (int) $filing->payroll_month, $this->periodLabel((int) $filing->payroll_period)),
+            'payroll_period_text' => sprintf('%04d-%02d / %s', (int) $filing->payroll_year, (int) $filing->payroll_month, $periodTitle),
             'service_charge_amount' => (float) $filing->service_charge_amount,
             'reason' => $filing->reason ?? '',
             'remarks' => $filing->remarks ?? '',
@@ -170,9 +173,14 @@ class EmployeeServiceChargeApprovalController extends Controller
     private function periodLabel(int $period): string
     {
         return match ($period) {
-            1 => '1st Cutoff',
-            2 => '2nd Cutoff',
-            3 => 'Whole Month',
+            1 => '15th of the Month',
+            2 => '30th of the Month',
+            3 => '15th and 30th of the Month',
+            4 => '1st Week',
+            5 => '2nd Week',
+            6 => '3rd Week',
+            7 => '4th Week',
+            8 => '5th Week',
             default => 'N/A',
         };
     }

@@ -213,9 +213,18 @@
           <div class="col-lg-2 col-md-6">
             <label class="form-label fw-semibold mb-1">Cutoff</label>
             <select class="form-select" id="otCutoff">
-              <option value="15" selected>15th of the Month</option>
-              <option value="30">30th of the Month</option>
-              <option value="1530">15th and 30th of the Month</option>
+              <optgroup label="Regular Cut-Off">
+                <option value="15" selected>15th of the Month</option>
+                <option value="30">30th of the Month</option>
+                <option value="1530">15th and 30th of the Month</option>
+              </optgroup>
+              <optgroup label="Weekly">
+                <option value="4">1st Week</option>
+                <option value="5">2nd Week</option>
+                <option value="6">3rd Week</option>
+                <option value="7">4th Week</option>
+                <option value="8">5th Week</option>
+              </optgroup>
             </select>
           </div>
 
@@ -294,9 +303,18 @@
           <div class="col-md-3">
             <label class="form-label">&nbsp;</label>
             <select class="form-select" id="otPostCutoff">
-              <option value="15">15th of the Month</option>
-              <option value="30">30th of the Month</option>
-              <option value="1530">15th and 30th of the Month</option>
+              <optgroup label="Regular Cut-Off">
+                <option value="15">15th of the Month</option>
+                <option value="30">30th of the Month</option>
+                <option value="1530">15th and 30th of the Month</option>
+              </optgroup>
+              <optgroup label="Weekly">
+                <option value="4">1st Week</option>
+                <option value="5">2nd Week</option>
+                <option value="6">3rd Week</option>
+                <option value="7">4th Week</option>
+                <option value="8">5th Week</option>
+              </optgroup>
             </select>
           </div>
           <div class="col-md-3">

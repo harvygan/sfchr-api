@@ -231,6 +231,29 @@ function amortizationPreview() {
 }
 
 function syncDeductionFrequency() {
+    const weekly = $('#cashAdvancePayrollType').val() === 'weekly';
+    const frequency = $('#deductionFrequency');
+    const endPeriod = $('#cashAdvanceEndCutoff');
+
+    if (weekly) {
+        frequency.html('<option value="weekly">Every Weekly Period</option>').val('weekly');
+        endPeriod.html([
+            '<option value="1">1st Week</option>',
+            '<option value="2">2nd Week</option>',
+            '<option value="3">3rd Week</option>',
+            '<option value="4">4th Week</option>',
+            '<option value="5">5th Week</option>'
+        ].join(''));
+        $('#cashAdvanceEndPeriodLabel').text('End Week');
+    } else {
+        frequency.html([
+            '<option value="semi_monthly">Every 15th and 30th Cut-Off</option>',
+            '<option value="monthly_first_cutoff">Every 15th Cut-Off Only</option>',
+            '<option value="monthly_month_end">Every 30th Cut-Off Only</option>'
+        ].join(''));
+        if (!['1', '2'].includes(String(endPeriod.val()))) endPeriod.val('2');
+        $('#cashAdvanceEndPeriodLabel').text('End Cut-Off');
+    }
     amortizationPreview();
 }
 
@@ -244,7 +267,7 @@ function calculateCashAdvanceSchedule() {
         $('#cashAdvanceInstallmentCount').val(data.installment_count || 0);
         $('#cashAdvanceRegularAmortization').val(money(data.regular_amortization));
         $('#cashAdvanceFinalAmortization').val(money(data.final_amortization));
-        $('#amortizationPreview').text(`${data.installment_count || 0} canonical cutoff installment(s). Regular: ${money(data.regular_amortization)}. Final: ${money(data.final_amortization)}.`);
+        $('#amortizationPreview').text(`${data.installment_count || 0} canonical payroll installment(s). Regular: ${money(data.regular_amortization)}. Final: ${money(data.final_amortization)}.`);
     }, error: xhr => validationError(xhr, 'Unable to calculate the Cash Advance schedule.') });
 }
 
@@ -253,6 +276,7 @@ function openApprove(id) {
         selectedRequest = response.data || {};
         $('#approveCashAdvanceId').val(id);
         $('#approvedAmount').val(selectedRequest.requested_amount || '');
+        $('#cashAdvancePayrollType').val('regular_cutoff');
         $('#deductionFrequency').val('semi_monthly').trigger('change');
         $('#approvalRemarks').val('');
         $('#approveCashAdvanceInfo').html(`
@@ -304,7 +328,7 @@ function showDetails(id) {
             <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}. Schedule: ${escapeHtml(row.start_cutoff_label || row.start_deduction_date || '')} through ${escapeHtml(row.end_cutoff_label || '')}.</div>
             ${detailTable('Projected Amortization Plan', row.schedules, [
                 { key: 'installment_sequence', label: 'No.' },
-                { key: 'payroll_cutoff_label', label: 'Payroll Cutoff' },
+                { key: 'payroll_cutoff_label', label: 'Payroll Period' },
                 { key: 'base_amount', label: 'Base Amount' },
                 { key: 'additional_amount', label: 'Additional Amount' },
                 { key: 'projected_total', label: 'Projected Total' },
@@ -337,6 +361,10 @@ $(function () {
         setCashAdvanceView(activeCashAdvanceView === 'cash_advances' ? 'additional_deductions' : 'cash_advances');
     });
     $('#approvedAmount, #cashAdvanceEndMonth, #cashAdvanceEndCutoff').on('input change', amortizationPreview);
+    $('#cashAdvancePayrollType').on('change', function () {
+        syncDeductionFrequency();
+        calculateCashAdvanceSchedule();
+    });
     $('#deductionFrequency').on('change', syncDeductionFrequency);
     $('#approvedAmount, #cashAdvanceEndMonth, #cashAdvanceEndCutoff, #deductionFrequency').on('change', calculateCashAdvanceSchedule);
 

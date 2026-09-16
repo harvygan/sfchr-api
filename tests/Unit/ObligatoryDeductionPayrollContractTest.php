@@ -28,11 +28,11 @@ class ObligatoryDeductionPayrollContractTest extends TestCase
         $service = $this->source('app/Services/Payroll/PayrollSalaryGenerationService.php');
 
         self::assertStringContainsString(
-            '$sssPayrollEe = round($sssEe + $this->employeeDeductionAdditional($employeeId, $sssId, $cutoff), 2);',
+            '$sssPayrollEe = round($sssEe + $this->employeeDeductionAdditional($employeeId, $sssId, $schedulePeriod), 2);',
             $service
         );
         self::assertStringContainsString(
-            '$this->deductionScheduleRates($sssId, $cutoff)',
+            '$this->deductionScheduleRates($sssId, $cutoff, $coverageType)',
             $service
         );
         self::assertStringContainsString(
@@ -40,7 +40,7 @@ class ObligatoryDeductionPayrollContractTest extends TestCase
             $service
         );
         self::assertStringContainsString(
-            '$this->upsertEmployeeDeduction($employeeId, $sssId, $cutoff, $sssEe, $sssEr);',
+            '$this->upsertEmployeeDeduction($employeeId, $sssId, $schedulePeriod, $sssEe, $sssEr);',
             $service
         );
         self::assertStringContainsString(
@@ -97,7 +97,7 @@ class ObligatoryDeductionPayrollContractTest extends TestCase
         self::assertStringContainsString('$employeeContribution = 0;', $controller);
         self::assertStringContainsString('bool $obligatoryDeductionExempt = false', $service);
         self::assertStringContainsString('$hasAdditionalSss', $service);
-        self::assertStringContainsString('withholdingTaxRows($employeeId, $cutoff, $obligatoryDeductionExempt)', $service);
+        self::assertStringContainsString('withholdingTaxRows($employeeId, $cutoff, $coverageType, $obligatoryDeductionExempt)', $service);
         self::assertStringContainsString('CASE WHEN COALESCE(d.obliga,0) = 1', $service);
         self::assertStringContainsString('obligatory-exemption', $script);
         self::assertStringContainsString('ROUTES.exemptionSave', $script);
@@ -141,10 +141,9 @@ class ObligatoryDeductionPayrollContractTest extends TestCase
     {
         $service = $this->source('app/Services/Payroll/PayrollSalaryGenerationService.php');
 
-        self::assertStringContainsString(
-            '$schedulePeriods = $cutoff === 3 ? [3] : [$cutoff, 3];',
-            $service
-        );
+        self::assertStringContainsString('$schedulePeriods = $coverageType === \'weekly\'', $service);
+        self::assertStringContainsString('? [$schedulePeriod]', $service);
+        self::assertStringContainsString(': ($cutoff === 3 ? [3] : [$cutoff, 3]);', $service);
         self::assertStringContainsString(
             "->whereIn('bs.schedtype', \$schedulePeriods)",
             $service

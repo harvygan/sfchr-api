@@ -175,14 +175,17 @@ final class ApproverSetupRedesignIntegrationTest extends TestCase
         self::assertTrue($permissionContext->incompatible($role, [$unrelatedAdminPermission])->contains('id', $unrelatedAdminPermission->id));
     }
 
-    public function test_dedicated_role_missing_one_required_permission_is_ineligible(): void
+    public function test_dedicated_role_missing_one_workflow_permission_remains_visible_but_not_usable_for_that_workflow(): void
     {
         $partial = $this->employee('DedicatedPartial', $this->branch2, $this->hr);
-        $permissions = array_values(array_diff($this->requiredPermissionNames(), ['employee approval leave']));
+        $permissions = array_merge(
+            array_values(array_diff($this->requiredPermissionNames(), ['employee approval leave'])),
+            ['approval']
+        );
         $account = $this->dedicatedAccount($partial, 'dedicated-partial', $permissions);
 
         self::assertFalse($this->resolver->isUsableDepartmentApproverAccount($account));
-        self::assertFalse($this->resolver->departmentSetupCandidates()->contains('id', $partial->id));
+        self::assertTrue($this->resolver->departmentSetupCandidates()->contains('id', $partial->id));
         self::assertContains('leave', $this->resolver->missingWorkflowPermissions($partial));
     }
 

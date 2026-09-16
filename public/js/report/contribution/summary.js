@@ -14,6 +14,21 @@ $(document).ready(function () {
         totals: { total: 0 }
     };
 
+    const summaryPeriodOptions = {
+        regular: [
+            { value: '1', label: '15th of the Month' },
+            { value: '2', label: '30th of the Month' },
+            { value: '3', label: '15th and 30th of the Month' }
+        ],
+        weekly: [
+            { value: '1', label: '1st Week' },
+            { value: '2', label: '2nd Week' },
+            { value: '3', label: '3rd Week' },
+            { value: '4', label: '4th Week' },
+            { value: '5', label: '5th Week' }
+        ]
+    };
+
     const toNum = (v) => {
         const n = Number(String(v ?? 0).replace(/,/g, ''));
         return isNaN(n) ? 0 : n;
@@ -33,6 +48,8 @@ $(document).ready(function () {
     $('#filterContribution').select2({ ...s2, placeholder: 'Select Contribution', allowClear: true });
     $('#filterMonth').select2({ ...s2, minimumResultsForSearch: Infinity });
     $('#filterYear').select2({ ...s2, minimumResultsForSearch: Infinity });
+    $('#filterScheduleType').select2({ ...s2, minimumResultsForSearch: Infinity });
+    syncSummaryPeriodOptions();
     $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
 
     $('#contriSummarySearch').on('keyup', function () {
@@ -46,6 +63,11 @@ $(document).ready(function () {
             loadSummary();
         });
 
+        $('#filterScheduleType').on('change', function () {
+            syncSummaryPeriodOptions();
+            loadSummary();
+        });
+
         loadSummary();
     }
 
@@ -55,7 +77,8 @@ $(document).ready(function () {
                 contribution_id: $('#filterContribution').val(),
                 month: $('#filterMonth').val(),
                 year: $('#filterYear').val(),
-                cutoff: $('#filterCutoff').val()
+                cutoff: $('#filterCutoff').val(),
+                schedule_type: $('#filterScheduleType').val()
             });
 
             window.location = downloadUrl + '?' + params.toString();
@@ -216,7 +239,8 @@ $(document).ready(function () {
                 contribution_id: $('#filterContribution').val(),
                 month: $('#filterMonth').val(),
                 year: $('#filterYear').val(),
-                cutoff: $('#filterCutoff').val()
+                cutoff: $('#filterCutoff').val(),
+                schedule_type: $('#filterScheduleType').val()
             },
             success: function (res) {
                 render(res.data || null);
@@ -239,5 +263,27 @@ $(document).ready(function () {
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#039;');
+    }
+
+    function syncSummaryPeriodOptions() {
+        const scheduleType = $('#filterScheduleType').val() === 'weekly' ? 'weekly' : 'regular';
+        const options = summaryPeriodOptions[scheduleType];
+        const current = String($('#filterCutoff').val() || '1');
+        const selected = options.some(option => option.value === current) ? current : options[0].value;
+
+        if ($('#filterCutoff').hasClass('select2-hidden-accessible')) {
+            $('#filterCutoff').select2('destroy');
+        }
+
+        $('#filterCutoff').empty();
+        options.forEach(function (option) {
+            $('#filterCutoff').append($('<option>', {
+                value: option.value,
+                text: option.label,
+                selected: option.value === selected
+            }));
+        });
+
+        $('#filterCutoff').select2({ ...s2, minimumResultsForSearch: Infinity });
     }
 });

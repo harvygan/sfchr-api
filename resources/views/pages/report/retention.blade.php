@@ -118,14 +118,22 @@
                             <input class="form-control" type="number" id="retentionSummaryYear" value="{{ now()->year }}">
                         </div>
                         <div class="col-xl-3 col-lg-4 col-md-6">
-                            <label class="form-label fw-semibold mb-1" for="retentionSummaryPeriod">Payroll Period / Cutoff</label>
+                            <label class="form-label fw-semibold mb-1" for="retentionSummaryScheduleType">Payroll Type</label>
+                            <select class="form-select" id="retentionSummaryScheduleType">
+                                <option value="regular">Regular Cut-Off</option>
+                                <option value="weekly">Weekly</option>
+                            </select>
+                        </div>
+                        <div class="col-xl-3 col-lg-4 col-md-6">
+                            <label class="form-label fw-semibold mb-1" for="retentionSummaryPeriod">Post Period</label>
                             <select class="form-select" id="retentionSummaryPeriod">
                                 <option value="1">15th Cutoff</option>
                                 <option value="2">30th Cutoff</option>
+                                <option value="3">15th and 30th Cutoff</option>
                             </select>
                         </div>
                     </div>
-                    <div class="form-text mt-2">Canonical Retention deductions are matched by Year, Month, and Cutoff. Flexible payroll coverage dates do not change schedule identity.</div>
+                    <div class="form-text mt-2">Retention deductions are matched by Year, Month, payroll type, and post period.</div>
                 </div>
 
                 <div class="retention-summary-table-shell table-responsive">

@@ -13,6 +13,7 @@ final class CashAdvanceScheduleCalculator
     public const FREQUENCY_SEMI_MONTHLY = 'semi_monthly';
     public const FREQUENCY_MONTHLY_FIRST_CUTOFF = 'monthly_first_cutoff';
     public const FREQUENCY_MONTHLY_MONTH_END = 'monthly_month_end';
+    public const FREQUENCY_WEEKLY = 'weekly';
 
     public function dates(Carbon|string $startDate, int $intervalDays, int $payments): array
     {
@@ -22,6 +23,7 @@ final class CashAdvanceScheduleCalculator
     public function frequencyFromInterval(?int $intervalDays): string
     {
         return match ((int) $intervalDays) {
+            7 => self::FREQUENCY_WEEKLY,
             15 => self::FREQUENCY_SEMI_MONTHLY,
             30 => self::FREQUENCY_MONTHLY_MONTH_END,
             default => throw ValidationException::withMessages(['deduction_interval_days' => 'Deduction frequency must be every payroll or monthly month-end.']),
@@ -32,7 +34,7 @@ final class CashAdvanceScheduleCalculator
     {
         $frequency = strtolower(trim((string) $frequency));
 
-        if (in_array($frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_FIRST_CUTOFF, self::FREQUENCY_MONTHLY_MONTH_END], true)) {
+        if (in_array($frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_FIRST_CUTOFF, self::FREQUENCY_MONTHLY_MONTH_END, self::FREQUENCY_WEEKLY], true)) {
             return $frequency;
         }
 
@@ -41,7 +43,11 @@ final class CashAdvanceScheduleCalculator
 
     public function intervalFromFrequency(string $frequency): int
     {
-        return $this->normalizeFrequency($frequency) === self::FREQUENCY_MONTHLY_MONTH_END ? 30 : 15;
+        return match ($this->normalizeFrequency($frequency)) {
+            self::FREQUENCY_WEEKLY => 7,
+            self::FREQUENCY_MONTHLY_MONTH_END => 30,
+            default => 15,
+        };
     }
 
     /** @return list<PayrollCutoff> */
@@ -59,9 +65,14 @@ final class CashAdvanceScheduleCalculator
         $cursor = $startDate->copy()->startOfMonth();
 
         while (count($dates) < $payments) {
-            $candidates = $frequency === self::FREQUENCY_MONTHLY_MONTH_END
+            $candidates = $frequency === self::FREQUENCY_WEEKLY
+                ? array_values(array_unique(array_map(
+                    fn (int $day) => $cursor->copy()->day(min($day, $cursor->copy()->endOfMonth()->day)),
+                    [7, 14, 21, 28, $cursor->copy()->endOfMonth()->day]
+                )))
+                : ($frequency === self::FREQUENCY_MONTHLY_MONTH_END
                 ? [$cursor->copy()->endOfMonth()]
-                : [$cursor->copy()->day(15), $cursor->copy()->endOfMonth()];
+                : [$cursor->copy()->day(15), $cursor->copy()->endOfMonth()]);
 
             foreach ($candidates as $candidate) {
                 if ($candidate->lt($startDate)) continue;
@@ -86,6 +97,10 @@ final class CashAdvanceScheduleCalculator
         string $coverageType = 'cutoff',
         Carbon|string|null $coverageTo = null
     ): ?string {
+        if ($coverageType === 'weekly' && $period >= 1 && $period <= 5) {
+            return 'week_' . $period;
+        }
+
         if ($coverageType === 'cutoff') {
             return match ($period) {
                 1 => 'first_cutoff',
@@ -109,6 +124,10 @@ final class CashAdvanceScheduleCalculator
     ): bool {
         $sequence = $this->resolvePayrollCutoffSequence($period, $coverageType, $coverageTo);
         $frequency = $this->normalizeFrequency($frequency);
+
+        if ($frequency === self::FREQUENCY_WEEKLY) {
+            return $coverageType === 'weekly' && str_starts_with((string) $sequence, 'week_');
+        }
 
         return $sequence === 'month_end'
             ? in_array($frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_MONTH_END], true)

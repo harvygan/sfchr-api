@@ -11,6 +11,7 @@ use App\Models\EmployeeAccountChargeHistory;
 use App\Models\EmployeeAccountChargeSchedule;
 use Carbon\Carbon;
 use App\ValueObjects\PayrollCutoff;
+use App\ValueObjects\WeeklyPayrollPeriod;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -55,10 +56,20 @@ class EmployeeAccountChargeService
             throw ValidationException::withMessages(['approved_amount' => 'Approved amount cannot exceed the requested amount.']);
         }
 
-        $frequency = $this->cutoffSchedule->normalizeFrequency((string) ($data['deduction_frequency'] ?? ''));
-        $start = $this->cutoffSchedule->resolveNextAvailableForEmployee((int) $cashAdvance->employee_id, $frequency);
-        $end = new PayrollCutoff((int) ($data['end_year'] ?? 0), (int) ($data['end_month'] ?? 0), (int) ($data['end_pay_period'] ?? 0));
-        $cutoffs = $this->cutoffSchedule->enumerate($start, $end, $frequency);
+        $payrollType = strtolower(trim((string) ($data['payroll_type'] ?? 'regular_cutoff')));
+        $isWeekly = $payrollType === 'weekly' || ($data['deduction_frequency'] ?? '') === PayrollDeductionScheduleService::FREQUENCY_WEEKLY;
+        $frequency = $isWeekly
+            ? PayrollDeductionScheduleService::FREQUENCY_WEEKLY
+            : $this->cutoffSchedule->normalizeFrequency((string) ($data['deduction_frequency'] ?? ''));
+        if ($isWeekly) {
+            $start = $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee((int) $cashAdvance->employee_id);
+            $end = new WeeklyPayrollPeriod((int) ($data['end_year'] ?? 0), (int) ($data['end_month'] ?? 0), (int) ($data['end_pay_period'] ?? 0));
+            $cutoffs = $this->cutoffSchedule->enumerateWeekly($start, $end);
+        } else {
+            $start = $this->cutoffSchedule->resolveNextAvailableForEmployee((int) $cashAdvance->employee_id, $frequency);
+            $end = new PayrollCutoff((int) ($data['end_year'] ?? 0), (int) ($data['end_month'] ?? 0), (int) ($data['end_pay_period'] ?? 0));
+            $cutoffs = $this->cutoffSchedule->enumerate($start, $end, $frequency);
+        }
         $basis = 'end_cutoff';
         $numberOfPayments = count($cutoffs);
         $deductionPerPayroll = round($approvedAmount / $numberOfPayments, 2);
@@ -73,7 +84,8 @@ class EmployeeAccountChargeService
         $deductionId = (int) ($data['deduction_id'] ?? $this->cashAdvanceDeductionId());
         $startMonth = $start->month;
         $startYear = $start->year;
-        $startPayPeriod = $start->cutoff;
+        $startPayPeriod = $isWeekly ? $start->period : $start->cutoff;
+        $endPayPeriod = $isWeekly ? $end->period : $end->cutoff;
         $intervalDays = $this->scheduleCalculator->intervalFromFrequency($frequency);
         $remarks = $data['remarks'] ?? null;
 
@@ -93,6 +105,8 @@ class EmployeeAccountChargeService
             $startMonth,
             $startYear,
             $startPayPeriod,
+            $endPayPeriod,
+            $isWeekly,
             $remarks,
             $actorUserId
         ) {
@@ -160,7 +174,7 @@ class EmployeeAccountChargeService
                 'start_pay_period' => $startPayPeriod,
                 'end_month' => $end->month,
                 'end_year' => $end->year,
-                'end_pay_period' => $end->cutoff,
+                'end_pay_period' => $endPayPeriod,
                 'status' => EmployeeAccountCharge::STATUS_APPROVED,
                 'authorized_for_deduction' => true,
                 'authorized_at' => $cashAdvance->authorized_at,
@@ -172,7 +186,7 @@ class EmployeeAccountChargeService
                 'updated_by' => $actorUserId,
             ]);
 
-            $this->generateCanonicalSchedule($charge, $cutoffs, $approvedAmount);
+            $this->generateCanonicalSchedule($charge, $cutoffs, $approvedAmount, $isWeekly ? 'weekly' : 'cutoff');
 
             $this->writeHistory(
                 charge: $charge,
@@ -197,7 +211,7 @@ class EmployeeAccountChargeService
                 cashAdvance: $cashAdvance,
                 action: 'amortization_schedule_created',
                 description: sprintf(
-                    'Created cash-advance amortization plan: charge_id=%d, start_date=%s, frequency=%s, planned_payments=%d, projected_end_date=%s.',
+                    'Created cash-advance amortization plan: charge_id=%d, start_period=%s, frequency=%s, planned_payments=%d, projected_end_period=%s.',
                     (int) $charge->id,
                     $start->label(),
                     $frequency,
@@ -438,7 +452,7 @@ class EmployeeAccountChargeService
         }
     }
 
-    private function generateCanonicalSchedule(EmployeeAccountCharge $charge, array $cutoffs, float $approvedAmount): void
+    private function generateCanonicalSchedule(EmployeeAccountCharge $charge, array $cutoffs, float $approvedAmount, string $coverageType = 'cutoff'): void
     {
         $charge->schedules()->delete();
         $count = count($cutoffs);
@@ -457,13 +471,17 @@ class EmployeeAccountChargeService
                 'scheduled_deduction_date' => null,
                 'payroll_month' => $cutoff->month,
                 'payroll_year' => $cutoff->year,
-                'payroll_period' => $cutoff->cutoff,
+                // Regular periods use 1-2. Weekly periods use 4-8 so they
+                // cannot inherit a Regular Cut-Off schedule with the same
+                // visible period number.
+                'payroll_period' => $coverageType === 'weekly' ? $cutoff->period + 3 : $cutoff->cutoff,
+                'payroll_coverage_type' => $coverageType,
                 'scheduled_amount' => round($amount, 2),
                 'normal_amount' => round($amount, 2),
                 'deducted_amount' => 0,
                 'remaining_after' => $remaining,
                 'status' => EmployeeAccountChargeSchedule::STATUS_PENDING,
-                'due_date' => null,
+                'due_date' => $this->scheduleDueDate($cutoff->month, $cutoff->year, $coverageType === 'weekly' ? $cutoff->period + 3 : $cutoff->cutoff, $coverageType),
             ]);
         }
     }
@@ -479,12 +497,18 @@ class EmployeeAccountChargeService
         return [(int) $date->month, (int) $date->year, 1];
     }
 
-    private function scheduleDueDate(int $month, int $year, int $period): string
+    private function scheduleDueDate(int $month, int $year, int $period, string $coverageType = 'cutoff'): string
     {
         $date = Carbon::create($year, $month, 1);
 
-        return $period === 1
-            ? $date->day(15)->toDateString()
-            : $date->endOfMonth()->toDateString();
+        if ($coverageType === 'weekly') {
+            $visiblePeriod = $period - 3;
+            $daysInMonth = $date->daysInMonth;
+            $day = min($visiblePeriod * 7, $daysInMonth);
+
+            return $date->day($day)->toDateString();
+        }
+
+        return $period === 1 ? $date->day(15)->toDateString() : $date->endOfMonth()->toDateString();
     }
 }

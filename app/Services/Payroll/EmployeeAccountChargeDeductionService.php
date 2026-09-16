@@ -14,6 +14,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class EmployeeAccountChargeDeductionService
 {
@@ -169,7 +170,10 @@ class EmployeeAccountChargeDeductionService
         ?string $payrollRunKey = null
     ): Collection
     {
-        if (!in_array($period, [1, 2], true)) {
+        if ($coverageType === 'weekly' && !in_array($period, [1, 2, 3, 4, 5], true)) {
+            return collect();
+        }
+        if ($coverageType !== 'weekly' && !in_array($period, [1, 2], true)) {
             return collect();
         }
 
@@ -200,7 +204,9 @@ class EmployeeAccountChargeDeductionService
                 // Canonical account-charge schedules are owned by payroll
                 // year + month + post period. Coverage type and dates remain
                 // audit metadata and must not suppress a matching schedule.
-                $schedules = $charge->schedules()->where('payroll_month', $month)->where('payroll_year', $year)->where('payroll_period', $period)
+                $schedulePeriod = $coverageType === 'weekly' ? $period + 3 : $period;
+                $schedules = $charge->schedules()->where('payroll_month', $month)->where('payroll_year', $year)->where('payroll_period', $schedulePeriod)
+                    ->when(Schema::hasColumn('employee_account_charge_schedules', 'payroll_coverage_type'), fn ($query) => $query->where('payroll_coverage_type', $coverageType))
                     ->whereIn('status', [EmployeeAccountChargeSchedule::STATUS_PENDING, EmployeeAccountChargeSchedule::STATUS_PARTIAL])->get();
             }
             if ($schedules->isEmpty()) continue;

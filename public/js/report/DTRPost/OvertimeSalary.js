@@ -145,6 +145,7 @@ $(document).ready(function () {
         if (value === '1') return '15';
         if (value === '2') return '30';
         if (value === '3') return '1530';
+        if (['4', '5', '6', '7', '8'].includes(value)) return value;
         return '30';
     }
 

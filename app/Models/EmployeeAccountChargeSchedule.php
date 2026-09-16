@@ -72,6 +72,13 @@ class EmployeeAccountChargeSchedule extends Model
 
     public function payrollCutoffLabel(): string
     {
+        if ($this->payroll_coverage_type === 'weekly' && $this->payroll_period && (int) $this->payroll_period >= 4 && (int) $this->payroll_period <= 8) {
+            $period = (int) $this->payroll_period - 3;
+            return sprintf('%d%s Week', $period, match ($period) {
+                1 => 'st', 2 => 'nd', 3 => 'rd', default => 'th',
+            });
+        }
+
         if ($this->payroll_year && $this->payroll_month && in_array((int) $this->payroll_period, [1, 2], true)) {
             return (new PayrollCutoff(
                 (int) $this->payroll_year,

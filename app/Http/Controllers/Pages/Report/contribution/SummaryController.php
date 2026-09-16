@@ -12,6 +12,8 @@ use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Response;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -76,7 +78,7 @@ class SummaryController extends Controller
                 $filters['contribution_id']
             ) . ', month=' . $this->formatMonthReference($filters['month'])
             . ', year=' . ($filters['year'] ? (string) $filters['year'] : 'All years')
-            . ', cutoff=' . $this->formatCutoffReference($filters['cutoff']) . '.'
+            . ', cutoff=' . $this->formatCutoffReference($filters['cutoff'], $filters['schedule_type']) . '.'
         );
 
         return Response::streamDownload(function () use ($payload) {
@@ -161,6 +163,7 @@ class SummaryController extends Controller
             ->when(!empty($filters['month']), fn ($q) => $q->where('pr.lmnth', (int) $filters['month']))
             ->when(!empty($filters['year']), fn ($q) => $q->where('pr.lyr', (int) $filters['year']))
             ->when(!empty($filters['cutoff']), fn ($q) => $q->where('pr.payprd', (int) $filters['cutoff']))
+            ->tap(fn ($query) => $this->scopeCoverageType($query, $filters['schedule_type']))
             ->groupBy('b.id', 'b.name')
             ->orderBy('b.name')
             ->selectRaw('b.id as branch_id, b.name as branch_name, COALESCE(SUM(pr.eeamt),0) as employee_share, COALESCE(SUM(pr.eramt),0) as employer_share, COALESCE(SUM(COALESCE(pr.eeamt,0) + COALESCE(pr.eramt,0)),0) as total')
@@ -227,6 +230,9 @@ class SummaryController extends Controller
                 'withholding_tax' => (float) $totals['withholding_tax'],
                 'total' => (float) $totals['total'],
             ],
+            'schedule_type' => $filters['schedule_type'],
+            'period' => $filters['cutoff'],
+            'period_label' => $this->formatCutoffReference($filters['cutoff'], $filters['schedule_type']),
         ];
     }
 
@@ -236,7 +242,8 @@ class SummaryController extends Controller
             'contribution_id' => ['nullable', 'integer'],
             'month'           => ['nullable', 'integer', 'between:1,12'],
             'year'            => ['nullable', 'integer', 'between:2000,2100'],
-            'cutoff'          => ['nullable', 'integer', 'in:1,2,3'],
+            'schedule_type'   => ['nullable', Rule::in(['regular', 'weekly'])],
+            'cutoff'          => ['nullable', 'integer', Rule::in($this->periodOptions((string) $request->input('schedule_type', 'regular')))],
         ]);
 
         return [
@@ -244,6 +251,7 @@ class SummaryController extends Controller
             'month'           => !empty($validated['month']) ? (int) $validated['month'] : null,
             'year'            => !empty($validated['year']) ? (int) $validated['year'] : null,
             'cutoff'          => !empty($validated['cutoff']) ? (int) $validated['cutoff'] : null,
+            'schedule_type'   => $validated['schedule_type'] ?? 'regular',
         ];
     }
 
@@ -291,14 +299,47 @@ class SummaryController extends Controller
         };
     }
 
-    private function formatCutoffReference(?int $cutoff): string
+    private function periodOptions(string $scheduleType): array
     {
+        return strtolower(trim($scheduleType)) === 'weekly' ? [1, 2, 3, 4, 5] : [1, 2, 3];
+    }
+
+    private function formatCutoffReference(?int $cutoff, string $scheduleType = 'regular'): string
+    {
+        if (strtolower(trim($scheduleType)) === 'weekly') {
+            return match ($cutoff) {
+                1 => '1st Week',
+                2 => '2nd Week',
+                3 => '3rd Week',
+                4 => '4th Week',
+                5 => '5th Week',
+                default => 'All weeks',
+            };
+        }
+
         return match ($cutoff) {
-            1 => '1st cutoff',
-            2 => '2nd cutoff',
-            3 => 'Whole month',
-            default => 'All cutoffs',
+            1 => '15th of the Month',
+            2 => '30th of the Month',
+            3 => '15th and 30th of the Month',
+            default => 'All periods',
         };
+    }
+
+    private function scopeCoverageType($query, string $scheduleType): void
+    {
+        if (!Schema::hasColumn('payrelease', 'payroll_coverage_type')) {
+            return;
+        }
+
+        if (strtolower(trim($scheduleType)) === 'weekly') {
+            $query->whereRaw("LOWER(TRIM(COALESCE(pr.payroll_coverage_type, ''))) = 'weekly'");
+            return;
+        }
+
+        $query->where(function ($scope) {
+            $scope->whereNull('pr.payroll_coverage_type')
+                ->orWhereRaw("LOWER(TRIM(COALESCE(pr.payroll_coverage_type, ''))) IN ('cutoff', 'custom', '')");
+        });
     }
 
     private function writeActivityLog(

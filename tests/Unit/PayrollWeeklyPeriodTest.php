@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Services\Payroll\PayrollSalaryGenerationService;
+use App\Services\CashAdvanceScheduleCalculator;
+use App\Services\PayrollDeductionScheduleService;
+use App\ValueObjects\WeeklyPayrollPeriod;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 
@@ -54,5 +57,29 @@ final class PayrollWeeklyPeriodTest extends TestCase
             ['2026-08-01', '2026-08-31'],
             $service->resolveRange(8, 2026, 3)
         );
+    }
+
+    public function test_weekly_schedule_periods_advance_and_enumerate_separately_from_regular_cutoffs(): void
+    {
+        $service = new PayrollDeductionScheduleService();
+        $start = $service->weeklyFilingWindowCandidate('2026-09-16');
+        $end = new WeeklyPayrollPeriod(2026, 10, 2);
+        $rows = $service->enumerateWeekly($start, $end);
+
+        self::assertSame('2026-09-3', $start->key());
+        self::assertSame('2026-09-3', $rows[0]->key());
+        self::assertSame('2026-10-2', $rows[array_key_last($rows)]->key());
+        self::assertSame(5, count($rows));
+        self::assertSame('September 2026 — 3rd Week', $start->label());
+    }
+
+    public function test_cash_advance_weekly_projected_dates_follow_the_same_week_boundaries(): void
+    {
+        $dates = (new CashAdvanceScheduleCalculator())->payrollDates('2026-09-16', 'weekly', 3);
+
+        self::assertSame(['2026-09-21', '2026-09-28', '2026-09-30'], array_map(
+            static fn ($date): string => $date->toDateString(),
+            $dates
+        ));
     }
 }
