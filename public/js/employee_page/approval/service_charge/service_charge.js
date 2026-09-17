@@ -9,7 +9,7 @@ let selectedId = null;
 
 $(function () {
     modal = new bootstrap.Modal(document.getElementById('scaModal'));
-    if ($.fn.select2) $('#scaStatus').select2({ width: '170px' });
+    if ($.fn.select2) $('#scaStatus').select2({ width: '100%' });
     table = $('#scaTable').DataTable({
         paging: true,
         searching: true,
@@ -45,6 +45,31 @@ function badge(status) {
     return `<span class="badge ${cls}">${escapeHtml(label)}</span>`;
 }
 
+function monthOptions(selected) {
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    return months.map(function (label, index) {
+        const value = String(index + 1);
+        return `<option value="${value}"${value === String(selected || '') ? ' selected' : ''}>${label}</option>`;
+    }).join('');
+}
+
+function yearOptions(selected) {
+    const currentYear = new Date().getFullYear();
+    const years = new Set([Number(selected || 0), ...Array.from({ length: 11 }, (_, index) => currentYear - index)].filter(Boolean));
+    return Array.from(years).sort((a, b) => b - a).map(function (year) {
+        return `<option value="${year}"${String(year) === String(selected || '') ? ' selected' : ''}>${year}</option>`;
+    }).join('');
+}
+
+function periodOptions(scheduleType, selected) {
+    const options = scheduleType === 'weekly'
+        ? [[1, '1st Week'], [2, '2nd Week'], [3, '3rd Week'], [4, '4th Week'], [5, '5th Week']]
+        : [[1, '15th of the Month'], [2, '30th of the Month'], [3, '15th and 30th of the Month']];
+    return '<option value="">Select period</option>' + options.map(function ([value, label]) {
+        return `<option value="${value}"${String(value) === String(selected || '') ? ' selected' : ''}>${label}</option>`;
+    }).join('');
+}
+
 function loadRows() {
     ajax({ url: ROUTES.list, data: { status: $('#scaStatus').val() } }).done(function (res) {
         table.clear();
@@ -67,29 +92,88 @@ function showRow(id) {
     ajax({ url: route(ROUTES.show, id) }).done(function (res) {
         const row = res.data || {};
         selectedId = row.id;
+        const filingDate = row.filing_date ? new Date(`${row.filing_date}T00:00:00`) : new Date();
+        const selectedMonth = row.payroll_month || filingDate.getMonth() + 1;
+        const selectedYear = row.payroll_year || filingDate.getFullYear();
+        const selectedSchedule = row.schedule_type || 'regular';
+        const canApprove = Boolean(PERMISSIONS.approve && row.can_approve);
+        const periodAssignment = canApprove
+            ? `
+                <div class="col-12">
+                  <div class="border rounded p-3 bg-light">
+                    <div class="fw-semibold mb-2">Payroll Period Assignment</div>
+                    <div class="row g-2">
+                      <div class="col-md-3"><label class="form-label small mb-1">Payroll Month</label><select id="scaPayrollMonth" class="form-select form-select-sm">${monthOptions(selectedMonth)}</select></div>
+                      <div class="col-md-3"><label class="form-label small mb-1">Payroll Year</label><select id="scaPayrollYear" class="form-select form-select-sm">${yearOptions(selectedYear)}</select></div>
+                      <div class="col-md-3"><label class="form-label small mb-1">Schedule Type</label><select id="scaScheduleType" class="form-select form-select-sm"><option value="regular"${selectedSchedule === 'regular' ? ' selected' : ''}>Regular Cut-Off</option><option value="weekly"${selectedSchedule === 'weekly' ? ' selected' : ''}>Weekly</option></select></div>
+                      <div class="col-md-3"><label class="form-label small mb-1">Post Period</label><select id="scaPeriod" class="form-select form-select-sm">${periodOptions(selectedSchedule, row.period)}</select></div>
+                    </div>
+                    <small class="text-muted d-block mt-2">Choose the payroll period before approving this filing.</small>
+                  </div>
+                </div>`
+            : `<div class="col-12"><strong>Payroll Period:</strong><br>${escapeHtml(row.payroll_period_text || 'Not yet assigned by HR')}</div>`;
         $('#scaDetails').html(`
           <div class="row g-3">
             <div class="col-md-6"><strong>Employee:</strong><br>${escapeHtml(row.employee_name || '')}</div>
             <div class="col-md-6"><strong>Department:</strong><br>${escapeHtml(row.department || '')}</div>
-            <div class="col-md-6"><strong>Payroll Period:</strong><br>${escapeHtml(row.payroll_period_text || '')}</div>
+            ${periodAssignment}
             <div class="col-md-6"><strong>Amount:</strong><br>${money(row.service_charge_amount)}</div>
             <div class="col-md-6"><strong>Status:</strong><br>${badge(row.status)}</div>
             <div class="col-md-6"><strong>Department Approver:</strong><br>${escapeHtml(row.department_approver || '—')}</div>
             <div class="col-12"><strong>Reason:</strong><br>${escapeHtml(row.reason || '')}</div>
-            <div class="col-12"><strong>Remarks:</strong><br>${escapeHtml(row.remarks || '')}</div>
+            ${row.disapproval_reason ? `<div class="col-12"><strong>Disapproval Reason:</strong><br><span class="text-danger">${escapeHtml(row.disapproval_reason)}</span></div>` : ''}
           </div>
         `);
-        $('#btnScaApprove').toggle(Boolean(PERMISSIONS.approve && row.can_approve));
+        $('#btnScaApprove').toggle(canApprove).text('Approve');
         $('#btnScaDisapprove').toggle(Boolean(PERMISSIONS.disapprove && row.can_disapprove));
+        initPeriodSelects();
+        $('#scaScheduleType').on('change', function () {
+            const $period = $('#scaPeriod');
+            if ($.fn.select2 && $period.hasClass('select2-hidden-accessible')) $period.select2('destroy');
+            $period.html(periodOptions($(this).val(), ''));
+            initPeriodSelects();
+        });
         modal.show();
     });
 }
 
+function initPeriodSelects() {
+    if (!$.fn.select2) return;
+
+    $('#scaPayrollMonth, #scaPayrollYear, #scaScheduleType, #scaPeriod').each(function () {
+        const $select = $(this);
+        if ($select.hasClass('select2-hidden-accessible')) return;
+
+        $select.select2({
+            width: '100%',
+            dropdownParent: $('#scaModal')
+        });
+    });
+}
+
 function approve(id) {
-    ajax({ method: 'POST', url: route(ROUTES.approve, id), data: { _token: CSRF } }).done(function (res) {
+    const period = $('#scaPeriod').val();
+    if (!$('#scaPayrollMonth').val() || !$('#scaPayrollYear').val() || !period) {
+        Swal.fire('Missing payroll period', 'Select the payroll month, year, schedule type, and post period before approving.', 'warning');
+        return;
+    }
+
+    ajax({
+        method: 'POST',
+        url: route(ROUTES.approve, id),
+        data: {
+            payroll_month: $('#scaPayrollMonth').val(),
+            payroll_year: $('#scaPayrollYear').val(),
+            schedule_type: $('#scaScheduleType').val(),
+            period: period,
+            _token: CSRF
+        }
+    }).done(function (res) {
         Swal.fire('Approved', res.message || 'Service charge approved.', 'success');
         modal.hide();
         loadRows();
+    }).fail(function (xhr) {
+        Swal.fire('Failed', xhr.responseJSON?.message || 'Unable to approve service charge.', 'error');
     });
 }
 

@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class EmployeeServiceChargeApprovalController extends Controller
 {
@@ -66,7 +67,7 @@ class EmployeeServiceChargeApprovalController extends Controller
         return response()->json(['status' => true, 'data' => $this->payload($serviceCharge, true)]);
     }
 
-    public function approve(ServiceChargeFiling $serviceCharge): JsonResponse
+    public function approve(Request $request, ServiceChargeFiling $serviceCharge): JsonResponse
     {
         $approver = $this->currentEmployee();
 
@@ -74,10 +75,13 @@ class EmployeeServiceChargeApprovalController extends Controller
             return response()->json(['status' => false, 'message' => 'This service charge filing is not pending for approval.'], 422);
         }
 
+        $period = $this->validatedPeriod($request);
+
         $serviceCharge->update([
             'status' => ServiceChargeFiling::STATUS_DEPARTMENT_APPROVED,
             'checked_by' => (int) $approver->id,
             'checked_at' => now(),
+            ...$period,
             'approved_by' => null,
             'approved_at' => null,
             'disapproved_by' => null,
@@ -129,10 +133,45 @@ class EmployeeServiceChargeApprovalController extends Controller
         return empty($filing->approved_by) || (int) $filing->approved_by === (int) $approver->id;
     }
 
+    private function validatedPeriod(Request $request): array
+    {
+        $validated = $request->validate([
+            'payroll_month' => ['required', 'integer', 'between:1,12'],
+            'payroll_year' => ['required', 'integer', 'between:2000,2100'],
+            'schedule_type' => ['required', Rule::in(['regular', 'weekly'])],
+            'period' => ['required', 'string'],
+        ]);
+
+        $scheduleType = strtolower(trim($validated['schedule_type']));
+        $period = trim($validated['period']);
+        $displayPeriod = (int) $period;
+        $maxPeriod = $scheduleType === 'weekly' ? 5 : 3;
+
+        if ((string) $displayPeriod !== $period || $displayPeriod < 1 || $displayPeriod > $maxPeriod) {
+            throw ValidationException::withMessages([
+                'period' => $scheduleType === 'weekly'
+                    ? 'Weekly service charges must use a post period from 1st Week through 5th Week.'
+                    : 'Regular service charges must use the 15th, 30th, or 15th & 30th post period.',
+            ]);
+        }
+
+        return [
+            'payroll_month' => (int) $validated['payroll_month'],
+            'payroll_year' => (int) $validated['payroll_year'],
+            'payroll_period_id' => $scheduleType === 'regular' ? $displayPeriod : null,
+            'payroll_period' => $scheduleType === 'weekly' ? $displayPeriod + 3 : $displayPeriod,
+        ];
+    }
+
     private function payload(ServiceChargeFiling $filing, bool $details = false): array
     {
         $storagePeriod = (int) ($filing->payroll_period ?: $filing->payroll_period_id);
+        $scheduleType = $this->periodScheduleType($storagePeriod);
+        $displayPeriod = $this->displayPeriod($storagePeriod);
         $periodTitle = $this->periodLabel($storagePeriod);
+        $payrollPeriodText = $periodTitle !== '' && $filing->payroll_month && $filing->payroll_year
+            ? sprintf('%04d-%02d / %s', (int) $filing->payroll_year, (int) $filing->payroll_month, $periodTitle)
+            : 'Not yet assigned by HR';
 
         $data = [
             'id' => (int) $filing->id,
@@ -140,10 +179,14 @@ class EmployeeServiceChargeApprovalController extends Controller
             'employee_name' => $filing->employee ? $this->employeeName($filing->employee) : '',
             'department' => $filing->employee?->department?->name ?? '',
             'filing_date' => optional($filing->filing_date)->format('Y-m-d'),
-            'payroll_period_text' => sprintf('%04d-%02d / %s', (int) $filing->payroll_year, (int) $filing->payroll_month, $periodTitle),
+            'payroll_month' => (int) ($filing->payroll_month ?? 0),
+            'payroll_year' => (int) ($filing->payroll_year ?? 0),
+            'schedule_type' => $scheduleType,
+            'period' => $displayPeriod ?: null,
+            'payroll_period_text' => $payrollPeriodText,
             'service_charge_amount' => (float) $filing->service_charge_amount,
             'reason' => $filing->reason ?? '',
-            'remarks' => $filing->remarks ?? '',
+            'disapproval_reason' => $filing->disapproval_reason ?? '',
             'status' => $filing->status,
             'department_approver' => $filing->departmentApprover?->full_name ?? '',
             'action_label' => 'View',
@@ -183,6 +226,18 @@ class EmployeeServiceChargeApprovalController extends Controller
             8 => '5th Week',
             default => 'N/A',
         };
+    }
+
+    private function periodScheduleType(int $storagePeriod): string
+    {
+        return $storagePeriod >= 4 && $storagePeriod <= 8 ? 'weekly' : 'regular';
+    }
+
+    private function displayPeriod(int $storagePeriod): int
+    {
+        return $this->periodScheduleType($storagePeriod) === 'weekly'
+            ? $storagePeriod - 3
+            : $storagePeriod;
     }
 
     private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void

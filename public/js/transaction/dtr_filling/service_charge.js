@@ -7,7 +7,6 @@ let scTable;
 let scModal;
 let scViewModal;
 let selectedId = null;
-let employeeOptionsLoaded = false;
 
 const SERVICE_CHARGE_PERIOD_OPTIONS = {
     regular: [
@@ -80,18 +79,14 @@ function bindEvents() {
         scTable.search(this.value).draw();
     });
 
-    $('#filterMonth, #filterYear, #filterPeriod, #filterStatus, #filterDepartment, #filterFrom').on('change', loadRows);
+    $('#filterMonth, #filterYear, #filterPeriod, #filterStatus, #filterDepartment').on('change', loadRows);
     $('#filterScheduleType').on('change', function () {
         syncPeriodOptions('#filterPeriod', $(this).val(), '', true);
         loadRows();
     });
 
-    $('#btnAddServiceCharge').on('click', function () {
-        resetForm();
-        scModal.show();
-    });
-
-    $('#btnSaveServiceCharge').on('click', saveRow);
+    $('#btnApproveServiceChargeFromEdit').on('click', function () { saveRow(true); });
+    $('#btnDisapproveServiceChargeFromEdit').on('click', function () { disapproveRow(selectedId); });
 
     $('#scScheduleType').on('change', function () {
         syncPeriodOptions('#scPeriod', $(this).val(), null, false);
@@ -159,7 +154,6 @@ function loadEmployees() {
             (res.data || []).forEach(function (row) {
                 $select.append(`<option value="${row.id}">${escapeHtml(row.name)} ${row.code ? '(' + escapeHtml(row.code) + ')' : ''}</option>`);
             });
-            employeeOptionsLoaded = true;
             if ($.fn.select2) $select.trigger('change.select2');
         });
 }
@@ -173,8 +167,7 @@ function loadRows() {
             period: $('#filterPeriod').val(),
             schedule_type: $('#filterScheduleType').val(),
             status: $('#filterStatus').val(),
-            department_id: $('#filterDepartment').val(),
-            from: $('#filterFrom').val()
+            department_id: $('#filterDepartment').val()
         }
     }).done(function (res) {
         scTable.clear();
@@ -212,19 +205,6 @@ function renderActions(row) {
     return html + '</div>';
 }
 
-function resetForm() {
-    selectedId = null;
-    $('#scId').val('');
-    $('#scEmployee').val('').trigger('change');
-    $('#scFilingDate').val(new Date().toISOString().slice(0, 10));
-    $('#scAmount').val('');
-    $('#scMonth').val($('#filterMonth').val()).trigger('change');
-    $('#scYear').val($('#filterYear').val()).trigger('change');
-    $('#scScheduleType').val('regular').trigger('change');
-    syncPeriodOptions('#scPeriod', 'regular', '1', false);
-    $('#scReason').val('');
-}
-
 function payload() {
     return {
         employee_id: $('#scEmployee').val(),
@@ -239,13 +219,20 @@ function payload() {
     };
 }
 
-function saveRow() {
+function saveRow(approveAfterSave = false) {
     const id = $('#scId').val();
+    if (approveAfterSave && !id) return;
+
     ajax({
         method: 'POST',
         url: id ? route(ROUTES.update, id) : ROUTES.store,
         data: payload()
     }).done(function (res) {
+        if (approveAfterSave) {
+            approveRow(id);
+            return;
+        }
+
         Swal.fire('Saved', res.message || 'Service charge saved.', 'success');
         scModal.hide();
         loadRows();
@@ -257,16 +244,21 @@ function saveRow() {
 function editRow(id) {
     ajax({ url: route(ROUTES.show, id) }).done(function (res) {
         const row = res.data || {};
+        const filingDate = row.filing_date ? new Date(`${row.filing_date}T00:00:00`) : new Date();
+        const payrollMonth = row.payroll_month || filingDate.getMonth() + 1;
+        const payrollYear = row.payroll_year || filingDate.getFullYear();
         selectedId = row.id;
         $('#scId').val(row.id);
         $('#scEmployee').val(row.employee_id).trigger('change');
         $('#scFilingDate').val(row.filing_date);
         $('#scAmount').val(row.service_charge_amount);
-        $('#scMonth').val(row.payroll_month).trigger('change');
-        $('#scYear').val(row.payroll_year).trigger('change');
+        $('#scMonth').val(payrollMonth).trigger('change');
+        $('#scYear').val(payrollYear).trigger('change');
         $('#scScheduleType').val(row.schedule_type || 'regular').trigger('change');
         syncPeriodOptions('#scPeriod', row.schedule_type || 'regular', String(row.period || '1'), false);
         $('#scReason').val(row.reason || '');
+        $('#btnApproveServiceChargeFromEdit').toggleClass('d-none', !(PERMISSIONS.approve && row.can_approve));
+        $('#btnDisapproveServiceChargeFromEdit').toggleClass('d-none', !(PERMISSIONS.disapprove && row.can_disapprove));
         scModal.show();
     });
 }
@@ -301,7 +293,11 @@ function approveRow(id) {
         .done(function (res) {
             Swal.fire('Approved', res.message || 'Service charge approved.', 'success');
             scViewModal.hide();
+            scModal.hide();
             loadRows();
+        })
+        .fail(function (xhr) {
+            Swal.fire('Failed', xhr.responseJSON?.message || 'Unable to approve service charge.', 'error');
         });
 }
 
@@ -334,6 +330,13 @@ function disapproveRow(id) {
     if (detailsModal?.classList.contains('show')) {
         $('#serviceChargeViewModal').one('hidden.bs.modal', openReasonDialog);
         scViewModal.hide();
+        return;
+    }
+
+    const editModal = document.getElementById('serviceChargeModal');
+    if (editModal?.classList.contains('show')) {
+        $('#serviceChargeModal').one('hidden.bs.modal', openReasonDialog);
+        scModal.hide();
         return;
     }
 

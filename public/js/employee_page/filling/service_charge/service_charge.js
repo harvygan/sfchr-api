@@ -5,20 +5,11 @@ const PERMISSIONS = CFG.permissions || {};
 
 let table;
 let modal;
-
-const SERVICE_CHARGE_PERIOD_OPTIONS = {
-    regular: [
-        { value: '1', label: '15th of the Month' },
-        { value: '2', label: '30th of the Month' },
-        { value: '3', label: '15th and 30th of the Month' }
-    ],
-    weekly: [1, 2, 3, 4, 5].map(function (period) {
-        return { value: String(period), label: `${period}${period === 1 ? 'st' : period === 2 ? 'nd' : period === 3 ? 'rd' : 'th'} Week` };
-    })
-};
+let viewModal;
 
 $(function () {
     modal = new bootstrap.Modal(document.getElementById('escModal'));
+    viewModal = new bootstrap.Modal(document.getElementById('escViewModal'));
     initSelects();
     table = $('#escTable').DataTable({
         processing: true,
@@ -38,35 +29,17 @@ $(function () {
 });
 
 function initSelects() {
-    syncPeriodOptions('regular', '1');
     if (!$.fn.select2) return;
 
     $('#escStatus').select2({ width: '100%' });
-    $('#escMonth, #escYear, #escScheduleType, #escPeriod').select2({
-        width: '100%',
-        dropdownParent: $('#escModal')
-    });
-}
-
-function syncPeriodOptions(scheduleType, selectedValue) {
-    const options = SERVICE_CHARGE_PERIOD_OPTIONS[scheduleType] || SERVICE_CHARGE_PERIOD_OPTIONS.regular;
-    const selected = String(selectedValue || options[0].value);
-    const $period = $('#escPeriod');
-
-    $period.empty();
-    options.forEach(function (option) {
-        $period.append(new Option(option.label, option.value, false, option.value === selected));
-    });
-    $period.val(options.some(option => option.value === selected) ? selected : options[0].value);
-    $period.trigger('change');
 }
 
 function bindEvents() {
     $('#escSearch').on('keyup', function () { table.search(this.value).draw(); });
     $('#escStatus').on('change', loadRows);
-    $('#escScheduleType').on('change', function () { syncPeriodOptions($(this).val(), null); });
     $('#btnAddEsc').on('click', function () { resetForm(); modal.show(); });
     $('#btnSaveEsc').on('click', saveRow);
+    $('#escTable tbody').on('click', '.btn-view', function () { viewRow($(this).data('id')); });
     $('#escTable tbody').on('click', '.btn-edit', function () { editRow($(this).data('id')); });
     $('#escTable tbody').on('click', '.btn-cancel', function () { cancelRow($(this).data('id')); });
 }
@@ -97,7 +70,7 @@ function loadRows() {
                 money(row.service_charge_amount),
                 badge(row.status),
                 row.applied_to_payroll ? '<span class="badge bg-success">Yes</span>' : '<span class="badge bg-secondary">No</span>',
-                escapeHtml(row.reason || ''),
+                reasonCell(row),
                 actions(row)
             ]);
         });
@@ -105,19 +78,53 @@ function loadRows() {
     });
 }
 
+function reasonCell(row) {
+    const reason = escapeHtml(row.reason || '');
+    const disapprovalReason = escapeHtml(row.disapproval_reason || '');
+    if (!disapprovalReason) return reason;
+
+    return `${reason ? `${reason}<br>` : ''}<span class="text-danger"><strong>Disapproval:</strong> ${disapprovalReason}</span>`;
+}
+
 function actions(row) {
     let html = '<div class="d-flex justify-content-end gap-1">';
+    html += `<button class="btn btn-outline-primary btn-sm btn-view" data-id="${row.id}" title="View" aria-label="View"><i class="bi bi-eye"></i></button>`;
     if (PERMISSIONS.create && row.can_edit) html += `<button class="btn btn-outline-success btn-sm btn-edit" data-id="${row.id}"><i class="bi bi-pencil-square"></i></button>`;
     if (PERMISSIONS.create && row.can_cancel) html += `<button class="btn btn-outline-danger btn-sm btn-cancel" data-id="${row.id}"><i class="bi bi-trash"></i></button>`;
     return html + '</div>';
+}
+
+function viewRow(id) {
+    ajax({ url: route(ROUTES.show, id) }).done(function (res) {
+        const row = res.data || {};
+        const disapproval = row.disapproval_reason
+            ? `<div class="small text-danger mt-1"><strong>Disapproval reason:</strong> ${escapeHtml(row.disapproval_reason)}</div>`
+            : '';
+        const reason = escapeHtml(row.reason || '—');
+        const approver = escapeHtml(row.department_approver || '—');
+        const payrollPeriod = escapeHtml(row.payroll_period_text || 'Not yet assigned by HR');
+
+        $('#escViewDetails').html(`
+            <div class="row g-3">
+                <div class="col-6"><div class="small text-muted">Filing Date</div><div class="fw-semibold">${escapeHtml(row.filing_date || '—')}</div></div>
+                <div class="col-6"><div class="small text-muted">Amount</div><div class="fw-semibold">${money(row.service_charge_amount)}</div></div>
+                <div class="col-12"><div class="small text-muted">Payroll Period</div><div class="fw-semibold">${payrollPeriod}</div></div>
+                <div class="col-6"><div class="small text-muted">Status</div><div>${badge(row.status)}</div></div>
+                <div class="col-6"><div class="small text-muted">Applied to Payroll</div><div>${row.applied_to_payroll ? '<span class="badge bg-success">Yes</span>' : '<span class="badge bg-secondary">No</span>'}</div></div>
+                <div class="col-12"><div class="small text-muted">Department Approver</div><div class="fw-semibold">${approver}</div></div>
+                <div class="col-12"><div class="small text-muted">Reason</div><div class="border rounded p-2 bg-light">${reason}${disapproval}</div></div>
+            </div>
+        `);
+        viewModal.show();
+    }).fail(function (xhr) {
+        Swal.fire('Failed', xhr.responseJSON?.message || 'Unable to load service charge details.', 'error');
+    });
 }
 
 function resetForm() {
     $('#escId').val('');
     $('#escFilingDate').val(new Date().toISOString().slice(0, 10));
     $('#escAmount').val('');
-    $('#escScheduleType').val('regular').trigger('change');
-    syncPeriodOptions('regular', '1');
     $('#escReason').val('');
 }
 
@@ -132,10 +139,6 @@ function saveRow() {
             id: $('#escId').val(),
             filing_date: $('#escFilingDate').val(),
             service_charge_amount: $('#escAmount').val(),
-            payroll_month: $('#escMonth').val(),
-            payroll_year: $('#escYear').val(),
-            schedule_type: $('#escScheduleType').val(),
-            period: $('#escPeriod').val(),
             reason: $('#escReason').val(),
             _token: CSRF
         }
@@ -156,11 +159,6 @@ function editRow(id) {
         $('#escId').val(row.id);
         $('#escFilingDate').val(row.filing_date);
         $('#escAmount').val(row.service_charge_amount);
-        $('#escMonth').val(row.payroll_month).trigger('change');
-        $('#escYear').val(row.payroll_year).trigger('change');
-        const scheduleType = row.schedule_type || 'regular';
-        $('#escScheduleType').val(scheduleType).trigger('change');
-        syncPeriodOptions(scheduleType, String(row.period || '1'));
         $('#escReason').val(row.reason || '');
         modal.show();
     });

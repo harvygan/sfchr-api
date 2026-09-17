@@ -71,20 +71,16 @@ class EmployeeServiceChargeFilingController extends Controller
         $employee = $this->currentEmployee();
         $validated = $request->validate([
             'id' => ['nullable', 'integer'],
-            'payroll_period_id' => ['nullable', 'integer', 'exists:payperiordrec,id'],
-            'schedule_type' => ['nullable', Rule::in(['regular', 'weekly'])],
-            'period' => ['nullable', 'string'],
-            'payroll_month' => ['required', 'integer', 'between:1,12'],
-            'payroll_year' => ['required', 'integer', 'between:2000,2100'],
             'filing_date' => ['required', 'date'],
             'service_charge_amount' => ['required', 'numeric', 'min:0.01'],
             'reason' => ['nullable', 'string', 'max:1000'],
-            'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $period = $this->resolvePeriodPayload($validated);
-        unset($validated['schedule_type'], $validated['period']);
-        $validated = array_merge($validated, $period);
+        $filingPayload = [
+            'filing_date' => $validated['filing_date'],
+            'service_charge_amount' => $validated['service_charge_amount'],
+            'reason' => $validated['reason'] ?? null,
+        ];
         $resolution = $this->departmentApproverResolver->resolve($employee, 'service_charge', now()->toDateString());
 
         if (!$resolution->approver) {
@@ -108,7 +104,7 @@ class EmployeeServiceChargeFilingController extends Controller
                 return response()->json(['status' => false, 'message' => 'This service charge filing can no longer be edited.'], 422);
             }
 
-            $filing->update(array_merge($validated, $routing, [
+            $filing->update(array_merge($filingPayload, $routing, [
                 // `approved_by` is the person who actually approves the filing;
                 // it must not contain a supervisor merely because the filing was edited.
                 'approved_by' => null,
@@ -118,8 +114,12 @@ class EmployeeServiceChargeFilingController extends Controller
             return response()->json(['status' => true, 'message' => 'Service charge updated successfully.']);
         }
 
-        $filing = ServiceChargeFiling::query()->create(array_merge($validated, [
+        $filing = ServiceChargeFiling::query()->create(array_merge($filingPayload, [
             'employee_id' => (int) $employee->id,
+            'payroll_period_id' => null,
+            'payroll_month' => null,
+            'payroll_year' => null,
+            'payroll_period' => null,
             'status' => ServiceChargeFiling::STATUS_PENDING,
             'filed_by' => (int) $employee->id,
             ...$routing,
@@ -158,9 +158,12 @@ class EmployeeServiceChargeFilingController extends Controller
         $scheduleType = $this->periodScheduleType($storagePeriod);
         $displayPeriod = $this->displayPeriod($storagePeriod);
         $periodId = $scheduleType === 'regular'
-            ? (int) ($filing->payroll_period_id ?: $storagePeriod)
+            ? ((int) ($filing->payroll_period_id ?: $storagePeriod) ?: null)
             : null;
         $periodTitle = $this->periodLabel($storagePeriod);
+        $payrollPeriodText = $filing->payroll_month && $filing->payroll_year && $periodTitle !== 'N/A'
+            ? sprintf('%04d-%02d / %s', (int) $filing->payroll_year, (int) $filing->payroll_month, $periodTitle)
+            : 'Not yet assigned by HR';
 
         return [
             'id' => (int) $filing->id,
@@ -168,67 +171,18 @@ class EmployeeServiceChargeFilingController extends Controller
             'payroll_month' => (int) $filing->payroll_month,
             'payroll_year' => (int) $filing->payroll_year,
             'payroll_period_id' => $periodId,
-            'payroll_period' => $storagePeriod,
+            'payroll_period' => $storagePeriod ?: null,
             'schedule_type' => $scheduleType,
             'period' => $displayPeriod,
-            'payroll_period_text' => sprintf('%04d-%02d / %s', (int) $filing->payroll_year, (int) $filing->payroll_month, $periodTitle !== '' ? $periodTitle : 'N/A'),
+            'payroll_period_text' => $payrollPeriodText,
             'service_charge_amount' => (float) $filing->service_charge_amount,
             'reason' => $filing->reason ?? '',
-            'remarks' => $filing->remarks ?? '',
+            'disapproval_reason' => $filing->disapproval_reason ?? '',
             'status' => $filing->status,
             'department_approver' => $filing->departmentApprover?->full_name ?? '',
             'applied_to_payroll' => (bool) $filing->applied_to_payroll,
             'can_edit' => $this->canModify($filing),
             'can_cancel' => $this->canModify($filing),
-        ];
-    }
-
-    private function resolvePeriodPayload(array $validated): array
-    {
-        $scheduleType = strtolower(trim((string) ($validated['schedule_type'] ?? '')));
-        $period = trim((string) ($validated['period'] ?? ''));
-
-        if ($scheduleType === '' && $period === '') {
-            $scheduleType = 'regular';
-            $period = (string) ($validated['payroll_period_id'] ?? '');
-        }
-
-        if ($scheduleType === 'weekly') {
-            $displayPeriod = (int) $period;
-            if ((string) $displayPeriod !== $period || $displayPeriod < 1 || $displayPeriod > 5) {
-                throw ValidationException::withMessages([
-                    'period' => 'Weekly service charges must use a post period from 1st Week through 5th Week.',
-                ]);
-            }
-
-            return [
-                'payroll_period_id' => null,
-                'payroll_period' => $displayPeriod + 3,
-            ];
-        }
-
-        $displayPeriod = match ($period) {
-            '15' => 1,
-            '30' => 2,
-            '1530' => 3,
-            default => (int) $period,
-        };
-
-        if ((string) $displayPeriod !== $period && !in_array($period, ['15', '30', '1530'], true)) {
-            throw ValidationException::withMessages([
-                'period' => 'Regular service charges must use the 15th, 30th, or 15th & 30th post period.',
-            ]);
-        }
-
-        if ($displayPeriod < 1 || $displayPeriod > 3) {
-            throw ValidationException::withMessages([
-                'period' => 'Regular service charges must use the 15th, 30th, or 15th & 30th post period.',
-            ]);
-        }
-
-        return [
-            'payroll_period_id' => $displayPeriod,
-            'payroll_period' => $displayPeriod,
         ];
     }
 

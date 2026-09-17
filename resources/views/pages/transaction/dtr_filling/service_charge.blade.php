@@ -17,11 +17,6 @@
       </div>
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <input type="text" id="scSearch" class="form-control form-control-sm table-search" placeholder="Search service charge...">
-        @can('transaction service charge filing create')
-        <button type="button" class="btn btn-primary btn-sm px-3" id="btnAddServiceCharge">
-          <i class="bi bi-plus-lg"></i> Add Service Charge
-        </button>
-        @endcan
       </div>
     </div>
 
@@ -74,10 +69,6 @@
                 <option value="{{ $department->id }}">{{ $department->name }}</option>
               @endforeach
             </select>
-          </div>
-          <div class="col-lg-2 col-md-6">
-            <label class="form-label fw-semibold mb-1">Date From</label>
-            <input type="date" class="form-control" id="filterFrom">
           </div>
         </div>
       </div>
@@ -165,7 +156,12 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-primary" id="btnSaveServiceCharge"><i class="bi bi-save"></i> Save</button>
+        @can('transaction service charge filing approve')
+        <button type="button" class="btn btn-success d-none" id="btnApproveServiceChargeFromEdit"><i class="bi bi-check-circle"></i> Approve</button>
+        @endcan
+        @can('transaction service charge filing disapprove')
+        <button type="button" class="btn btn-danger d-none" id="btnDisapproveServiceChargeFromEdit"><i class="bi bi-x-circle"></i> Disapprove</button>
+        @endcan
         <button type="button" class="btn btn-danger" data-bs-dismiss="modal">Close</button>
       </div>
     </div>

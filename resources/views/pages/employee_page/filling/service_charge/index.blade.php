@@ -63,7 +63,7 @@
 </div>
 
 <div class="modal fade employee-filing-modal" id="escModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-centered">
+  <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header">
         <div class="filing-modal-title">
@@ -79,42 +79,18 @@
         <input type="hidden" id="escId">
         <div class="filing-form-section">
         <div class="row g-3">
-          <div class="col-md-3">
+          <div class="col-md-6">
             <label class="form-label fw-semibold">Filing Date</label>
             <input type="date" id="escFilingDate" class="form-control" value="{{ now()->format('Y-m-d') }}">
           </div>
-          <div class="col-md-3">
+          <div class="col-md-6">
             <label class="form-label fw-semibold">Amount</label>
             <input type="number" min="0.01" step="0.01" id="escAmount" class="form-control">
           </div>
-          <div class="col-md-3">
-            <label class="form-label fw-semibold">Schedule Type</label>
-            <select id="escScheduleType" class="form-select">
-              <option value="regular">Regular Cut-Off</option>
-              <option value="weekly">Weekly</option>
-            </select>
+          <div class="col-12">
+            <small class="text-muted mb-2">The HR team will assign the Regular Cut-Off or Weekly payroll period.</small>
           </div>
-          <div class="col-md-3">
-            <label class="form-label fw-semibold">Post Period</label>
-            <select id="escPeriod" class="form-select"></select>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Payroll Month</label>
-            <select id="escMonth" class="form-select">
-              @foreach([1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',6=>'June',7=>'July',8=>'August',9=>'September',10=>'October',11=>'November',12=>'December'] as $id => $name)
-                <option value="{{ $id }}" @selected($id === (int) date('n'))>{{ $name }}</option>
-              @endforeach
-            </select>
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-semibold">Payroll Year</label>
-            <select id="escYear" class="form-select">
-              @for($year = (int) date('Y'); $year >= (int) date('Y') - 10; $year--)
-                <option value="{{ $year }}">{{ $year }}</option>
-              @endfor
-            </select>
-          </div>
-          <div class="col-md-6">
+          <div class="col-12">
             <label class="form-label fw-semibold">Department Approver</label>
             <div class="department-approver-preview" data-department-approver data-department-approver-type="service_charge" data-employee-selector="#escDepartmentApproverEmployee" data-from-selector="#escFilingDate" data-to-selector="#escFilingDate" data-preview-route="{{ route('approval.department-approver-preview') }}">
               <input type="hidden" id="escDepartmentApproverEmployee" value="{{ $employeeId }}">
@@ -125,7 +101,7 @@
           </div>
           <div class="col-md-12">
             <label class="form-label fw-semibold">Reason</label>
-            <textarea id="escReason" class="form-control" rows="3"></textarea>
+            <textarea id="escReason" class="form-control" rows="2"></textarea>
           </div>
         </div>
         </div>
@@ -133,6 +109,27 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-lg me-1"></i> Close</button>
         <button type="button" class="btn btn-primary" id="btnSaveEsc"><i class="bi bi-send me-1"></i> Submit</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal fade employee-filing-modal" id="escViewModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 shadow-lg">
+      <div class="modal-header">
+        <div class="filing-modal-title">
+          <div class="filing-modal-title-icon"><i class="bi bi-receipt"></i></div>
+          <div>
+            <h5 class="modal-title fw-bold mb-0">Service Charge Details</h5>
+            <small>Employee: {{ $employeeName }}</small>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="escViewDetails"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-x-lg me-1"></i> Close</button>
       </div>
     </div>
   </div>
