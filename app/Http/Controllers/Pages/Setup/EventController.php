@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Pages\Setup;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SendEventCreatedPushNotification;
 use App\Models\Event;
 use App\Models\EmployeeModel;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 class EventController extends Controller
@@ -63,11 +65,21 @@ class EventController extends Controller
             });
             $this->logActivity('create', sprintf('Created event: id=%d, title=%s.', $event->id, $event->title));
 
+            try {
+                SendEventCreatedPushNotification::dispatch((int) $event->id)->afterCommit();
+            } catch (\Throwable $e) {
+                Log::error('Event created but push notification could not be queued.', [
+                    'event_id' => $event->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+
             return response()->json(['success' => true, 'message' => 'Event created successfully!', 'data' => $event], 201);
         } catch (ValidationException $e) {
             return response()->json(['success' => false, 'message' => 'Validation failed', 'errors' => $e->errors()], 422);
         } catch (\Throwable $e) {
-            return response()->json(['success' => false, 'message' => 'Something went wrong!', 'error' => $e->getMessage()], 500);
+            Log::error('Event creation failed.', ['error' => $e->getMessage()]);
+            return response()->json(['success' => false, 'message' => 'Something went wrong while creating the event.'], 500);
         }
     }
 
@@ -92,7 +104,8 @@ class EventController extends Controller
         } catch (ValidationException $e) {
             return response()->json(['success' => false, 'message' => 'Validation failed', 'errors' => $e->errors()], 422);
         } catch (\Throwable $e) {
-            return response()->json(['success' => false, 'message' => 'Something went wrong!', 'error' => $e->getMessage()], 500);
+            Log::error('Event update failed.', ['error' => $e->getMessage()]);
+            return response()->json(['success' => false, 'message' => 'Something went wrong while updating the event.'], 500);
         }
     }
 
@@ -112,7 +125,8 @@ class EventController extends Controller
         } catch (ValidationException $e) {
             return response()->json(['success' => false, 'message' => 'Validation failed', 'errors' => $e->errors()], 422);
         } catch (\Throwable $e) {
-            return response()->json(['success' => false, 'message' => 'Failed to delete event.', 'error' => $e->getMessage()], 500);
+            Log::error('Event deletion failed.', ['error' => $e->getMessage()]);
+            return response()->json(['success' => false, 'message' => 'Failed to delete event.'], 500);
         }
     }
 

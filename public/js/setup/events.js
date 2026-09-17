@@ -63,6 +63,9 @@ function saveEvent(e) {
   e.preventDefault();
   const form = new FormData(e.currentTarget);
   const data = Object.fromEntries(form.entries());
+  // Send the form token as well as the shared AJAX header. This keeps event
+  // create/update valid when the page is opened through the LAN IP.
+  data._token = data._token || $('meta[name="csrf-token"]').attr('content') || '';
   data.employee_ids = $('#eventEmployees').val() || [];
   const isUpdate = Boolean(data.id);
   if (!validateEventCoordinates(data)) return;
@@ -83,8 +86,13 @@ function validateEventCoordinates(data) {
 
 function getEventLocation() {
   if (!navigator.geolocation) { showEventGeolocationMessage('Geolocation is not supported by this browser.', true); return; }
+  const localDevelopmentHost = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+  if (!window.isSecureContext && !localDevelopmentHost) {
+    showEventGeolocationMessage('Browser location requires HTTPS on this LAN address. Open http://localhost:8000 on this computer, configure HTTPS for LAN or phone access, or enter the coordinates manually.', true);
+    return;
+  }
   const button = $('#getEventLocation'); button.prop('disabled', true); showEventGeolocationMessage('Getting your current location...', false);
-  navigator.geolocation.getCurrentPosition(position => { $('#eventLatitude').val(position.coords.latitude.toFixed(6)); $('#eventLongitude').val(position.coords.longitude.toFixed(6)); showEventGeolocationMessage('Current location loaded. Review the coordinates before saving.', false); button.prop('disabled', false); }, error => { const messages = { 1: 'Location permission was denied.', 2: 'Your current location is unavailable. Check your device location settings and try again.', 3: 'Unable to determine your location. Check that location services are enabled, then try again.' }; showEventGeolocationMessage(messages[error.code] || 'Unable to get your current location.', true); button.prop('disabled', false); }, { enableHighAccuracy: false, timeout: 30000, maximumAge: 60000 });
+  navigator.geolocation.getCurrentPosition(position => { $('#eventLatitude').val(position.coords.latitude.toFixed(6)); $('#eventLongitude').val(position.coords.longitude.toFixed(6)); showEventGeolocationMessage('Current location loaded. Review the coordinates before saving.', false); button.prop('disabled', false); }, error => { const messages = { 1: 'Location permission was denied. Allow Location for this site in the browser settings, then try again.', 2: 'Your current location is unavailable. Check your device location settings and try again.', 3: 'Unable to determine your location. Check that location services are enabled, then try again.' }; showEventGeolocationMessage(messages[error.code] || 'Unable to get your current location.', true); button.prop('disabled', false); }, { enableHighAccuracy: false, timeout: 30000, maximumAge: 60000 });
 }
 
 function showEventGeolocationMessage(message, isError) { $('#eventGeolocationMessage').text(message).toggleClass('text-danger', isError).toggleClass('text-muted', !isError); if (isError && message) Swal.fire({ icon: 'warning', title: 'Geolocation', text: message }); }

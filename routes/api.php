@@ -14,7 +14,7 @@ Route::prefix('')->middleware(EnsureMobileJson::class)->controller(MobileApiCont
     Route::get('health', 'health'); Route::get('time/now', 'time'); Route::post('login', 'login');
     Route::post('employee/profile', 'profile'); Route::post('location/my', 'location'); Route::post('location/register', 'registerLocation');
     Route::post('register-device', 'registerDevice'); Route::post('check-device', 'checkDevice'); Route::post('unregister-device', 'unregisterDevice');
-    Route::post('device-biometrics', 'deviceBiometrics'); Route::post('device-fcm-token', 'fcm');
+    Route::post('device-biometrics', 'deviceBiometrics'); Route::post('device-fcm-token', 'fcm'); Route::post('device-fcm-token/remove', 'removeFcmToken');
     Route::post('attendance/today', 'attendanceToday'); Route::post('attendance/latest', 'attendanceLatest'); Route::post('attendance/record', 'attendanceRecord');
     Route::post('attendance/history-my', fn (\Illuminate\Http\Request $r, MobileApiController $c) => $c->history($r, true));
     Route::post('attendance/history-all', fn (\Illuminate\Http\Request $r, MobileApiController $c) => $c->history($r, false));

@@ -43,6 +43,7 @@
 <div class="modal fade" id="eventModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <form id="eventForm" class="modal-content border-0 shadow-lg rounded-3">
+            @csrf
             <input type="hidden" name="id">
             <div class="modal-header border-0 pb-0">
                 <div>
@@ -120,5 +121,5 @@ window.eventPermissions = {
     delete: @can('delete events') true @else false @endcan
 };
 </script>
-<script src="{{ asset('js/setup/events.js') }}"></script>
+<script src="{{ asset('js/setup/events.js') }}?v={{ filemtime(public_path('js/setup/events.js')) }}"></script>
 @endsection

@@ -58,8 +58,6 @@ final class MobileApiController
         $e = $this->mobile->employee(null, (string) $request->ecode);
         if (!$e) return $this->fail('Employee code not found', 404);
         $device = trim((string) $request->device_id);
-        $existingEmployee = DB::table('empdev')->where('emid', $e->id)->first();
-        if ($existingEmployee && (string) $existingEmployee->device_id !== $device) return $this->fail('This employee is already registered on another device.', 409);
         $owner = DB::table('empdev')->where('device_id', $device)->first();
         if ($owner && (int) $owner->emid !== (int) $e->id) return $this->fail('This device is already registered to another employee.', 409);
         DB::table('empdev')->updateOrInsert(['emid' => $e->id, 'device_id' => $device], ['platform' => (string) ($request->platform ?? 'unknown'), 'device_name' => $request->device_name, 'biometric_enabled' => 0, 'biometric_type' => 'unknown', 'registered_at' => now(), 'last_seen_at' => now()]);
@@ -80,16 +78,37 @@ final class MobileApiController
     public function deviceBiometrics(Request $request): JsonResponse
     {
         if ($error = $this->input($request, ['emid', 'device_id'])) return $error;
-        $updated = DB::table('empdev')->where('emid', (int) $request->emid)->where('device_id', (string) $request->device_id)->update(['biometric_enabled' => (int) ($request->biometric_enabled ?? 1), 'biometric_type' => strtolower((string) ($request->biometric_type ?? 'unknown')), 'last_seen_at' => now()]);
-        return $updated ? $this->ok() : $this->fail('Device not registered for this employee', 404);
+        $device = DB::table('empdev')->where('emid', (int) $request->emid)->where('device_id', trim((string) $request->device_id));
+        if (!$device->exists()) return $this->fail('Device not registered for this employee', 404);
+        $device->update(['biometric_enabled' => (int) ($request->biometric_enabled ?? 1), 'biometric_type' => strtolower((string) ($request->biometric_type ?? 'unknown')), 'last_seen_at' => now()]);
+        return $this->ok();
     }
 
     public function fcm(Request $request): JsonResponse
     {
         if ($error = $this->input($request, ['device_id', 'fcm_token'])) return $error;
         $r = $this->mobile->resolve($request->all()); if (!$r['emid']) return $this->fail('emid or ecode is required');
-        DB::table('empdev')->where('emid', $r['emid'])->where('device_id', (string) $request->device_id)->update(['fcm_token' => (string) $request->fcm_token, 'fcm_updated_at' => now(), 'last_seen_at' => now()]);
+        $device = DB::table('empdev')->where('emid', $r['emid'])->where('device_id', trim((string) $request->device_id));
+        if (!$device->exists()) return $this->fail('Device not registered for this employee', 404);
+        $device->update([
+            'fcm_token' => trim((string) $request->fcm_token),
+            'fcm_token_updated_at' => now(),
+            'fcm_updated_at' => now(),
+            'last_seen_at' => now(),
+        ]);
         return $this->ok(['emid' => $r['emid'], 'device_id' => $request->device_id]);
+    }
+
+    public function removeFcmToken(Request $request): JsonResponse
+    {
+        if ($error = $this->input($request, ['device_id', 'fcm_token'])) return $error;
+        $r = $this->mobile->resolve($request->all()); if (!$r['emid']) return $this->fail('emid or ecode is required');
+        $updated = DB::table('empdev')
+            ->where('emid', $r['emid'])
+            ->where('device_id', trim((string) $request->device_id))
+            ->where('fcm_token', trim((string) $request->fcm_token))
+            ->update(['fcm_token' => null, 'fcm_token_updated_at' => now(), 'fcm_updated_at' => now(), 'last_seen_at' => now()]);
+        return $updated ? $this->ok(['removed' => true]) : $this->ok(['removed' => false]);
     }
 
     public function unregisterDevice(Request $request): JsonResponse { if ($error = $this->input($request, ['device_id'])) return $error; return $this->ok(['deleted' => DB::table('empdev')->where('device_id', trim((string) $request->device_id))->delete()]); }
@@ -242,6 +261,6 @@ final class MobileApiController
             DB::raw('1 as is_open'),
         ];
     }
-    public function notifications(Request $request): JsonResponse { $r = $this->mobile->resolve($request->query()); if (!$r['emid']) return $this->fail('emid or ecode is required'); $q = DB::table('emp_notification as n')->leftJoin('dtrevent as e','e.id','=','n.event_id')->where('n.emid',$r['emid']); if ($request->boolean('unreadOnly')) $q->where('n.is_read',0); return $this->ok(['rows' => $q->orderByDesc('n.created_at')->limit(min((int) ($request->limit ?? 20),100))->get(['n.*','e.event_name','e.event_location','e.event_date','e.time_start','e.time_end']), 'resolved_identity' => ['emid' => $r['emid'], 'ecode' => $r['ecode']]]); }
+    public function notifications(Request $request): JsonResponse { $r = $this->mobile->resolve($request->query()); if (!$r['emid']) return $this->fail('emid or ecode is required'); $q = DB::table('emp_notification as n')->leftJoin('events as e','e.id','=','n.event_id')->where('n.emid',$r['emid']); if ($request->boolean('unreadOnly')) $q->where('n.is_read',0); return $this->ok(['rows' => $q->orderByDesc('n.created_at')->limit(min((int) ($request->limit ?? 20),100))->get(['n.*','e.title as event_name','e.address as event_location','e.event_date','e.event_time as time_start']), 'resolved_identity' => ['emid' => $r['emid'], 'ecode' => $r['ecode']]]); }
     public function notificationRead(Request $request): JsonResponse { if ($request->boolean('mark_all')) { $r=$this->mobile->resolve($request->all()); $updated=DB::table('emp_notification')->where('emid',$r['emid'])->where('is_read',0)->update(['is_read'=>1,'read_at'=>now()]); } else { if ($error=$this->input($request,['id'])) return $error; $updated=DB::table('emp_notification')->where('id',(int)$request->id)->update(['is_read'=>1,'read_at'=>now()]); } return $this->ok(['updated'=>$updated]); }
 }
