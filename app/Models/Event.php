@@ -18,12 +18,18 @@ class Event extends Model
         'address',
         'latitude',
         'longitude',
+        'geofence_radius',
+        'geofence_unit',
+        'geofence_shape',
+        'geofence_polygon',
     ];
 
     protected $casts = [
         'event_date' => 'date:Y-m-d',
         'latitude' => 'decimal:7',
         'longitude' => 'decimal:7',
+        'geofence_radius' => 'decimal:3',
+        'geofence_polygon' => 'array',
     ];
 
     public function assignments()

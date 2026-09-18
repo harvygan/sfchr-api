@@ -2,6 +2,19 @@
 
 @section('title', 'Events')
 
+@push('styles')
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" crossorigin="anonymous">
+<style>
+    #eventLocationMap { height: 340px; min-height: 280px; border: 1px solid var(--bs-border-color); border-radius: .375rem; overflow: hidden; background: #f8f9fa; }
+    #eventLocationResults { top: 100%; left: 0; max-height: 220px; overflow-y: auto; z-index: 1060; }
+    #eventLocationResults .list-group-item { cursor: pointer; }
+    #eventLocationResults .list-group-item:hover { background-color: var(--bs-light); }
+    #eventLocationMap .leaflet-control-attribution { font-size: 10px; }
+    #eventLocationMap .leaflet-draw-toolbar a { background-color: #fff; }
+</style>
+@endpush
+
 @section('content')
 <div id="events" class="page-section">
     <div class="card border-0 shadow-sm">
@@ -81,6 +94,14 @@
                     </div>
                     <div class="col-12">
                         <label class="form-label">Location / Geolocation</label>
+                        <div class="mb-3 position-relative">
+                            <label class="form-label small text-muted mb-1" for="eventLocationSearch">Search location</label>
+                            <input type="search" class="form-control" id="eventLocationSearch" autocomplete="off" placeholder="Search an address, establishment, barangay, city, or landmark">
+                            <div id="eventLocationResults" class="list-group position-absolute w-100 d-none"></div>
+                            <small class="text-muted">Select a result, click the map, or drag the pin to set the event location.</small>
+                        </div>
+                        <div id="eventLocationMap" role="application" aria-label="Event location map"></div>
+                        <small class="text-muted d-block mt-2">Click anywhere on the map to place the pin. Use the map controls to zoom or edit a boundary.</small>
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="form-label small text-muted mb-1" for="eventLatitude">Latitude</label>
@@ -91,7 +112,35 @@
                                 <input type="number" class="form-control" id="eventLongitude" name="longitude" min="-180" max="180" step="0.0000001" inputmode="decimal" placeholder="e.g. 121.654321">
                             </div>
                         </div>
-                        <button type="button" class="btn btn-outline-secondary btn-sm mt-3" id="getEventLocation"><i class="fas fa-location-crosshairs me-1"></i> Get Current Location</button>
+                        <div class="row g-3 mt-1">
+                            <div class="col-md-4">
+                                <label class="form-label small text-muted mb-1" for="eventGeofenceRadius">Range / Radius</label>
+                                <input type="number" class="form-control" id="eventGeofenceRadius" name="geofence_radius" min="0.001" step="0.001" inputmode="decimal" value="100">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small text-muted mb-1" for="eventGeofenceUnit">Unit</label>
+                                <select class="form-select" id="eventGeofenceUnit" name="geofence_unit">
+                                    <option value="meters">Meters</option>
+                                    <option value="kilometers">Kilometers</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small text-muted mb-1" for="eventGeofenceShape">Geofence shape</label>
+                                <select class="form-select" id="eventGeofenceShape" name="geofence_shape">
+                                    <option value="circle">Circle</option>
+                                    <option value="polygon">Polygon</option>
+                                    <option value="square">Square</option>
+                                    <option value="rectangle">Rectangle</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="getEventLocation"><i class="fas fa-location-crosshairs me-1"></i> Get Current Location</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="eventDrawPolygon"><i class="fas fa-draw-polygon me-1"></i> Draw Boundary</button>
+                            <button type="button" class="btn btn-outline-danger btn-sm" id="eventClearPolygon"><i class="fas fa-eraser me-1"></i> Clear Boundary</button>
+                        </div>
+                        <input type="hidden" id="eventGeofencePolygon" name="geofence_polygon" value="">
+                        <div id="eventPolygonMessage" class="small text-muted mt-2">For a polygon, square, or rectangle, use Draw Boundary, then drag the points to refine it.</div>
                         <div id="eventGeolocationMessage" class="small mt-2" role="status" aria-live="polite"></div>
                     </div>
                 </div>
@@ -121,5 +170,7 @@ window.eventPermissions = {
     delete: @can('delete events') true @else false @endcan
 };
 </script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js" crossorigin="anonymous"></script>
 <script src="{{ asset('js/setup/events.js') }}?v={{ filemtime(public_path('js/setup/events.js')) }}"></script>
 @endsection
