@@ -8,7 +8,6 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\Ovtimereq;
 use App\Services\DTR\OvertimeRegularScheduleService;
-use App\Services\Employee\ApprovalNotificationService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -22,8 +21,7 @@ class EmployeeOvertimeRequestApprovalController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
-        private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService,
-        private readonly ApprovalNotificationService $approvalNotificationService
+        private readonly OvertimeRegularScheduleService $overtimeRegularScheduleService
     ) {
         $this->middleware('permission:employee approval overtime request')->only([
             'index',
@@ -40,8 +38,6 @@ class EmployeeOvertimeRequestApprovalController extends Controller
 
         $approver = $this->currentEmployee();
 
-        $this->approvalNotificationService->markOvertimeRequestApprovalsRead(Auth::user());
-
         $this->writeActivityLog(
             activity: 'Viewed employee overtime request approval page: approver=' . $this->formatEmployeeReference($approver) . '.',
             employeeId: (int) $approver->id
@@ -55,11 +51,6 @@ class EmployeeOvertimeRequestApprovalController extends Controller
         abort_unless(auth()->user()?->can('employee approval overtime request'), 403);
 
         $approver = $this->currentEmployee();
-
-        // The list endpoint is also a valid entry point for the page's AJAX
-        // table, so mark the currently pending overtime requests as seen here
-        // as well as in index().
-        $this->approvalNotificationService->markOvertimeRequestApprovalsRead(Auth::user());
 
         $validated = $request->validate([
             'from'   => ['nullable', 'date'],

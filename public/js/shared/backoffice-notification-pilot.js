@@ -2,52 +2,60 @@
     const config = window.backOfficeNotificationPilotConfig || {};
     const intervalMs = Number(config.pollIntervalMs) > 0 ? Number(config.pollIntervalMs) : 5000;
 
-    if (!config.backOfficeOvertimeRequestUrl && !config.employeeOvertimeRequestUrl) {
+    if (!config.notificationStatusUrl) {
         return;
     }
 
     let requestInFlight = false;
 
-    function syncDot({ category, ribbon, ariaLabel, hasUnread, tabHasUnread }) {
+    function syncCategory(category, state) {
         const tile = document.querySelector(`[data-live-notification-category="${category}"]`);
-        const tab = document.querySelector(`.rb-tab[data-ribbon="${ribbon}"]`);
+        const hasUnread = state?.has_unread === true;
+        const ariaLabel = state?.label || 'New notification';
 
-        if (tile) {
-            let tileDot = tile.querySelector(
-                `[data-notification-dot-category="${category}"], [data-live-notification-dot="${category}"]`
-            );
-
-            if (hasUnread && !tileDot) {
-                tileDot = document.createElement('span');
-                tileDot.className = 'rb-tile-dot';
-                tileDot.dataset.liveNotificationDot = category;
-                tileDot.setAttribute('aria-label', ariaLabel);
-                tile.appendChild(tileDot);
-            } else if (!hasUnread && tileDot) {
-                tileDot.remove();
-            }
+        if (!tile) {
+            return;
         }
 
-        if (tab) {
-            const liveTabDot = tab.querySelector(`[data-live-notification-dot="${category}"]`);
-            const markedTabDot = tab.querySelector(`[data-notification-tab-dot="${category}"]`);
-            const shouldShowTabDot = typeof tabHasUnread === 'boolean' ? tabHasUnread : hasUnread;
+        let tileDot = tile.querySelector(
+            `[data-notification-dot-category="${category}"], [data-live-notification-dot="${category}"]`
+        );
 
-            if (shouldShowTabDot && !tab.querySelector('.rb-tab-dot')) {
-                const tabDot = document.createElement('span');
-                tabDot.className = 'rb-tab-dot';
-                tabDot.dataset.liveNotificationDot = category;
-                tabDot.setAttribute('aria-label', ariaLabel);
-                tab.appendChild(tabDot);
-            } else if (!shouldShowTabDot) {
-                liveTabDot?.remove();
-                markedTabDot?.remove();
-            }
+        if (hasUnread && !tileDot) {
+            tileDot = document.createElement('span');
+            tileDot.className = 'rb-tile-dot';
+            tileDot.dataset.liveNotificationDot = category;
+            tileDot.setAttribute('aria-label', ariaLabel);
+            tile.appendChild(tileDot);
+        } else if (!hasUnread && tileDot) {
+            tileDot.remove();
         }
     }
 
-    async function fetchNotificationState(url) {
-        const response = await fetch(url, {
+    function syncTab(tabName, hasUnread, ariaLabel) {
+        const tab = document.querySelector(`.rb-tab[data-ribbon="${tabName}"]`);
+
+        if (!tab) {
+            return;
+        }
+
+        const liveTabDot = tab.querySelector(`[data-live-notification-tab="${tabName}"]`);
+        const markedTabDot = tab.querySelector(`[data-notification-tab-dot="${tabName}"]`);
+
+        if (hasUnread && !tab.querySelector('.rb-tab-dot')) {
+            const tabDot = document.createElement('span');
+            tabDot.className = 'rb-tab-dot';
+            tabDot.dataset.liveNotificationTab = tabName;
+            tabDot.setAttribute('aria-label', ariaLabel);
+            tab.appendChild(tabDot);
+        } else if (!hasUnread) {
+            liveTabDot?.remove();
+            markedTabDot?.remove();
+        }
+    }
+
+    async function fetchNotificationState() {
+        const response = await fetch(config.notificationStatusUrl, {
             method: 'GET',
             credentials: 'same-origin',
             cache: 'no-store',
@@ -65,7 +73,7 @@
         return payload.data || null;
     }
 
-    async function refreshOvertimeRequestNotification() {
+    async function refreshNotifications() {
         if (requestInFlight || document.hidden) {
             return;
         }
@@ -73,51 +81,36 @@
         requestInFlight = true;
 
         try {
-            if (config.backOfficeOvertimeRequestUrl) {
-                const state = await fetchNotificationState(config.backOfficeOvertimeRequestUrl);
-                const hasUnread = state?.has_unread === true;
+            const state = await fetchNotificationState();
 
-                if (state !== null) {
-                    syncDot({
-                        category: 'overtime_request',
-                        ribbon: 'transactions',
-                        ariaLabel: 'New employee filings or pending HR approvals',
-                        hasUnread
-                    });
-                }
+            if (!state) {
+                return;
             }
 
-            if (config.employeeOvertimeRequestUrl) {
-                const state = await fetchNotificationState(config.employeeOvertimeRequestUrl);
-                const hasUnread = state?.has_unread === true;
+            Object.entries(state.categories || {}).forEach(([category, categoryState]) => {
+                syncCategory(category, categoryState);
+            });
 
-                if (state !== null) {
-                    syncDot({
-                        category: 'employee_overtime_request',
-                        ribbon: 'approval',
-                        ariaLabel: 'Pending overtime request approvals',
-                        hasUnread,
-                        tabHasUnread: state?.tab_has_unread
-                    });
-                }
-            }
+            Object.entries(state.tabs || {}).forEach(([tabName, hasUnread]) => {
+                syncTab(tabName, hasUnread === true, 'New notifications or pending actions');
+            });
         } catch (error) {
-            // Notification refresh is non-critical; keep the existing UI on transient failures.
+            // Notification refresh is non-critical; retain the current UI on transient failures.
         } finally {
             requestInFlight = false;
         }
     }
 
     document.addEventListener('DOMContentLoaded', function () {
-        refreshOvertimeRequestNotification();
-        window.setInterval(refreshOvertimeRequestNotification, intervalMs);
+        refreshNotifications();
+        window.setInterval(refreshNotifications, intervalMs);
     });
 
     document.addEventListener('visibilitychange', function () {
         if (!document.hidden) {
-            refreshOvertimeRequestNotification();
+            refreshNotifications();
         }
     });
 
-    window.refreshOvertimeRequestNotification = refreshOvertimeRequestNotification;
+    window.refreshNotifications = refreshNotifications;
 })();

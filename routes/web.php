@@ -181,12 +181,19 @@ Route::middleware(['auth', 'backoffice.notifications.read'])->group(function () 
         ->middleware('backoffice.context')
         ->name('backoffice.notifications.overtime-request');
 
+    Route::get('notification-status', [BackOfficeNotificationStatusController::class, 'backOfficeStatus'])
+        ->middleware('backoffice.context')
+        ->name('backoffice.notifications.status');
+
 Route::prefix('employee_page')
     ->name('employee_page.')
     ->middleware('employee.context')
     ->group(function () {
 
     Route::get('account-restricted', [EmployeeAccountRestrictionController::class, 'index'])->name('account-restricted');
+
+    Route::get('notification-status', [BackOfficeNotificationStatusController::class, 'employeeStatus'])
+        ->name('notifications.status');
 
     Route::prefix('memos')
             ->name('memos.')

@@ -1,10 +1,74 @@
 @extends('layouts.app')
 @section('title', 'Government Loans')
+
+@push('styles')
+<link rel="stylesheet" href="{{ asset('css/transaction/government_loans.css') }}?v={{ filemtime(public_path('css/transaction/government_loans.css')) }}">
+@endpush
+
 @section('content')
-<div class="page-section" id="governmentLoanAdminPage"><div class="card"><div class="card-header"><h5 class="mb-0">Government Loans</h5><small class="text-muted">Government Loan workflow and official terms. Legacy Loans remain available from the Loan tool.</small></div><div class="card-body">
-  <div class="d-flex gap-2 mb-3"><select class="form-select w-auto" id="governmentLoanAdminStatus"><option value="all">All</option><option value="pending_admin">Pending Admin</option><option value="active">Active</option><option value="completed">Completed</option><option value="rejected">Disapproved</option><option value="cancelled">Cancelled</option></select></div>
-  <div class="alert alert-danger d-none" id="governmentLoanAdminError"></div><div class="table-responsive"><table class="table table-hover" id="governmentLoanAdminTable"><thead><tr><th>Employee</th><th>Agency</th><th>Loan Type</th><th>Requested</th><th>Status</th><th>Agency</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
-</div></div></div>
+<div class="page-section government-loan-page" id="governmentLoanAdminPage">
+  <div class="card border-0 shadow-sm government-loan-page-card">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center gap-3">
+      <div>
+        <h5 class="mb-0 fw-semibold">Government Loans</h5>
+        <small class="text-muted">Manage government loan processing, official terms, and activation schedules.</small>
+      </div>
+      <input type="text" id="governmentLoanAdminSearch" class="form-control form-control-sm table-search" placeholder="Search government loans..." aria-label="Search government loans">
+    </div>
+
+    <div class="card-body p-3">
+      <div class="government-loan-filter-panel">
+        <div class="government-loan-filter-field">
+          <label class="form-label" for="governmentLoanAdminStatus">Status</label>
+          <select class="form-select" id="governmentLoanAdminStatus">
+            <option value="all">All</option>
+            <option value="pending_admin">Pending Admin</option>
+            <option value="active">Active</option>
+            <option value="completed">Completed</option>
+            <option value="rejected">Disapproved</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div class="government-loan-filter-field">
+          <label class="form-label" for="governmentLoanAdminAgencyStatus">Agency Status</label>
+          <select class="form-select" id="governmentLoanAdminAgencyStatus">
+            <option value="">All</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="declined">Declined</option>
+          </select>
+        </div>
+        <div class="government-loan-filter-help">Tip: Select a loan status and agency status to narrow the applications.</div>
+      </div>
+
+      <div class="alert alert-danger d-none" id="governmentLoanAdminError" role="alert"></div>
+
+      <div class="government-loan-table-shell">
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0 w-100" id="governmentLoanAdminTable">
+            <thead class="table-light text-uppercase small">
+              <tr>
+                <th class="government-loan-index">#</th>
+                <th>Employee</th>
+                <th>Agency</th>
+                <th>Loan Type</th>
+                <th class="text-end">Requested</th>
+                <th>Status</th>
+                <th>Agency Status</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td colspan="8" class="text-center text-muted py-4">Loading government loans...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 <div class="modal fade" id="governmentLoanTermsModal" tabindex="-1"><div class="modal-dialog modal-xl modal-dialog-scrollable"><form class="modal-content" id="governmentLoanTermsForm"><input type="hidden" id="governmentLoanAdminId" name="government_loan_id"><div class="modal-header"><h5 class="modal-title">Official Government Loan Terms</h5><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="alert alert-danger d-none" id="governmentLoanTermsError"></div><div class="row g-3">
   <div class="col-md-3"><label class="form-label">Agency Status</label><select class="form-select" name="agency_status" required><option value="pending">Pending</option><option value="approved">Approved</option><option value="declined">Declined</option></select></div>
   <div class="col-md-3"><label class="form-label">Agency Approval Date</label><input class="form-control" type="date" name="agency_approved_at"></div>

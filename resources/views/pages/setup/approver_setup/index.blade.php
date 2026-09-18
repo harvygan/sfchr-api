@@ -37,7 +37,7 @@
         <div class="row g-3 align-items-end">
           <div class="col-md-4"><label class="form-label fw-semibold mb-1" for="scopeBranchFilter">Branch</label><select class="form-select" id="scopeBranchFilter"><option value="">All Branches</option></select></div>
           <div class="col-md-4"><label class="form-label fw-semibold mb-1" for="scopeDepartmentFilter">Department</label><select class="form-select" id="scopeDepartmentFilter"><option value="">All Departments</option></select></div>
-          <div class="col-md-4"><label class="form-label fw-semibold mb-1" for="scopeStatusFilter">Status</label><select class="form-select" id="scopeStatusFilter"><option value="">All Status</option><option value="configured">Configured</option><option value="healthy">Healthy</option><option value="missing_primary">Missing Primary</option><option value="primary_unavailable">Primary Unavailable</option><option value="permission_issue">Permission Issue</option></select></div>
+          <div class="col-md-4"><label class="form-label fw-semibold mb-1" for="scopeStatusFilter">Status</label><select class="form-select" id="scopeStatusFilter"><option value="">All Status</option><option value="configured">Configured</option><option value="healthy">Healthy</option><option value="missing_primary">Missing Primary</option><option value="primary_unavailable">Primary Unavailable</option></select></div>
         </div>
       </div>
 

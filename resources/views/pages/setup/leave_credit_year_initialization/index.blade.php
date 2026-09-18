@@ -3,7 +3,7 @@
 @section('title', 'Leave Credit Year Initialization')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('css/setup/leave_credit_administration.css') }}">
+<link rel="stylesheet" href="{{ asset('css/setup/leave_credit_administration.css') }}?v={{ filemtime(public_path('css/setup/leave_credit_administration.css')) }}">
 <style>
   #leaveCreditYearInitialization { display: block; }
   body:has(#leaveCreditYearInitialization) { height: auto; overflow-x: hidden; overflow-y: auto; }
@@ -37,13 +37,17 @@
 @endpush
 
 @section('content')
-<div id="leaveCreditYearInitialization" class="page-section">
+<div id="leaveCreditYearInitialization" class="page-section leave-credit-page">
+  <div class="card border-0 shadow-sm leave-credit-page-card initialization-list-card">
   @include('pages.setup.leave_credit._module_nav', [
     'section' => 'initialization',
     'searchId' => 'leaveCreditYearInitializationSearch',
     'searchPlaceholder' => 'Search employees...',
+    'title' => 'Leave Credit Year Initialization',
+    'helper' => "Review and initialize the current year's leave credits per employee.",
   ])
-  <div class="initialization-panel border rounded-3 bg-white shadow-sm">
+  <div class="card-body p-3">
+  <div class="initialization-panel">
     <div class="year-strip small">
       <span class="text-muted fw-semibold text-uppercase">Credit Year</span>
       <span class="badge text-bg-primary" id="initializationCreditYear">{{ $creditYear }}</span>
@@ -51,9 +55,7 @@
     </div>
   </div>
 
-  <div class="card border-0 shadow-sm initialization-list-card">
-    <div class="card-header bg-white"><h5 class="mb-0">Employee Initialization Status</h5></div>
-    <div class="card-body">
+    <div class="leave-credit-table-heading"><h5>Employee Initialization Status</h5></div>
       <div class="alert alert-light border small initialization-note">Preview is read-only. Initialization creates one leave-credit record and one immutable yearly snapshot; existing initialized years are never changed.</div>
       <table class="table table-hover initialization-table mb-0" id="leaveCreditYearInitializationTable">
         <thead class="table-light text-uppercase small"><tr>
@@ -65,8 +67,8 @@
           <th class="text-end initialization-row-actions">Actions</th>
         </tr></thead>
         <tbody id="leaveCreditYearInitializationBody"></tbody>
-      </table>
-    </div>
+        </table>
+  </div>
   </div>
 
   <div class="modal fade" id="leaveCreditYearInitializationModal" tabindex="-1" aria-hidden="true">

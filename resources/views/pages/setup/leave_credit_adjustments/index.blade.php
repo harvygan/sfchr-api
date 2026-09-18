@@ -3,7 +3,7 @@
 @section('title', 'Leave Credit Adjustments')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('css/setup/leave_credit_administration.css') }}">
+<link rel="stylesheet" href="{{ asset('css/setup/leave_credit_administration.css') }}?v={{ filemtime(public_path('css/setup/leave_credit_administration.css')) }}">
 <style>
   #leaveCreditAdjustments { display: block; }
   body:has(#leaveCreditAdjustments) { height: auto; overflow-x: hidden; overflow-y: auto; }
@@ -38,14 +38,18 @@
 @endpush
 
 @section('content')
-<div id="leaveCreditAdjustments" class="page-section">
+<div id="leaveCreditAdjustments" class="page-section leave-credit-page">
+  <div class="card border-0 shadow-sm leave-credit-page-card adjustment-list-card">
   @include('pages.setup.leave_credit._module_nav', [
     'section' => 'adjustments',
     'searchId' => 'leaveCreditAdjustmentSearch',
     'searchPlaceholder' => 'Search adjustments...',
+    'title' => 'Leave Credit Adjustments',
+    'helper' => 'Post audited balance corrections and review adjustment history.',
   ])
 
-  <div class="adjustment-summary border rounded-3 bg-white shadow-sm">
+  <div class="card-body p-3">
+  <div class="adjustment-summary">
     <div class="d-flex flex-wrap align-items-center gap-2 small">
       <span class="text-muted fw-semibold text-uppercase">Operational Year</span>
       <span class="badge text-bg-primary">{{ $currentYear }}</span>
@@ -53,9 +57,7 @@
     </div>
   </div>
 
-  <div class="card border-0 shadow-sm adjustment-list-card">
-    <div class="card-header bg-white"><h5 class="mb-0">Adjustment History</h5></div>
-    <div class="card-body">
+    <div class="leave-credit-table-heading"><h5>Adjustment History</h5></div>
       <div class="alert alert-light border small adjustment-note">Adjustments never rewrite yearly snapshots, initialization values, or leave consumption. Reversals are separate inverse ledger entries.</div>
       <table class="table table-hover adjustment-table mb-0" id="leaveCreditAdjustmentsTable">
         <thead class="table-light text-uppercase small"><tr>
@@ -67,8 +69,8 @@
           <th class="text-end adjustment-actions">Actions</th>
         </tr></thead>
         <tbody id="leaveCreditAdjustmentsBody"></tbody>
-      </table>
-    </div>
+        </table>
+  </div>
   </div>
 
   <div class="modal fade" id="leaveCreditAdjustmentModal" tabindex="-1" aria-hidden="true">

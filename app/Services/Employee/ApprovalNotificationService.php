@@ -19,7 +19,17 @@ use Illuminate\Support\Facades\Schema;
 
 class ApprovalNotificationService
 {
+    private const LEAVE_APPROVAL_NOTIFICATION_KEY = 'employee_approval_leave';
+    private const TRAVEL_PASS_APPROVAL_NOTIFICATION_KEY = 'employee_approval_travel_pass';
+    private const OFFICIAL_BUSINESS_APPROVAL_NOTIFICATION_KEY = 'employee_approval_official_business';
     private const OVERTIME_REQUEST_NOTIFICATION_KEY = 'employee_approval_overtime_request';
+    private const OVERTIME_CLAIM_APPROVAL_NOTIFICATION_KEY = 'employee_approval_overtime_claim';
+    private const ATD_AUTHORIZATION_NOTIFICATION_KEY = 'employee_approval_atd_authorization';
+    private const EMPLOYEE_RETENTION_REQUESTS_NOTIFICATION_KEY = 'employee_approval_employee_retention_requests';
+    private const CASH_ADVANCE_REQUESTS_NOTIFICATION_KEY = 'employee_approval_cash_advance_requests';
+    private const GOVERNMENT_LOAN_REQUESTS_NOTIFICATION_KEY = 'employee_approval_government_loan_requests';
+    private const RETENTION_WITHDRAWAL_REQUESTS_NOTIFICATION_KEY = 'employee_approval_retention_withdrawal_requests';
+    private const SERVICE_CHARGE_APPROVAL_NOTIFICATION_KEY = 'employee_approval_service_charge';
 
     public function __construct(
         private readonly AccountContextService $accountContext
@@ -64,9 +74,116 @@ class ApprovalNotificationService
 
     public function markOvertimeRequestApprovalsRead(?UserModel $user): void
     {
+        $this->markApprovalItemsRead(
+            $user,
+            'employee approval overtime request',
+            self::OVERTIME_REQUEST_NOTIFICATION_KEY,
+            fn (EmployeeModel $employee): array => $this->pendingOvertimeRequestItemKeys($employee)
+        );
+    }
+
+    public function markLeaveApprovalsRead(?UserModel $user): void
+    {
+        $this->markApprovalItemsRead(
+            $user,
+            'employee approval leave',
+            self::LEAVE_APPROVAL_NOTIFICATION_KEY,
+            fn (EmployeeModel $employee): array => $this->pendingLeaveApprovalItemKeys($employee)
+        );
+    }
+
+    public function markTravelPassApprovalsRead(?UserModel $user): void
+    {
+        $this->markApprovalCategoryRead($user, 'travel_pass');
+    }
+
+    public function markApprovalCategoryRead(?UserModel $user, string $category): void
+    {
+        $definition = $this->approvalCategoryDefinition($category);
+
+        if (! $definition) {
+            return;
+        }
+
+        $this->markApprovalItemsRead(
+            $user,
+            $definition['permission'],
+            $definition['notification_key'],
+            $definition['item_keys']
+        );
+    }
+
+    private function approvalCategoryDefinition(string $category): ?array
+    {
+        return match ($category) {
+            'leave' => [
+                'permission' => 'employee approval leave',
+                'notification_key' => self::LEAVE_APPROVAL_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingLeaveApprovalItemKeys($employee),
+            ],
+            'travel_pass' => [
+                'permission' => 'employee travel pass approvals view',
+                'notification_key' => self::TRAVEL_PASS_APPROVAL_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingTravelPassApprovalItemKeys($employee),
+            ],
+            'official_business' => [
+                'permission' => 'employee approval official business',
+                'notification_key' => self::OFFICIAL_BUSINESS_APPROVAL_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingOfficialBusinessApprovalItemKeys($employee),
+            ],
+            'overtime_request' => [
+                'permission' => 'employee approval overtime request',
+                'notification_key' => self::OVERTIME_REQUEST_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingOvertimeRequestItemKeys($employee),
+            ],
+            'overtime_claim' => [
+                'permission' => 'employee approval overtime claim',
+                'notification_key' => self::OVERTIME_CLAIM_APPROVAL_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingOvertimeClaimApprovalItemKeys($employee),
+            ],
+            'atd_authorization' => [
+                'permission' => 'employee retention approvals view',
+                'notification_key' => self::ATD_AUTHORIZATION_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingAtdAuthorizationItemKeys($employee),
+            ],
+            'employee_retention_requests' => [
+                'permission' => 'operations manager retention approvals view',
+                'notification_key' => self::EMPLOYEE_RETENTION_REQUESTS_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingEmployeeRetentionRequestItemKeys($employee),
+            ],
+            'cash_advance_requests' => [
+                'permission' => 'operations manager cash advance approvals view',
+                'notification_key' => self::CASH_ADVANCE_REQUESTS_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingCashAdvanceRequestItemKeys($employee),
+            ],
+            'government_loan_requests' => [
+                'permission' => 'employee government loan approvals view',
+                'notification_key' => self::GOVERNMENT_LOAN_REQUESTS_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingGovernmentLoanRequestItemKeys($employee),
+            ],
+            'retention_withdrawal_requests' => [
+                'permission' => 'operations manager retention withdrawal approvals view',
+                'notification_key' => self::RETENTION_WITHDRAWAL_REQUESTS_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingRetentionWithdrawalRequestItemKeys($employee),
+            ],
+            'service_charge' => [
+                'permission' => 'employee service charge approval view',
+                'notification_key' => self::SERVICE_CHARGE_APPROVAL_NOTIFICATION_KEY,
+                'item_keys' => fn (EmployeeModel $employee): array => $this->pendingServiceChargeApprovalItemKeys($employee),
+            ],
+            default => null,
+        };
+    }
+
+    private function markApprovalItemsRead(
+        ?UserModel $user,
+        string $permission,
+        string $notificationKey,
+        callable $itemKeyResolver
+    ): void {
         if (! $user
             || ! $this->accountContext->isEmployee($user)
-            || ! $user->can('employee approval overtime request')
+            || ! $user->can($permission)
             || ! Schema::hasTable('backoffice_notification_reads')) {
             return;
         }
@@ -80,10 +197,10 @@ class ApprovalNotificationService
         BackOfficeNotificationRead::query()->updateOrCreate(
             [
                 'user_id' => (int) $user->id,
-                'notification_key' => self::OVERTIME_REQUEST_NOTIFICATION_KEY,
+                'notification_key' => $notificationKey,
             ],
             [
-                'read_item_keys' => $this->pendingOvertimeRequestItemKeys($employee),
+                'read_item_keys' => $itemKeyResolver($employee),
                 'read_at' => now(),
             ]
         );
@@ -105,11 +222,24 @@ class ApprovalNotificationService
             return 0;
         }
 
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::LEAVE_APPROVAL_NOTIFICATION_KEY,
+            $this->pendingLeaveApprovalItemKeys($employee)
+        );
+    }
+
+    private function pendingLeaveApprovalItemKeys(EmployeeModel $employee): array
+    {
         return LeaveFile::query()
             ->where('headapp', $employee->id)
-            ->get(['apprec'])
-            ->filter(fn ($row) => (int) ($row->apprec ?? 0) === 0)
-            ->count();
+            ->where(function ($query) {
+                $query->whereNull('apprec')->orWhere('apprec', 0)->orWhere('apprec', '0');
+            })
+            ->pluck('id')
+            ->map(fn ($id): string => self::LEAVE_APPROVAL_NOTIFICATION_KEY . ':' . (string) $id)
+            ->values()
+            ->all();
     }
 
     private function pendingOfficialBusinessApprovalsCount(UserModel $user, EmployeeModel $employee): int
@@ -118,12 +248,23 @@ class ApprovalNotificationService
             return 0;
         }
 
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::OFFICIAL_BUSINESS_APPROVAL_NOTIFICATION_KEY,
+            $this->pendingOfficialBusinessApprovalItemKeys($employee)
+        );
+    }
+
+    private function pendingOfficialBusinessApprovalItemKeys(EmployeeModel $employee): array
+    {
         return OBTime::query()
             ->officialBusiness()
             ->where('noteid', $employee->id)
-            ->get(['noteapp'])
+            ->get(['id', 'noteapp'])
             ->filter(fn ($row) => in_array((int) ($row->noteapp ?? 0), [1, 2], true))
-            ->count();
+            ->map(fn ($row): string => self::OFFICIAL_BUSINESS_APPROVAL_NOTIFICATION_KEY . ':' . (string) $row->id)
+            ->values()
+            ->all();
     }
 
     private function pendingOvertimeRequestApprovalsCount(UserModel $user, EmployeeModel $employee): int
@@ -132,20 +273,33 @@ class ApprovalNotificationService
             return 0;
         }
 
-        $pendingKeys = $this->pendingOvertimeRequestItemKeys($employee);
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::OVERTIME_REQUEST_NOTIFICATION_KEY,
+            $this->pendingOvertimeRequestItemKeys($employee)
+        );
+    }
 
+    private function unreadApprovalItemCount(UserModel $user, string $notificationKey, array $pendingKeys): int
+    {
         if (! Schema::hasTable('backoffice_notification_reads')) {
             return count($pendingKeys);
         }
 
+        return count(array_diff($pendingKeys, $this->readKeys($user, $notificationKey)));
+    }
+
+    private function readKeys(UserModel $user, string $notificationKey): array
+    {
         $read = BackOfficeNotificationRead::query()
             ->where('user_id', (int) $user->id)
-            ->where('notification_key', self::OVERTIME_REQUEST_NOTIFICATION_KEY)
+            ->where('notification_key', $notificationKey)
             ->first();
 
-        $readKeys = is_array($read?->read_item_keys) ? $read->read_item_keys : [];
-
-        return count(array_diff($pendingKeys, $readKeys));
+        return array_values(array_filter(
+            $read?->read_item_keys ?? [],
+            static fn ($key): bool => is_string($key) && $key !== ''
+        ));
     }
 
     private function pendingOvertimeRequestItemKeys(EmployeeModel $employee): array
@@ -178,6 +332,15 @@ class ApprovalNotificationService
             return 0;
         }
 
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::OVERTIME_CLAIM_APPROVAL_NOTIFICATION_KEY,
+            $this->pendingOvertimeClaimApprovalItemKeys($employee)
+        );
+    }
+
+    private function pendingOvertimeClaimApprovalItemKeys(EmployeeModel $employee): array
+    {
         return Ovtimereq::query()
             ->where(function ($owner) use ($employee) {
                 $owner->where(function ($newWorkflow) use ($employee) {
@@ -188,9 +351,11 @@ class ApprovalNotificationService
                         ->where('appro', (string) $employee->id);
                 });
             })
-            ->get(['notedby', 'hrhead', 'appro', 'delclaim', 'hrrecclaim', 'appnoted', 'apphead', 'appreq', 'reqclaim', 'appreqclaim'])
+            ->get(['id', 'notedby', 'hrhead', 'appro', 'delclaim', 'hrrecclaim', 'appnoted', 'apphead', 'appreq', 'reqclaim', 'appreqclaim'])
             ->filter(fn ($row) => $this->overtimeClaimCanApprove($row))
-            ->count();
+            ->map(fn ($row): string => self::OVERTIME_CLAIM_APPROVAL_NOTIFICATION_KEY . ':' . (string) $row->id)
+            ->values()
+            ->all();
     }
 
     private function pendingAtdAuthorizationCount(UserModel $user, EmployeeModel $employee): int
@@ -199,11 +364,23 @@ class ApprovalNotificationService
             return 0;
         }
 
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::ATD_AUTHORIZATION_NOTIFICATION_KEY,
+            $this->pendingAtdAuthorizationItemKeys($employee)
+        );
+    }
+
+    private function pendingAtdAuthorizationItemKeys(EmployeeModel $employee): array
+    {
         return EmployeeRetentionRequest::query()
             ->where('employee_id', $employee->id)
             ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
             ->where('status', EmployeeRetentionRequest::STATUS_PENDING)
-            ->count();
+            ->pluck('id')
+            ->map(fn ($id): string => self::ATD_AUTHORIZATION_NOTIFICATION_KEY . ':' . (string) $id)
+            ->values()
+            ->all();
     }
 
     private function pendingEmployeeRetentionRequestsCount(UserModel $user, EmployeeModel $employee): int
@@ -212,11 +389,23 @@ class ApprovalNotificationService
             return 0;
         }
 
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::EMPLOYEE_RETENTION_REQUESTS_NOTIFICATION_KEY,
+            $this->pendingEmployeeRetentionRequestItemKeys($employee)
+        );
+    }
+
+    private function pendingEmployeeRetentionRequestItemKeys(EmployeeModel $employee): array
+    {
         return EmployeeRetentionRequest::query()
             ->where('operations_manager_employee_id', $employee->id)
             ->where('request_origin', EmployeeRetentionRequest::ORIGIN_EMPLOYEE_FILED)
             ->where('status', EmployeeRetentionRequest::STATUS_PENDING)
-            ->count();
+            ->pluck('id')
+            ->map(fn ($id): string => self::EMPLOYEE_RETENTION_REQUESTS_NOTIFICATION_KEY . ':' . (string) $id)
+            ->values()
+            ->all();
     }
 
     private function emptyCounts(): array
@@ -243,6 +432,15 @@ class ApprovalNotificationService
             return 0;
         }
 
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::CASH_ADVANCE_REQUESTS_NOTIFICATION_KEY,
+            $this->pendingCashAdvanceRequestItemKeys($employee)
+        );
+    }
+
+    private function pendingCashAdvanceRequestItemKeys(EmployeeModel $employee): array
+    {
         return CashAdvance::query()
             ->where(function ($query) use ($employee) {
                 $query->where(function ($new) use ($employee) {
@@ -256,7 +454,10 @@ class ApprovalNotificationService
             })
             ->where('operations_manager_status', CashAdvance::MANAGER_STATUS_PENDING)
             ->where('status', CashAdvance::STATUS_PENDING)
-            ->count();
+            ->pluck('id')
+            ->map(fn ($id): string => self::CASH_ADVANCE_REQUESTS_NOTIFICATION_KEY . ':' . (string) $id)
+            ->values()
+            ->all();
     }
 
     private function pendingGovernmentLoanRequestsCount(UserModel $user, EmployeeModel $employee): int
@@ -265,10 +466,22 @@ class ApprovalNotificationService
             return 0;
         }
 
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::GOVERNMENT_LOAN_REQUESTS_NOTIFICATION_KEY,
+            $this->pendingGovernmentLoanRequestItemKeys($employee)
+        );
+    }
+
+    private function pendingGovernmentLoanRequestItemKeys(EmployeeModel $employee): array
+    {
         return GovernmentLoan::query()
             ->where('department_approver_employee_id', $employee->id)
             ->where('status', GovernmentLoan::STATUS_PENDING_DEPARTMENT_APPROVAL)
-            ->count();
+            ->pluck('id')
+            ->map(fn ($id): string => self::GOVERNMENT_LOAN_REQUESTS_NOTIFICATION_KEY . ':' . (string) $id)
+            ->values()
+            ->all();
     }
 
     private function pendingTravelPassApprovalsCount(UserModel $user, EmployeeModel $employee): int
@@ -277,6 +490,15 @@ class ApprovalNotificationService
             return 0;
         }
 
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::TRAVEL_PASS_APPROVAL_NOTIFICATION_KEY,
+            $this->pendingTravelPassApprovalItemKeys($employee)
+        );
+    }
+
+    private function pendingTravelPassApprovalItemKeys(EmployeeModel $employee): array
+    {
         return TravelPass::query()
             ->where(function ($owner) use ($employee) {
                 $owner->where('department_approver_employee_id', $employee->id)
@@ -286,7 +508,10 @@ class ApprovalNotificationService
                     });
             })
             ->where('status', 'pending')
-            ->count();
+            ->pluck('id')
+            ->map(fn ($id): string => self::TRAVEL_PASS_APPROVAL_NOTIFICATION_KEY . ':' . (string) $id)
+            ->values()
+            ->all();
     }
 
     private function pendingServiceChargeApprovalsCount(UserModel $user, EmployeeModel $employee): int
@@ -295,6 +520,15 @@ class ApprovalNotificationService
             return 0;
         }
 
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::SERVICE_CHARGE_APPROVAL_NOTIFICATION_KEY,
+            $this->pendingServiceChargeApprovalItemKeys($employee)
+        );
+    }
+
+    private function pendingServiceChargeApprovalItemKeys(EmployeeModel $employee): array
+    {
         return ServiceChargeFiling::query()
             ->where('status', ServiceChargeFiling::STATUS_PENDING)
             ->where(function ($query) {
@@ -312,7 +546,10 @@ class ApprovalNotificationService
                             });
                     });
             })
-            ->count();
+            ->pluck('id')
+            ->map(fn ($id): string => self::SERVICE_CHARGE_APPROVAL_NOTIFICATION_KEY . ':' . (string) $id)
+            ->values()
+            ->all();
     }
 
     private function pendingRetentionWithdrawalRequestsCount(UserModel $user, EmployeeModel $employee): int
@@ -321,11 +558,23 @@ class ApprovalNotificationService
             return 0;
         }
 
+        return $this->unreadApprovalItemCount(
+            $user,
+            self::RETENTION_WITHDRAWAL_REQUESTS_NOTIFICATION_KEY,
+            $this->pendingRetentionWithdrawalRequestItemKeys($employee)
+        );
+    }
+
+    private function pendingRetentionWithdrawalRequestItemKeys(EmployeeModel $employee): array
+    {
         return EmployeeRetentionWithdrawalRequest::query()
             ->where('operations_manager_employee_id', $employee->id)
             ->where('operations_manager_status', EmployeeRetentionWithdrawalRequest::MANAGER_STATUS_PENDING)
             ->where('status', EmployeeRetentionWithdrawalRequest::STATUS_PENDING)
-            ->count();
+            ->pluck('id')
+            ->map(fn ($id): string => self::RETENTION_WITHDRAWAL_REQUESTS_NOTIFICATION_KEY . ':' . (string) $id)
+            ->values()
+            ->all();
     }
 
     private function overtimeRequestCanApprove(Ovtimereq $row, EmployeeModel $employee): bool

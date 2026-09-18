@@ -3,7 +3,7 @@
 @section('title', 'Leave Credit Policies')
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('css/setup/leave_credit_administration.css') }}">
+<link rel="stylesheet" href="{{ asset('css/setup/leave_credit_administration.css') }}?v={{ filemtime(public_path('css/setup/leave_credit_administration.css')) }}">
 <style>
   #leaveCreditPolicies {
     display: block;
@@ -195,13 +195,17 @@
 @endpush
 
 @section('content')
-<div id="leaveCreditPolicies" class="page-section">
+<div id="leaveCreditPolicies" class="page-section leave-credit-page">
+  <div class="card border-0 shadow-sm leave-credit-page-card policy-list-card">
   @include('pages.setup.leave_credit._module_nav', [
     'section' => 'policies',
     'searchId' => 'leaveCreditPolicySearch',
     'searchPlaceholder' => 'Search policies...',
+    'title' => 'Leave Credit Policies',
+    'helper' => 'Manage leave-credit policies and the company default.',
   ])
-  <div class="policy-management-panel border rounded-3 bg-white shadow-sm">
+  <div class="card-body p-3">
+  <div class="policy-management-panel">
     <div class="policy-default-layout">
       <div class="policy-default-summary">
         <span class="policy-default-label">Company Default</span>
@@ -240,11 +244,7 @@
     <div class="text-muted policy-phase-note">Employee overrides and year initialization are managed in their dedicated module sections.</div>
   </div>
 
-  <div class="card border-0 shadow-sm policy-list-card">
-    <div class="card-header bg-white">
-      <h5 class="mb-0">Configured Policies</h5>
-    </div>
-    <div class="card-body">
+    <div class="leave-credit-table-heading"><h5>Configured Policies</h5></div>
       <div class="alert alert-light border small policy-legacy-notice">Existing yearly snapshots remain unchanged when a policy is saved. Use Apply Operational Settings after saving to explicitly amend eligible operational settings for a selected credit year.</div>
       <div class="policy-table-responsive">
         <table class="table table-hover policy-table mb-0" id="leaveCreditPoliciesTable">
@@ -261,7 +261,7 @@
           <tbody id="leaveCreditPoliciesBody"></tbody>
         </table>
       </div>
-    </div>
+  </div>
   </div>
 </div>
 
