@@ -48,7 +48,7 @@ final class GovernmentLoanAdminProcessingService
         return DB::transaction(function () use ($loanId, $reason) {
             $loan = GovernmentLoan::query()->lockForUpdate()->findOrFail($loanId);
             if ($loan->status !== GovernmentLoan::STATUS_PENDING_ADMIN) {
-                throw ValidationException::withMessages(['government_loan' => 'Only pending Admin Government Loans may be rejected.']);
+                throw ValidationException::withMessages(['government_loan' => 'Only pending Admin Government Loans may be disapproved.']);
             }
             $loan->update(['status' => GovernmentLoan::STATUS_REJECTED, 'rejected_at' => now(), 'rejection_reason' => $reason]);
             return $loan->refresh();

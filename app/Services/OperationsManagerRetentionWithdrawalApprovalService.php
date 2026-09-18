@@ -45,7 +45,7 @@ class OperationsManagerRetentionWithdrawalApprovalService
     ): EmployeeRetentionWithdrawalRequest {
         $reason = trim($reason);
         if ($reason === '') {
-            throw ValidationException::withMessages(['rejection_reason' => 'Rejection reason is required.']);
+            throw ValidationException::withMessages(['rejection_reason' => 'Disapproval reason is required.']);
         }
 
         return DB::transaction(function () use ($withdrawal, $operationsManager, $reason, $actorUserId, $ipAddress, $userAgent) {

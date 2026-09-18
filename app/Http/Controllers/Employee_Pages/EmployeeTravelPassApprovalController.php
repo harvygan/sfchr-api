@@ -63,7 +63,7 @@ class EmployeeTravelPassApprovalController extends Controller
         $validated = $request->validate(['reason' => 'required|string|max:1000']);
         $this->act($id, 'rejected', $validated['reason']);
 
-        return response()->json(['status' => true, 'message' => 'Travel pass rejected successfully.']);
+        return response()->json(['status' => true, 'message' => 'Travel pass disapproved successfully.']);
     }
 
     private function act(int $id, string $status, ?string $reason = null): void

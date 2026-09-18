@@ -1,0 +1,295 @@
+(function () {
+  'use strict';
+
+  const config = window.leaveCreditYearInitializationConfig || {};
+  const tableElement = document.getElementById('leaveCreditYearInitializationTable');
+  const modalElement = document.getElementById('leaveCreditYearInitializationModal');
+  const modal = modalElement && window.bootstrap ? new bootstrap.Modal(modalElement) : null;
+  let rows = Array.isArray(config.rows) ? config.rows.map(normalizeRow) : [];
+  let initializationTable = null;
+  let currentPreview = null;
+  let manualPreviewBusy = false;
+
+  function normalizeRow(row) {
+    return { ...(row || {}), employee: { ...(row?.employee || {}), id: Number(row?.employee?.id) }, credit_year: Number(row?.credit_year) };
+  }
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>'"]/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#039;', '"': '&quot;' }[character]));
+  }
+  function amount(value) { return value === null || value === undefined ? '—' : String(value); }
+  function strategyLabel(strategy) { return strategy === 'annual_upfront' ? 'Annual Upfront' : strategy === 'monthly' ? 'Monthly' : String(strategy || ''); }
+  function employeeUrl(template, id) { return String(template || '').replace('__EMPLOYEE__', String(id)); }
+  function rowId(id) { return `leave-credit-year-initialization-${Number(id)}`; }
+  function alert(title, message, icon) {
+    if (window.Swal?.fire) return window.Swal.fire(title, message, icon);
+    if (typeof window.swal === 'function') return window.swal(title, message, icon);
+    window.alert(message || title); return Promise.resolve({ isDismissed: true });
+  }
+  async function request(url, options) {
+    const response = await fetch(url, { headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': config.csrfToken || document.querySelector('meta[name="csrf-token"]')?.content || '' }, ...options });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) { const error = new Error(payload.message || 'The request could not be completed.'); error.payload = payload; error.status = response.status; throw error; }
+    return payload;
+  }
+  function safeError(error, fallback) {
+    const validation = Object.values(error?.payload?.errors || {}).flat().filter(Boolean).map(String);
+    const message = validation.length ? validation.join('<br>') : (error?.status >= 400 && error.status < 500 ? error?.payload?.message : fallback);
+    return alert(error?.status === 422 ? 'Validation Error' : 'Error', message || fallback, 'error');
+  }
+  function statusBadge(row) {
+    const style = row.status === 'ready' ? 'text-bg-success' : row.status === 'initialized' ? 'text-bg-primary' : 'text-bg-danger';
+    return `<span class="badge ${style}">${escapeHtml(row.status_label || row.status)}</span>`;
+  }
+  function rowColumn(row, index, type) {
+    const display = type === 'display' || type === 'filter' || type === undefined;
+    if (index === 0) {
+      const identity = [row.employee?.code, row.employee?.dtr_id ? `DTR ${row.employee.dtr_id}` : null].filter(Boolean).join(' · ');
+      return display ? `<div class="cell-title">${escapeHtml(row.employee?.name)}</div><div class="cell-secondary">${escapeHtml(identity)}</div>` : `${row.employee?.name || ''} ${identity}`;
+    }
+    if (index === 1) return display ? `<div class="cell-title">${row.credit_year}</div><div class="cell-secondary">Current year</div>` : row.credit_year;
+    if (index === 2) {
+      const policy = row.policy?.name || (row.status === 'blocked' && row.blocker_code === 'no_policy' ? 'No Policy Configured' : '—');
+      const detail = row.policy ? `${row.resolution_source_label || ''} · ${strategyLabel(row.accrual_method)}${row.resolved_effectivity_month_label ? ` · starts ${row.resolved_effectivity_month_label}` : ''}` : '';
+      return display ? `<div class="cell-title">${escapeHtml(policy)}</div><div class="cell-secondary">${escapeHtml(detail)}</div>` : `${policy} ${detail}`;
+    }
+    if (index === 3) {
+      const detail = row.status === 'blocked' ? row.blocker : (row.status === 'initialized' ? `${row.resolution_source_label || ''} snapshot` : 'Preview available');
+      return display ? `<div>${statusBadge(row)}</div><div class="cell-secondary mt-1">${escapeHtml(detail)}</div>` : `${row.status_label || ''} ${detail || ''}`;
+    }
+    if (index === 4) {
+      const silAwareForSummary = row.domain_version === 2 || row.status === 'ready';
+      const rateOrGrantForSummary = row.accrual_method === 'annual_upfront'
+        ? `Annual Grant VL: ${amount(row.calculated_annual_grant_vl)} / SL: ${amount(row.calculated_annual_grant_sl)}${silAwareForSummary ? ` / SIL: ${amount(row.calculated_annual_grant_sil)}` : ''}`
+        : `Monthly Rate VL: ${amount(row.vl_credit_amount)} / SL: ${amount(row.sl_credit_amount)}${silAwareForSummary ? ` / SIL: ${amount(row.sil_credit_amount)}` : ''}`;
+      const openingForSummary = `Opening VL: ${amount(row.opening_vl)} / SL: ${amount(row.opening_sl)}${silAwareForSummary ? ` / SIL: ${amount(row.opening_sil)}` : ''}`;
+      const carryoverForSummary = `Carryover VL: ${amount(row.carryover_vl)} / SL: ${amount(row.carryover_sl)}${silAwareForSummary ? ` / SIL: ${amount(row.carryover_sil)}` : ''}`;
+      const currentForSummary = row.status === 'initialized'
+        ? `Current Remaining VL: ${amount(row.current_remaining_vl)} / SL: ${amount(row.current_remaining_sl)}${silAwareForSummary ? ` / SIL: ${amount(row.current_remaining_sil)}` : ''}`
+        : '';
+      if (display) {
+        return `<div class="cell-title">${escapeHtml(rateOrGrantForSummary)}</div><div class="cell-secondary">${escapeHtml(openingForSummary)}<br>${escapeHtml(carryoverForSummary)}${currentForSummary ? `<br>${escapeHtml(currentForSummary)}` : ''}</div>`;
+      }
+      return `${rateOrGrantForSummary} ${openingForSummary} ${carryoverForSummary} ${currentForSummary}`;
+    }
+    if (index === 4) {
+      const values = `VL: ${amount(row.opening_vl)} · SL: ${amount(row.opening_sl)}${row.domain_version === 2 || row.status === 'ready' ? ` · SIL: ${amount(row.opening_sil)}` : ''}`;
+      const carryover = row.status === 'ready' ? `Carryover VL ${amount(row.carryover_vl)} · SL ${amount(row.carryover_sl)} · SIL ${amount(row.carryover_sil)}` : '';
+      return display ? `<div class="cell-title">${escapeHtml(values)}</div><div class="cell-secondary">${escapeHtml(carryover)}</div>` : `${values} ${carryover}`;
+    }
+    if (index === 5 && display) {
+      if (row.status === 'initialized') {
+        return row.reset_eligible && row.reset_fingerprint
+          ? `<button type="button" class="btn btn-sm btn-outline-danger reset-year-initialization" data-employee-id="${row.employee.id}">Reset Initialization</button>`
+          : '<span class="text-muted small">No action</span>';
+      }
+      return `<button type="button" class="btn btn-sm ${row.status === 'ready' ? 'btn-outline-primary' : 'btn-outline-secondary'} preview-year-initialization" data-employee-id="${row.employee.id}">Preview</button>`;
+    }
+    return '';
+  }
+  function syncModalActions() {
+    const confirm = document.getElementById('confirmLeaveCreditYearInitialization');
+    const reset = document.getElementById('resetLeaveCreditYearInitialization');
+    if (!confirm || !reset) return;
+    const canInitialize = currentPreview?.status === 'ready';
+    const canReset = currentPreview?.status === 'initialized' && currentPreview?.reset_eligible === true && !!currentPreview?.reset_fingerprint;
+    confirm.disabled = !canInitialize;
+    confirm.classList.toggle('d-none', !canInitialize);
+    reset.disabled = !canReset;
+    reset.classList.toggle('d-none', !canReset);
+  }
+  function initializeDataTable() {
+    const $ = window.jQuery;
+    if (!$ || !$.fn || typeof $.fn.DataTable !== 'function' || !tableElement) return null;
+    if ($.fn.DataTable.isDataTable(tableElement)) return $(tableElement).DataTable();
+    return $(tableElement).DataTable({
+      data: rows, rowId: row => rowId(row.employee.id),
+      columns: [0, 1, 2, 3, 4, 5].map(index => ({ data: null, render: (data, type, row) => rowColumn(row, index, type) })),
+      deferRender: true, paging: true, searching: true, ordering: true, lengthChange: true, autoWidth: false, responsive: false,
+      scrollX: true, scrollY: window.LeaveCreditDataTableViewport?.initialHeight || '430px', scrollCollapse: true,
+      layout: { topStart: null, topEnd: null, bottomStart: { features: ['info', 'pageLength'], className: 'dt-layout-cell dt-layout-start d-flex flex-wrap align-items-center gap-3', rowClass: 'dt-layout-row dt-bottom d-flex flex-wrap justify-content-between align-items-center mt-2' }, bottomEnd: 'paging' },
+      pageLength: 10, lengthMenu: [10, 25, 50, 100], order: [[0, 'asc']],
+      language: { emptyTable: 'No active employees are available for year initialization.', info: 'Showing _START_ to _END_ of _TOTAL_ entries', infoEmpty: 'Showing 0 to 0 of 0 entries', lengthMenu: 'Show _MENU_ entries' },
+      columnDefs: [{ targets: 5, orderable: false, searchable: false, className: 'text-end' }],
+    });
+  }
+  function previewHtml(row) {
+    const policy = row.policy?.name || 'No Policy Configured';
+    const blocker = row.blocker ? `<div class="alert alert-danger mb-3">${escapeHtml(row.blocker)}</div>` : '';
+    const silAware = Number(row.domain_version) === 2 || row.status === 'ready';
+    const domain = row.domain_label || (silAware ? 'SIL-aware' : 'Legacy');
+    const silConfiguration = silAware
+      ? `<dt class="col-sm-4">SIL Configuration</dt><dd class="col-sm-8">${amount(row.sil_credit_amount)} ${row.accrual_method === 'annual_upfront' ? '/ year' : '/ month'}</dd>`
+      : '';
+    const silGrant = silAware && row.accrual_method === 'annual_upfront'
+      ? ` · SIL ${amount(row.calculated_annual_grant_sil)}`
+      : '';
+    const silPrior = silAware
+      ? `<dt class="col-sm-4">Prior SIL Remaining</dt><dd class="col-sm-8">${amount(row.prior_remaining_sil)} · Carryover ${amount(row.carryover_sil)}</dd>`
+      : '';
+    const monetization = silAware && row.monetization_enabled
+      ? `<dt class="col-sm-4">Leave Monetization</dt><dd class="col-sm-8">Enabled · cutoff ${escapeHtml([row.monetization_cutoff_month, row.monetization_cutoff_day].filter(Boolean).join('/'))} · eligible ${escapeHtml(['VL', 'SL', 'SIL'].filter(bucket => row['monetization_eligible_' + bucket.toLowerCase()]).join(', '))} · ${escapeHtml(row.monetization_classification_label || 'Configured classification')}</dd>`
+      : '';
+    const manualOpening = row.status === 'ready'
+      ? `<div class="border rounded p-3 mt-3 bg-light-subtle">
+          <div class="fw-semibold mb-1">Manual Opening</div>
+          <div class="small text-muted mb-2">Opening is the balance brought into the credit year before current-year accrual or Annual Upfront grant. It equals Carryover / Brought Forward plus Manual Opening. Monthly accrual and Annual Upfront grant remain separate.</div>
+          <div class="row g-2">
+            <div class="col-md-3"><label class="form-label" for="manualOpeningVl">VL</label><input id="manualOpeningVl" class="form-control form-control-sm" inputmode="decimal" value="${escapeHtml(row.manual_opening_vl || '0.000')}"></div>
+            <div class="col-md-3"><label class="form-label" for="manualOpeningSl">SL</label><input id="manualOpeningSl" class="form-control form-control-sm" inputmode="decimal" value="${escapeHtml(row.manual_opening_sl || '0.000')}"></div>
+            <div class="col-md-3"><label class="form-label" for="manualOpeningSil">SIL</label><input id="manualOpeningSil" class="form-control form-control-sm" inputmode="decimal" value="${escapeHtml(silAware ? (row.manual_opening_sil || '0.000') : '0.000')}" ${silAware ? '' : 'disabled'}></div>
+            <div class="col-md-3"><label class="form-label" for="manualOpeningReason">Reason</label><textarea id="manualOpeningReason" class="form-control form-control-sm" rows="1" maxlength="1000">${escapeHtml(row.manual_opening_reason || '')}</textarea></div>
+          </div>
+        </div>`
+      : '';
+    return `${blocker}<dl class="row preview-grid mb-0">
+      <dt class="col-sm-4">Employee</dt><dd class="col-sm-8">${escapeHtml(row.employee?.name)}</dd>
+      <dt class="col-sm-4">Credit Year</dt><dd class="col-sm-8">${row.credit_year}</dd>
+      <dt class="col-sm-4">Domain</dt><dd class="col-sm-8">${escapeHtml(domain)}</dd>
+      <dt class="col-sm-4">Resolution</dt><dd class="col-sm-8">${escapeHtml(row.resolution_source_label || '—')}</dd>
+      <dt class="col-sm-4">Policy / Strategy</dt><dd class="col-sm-8">${escapeHtml(policy)}${row.accrual_method ? ` · ${escapeHtml(strategyLabel(row.accrual_method))}` : ''}</dd>
+      <dt class="col-sm-4">Configured Credits</dt><dd class="col-sm-8">VL ${amount(row.vl_credit_amount)} · SL ${amount(row.sl_credit_amount)}${silAware ? ` · SIL ${amount(row.sil_credit_amount)}` : ''} ${row.accrual_method === 'annual_upfront' ? '/ year' : '/ month'}</dd>
+      ${silConfiguration}
+      ${row.accrual_method === 'annual_upfront' ? `<dt class="col-sm-4">Calculated Annual Grant</dt><dd class="col-sm-8">VL ${amount(row.calculated_annual_grant_vl)} · SL ${amount(row.calculated_annual_grant_sl)}${silGrant} · ${escapeHtml(row.annual_proration_method || '')}</dd>` : ''}
+      <dt class="col-sm-4">Effectivity</dt><dd class="col-sm-8">${escapeHtml(row.effectivity_label || '—')}${row.resolved_effectivity_month_label ? ` · ${escapeHtml(row.resolved_effectivity_month_label)}` : ''}</dd>
+      <dt class="col-sm-4">Prior-year Remaining</dt><dd class="col-sm-8">VL ${amount(row.prior_remaining_vl)} · SL ${amount(row.prior_remaining_sl)}</dd>
+      <dt class="col-sm-4">Prior reservations</dt><dd class="col-sm-8">VL ${amount(row.prior_reserved_vl)} · SL ${amount(row.prior_reserved_sl)}</dd>
+      ${silPrior}
+      ${monetization}
+      <dt class="col-sm-4">Carryover</dt><dd class="col-sm-8">VL ${amount(row.carryover_vl)} · SL ${amount(row.carryover_sl)}${silAware ? ` · SIL ${amount(row.carryover_sil)}` : ''}</dd>
+      <dt class="col-sm-4">Opening</dt><dd class="col-sm-8">VL ${amount(row.opening_vl)} · SL ${amount(row.opening_sl)}${silAware ? ` · SIL ${amount(row.opening_sil)}` : ''}</dd>
+      ${row.status === 'initialized' ? `<dt class="col-sm-4">Current Remaining</dt><dd class="col-sm-8">VL ${amount(row.current_remaining_vl)} / SL ${amount(row.current_remaining_sl)}${silAware ? ` / SIL ${amount(row.current_remaining_sil)}` : ''}</dd><dt class="col-sm-4">Current Available</dt><dd class="col-sm-8">VL ${amount(row.current_available_vl)} / SL ${amount(row.current_available_sl)}${silAware ? ` / SIL ${amount(row.current_available_sil)}` : ''}</dd><dt class="col-sm-4">Remaining Leave Value</dt><dd class="col-sm-8">PHP ${amount(row.current_remaining_leave_value)}</dd>` : ''}
+      ${row.status === 'initialized' && row.dtr_leave_credit_conversion_enabled ? `<dt class="col-sm-4">DTR Leave Credit</dt><dd class="col-sm-8">Enabled / ${escapeHtml(String(row.dtr_leave_credit_conversion_bucket || '').toUpperCase())}</dd>` : ''}
+    </dl>${manualOpening}`;
+  }
+  function manualOpeningPayload() {
+    return {
+      manual_opening_vl: document.getElementById('manualOpeningVl')?.value ?? '',
+      manual_opening_sl: document.getElementById('manualOpeningSl')?.value ?? '',
+      manual_opening_sil: document.getElementById('manualOpeningSil')?.value ?? '',
+      manual_opening_reason: document.getElementById('manualOpeningReason')?.value ?? ''
+    };
+  }
+  async function refreshManualPreview() {
+    if (!currentPreview || currentPreview.status !== 'ready' || manualPreviewBusy) return true;
+    manualPreviewBusy = true;
+    try {
+      const payload = await request(employeeUrl(config.routes?.previewInput, currentPreview.employee.id), {
+        method: 'POST',
+        body: JSON.stringify(manualOpeningPayload())
+      });
+      currentPreview = normalizeRow(payload.data);
+      upsertRow(currentPreview);
+      document.getElementById('leaveCreditYearInitializationPreview').innerHTML = previewHtml(currentPreview);
+      syncModalActions();
+      return true;
+    } catch (error) {
+      await safeError(error, 'Unable to refresh the manual opening preview.');
+      return false;
+    } finally {
+      manualPreviewBusy = false;
+    }
+  }
+  function upsertRow(row) {
+    const normalized = normalizeRow(row);
+    const index = rows.findIndex(item => Number(item.employee.id) === normalized.employee.id);
+    if (index === -1) { rows.push(normalized); initializationTable.row.add(normalized).draw(false); }
+    else { rows[index] = normalized; const dataRow = initializationTable.row(`#${rowId(normalized.employee.id)}`); if (dataRow.any()) dataRow.data(normalized).draw(false); }
+  }
+  async function openPreview(employeeId) {
+    try {
+      const payload = await request(employeeUrl(config.routes?.preview, employeeId), { method: 'GET' });
+      currentPreview = normalizeRow(payload.data);
+      upsertRow(currentPreview);
+      document.getElementById('leaveCreditYearInitializationPreview').innerHTML = previewHtml(currentPreview);
+      syncModalActions();
+      modal?.show();
+    } catch (error) { await safeError(error, 'Unable to load the initialization preview. Please try again.'); }
+  }
+  function hideDetailsModal() {
+    if (!modal || !modalElement || !modalElement.classList.contains('show')) return Promise.resolve();
+    return new Promise(resolve => {
+      modalElement.addEventListener('hidden.bs.modal', resolve, { once: true });
+      modal.hide();
+    });
+  }
+  function reopenDetailsModal() { modal?.show(); }
+  async function confirmReset() {
+    if (!currentPreview || currentPreview.status !== 'initialized' || !currentPreview.reset_eligible) return;
+    const options = {
+      icon: 'warning',
+      title: `Reset leave credits for ${currentPreview.credit_year}?`,
+      text: 'This removes the pristine current-year initialization. The employee will return to Not Initialized and must be previewed and initialized again. This cannot be used after operational activity exists.',
+      input: 'textarea',
+      inputLabel: 'Reason',
+      inputPlaceholder: 'Enter the administrative correction reason',
+      inputAttributes: { maxlength: '1000', 'aria-label': 'Reset reason' },
+      inputValidator: value => value?.trim() ? undefined : 'A reason is required.',
+      showCancelButton: true,
+      confirmButtonText: 'Reset Initialization',
+      cancelButtonText: 'Cancel'
+    };
+    await hideDetailsModal();
+    const result = window.Swal?.fire
+      ? await window.Swal.fire(options)
+      : { isConfirmed: window.confirm(`${options.title}\n\n${options.text}`), value: window.prompt('Reason') };
+    if (!result.isConfirmed) { reopenDetailsModal(); return; }
+    const reason = String(result.value || '').trim();
+    if (!reason) { reopenDetailsModal(); return; }
+    try {
+      const payload = await request(employeeUrl(config.routes?.reset, currentPreview.employee.id), {
+        method: 'POST',
+        body: JSON.stringify({ fingerprint: currentPreview.reset_fingerprint, reason })
+      });
+      currentPreview = normalizeRow(payload.data);
+      upsertRow(currentPreview);
+      await alert('Saved', payload.message || 'Leave-credit year reset successfully.', 'success');
+    } catch (error) {
+      if (error.status === 409 && error.payload?.data) {
+        currentPreview = normalizeRow(error.payload.data);
+        upsertRow(currentPreview);
+        document.getElementById('leaveCreditYearInitializationPreview').innerHTML = previewHtml(currentPreview);
+        syncModalActions();
+      }
+      await safeError(error, 'Unable to reset the leave-credit year. Please review the current status and try again.');
+      reopenDetailsModal();
+    }
+  }
+  async function confirmInitialization() {
+    if (!currentPreview || currentPreview.status !== 'ready') return;
+    if (!await refreshManualPreview()) return;
+    const options = { icon: 'warning', title: `Initialize leave credits for ${currentPreview.credit_year}?`, text: "This creates the employee's immutable leave-credit year snapshot. Later policy changes will not alter this initialized year.", showCancelButton: true, confirmButtonText: 'Initialize', cancelButtonText: 'Cancel' };
+    const confirmed = window.Swal?.fire ? (await window.Swal.fire(options)).isConfirmed === true : window.confirm(`${options.title}\n\n${options.text}`);
+    if (!confirmed) return;
+    try {
+      const payload = await request(employeeUrl(config.routes?.initialize, currentPreview.employee.id), { method: 'POST', body: JSON.stringify({ fingerprint: currentPreview.fingerprint, ...manualOpeningPayload() }) });
+      currentPreview = normalizeRow(payload.data); upsertRow(currentPreview); modal?.hide();
+      await alert('Saved', payload.message || 'Leave-credit year initialized successfully.', 'success');
+    } catch (error) {
+      if (error.status === 409 && error.payload?.data) {
+        currentPreview = normalizeRow(error.payload.data); upsertRow(currentPreview);
+        document.getElementById('leaveCreditYearInitializationPreview').innerHTML = previewHtml(currentPreview);
+        syncModalActions();
+      }
+      await safeError(error, 'Unable to initialize the leave-credit year. Please try again.');
+    }
+  }
+
+  initializationTable = initializeDataTable();
+  window.LeaveCreditDataTableViewport?.bind(initializationTable);
+  const search = document.getElementById('leaveCreditYearInitializationSearch');
+  search?.addEventListener('input', () => initializationTable?.search(search.value).draw());
+  document.getElementById('leaveCreditYearInitializationBody')?.addEventListener('click', event => {
+    const target = event.target instanceof Element ? event.target : null;
+    const previewButton = target?.closest('.preview-year-initialization');
+    const resetButton = target?.closest('.reset-year-initialization');
+    if (previewButton) void openPreview(previewButton.dataset.employeeId);
+    if (resetButton) void openPreview(resetButton.dataset.employeeId);
+  });
+  document.getElementById('confirmLeaveCreditYearInitialization')?.addEventListener('click', confirmInitialization);
+  document.getElementById('resetLeaveCreditYearInitialization')?.addEventListener('click', confirmReset);
+  document.getElementById('leaveCreditYearInitializationPreview')?.addEventListener('change', event => {
+    if (event.target?.matches?.('#manualOpeningVl, #manualOpeningSl, #manualOpeningSil, #manualOpeningReason')) {
+      void refreshManualPreview();
+    }
+  });
+})();

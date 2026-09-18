@@ -80,7 +80,7 @@
                             <option value="active">Active</option>
                             <option value="ongoing">Ongoing</option>
                             <option value="fully_paid">Fully Paid</option>
-                            <option value="rejected">Rejected</option>
+                            <option value="rejected">Disapproved</option>
                             <option value="cancelled">Cancelled</option>
                         </select>
                     </div>

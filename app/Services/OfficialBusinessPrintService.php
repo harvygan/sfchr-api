@@ -76,7 +76,7 @@ class OfficialBusinessPrintService
             'employee' => [
                 'name' => $employee?->full_name ?? '',
                 'department' => $employee?->department?->name ?? '',
-                'position' => $employee?->position?->title ?? $employee?->designation ?? '',
+                'position' => $employee?->displayPositionTitle() ?? '—',
                 'company' => $employee?->branchDetail?->name ?? ($settings->company_name ?: config('app.company_name', 'A&D GROUP INC.')),
             ],
             'rows' => $this->fieldWorkRows($officialBusiness),

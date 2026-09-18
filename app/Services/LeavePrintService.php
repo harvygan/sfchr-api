@@ -80,7 +80,7 @@ class LeavePrintService
             'employee' => [
                 'name' => $employee?->full_name ?? '',
                 'company' => $employee?->branchDetail?->name ?? ($settings->company_name ?: config('app.company_name', 'A&D GROUP INC.')),
-                'position' => $employee?->position?->title ?? $employee?->designation ?? '',
+                'position' => $employee?->displayPositionTitle() ?? '—',
                 'department' => $employee?->department?->name ?? '',
             ],
             'dates' => [

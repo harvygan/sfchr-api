@@ -9,6 +9,7 @@ use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\PayrollComplianceSetting;
 use App\Services\Report\PayrollComplianceWorkbookService;
+use App\Services\Report\LeaveCreditReportDataService;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +26,8 @@ class PayrollComplianceExportController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
-        private readonly PayrollComplianceWorkbookService $workbookService
+        private readonly PayrollComplianceWorkbookService $workbookService,
+        private readonly ?LeaveCreditReportDataService $creditReportData = null
     ) {
         $this->middleware('permission:report payroll compliance view')->only([
             'index',
@@ -317,8 +319,12 @@ class PayrollComplianceExportController extends Controller
             $att = $attendance[(int) ($employee->dtrid ?? 0)] ?? $this->emptyAttendance();
             $leave = $leaveSummaries[$employeeId] ?? [
                 'paid_days' => 0.0,
-                'total_credit' => 0.0,
-                'remaining_credit' => 0.0,
+                'total_credit' => null,
+                'remaining_credit' => null,
+                'status' => 'Not Initialized',
+                'source_label' => null,
+                'as_of_date' => $coverageEnd,
+                'deficit' => false,
             ];
 
             $basicDeductions = round(
@@ -397,6 +403,10 @@ class PayrollComplianceExportController extends Controller
                 'paid_leave_amount' => round($leave['paid_days'] * (float) ($employee->daily_rate ?? 0), 2),
                 'total_paid_leaves' => $leave['total_credit'],
                 'remaining_leaves' => $leave['remaining_credit'],
+                'leave_balance_status' => $leave['status'],
+                'leave_balance_source' => $leave['source_display'] ?? $leave['source_label'],
+                'leave_balance_as_of' => $leave['as_of_date'],
+                'leave_balance_deficit' => $leave['deficit'],
                 'days_worked_adjustment' => 0,
                 'days_worked_adjustment_amount' => 0,
                 'rest_day_overtime_hours' => 0,
@@ -511,8 +521,6 @@ class PayrollComplianceExportController extends Controller
         }
 
         $employeeIds = $employees->pluck('employee_id')->filter()->unique()->values();
-        $dtrIds = $employees->pluck('dtrid')->filter()->unique()->values();
-
         $paidDays = collect();
         if (Schema::hasTable('leaveconsume')) {
             $paidDays = DB::table('leaveconsume')
@@ -523,42 +531,30 @@ class PayrollComplianceExportController extends Controller
                 ->pluck('paid_days', 'emid');
         }
 
-        $credits = collect();
-        if (Schema::hasTable('emleaverec') && $dtrIds->isNotEmpty()) {
-            $credits = DB::table('emleaverec')
-                ->where('yrleave', $year)
-                ->whereIn('emid', $dtrIds)
-                ->get(['emid', 'remvleave', 'remsleave', 'vacleave', 'sickleave'])
-                ->keyBy('emid');
-        }
-
-        $usedCredits = collect();
-        if (Schema::hasTable('leavecreditrec') && $dtrIds->isNotEmpty()) {
-            $usedCredits = DB::table('leavecreditrec')
-                ->where('yrlv', $year)
-                ->whereIn('emdtrid', $dtrIds)
-                ->selectRaw('emdtrid, COALESCE(SUM(vacrec), 0) + COALESCE(SUM(sickrec), 0) as used_credit')
-                ->groupBy('emdtrid')
-                ->pluck('used_credit', 'emdtrid');
-        }
+        $balances = ($this->creditReportData ?? app(LeaveCreditReportDataService::class))
+            ->rows($employees, $year, $coverageEnd, false);
 
         $result = [];
         foreach ($employees as $employee) {
             $employeeId = (int) $employee->employee_id;
-            $dtrId = (int) ($employee->dtrid ?? 0);
-            $credit = $credits->get($dtrId);
-            $annualCredit = round(
-                (float) ($credit->remvleave ?? 0)
-                + (float) ($credit->remsleave ?? 0)
-                + (((float) ($credit->vacleave ?? 0) + (float) ($credit->sickleave ?? 0)) * 12),
-                3
-            );
-            $usedCredit = round((float) $usedCredits->get($dtrId, 0), 3);
+            $balance = $balances[$employeeId] ?? [];
+            $configured = (bool) ($balance['configured'] ?? false);
+            $earned = $configured
+                ? round((float) $balance['earned_vl'] + (float) $balance['earned_sl'] + (float) ($balance['earned_sil'] ?? 0), 3)
+                : null;
+            $remaining = $configured
+                ? round((float) $balance['remaining_vl'] + (float) $balance['remaining_sl'] + (float) ($balance['remaining_sil'] ?? 0), 3)
+                : null;
 
             $result[$employeeId] = [
                 'paid_days' => round((float) $paidDays->get($employeeId, 0), 3),
-                'total_credit' => $annualCredit,
-                'remaining_credit' => max(round($annualCredit - $usedCredit, 3), 0),
+                'total_credit' => $earned,
+                'remaining_credit' => $remaining,
+                'status' => $balance['status'] ?? 'Not Initialized',
+                'source_label' => $balance['source_label'] ?? null,
+                'source_display' => $balance['source_display'] ?? $balance['source_label'] ?? null,
+                'as_of_date' => $balance['as_of_date'] ?? $coverageEnd,
+                'deficit' => $configured && ($balance['remaining_vl'] < 0 || $balance['remaining_sl'] < 0 || ($balance['is_sil_aware'] && $balance['remaining_sil'] < 0)),
             ];
         }
 

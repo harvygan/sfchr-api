@@ -228,7 +228,7 @@ class EmployeeAccountChargeService
 
         if ($cashAdvance->status !== CashAdvance::STATUS_PENDING) {
             throw ValidationException::withMessages([
-                'status' => 'Only pending cash advance requests can be rejected.',
+                'status' => 'Only pending cash advance requests can be disapproved.',
             ]);
         }
 
@@ -246,7 +246,7 @@ class EmployeeAccountChargeService
                 )
             ) {
                 throw ValidationException::withMessages([
-                    'status' => 'This vale request is no longer eligible for HR/Payroll rejection.',
+                    'status' => 'This vale request is no longer eligible for HR/Payroll disapproval.',
                 ]);
             }
 
@@ -264,7 +264,7 @@ class EmployeeAccountChargeService
                 cashAdvance: $cashAdvance,
                 action: 'request_rejected',
                 description: sprintf(
-                    'Rejected cash advance request: cash_advance_id=%d, employee_id=%d, reason=%s.',
+                    'Disapproved cash advance request: cash_advance_id=%d, employee_id=%d, reason=%s.',
                     (int) $cashAdvance->id,
                     (int) $cashAdvance->employee_id,
                     $reason

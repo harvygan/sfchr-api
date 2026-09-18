@@ -145,7 +145,7 @@ class EmployeeRetentionApprovalController extends Controller
 
         return response()->json([
             'status' => true,
-            'message' => 'Retention authorization rejected successfully.',
+            'message' => 'Retention authorization disapproved successfully.',
             'data' => [
                 'id' => (int) $rejected->id,
                 'status' => $rejected->status,
@@ -198,7 +198,7 @@ class EmployeeRetentionApprovalController extends Controller
             'employee_name' => $request->employee_name_snapshot,
             'employee_code' => $request->employee_code_snapshot,
             'department' => $request->department_snapshot,
-            'position' => $request->position_snapshot,
+            'position' => EmployeeModel::displayPositionValue($request->position_snapshot),
             'date_hired' => $this->dateText($request->date_hired_snapshot),
             'company_name' => $request->company_name_snapshot,
             'company_address' => $request->company_address_snapshot,

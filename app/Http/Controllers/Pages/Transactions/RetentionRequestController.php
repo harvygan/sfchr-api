@@ -248,7 +248,7 @@ class RetentionRequestController extends Controller
     public function stopReject(Request $request, int $id): JsonResponse
     {
         $validated=$request->validate(['rejection_reason'=>['required','string','max:2000']]); $row=EmployeeRetentionStopRequest::query()->whereKey($id)->firstOrFail();
-        return response()->json(['status'=>true,'message'=>'Stop request rejected.','data'=>$this->stopService->hrReject($row,$validated['rejection_reason'],Auth::id())]);
+        return response()->json(['status'=>true,'message'=>'Stop request disapproved.','data'=>$this->stopService->hrReject($row,$validated['rejection_reason'],Auth::id())]);
     }
 
     public function cancel(Request $request, int $id): JsonResponse
@@ -296,7 +296,7 @@ class RetentionRequestController extends Controller
                 'employee_code' => $employee->ecode ?? '',
                 'employee_name' => $employee->full_name,
                 'department' => $employee->department?->name ?? '',
-                'position' => $employee->position?->title ?? $employee->designation ?? '',
+                'position' => $employee->displayPositionTitle(),
                 'date_hired' => $this->hiredDate($employee),
             ]);
 
@@ -352,7 +352,7 @@ class RetentionRequestController extends Controller
             'company_contact' => $request->company_contact_snapshot,
             'company_email' => $request->company_email_snapshot,
             'department' => $request->department_snapshot,
-            'position' => $request->position_snapshot,
+            'position' => EmployeeModel::displayPositionValue($request->position_snapshot),
             'date_hired' => optional($request->date_hired_snapshot)->format('Y-m-d'),
         ];
 

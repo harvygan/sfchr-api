@@ -6,8 +6,9 @@ const CSRF = CFG.csrfToken || '';
 let dtSummary = null;
 let dtSL = null;
 let dtVL = null;
+let dtSIL = null;
 
-const TABLE_IDS = ['tblSummary', 'tblSL', 'tblVL'];
+const TABLE_IDS = ['tblSummary', 'tblSL', 'tblVL', 'tblSIL'];
 const stickySyncFrames = {};
 
 $(document).ready(function () {
@@ -23,6 +24,7 @@ $(document).ready(function () {
         renderSummary([]);
         renderDaily('SL', []);
         renderDaily('VL', []);
+        renderDaily('SIL', []);
         return;
     }
 
@@ -245,6 +247,14 @@ function toNum(value) {
 }
 
 function fmt(value) {
+    if (value === null || value === undefined) {
+        return '—';
+    }
+
+    if (value === '') {
+        return '';
+    }
+
     return toNum(value).toLocaleString(undefined, {
         minimumFractionDigits: 0,
         maximumFractionDigits: 3
@@ -270,25 +280,31 @@ function buildSummaryHead() {
         <tr>
             <th class="sticky-left col-no" rowspan="3">No.</th>
             <th class="sticky-left-2 col-name" rowspan="3">Name</th>
-            <th colspan="8" class="text-center">
+            <th colspan="12" class="text-center">
                 <div class="lc-title">Monitoring of Leave Credits</div>
                 <div class="lc-subtitle">For the Month of ${monthName(month)}</div>
             </th>
-            <th class="col-total" rowspan="3">Total</th>
+            <th class="col-total" rowspan="3">Total<br>Remaining</th>
+            <th class="col-total" rowspan="3">Remaining<br>Leave Value</th>
         </tr>
         <tr>
             <th colspan="4" class="text-center">Sick Leave</th>
             <th colspan="4" class="text-center">Vacation Leave</th>
+            <th colspan="4" class="text-center">Service Incentive Leave</th>
         </tr>
         <tr>
             <th class="mini col-metric">Monthly<br>Credit</th>
             <th class="mini col-metric">Earned<br>Credit</th>
             <th class="mini col-metric">Incurred<br>SL</th>
-            <th class="mini col-metric">Accum.<br>SLC</th>
+            <th class="mini col-metric">Remaining<br>SL</th>
             <th class="mini col-metric">Monthly<br>Credit</th>
             <th class="mini col-metric">Earned<br>Credit</th>
             <th class="mini col-metric">Incurred<br>VL</th>
-            <th class="mini col-metric">Accum.<br>VLC</th>
+            <th class="mini col-metric">Remaining<br>VL</th>
+            <th class="mini col-metric">Monthly<br>Credit</th>
+            <th class="mini col-metric">Earned<br>Credit</th>
+            <th class="mini col-metric">Incurred<br>SIL</th>
+            <th class="mini col-metric">Remaining<br>SIL</th>
         </tr>
     `;
 }
@@ -304,7 +320,7 @@ function buildDailyHead(type) {
             <th class="sticky-left-2 col-name" rowspan="2">Name</th>
             <th class="col-total" rowspan="2">Beg.<br>Incurred<br>${type}</th>
             <th colspan="${totalDays + 1}" class="text-center">
-                <div class="lc-title">${type === 'SL' ? 'Sick Leave' : 'Vacation Leave'}</div>
+                <div class="lc-title">${type === 'SL' ? 'Sick Leave' : (type === 'VL' ? 'Vacation Leave' : 'Service Incentive Leave')}</div>
                 <div class="lc-subtitle">For the Month of ${monthName(month)}</div>
             </th>
             <th class="col-total" rowspan="2">End.<br>Incurred<br>${type}</th>
@@ -324,6 +340,7 @@ function refreshTitles() {
     $('#summaryHead').html(buildSummaryHead());
     $('#slHead').html(buildDailyHead('SL'));
     $('#vlHead').html(buildDailyHead('VL'));
+    $('#silHead').html(buildDailyHead('SIL'));
 }
 
 function initSummaryTable() {
@@ -393,6 +410,7 @@ function rebuildTables() {
     initSummaryTable();
     dtSL = initDailyTable('#tblSL', 'SL');
     dtVL = initDailyTable('#tblVL', 'VL');
+    dtSIL = initDailyTable('#tblSIL', 'SIL');
     adjustVisibleTables();
     queueAllTableSync();
 }
@@ -413,6 +431,7 @@ function activeTable() {
 
     if (id === 'tab-sl') return dtSL;
     if (id === 'tab-vl') return dtVL;
+    if (id === 'tab-sil') return dtSIL;
     return dtSummary;
 }
 
@@ -423,11 +442,12 @@ function applySummaryColumnClasses() {
         $td.eq(0).addClass('sticky-left col-no');
         $td.eq(1).addClass('sticky-left-2 col-name');
 
-        for (let i = 2; i <= 9; i++) {
+        for (let i = 2; i <= 13; i++) {
             $td.eq(i).addClass('col-metric');
         }
 
-        $td.eq(10).addClass('col-total');
+        $td.eq(14).addClass('col-total');
+        $td.eq(15).addClass('col-total');
     });
 
     if (dtSummary) {
@@ -444,7 +464,7 @@ function applyDailyColumnClasses(selector, type) {
     const totalDays = daysInMonth(month, year);
     const stIndex = 3 + totalDays;
     const endIndex = stIndex + 1;
-    const dt = type === 'SL' ? dtSL : dtVL;
+    const dt = type === 'SL' ? dtSL : (type === 'VL' ? dtVL : dtSIL);
 
     $(`${selector} tbody tr`).each(function () {
         const $td = $(this).find('td');
@@ -532,6 +552,7 @@ function getTableApiById(tableId) {
     if (tableId === 'tblSummary') return dtSummary;
     if (tableId === 'tblSL') return dtSL;
     if (tableId === 'tblVL') return dtVL;
+    if (tableId === 'tblSIL') return dtSIL;
     return null;
 }
 
@@ -689,6 +710,7 @@ function loadAll() {
     loadSummary();
     loadDaily('SL');
     loadDaily('VL');
+    loadDaily('SIL');
 }
 
 function loadSummary() {
@@ -709,7 +731,7 @@ function loadSummary() {
 function loadDaily(type) {
     ajaxRequestSafe({
         method: 'GET',
-        url: type === 'SL' ? ROUTES.sick : ROUTES.vacation,
+        url: type === 'SL' ? ROUTES.sick : (type === 'VL' ? ROUTES.vacation : ROUTES.sil),
         data: currentFilters(),
         successCallback: function (response) {
             renderDaily(type, response?.data || []);
@@ -729,16 +751,23 @@ function renderSummary(rows) {
     rows.forEach(function (row, index) {
         dtSummary.row.add([
             valCell(index + 1),
-            nameCell(row.employee_name ?? ''),
-            valCell(fmt(row.sl_monthly ?? 0)),
-            valCell(fmt(row.sl_earned ?? 0)),
-            valCell(fmt(row.sl_incurred ?? 0)),
-            valCell(fmt(row.sl_accum ?? 0)),
-            valCell(fmt(row.vl_monthly ?? 0)),
-            valCell(fmt(row.vl_earned ?? 0)),
-            valCell(fmt(row.vl_incurred ?? 0)),
-            valCell(fmt(row.vl_accum ?? 0)),
-            valCell(fmt(row.total_accum ?? 0), 'fw-semibold')
+            `${nameCell(row.employee_name ?? '')}<small class="d-block text-muted">${escapeHtml(row.status ?? 'Not Initialized')}${row.source_display ? ' · ' + escapeHtml(row.source_display) : ''}</small>`,
+            valCell(fmt(row.sl_monthly)),
+            valCell(fmt(row.sl_earned)),
+            valCell(fmt(row.sl_incurred)),
+            valCell(fmt(row.sl_accum)),
+            valCell(fmt(row.vl_monthly)),
+            valCell(fmt(row.vl_earned)),
+            valCell(fmt(row.vl_incurred)),
+            valCell(fmt(row.vl_accum)),
+            valCell(row.is_sil_aware ? fmt(row.sil_monthly) : '—'),
+            valCell(row.is_sil_aware ? fmt(row.sil_earned) : '—'),
+            valCell(row.is_sil_aware ? fmt(row.sil_incurred) : '—'),
+            valCell(row.is_sil_aware ? fmt(row.sil_accum) : '—'),
+            valCell(fmt(row.total_accum), 'fw-semibold'),
+            valCell(row.remaining_leave_value === null || row.remaining_leave_value === undefined
+                ? '—'
+                : `PHP ${toNum(row.remaining_leave_value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 'fw-semibold')
         ]);
     });
 
@@ -748,8 +777,8 @@ function renderSummary(rows) {
 }
 
 function renderDaily(type, rows) {
-    const dt = type === 'SL' ? dtSL : dtVL;
-    const selector = type === 'SL' ? '#tblSL' : '#tblVL';
+    const dt = type === 'SL' ? dtSL : (type === 'VL' ? dtVL : dtSIL);
+    const selector = type === 'SL' ? '#tblSL' : (type === 'VL' ? '#tblVL' : '#tblSIL');
     const totalDays = daysInMonth($('#filterMonth').val(), $('#filterYear').val());
 
     if (!dt) return;

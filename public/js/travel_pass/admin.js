@@ -23,7 +23,8 @@
     function badge(status) {
         var value = String(status || 'pending').toLowerCase();
         var color = value === 'approved' ? 'success' : (value === 'rejected' ? 'danger' : 'warning text-dark');
-        return '<span class="badge bg-' + color + '">' + escapeHtml(value) + '</span>';
+        var label = value === 'rejected' ? 'Disapproved' : value;
+        return '<span class="badge bg-' + color + '">' + escapeHtml(label) + '</span>';
     }
 
     function formatDate(value) {

@@ -51,14 +51,14 @@ class LeaveMonitoringControllerEndpointTest extends TestCase
         self::assertSame('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $excel->headers->get('Content-Type'));
         $workbook = IOFactory::load($excel->getFile()->getPathname());
         $sheet = $workbook->getActiveSheet();
-        self::assertSame(['ID-NO.', 'Name', 'YEARS OF SERVICE', 'PAID LEAVE 1', 'PAID LEAVE 2', 'LEAVE', 'LEAVE WITH PAY LEFT'], array_map(
+        self::assertSame(['ID-NO.', 'Name', 'YEARS OF SERVICE', 'PAID LEAVE 1', 'PAID LEAVE 2', 'EARNED LEAVE CREDITS', 'REMAINING LEAVE CREDITS'], array_map(
             static fn (int $column): string => (string) $sheet->getCell(Coordinate::stringFromColumnIndex($column) . '4')->getValue(),
             range(2, 8)
         ));
         self::assertSame('A-1', (string) $sheet->getCell('B5')->getValue());
         self::assertSame('PAID LEAVE 1', (string) $sheet->getCell('E4')->getValue());
-        self::assertSame('LEAVE', (string) $sheet->getCell('G4')->getValue());
-        self::assertSame('LEAVE WITH PAY LEFT', (string) $sheet->getCell('H4')->getValue());
+        self::assertSame('EARNED LEAVE CREDITS', (string) $sheet->getCell('G4')->getValue());
+        self::assertSame('REMAINING LEAVE CREDITS', (string) $sheet->getCell('H4')->getValue());
 
         $pdf = $controller->reportPdf(Request::create('/LeaveCredit/monitoring/report-pdf', 'GET', $requestData));
         self::assertSame(200, $pdf->getStatusCode());

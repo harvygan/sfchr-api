@@ -72,7 +72,7 @@ class OperationsManagerRetentionWithdrawalApprovalController extends Controller
             userAgent: (string) $request->userAgent()
         );
 
-        return response()->json(['status' => true, 'message' => 'Retention withdrawal request rejected.', 'data' => $this->payload($rejected)]);
+        return response()->json(['status' => true, 'message' => 'Retention withdrawal request disapproved.', 'data' => $this->payload($rejected)]);
     }
 
     private function assignedRequest(int $id): EmployeeRetentionWithdrawalRequest

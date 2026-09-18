@@ -111,6 +111,7 @@ class EmployeeLeaveApprovalController extends Controller
         $leave->load([
             'employee.department',
             'employee.branchDetail',
+            'employee.position',
             'supervisorApprovalRecord',
         ]);
 
@@ -120,7 +121,7 @@ class EmployeeLeaveApprovalController extends Controller
                 'id'                    => $leave->id,
                 'employee_name'         => $leave->employee ? $this->employeeFullName($leave->employee) : '',
                 'employee_code'         => $leave->employee?->ecode ?? '',
-                'designation'           => $leave->employee?->designation ?? '',
+                'designation'           => $leave->employee?->displayPositionTitle() ?? '—',
                 'department'            => $leave->employee?->department?->name ?? '',
                 'branch'                => $leave->employee?->branchDetail?->name ?? '',
                 'filing_date'           => $leave->filingdate ? Carbon::parse($leave->filingdate)->format('Y-m-d') : '',

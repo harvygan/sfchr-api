@@ -73,12 +73,12 @@ class RetentionStopService
     public function managerReject(EmployeeRetentionStopRequest $request, int $managerId, string $reason, ?int $actorUserId = null): EmployeeRetentionStopRequest
     {
         $actorUserId ??= Auth::id();
-        if (trim($reason) === '') throw ValidationException::withMessages(['rejection_reason' => 'A rejection reason is required.']);
+        if (trim($reason) === '') throw ValidationException::withMessages(['rejection_reason' => 'A disapproval reason is required.']);
         return DB::transaction(function () use ($request, $managerId, $reason, $actorUserId) {
             $locked = EmployeeRetentionStopRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
-            if ((int) $locked->operations_manager_employee_id !== $managerId || $locked->status !== EmployeeRetentionStopRequest::STATUS_PENDING_MANAGER) throw ValidationException::withMessages(['authorization' => 'You cannot reject this stop request.']);
+            if ((int) $locked->operations_manager_employee_id !== $managerId || $locked->status !== EmployeeRetentionStopRequest::STATUS_PENDING_MANAGER) throw ValidationException::withMessages(['authorization' => 'You cannot disapprove this stop request.']);
             $locked->update(['status'=>EmployeeRetentionStopRequest::STATUS_REJECTED_MANAGER,'manager_status'=>'rejected','manager_action_user_id'=>$actorUserId,'manager_decided_at'=>now(),'manager_rejection_reason'=>trim($reason)]);
-            $this->history($locked, 'stop_manager_rejected', 'Operations Manager rejected the Retention stop request: ' . trim($reason), $actorUserId);
+            $this->history($locked, 'stop_manager_rejected', 'Operations Manager disapproved the Retention stop request: ' . trim($reason), $actorUserId);
             return $locked->fresh();
         });
     }
@@ -101,12 +101,12 @@ class RetentionStopService
     public function hrReject(EmployeeRetentionStopRequest $request, string $reason, ?int $actorUserId = null): EmployeeRetentionStopRequest
     {
         $actorUserId ??= Auth::id();
-        if (trim($reason) === '') throw ValidationException::withMessages(['rejection_reason' => 'A rejection reason is required.']);
+        if (trim($reason) === '') throw ValidationException::withMessages(['rejection_reason' => 'A disapproval reason is required.']);
         return DB::transaction(function () use ($request, $reason, $actorUserId) {
             $locked = EmployeeRetentionStopRequest::query()->whereKey($request->id)->lockForUpdate()->firstOrFail();
             if ($locked->status !== EmployeeRetentionStopRequest::STATUS_PENDING_HR) throw ValidationException::withMessages(['request' => 'This stop request is no longer actionable.']);
             $locked->update(['status'=>'rejected_hr','hr_status'=>'rejected','hr_action_user_id'=>$actorUserId,'hr_decided_at'=>now(),'hr_rejection_reason'=>trim($reason)]);
-            $this->history($locked, 'stop_hr_rejected', 'HR/Payroll rejected the Retention stop request: ' . trim($reason), $actorUserId);
+            $this->history($locked, 'stop_hr_rejected', 'HR/Payroll disapproved the Retention stop request: ' . trim($reason), $actorUserId);
             return $locked->fresh();
         });
     }

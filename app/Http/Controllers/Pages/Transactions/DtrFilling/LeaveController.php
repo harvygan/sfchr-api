@@ -8,19 +8,23 @@ use App\Http\Controllers\Controller;
 use App\Models\Leaveconsume;
 use App\Models\LeaveFile;
 use App\Models\Leavehrapp;
+use App\Services\Leave\LeaveCreditBalanceService;
 use App\Services\LeavePrintService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class LeaveController extends Controller
 {
     public function __construct(
         private readonly ActivityLogger $activityLogger,
-        private readonly LeavePrintService $printService
+        private readonly LeavePrintService $printService,
+        private readonly LeaveCreditBalanceService $leaveCreditBalanceService
     ) {
         $this->middleware('permission:transaction leave')->only([
             'index',
@@ -103,6 +107,7 @@ class LeaveController extends Controller
         $leave->load([
             'employee.department',
             'employee.branchDetail',
+            'employee.position',
             'headApprover',
             'hrApprover',
             'supervisorApprovalRecord',
@@ -115,7 +120,7 @@ class LeaveController extends Controller
                 'id'                   => $leave->id,
                 'employee_name'        => $leave->employee?->full_name ?? '',
                 'employee_code'        => $leave->employee?->ecode ?? '',
-                'designation'          => $leave->employee?->designation ?? '',
+                'designation'          => $leave->employee?->displayPositionTitle() ?? '—',
                 'department'           => $leave->employee?->department?->name ?? '',
                 'branch'               => $leave->employee?->branchDetail?->name ?? '',
                 'filing_date'          => $leave->filingdate ? Carbon::parse($leave->filingdate)->format('Y-m-d') : '',
@@ -126,6 +131,8 @@ class LeaveController extends Controller
                 'nwd'                  => (float) $leave->noworkday,
                 'apply_sl'             => (float) $leave->slnoday,
                 'apply_vl'             => (float) $leave->vlnoday,
+                'apply_sil'            => (float) ($leave->silnoday ?? 0),
+                'leave_credit_bucket'  => $leave->leave_credit_bucket,
                 'apply_total'          => (float) $leave->leavenoday,
                 'commutation'          => $this->decodeCommutation($leave->commu),
                 'spentname'            => $leave->spentname ?? '',
@@ -210,13 +217,32 @@ class LeaveController extends Controller
         $leave = LeaveFile::with(['employee'])->findOrFail($validated['id']);
 
         abort_if((int) ($leave->apprec ?? 0) !== 1, 422, 'Only recommended leave applications can be finally approved.');
+        abort_if((int) ($leave->hrrev ?? 0) !== 0, 422, 'Only pending final leave applications can be approved.');
 
         $approvedWithPay = (float) ($validated['approved_with_pay'] ?? 0);
         $approvedWithoutPay = (float) ($validated['approved_without_pay'] ?? 0);
         $approvedOthers = (float) ($validated['approved_others'] ?? 0);
 
         DB::transaction(function () use ($leave, $validated, $approvedWithPay, $approvedWithoutPay, $approvedOthers) {
-            $leave->update([
+            $employee = $leave->employee;
+            abort_if(! $employee, 422, 'The leave request employee record is unavailable.');
+
+            $filingDate = Carbon::parse($leave->filingdate);
+            $balance = $this->leaveCreditBalanceService->calculate(
+                $employee,
+                $filingDate->year,
+                $filingDate,
+                (int) $leave->id,
+                true,
+                true
+            );
+
+            $lockedLeave = LeaveFile::query()->whereKey($leave->id)->lockForUpdate()->firstOrFail();
+            abort_if((int) ($lockedLeave->apprec ?? 0) !== 1, 422, 'Only recommended leave applications can be finally approved.');
+            abort_if((int) ($lockedLeave->hrrev ?? 0) !== 0, 422, 'Only pending final leave applications can be approved.');
+            $this->assertFinalLeaveCreditAvailability($lockedLeave, $balance);
+
+            $lockedLeave->update([
                 'appday'     => $approvedWithPay,
                 'appwpay'    => $approvedWithoutPay,
                 'appother'   => $approvedOthers,
@@ -225,25 +251,35 @@ class LeaveController extends Controller
                 'hrrev'      => 1,
             ]);
 
-            Leavehrapp::updateOrCreate(
-                ['leavefile' => $leave->id],
+            $approval = Leavehrapp::updateOrCreate(
+                ['leavefile' => $lockedLeave->id],
                 [
                     'rem'   => 1,
-                    'slapp' => (float) ($leave->slnoday ?? 0),
-                    'vlapp' => (float) ($leave->vlnoday ?? 0),
+                    'slapp' => (float) ($lockedLeave->slnoday ?? 0),
+                    'vlapp' => (float) ($lockedLeave->vlnoday ?? 0),
                 ]
             );
 
-            Leaveconsume::updateOrCreate(
-                ['leavefile' => $leave->id],
+            if (Schema::hasColumn('leavehrapp', 'silapp')) {
+                $approval->silapp = (float) ($lockedLeave->silnoday ?? 0);
+                $approval->save();
+            }
+
+            $consumption = Leaveconsume::updateOrCreate(
+                ['leavefile' => $lockedLeave->id],
                 [
-                    'datefile'   => $leave->filingdate,
-                    'sl'         => (float) ($leave->slnoday ?? 0),
-                    'vl'         => (float) ($leave->vlnoday ?? 0),
-                    'dateeffect' => $leave->dincfdate,
-                    'emid'       => $leave->emid,
+                    'datefile'   => $lockedLeave->filingdate,
+                    'sl'         => (float) ($lockedLeave->slnoday ?? 0),
+                    'vl'         => (float) ($lockedLeave->vlnoday ?? 0),
+                    'dateeffect' => $lockedLeave->dincfdate,
+                    'emid'       => $lockedLeave->emid,
                 ]
             );
+
+            if (Schema::hasColumn('leaveconsume', 'sil')) {
+                $consumption->sil = (float) ($lockedLeave->silnoday ?? 0);
+                $consumption->save();
+            }
         });
 
         $this->logActivity(
@@ -302,6 +338,10 @@ class LeaveController extends Controller
                 ]
             );
 
+            if (Schema::hasColumn('leavehrapp', 'silapp')) {
+                Leavehrapp::query()->where('leavefile', $leave->id)->update(['silapp' => 0]);
+            }
+
             Leaveconsume::where('leavefile', $leave->id)->delete();
         });
 
@@ -323,6 +363,58 @@ class LeaveController extends Controller
             'status'  => true,
             'message' => 'Leave disapproved successfully.',
         ]);
+    }
+
+    /** @param array<string, mixed> $balance */
+    private function assertFinalLeaveCreditAvailability(LeaveFile $leave, array $balance): void
+    {
+        $leaveType = match ((int) $leave->modleave) {
+            1 => 'Vacation Leave',
+            2 => 'Sick Leave',
+            6 => 'Service Incentive Leave',
+            4 => 'Forced Leave',
+            default => 'Others',
+        };
+
+        if (
+            ($leave->leave_credit_bucket !== null
+                || $this->leaveCreditBalanceService->bucketForLeaveType($leaveType) !== null)
+                && Carbon::parse($leave->dincfdate)->year !== Carbon::parse($leave->dinctdate)->year
+        ) {
+            throw ValidationException::withMessages([
+                'id' => 'Credit-consuming leave spanning two calendar years must be filed as separate requests for each year.',
+            ]);
+        }
+
+        try {
+            $allocation = $leave->leave_credit_bucket === null
+                ? $this->leaveCreditBalanceService->validateFilingAllocation(
+                    $leaveType,
+                    $leave->noworkday,
+                    $leave->vlnoday ?? 0,
+                    $leave->slnoday ?? 0,
+                    $balance,
+                    $leave->leavenoday ?? null
+                )
+                : $this->leaveCreditBalanceService->validateFilingAllocationWithSil(
+                    $leaveType,
+                    $leave->noworkday,
+                    $leave->vlnoday ?? 0,
+                    $leave->slnoday ?? 0,
+                    $leave->silnoday ?? 0,
+                    $balance,
+                    $leave->leavenoday ?? null
+                );
+
+            if ($leave->leave_credit_bucket !== null
+                && (($allocation['bucket'] ?? null) !== $leave->leave_credit_bucket)) {
+                throw new \DomainException('The stored leave-credit bucket does not match the server-resolved leave type.');
+            }
+        } catch (\DomainException $exception) {
+            throw ValidationException::withMessages([
+                'id' => 'Final approval cannot proceed: ' . $exception->getMessage(),
+            ]);
+        }
     }
 
     private function getRows(Request $request, string $type): array

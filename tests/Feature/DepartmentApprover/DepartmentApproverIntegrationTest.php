@@ -1367,6 +1367,178 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame(1, $charge->fresh()->successful_deduction_count);
     }
 
+    public function test_cash_advance_additional_cutoffs_drive_projection_payroll_replacement_and_regeneration(): void
+    {
+        $cashAdvance = CashAdvance::create([
+            'employee_id' => $this->filer->id, 'requested_amount' => 4000, 'approved_amount' => 4000,
+            'authorized_for_deduction' => true, 'operations_manager_status' => 'approved', 'status' => 'approved',
+        ]);
+        $deductionId = (int) DB::table('deduction')->where('code', 'CASH_ADVANCE')->value('id');
+        $charge = \App\Models\EmployeeAccountCharge::query()->create([
+            'employee_id' => $this->filer->id, 'source_type' => 'cash_advance', 'source_id' => $cashAdvance->id,
+            'deduction_id' => $deductionId, 'original_amount' => 4000, 'approved_amount' => 4000,
+            'remaining_balance' => 4000, 'deduction_per_payroll' => 1333.33, 'number_of_payments' => 3,
+            'deduction_frequency' => 'semi_monthly', 'schedule_mode' => 'canonical_cutoff',
+            'status' => 'approved', 'authorized_for_deduction' => true, 'approved_at' => now(),
+        ]);
+        foreach ([[2026, 9, 1, 1333.33], [2026, 9, 2, 1333.33], [2026, 10, 1, 1333.34]] as $index => [$year, $month, $period, $amount]) {
+            $charge->schedules()->create([
+                'installment_sequence' => $index + 1, 'payroll_year' => $year, 'payroll_month' => $month,
+                'payroll_period' => $period, 'scheduled_amount' => $amount, 'normal_amount' => $amount,
+                'remaining_after' => max(0, 4000 - (($index + 1) * 1333.33)), 'status' => 'pending',
+            ]);
+        }
+        \App\Models\CashAdvanceAdditionalDeductionRequest::query()->create([
+            'employee_account_charge_id' => $charge->id, 'employee_id' => $this->filer->id,
+            'requested_amount' => 166.67, 'approved_amount' => 166.67,
+            'requested_effective_date' => '2026-09-15', 'approved_effective_date' => '2026-09-15',
+            'authorization_confirmed' => true, 'status' => 'approved',
+        ]);
+
+        $additional = app(\App\Services\CashAdvanceAdditionalDeductionService::class);
+        self::assertSame(['2026-09-1', '2026-09-2', '2026-10-1'], collect($additional->eligibleCutoffs($charge))->pluck('key')->all());
+        $additional->recalculateProjectedSchedule($charge->fresh(['additionalDeductionRequests']));
+        self::assertSame([1500.0, 1500.0, 1000.0], $charge->schedules()->orderBy('installment_sequence')->pluck('projected_total_amount')->map(fn ($value) => (float) $value)->all());
+
+        $payroll = app(\App\Services\Payroll\EmployeeAccountChargeDeductionService::class);
+        $first = $payroll->dueRowsForEmployee($this->filer->id, 9, 2026, 1)->sole();
+        self::assertSame(1500.0, (float) $first->amount);
+        $payroll->postDeduction($this->filer->id, 9, 2026, 1, $deductionId, 1500, $charge->id, $first->employee_account_charge_schedule_id, 'phase-a-regen', actorUserId: $this->backOfficeAccount->id);
+        self::assertSame(166.67, (float) DB::table('employee_account_charge_deductions')->where('payroll_run_key', 'phase-a-regen')->value('additional_due_amount'));
+        self::assertSame(['2026-09-2', '2026-10-1'], collect($additional->eligibleCutoffs($charge->fresh()))->pluck('key')->all());
+
+        $payroll->reverseForPayrollScope([$this->filer->id], 9, 2026, 1, $this->backOfficeAccount->id);
+        $regenerated = $payroll->dueRowsForEmployee($this->filer->id, 9, 2026, 1)->sole();
+        self::assertSame(1500.0, (float) $regenerated->amount);
+        $payroll->postDeduction($this->filer->id, 9, 2026, 1, $deductionId, 1500, $charge->id, $regenerated->employee_account_charge_schedule_id, 'phase-a-regen', actorUserId: $this->backOfficeAccount->id);
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('payroll_run_key', 'phase-a-regen')->where('status', 'posted')->count());
+
+        \App\Models\CashAdvanceAdditionalDeductionRequest::query()->create([
+            'employee_account_charge_id' => $charge->id, 'employee_id' => $this->filer->id,
+            'requested_amount' => 100, 'approved_amount' => 100,
+            'requested_effective_date' => '2026-10-15', 'approved_effective_date' => '2026-10-15',
+            'authorization_confirmed' => true, 'status' => 'approved',
+        ]);
+        $second = $payroll->dueRowsForEmployee($this->filer->id, 9, 2026, 2)->sole();
+        self::assertSame(1500.0, (float) $second->amount);
+        $payroll->postDeduction($this->filer->id, 9, 2026, 2, $deductionId, 1500, $charge->id, $second->employee_account_charge_schedule_id, 'phase-a-second', actorUserId: $this->backOfficeAccount->id);
+        self::assertSame(1000.0, (float) $payroll->dueRowsForEmployee($this->filer->id, 10, 2026, 1)->sole()->amount);
+    }
+
+    public function test_cash_advance_additional_cutoff_validation_rejects_fabricated_and_stale_cutoffs(): void
+    {
+        $ids = $this->seedProtectedDeductionScenario(0, 500, 'PHASE-A-VALIDATION');
+        $charge = \App\Models\EmployeeAccountCharge::query()->findOrFail($ids['charge_id']);
+        $service = app(\App\Services\CashAdvanceAdditionalDeductionService::class);
+
+        try {
+            $service->request($charge, $this->filer->id, [
+                'requested_amount' => 50, 'requested_effective_cutoff' => '2026-08-1',
+                'authorization_confirmed' => true, 'employee_reason' => 'Fabricated cutoff',
+            ]);
+            self::fail('A fabricated cutoff must be rejected.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            self::assertArrayHasKey('requested_effective_cutoff', $exception->errors());
+        }
+
+        $pending = $service->request($charge, $this->filer->id, [
+            'requested_amount' => 50, 'requested_effective_cutoff' => '2026-08-2',
+            'authorization_confirmed' => true, 'employee_reason' => 'Valid when filed',
+        ]);
+        $schedule = $charge->schedules()->firstOrFail();
+        DB::table('employee_account_charge_deductions')->insert([
+            'employee_account_charge_id' => $charge->id, 'employee_account_charge_schedule_id' => $schedule->id,
+            'employee_id' => $this->filer->id, 'payroll_month' => 8, 'payroll_year' => 2026,
+            'payroll_period' => 2, 'amount' => 500, 'status' => 'posted', 'posted_at' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $service->review($pending, true, 50, null, '2026-08-2');
+    }
+
+    public function test_unreleased_cash_advance_draft_can_be_approved_then_regenerated_without_duplicate_posting(): void
+    {
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('salarygrade')->update(['sgamount' => 4000, 'sghalf' => 2000, 'dayamt' => 200]);
+        $ids = $this->seedProtectedDeductionScenario(0, 500, 'PHASE-A-DRAFT-REGEN');
+        DB::table('employee_account_charges')->where('id', $ids['charge_id'])->update([
+            'original_amount' => 700, 'approved_amount' => 700, 'remaining_balance' => 700,
+        ]);
+        $charge = \App\Models\EmployeeAccountCharge::query()->findOrFail($ids['charge_id']);
+        $additional = app(\App\Services\CashAdvanceAdditionalDeductionService::class);
+        $pending = $additional->request($charge, $this->filer->id, [
+            'requested_amount' => 200, 'requested_effective_cutoff' => '2026-08-2',
+            'authorization_confirmed' => true, 'employee_reason' => 'Apply to regenerable draft',
+        ]);
+        $filters = [
+            'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id,
+            'on_hold' => 0, 'payroll_coverage_type' => 'cutoff',
+        ];
+        $payroll = app(\App\Services\Payroll\PayrollSalaryGenerationService::class);
+        $payroll->generate($filters);
+
+        self::assertSame(500.0, (float) DB::table('payrelease')->where('employee_account_charge_id', $charge->id)->sum('eeamt'));
+        self::assertSame(['2026-08-2'], collect($additional->eligibleCutoffs($charge->fresh()))->pluck('key')->all());
+        $additional->review($pending, true, 200, null, '2026-08-2');
+
+        $payroll->generate($filters);
+        self::assertSame(700.0, (float) DB::table('payrelease')->where('employee_account_charge_id', $charge->id)->sum('eeamt'));
+        self::assertSame(1, DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $charge->id)->where('status', 'posted')->count());
+        self::assertSame(200.0, (float) DB::table('employee_account_charge_deductions')->where('employee_account_charge_id', $charge->id)->where('status', 'posted')->value('additional_due_amount'));
+    }
+
+    public function test_cash_advance_additional_amount_starts_only_at_its_selected_later_cutoff(): void
+    {
+        $cashAdvance = CashAdvance::create([
+            'employee_id' => $this->filer->id, 'requested_amount' => 3000, 'approved_amount' => 3000,
+            'authorized_for_deduction' => true, 'operations_manager_status' => 'approved', 'status' => 'approved',
+        ]);
+        $deductionId = (int) DB::table('deduction')->where('code', 'CASH_ADVANCE')->value('id');
+        $charge = \App\Models\EmployeeAccountCharge::query()->create([
+            'employee_id' => $this->filer->id, 'source_type' => 'cash_advance', 'source_id' => $cashAdvance->id,
+            'deduction_id' => $deductionId, 'original_amount' => 3000, 'approved_amount' => 3000,
+            'remaining_balance' => 3000, 'deduction_per_payroll' => 1000, 'number_of_payments' => 3,
+            'deduction_frequency' => 'semi_monthly', 'schedule_mode' => 'canonical_cutoff',
+            'status' => 'approved', 'authorized_for_deduction' => true, 'approved_at' => now(),
+        ]);
+        foreach ([[9, 1], [9, 2], [10, 1]] as $index => [$month, $period]) {
+            $charge->schedules()->create([
+                'installment_sequence' => $index + 1, 'payroll_year' => 2026, 'payroll_month' => $month,
+                'payroll_period' => $period, 'scheduled_amount' => 1000, 'normal_amount' => 1000,
+                'remaining_after' => 2000 - ($index * 1000), 'status' => 'pending',
+            ]);
+        }
+        \App\Models\CashAdvanceAdditionalDeductionRequest::query()->create([
+            'employee_account_charge_id' => $charge->id, 'employee_id' => $this->filer->id,
+            'requested_amount' => 200, 'approved_amount' => 200,
+            'requested_effective_date' => '2026-09-30', 'approved_effective_date' => '2026-09-30',
+            'authorization_confirmed' => true, 'status' => 'approved',
+        ]);
+
+        $payroll = app(\App\Services\Payroll\EmployeeAccountChargeDeductionService::class);
+        self::assertSame(1000.0, (float) $payroll->dueRowsForEmployee($this->filer->id, 9, 2026, 1)->sole()->amount);
+        self::assertSame(1200.0, (float) $payroll->dueRowsForEmployee($this->filer->id, 9, 2026, 2)->sole()->amount);
+        self::assertSame(1200.0, (float) $payroll->dueRowsForEmployee($this->filer->id, 10, 2026, 1)->sole()->amount);
+    }
+
+    public function test_released_cutoff_cannot_be_activated_by_later_approval(): void
+    {
+        $ids = $this->seedProtectedDeductionScenario(0, 500, 'PHASE-A-RELEASED');
+        $charge = \App\Models\EmployeeAccountCharge::query()->findOrFail($ids['charge_id']);
+        $service = app(\App\Services\CashAdvanceAdditionalDeductionService::class);
+        $pending = $service->request($charge, $this->filer->id, [
+            'requested_amount' => 50, 'requested_effective_cutoff' => '2026-08-2',
+            'authorization_confirmed' => true, 'employee_reason' => 'Released before review',
+        ]);
+        DB::table('payrelease')->insert([
+            'emid' => $this->filer->id, 'payid' => 1, 'paytype' => 1,
+            'lmnth' => 8, 'lyr' => 2026, 'payprd' => 2, 'payrel' => 1,
+        ]);
+
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $service->review($pending, true, 50, null, '2026-08-2');
+    }
+
     public function test_custom_coverage_payroll_uses_canonical_retention_and_cash_advance_post_period_with_metadata(): void
     {
         $this->filer->update(['employee_type' => 'key_personnel']);
@@ -1628,6 +1800,15 @@ final class DepartmentApproverIntegrationTest extends TestCase
         DB::table('salarygrade')->update(['sgamount' => 1800, 'sghalf' => 900, 'dayamt' => 90]);
         DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
         $ids = $this->seedProtectedDeductionScenario(200, 500, 'ATD-PROTECTED-STRICT');
+        DB::table('employee_account_charges')->where('id', $ids['charge_id'])->update([
+            'original_amount' => 1500, 'approved_amount' => 1500, 'remaining_balance' => 1500,
+        ]);
+        DB::table('cash_advance_additional_deduction_requests')->insert([
+            'employee_account_charge_id' => $ids['charge_id'], 'employee_id' => $this->filer->id,
+            'requested_amount' => 1000, 'approved_amount' => 1000,
+            'requested_effective_date' => '2026-08-31', 'approved_effective_date' => '2026-08-31',
+            'authorization_confirmed' => true, 'status' => 'approved', 'created_at' => now(), 'updated_at' => now(),
+        ]);
 
         app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate([
             'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id, 'on_hold' => 0,
@@ -1636,7 +1817,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
 
         self::assertSame(900.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->whereIn('paytype', [1, 2, 3])->sum('eeamt'));
         self::assertSame(0.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->where('paytype', 5)->whereIn('payid', [$ids['cash_deduction_id'], $ids['retention_deduction_id']])->sum('eeamt'));
-        self::assertSame(500.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'cash_advance')->where('status', 'open')->value('remaining_amount'));
+        self::assertSame(1500.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'cash_advance')->where('status', 'open')->value('remaining_amount'));
         self::assertSame('minimum_take_home', DB::table('payroll_deduction_arrears')->where('source_type', 'cash_advance')->value('reason_code'));
         self::assertSame(200.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->where('status', 'open')->value('remaining_amount'));
         self::assertSame('blocked_by_higher_priority', DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->value('reason_code'));
@@ -1655,12 +1836,12 @@ final class DepartmentApproverIntegrationTest extends TestCase
 
         // A changed draft with capacity reverses the old deferred state,
         // posts each obligation once, and leaves no open arrear.
-        DB::table('salarygrade')->update(['sgamount' => 3000, 'sghalf' => 1500, 'dayamt' => 150]);
+        DB::table('salarygrade')->update(['sgamount' => 4400, 'sghalf' => 2200, 'dayamt' => 220]);
         app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate([
             'month' => 8, 'year' => 2026, 'cutoff' => 2, 'employee_id' => $this->filer->id, 'on_hold' => 0,
             'payroll_coverage_type' => 'cutoff',
         ]);
-        self::assertSame(500.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->where('paytype', 5)->where('payid', $ids['cash_deduction_id'])->sum('eeamt'));
+        self::assertSame(1500.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->where('paytype', 5)->where('payid', $ids['cash_deduction_id'])->sum('eeamt'));
         self::assertSame(200.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)->where('paytype', 6)->where('payid', $ids['retention_deduction_id'])->sum('eeamt'));
         self::assertSame(0, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
     }
@@ -1762,8 +1943,17 @@ final class DepartmentApproverIntegrationTest extends TestCase
     public function test_phase_four_posts_government_loan_before_cash_advance_and_defers_retention_at_the_floor(): void
     {
         DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
-        DB::table('salarygrade')->update(['sgamount' => 3000, 'sghalf' => 1500, 'dayamt' => 150]);
+        DB::table('salarygrade')->update(['sgamount' => 3500, 'sghalf' => 1750, 'dayamt' => 175]);
         $protected = $this->seedProtectedDeductionScenario(500, 500, 'PHASE4-PRIORITY-B');
+        DB::table('employee_account_charges')->where('id', $protected['charge_id'])->update([
+            'original_amount' => 750, 'approved_amount' => 750, 'remaining_balance' => 750,
+        ]);
+        DB::table('cash_advance_additional_deduction_requests')->insert([
+            'employee_account_charge_id' => $protected['charge_id'], 'employee_id' => $this->filer->id,
+            'requested_amount' => 250, 'approved_amount' => 250,
+            'requested_effective_date' => '2026-08-31', 'approved_effective_date' => '2026-08-31',
+            'authorization_confirmed' => true, 'status' => 'approved', 'created_at' => now(), 'updated_at' => now(),
+        ]);
         $loan = $this->seedActiveGovernmentLoan('PHASE4-SSS-PRIORITY', 500, [
             [2026, 8, 2, 500],
         ]);
@@ -1779,9 +1969,9 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $gross = (float) (clone $period)->whereIn('paytype', [1, 2, 3])->sum('eeamt');
         $deductions = (float) (clone $period)->whereIn('paytype', [4, 5, 6, 7])->sum('eeamt');
 
-        self::assertSame(1500.0, $gross);
+        self::assertSame(1750.0, $gross);
         self::assertSame(500.0, (float) (clone $period)->where('government_loan_id', $loan['loan_id'])->sum('eeamt'));
-        self::assertSame(500.0, (float) (clone $period)->where('paytype', 5)->where('payid', $protected['cash_deduction_id'])->sum('eeamt'));
+        self::assertSame(750.0, (float) (clone $period)->where('paytype', 5)->where('payid', $protected['cash_deduction_id'])->sum('eeamt'));
         self::assertSame(0.0, (float) (clone $period)->where('paytype', 6)->where('payid', $protected['retention_deduction_id'])->sum('eeamt'));
         self::assertSame(500.0, round($gross - $deductions, 2));
         self::assertSame(500.0, (float) DB::table('government_loan_transactions')->where('government_loan_id', $loan['loan_id'])->where('transaction_type', 'deduction')->sum('amount'));
@@ -2741,6 +2931,15 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $this->filer->update(['dept' => $this->department->id, 'branch' => $branchId]);
         $this->head->update(['dept' => $this->department->id, 'branch' => $branchId]);
         $this->substitute->update(['dept' => $this->department->id, 'branch' => $branchId]);
+        DB::table('emleaverec')->insert([
+            'emid' => $this->filer->dtrid,
+            'yrleave' => now()->year,
+            'remvleave' => 10,
+            'remsleave' => 10,
+            'vacleave' => 0,
+            'sickleave' => 0,
+            'montheffect' => 1,
+        ]);
         $this->fallbackHead->update(['dept' => $this->department->id, 'branch' => $branchId]);
         $this->roleAndPermissions();
         $this->filerAccount = $this->account($this->filer);
@@ -2825,6 +3024,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
             'operations manager retention approvals approve',
             'operations manager retention withdrawal approvals view',
             'operations manager retention withdrawal approvals approve',
+            'employee service charge approval approve',
             'employee service charge approval view',
             'create department',
             'update department',
@@ -3082,6 +3282,44 @@ final class DepartmentApproverIntegrationTest extends TestCase
         Schema::create('combranch', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->string('address')->nullable(), $t->string('telno')->nullable(), $t->integer('headid')->nullable()]);
         Schema::create('comoffice', fn (Blueprint $t) => [$t->increments('id'), $t->string('code')->nullable(), $t->string('name')->nullable(), $t->integer('headid')->nullable(), $t->unsignedInteger('department_head_employee_id')->nullable(), $t->unsignedInteger('substitute_head_employee_id')->nullable()]);
         Schema::create('muser', fn (Blueprint $t) => [$t->increments('id'), $t->integer('employee_id')->nullable(), $t->string('account_context')->nullable(), $t->string('username')->unique(), $t->string('uname')->nullable(), $t->string('fullname')->nullable(), $t->string('position')->nullable(), $t->string('spassword')->nullable()]);
+        // Login checks the Memo restriction boundary for every employee context.
+        // Keep the canonical Memo read graph available without seeding Memo data;
+        // this focused fixture does not exercise Memo CRUD.
+        Schema::create('memos', function (Blueprint $t): void {
+            $t->id();
+            $t->uuid('batch_key')->nullable()->index();
+            $t->integer('employee_id')->index();
+            $t->integer('assigned_by')->nullable()->index();
+            $t->string('title', 180);
+            $t->text('description');
+            $t->enum('severity', ['info', 'warning', 'violation'])->default('info');
+            $t->string('attachment_path')->nullable();
+            $t->timestamp('assigned_at')->nullable();
+            $t->timestamp('acknowledged_at')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('memo_responses', function (Blueprint $t): void {
+            $t->id();
+            $t->unsignedBigInteger('memo_id')->unique();
+            $t->integer('employee_id')->index();
+            $t->longText('response_text');
+            $t->enum('status', ['pending', 'responded'])->default('responded');
+            $t->timestamp('responded_at')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('memo_decisions', function (Blueprint $t): void {
+            $t->id();
+            $t->unsignedBigInteger('memo_id')->unique();
+            $t->integer('employee_id')->index();
+            $t->unsignedBigInteger('memo_response_id')->nullable()->index();
+            $t->integer('decided_by')->nullable()->index();
+            $t->enum('decision_type', ['approved', 'under_review', 'suspended', 'rejected']);
+            $t->text('remarks')->nullable();
+            $t->date('suspension_start_date')->nullable()->index();
+            $t->date('suspension_end_date')->nullable()->index();
+            $t->timestamp('decided_at')->nullable();
+            $t->timestamps();
+        });
         Schema::create('department_approver_assignments', fn (Blueprint $t) => [$t->id(), $t->integer('branch_id'), $t->integer('department_id'), $t->integer('approver_employee_id'), $t->unsignedSmallInteger('priority'), $t->date('effective_from'), $t->date('effective_to')->nullable(), $t->timestamp('deactivated_at')->nullable(), $t->integer('created_by_user_id')->nullable(), $t->integer('updated_by_user_id')->nullable(), $t->timestamps()]);
         Schema::create('department_approver_reassignments', fn (Blueprint $t) => [$t->id(), $t->string('workflow_type'), $t->unsignedBigInteger('request_id'), $t->integer('branch_id'), $t->integer('department_id'), $t->integer('previous_approver_employee_id'), $t->integer('new_approver_employee_id'), $t->text('reason'), $t->integer('reassigned_by_user_id')->nullable(), $t->timestamp('created_at')->nullable()]);
         Schema::create('roles', fn (Blueprint $t) => [$t->id(), $t->string('name'), $t->string('guard_name'), $t->boolean('is_employee_role')->default(false), $t->timestamps(), $t->unique(['name', 'guard_name'])]);
@@ -3092,8 +3330,8 @@ final class DepartmentApproverIntegrationTest extends TestCase
         Schema::create('leavefile', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->unsignedInteger('emdtrid')->nullable(), $t->date('filingdate')->nullable(), $t->string('modleave')->nullable(), $t->string('modname')->nullable(), $t->integer('spentleave')->nullable(), $t->string('spentname')->nullable(), $t->decimal('noworkday', 10, 2)->nullable(), $t->date('dincfdate')->nullable(), $t->date('dinctdate')->nullable(), $t->decimal('slnoday', 10, 2)->nullable(), $t->decimal('vlnoday', 10, 2)->nullable(), $t->decimal('leavenoday', 10, 2)->nullable(), $t->text('purpose')->nullable(), $t->integer('commu')->nullable(), $t->decimal('appday', 10, 2)->nullable(), $t->decimal('appwpay', 10, 2)->nullable(), $t->string('appdayname')->nullable(), $t->decimal('appother', 10, 2)->nullable(), $t->integer('apprec')->nullable(), $t->string('apprecname')->nullable(), $t->integer('hrapp')->nullable(), $t->integer('headapp')->nullable(), $t->decimal('remslnoday', 10, 2)->nullable(), $t->decimal('remvlnoday', 10, 2)->nullable(), $t->integer('hrrev')->nullable(), $t->string('department_approver_source')->nullable()]);
         Schema::create('leavehrapp', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('leavefile'), $t->integer('rem')->nullable()]);
         Schema::create('leavesuperapp', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('leavefile'), $t->integer('rem')->nullable()]);
-        Schema::create('emleaverec', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->decimal('remvleave', 10, 2)->default(10), $t->decimal('remsleave', 10, 2)->default(10)]);
-        Schema::create('leaveconsume', fn (Blueprint $t) => [$t->increments('int'), $t->unsignedInteger('leavefile')->nullable(), $t->date('dateeffect')->nullable(), $t->decimal('sl', 10, 2)->default(0), $t->decimal('vl', 10, 2)->default(0), $t->unsignedInteger('emid')->nullable()]);
+        Schema::create('emleaverec', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->decimal('remvleave', 10, 3)->default(10), $t->decimal('remsleave', 10, 3)->default(10), $t->decimal('vacleave', 10, 3)->default(0), $t->decimal('sickleave', 10, 3)->default(0), $t->integer('yrleave'), $t->integer('montheffect')->nullable()]);
+        Schema::create('leaveconsume', fn (Blueprint $t) => [$t->increments('int'), $t->unsignedInteger('leavefile')->nullable(), $t->date('datefile')->nullable(), $t->date('dateeffect')->nullable(), $t->decimal('sl', 10, 3)->default(0), $t->decimal('vl', 10, 3)->default(0), $t->unsignedInteger('emid')->nullable()]);
         Schema::create('ulog', fn (Blueprint $t) => [$t->increments('logid'), $t->text('activity')->nullable(), $t->string('module_key')->nullable(), $t->string('action_key')->nullable(), $t->unsignedInteger('actor_user_id')->nullable(), $t->unsignedInteger('employee_id')->nullable(), $t->timestamp('logged_at')->nullable()]);
         Schema::create('salarygrade', fn (Blueprint $t) => [$t->increments('id'), $t->decimal('sgamount', 12, 2)->default(0), $t->decimal('sghalf', 12, 2)->default(0), $t->decimal('dayamt', 12, 2)->default(0)]);
         Schema::create('emsalary', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->unsignedInteger('salid')->nullable(), $t->integer('emstat')->default(0), $t->integer('ohs')->default(0), $t->decimal('salary', 12, 2)->default(0)]);
@@ -3114,7 +3352,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
             $t->increments('id'); $t->unsignedInteger('employee_account_charge_id'); $t->unsignedInteger('installment_sequence')->nullable(); $t->date('scheduled_deduction_date')->nullable(); $t->unsignedTinyInteger('payroll_month')->nullable(); $t->unsignedSmallInteger('payroll_year')->nullable(); $t->unsignedTinyInteger('payroll_period')->nullable(); $t->string('payroll_run_key', 180)->nullable(); $t->string('payroll_coverage_type', 30)->nullable(); $t->date('payroll_coverage_from')->nullable(); $t->date('payroll_coverage_to')->nullable(); $t->decimal('scheduled_amount', 12, 2)->default(0); $t->decimal('normal_amount', 12, 2)->default(0); $t->decimal('projected_additional_amount', 12, 2)->default(0); $t->decimal('projected_total_amount', 12, 2)->default(0); $t->decimal('carryover_before', 12, 2)->default(0); $t->decimal('deducted_amount', 12, 2)->default(0); $t->decimal('remaining_after', 12, 2)->default(0); $t->string('status', 30)->default('pending'); $t->string('skip_reason', 40)->nullable(); $t->date('due_date')->nullable(); $t->timestamps(); $t->unique(['employee_account_charge_id', 'installment_sequence'], 'eac_schedule_installment_unique');
         });
         Schema::create('employee_account_charge_deductions', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_account_charge_id'), $t->unsignedInteger('employee_account_charge_schedule_id')->nullable(), $t->unsignedInteger('employee_id'), $t->unsignedTinyInteger('payroll_month'), $t->unsignedSmallInteger('payroll_year'), $t->unsignedTinyInteger('payroll_period'), $t->unsignedInteger('deduction_id')->nullable(), $t->decimal('amount', 12, 2)->default(0), $t->decimal('base_due_amount', 12, 2)->default(0), $t->decimal('additional_due_amount', 12, 2)->default(0), $t->decimal('carryover_amount', 12, 2)->default(0), $t->decimal('attempted_amount', 12, 2)->default(0), $t->unsignedInteger('payrelease_emid')->nullable(), $t->unsignedInteger('payrelease_payid')->nullable(), $t->unsignedTinyInteger('payrelease_paytype')->nullable(), $t->string('payroll_run_key', 180)->nullable(), $t->string('payroll_coverage_type', 30)->nullable(), $t->date('payroll_coverage_from')->nullable(), $t->date('payroll_coverage_to')->nullable(), $t->string('status', 30)->default('posted'), $t->dateTime('posted_at')->nullable(), $t->dateTime('reversed_at')->nullable(), $t->unsignedInteger('created_by')->nullable(), $t->timestamps(), $t->unique(['employee_account_charge_id', 'employee_account_charge_schedule_id', 'payroll_run_key'], 'eac_deduction_schedule_run_unique')]);
-        Schema::create('cash_advance_additional_deduction_requests', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_account_charge_id'), $t->unsignedInteger('employee_id'), $t->decimal('requested_amount', 12, 2), $t->decimal('approved_amount', 12, 2)->nullable(), $t->date('requested_effective_date'), $t->date('approved_effective_date')->nullable(), $t->boolean('authorization_confirmed')->default(false), $t->text('employee_reason')->nullable(), $t->string('status', 30)->default('pending'), $t->text('rejection_reason')->nullable(), $t->unsignedInteger('reviewed_by_user_id')->nullable(), $t->dateTime('reviewed_at')->nullable(), $t->timestamps()]);
+        Schema::create('cash_advance_additional_deduction_requests', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_account_charge_id'), $t->unsignedInteger('employee_id'), $t->decimal('requested_amount', 12, 2), $t->decimal('approved_amount', 12, 2)->nullable(), $t->date('requested_effective_date'), $t->date('approved_effective_date')->nullable(), $t->boolean('authorization_confirmed')->default(false), $t->text('employee_reason')->nullable(), $t->string('status', 30)->default('pending'), $t->text('rejection_reason')->nullable(), $t->text('reviewer_remarks')->nullable(), $t->unsignedInteger('reviewed_by_user_id')->nullable(), $t->dateTime('reviewed_at')->nullable(), $t->timestamps()]);
         Schema::create('employee_account_charge_histories', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_account_charge_id')->nullable(), $t->unsignedInteger('cash_advance_id')->nullable(), $t->unsignedInteger('employee_id')->nullable(), $t->string('action'), $t->text('description')->nullable(), $t->json('old_values')->nullable(), $t->json('new_values')->nullable(), $t->unsignedInteger('actor_user_id')->nullable(), $t->timestamp('created_at')->nullable()]);
         Schema::create('cash_advance_print_settings', fn (Blueprint $t) => [$t->increments('id'), $t->string('company_name')->nullable(), $t->string('company_address')->nullable(), $t->string('company_contact')->nullable(), $t->string('company_email')->nullable(), $t->boolean('show_logo')->default(false), $t->boolean('auto_print')->default(false), $t->text('footer_notes')->nullable(), $t->unsignedInteger('created_by')->nullable(), $t->unsignedInteger('updated_by')->nullable(), $t->timestamps()]);
         Schema::create('travel_pass_print_settings', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('branch_id'), $t->string('template_type')->nullable(), $t->string('company_name')->nullable(), $t->string('company_address')->nullable(), $t->string('company_contact')->nullable(), $t->string('company_email')->nullable(), $t->boolean('show_logo')->default(true), $t->string('verified_by_name')->nullable(), $t->string('verified_by_position')->nullable(), $t->string('approved_by_name')->nullable(), $t->string('approved_by_position')->nullable(), $t->string('noted_by_name')->nullable(), $t->string('noted_by_position')->nullable(), $t->unsignedInteger('created_by')->nullable(), $t->unsignedInteger('updated_by')->nullable(), $t->timestamps()]);
@@ -3209,6 +3447,8 @@ final class DepartmentApproverIntegrationTest extends TestCase
         });
         Schema::create('travel_pass_passengers', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('travel_pass_id'), $t->unsignedInteger('employee_id')->nullable(), $t->unsignedInteger('sort_order')->nullable(), $t->string('name')->nullable(), $t->string('position')->nullable(), $t->string('signature')->nullable(), $t->timestamps()]);
         Schema::create('emsched', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->integer('sday')->nullable(), $t->string('sinam')->nullable(), $t->string('soutam')->nullable(), $t->string('sinpm')->nullable(), $t->string('soutpm')->nullable(), $t->string('sinot')->nullable(), $t->string('soutot')->nullable(), $t->date('effective_date')->nullable(), $t->date('end_date')->nullable()]);
+        Schema::create('schedspecial', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid'), $t->unsignedTinyInteger('lmnth'), $t->unsignedSmallInteger('lyr'), $t->timestamp('initialized_from_weekly_at')->nullable(), $t->boolean('is_active')->default(true)]);
+        Schema::create('schedspecialdet', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('schedspec'), $t->date('specdate'), $t->string('day_type', 20)->nullable(), $t->boolean('is_overnight')->default(false), $t->string('amintime')->nullable(), $t->string('amouttime')->nullable(), $t->string('pmintime')->nullable(), $t->string('pmouttime')->nullable(), $t->string('aminottime')->nullable(), $t->string('amoutottime')->nullable(), $t->string('pminottime')->nullable(), $t->string('pmoutottime')->nullable()]);
         Schema::create('evaluatorleave', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('emid')->nullable()]);
         Schema::create('ovtimereq', function (Blueprint $t): void {
             $t->increments('id');

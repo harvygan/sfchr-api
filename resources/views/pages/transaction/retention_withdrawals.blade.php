@@ -46,7 +46,7 @@
                         <option value="all">All</option>
                         <option value="pending">Pending</option>
                         <option value="approved">Approved</option>
-                        <option value="rejected">Rejected</option>
+                        <option value="rejected">Disapproved</option>
                         <option value="released">Released</option>
                     </select>
                 </div>
@@ -96,15 +96,15 @@
             @csrf
             <input type="hidden" id="rejectRequestId">
             <div class="modal-header">
-                <h5 class="modal-title fw-semibold">Reject Retention Withdrawal</h5>
+                <h5 class="modal-title fw-semibold">Disapprove Retention Withdrawal</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <label class="form-label fw-semibold">Rejection Reason</label>
+                <label class="form-label fw-semibold">Disapproval Reason</label>
                 <textarea class="form-control" name="rejection_reason" rows="4" required></textarea>
             </div>
             <div class="modal-footer">
-                <button type="submit" class="btn btn-danger">Reject Request</button>
+                <button type="submit" class="btn btn-danger">Disapprove Request</button>
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </form>

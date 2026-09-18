@@ -25,9 +25,13 @@ use App\Models\Holiday;
 use App\Models\SalaryGrade;
 use App\Models\SchedSpecial;
 use App\Services\DTR\DtrEvaluationService;
+use App\Services\DTR\DtrLeaveCreditConversionService;
+use App\Services\DTR\DtrLeaveCreditSourceService;
+use App\Services\DTR\DtrMinuteAllocationService;
 use App\Services\DTR\DtrMachineLogParser;
 use App\Services\DTR\DtrOtEvaluationService;
 use App\Services\DTR\EmployeeScheduleResolver;
+use App\Services\Leave\LeaveCreditBalanceService;
 use App\Services\Payroll\OvertimeComputationService;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
@@ -48,7 +52,11 @@ class DtrRecordController extends Controller
         private DtrMachineLogParser $dtrMachineLogParser,
         private readonly EmployeeScheduleResolver $scheduleResolver,
         private readonly OvertimeComputationService $overtimeComputationService,
-        private readonly ActivityLogger $activityLogger
+        private readonly ActivityLogger $activityLogger,
+        private readonly DtrLeaveCreditConversionService $leaveCreditConversions,
+        private readonly DtrLeaveCreditSourceService $leaveCreditSources,
+        private readonly DtrMinuteAllocationService $minuteAllocations,
+        private readonly LeaveCreditBalanceService $leaveCreditBalances
     ) {
         $this->middleware('auth');
 
@@ -63,6 +71,7 @@ class DtrRecordController extends Controller
             'dtrAll',
             'lateBreakdown',
             'otBreakdown',
+            'latePostHistory',
         ]);
 
         $this->middleware('permission:transdtr dtrrecord import')->only([
@@ -98,7 +107,6 @@ class DtrRecordController extends Controller
             'latePostForm',
             'latePostSalary',
             'latePostLeave',
-            'latePostHistory',
             'deleteLatePostHistory',
         ]);
 
@@ -117,7 +125,24 @@ class DtrRecordController extends Controller
             'Viewed DTR record page for reviewing, adjusting, evaluating, printing, and posting employee daily time records.'
         );
 
-        return view('pages.transaction.daily_time_record.dtr_record');
+        $months = [
+            1 => 'January',
+            2 => 'February',
+            3 => 'March',
+            4 => 'April',
+            5 => 'May',
+            6 => 'June',
+            7 => 'July',
+            8 => 'August',
+            9 => 'September',
+            10 => 'October',
+            11 => 'November',
+            12 => 'December',
+        ];
+        $curM = (int) date('n');
+        $curY = (int) date('Y');
+
+        return view('pages.transaction.daily_time_record.dtr_record', compact('months', 'curM', 'curY'));
     }
 
     public function branches(): JsonResponse
@@ -208,6 +233,9 @@ class DtrRecordController extends Controller
         }
 
         $lateMap = $this->loadLateMap($dtrIds, $from, $to);
+        $allocationFrameMap = $this->minuteAllocations->isAvailable()
+            ? $this->minuteAllocations->framesForEmployees($employees, $from, $to)
+            : [];
 
         $postedLateMap = [];
         $postedLateCountMap = [];
@@ -262,9 +290,16 @@ class DtrRecordController extends Controller
                 : 'Probationary';
 
             $lateMinutes = (int) ($lateMap[$dtrId] ?? 0);
-            $postedLateMinutes = (int) ($postedLateMap[$dtrId] ?? 0);
-            $postedLateCount = (int) ($postedLateCountMap[$dtrId] ?? 0);
-            $remainingLate = max(0, $lateMinutes - $postedLateMinutes);
+            $frame = $allocationFrameMap[$dtrId] ?? null;
+            $postedLateMinutes = $frame === null
+                ? (int) ($postedLateMap[$dtrId] ?? 0)
+                : (int) $frame['posted_allocated_minutes'];
+            $postedLateCount = $frame === null
+                ? (int) ($postedLateCountMap[$dtrId] ?? 0)
+                : (int) collect($frame['sources'])->filter(fn (array $source): bool => (int) $source['leave_allocated_minutes'] + (int) $source['salary_allocated_minutes'] > 0)->count();
+            $remainingLate = $frame === null
+                ? max(0, $lateMinutes - $postedLateMinutes)
+                : (int) $frame['remaining_unallocated_minutes'];
             $otMinutes = (int) ($otMap[$dtrId] ?? 0);
             $postedOtAmount = (float) ($postedOtMap[$dtrId] ?? 0);
             $postedOtCount = (int) ($postedOtCountMap[$dtrId] ?? 0);
@@ -281,6 +316,12 @@ class DtrRecordController extends Controller
                 'posted_late'         => $this->gdayhrmin($postedLateMinutes),
                 'posted_late_minutes' => $postedLateMinutes,
                 'posted_late_count'   => $postedLateCount,
+                'evaluated_late'      => $this->gdayhrmin($frame === null ? $lateMinutes : (int) $frame['total_eligible_minutes']),
+                'evaluated_late_minutes' => $frame === null ? $lateMinutes : (int) $frame['total_eligible_minutes'],
+                'leave_allocated_minutes' => $frame === null ? 0 : (int) $frame['leave_allocated_minutes'],
+                'salary_allocated_minutes' => $frame === null ? 0 : (int) $frame['salary_allocated_minutes'],
+                'remaining_unallocated_minutes' => $remainingLate,
+                'allocation_status' => $frame['allocation_status'] ?? ($postedLateMinutes > 0 ? 'partially_posted' : 'unposted'),
                 'ot'                  => $this->ghourmin($otMinutes),
                 'ot_minutes'          => $otMinutes,
                 'posted_ot_amount'    => round($postedOtAmount, 2),
@@ -387,6 +428,7 @@ class DtrRecordController extends Controller
             ->whereBetween($dateColumn, [$from, $to])
             ->orderBy($dateColumn)
             ->get([
+                DB::raw($this->safeColumnSql($table, 'id') === 'id as id' ? 'id as dtr_record_id' : "'' as dtr_record_id"),
                 DB::raw("{$dateColumn} as dtrdate"),
                 DB::raw($this->safeColumnSql($table, 'amin')),
                 DB::raw($this->safeColumnSql($table, 'amout')),
@@ -400,6 +442,7 @@ class DtrRecordController extends Controller
             ]);
 
         $evalOtMap = $this->loadEvalOtDetailMap($dtrid, $from, $to);
+        $evalLateMap = $this->loadEvalLateDetailMap($dtrid, $from, $to);
         $approvedOtMap = $this->loadApprovedOtDetailMap($dtrid, $from, $to);
         $processedOtRows = $this->loadProcessedOtDetailRows($dtrid, $from, $to);
         $baseDates = $rows
@@ -410,7 +453,7 @@ class DtrRecordController extends Controller
             ->mapWithKeys(fn ($date) => [$date => true])
             ->all();
 
-        $rows = $rows->flatMap(function ($row) use ($evalOtMap, $approvedOtMap, $processedOtRows) {
+        $rows = $rows->flatMap(function ($row) use ($evalOtMap, $evalLateMap, $approvedOtMap, $processedOtRows) {
             $date = $row->dtrdate ? date('Y-m-d', strtotime((string) $row->dtrdate)) : '';
             $approvedOt = $approvedOtMap[$date] ?? null;
             $processedRows = $processedOtRows[$date] ?? [];
@@ -431,6 +474,7 @@ class DtrRecordController extends Controller
 
             $row->_date_key = $date;
             $row->_seq = 0;
+            $row->late_minutes = (int) ($evalLateMap[$date] ?? 0);
 
             if ($processedRows !== []) {
                 $sortedOtRows = collect($processedRows)
@@ -482,6 +526,8 @@ class DtrRecordController extends Controller
                         'olev' => '',
                         'cntprob' => '',
                         'otdtr' => $pRow->otdtr ?? '',
+                        'dtr_record_id' => '',
+                        'late_minutes' => 0,
                     ];
                 });
 
@@ -526,6 +572,8 @@ class DtrRecordController extends Controller
                         'olev' => '',
                         'cntprob' => '',
                         'otdtr' => $first->otdtr ?? '',
+                        'dtr_record_id' => '',
+                        'late_minutes' => 0,
                     ];
 
                     $subRows = $sortedOtRows->slice(1)->values()->map(function ($pRow, $index) use ($date) {
@@ -542,6 +590,8 @@ class DtrRecordController extends Controller
                             'olev' => '',
                             'cntprob' => '',
                             'otdtr' => $pRow->otdtr ?? '',
+                            'dtr_record_id' => '',
+                            'late_minutes' => 0,
                         ];
                     });
 
@@ -575,6 +625,8 @@ class DtrRecordController extends Controller
                 'olev' => '',
                 'cntprob' => '',
                 'otdtr' => '',
+                'dtr_record_id' => '',
+                'late_minutes' => 0,
             ]);
         }
 
@@ -588,9 +640,92 @@ class DtrRecordController extends Controller
             })
             ->values();
 
+        // The evaluated-detail grid is an audit view of the selected source
+        // frame. Its allocation state comes from the canonical minute ledger;
+        // it must not infer postability from the presence of a DTR row or
+        // expose a second per-date posting workflow.
+        $allocationBySource = [];
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
+        if ($employee !== null && $this->minuteAllocations->isAvailable()) {
+            $allocationFrame = $this->minuteAllocations->frame($employee, $from, $to);
+            foreach ($allocationFrame['sources'] as $source) {
+                $allocationBySource[(int) $source['dtr_record_id']] = $source;
+            }
+        }
+
+        $rows = $rows->map(function ($row) use ($allocationBySource) {
+            $sourceId = (int) ($row->dtr_record_id ?? 0);
+            $source = $sourceId > 0 ? ($allocationBySource[$sourceId] ?? null) : null;
+            $lateMinutes = (int) ($row->late_minutes ?? 0);
+
+            if ($source !== null) {
+                $postedMinutes = (int) $source['leave_allocated_minutes'] + (int) $source['salary_allocated_minutes'];
+                $row->allocation_status = $source['remaining_unallocated_minutes'] <= 0
+                    ? ($postedMinutes > 0 ? 'fully_allocated' : 'unposted')
+                    : ($postedMinutes > 0 ? 'partially_posted' : 'unposted');
+                $row->leave_allocated_minutes = (int) $source['leave_allocated_minutes'];
+                $row->salary_allocated_minutes = (int) $source['salary_allocated_minutes'];
+                $row->remaining_unallocated_minutes = (int) $source['remaining_unallocated_minutes'];
+                $row->leave_allocation_breakdown = $source['leave_allocation_breakdown'] ?? [];
+                $row->salary_allocation_breakdown = $source['salary_allocation_breakdown'] ?? [];
+            } else {
+                $row->allocation_status = $lateMinutes > 0 ? 'unposted' : 'no_late';
+                $row->leave_allocated_minutes = 0;
+                $row->salary_allocated_minutes = 0;
+                $row->remaining_unallocated_minutes = max(0, $lateMinutes);
+                $row->leave_allocation_breakdown = [];
+                $row->salary_allocation_breakdown = [];
+            }
+
+            return $row;
+        });
+
         return response()->json([
             'data' => [
                 'list' => $rows,
+            ],
+        ]);
+    }
+
+    /**
+     * Return the exact DTR incidents behind a period aggregate.  Leave Credit
+     * posting must select one of these incidents instead of inferring a date
+     * from the period start.
+     */
+    public function sourceOptions(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'dtrid' => ['required', 'string'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'cutoff' => ['required', 'string', 'in:1,2,3,15,30,1530'],
+        ]);
+
+        [$from, $to] = $this->resolveRange(
+            (int) $validated['month'],
+            (int) $validated['year'],
+            (string) $validated['cutoff'],
+            $request->input('base_from'),
+            $request->input('base_to')
+        );
+
+        $employee = EmployeeModel::query()->where('dtrid', (string) $validated['dtrid'])->first();
+        if (! $employee) {
+            return response()->json(['message' => 'Employee not found.'], 404);
+        }
+
+        return response()->json([
+            'data' => [
+                'list' => $this->leaveCreditSources->list($employee, $from, $to)->map(function (array $source): array {
+                    return [
+                        'dtr_record_id' => $source['dtr_record_id'],
+                        'source_date' => $source['source_date'],
+                        'late_minutes' => $source['late_minutes'],
+                        'undertime_minutes' => $source['undertime_minutes'],
+                        'scheduled_workday_minutes' => $source['scheduled_workday_minutes'],
+                        'is_rest_day' => $source['is_rest_day'],
+                    ];
+                })->all(),
             ],
         ]);
     }
@@ -601,6 +736,7 @@ class DtrRecordController extends Controller
         $year = is_numeric($request->year) ? (int) $request->year : (int) date('Y');
         $cutoff = is_numeric($request->cutoff) ? (string) (int) $request->cutoff : '1';
         $dtrid = (string) $request->input('dtrid');
+        $dtrRecordId = $request->filled('dtr_record_id') ? (int) $request->input('dtr_record_id') : null;
 
         [$from, $to] = $this->resolveRange(
             $month,
@@ -617,7 +753,28 @@ class DtrRecordController extends Controller
             ], 404);
         }
 
-        $remainingLate = $this->getRemainingLateMinutesForPeriod($dtrid, $month, $year, $cutoff, $from, $to);
+        $source = $dtrRecordId === null
+            ? null
+            : $this->leaveCreditSources->resolve($employee, $dtrRecordId);
+        if ($dtrRecordId !== null && $source === null) {
+            return response()->json(['message' => 'The selected DTR source incident could not be found.'], 404);
+        }
+
+        $aggregate = $this->minuteAllocations->isAvailable()
+            ? $this->minuteAllocations->frame($employee, $from, $to)
+            : [
+                'base_from' => $from,
+                'base_to' => $to,
+                'sources' => [],
+                'source_count' => 0,
+                'total_eligible_minutes' => 0,
+                'leave_allocated_minutes' => 0,
+                'salary_allocated_minutes' => 0,
+                'remaining_unallocated_minutes' => 0,
+            ];
+        $remainingLate = $source !== null
+            ? (int) $source['late_minutes']
+            : (int) $aggregate['remaining_unallocated_minutes'];
         $rates = $this->resolveEmployeeRates((int) $employee->id);
         $split = $this->splitMinutes($remainingLate);
 
@@ -626,6 +783,17 @@ class DtrRecordController extends Controller
         $minuteEq = round($split['minutes'] * (0.125 / 60), 4);
 
         [$totalRem, $slRem, $vlRem] = $this->resolveLegacyLeaveBalancesForDtrRecord((string) $employee->dtrid, (int) $employee->id, $year, $month);
+        $leaveCredit = $this->leaveCreditBalances->calculate($employee, $year, $to);
+        $isSilAware = (bool) ($leaveCredit['is_sil_aware'] ?? false);
+        $sourceDate = $source['source_date'] ?? null;
+        $leaveSourceMinutes = $source === null ? 0 : (int) $source['late_minutes'];
+        $scheduledWorkdayMinutes = $source === null
+            ? null
+            : $this->leaveCreditConversions->scheduledWorkdayMinutes($employee, (string) $sourceDate);
+        $previewLeaveUnits = $scheduledWorkdayMinutes === null
+            ? 0.0
+            : $this->leaveCreditBalances->fromUnits($this->leaveCreditConversions->minutesToUnits(max(0, $leaveSourceMinutes), $scheduledWorkdayMinutes));
+        $dtrEligibleBuckets = $this->leaveCreditConversions->eligibleBuckets($leaveCredit);
 
         $halfDays = round($split['days'] / 2, 3);
         $halfHours = round(($split['hours'] / 2) / 10, 3);
@@ -689,6 +857,47 @@ class DtrRecordController extends Controller
                     'sl_total' => $halfTotal,
                     'vl_total' => $halfTotal,
                 ],
+                'leave_credit' => [
+                    'configured' => (bool) ($leaveCredit['configured'] ?? false),
+                    'domain_version' => $leaveCredit['domain_version'] ?? null,
+                    'is_sil_aware' => $isSilAware,
+                    'remaining_vl' => $leaveCredit['display_remaining_vl'] ?? 0,
+                    'remaining_sl' => $leaveCredit['display_remaining_sl'] ?? 0,
+                    'remaining_sil' => $leaveCredit['display_remaining_sil'] ?? 0,
+                    'remaining_total' => round(
+                        (float) ($leaveCredit['display_remaining_vl'] ?? 0)
+                        + (float) ($leaveCredit['display_remaining_sl'] ?? 0)
+                        + ($isSilAware ? (float) ($leaveCredit['display_remaining_sil'] ?? 0) : 0),
+                        3
+                    ),
+                    'available_vl' => $leaveCredit['display_available_vl'] ?? 0,
+                    'available_sl' => $leaveCredit['display_available_sl'] ?? 0,
+                    'available_sil' => $leaveCredit['display_available_sil'] ?? 0,
+                    'available_total' => round(
+                        (float) ($leaveCredit['display_available_vl'] ?? 0)
+                        + (float) ($leaveCredit['display_available_sl'] ?? 0)
+                        + ($isSilAware ? (float) ($leaveCredit['display_available_sil'] ?? 0) : 0),
+                        3
+                    ),
+                    'dtr_leave_credit_conversion_configured' => Schema::hasColumn('leave_credit_year_snapshots', 'dtr_leave_credit_conversion_enabled'),
+                    'dtr_leave_credit_conversion_enabled' => (bool) ($leaveCredit['dtr_leave_credit_conversion_enabled'] ?? false),
+                    'dtr_leave_credit_conversion_bucket' => $leaveCredit['dtr_leave_credit_conversion_bucket'] ?? null,
+                    'dtr_leave_credit_conversion_eligible_buckets' => $dtrEligibleBuckets,
+                    'source_record_id' => $source['dtr_record_id'] ?? null,
+                    'source_required' => $source === null,
+                    'source_date' => $sourceDate,
+                    'source_late_minutes' => $leaveSourceMinutes,
+                    'scheduled_workday_minutes' => $scheduledWorkdayMinutes,
+                    'preview_leave_units' => $previewLeaveUnits,
+                    'base_date_from' => $from,
+                    'base_date_to' => $to,
+                    'total_eligible_minutes' => (int) $aggregate['total_eligible_minutes'],
+                    'leave_allocated_minutes' => (int) $aggregate['leave_allocated_minutes'],
+                    'salary_allocated_minutes' => (int) $aggregate['salary_allocated_minutes'],
+                    'remaining_unallocated_minutes' => (int) $aggregate['remaining_unallocated_minutes'],
+                    'source_count' => (int) $aggregate['source_count'],
+                    'source_breakdown' => $aggregate['sources'],
+                ],
             ],
         ]);
     }
@@ -703,6 +912,8 @@ class DtrRecordController extends Controller
             'post_month' => ['required'],
             'post_year' => ['required'],
             'post_cutoff' => ['required', 'in:1,2,3'],
+            'allocation_mode' => ['nullable', 'string', 'in:aggregate,legacy'],
+            'posting_token' => ['nullable', 'string', 'max:128'],
             'deduction_id' => ['nullable', 'integer', 'exists:deduction,id'],
             'post_days' => ['nullable', 'numeric', 'min:0'],
             'post_hours' => ['nullable', 'numeric', 'min:0'],
@@ -720,6 +931,11 @@ class DtrRecordController extends Controller
                 'status' => false,
                 'message' => 'Employee not found.',
             ], 404);
+        }
+
+        if (($validated['allocation_mode'] ?? '') === 'aggregate'
+            && $this->minuteAllocations->isAvailable()) {
+            return $this->postAggregateSalary($validated, $employee);
         }
 
         $day = (float) ($validated['post_days'] ?? 0);
@@ -753,7 +969,8 @@ class DtrRecordController extends Controller
         $salMinute = (float) ($validated['salary_minute'] ?? $defaultRates['minute']);
         $payeeAmount = round(($day * $salDay) + ($hours * $salHour) + ($minutesOnly * $salMinute), 2);
 
-        DB::transaction(function () use (
+        try {
+            DB::transaction(function () use (
             $employee,
             $validated,
             $day,
@@ -773,6 +990,16 @@ class DtrRecordController extends Controller
             $basefrom,
             $baseto,
         ) {
+            EmployeeModel::query()->whereKey($employee->getKey())->lockForUpdate()->firstOrFail();
+            $this->leaveCreditConversions->clearLeaveCreditPostingForSalary(
+                dtrid: (string) $employee->dtrid,
+                month: $sourceMonth,
+                year: $sourceYear,
+                type: $sourceCutoff,
+                baseFrom: (string) $basefrom,
+                baseTo: (string) $baseto,
+            );
+
             DB::table('emlatededuc')->updateOrInsert(
                 [
                     'emdtrid' => (string) $employee->dtrid,
@@ -821,7 +1048,13 @@ class DtrRecordController extends Controller
                     'postype' => 1,
                 ]
             );
-        });
+            });
+        } catch (\RuntimeException $exception) {
+            return response()->json([
+                'status' => false,
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
 
         $this->logActivity(
             'create',
@@ -848,6 +1081,142 @@ class DtrRecordController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Late salary posted successfully.',
+        ]);
+    }
+
+    private function postAggregateSalary(array $validated, EmployeeModel $employee): JsonResponse
+    {
+        $days = (float) ($validated['post_days'] ?? 0);
+        $hours = (float) ($validated['post_hours'] ?? 0);
+        $minutesOnly = (float) ($validated['post_minutes'] ?? 0);
+        $minutes = (int) round(($days * 480) + ($hours * 60) + $minutesOnly);
+        if ($minutes <= 0) {
+            return response()->json(['status' => false, 'message' => 'Salary allocation must be at least 1 minute.'], 422);
+        }
+
+        $sourceMonth = str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT);
+        $sourceYear = (string) $validated['year'];
+        $sourceCutoff = (string) $validated['cutoff'];
+        $postMonth = str_pad((string) $validated['post_month'], 2, '0', STR_PAD_LEFT);
+        $postYear = (string) $validated['post_year'];
+        $postCutoff = (string) $validated['post_cutoff'];
+        $baseFrom = (string) $validated['base_from'];
+        $baseTo = (string) $validated['base_to'];
+        $rates = $this->resolveEmployeeRates((int) $employee->id);
+        $salDay = (float) ($validated['salary_day'] ?? $rates['daily']);
+        $salHour = (float) ($validated['salary_hour'] ?? $rates['hourly']);
+        $salMinute = (float) ($validated['salary_minute'] ?? $rates['minute']);
+        $payeeAmount = round(($days * $salDay) + ($hours * $salHour) + ($minutesOnly * $salMinute), 2);
+
+        try {
+            $latePost = DB::transaction(function () use (
+                $employee,
+                $validated,
+                $days,
+                $hours,
+                $minutesOnly,
+                $minutes,
+                $sourceMonth,
+                $sourceYear,
+                $sourceCutoff,
+                $postMonth,
+                $postYear,
+                $postCutoff,
+                $baseFrom,
+                $baseTo,
+                $salDay,
+                $salHour,
+                $salMinute,
+                $payeeAmount,
+            ): LateRecordPost {
+                EmployeeModel::query()->whereKey($employee->getKey())->lockForUpdate()->firstOrFail();
+                if (Schema::hasTable('emlatededuc')) {
+                    $finalized = DB::table('emlatededuc')
+                        ->where('emdtrid', (string) $employee->dtrid)
+                        ->where('paymon', $sourceMonth)
+                        ->where('payyr', $sourceYear)
+                        ->where('paytype', $sourceCutoff)
+                        ->where('payroll', 1)
+                        ->exists();
+                    if ($finalized) {
+                        throw new RuntimeException('This DTR Salary posting is already in payroll and cannot be changed.');
+                    }
+                }
+
+                $latePost = LateRecordPost::query()->updateOrCreate(
+                    [
+                        'emid' => (string) $employee->dtrid,
+                        'recmon' => $sourceMonth,
+                        'recyr' => $sourceYear,
+                        'rtype' => $sourceCutoff,
+                        'crtype' => 1,
+                        'basedatefr' => $baseFrom,
+                        'basedateto' => $baseTo,
+                    ],
+                    [
+                        'nolate' => $minutes,
+                        'nod' => $days,
+                        'nohr' => $hours,
+                        'nomin' => $minutesOnly,
+                        'postdate' => now()->toDateString(),
+                        'postad' => 0,
+                        'postype' => 1,
+                    ]
+                );
+
+                $this->minuteAllocations->allocateSalary(
+                    employee: $employee,
+                    from: $baseFrom,
+                    to: $baseTo,
+                    minutes: $minutes,
+                    salaryPostId: (int) $latePost->id,
+                    creditYear: (int) $postYear,
+                    creditMonth: (int) $postMonth,
+                    creditCutoff: $postCutoff,
+                    actorId: auth()->id() === null ? null : (int) auth()->id(),
+                    postingToken: $validated['posting_token'] ?? null,
+                );
+
+                if (Schema::hasTable('emlatededuc')) {
+                    DB::table('emlatededuc')->updateOrInsert(
+                        [
+                            'emdtrid' => (string) $employee->dtrid,
+                            'paymon' => $sourceMonth,
+                            'payyr' => $sourceYear,
+                            'paytype' => $sourceCutoff,
+                        ],
+                        [
+                            'emid' => (int) $employee->id,
+                            'nolate' => $minutes,
+                            'crday' => $days,
+                            'crhr' => $hours,
+                            'crmn' => $minutesOnly,
+                            'crsalday' => $salDay,
+                            'crsalhr' => $salHour,
+                            'crsalmn' => $salMinute,
+                            'paymonpost' => $postMonth,
+                            'payyrpost' => $postYear,
+                            'paytypepost' => $postCutoff,
+                            'payeeamt' => $payeeAmount,
+                            'payroll' => 0,
+                            'deducid' => ! empty($validated['deduction_id']) ? (int) $validated['deduction_id'] : 0,
+                            'postad' => 0,
+                            'basedatefr' => $baseFrom,
+                            'basedateto' => $baseTo,
+                        ]
+                    );
+                }
+
+                return $latePost;
+            });
+        } catch (RuntimeException $exception) {
+            return response()->json(['status' => false, 'message' => $exception->getMessage()], 422);
+        }
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Late salary minutes allocated successfully.',
+            'data' => ['allocated_minutes' => $minutes, 'salary_post_id' => $latePost->id],
         ]);
     }
 
@@ -998,6 +1367,16 @@ class DtrRecordController extends Controller
                     continue;
                 }
 
+                EmployeeModel::query()->whereKey($employee->getKey())->lockForUpdate()->firstOrFail();
+                $this->leaveCreditConversions->clearLeaveCreditPostingForSalary(
+                    dtrid: (string) $employee->dtrid,
+                    month: $sourceMonth,
+                    year: $sourceYear,
+                    type: $sourceCutoff,
+                    baseFrom: $basefrom,
+                    baseTo: $baseto,
+                );
+
                 $split = $this->splitMinutes($remainingLate);
                 $rates = $this->resolveEmployeeRates((int) $employee->id);
                 $payeeAmount = round(
@@ -1076,15 +1455,27 @@ class DtrRecordController extends Controller
             'month' => ['required'],
             'year' => ['required'],
             'cutoff' => ['required', 'in:1,2,3'],
-            'post_date' => ['required', 'date'],
+            'post_date' => ['nullable', 'date'],
             'sl_days' => ['nullable', 'numeric', 'min:0'],
             'sl_hours' => ['nullable', 'numeric', 'min:0'],
             'sl_minutes' => ['nullable', 'numeric', 'min:0'],
             'vl_days' => ['nullable', 'numeric', 'min:0'],
             'vl_hours' => ['nullable', 'numeric', 'min:0'],
             'vl_minutes' => ['nullable', 'numeric', 'min:0'],
+            'posting_mode' => ['nullable', 'string', 'in:legacy,leave_credit'],
+            'allocation_mode' => ['nullable', 'string', 'in:aggregate,incident'],
+            'posting_token' => ['nullable', 'string', 'max:128'],
+            'bucket' => ['nullable', 'string', 'in:vl,sl,sil'],
+            // Compatibility input only. Authoritative minutes come from the
+            // server-side DTR source/range, never from the browser.
+            'leave_credit_minutes' => ['nullable', 'integer', 'min:0'],
+            'source_date' => ['nullable', 'date'],
+            'post_month' => ['nullable', 'integer', 'between:1,12'],
+            'post_year' => ['nullable', 'integer', 'between:2000,2100'],
+            'post_cutoff' => ['nullable', 'string', 'in:1,2,3,15,30,1530'],
             'base_from' => ['required', 'date'],
             'base_to' => ['required', 'date', 'after_or_equal:base_from'],
+            'dtr_record_id' => ['nullable', 'integer'],
         ]);
 
         $employee = EmployeeModel::query()->where('dtrid', (string) $validated['dtrid'])->first();
@@ -1093,6 +1484,15 @@ class DtrRecordController extends Controller
                 'status' => false,
                 'message' => 'Employee not found.',
             ], 404);
+        }
+
+        if (($validated['allocation_mode'] ?? '') === 'aggregate'
+            && ($validated['posting_mode'] ?? '') === 'leave_credit') {
+            return $this->postAggregateLeaveCredit($validated, $employee);
+        }
+
+        if (($validated['posting_mode'] ?? 'legacy') === 'leave_credit') {
+            return $this->postLeaveCreditMode($validated, $employee);
         }
 
         $slDays = (float) ($validated['sl_days'] ?? 0);
@@ -1204,6 +1604,232 @@ class DtrRecordController extends Controller
         return response()->json([
             'status' => true,
             'message' => 'Late leave credit posted successfully.',
+        ]);
+    }
+
+    /**
+     * Store the explicit DTR Leave Credit mode in the normalized immutable
+     * ledger. The legacy typerec=5 path above remains unchanged.
+     */
+    private function postAggregateLeaveCredit(array $validated, EmployeeModel $employee): JsonResponse
+    {
+        $minutes = (int) ($validated['leave_credit_minutes'] ?? 0);
+        $creditMonth = (int) ($validated['post_month'] ?? $validated['month']);
+        $creditYear = (int) ($validated['post_year'] ?? $validated['year']);
+        $creditCutoff = (string) ($validated['post_cutoff'] ?? $validated['cutoff']);
+
+        try {
+            $result = $this->minuteAllocations->allocateLeave(
+                employee: $employee,
+                from: (string) $validated['base_from'],
+                to: (string) $validated['base_to'],
+                minutes: $minutes,
+                bucket: (string) ($validated['bucket'] ?? ''),
+                creditYear: $creditYear,
+                creditMonth: $creditMonth,
+                creditCutoff: $creditCutoff,
+                actorId: auth()->id() === null ? null : (int) auth()->id(),
+                postingToken: $validated['posting_token'] ?? null,
+            );
+        } catch (RuntimeException $exception) {
+            return response()->json([
+                'status' => false,
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
+
+        return response()->json([
+            'status' => true,
+            'message' => 'DTR Leave Credit minutes allocated successfully.',
+            'data' => [
+                'allocated_minutes' => $result['allocated_minutes'],
+                'remaining_unallocated_minutes' => $result['frame']['remaining_unallocated_minutes'] - $result['allocated_minutes'],
+                'source_count' => count($result['allocations']),
+            ],
+        ]);
+    }
+
+    private function postLeaveCreditMode(array $validated, EmployeeModel $employee): JsonResponse
+    {
+        if (! $this->leaveCreditConversions->isAvailable()) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Leave Credit mode is unavailable until the DTR conversion migration is applied.',
+            ], 422);
+        }
+
+        $bucket = (string) ($validated['bucket'] ?? '');
+        if ($bucket === '') {
+            return response()->json([
+                'status' => false,
+                'message' => 'Leave Credit posting requires one eligible bucket.',
+            ], 422);
+        }
+
+        $sourceMonth = str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT);
+        $sourceYear = (string) $validated['year'];
+        $sourceCutoff = (string) $validated['cutoff'];
+        $baseFrom = (string) $validated['base_from'];
+        $baseTo = (string) $validated['base_to'];
+        $dtrid = (string) $validated['dtrid'];
+        $dtrRecordId = (int) ($validated['dtr_record_id'] ?? 0);
+        if ($dtrRecordId <= 0) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Select one exact DTR source incident before posting Leave Credit.',
+            ], 422);
+        }
+
+        $source = $this->leaveCreditSources->resolve($employee, $dtrRecordId);
+        if ($source === null) {
+            return response()->json([
+                'status' => false,
+                'message' => 'The selected DTR source incident could not be found.',
+            ], 404);
+        }
+
+        $sourceDate = (string) $source['source_date'];
+        $postDate = $sourceDate;
+        $lateMinutes = (int) $source['late_minutes'];
+        if ($lateMinutes <= 0) {
+            return response()->json([
+                'status' => false,
+                'message' => 'The selected DTR source incident has no authoritative late or undertime minutes.',
+            ], 422);
+        }
+        $creditMonth = (int) ($validated['post_month'] ?? $validated['month']);
+        $creditYear = (int) ($validated['post_year'] ?? $validated['year']);
+        $creditCutoff = (string) ($validated['post_cutoff'] ?? $validated['cutoff']);
+        $actorId = auth()->id() === null ? null : (int) auth()->id();
+
+        try {
+            $result = DB::transaction(function () use (
+                $employee,
+                $validated,
+                $dtrid,
+                $sourceMonth,
+                $sourceYear,
+                $sourceCutoff,
+                $baseFrom,
+                $baseTo,
+                $sourceDate,
+                $dtrRecordId,
+                $postDate,
+                $bucket,
+                $creditMonth,
+                $creditYear,
+                $creditCutoff,
+                $actorId
+            ): array {
+                EmployeeModel::query()->whereKey($employee->getKey())->lockForUpdate()->firstOrFail();
+                $lockedSourceIncident = $this->leaveCreditSources->resolve($employee, $dtrRecordId, true);
+                if ($lockedSourceIncident === null || (int) $lockedSourceIncident['late_minutes'] <= 0) {
+                    throw new \RuntimeException('The selected DTR source incident is no longer available for Leave Credit posting.');
+                }
+                $sourceDate = (string) $lockedSourceIncident['source_date'];
+                $lateMinutes = (int) $lockedSourceIncident['late_minutes'];
+                $this->leaveCreditConversions->clearSalaryPostingForLeaveCredit(
+                    dtrid: $dtrid,
+                    month: $sourceMonth,
+                    year: $sourceYear,
+                    type: $sourceCutoff,
+                    baseFrom: $baseFrom,
+                    baseTo: $baseTo,
+                );
+
+                $post = LateRecordPost::query()
+                    ->where('emid', $dtrid)
+                    ->where('recmon', $sourceMonth)
+                    ->where('recyr', $sourceYear)
+                    ->where('rtype', $sourceCutoff)
+                    ->where('crtype', 2)
+                    ->where('basedatefr', $sourceDate)
+                    ->where('basedateto', $sourceDate)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($post === null) {
+                    $post = new LateRecordPost();
+                } elseif ((int) $post->nolate > 0) {
+                    // Reposts use the locked existing source value rather
+                    // than a request value or a zero remaining calculation.
+                    $lateMinutes = (int) $post->nolate;
+                }
+
+                if ($lateMinutes <= 0) {
+                    throw new \RuntimeException('No unposted authoritative late or undertime minutes are available for Leave Credit posting.');
+                }
+
+                $post->fill([
+                    'emid' => $dtrid,
+                    'nolate' => $lateMinutes,
+                    'nod' => 0,
+                    'nohr' => 0,
+                    'nomin' => $lateMinutes,
+                    'recmon' => $sourceMonth,
+                    'recyr' => $sourceYear,
+                    'rtype' => $sourceCutoff,
+                    'crtype' => 2,
+                    'postdate' => $sourceDate,
+                    'postad' => 0,
+                    'postype' => 2,
+                    'basedatefr' => $sourceDate,
+                    'basedateto' => $sourceDate,
+                ]);
+                $post->save();
+
+                if (Schema::hasTable('leavecreditrec') && DB::table('leavecreditrec')
+                    ->where('recid', $post->id)
+                    ->where('typerec', 5)
+                    ->exists()) {
+                    throw new \RuntimeException(
+                        'This DTR period already has a legacy VL/SL Leave Credit posting; remove it before using Leave Credit mode.'
+                    );
+                }
+
+                return $this->leaveCreditConversions->post(
+                    employee: $employee,
+                    source: $post,
+                    sourceDate: $sourceDate,
+                    creditYear: $creditYear,
+                    creditMonth: $creditMonth,
+                    creditCutoff: $creditCutoff,
+                    bucket: $bucket,
+                    lateMinutes: $lateMinutes,
+                    actorId: $actorId,
+                );
+            });
+        } catch (\RuntimeException $exception) {
+            return response()->json([
+                'status' => false,
+                'message' => $exception->getMessage(),
+            ], 422);
+        }
+
+        $this->logActivity(
+            'create',
+            sprintf(
+                'Posted DTR late record to Leave Credit: employee=%s, source_period=%s, source_date=%s, bucket=%s, late_minutes=%d, leave_units=%s, scheduled_workday_minutes=%s.',
+                $this->formatEmployeeReference($employee),
+                $sourceYear . '-' . $sourceMonth . '-' . $sourceCutoff,
+                $sourceDate,
+                strtoupper($bucket),
+                $lateMinutes,
+                number_format((float) ($result['leave_units'] ?? 0), 3, '.', ''),
+                (string) ($result['scheduled_workday_minutes'] ?? '')
+            ),
+            (int) $employee->id
+        );
+
+        return response()->json([
+            'status' => true,
+            'message' => 'DTR Leave Credit conversion posted successfully.',
+            'data' => [
+                'bucket' => $bucket,
+                'late_minutes' => $lateMinutes,
+                'scheduled_workday_minutes' => $result['scheduled_workday_minutes'] ?? null,
+                'leave_units' => $result['leave_units'] ?? 0.0,
+            ],
         ]);
     }
 
@@ -2872,33 +3498,59 @@ class DtrRecordController extends Controller
         ]);
         $dtrid = (string) $validated['dtrid'];
 
-        if ($dtrid === '' || !Schema::hasTable('laterecordpost')) {
+        if ($dtrid === '') {
             return response()->json(['data' => ['list' => []]]);
         }
 
-        $rows = DB::table('laterecordpost as lrp')
-            ->leftJoin('emlatededuc as eld', function ($join) {
-                $join->on('eld.emdtrid', '=', 'lrp.emid')
-                    ->on('eld.paymon', '=', 'lrp.recmon')
-                    ->on('eld.payyr', '=', 'lrp.recyr')
-                    ->on('eld.paytype', '=', 'lrp.rtype')
-                    ->on('eld.basedatefr', '=', 'lrp.basedatefr')
-                    ->on('eld.basedateto', '=', 'lrp.basedateto');
-            })
-            ->selectRaw('MIN(lrp.id) as id, lrp.emid, COALESCE(SUM(lrp.nolate),0) as total_posted, lrp.recmon, lrp.recyr, lrp.rtype, lrp.crtype, lrp.basedatefr, lrp.basedateto, MAX(eld.paymonpost) as postmon, MAX(eld.payyrpost) as postyr, MAX(eld.paytypepost) as posttype')
-            ->where('lrp.emid', $dtrid)
-            ->where('lrp.recmon', str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT))
-            ->where('lrp.recyr', (string) $validated['year'])
-            ->where('lrp.rtype', (string) $validated['cutoff'])
-            ->whereDate('lrp.basedatefr', $validated['base_from'])
-            ->whereDate('lrp.basedateto', $validated['base_to'])
-            ->groupBy('lrp.emid', 'lrp.recmon', 'lrp.recyr', 'lrp.rtype', 'lrp.crtype', 'lrp.basedatefr', 'lrp.basedateto')
-            ->orderByDesc('lrp.recyr')
-            ->orderByDesc('lrp.recmon')
-            ->orderByDesc('lrp.rtype')
-            ->get();
+        $employee = EmployeeModel::query()->where('dtrid', $dtrid)->first();
+        $allocationHistory = $employee === null
+            ? []
+            : $this->minuteAllocations->allocationHistory(
+                $employee,
+                (string) $validated['base_from'],
+                (string) $validated['base_to'],
+                null,
+                null,
+                null,
+            );
+        $allocationSourcePostIds = $employee === null
+            ? []
+            : $this->minuteAllocations->allocationSourcePostIds(
+                $employee,
+                (string) $validated['base_from'],
+                (string) $validated['base_to'],
+                null,
+                null,
+                null,
+            );
 
-        $list = $rows->values()->map(function ($row, int $index) {
+        $rows = collect();
+        if (Schema::hasTable('laterecordpost')) {
+            $rows = DB::table('laterecordpost as lrp')
+                ->leftJoin('emlatededuc as eld', function ($join) {
+                    $join->on('eld.emdtrid', '=', 'lrp.emid')
+                        ->on('eld.paymon', '=', 'lrp.recmon')
+                        ->on('eld.payyr', '=', 'lrp.recyr')
+                        ->on('eld.paytype', '=', 'lrp.rtype')
+                        ->on('eld.basedatefr', '=', 'lrp.basedatefr')
+                        ->on('eld.basedateto', '=', 'lrp.basedateto');
+                })
+                ->selectRaw('MIN(lrp.id) as id, lrp.emid, COALESCE(SUM(lrp.nolate),0) as total_posted, lrp.recmon, lrp.recyr, lrp.rtype, lrp.crtype, lrp.basedatefr, lrp.basedateto, MAX(eld.paymonpost) as postmon, MAX(eld.payyrpost) as postyr, MAX(eld.paytypepost) as posttype')
+                ->where('lrp.emid', $dtrid)
+                ->where('lrp.recmon', str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT))
+                ->where('lrp.recyr', (string) $validated['year'])
+                ->where('lrp.rtype', (string) $validated['cutoff'])
+                ->whereDate('lrp.basedatefr', $validated['base_from'])
+                ->whereDate('lrp.basedateto', $validated['base_to'])
+                ->when($allocationSourcePostIds !== [], fn ($query) => $query->whereNotIn('lrp.id', $allocationSourcePostIds))
+                ->groupBy('lrp.emid', 'lrp.recmon', 'lrp.recyr', 'lrp.rtype', 'lrp.crtype', 'lrp.basedatefr', 'lrp.basedateto')
+                ->orderByDesc('lrp.recyr')
+                ->orderByDesc('lrp.recmon')
+                ->orderByDesc('lrp.rtype')
+                ->get();
+        }
+
+        $legacyList = $rows->values()->map(function ($row, int $index) {
             $sourcePeriod = sprintf('%s/%s - %s', $row->recyr, str_pad((string) $row->recmon, 2, '0', STR_PAD_LEFT), $this->cutoffLabel((string) $row->rtype));
             $hasPostPeriod = trim((string) ($row->postmon ?? '')) !== ''
                 && trim((string) ($row->postyr ?? '')) !== ''
@@ -2924,6 +3576,45 @@ class DtrRecordController extends Controller
             ];
         });
 
+        $allocationList = collect($allocationHistory)->map(function (array $row, int $index): array {
+            $postPeriod = sprintf(
+                '%s/%s - %s',
+                $row['credit_year'],
+                str_pad((string) $row['credit_month'], 2, '0', STR_PAD_LEFT),
+                $this->cutoffLabel((string) $row['credit_cutoff'])
+            );
+
+            return [
+                'id' => (int) $row['id'],
+                'no' => $index + 1,
+                'history_type' => 'allocation',
+                'batch_fingerprint' => $row['batch_fingerprint'],
+                'period' => $postPeriod,
+                'source_period' => sprintf('%s/%s - %s', $row['credit_year'], str_pad((string) $row['credit_month'], 2, '0', STR_PAD_LEFT), $this->cutoffLabel((string) $row['credit_cutoff'])),
+                'post_period' => $postPeriod,
+                'late' => $this->gdayhrmin((int) $row['allocated_minutes']),
+                'remark' => $row['allocation_mode'] === 'salary' ? 'Salary' : 'Leave Credit',
+                'allocation_mode' => $row['allocation_mode'],
+                'bucket' => $row['bucket'],
+                'allocated_minutes' => (int) $row['allocated_minutes'],
+                'leave_units' => round((float) $row['leave_units'], 3),
+                'status' => $row['status'],
+                'recmon' => str_pad((string) $row['credit_month'], 2, '0', STR_PAD_LEFT),
+                'recyr' => (string) $row['credit_year'],
+                'rtype' => (string) $row['credit_cutoff'],
+                'crtype' => $row['allocation_mode'] === 'salary' ? '1' : '2',
+                'basedatefr' => $row['base_from'],
+                'basedateto' => $row['base_to'],
+                'source_breakdown' => $row['source_breakdown'],
+            ];
+        });
+
+        $list = $legacyList->concat($allocationList)->values()->map(function (array $row, int $index): array {
+            $row['no'] = $index + 1;
+
+            return $row;
+        });
+
         return response()->json(['data' => ['list' => $list]]);
     }
 
@@ -2937,6 +3628,7 @@ class DtrRecordController extends Controller
             'crtype' => ['required'],
             'base_from' => ['required', 'date'],
             'base_to' => ['required', 'date', 'after_or_equal:base_from'],
+            'batch_fingerprint' => ['nullable', 'string', 'size:64'],
         ]);
         $dtrid = (string) $validated['dtrid'];
         $recmon = str_pad((string) $validated['recmon'], 2, '0', STR_PAD_LEFT);
@@ -2953,6 +3645,8 @@ class DtrRecordController extends Controller
             $crtype = (string) $validated['crtype'];
             $basefrom = (string) $validated['base_from'];
             $baseto = (string) $validated['base_to'];
+            $batchFingerprint = trim((string) ($validated['batch_fingerprint'] ?? ''));
+            $employee = EmployeeModel::query()->where('dtrid', $dtrid)->lockForUpdate()->first();
 
             $ids = DB::table('laterecordpost')
                 ->where('emid', $dtrid)
@@ -2965,15 +3659,52 @@ class DtrRecordController extends Controller
                 ->pluck('id')
                 ->all();
 
+            if ($batchFingerprint !== '' && $employee !== null) {
+                $batchIds = $this->minuteAllocations->allocationBatchSourcePostIds($employee, $batchFingerprint, true);
+                if ($batchIds !== []) {
+                    $ids = $batchIds;
+                }
+            }
+
+            if ($crtype === '1') {
+                foreach ($ids as $salaryPostId) {
+                    $this->minuteAllocations->voidForSalaryPost((int) $salaryPostId);
+                }
+            }
+            if ($crtype === '2') {
+                $this->minuteAllocations->voidForLeaveSourcePosts(
+                    array_map('intval', $ids)
+                );
+            }
+
             if ($crtype === '1' && Schema::hasTable('emlatededuc')) {
-                DB::table('emlatededuc')
-                    ->where('emdtrid', $dtrid)
-                    ->where('paymon', $recmon)
-                    ->where('payyr', $recyr)
-                    ->where('paytype', $rtype)
-                    ->whereDate('basedatefr', $basefrom)
-                    ->whereDate('basedateto', $baseto)
-                    ->delete();
+                $sourcePosts = $batchFingerprint !== '' && $ids !== []
+                    ? DB::table('laterecordpost')
+                        ->whereIn('id', $ids)
+                        ->get(['recmon', 'recyr', 'rtype', 'basedatefr', 'basedateto'])
+                    : collect();
+
+                if ($sourcePosts->isEmpty()) {
+                    DB::table('emlatededuc')
+                        ->where('emdtrid', $dtrid)
+                        ->where('paymon', $recmon)
+                        ->where('payyr', $recyr)
+                        ->where('paytype', $rtype)
+                        ->whereDate('basedatefr', $basefrom)
+                        ->whereDate('basedateto', $baseto)
+                        ->delete();
+                } else {
+                    foreach ($sourcePosts as $sourcePost) {
+                        DB::table('emlatededuc')
+                            ->where('emdtrid', $dtrid)
+                            ->where('paymon', (string) $sourcePost->recmon)
+                            ->where('payyr', (string) $sourcePost->recyr)
+                            ->where('paytype', (string) $sourcePost->rtype)
+                            ->whereDate('basedatefr', (string) $sourcePost->basedatefr)
+                            ->whereDate('basedateto', (string) $sourcePost->basedateto)
+                            ->delete();
+                    }
+                }
             }
 
             if ($crtype === '2' && Schema::hasTable('leavecreditrec') && !empty($ids)) {
@@ -2984,15 +3715,27 @@ class DtrRecordController extends Controller
                     ->delete();
             }
 
-            DB::table('laterecordpost')
-                ->where('emid', $dtrid)
-                ->where('recmon', $recmon)
-                ->where('recyr', $recyr)
-                ->where('rtype', $rtype)
-                ->where('crtype', $crtype)
-                ->whereDate('basedatefr', $basefrom)
-                ->whereDate('basedateto', $baseto)
-                ->delete();
+            if ($crtype === '2' && Schema::hasTable('dtr_leave_credit_conversions') && !empty($ids)) {
+                DB::table('dtr_leave_credit_conversions')
+                    ->whereIn('source_record_id', $ids)
+                    ->where('status', 'active')
+                    ->update(['status' => 'voided', 'voided_at' => now(), 'updated_at' => now()]);
+            }
+
+            $deleteQuery = DB::table('laterecordpost');
+            if ($batchFingerprint !== '' && $ids !== []) {
+                $deleteQuery->whereIn('id', $ids);
+            } else {
+                $deleteQuery
+                    ->where('emid', $dtrid)
+                    ->where('recmon', $recmon)
+                    ->where('recyr', $recyr)
+                    ->where('rtype', $rtype)
+                    ->where('crtype', $crtype)
+                    ->whereDate('basedatefr', $basefrom)
+                    ->whereDate('basedateto', $baseto);
+            }
+            $deleteQuery->delete();
         });
 
         $this->logActivity(
@@ -3594,6 +4337,27 @@ class DtrRecordController extends Controller
             ->groupBy($employeeColumn)
             ->pluck('nolate', 'emdtrid')
             ->toArray();
+    }
+
+    private function loadEvalLateDetailMap(string $dtrid, string $from, string $to): array
+    {
+        if (! Schema::hasTable('evaltime')) {
+            return [];
+        }
+
+        return EvalTime::query()
+            ->backedByFinalDtr()
+            ->where('emdtrid', $dtrid)
+            ->whereBetween('ddate', [$from, $to])
+            ->get(['ddate', 'nlateam', 'nlateoutam', 'nlatepm', 'nlateoutpm'])
+            ->mapWithKeys(function (EvalTime $row): array {
+                $date = $row->ddate?->toDateString() ?? date('Y-m-d', strtotime((string) $row->ddate));
+                return [$date => (int) ($row->nlateam ?? 0)
+                    + (int) ($row->nlateoutam ?? 0)
+                    + (int) ($row->nlatepm ?? 0)
+                    + (int) ($row->nlateoutpm ?? 0)];
+            })
+            ->all();
     }
 
     private function loadOvertimeMap($dtrIds, string $from, string $to): array

@@ -29,6 +29,7 @@ class Leaveconsume extends Model
         'leavefile' => 'integer',
         'sl' => 'float',
         'vl' => 'float',
+        'sil' => 'float',
         'emid' => 'integer',
         'datefile' => 'date',
         'dateeffect' => 'date',

@@ -1119,6 +1119,9 @@ class PayslipController extends Controller
         if (Schema::hasColumn('payrelease', 'government_loan_id')) {
             $releaseColumns[] = 'pr.government_loan_id';
         }
+        if (Schema::hasColumn('payrelease', 'leave_credit_monetization_id')) {
+            $releaseColumns[] = 'pr.leave_credit_monetization_id';
+        }
         $releaseRows = $releaseRowsQuery
             ->orderBy('pr.paytype')
             ->orderBy('pr.payid')
@@ -1176,14 +1179,18 @@ class PayslipController extends Controller
             }
 
             if ($payType === 2) {
-                $label = $benefitNames[$payId] ?? 'Overtime-WD';
+                $label = (int) ($row->leave_credit_monetization_id ?? 0) > 0
+                    ? 'Leave Monetization'
+                    : ($benefitNames[$payId] ?? 'Overtime-WD');
                 $this->pushLine($earnings, $label, $amount);
                 $earningsTotal += $amount;
                 continue;
             }
 
             if ($payType === 3) {
-                $label = $benefitNames[$payId] ?? ('Benefit #' . $payId);
+                $label = (int) ($row->leave_credit_monetization_id ?? 0) > 0
+                    ? 'Leave Monetization'
+                    : ($benefitNames[$payId] ?? ('Benefit #' . $payId));
                 $this->pushLine($earnings, $label, $amount);
                 $earningsTotal += $amount;
                 continue;

@@ -25,6 +25,10 @@ use App\Http\Controllers\Pages\Setup\AnnouncementController;
 use App\Http\Controllers\Pages\Setup\SalaryGradeController;
 use App\Http\Controllers\Pages\Setup\UsernameController;
 use App\Http\Controllers\Pages\Setup\UserLevelController;
+use App\Http\Controllers\Pages\Setup\LeaveCreditPolicyController;
+use App\Http\Controllers\Pages\Setup\LeaveCreditPolicyOverrideController;
+use App\Http\Controllers\Pages\Setup\LeaveCreditYearInitializationController;
+use App\Http\Controllers\Pages\Setup\LeaveCreditAdjustmentController;
 
 
 // transactions
@@ -108,6 +112,7 @@ use App\Http\Controllers\Pages\Report\employee\DeductionLeaveController;
 use App\Http\Controllers\Pages\Report\LeaveCredit\LeaveCreditIndividual;
 use App\Http\Controllers\Pages\Report\LeaveCredit\LeaveCreditMonitoring;
 use App\Http\Controllers\Pages\Report\LeaveCredit\LeaveCreditMonthly;
+use App\Http\Controllers\Pages\Report\LeaveCredit\LeaveCreditMonetizationHistory;
 use App\Http\Controllers\Pages\Report\LeaveCredit\LeaveCreditSummary;
 
 use App\Http\Controllers\Pages\Report\loan\ReportBranchController;
@@ -456,6 +461,7 @@ Route::prefix('employee_page')
                         Route::get('/list', 'list')->name('list');
                         Route::get('/employees', 'employees')->middleware('permission:employee cash advance filing')->name('employees');
                         Route::post('/store', 'store')->middleware('permission:employee cash advance filing')->name('store');
+                        Route::get('/{id}/additional-deduction-cutoffs', 'additionalDeductionCutoffs')->whereNumber('id')->middleware('permission:employee cash advance additional deduction request')->name('additional_deduction_cutoffs');
                         Route::post('/{id}/additional-deduction', 'requestAdditionalDeduction')->whereNumber('id')->middleware('permission:employee cash advance additional deduction request')->name('additional_deduction');
                         Route::get('/{id}/print', 'print')
                             ->whereNumber('id')
@@ -512,6 +518,7 @@ Route::prefix('employee_page')
                 Route::get('/list', 'list')->name('list');
                 Route::get('/loan/{id}', 'showLoan')->whereNumber('id')->name('show_loan');
                 Route::get('/government-loan/{id}', 'showGovernmentLoan')->whereNumber('id')->name('show_government_loan');
+                Route::get('/{id}/additional-deduction-cutoffs', 'additionalDeductionCutoffs')->whereNumber('id')->middleware('permission:employee cash advance additional deduction request')->name('additional_deduction_cutoffs');
                 Route::get('/{id}', 'show')->whereNumber('id')->name('show');
                 Route::post('/{id}/additional-deduction', 'requestAdditionalDeduction')->whereNumber('id')->middleware('permission:employee cash advance additional deduction request')->name('additional_deduction');
             });
@@ -1363,6 +1370,10 @@ Route::prefix('DTRPost')
                     ->middleware('permission:report leave credit monitoring')
                     ->name('vacation');
 
+                Route::get('sil-leave', [LeaveCreditMonitoring::class, 'silLeave'])
+                    ->middleware('permission:report leave credit monitoring')
+                    ->name('sil');
+
                 Route::get('download', [LeaveCreditMonitoring::class, 'download'])
                     ->middleware('permission:report download leave credit monitoring')
                     ->name('download');
@@ -1400,6 +1411,10 @@ Route::prefix('DTRPost')
                     ->middleware('permission:report leave credit individual')
                     ->name('vacation');
 
+                Route::get('sil', [LeaveCreditIndividual::class, 'sil'])
+                    ->middleware('permission:report leave credit individual')
+                    ->name('sil');
+
                 Route::get('download', [LeaveCreditIndividual::class, 'download'])
                     ->middleware('permission:report download leave credit individual')
                     ->name('download');
@@ -1422,6 +1437,24 @@ Route::prefix('DTRPost')
                     ->middleware('permission:report download leave credit monthly')
                     ->name('download');
         });
+
+        // ========= LEAVE CREDIT MONETIZATION HISTORY =========
+        Route::prefix('monetization-history')
+            ->name('monetization-history.')
+            ->group(function () {
+                Route::get('/', [LeaveCreditMonetizationHistory::class, 'index'])
+                    ->middleware('permission:report leave credit individual')
+                    ->name('index');
+
+                Route::get('list', [LeaveCreditMonetizationHistory::class, 'list'])
+                    ->middleware('permission:report leave credit individual')
+                    ->name('list');
+
+                Route::post('{event}/reverse', [LeaveCreditMonetizationHistory::class, 'reverse'])
+                    ->whereNumber('event')
+                    ->middleware(['auth', 'backoffice.context', 'permission:adjust leave credits'])
+                    ->name('reverse');
+            });
 
         // ========= LEAVE CREDIT SUMMARY =========
         Route::prefix('summary')
@@ -1694,6 +1727,10 @@ Route::prefix('transaction')
                             ->name('dtr_all')
                             ->middleware('permission:transdtr dtrrecord');
 
+                        Route::get('/leave-credit-source-options', 'sourceOptions')
+                            ->name('leave_credit_source_options')
+                            ->middleware('permission:transdtr dtrrecord post late');
+
                         Route::get('/adjustment-grid', 'adjustmentGrid')
                             ->name('adjustment_grid')
                             ->middleware('permission:transdtr dtrrecord adjust');
@@ -1837,6 +1874,10 @@ Route::prefix('transaction')
                         Route::get('/post-form', 'latePostForm')
                             ->middleware('permission:transact late record post')
                             ->name('post_form');
+
+                        Route::get('/leave-credit-source-options', 'sourceOptions')
+                            ->middleware('permission:transact late record post')
+                            ->name('leave_credit_source_options');
 
                         Route::post('/post-salary', 'latePostSalary')
                             ->middleware('permission:transact late record post')
@@ -2409,6 +2450,7 @@ Route::prefix('transaction')
                 ->middleware('permission:transaction cash advance reject');
 
             Route::get('/additional-deduction-requests', 'additionalDeductionRequests')->name('additional_deduction_requests')->middleware('permission:transaction cash advance');
+            Route::get('/additional-deduction-requests/{id}/cutoffs', 'additionalDeductionCutoffs')->whereNumber('id')->name('additional_deduction_cutoffs')->middleware('permission:transaction cash advance additional deduction approve');
             Route::post('/additional-deduction-requests/{id}/approve', 'approveAdditionalDeduction')->whereNumber('id')->name('additional_deduction_approve')->middleware('permission:transaction cash advance additional deduction approve');
             Route::post('/additional-deduction-requests/{id}/reject', 'rejectAdditionalDeduction')->whereNumber('id')->name('additional_deduction_reject')->middleware('permission:transaction cash advance additional deduction reject');
 
@@ -2975,6 +3017,39 @@ Route::prefix('employee')
 Route::prefix('setup')
 ->name('setup.')
 ->group(function () {
+
+    Route::prefix('leave-credit-policies')->name('leave-credit-policies.')->group(function () {
+        Route::get('/', [LeaveCreditPolicyController::class, 'index'])->name('index')->middleware(['auth', 'backoffice.context', 'permission:view leave credit policies']);
+        Route::post('/', [LeaveCreditPolicyController::class, 'store'])->name('store')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
+        Route::post('/default/clear', [LeaveCreditPolicyController::class, 'clearDefault'])->name('clear-default')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
+        Route::put('/{policy}', [LeaveCreditPolicyController::class, 'update'])->whereNumber('policy')->name('update')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
+        Route::post('/{policy}/operational-settings/preview', [LeaveCreditPolicyController::class, 'previewOperationalSettings'])->whereNumber('policy')->name('operational-settings.preview')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
+        Route::post('/{policy}/operational-settings/apply', [LeaveCreditPolicyController::class, 'applyOperationalSettings'])->whereNumber('policy')->name('operational-settings.apply')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
+        Route::post('/{policy}/default', [LeaveCreditPolicyController::class, 'setDefault'])->whereNumber('policy')->name('set-default')->middleware(['auth', 'backoffice.context', 'permission:manage leave credit policies']);
+    });
+
+    Route::prefix('leave-credit-policy-overrides')->name('leave-credit-policy-overrides.')->group(function () {
+        Route::get('/', [LeaveCreditPolicyOverrideController::class, 'index'])->name('index')->middleware(['auth', 'backoffice.context', 'permission:assign leave credit policy']);
+        Route::post('/', [LeaveCreditPolicyOverrideController::class, 'store'])->name('store')->middleware(['auth', 'backoffice.context', 'permission:assign leave credit policy']);
+        Route::put('/{assignment}', [LeaveCreditPolicyOverrideController::class, 'update'])->whereNumber('assignment')->name('update')->middleware(['auth', 'backoffice.context', 'permission:assign leave credit policy']);
+        Route::post('/{assignment}/clear', [LeaveCreditPolicyOverrideController::class, 'clear'])->whereNumber('assignment')->name('clear')->middleware(['auth', 'backoffice.context', 'permission:assign leave credit policy']);
+    });
+
+    Route::prefix('leave-credit-year-initialization')->name('leave-credit-year-initialization.')->group(function () {
+        Route::get('/', [LeaveCreditYearInitializationController::class, 'index'])->name('index')->middleware(['auth', 'backoffice.context', 'permission:initialize leave credits']);
+                Route::get('/{employee}/preview', [LeaveCreditYearInitializationController::class, 'preview'])->whereNumber('employee')->name('preview')->middleware(['auth', 'backoffice.context', 'permission:initialize leave credits']);
+                Route::post('/{employee}/preview', [LeaveCreditYearInitializationController::class, 'preview'])->whereNumber('employee')->name('preview-input')->middleware(['auth', 'backoffice.context', 'permission:initialize leave credits']);
+        Route::post('/{employee}', [LeaveCreditYearInitializationController::class, 'initialize'])->whereNumber('employee')->name('initialize')->middleware(['auth', 'backoffice.context', 'permission:initialize leave credits']);
+        Route::post('/{employee}/reset', [LeaveCreditYearInitializationController::class, 'reset'])->whereNumber('employee')->name('reset')->middleware(['auth', 'backoffice.context', 'permission:initialize leave credits']);
+    });
+
+    Route::prefix('leave-credit-adjustments')->name('leave-credit-adjustments.')->group(function () {
+        Route::get('/', [LeaveCreditAdjustmentController::class, 'index'])->name('index')->middleware(['auth', 'backoffice.context', 'permission:adjust leave credits']);
+        Route::post('/preview', [LeaveCreditAdjustmentController::class, 'preview'])->name('preview')->middleware(['auth', 'backoffice.context', 'permission:adjust leave credits']);
+        Route::post('/', [LeaveCreditAdjustmentController::class, 'store'])->name('store')->middleware(['auth', 'backoffice.context', 'permission:adjust leave credits']);
+        Route::post('/{adjustment}/reversal-preview', [LeaveCreditAdjustmentController::class, 'reversalPreview'])->whereNumber('adjustment')->name('reversal-preview')->middleware(['auth', 'backoffice.context', 'permission:adjust leave credits']);
+        Route::post('/{adjustment}/reverse', [LeaveCreditAdjustmentController::class, 'reverse'])->whereNumber('adjustment')->name('reverse')->middleware(['auth', 'backoffice.context', 'permission:adjust leave credits']);
+    });
 
     //Benefits
     Route::get('benefits', [BenefitController::class, 'index'])

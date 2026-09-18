@@ -172,7 +172,7 @@ class EmployeeTravelOrderApprovalController extends Controller
                 'id'             => $travelOrder->id,
                 'employee_name'  => $travelOrder->employee?->full_name ?? '',
                 'employee_code'  => $travelOrder->employee?->ecode ?? '',
-                'position'       => $travelOrder->employee?->position?->title ?? $travelOrder->employee?->designation ?? '',
+                'position'       => $travelOrder->employee?->displayPositionTitle() ?? '—',
                 'department'     => $travelOrder->employee?->department?->name ?? '',
                 'branch'         => $travelOrder->employee?->branchDetail?->name ?? '',
                 'filing_date'    => $travelOrder->filingdate ? Carbon::parse($travelOrder->filingdate)->format('Y-m-d') : '',

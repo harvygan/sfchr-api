@@ -15,7 +15,8 @@ function escapeHtml(value) {
 
 function badge(status) {
     const colors = { pending: 'warning', approved: 'info', rejected: 'danger', cancelled: 'secondary', completed: 'success' };
-    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(String(status || '').replaceAll('_', ' '))}</span>`;
+    const label = status === 'rejected' ? 'Disapproved' : String(status || '').replaceAll('_', ' ');
+    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(label)}</span>`;
 }
 
 function monthName(month) {
@@ -78,7 +79,7 @@ function actionButtons(row) {
     }
 
     if (row.can_reject && PERMISSIONS.reject) {
-        buttons.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-open-reject-retention" data-id="${row.id}">Reject</button>`);
+        buttons.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-open-reject-retention" data-id="${row.id}">Disapprove</button>`);
     }
 
     return `<div class="d-flex justify-content-end gap-1 flex-wrap">${buttons.join('')}</div>`;
@@ -180,8 +181,8 @@ function renderDetails(row) {
             { label: 'Deduction Type', value: String(row.deduction_type || '').replaceAll('_', ' ') },
             { label: 'Payroll Setting', value: setting.id ? `#${setting.id} - ${setting.status}` : 'Not yet active' },
             { label: 'Approved At', value: approval.approved_at },
-            { label: 'Rejected At', value: approval.rejected_at },
-            { label: 'Rejection Reason', value: approval.rejection_reason, w: 12 }
+            { label: 'Disapproved At', value: approval.rejected_at },
+            { label: 'Disapproval Reason', value: approval.rejection_reason, w: 12 }
         ])}
         <div class="approval-statement mb-3">
             <strong>Authorization Statement</strong>
@@ -289,7 +290,7 @@ $(function () {
         event.preventDefault();
         const id = $('#rejectRequestId').val();
         const button = $('#btnSubmitRejection');
-        button.prop('disabled', true).text('Rejecting...');
+        button.prop('disabled', true).text('Disapproving...');
 
         request({
             method: 'POST',
@@ -298,14 +299,14 @@ $(function () {
             successCallback: function (response) {
                 $('#retentionRejectModal').modal('hide');
                 $('#retentionApprovalDetailsModal').modal('hide');
-                Swal.fire('Rejected', response.message || 'Retention authorization rejected.', 'success');
+                Swal.fire('Disapproved', response.message || 'Retention authorization disapproved.', 'success');
                 loadRows();
             },
             errorCallback: function (xhr) {
-                validationError(xhr, 'Unable to reject retention authorization.');
+                validationError(xhr, 'Unable to disapprove retention authorization.');
             },
             complete: function () {
-                button.prop('disabled', false).text('Reject Request');
+                button.prop('disabled', false).text('Disapprove Request');
             }
         });
     });

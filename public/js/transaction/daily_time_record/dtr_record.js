@@ -24,8 +24,24 @@ let otBenefitOptions = [];
 
 let latePostState = {
     dtrid: '',
+    dtrRecordId: '',
     employeeName: '',
+    allocationToken: '',
     payload: null
+};
+
+let lateLeaveCreditState = {
+    configured: false,
+    enabled: false,
+    bucket: '',
+    eligibleBuckets: [],
+    scheduledMinutes: null,
+    sourceMinutes: 0,
+    totalEligibleMinutes: 0,
+    salaryRemainingMinutes: 0,
+    breakdown: [],
+    available: { vl: 0, sl: 0, sil: 0 },
+    remaining: { vl: 0, sl: 0, sil: 0 }
 };
 
 let otPostState = {
@@ -154,7 +170,7 @@ let postListTable = null;
 
 function buildPostListTable(mode) {
     const headHtml = mode === 'late'
-        ? `<tr><th width="70">No.</th><th>Period</th><th width="160">No of Late</th><th width="160">Remark</th><th width="90"></th></tr>`
+        ? `<tr><th width="60">No.</th><th>Period</th><th width="120">Mode</th><th width="130">Allocated Minutes</th><th width="90">Bucket</th><th width="110">Leave Units</th><th width="110">Status</th><th width="150"></th></tr>`
         : `<tr><th width="70">No.</th><th>Post Period</th><th width="140">Total</th><th>Benefit</th><th width="90"></th></tr>`;
 
     $('#postListTableWrap').html(`
@@ -237,8 +253,17 @@ function bindEvents() {
     $('#lateSalaryPostDays, #lateSalaryPostHours, #lateSalaryPostMinutes, #lateSalaryRateDays, #lateSalaryRateHours, #lateSalaryRateMinutes')
         .on('input', computeLateSalaryTotals);
 
-    $('#lateLeaveSlDays, #lateLeaveSlHours, #lateLeaveSlMinutes, #lateLeaveVlDays, #lateLeaveVlHours, #lateLeaveVlMinutes')
-        .on('input', computeLateLeaveTotals);
+    $('#lateLeaveBucket').on('change', function () {
+        updateLateLeaveCreditPreview();
+    });
+
+    $('#lateLeaveMinutesToPost').on('input', function () {
+        updateLateLeaveCreditPreview();
+    });
+
+    $('#lateLeaveSourceBreakdownToggle').on('click', function () {
+        $('#lateLeaveSourceBreakdownWrap').toggleClass('d-none');
+    });
 
     $('#btnImportDtr').on('click', function () {
         openImportModal();
@@ -675,14 +700,14 @@ function initPeriodDropdowns() {
         const curM = now.getMonth() + 1;
         const curY = now.getFullYear();
 
-        const $m = $('#periodMonth, #lateSalaryPostMonth, #otPostMonth, #bulkPostMonth');
+        const $m = $('#periodMonth, #lateSalaryPostMonth, #lateLeavePostMonth, #otPostMonth, #bulkPostMonth');
         $m.empty();
 
         months.forEach(function (x) {
             $m.append(`<option value="${x.v}" ${x.v === curM ? 'selected' : ''}>${x.t}</option>`);
         });
 
-        const $y = $('#periodYear, #lateSalaryPostYear, #otPostYear, #bulkPostYear');
+        const $y = $('#periodYear, #lateSalaryPostYear, #lateLeavePostYear, #otPostYear, #bulkPostYear');
         $y.empty();
 
         for (let yy = curY; yy >= 2005; yy--) {
@@ -694,6 +719,7 @@ function initPeriodDropdowns() {
             : '1';
 
         $('#lateSalaryPostCutoff').val(defaultPostCutoff);
+        $('#lateLeavePostCutoff').val(defaultPostCutoff);
         $('#otPostCutoff').val(defaultPostCutoff);
         $('#bulkPostCutoff').val(defaultPostCutoff);
 
@@ -932,17 +958,32 @@ function loadDtrRecords() {
                 const otMinutes = Number(r.ot_minutes || 0);
 
                 const postedLateCount = Number(r.posted_late_count || 0);
-                const postedLateLabel = r.posted_late || late || '0';
+                const postedLateLabel = r.posted_late || '0';
+                const evaluatedLateLabel = r.evaluated_late || late || '0';
+                const remainingLateLabel = r.remaining_unallocated_minutes !== undefined
+                    ? String(r.remaining_unallocated_minutes)
+                    : String(r.late_minutes || 0);
+                const allocationStatus = String(r.allocation_status || (postedLateCount > 0 ? 'partially_posted' : 'unposted'));
+                const statusLabel = allocationStatus === 'fully_allocated'
+                    ? 'Posted'
+                    : allocationStatus === 'partially_posted' ? 'Partially Posted' : 'Unposted';
                 const postedOtCount = Number(r.posted_ot_count || 0);
                 const postedOtLabel = r.posted_ot_label || (ot || 'Posted');
 
-                const lateHtml = postedLateCount > 0
-                    ? `<span class="click-pill posted" onclick="openLatePostedList('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(postedLateLabel)}</span>`
-                    : (lateMinutes > 0
-                        ? (PERMISSIONS.postLate
-                            ? `<span class="click-pill" onclick="openLatePostModal('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(late)}</span>`
-                            : `<span class="click-pill disabled">${escapeHtml(late)}</span>`)
-                        : `<span class="click-pill disabled">${escapeHtml(late)}</span>`);
+                const latePillClass = allocationStatus === 'fully_allocated'
+                    ? 'posted'
+                    : allocationStatus === 'partially_posted' ? 'partially-posted' : '';
+                const lateAction = allocationStatus === 'fully_allocated'
+                    ? `openLatePostedList('${escapeJs(dtrid)}','${escapeJs(name)}')`
+                    : (PERMISSIONS.postLate && Number(remainingLateLabel) > 0
+                        ? `openLatePostModal('${escapeJs(dtrid)}','${escapeJs(name)}','')`
+                        : '');
+                const lateHtml = `<span class="click-pill ${latePillClass}${lateAction ? '' : ' disabled'}"${lateAction ? ` onclick="${lateAction}"` : ''}>
+                    <span class="allocation-pill-summary">
+                        <span>Late: ${escapeHtml(evaluatedLateLabel)}</span>
+                        <small>Posted: ${escapeHtml(postedLateLabel)} · Remaining: ${escapeHtml(remainingLateLabel)} · ${escapeHtml(statusLabel)}</small>
+                    </span>
+                </span>`;
 
                 const otHtml = postedOtCount > 0
                     ? `<span class="click-pill posted" onclick="openOtPostedList('${escapeJs(dtrid)}','${escapeJs(name)}')">${escapeHtml(postedOtLabel)}</span>${PERMISSIONS.postOt && otMinutes > 0 ? ` <button type="button" class="btn btn-sm btn-outline-primary ms-1" title="Post remaining OT rows" onclick="openOtPostModal('${escapeJs(dtrid)}','${escapeJs(name)}')"><i class="bi bi-plus"></i></button>` : ''}`
@@ -1216,8 +1257,6 @@ function submitImport() {
     let fd = new FormData();
     fd.append('file', file);
     fd.append('_token', document.querySelector('input[name="_token"]').value);
-    //console.log(fd);
-    console.log(fd instanceof FormData);
     $.ajax({
         method: 'POST',
         url: ROUTES.import,
@@ -1407,6 +1446,37 @@ function openDtrAll(dtrid, name) {
                     lastDate = currentDate;
                 }
 
+                const lateMinutes = Number(r.late_minutes || 0);
+                const leaveAllocated = Number(r.leave_allocated_minutes || 0);
+                const salaryAllocated = Number(r.salary_allocated_minutes || 0);
+                const remaining = Number(r.remaining_unallocated_minutes || 0);
+                const allocationStatus = String(r.allocation_status || (lateMinutes > 0 ? 'unposted' : 'no_late'));
+                const leaveBreakdown = Array.isArray(r.leave_allocation_breakdown) ? r.leave_allocation_breakdown : [];
+                const bucketSummary = leaveBreakdown.reduce(function (map, item) {
+                    const bucket = String(item.bucket || '').toUpperCase();
+                    if (bucket) {
+                        map[bucket] = (map[bucket] || 0) + Number(item.allocated_minutes || 0);
+                    }
+                    return map;
+                }, {});
+                const bucketText = Object.entries(bucketSummary)
+                    .map(([bucket, minutes]) => `${bucket} ${minutes}`)
+                    .join(' + ');
+                const postedText = [
+                    leaveAllocated > 0 ? `Leave: ${leaveAllocated}` : '',
+                    salaryAllocated > 0 ? `Salary: ${salaryAllocated}` : ''
+                ].filter(Boolean).join(' · ');
+                const remainingText = lateMinutes > 0 ? `Remaining: ${remaining}` : '';
+                const stateLabel = allocationStatus === 'fully_allocated'
+                    ? 'Posted / Fully Allocated'
+                    : allocationStatus === 'partially_posted'
+                        ? 'Partially Allocated'
+                        : allocationStatus === 'unposted' && lateMinutes > 0
+                            ? 'Unallocated'
+                            : 'No Late';
+                const allocationDetail = [postedText, remainingText, bucketText].filter(Boolean).join(' · ');
+                const leaveCreditAction = `<span class="dtr-allocation-state ${allocationStatus === 'fully_allocated' ? 'text-danger' : allocationStatus === 'partially_posted' ? 'text-warning' : 'text-muted'}"><strong>${escapeHtml(stateLabel)}</strong>${allocationDetail ? `<small class="d-block">${escapeHtml(allocationDetail)}</small>` : ''}</span>`;
+
                 return [
                     escapeHtml(displayDate),
                     escapeHtml(r.amin ?? ''),
@@ -1417,7 +1487,8 @@ function openDtrAll(dtrid, name) {
                     escapeHtml(displayEvaluatedOtTime(r.otout, r)),
                     escapeHtml(r.olev ?? ''),
                     escapeHtml(r.cntprob ?? ''),
-                    escapeHtml(r.otdtr ?? '')
+                    escapeHtml(r.otdtr ?? ''),
+                    leaveCreditAction
                 ];
             });
 
@@ -1431,7 +1502,58 @@ function openDtrAll(dtrid, name) {
     });
 }
 
-function openLatePostModal(dtrid, name) {
+function openDtrSourcePicker(dtrid, name) {
+    if (!PERMISSIONS.postLate) {
+        return;
+    }
+
+    const f = getFilters();
+    request({
+        method: 'GET',
+        url: ROUTES.leaveCreditSourceOptions,
+        data: Object.assign({ dtrid: dtrid }, f),
+        success: function (res) {
+            const sources = res.data?.list || [];
+            if (sources.length === 1) {
+                openLatePostModal(dtrid, name, sources[0].dtr_record_id);
+                return;
+            }
+            if (sources.length === 0) {
+                Swal.fire('Unavailable', 'No positive late/undertime DTR incident is available in this period.', 'info');
+                return;
+            }
+
+            const buttons = sources.map(function (source) {
+                const schedule = source.scheduled_workday_minutes
+                    ? `${source.scheduled_workday_minutes} scheduled minutes`
+                    : 'No scheduled workday';
+                return `<button type="button" class="btn btn-outline-primary w-100 text-start mb-2 dtr-source-choice"
+                    data-source-id="${escapeHtml(source.dtr_record_id)}">
+                    ${escapeHtml(source.source_date)} — ${escapeHtml(source.late_minutes)} minutes (${escapeHtml(schedule)})
+                </button>`;
+            }).join('');
+
+            Swal.fire({
+                title: 'Select DTR source incident',
+                html: `<div class="text-start">${buttons}</div>`,
+                showConfirmButton: false,
+                showCancelButton: true,
+                cancelButtonText: 'Cancel'
+            });
+
+            $(document).off('click.dtrSourceChoice').on('click.dtrSourceChoice', '.dtr-source-choice', function () {
+                const sourceId = $(this).data('source-id');
+                Swal.close();
+                openLatePostModal(dtrid, name, sourceId);
+            });
+        },
+        error: function (xhr) {
+            Swal.fire('Error', xhr?.responseJSON?.message || 'Unable to load DTR source incidents.', 'error');
+        }
+    });
+}
+
+function openLatePostModal(dtrid, name, dtrRecordId) {
     if (!PERMISSIONS.postLate) {
         return;
     }
@@ -1439,21 +1561,28 @@ function openLatePostModal(dtrid, name) {
     const f = getFilters();
 
     latePostState.dtrid = dtrid;
+    latePostState.dtrRecordId = dtrRecordId || '';
     latePostState.employeeName = name;
+    latePostState.allocationToken = window.crypto?.randomUUID?.() || `dtr-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     latePostState.payload = null;
 
     $('#latePostEmployeeName').text(name);
     $('#lateSalaryPostMonth').val(f.month);
     $('#lateSalaryPostYear').val(f.year);
     $('#lateSalaryPostCutoff').val(['1', '2', '3'].includes(String(f.cutoff)) ? String(f.cutoff) : '1');
-    $('#lateLeavePostDate').val(new Date().toISOString().slice(0, 10));
+    $('#lateLeavePostMonth').val(f.month);
+    $('#lateLeavePostYear').val(f.year);
+    $('#lateLeavePostCutoff').val(['1', '2', '3'].includes(String(f.cutoff)) ? String(f.cutoff) : '1');
+    $('#lateLeaveSourceDate').text('Loading source…');
+    $('#lateLeaveBucket').val('vl');
+    toggleLateLeavePostingMode();
 
     latePostModal.show();
 
     request({
         method: 'GET',
         url: ROUTES.latePostForm,
-        data: Object.assign({ dtrid: dtrid }, f),
+        data: Object.assign({ dtrid: dtrid, dtr_record_id: dtrRecordId || '' }, f),
         success: function (res) {
             latePostState.payload = res.data || null;
             fillLatePostModal(res.data || {});
@@ -1464,9 +1593,26 @@ function openLatePostModal(dtrid, name) {
     });
 }
 
+function renderLateLeaveSourceBreakdown(rows) {
+    const html = (Array.isArray(rows) ? rows : []).map(function (row) {
+        return `<tr>
+            <td>${escapeHtml(row.source_date || '')}</td>
+            <td>${Number(row.source_minutes || 0)}</td>
+            <td>${Number(row.scheduled_workday_minutes || 0) || '—'}</td>
+            <td>${Number(row.leave_allocated_minutes || 0)}</td>
+            <td>${Number(row.salary_allocated_minutes || 0)}</td>
+            <td>${Number(row.remaining_unallocated_minutes || 0)}</td>
+        </tr>`;
+    }).join('');
+    $('#lateLeaveSourceBreakdown').html(html || '<tr><td colspan="6" class="text-muted">No eligible source incidents in this frame.</td></tr>');
+}
+
 function fillLatePostModal(data) {
     const salary = data.salary || {};
     const leave = data.leave || {};
+    const leaveCredit = data.leave_credit || {};
+    latePostState.dtrRecordId = data.leave_credit?.source_record_id || latePostState.dtrRecordId || '';
+    $('#lateLeaveSourceDate').text(data.leave_credit?.source_date || 'Base date frame');
 
     $('#lateSalaryLateDays').text(salary.days?.late ?? 0);
     $('#lateSalaryEqDays').text(salary.days?.equivalent ?? 0);
@@ -1487,30 +1633,69 @@ function fillLatePostModal(data) {
     $('#lateSalaryTotalMinutes').text(formatMoney(salary.minutes?.total ?? 0));
     $('#lateSalaryGrandTotal').text(formatMoney(salary.grand_total ?? 0));
 
-    $('#lateLeaveSlRem').text(formatLeaveTotal(leave.sl_remaining ?? 0));
-    $('#lateLeaveVlRem').text(formatLeaveTotal(leave.vl_remaining ?? 0));
-    $('#lateLeaveTotalRem').text(formatLeaveTotal(leave.total_remaining ?? 0));
+    const sourceMinutes = Math.max(0, Math.floor(Number(leaveCredit.source_late_minutes ?? data.raw_acc_minutes ?? 0)));
+    const breakdown = Array.isArray(leaveCredit.source_breakdown) ? leaveCredit.source_breakdown : [];
+    const totalEligible = Number(leaveCredit.total_eligible_minutes ?? sourceMinutes);
+    const remainingUnallocated = Number(leaveCredit.remaining_unallocated_minutes ?? sourceMinutes);
+    $('#lateLeaveTotalEligibleMinutes').text(totalEligible);
+    $('#lateLeaveMinutesToPost').val(remainingUnallocated > 0 ? remainingUnallocated : '');
+    $('#lateLeaveRemainingSalaryMinutes').text(remainingUnallocated);
+    $('#lateLeaveBaseDateFrame').text(`${leaveCredit.base_date_from || '—'} – ${leaveCredit.base_date_to || '—'}`);
+    renderLateLeaveSourceBreakdown(breakdown);
 
-    $('#lateLeaveLateDays').text(leave.days?.late ?? 0);
-    $('#lateLeaveEqDays').text(leave.days?.equivalent ?? 0);
-    $('#lateLeaveSlDays').val(leave.days?.sl_post ?? 0);
-    $('#lateLeaveVlDays').val(leave.days?.vl_post ?? 0);
-
-    $('#lateLeaveLateHours').text(leave.hours?.late ?? 0);
-    $('#lateLeaveEqHours').text(leave.hours?.equivalent ?? 0);
-    $('#lateLeaveSlHours').val(leave.hours?.sl_post ?? 0);
-    $('#lateLeaveVlHours').val(leave.hours?.vl_post ?? 0);
-
-    $('#lateLeaveLateMinutes').text(leave.minutes?.late ?? 0);
-    $('#lateLeaveEqMinutes').text(leave.minutes?.equivalent ?? 0);
-    $('#lateLeaveSlMinutes').val(leave.minutes?.sl_post ?? 0);
-    $('#lateLeaveVlMinutes').val(leave.minutes?.vl_post ?? 0);
-
-    $('#lateLeaveSlTotal').text(formatLeaveTotal(leave.sl_total ?? 0));
-    $('#lateLeaveVlTotal').text(formatLeaveTotal(leave.vl_total ?? 0));
+    const silAware = Boolean(leaveCredit.is_sil_aware);
+    lateLeaveCreditState = {
+        configured: Boolean(leaveCredit.dtr_leave_credit_conversion_configured),
+        enabled: Boolean(leaveCredit.dtr_leave_credit_conversion_enabled),
+        bucket: String(leaveCredit.dtr_leave_credit_conversion_bucket || '').toLowerCase(),
+        eligibleBuckets: Array.isArray(leaveCredit.dtr_leave_credit_conversion_eligible_buckets)
+            ? leaveCredit.dtr_leave_credit_conversion_eligible_buckets.map(bucket => String(bucket).toLowerCase())
+            : [],
+        scheduledMinutes: leaveCredit.scheduled_workday_minutes ?? null,
+        sourceMinutes,
+        totalEligibleMinutes: totalEligible,
+        salaryRemainingMinutes: remainingUnallocated,
+        breakdown,
+        available: {
+            vl: Number(leaveCredit.available_vl ?? 0),
+            sl: Number(leaveCredit.available_sl ?? 0),
+            sil: Number(leaveCredit.available_sil ?? 0)
+        },
+        remaining: {
+            vl: Number(leaveCredit.remaining_vl ?? 0),
+            sl: Number(leaveCredit.remaining_sl ?? 0),
+            sil: Number(leaveCredit.remaining_sil ?? 0)
+        }
+    };
+    if (lateLeaveCreditState.eligibleBuckets.length === 0 && lateLeaveCreditState.bucket) {
+        lateLeaveCreditState.eligibleBuckets = [lateLeaveCreditState.bucket];
+    }
+    $('#lateLeaveCreditVlRemaining').text(Number(leaveCredit.remaining_vl ?? 0).toFixed(3));
+    $('#lateLeaveCreditVlAvailable').text(Number(leaveCredit.available_vl ?? 0).toFixed(3));
+    $('#lateLeaveCreditSlRemaining').text(Number(leaveCredit.remaining_sl ?? 0).toFixed(3));
+    $('#lateLeaveCreditSlAvailable').text(Number(leaveCredit.available_sl ?? 0).toFixed(3));
+    $('#lateLeaveCreditSilRemaining').text(Number(leaveCredit.remaining_sil ?? 0).toFixed(3));
+    $('#lateLeaveCreditSilAvailable').text(Number(leaveCredit.available_sil ?? 0).toFixed(3));
+    $('#lateLeaveCreditSilBalance').toggleClass('d-none', !silAware);
+    $('#lateLeaveCreditBalances').toggleClass('d-none', !leaveCredit.configured || !leaveCredit.dtr_leave_credit_conversion_enabled);
+    $('#lateLeaveBucket option').each(function () {
+        const optionBucket = String($(this).val()).toLowerCase();
+        $(this).prop('disabled', (!silAware && optionBucket === 'sil')
+            || (lateLeaveCreditState.enabled && !lateLeaveCreditState.eligibleBuckets.includes(optionBucket)));
+    });
+    if (lateLeaveCreditState.enabled && lateLeaveCreditState.eligibleBuckets.length > 0
+        && !lateLeaveCreditState.eligibleBuckets.includes(String($('#lateLeaveBucket').val()).toLowerCase())) {
+        $('#lateLeaveBucket').val(lateLeaveCreditState.eligibleBuckets[0]);
+    }
+    $('#lateLeaveAllowedBucket').text(lateLeaveCreditState.eligibleBuckets.length
+        ? lateLeaveCreditState.eligibleBuckets.map(bucket => bucket.toUpperCase()).join(', ')
+        : (lateLeaveCreditState.enabled ? 'No eligible bucket' : 'Salary mode only'));
+    $('#lateLeaveScheduledMinutes').text(lateLeaveCreditState.scheduledMinutes ?? '—');
+    $('#lateLeaveUnitsPreview').text(Number(leaveCredit.preview_leave_units ?? 0).toFixed(3));
+    $('#lateLeaveSelectedAvailable').text(Number(lateLeaveCreditState.available[$('#lateLeaveBucket').val()] ?? 0).toFixed(3));
+    toggleLateLeavePostingMode();
 
     computeLateSalaryTotals();
-    computeLateLeaveTotals();
 }
 
 function computeLateSalaryTotals() {
@@ -1532,19 +1717,77 @@ function computeLateSalaryTotals() {
     $('#lateSalaryGrandTotal').text(formatMoney(totalDays + totalHours + totalMinutes));
 }
 
-function computeLateLeaveTotals() {
-    const slTotal =
-        parseFloat($('#lateLeaveSlDays').val() || 0) +
-        parseFloat($('#lateLeaveSlHours').val() || 0) +
-        parseFloat($('#lateLeaveSlMinutes').val() || 0);
+function toggleLateLeavePostingMode() {
+    const leaveCredit = Boolean(lateLeaveCreditState.enabled && lateLeaveCreditState.eligibleBuckets.length > 0);
+    $('#lateLeaveBucketWrap, #lateLeaveMinutesWrap, #lateLeaveModeHelp').toggleClass('d-none', !leaveCredit);
+    $('#lateLeavePolicySummary, #lateLeaveCreditBalances').toggleClass('d-none', !leaveCredit);
+    $('#lateLeaveBucket').prop('disabled', !leaveCredit);
+    updateLateLeaveCreditPreview();
+}
 
-    const vlTotal =
-        parseFloat($('#lateLeaveVlDays').val() || 0) +
-        parseFloat($('#lateLeaveVlHours').val() || 0) +
-        parseFloat($('#lateLeaveVlMinutes').val() || 0);
+function updateLegacyLateLeaveCreditPreview() {
+    const bucket = String($('#lateLeaveBucket').val() || 'vl').toLowerCase();
+    const scheduled = Number(lateLeaveCreditState.scheduledMinutes || 0);
+    const minutes = Math.max(0, Math.floor(Number(lateLeaveCreditState.sourceMinutes || 0)));
+    const units = scheduled > 0 && minutes > 0 ? Math.floor(((minutes * 1000) / scheduled) + 0.5) / 1000 : 0;
+    const available = Number(lateLeaveCreditState.available?.[bucket] || 0);
+    $('#lateLeaveModeHelp .form-text').text(scheduled > 0
+        ? 'Uses the authoritative schedule and one selected bucket from the frozen eligible set. The server derives the source minutes and validates Available.'
+        : 'Leave Credit conversion unavailable: no authoritative scheduled workday exists for this DTR source date.');
+    $('#lateLeaveUnitsPreview').text(units.toFixed(3));
+    $('#lateLeaveSelectedRemaining').text(Number(lateLeaveCreditState.remaining?.[bucket] || 0).toFixed(3));
+    $('#lateLeaveSelectedAvailable').text(available.toFixed(3));
+    $('#lateLeaveSelectedAvailableAfter').text(Math.max(0, available - units).toFixed(3));
+    $('#btnSubmitLateLeavePost').prop('disabled', scheduled <= 0 || units <= 0 || !lateLeaveCreditState.enabled);
+}
 
-    $('#lateLeaveSlTotal').text(formatLeaveTotal(slTotal));
-    $('#lateLeaveVlTotal').text(formatLeaveTotal(vlTotal));
+// Aggregate Leave Credit preview: allocate requested minutes oldest-source-first
+// and calculate each source's rounded units independently.
+function updateLateLeaveCreditPreview() {
+    const bucket = String($('#lateLeaveBucket').val() || 'vl').toLowerCase();
+    const requested = Math.max(0, Math.floor(Number($('#lateLeaveMinutesToPost').val() || 0)));
+    const rows = Array.isArray(lateLeaveCreditState.breakdown) ? lateLeaveCreditState.breakdown : [];
+    let remaining = requested;
+    let allocated = 0;
+    let unitsThousandths = 0;
+
+    rows.forEach(function (row) {
+        if (remaining <= 0) return;
+        const availableMinutes = Math.max(0, Number(row.remaining_unallocated_minutes || 0));
+        const scheduled = Math.max(0, Number(row.scheduled_workday_minutes || 0));
+        if (availableMinutes <= 0 || scheduled <= 0) return;
+        const portion = Math.min(remaining, availableMinutes);
+        allocated += portion;
+        remaining -= portion;
+        unitsThousandths += Math.floor(((portion * 1000) / scheduled) + 0.5);
+    });
+
+    if (rows.length === 0) {
+        const scheduled = Number(lateLeaveCreditState.scheduledMinutes || 0);
+        const sourceMinutes = Math.max(0, Math.floor(Number(lateLeaveCreditState.sourceMinutes || 0)));
+        const portion = Math.min(requested, sourceMinutes);
+        allocated = portion;
+        remaining = requested - portion;
+        unitsThousandths = scheduled > 0 && portion > 0
+            ? Math.floor(((portion * 1000) / scheduled) + 0.5)
+            : 0;
+    }
+
+    const units = unitsThousandths / 1000;
+    const available = Number(lateLeaveCreditState.available?.[bucket] || 0);
+    const hasSchedule = allocated > 0 && units > 0;
+    $('#lateLeaveModeHelp .form-text').text(hasSchedule
+        ? 'Uses the authoritative schedule for each source date and one selected bucket from the frozen eligible set. The server derives the source minutes and validates Available.'
+        : 'Leave Credit conversion unavailable: no authoritative scheduled workday exists for an eligible source in this frame.');
+    $('#lateLeaveScheduledMinutes').text(rows.length > 1
+        ? 'Per source date'
+        : (Number(lateLeaveCreditState.scheduledMinutes || 0) || '—'));
+    $('#lateLeaveUnitsPreview').text(units.toFixed(3));
+    $('#lateLeaveSelectedRemaining').text(Number(lateLeaveCreditState.remaining?.[bucket] || 0).toFixed(3));
+    $('#lateLeaveSelectedAvailable').text(available.toFixed(3));
+    $('#lateLeaveSelectedAvailableAfter').text(Math.max(0, available - units).toFixed(3));
+    $('#lateLeaveRemainingSalaryMinutes').text(Math.max(0, Number(lateLeaveCreditState.salaryRemainingMinutes || 0) - allocated));
+    $('#btnSubmitLateLeavePost').prop('disabled', !lateLeaveCreditState.enabled || requested < 1 || remaining > 0 || units <= 0 || available < units);
 }
 
 function submitLateSalaryPost() {
@@ -1565,6 +1808,8 @@ function submitLateSalaryPost() {
             cutoff: f.cutoff,
             base_from: f.base_from,
             base_to: f.base_to,
+            allocation_mode: 'aggregate',
+            posting_token: latePostState.allocationToken,
             post_month: $('#lateSalaryPostMonth').val(),
             post_year: $('#lateSalaryPostYear').val(),
             post_cutoff: $('#lateSalaryPostCutoff').val(),
@@ -1609,13 +1854,15 @@ function submitLateLeavePost() {
             cutoff: f.cutoff,
             base_from: f.base_from,
             base_to: f.base_to,
-            post_date: $('#lateLeavePostDate').val(),
-            sl_days: $('#lateLeaveSlDays').val(),
-            sl_hours: $('#lateLeaveSlHours').val(),
-            sl_minutes: $('#lateLeaveSlMinutes').val(),
-            vl_days: $('#lateLeaveVlDays').val(),
-            vl_hours: $('#lateLeaveVlHours').val(),
-            vl_minutes: $('#lateLeaveVlMinutes').val()
+            dtr_record_id: '',
+            post_month: $('#lateLeavePostMonth').val(),
+            post_year: $('#lateLeavePostYear').val(),
+            post_cutoff: $('#lateLeavePostCutoff').val(),
+            posting_mode: 'leave_credit',
+            allocation_mode: 'aggregate',
+            leave_credit_minutes: $('#lateLeaveMinutesToPost').val() || 0,
+            posting_token: latePostState.allocationToken,
+            bucket: $('#lateLeaveBucket').val() || ''
         },
         success: function (res) {
             if (res.status) {
@@ -2551,7 +2798,7 @@ function deleteOneDtr(dtrid, name) {
 }
 
 function openLatePostedList(dtrid, name) {
-    if (!PERMISSIONS.postLate) {
+    if (!PERMISSIONS.view) {
         return;
     }
 
@@ -2562,7 +2809,7 @@ function openLatePostedList(dtrid, name) {
 
     postListMode = 'late';
     $('#postListEmployeeName').text(name);
-    $('#postListTitle').text('Posted late records for the selected period');
+    $('#postListTitle').text('Posted late records for the selected base-date frame');
     buildPostListTable('late');
     postListModal.show();
 
@@ -2580,14 +2827,27 @@ function openLatePostedList(dtrid, name) {
         success: function (res) {
             const list = res.data?.list || [];
             const rows = list.map(function (r) {
+                const breakdown = Array.isArray(r.source_breakdown) && r.source_breakdown.length > 0;
+                const encodedBreakdown = encodeURIComponent(JSON.stringify(r.source_breakdown || []));
+                const allocationMode = String(r.allocation_mode || r.remark || '').toLowerCase() === 'salary'
+                    ? 'Salary'
+                    : 'Leave Credit';
+                const bucket = r.bucket ? String(r.bucket).toUpperCase() : '—';
+                const leaveUnits = allocationMode === 'Salary'
+                    ? '—'
+                    : (r.leave_units !== undefined ? Number(r.leave_units).toFixed(3) : '0.000');
                 return [
                     r.no ?? '',
                     escapeHtml(r.period ?? ''),
-                    escapeHtml(r.late ?? ''),
-                    escapeHtml(r.remark ?? ''),
+                    escapeHtml(allocationMode),
+                    escapeHtml(r.allocated_minutes ?? r.late ?? ''),
+                    escapeHtml(bucket),
+                    escapeHtml(leaveUnits),
+                    escapeHtml(r.status ?? 'active'),
                     `<div class="text-center">
+                        ${breakdown ? `<button type="button" class="btn btn-outline-secondary btn-sm me-1" title="View source breakdown" onclick="viewLateAllocationBreakdown('${encodedBreakdown}')"><i class="bi bi-list-ul"></i></button>` : ''}
                         ${PERMISSIONS.postLate ? `
-                            <button type="button" class="btn btn-outline-danger" onclick="deleteLatePosted('${escapeJs(dtrid)}','${escapeJs(r.recmon)}','${escapeJs(r.recyr)}','${escapeJs(r.rtype)}','${escapeJs(r.crtype)}','${escapeJs(r.basedatefr)}','${escapeJs(r.basedateto)}')">
+                            <button type="button" class="btn btn-outline-danger" onclick="deleteLatePosted('${escapeJs(dtrid)}','${escapeJs(r.recmon)}','${escapeJs(r.recyr)}','${escapeJs(r.rtype)}','${escapeJs(r.crtype)}','${escapeJs(r.basedatefr)}','${escapeJs(r.basedateto)}','${escapeJs(r.batch_fingerprint || '')}')">
                                 <i class="fas fa-trash"></i>
                             </button>
                         ` : ''}
@@ -2655,7 +2915,7 @@ function openOtPostedList(dtrid, name) {
     });
 }
 
-function deleteLatePosted(dtrid, recmon, recyr, rtype, crtype, baseFrom, baseTo) {
+function deleteLatePosted(dtrid, recmon, recyr, rtype, crtype, baseFrom, baseTo, batchFingerprint) {
     if (!PERMISSIONS.postLate) {
         return;
     }
@@ -2681,7 +2941,8 @@ function deleteLatePosted(dtrid, recmon, recyr, rtype, crtype, baseFrom, baseTo)
                 rtype: rtype,
                 crtype: crtype,
                 base_from: baseFrom,
-                base_to: baseTo
+                base_to: baseTo,
+                batch_fingerprint: batchFingerprint || ''
             },
             success: function (res) {
                 if (res.status) {
@@ -2696,6 +2957,24 @@ function deleteLatePosted(dtrid, recmon, recyr, rtype, crtype, baseFrom, baseTo)
                 Swal.fire('Error', xhr?.responseJSON?.message || 'Delete failed.', 'error');
             }
         });
+    });
+}
+
+function viewLateAllocationBreakdown(encoded) {
+    let rows = [];
+    try {
+        rows = JSON.parse(decodeURIComponent(encoded || '')) || [];
+    } catch (e) {
+        rows = [];
+    }
+
+    const body = rows.map(function (row) {
+        return `<tr><td>${escapeHtml(row.source_date || '')}</td><td>${Number(row.allocated_minutes || 0)}</td><td>${Number(row.leave_units || 0).toFixed(3)}</td><td>${escapeHtml(row.status || '')}</td></tr>`;
+    }).join('');
+    Swal.fire({
+        title: 'Source Breakdown',
+        html: `<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Source Date</th><th>Minutes</th><th>Units</th><th>Status</th></tr></thead><tbody>${body || '<tr><td colspan="4">No source rows.</td></tr>'}</tbody></table></div>`,
+        width: 700
     });
 }
 

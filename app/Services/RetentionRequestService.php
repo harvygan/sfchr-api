@@ -396,7 +396,7 @@ class RetentionRequestService
             'employee_name_snapshot' => $employee->full_name,
             'employee_code_snapshot' => $employee->ecode,
             'department_snapshot' => $employee->department?->name,
-            'position_snapshot' => $employee->position?->title ?? $employee->designation,
+            'position_snapshot' => $employee->displayPositionTitle(),
             'date_hired_snapshot' => $this->hiredDate($employee),
         ];
     }

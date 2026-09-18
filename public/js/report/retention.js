@@ -14,7 +14,7 @@ function escapeHtml(value) {
 
 function badge(status) {
     const colors = { pending: 'warning', approved: 'info', rejected: 'danger', cancelled: 'secondary', completed: 'success' };
-    const label = String(status || '').replaceAll('_', ' ');
+    const label = status === 'rejected' ? 'Disapproved' : String(status || '').replaceAll('_', ' ');
     return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(label ? label.charAt(0).toUpperCase() + label.slice(1) : '')}</span>`;
 }
 
@@ -301,7 +301,7 @@ function showDetails(id) {
                     { label: 'Schedule', value: row.payment_schedule || 'Every payroll period' },
                     { label: 'Start Period', value: `${monthName(row.start_month)} ${row.start_year || '-'} / ${payPeriodLabel(row.start_pay_period)}` },
                     { label: 'Purpose', value: row.purpose, w: 12 },
-                    { label: 'Rejection Reason', value: row.rejection_reason, w: 6 },
+                    { label: 'Disapproval Reason', value: row.rejection_reason, w: 6 },
                     { label: 'Cancellation Reason', value: row.cancelled_reason, w: 6 }
                 ])}
                 <div class="retention-detail-panel">

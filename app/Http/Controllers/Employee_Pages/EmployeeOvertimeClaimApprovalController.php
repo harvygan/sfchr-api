@@ -55,7 +55,12 @@ class EmployeeOvertimeClaimApprovalController extends Controller
 
         $query = Ovtimereq::query()
             ->with([
-                'employee:id,fname,mname,lname,dtrid,ecode,designation,dept,branch',
+                'employee:id,fname,mname,lname,dtrid,ecode,designation,empos,dept,branch',
+                'employee.position:id,title',
+                'employeeByDtr:id,fname,mname,lname,dtrid,ecode,designation,empos,dept,branch',
+                'employeeByDtr.position:id,title',
+                'employeeByDtr.department:id,name',
+                'employeeByDtr.branchDetail:id,name',
                 'employee.department:id,name',
                 'employee.branchDetail:id,name',
                 'requestedBy:id,fname,mname,lname',
@@ -123,7 +128,12 @@ class EmployeeOvertimeClaimApprovalController extends Controller
 
         $row = Ovtimereq::query()
             ->with([
-                'employee:id,fname,mname,lname,dtrid,ecode,designation,dept,branch',
+                'employee:id,fname,mname,lname,dtrid,ecode,designation,empos,dept,branch',
+                'employee.position:id,title',
+                'employeeByDtr:id,fname,mname,lname,dtrid,ecode,designation,empos,dept,branch',
+                'employeeByDtr.position:id,title',
+                'employeeByDtr.department:id,name',
+                'employeeByDtr.branchDetail:id,name',
                 'employee.department:id,name',
                 'employee.branchDetail:id,name',
                 'requestedBy:id,fname,mname,lname',
@@ -142,15 +152,17 @@ class EmployeeOvertimeClaimApprovalController extends Controller
             ], 404);
         }
 
+        $requestEmployee = $row->employee ?? $row->employeeByDtr;
+
         return response()->json([
             'status' => true,
             'data'   => [
                 'id'                 => (int) $row->id,
-                'employee_name'      => $row->employeeByDtr?->full_name ?: $row->employee?->full_name ?: '',
-                'employee_code'      => $row->employee?->ecode ?? '',
-                'designation'        => $row->employee?->designation ?? '',
-                'department'         => $row->employee?->department?->name ?? '',
-                'branch'             => $row->employee?->branchDetail?->name ?? '',
+                'employee_name'      => $requestEmployee?->full_name ?? '',
+                'employee_code'      => $requestEmployee?->ecode ?? '',
+                'designation'        => $requestEmployee?->displayPositionTitle() ?? '—',
+                'department'         => $requestEmployee?->department?->name ?? '',
+                'branch'             => $requestEmployee?->branchDetail?->name ?? '',
                 'filling_date'       => $row->reqfiling ?: $row->datefiling,
                 'inclusive_from'     => $row->dincfdate,
                 'inclusive_to'       => $row->dinctdate,

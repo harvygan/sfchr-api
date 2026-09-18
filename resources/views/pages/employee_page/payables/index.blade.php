@@ -266,7 +266,7 @@
                             <option value="fully paid">Fully Paid</option>
                             <option value="pending">Pending</option>
                             <option value="cancelled">Cancelled</option>
-                            <option value="rejected">Rejected</option>
+                            <option value="rejected">Disapproved</option>
                             <option value="reversed">Reversed</option>
                         </select>
                     </div>
@@ -309,7 +309,7 @@
         </div>
     </div>
 </div>
-<div class="modal fade" id="payableAdditionalDeductionModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><form class="modal-content" id="payableAdditionalDeductionForm"><div class="modal-header"><h5 class="modal-title">Request Additional Recurring Deduction</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><input type="hidden" id="payableAdditionalId"><div class="alert alert-info small">The approved amount will be added to future scheduled installments from the effective date.</div><div class="row g-3"><div class="col-md-4"><label class="form-label">Amount</label><input type="number" min="0.01" step="0.01" name="requested_amount" class="form-control" required></div><div class="col-md-4"><label class="form-label">Effective Date</label><input type="date" name="requested_effective_date" class="form-control" required></div><div class="col-12"><label class="form-label">Reason</label><textarea name="employee_reason" class="form-control" required rows="3"></textarea></div><div class="col-12 form-check ms-2"><input class="form-check-input" type="checkbox" name="authorization_confirmed" value="1" required><label class="form-check-label">I authorize this recurring salary deduction.</label></div></div></div><div class="modal-footer"><button class="btn btn-primary" type="submit">Submit Request</button></div></form></div></div>
+<div class="modal fade" id="payableAdditionalDeductionModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-centered"><form class="modal-content" id="payableAdditionalDeductionForm"><div class="modal-header"><h5 class="modal-title">Request Additional Recurring Deduction</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><input type="hidden" id="payableAdditionalId"><div class="alert alert-info small">The approved amount replaces the recurring addition from the selected scheduled cutoff forward.</div><div class="row g-3"><div class="col-md-4"><label class="form-label">Amount</label><input type="number" min="0.01" step="0.01" name="requested_amount" class="form-control" required></div><div class="col-md-4"><label class="form-label">Effective Cutoff</label><select name="requested_effective_cutoff" id="payableAdditionalEffectiveCutoff" class="form-select" required><option value="">Select an available cutoff</option></select></div><div class="col-12"><label class="form-label">Reason</label><textarea name="employee_reason" class="form-control" required rows="3"></textarea></div><div class="col-12 form-check ms-2"><input class="form-check-input" type="checkbox" name="authorization_confirmed" value="1" required><label class="form-check-label">I authorize this recurring salary deduction.</label></div></div></div><div class="modal-footer"><button class="btn btn-primary" type="submit">Submit Request</button></div></form></div></div>
 @endsection
 
 @push('scripts')
@@ -320,7 +320,8 @@ window.pageConfig = {
         show: @json(route('employee_page.payables.show', ['id' => '__ID__'])),
         showLoan: @json(route('employee_page.payables.show_loan', ['id' => '__ID__'])),
         showGovernmentLoan: @json(route('employee_page.payables.show_government_loan', ['id' => '__ID__'])),
-        additionalDeduction: @json(route('employee_page.payables.additional_deduction', ['id' => '__ID__']))
+        additionalDeduction: @json(route('employee_page.payables.additional_deduction', ['id' => '__ID__'])),
+        additionalDeductionCutoffs: @json(route('employee_page.payables.additional_deduction_cutoffs', ['id' => '__ID__']))
     }
 };
 </script>

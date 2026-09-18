@@ -32,7 +32,7 @@ class PayrollComplianceWorkbookService
         'G' => 'Tagging', 'H' => 'Monthly', 'I' => 'Semi Monthly', 'J' => 'Daily Rate',
         'K' => 'Expected R- Days', 'L' => 'Days Worked', 'M' => 'Late', 'N' => "Late\n(-)",
         'O' => 'Undertime', 'P' => "Undertime\n(-)", 'Q' => "Paid Leaves Used\nin days",
-        'R' => 'Paid Leaves (+)', 'S' => 'Total Paid Leaves 2026', 'T' => 'Remaining Leaves',
+        'R' => 'Paid Leaves (+)', 'S' => 'Earned Leave Credits 2026', 'T' => 'Remaining Leave Credits',
         'U' => 'Days Worked Adjustment', 'V' => 'Days Worked Adjustment (+)',
         'W' => 'Semi Net Monthly Basic Pay', 'X' => 'Regular Day Overtime',
         'Y' => 'Regular Day Overtime (+)', 'Z' => 'RD - Overtime', 'AA' => 'RD - Overtime (+)',
@@ -216,7 +216,7 @@ class PayrollComplianceWorkbookService
         }
 
         $reportYear = (int) ($payload['report_year'] ?? date('Y'));
-        $row9[] = $this->inlineCell('S9', 'Total Paid Leaves ' . $reportYear, 433);
+        $row9[] = $this->inlineCell('S9', 'Earned Leave Credits ' . $reportYear, 433);
         $row9[] = $this->inlineCell('T9', self::HEADERS['T'], 433);
         foreach (['AY', 'AZ', 'BA', 'BB'] as $column) {
             $row9[] = $this->inlineCell($column . '9', self::HEADERS[$column], 433);
@@ -308,6 +308,8 @@ class PayrollComplianceWorkbookService
                 $cells[] = $this->formulaCell($cell, "SUM(BH{$rowNumber}:BJ{$rowNumber})", $style);
             } elseif (in_array($column, ['B', 'C', 'D', 'E', 'F', 'G'], true)) {
                 $cells[] = $this->inlineCell($cell, (string) ($values[$column] ?? ''), $style);
+            } elseif (in_array($column, ['S', 'T'], true) && $values[$column] === null) {
+                $cells[] = $this->inlineCell($cell, 'Not Initialized', $style);
             } else {
                 $cells[] = $this->numberCell($cell, (float) ($values[$column] ?? 0), $style);
             }

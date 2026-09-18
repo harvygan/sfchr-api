@@ -119,7 +119,7 @@ class RetentionWithdrawalController extends Controller
 
         return response()->json([
             'status' => true,
-            'message' => 'Retention withdrawal request rejected successfully.',
+            'message' => 'Retention withdrawal request disapproved successfully.',
         ]);
     }
 

@@ -13,7 +13,7 @@ function escapeHtml(value) {
 
 function badge(status) {
     const colors = { approved: 'info', active: 'primary', ongoing: 'primary', fully_paid: 'success', rejected: 'danger', cancelled: 'secondary', pending: 'warning' };
-    const label = String(status || '').replaceAll('_', ' ');
+    const label = status === 'rejected' ? 'disapproved' : String(status || '').replaceAll('_', ' ');
     return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(label.replace(/\b\w/g, (char) => char.toUpperCase()))}</span>`;
 }
 
@@ -88,7 +88,7 @@ function detailTable(title, rows, columns) {
             <table class="table table-sm table-bordered align-middle mb-0">
                 <thead><tr>${columns.map(col => `<th>${col.label}</th>`).join('')}</tr></thead>
                 <tbody>
-                    ${(rows || []).map(row => `<tr>${columns.map(col => `<td>${escapeHtml(row[col.key] ?? '')}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${columns.length}" class="text-muted">${emptyMessage}</td></tr>`}
+                    ${(rows || []).map(row => `<tr>${columns.map(col => `<td>${escapeHtml(col.key === 'status' && row[col.key] === 'rejected' ? 'Disapproved' : row[col.key] ?? '')}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${columns.length}" class="text-muted">${emptyMessage}</td></tr>`}
                 </tbody>
             </table>
             </div>
@@ -237,7 +237,7 @@ function showPayable(id, type) {
                 { key: 'actor', label: 'Actor' }
             ])}
             ${detailTable('Additional Deduction Request History', row.additional_deduction_requests, [
-                { key: 'requested_effective_date', label: 'Effective Date' }, { key: 'requested_amount', label: 'Requested' }, { key: 'approved_amount', label: 'Approved' }, { key: 'status', label: 'Status' }, { key: 'rejection_reason', label: 'Review Notes' }
+                { key: 'requested_effective_cutoff_label', label: 'Effective Cutoff' }, { key: 'requested_amount', label: 'Requested' }, { key: 'approved_amount', label: 'Approved' }, { key: 'status', label: 'Status' }, { key: 'rejection_reason', label: 'Review Notes' }
             ])}
         `);
         $('#payableDetailsModal').modal('show');
@@ -250,6 +250,19 @@ $(function () {
     $(document).on('click', '.btn-view-payable', function () {
         showPayable($(this).data('id'), $(this).data('type'));
     });
-    $(document).on('click', '.btn-payable-additional', function () { $('#payableAdditionalId').val($(this).data('id')); $('#payableAdditionalDeductionForm')[0].reset(); $('#payableAdditionalId').val($(this).data('id')); $('#payableAdditionalDeductionModal').modal('show'); });
+    $(document).on('click', '.btn-payable-additional', function () {
+        const id = $(this).data('id');
+        $.get(ROUTES.additionalDeductionCutoffs.replace('__ID__', id)).done(function (response) {
+            const cutoffs = response.data || [];
+            if (!cutoffs.length) {
+                Swal.fire('No Available Cutoff', 'This Cash Advance has no unposted, unreleased scheduled cutoff available.', 'warning');
+                return;
+            }
+            $('#payableAdditionalDeductionForm')[0].reset();
+            $('#payableAdditionalId').val(id);
+            $('#payableAdditionalEffectiveCutoff').html('<option value="">Select an available cutoff</option>' + cutoffs.map(cutoff => `<option value="${escapeHtml(cutoff.key)}">${escapeHtml(cutoff.label)}</option>`).join(''));
+            $('#payableAdditionalDeductionModal').modal('show');
+        }).fail(function (xhr) { Swal.fire('Error', xhr.responseJSON?.message || 'Failed to load available Cash Advance cutoffs.', 'error'); });
+    });
     $('#payableAdditionalDeductionForm').on('submit', function (event) { event.preventDefault(); const id = $('#payableAdditionalId').val(); $.ajax({ type: 'POST', url: ROUTES.additionalDeduction.replace('__ID__', id), data: $(this).serialize(), headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }, success: function (response) { $('#payableAdditionalDeductionModal').modal('hide'); Swal.fire('Submitted', response.message || 'Request submitted.', 'success'); loadPayables(); }, error: function (xhr) { Swal.fire('Error', xhr.responseJSON?.message || 'Failed to submit request.', 'error'); } }); });
 });

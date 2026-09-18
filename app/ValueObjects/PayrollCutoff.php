@@ -50,6 +50,15 @@ final readonly class PayrollCutoff
         return sprintf('%04d-%02d-%d', $this->year, $this->month, $this->cutoff);
     }
 
+    public function canonicalDate(): string
+    {
+        $date = new \DateTimeImmutable(sprintf('%04d-%02d-01', $this->year, $this->month));
+
+        return $this->cutoff === 1
+            ? $date->setDate($this->year, $this->month, 15)->format('Y-m-d')
+            : $date->modify('last day of this month')->format('Y-m-d');
+    }
+
     public function label(): string
     {
         $month = \DateTimeImmutable::createFromFormat('!m', (string) $this->month)?->format('F') ?? (string) $this->month;

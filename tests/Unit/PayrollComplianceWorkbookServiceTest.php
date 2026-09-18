@@ -60,7 +60,7 @@ class PayrollComplianceWorkbookServiceTest extends TestCase
             $this->assertStringContainsString('name="Detailed"', $workbookXml);
             $this->assertSame(1, substr_count($workbookXml, '<sheet '));
             $this->assertStringContainsString('Official Detailed Payroll Register', $sheetXml);
-            $this->assertStringContainsString('Total Paid Leaves 2027', $sheetXml);
+            $this->assertStringContainsString('Earned Leave Credits 2027', $sheetXml);
             $this->assertStringContainsString('<col min="4" max="4" width="14.21875" customWidth="1"/>', $sheetXml);
             $this->assertStringContainsString('<col min="7" max="7" width="12.5546875" hidden="1" customWidth="1"/>', $sheetXml);
             $this->assertStringContainsString('<drawing r:id="rId1"/>', $sheetXml);

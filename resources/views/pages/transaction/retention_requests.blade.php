@@ -101,7 +101,7 @@
             <div class="row g-3 mb-4">
                 <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Pending</small><h4 id="retentionPendingCount" class="mb-0">0</h4></div></div>
                 <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Approved</small><h4 id="retentionApprovedCount" class="mb-0">0</h4></div></div>
-                <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Rejected</small><h4 id="retentionRejectedCount" class="mb-0">0</h4></div></div>
+                <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Disapproved</small><h4 id="retentionRejectedCount" class="mb-0">0</h4></div></div>
                 <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Cancelled</small><h4 id="retentionCancelledCount" class="mb-0">0</h4></div></div>
                 <div class="col-md"><div class="border rounded-3 p-3"><small class="text-muted">Completed</small><h4 id="retentionCompletedCount" class="mb-0">0</h4></div></div>
             </div>
@@ -114,7 +114,7 @@
                             <option value="all">All</option>
                             <option value="pending">Pending</option>
                             <option value="approved">Approved</option>
-                            <option value="rejected">Rejected</option>
+                            <option value="rejected">Disapproved</option>
                             <option value="cancelled">Cancelled</option>
                             <option value="completed">Completed</option>
                         </select>

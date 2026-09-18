@@ -99,7 +99,7 @@
                                     <th>Balance At Request</th>
                                     <th>Status</th>
                                     <th>Reason</th>
-                                    <th>Rejected Reason</th>
+                                    <th>Disapproval Reason</th>
                                 </tr>
                             </thead>
                             <tbody></tbody>

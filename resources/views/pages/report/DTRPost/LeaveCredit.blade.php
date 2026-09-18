@@ -81,6 +81,7 @@
                 <th>Name</th>
                 <th width="220" class="text-end">Sick Leave</th>
                 <th width="220" class="text-end">Vacation Leave</th>
+                <th width="220" class="text-end">Service Incentive Leave</th>
               </tr>
             </thead>
             <tbody></tbody>

@@ -71,6 +71,8 @@ class LeaveFile extends Model
         'headapp' => 'integer',
         'remslnoday' => 'float',
         'remvlnoday' => 'float',
+        'silnoday' => 'float',
+        'remsilnoday' => 'float',
         'hrrev' => 'integer',
         'department_approver_source' => 'string',
         'filingdate' => 'date',

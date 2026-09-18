@@ -11,7 +11,7 @@
 
   async function load() {
     const data = await (await fetch(cfg.routes.list, {headers:{Accept:'application/json'}})).json();
-    body.innerHTML = (data.data || []).map(row => `<tr><td>${escapeHtml(row.employee || '')}</td><td>${escapeHtml(row.agency || '')}</td><td>${escapeHtml(row.loan_type || '')}</td><td>₱${money(row.requested_principal)}</td><td>${escapeHtml(row.application_date || '')}</td><td><button class="btn btn-outline-primary btn-sm" data-action="view" data-id="${row.id}">View Details</button> <button class="btn btn-success btn-sm" data-action="approve" data-id="${row.id}">Approve</button> <button class="btn btn-outline-danger btn-sm" data-action="reject" data-id="${row.id}">Reject</button></td></tr>`).join('');
+    body.innerHTML = (data.data || []).map(row => `<tr><td>${escapeHtml(row.employee || '')}</td><td>${escapeHtml(row.agency || '')}</td><td>${escapeHtml(row.loan_type || '')}</td><td>₱${money(row.requested_principal)}</td><td>${escapeHtml(row.application_date || '')}</td><td><button class="btn btn-outline-primary btn-sm" data-action="view" data-id="${row.id}">View Details</button> <button class="btn btn-success btn-sm" data-action="approve" data-id="${row.id}">Approve</button> <button class="btn btn-outline-danger btn-sm" data-action="reject" data-id="${row.id}">Disapprove</button></td></tr>`).join('');
   }
 
   body?.addEventListener('click', async event => {
@@ -37,16 +37,16 @@
     }
     if (action === 'reject') {
       if (window.Swal) {
-        const rejection = await Swal.fire({title:'Reject Government Loan Request?',input:'textarea',inputLabel:'Reason for rejection',inputValidator:value=>!String(value||'').trim()?'A rejection reason is required.':undefined,showCancelButton:true,confirmButtonText:'Reject',confirmButtonColor:'#dc3545'});
+        const rejection = await Swal.fire({title:'Disapprove Government Loan Request?',input:'textarea',inputLabel:'Disapproval Reason',inputValidator:value=>!String(value||'').trim()?'A disapproval reason is required.':undefined,showCancelButton:true,confirmButtonText:'Disapprove',confirmButtonColor:'#dc3545'});
         if (!rejection.isConfirmed) return;
         requestBody = JSON.stringify({rejection_reason: rejection.value});
       } else {
-        showError({message:'Rejection requires the application confirmation dialog.'}); return;
+        showError({message:'Disapproval requires the application confirmation dialog.'}); return;
       }
     }
     const response = await fetch(endpoint(cfg.routes[action], id), {method:'POST', headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':cfg.csrf}, body:requestBody});
     const data = await response.json().catch(() => ({})); if (!response.ok) { showError(data); if(window.Swal)Swal.fire({icon:'error',title:'Unable to complete request.',text:data?.message || Object.values(data?.errors || {}).flat().join(' ')}); return; }
-    if(window.Swal)await Swal.fire({icon:'success',title:action==='approve'?'Government Loan request approved.':'Government Loan request rejected.',timer:1800,showConfirmButton:false});
+    if(window.Swal)await Swal.fire({icon:'success',title:action==='approve'?'Government Loan request approved.':'Government Loan request disapproved.',timer:1800,showConfirmButton:false});
     await load();
   });
   load();

@@ -64,6 +64,8 @@ use App\Models\EmployeeRetentionTransaction;
 use App\Models\EmployeeRetentionWithdrawalRequest;
 use App\Models\TravelPass;
 use App\Models\GovernmentLoan;
+use App\Models\EmployeeLeaveCreditPolicyAssignment;
+use App\Models\LeaveCreditYearSnapshot;
 
 class EmployeeModel extends Model
 {
@@ -136,6 +138,24 @@ class EmployeeModel extends Model
     public function getFullNameAttribute(): string
     {
         return trim(collect([$this->fname, $this->mname, $this->lname])->filter()->implode(' '));
+    }
+
+    public function displayPositionTitle(): string
+    {
+        return self::displayPositionValue($this->position?->title, $this->designation);
+    }
+
+    public static function displayPositionValue(string|int|null $preferredTitle, string|int|null $legacyDesignation = null): string
+    {
+        foreach ([$preferredTitle, $legacyDesignation] as $candidate) {
+            $candidate = trim((string) $candidate);
+
+            if ($candidate !== '' && !is_numeric($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return '—';
     }
 
     public function getEmployeeTypeLabelAttribute(): string
@@ -294,6 +314,16 @@ class EmployeeModel extends Model
     public function leaveCreditBalance()
     {
         return $this->hasOne(Emleaverec::class, 'emid', 'dtrid');
+    }
+
+    public function leaveCreditPolicyAssignment()
+    {
+        return $this->hasOne(EmployeeLeaveCreditPolicyAssignment::class, 'employee_id', 'id');
+    }
+
+    public function leaveCreditYearSnapshots()
+    {
+        return $this->hasMany(LeaveCreditYearSnapshot::class, 'employee_id', 'id');
     }
 
     public function leaveCreditRecords()

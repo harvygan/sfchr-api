@@ -109,6 +109,7 @@ class RoutePermissionsSeeder extends Seeder
             // Admin gets everything
             $admin->syncPermissions(Permission::where('guard_name', $guard)
                 ->whereIn('permission_context', [Permission::CONTEXT_ADMIN, Permission::CONTEXT_SHARED])
+                ->whereNotIn('name', PermissionContextSeeder::LEAVE_CREDIT_POLICY_PERMISSIONS)
                 ->pluck('name')->toArray());
 
             // HR: setup + users + payroll view/edit (typical HR)
