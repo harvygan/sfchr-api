@@ -480,23 +480,14 @@ class LeaveCreditBalanceService
 
         $reservationsByEmployee = collect();
         if ($includeReservations && $employeeIds->isNotEmpty()) {
-            $reservationQuery = DB::table('leavefile as filing')
-                ->whereIn('filing.emid', $employeeIds)
-                ->whereYear('filing.filingdate', $creditYear)
-                ->whereNotExists(function ($finalized) use ($asOf) {
-                    $finalized->selectRaw('1')
-                        ->from('leaveconsume as finalized')
-                        ->whereColumn('finalized.leavefile', 'filing.id')
-                        ->whereDate('finalized.dateeffect', '<=', $asOf->toDateString());
-                });
-            $this->activeLifecycle->apply($reservationQuery, $asOf, 'filing');
-            $reservationsByEmployee = $reservationQuery
-                ->selectRaw($hasSilTransactionSchema
-                    ? $this->reservationAggregateSql('filing', true, $hasLeavefileModleave)
-                    : 'filing.emid AS emid, COALESCE(SUM(filing.vlnoday), 0) AS vl, COALESCE(SUM(filing.slnoday), 0) AS sl, 0 AS sil')
-                ->groupBy('filing.emid')
-                ->get()
-                ->keyBy(fn ($row) => (string) $row->emid);
+            $reservationsByEmployee = $this->pendingReservationsMany(
+                $employeeIds->map(fn ($id): int => (int) $id)->all(),
+                $creditYear,
+                $asOf,
+                null,
+                $hasSilTransactionSchema,
+                $hasLeavefileModleave,
+            );
         }
 
         $salaryByEmployee = collect();
@@ -1397,8 +1388,48 @@ class LeaveCreditBalanceService
         CarbonImmutable $asOf,
         ?int $excludeLeaveRequestId
     ): array {
+        $row = $this->pendingReservationsMany(
+            [$employeeId],
+            $creditYear,
+            $asOf,
+            $excludeLeaveRequestId,
+            null,
+            null,
+        )->get((string) $employeeId);
+
+        return [
+            $this->toUnits($row->vl ?? 0),
+            $this->toUnits($row->sl ?? 0),
+            $this->toUnits($row->sil ?? 0),
+        ];
+    }
+
+    /** @param array<int, int> $employeeIds @return Collection<string, object> */
+    private function pendingReservationsMany(
+        array $employeeIds,
+        int $creditYear,
+        CarbonImmutable $asOf,
+        ?int $excludeLeaveRequestId = null,
+        ?bool $hasSilTransactionSchema = null,
+        ?bool $hasLeavefileModleave = null,
+    ): Collection {
+        $employeeIds = array_values(array_unique(array_map('intval', $employeeIds)));
+        $reservations = collect();
+        foreach ($employeeIds as $employeeId) {
+            $reservations->put((string) $employeeId, (object) [
+                'emid' => $employeeId,
+                'vl' => 0.0,
+                'sl' => 0.0,
+                'sil' => 0.0,
+            ]);
+        }
+
+        if ($employeeIds === []) {
+            return $reservations;
+        }
+
         $query = DB::table('leavefile as filing')
-            ->where('filing.emid', $employeeId)
+            ->whereIn('filing.emid', $employeeIds)
             ->whereYear('filing.filingdate', $creditYear)
             ->whereNotExists(function ($finalized) use ($asOf) {
                 $finalized->selectRaw('1')
@@ -1412,11 +1443,89 @@ class LeaveCreditBalanceService
             $query->where('filing.id', '!=', $excludeLeaveRequestId);
         }
 
-        $row = $query->selectRaw($this->hasSilTransactionSchema()
-            ? $this->reservationAggregateSql('filing', false)
-            : 'COALESCE(SUM(filing.vlnoday), 0) AS vl, COALESCE(SUM(filing.slnoday), 0) AS sl, 0 AS sil')->first();
+        $hasSilTransactionSchema ??= $this->hasSilTransactionSchema();
+        $hasLeavefileModleave ??= Schema::hasColumn('leavefile', 'modleave');
+        $filingColumns = [
+            'filing.id',
+            'filing.emid',
+            'filing.vlnoday',
+            'filing.slnoday',
+        ];
+        if ($hasLeavefileModleave) {
+            $filingColumns[] = 'filing.modleave';
+        }
+        if ($hasSilTransactionSchema) {
+            $filingColumns[] = 'filing.leave_credit_bucket';
+            $filingColumns[] = 'filing.silnoday';
+        }
 
-        return [$this->toUnits($row->vl ?? 0), $this->toUnits($row->sl ?? 0), $this->toUnits($row->sil ?? 0)];
+        $filings = $query->orderBy('filing.id')->get($filingColumns);
+
+        $normalizedByLeave = collect();
+        if (Schema::hasTable('leave_request_funding_allocations') && $filings->isNotEmpty()) {
+            $normalizedByLeave = DB::table('leave_request_funding_allocations')
+                ->whereIn('leavefile_id', $filings->pluck('id')->all())
+                ->where('stage', 'requested')
+                ->where('status', 'active')
+                ->where('funding_kind', 'leave_credit')
+                ->selectRaw('leavefile_id, bucket, COALESCE(SUM(days), 0) AS days')
+                ->groupBy('leavefile_id', 'bucket')
+                ->get()
+                ->groupBy(fn ($row) => (string) $row->leavefile_id);
+        }
+
+        $reserved = [];
+        foreach ($employeeIds as $employeeId) {
+            $reserved[(string) $employeeId] = [self::BUCKET_VL => 0, self::BUCKET_SL => 0, self::BUCKET_SIL => 0];
+        }
+        $hasSil = $hasSilTransactionSchema;
+
+        foreach ($filings as $filing) {
+            $employeeKey = (string) $filing->emid;
+            if (! isset($reserved[$employeeKey])) {
+                $reserved[$employeeKey] = [self::BUCKET_VL => 0, self::BUCKET_SL => 0, self::BUCKET_SIL => 0];
+            }
+            $explicit = $normalizedByLeave->get((string) $filing->id, collect());
+            if ($explicit->isNotEmpty()) {
+                foreach ($explicit as $row) {
+                    if (isset($reserved[$employeeKey][$row->bucket])) {
+                        $reserved[$employeeKey][$row->bucket] += $this->toUnits($row->days);
+                    }
+                }
+                continue;
+            }
+
+            $legacyBucket = $filing->leave_credit_bucket ?? null;
+            $legacyType = $hasLeavefileModleave ? (int) ($filing->modleave ?? 0) : null;
+            $legacyVl = ! $hasSil
+                || $legacyBucket === self::BUCKET_VL
+                || ($hasLeavefileModleave && $legacyBucket === null && in_array($legacyType, [1, 4], true));
+            $legacySl = ! $hasSil
+                || $legacyBucket === self::BUCKET_SL
+                || ($hasLeavefileModleave && $legacyBucket === null && $legacyType === 2);
+            $legacySil = $hasSil && $legacyBucket === self::BUCKET_SIL;
+
+            if ($legacyVl) {
+                $reserved[$employeeKey][self::BUCKET_VL] += $this->toUnits($filing->vlnoday ?? 0);
+            }
+            if ($legacySl) {
+                $reserved[$employeeKey][self::BUCKET_SL] += $this->toUnits($filing->slnoday ?? 0);
+            }
+            if ($legacySil && $hasSil) {
+                $reserved[$employeeKey][self::BUCKET_SIL] += $this->toUnits($filing->silnoday ?? 0);
+            }
+        }
+
+        foreach ($reserved as $employeeKey => $values) {
+            $reservations->put($employeeKey, (object) [
+                'emid' => (int) $employeeKey,
+                'vl' => $this->fromUnits($values[self::BUCKET_VL]),
+                'sl' => $this->fromUnits($values[self::BUCKET_SL]),
+                'sil' => $this->fromUnits($values[self::BUCKET_SIL]),
+            ]);
+        }
+
+        return $reservations;
     }
 
     private function consumptionAggregateSql(string $consumed, string $filing, bool $includeEmployee = true, ?bool $hasLegacyTypeMapping = null): string
@@ -1523,6 +1632,15 @@ class LeaveCreditBalanceService
             if (Schema::hasTable('leavehrapp') && $filings->isNotEmpty()) {
                 DB::table('leavehrapp')
                     ->whereIn('leavefile', $filings->pluck('id')->all())
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+            }
+
+            if (Schema::hasTable('leave_request_funding_allocations') && $filings->isNotEmpty()) {
+                DB::table('leave_request_funding_allocations')
+                    ->whereIn('leavefile_id', $filings->pluck('id')->all())
+                    ->whereIn('status', ['active', 'superseded'])
                     ->orderBy('id')
                     ->lockForUpdate()
                     ->get();

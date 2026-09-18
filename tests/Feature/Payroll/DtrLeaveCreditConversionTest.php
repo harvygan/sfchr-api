@@ -1775,10 +1775,10 @@ final class DtrLeaveCreditConversionTest extends TestCase
 
         self::assertSame(0.125, $results[$first->id]['consumed_sil']);
         self::assertSame(0.250, $results[$second->id]['consumed_sil']);
-        // The monetization-capable balance service performs one optional
-        // schema probe on legacy fixtures; the contract remains set-based
-        // and bounded rather than per-employee.
-        self::assertLessThanOrEqual(20, count($queries));
+        // The compatibility bridge performs one optional schema probe for the
+        // additive requested-funding ledger on legacy fixtures; reservation
+        // loading remains set-based and bounded rather than per-employee.
+        self::assertLessThanOrEqual(21, count($queries));
     }
 
     /** @return array<string, mixed> */

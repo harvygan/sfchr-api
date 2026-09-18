@@ -485,7 +485,7 @@
 
 .lf-bottom-grid{
   display:grid;
-  grid-template-columns:1.2fr .8fr;
+  grid-template-columns:1fr 1fr;
   gap:18px;
   align-items:start;
 }
@@ -500,6 +500,17 @@
   font-weight:700;
   color:#334155;
   margin-bottom:.25rem;
+}
+
+.hr-final-readonly{
+  display:none;
+  border-top:1px solid var(--lf-border);
+  padding-top:14px;
+  margin-top:14px;
+}
+
+.hr-final-edit-fields + .hr-final-readonly{
+  margin-top:16px;
 }
 
 .leave-view-box{
@@ -533,7 +544,7 @@
 }
 
 #leaveActionModal textarea.form-control{
-  min-height:130px;
+  min-height:96px;
   resize:vertical;
 }
 

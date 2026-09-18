@@ -72,7 +72,7 @@
                             <th>Employee</th>
                             <th width="140">Filing Date</th>
                             <th width="180">Inclusive Date</th>
-                            <th width="90" class="text-center">NWD</th>
+                            <th width="160" class="text-center">Number of Working Days</th>
                             <th width="110" class="text-center">Leave Day</th>
                             <th width="120">Status</th>
                             <th width="150" class="text-end">Action</th>
@@ -91,6 +91,7 @@
         <form id="approvalForm" class="modal-content">
             @csrf
             <input type="hidden" id="approval_leave_id" name="approval_leave_id">
+            <input type="hidden" id="approval_funding_version" value="0">
 
             <div class="modal-header">
                 <div class="la-modal-title">
@@ -169,18 +170,20 @@
                         </div>
                     </div>
 
-                    <div class="la-card">
+                    <div class="la-card la-card-full la-request-review-card">
                         <div class="la-card-head">
                             <div class="la-card-head-icon">
                                 <i class="bi bi-clipboard-data"></i>
                             </div>
                             <div>
                                 <h6>Leave Application Details</h6>
-                                <small>Type, day allocation and commutation</small>
+                                <small>Type, working days, and requested funding</small>
                             </div>
                         </div>
 
                         <div class="la-card-body">
+                            <div class="la-request-review-grid">
+                                <div class="la-request-column">
                             <div class="la-info-grid">
                                 <div class="la-info-item">
                                     <span class="la-info-label">Leave Type</span>
@@ -188,7 +191,7 @@
                                 </div>
 
                                 <div class="la-info-item">
-                                    <span class="la-info-label">NWD</span>
+                                    <span class="la-info-label">Number of Working Days</span>
                                     <div class="la-info-value" id="view_nwd"></div>
                                 </div>
 
@@ -208,8 +211,13 @@
                                 </div>
 
                                 <div class="la-info-item">
-                                    <span class="la-info-label">Commutation</span>
-                                    <div class="la-info-value" id="view_commutation"></div>
+                                    <span class="la-info-label">SIL</span>
+                                    <div class="la-info-value" id="view_apply_sil"></div>
+                                </div>
+
+                                <div class="la-info-item">
+                                    <span class="la-info-label">Unpaid / Other</span>
+                                    <div class="la-info-value" id="view_apply_unpaid"></div>
                                 </div>
                             </div>
 
@@ -222,10 +230,49 @@
                                 <label class="form-label">Purpose</label>
                                 <div id="view_purpose" class="la-content-box"></div>
                             </div>
+                                </div>
+
+                                <div class="la-request-column">
+                            <div class="mt-3">
+                                <label class="form-label">Schedule / DTR Preview</label>
+                                <div class="table-responsive">
+                                    <table class="table table-sm align-middle mb-0" id="approval_schedule_review_table">
+                                        <thead><tr><th>Date</th><th>Day</th><th>Schedule</th><th>Day Type</th><th>Actual</th><th>Proposed Effect</th></tr></thead>
+                                        <tbody id="view_schedule_review_rows"><tr><td colspan="6" class="text-muted">No schedule review available.</td></tr></tbody>
+                                    </table>
+                                </div>
+                                <div id="view_workday_preview" class="la-content-box mt-2"></div>
+                            </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
-                    <div class="la-card">
+                    <div class="la-card la-card-full">
+                        <div class="la-card-head">
+                            <div class="la-card-head-icon"><i class="bi bi-wallet2"></i></div>
+                            <div><h6>Funding and Credit Context</h6><small>Requested funding and current balance context</small></div>
+                        </div>
+                        <div class="la-card-body">
+                            <div class="la-info-grid">
+                                <div class="la-info-item"><span class="la-info-label">Requested VL</span><div class="la-info-value" id="view_requested_vl"></div></div>
+                                <div class="la-info-item"><span class="la-info-label">Requested SL</span><div class="la-info-value" id="view_requested_sl"></div></div>
+                                <div class="la-info-item"><span class="la-info-label">Requested SIL</span><div class="la-info-value" id="view_requested_sil"></div></div>
+                                <div class="la-info-item"><span class="la-info-label">Requested Paid</span><div class="la-info-value" id="view_requested_paid"></div></div>
+                                <div class="la-info-item"><span class="la-info-label">Requested Unpaid</span><div class="la-info-value" id="view_requested_unpaid"></div></div>
+                                <div class="la-info-item"><span class="la-info-label">Requested Other</span><div class="la-info-value" id="view_requested_other"></div></div>
+                                <div class="la-info-item"><span class="la-info-label">Available VL</span><div class="la-info-value" id="view_available_vl"></div></div>
+                                <div class="la-info-item"><span class="la-info-label">Available SL</span><div class="la-info-value" id="view_available_sl"></div></div>
+                                <div class="la-info-item"><span class="la-info-label">Available SIL</span><div class="la-info-value" id="view_available_sil"></div></div>
+                                <div class="la-info-item"><span class="la-info-label">Reserved VL</span><div class="la-info-value" id="view_reserved_vl"></div></div>
+                                <div class="la-info-item"><span class="la-info-label">Reserved SL</span><div class="la-info-value" id="view_reserved_sl"></div></div>
+                                <div class="la-info-item"><span class="la-info-label">Reserved SIL</span><div class="la-info-value" id="view_reserved_sil"></div></div>
+                            </div>
+                            <div class="mt-3"><label class="form-label">Final Approved Funding</label><div id="view_final_funding" class="la-content-box">Pending HR approval</div></div>
+                        </div>
+                    </div>
+
+                    <div class="la-card la-card-full">
                         <div class="la-card-head">
                             <div class="la-card-head-icon">
                                 <i class="bi bi-chat-left-text"></i>
@@ -237,7 +284,8 @@
                         </div>
 
                         <div class="la-card-body">
-                            <div class="mb-3">
+                            <div class="la-recommendation-grid">
+                            <div>
                                 <label class="form-label" for="recommendation_remark">Recommendation Remark</label>
                                 <textarea class="form-control" rows="5" id="recommendation_remark" placeholder="Enter recommendation remark"></textarea>
                             </div>
@@ -245,6 +293,7 @@
                             <div>
                                 <label class="form-label" for="disapprove_reason">Disapproval Reason</label>
                                 <textarea class="form-control" rows="5" id="disapprove_reason" placeholder="Enter reason if disapproved"></textarea>
+                            </div>
                             </div>
                         </div>
                     </div>

@@ -9,6 +9,9 @@ use App\Models\Leaveconsume;
 use App\Models\LeaveFile;
 use App\Models\Leavehrapp;
 use App\Services\Leave\LeaveCreditBalanceService;
+use App\Services\Leave\LeaveDtrEffectService;
+use App\Services\Leave\LeaveFundingProposalService;
+use App\Services\Leave\LeaveScheduleReviewService;
 use App\Services\LeavePrintService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
@@ -18,13 +21,17 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class LeaveController extends Controller
 {
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly LeavePrintService $printService,
-        private readonly LeaveCreditBalanceService $leaveCreditBalanceService
+        private readonly LeaveCreditBalanceService $leaveCreditBalanceService,
+        private readonly LeaveFundingProposalService $leaveFundingProposalService,
+        private readonly LeaveDtrEffectService $leaveDtrEffectService,
+        private readonly LeaveScheduleReviewService $leaveScheduleReviewService
     ) {
         $this->middleware('permission:transaction leave')->only([
             'index',
@@ -114,6 +121,18 @@ class LeaveController extends Controller
             'hrApprovalRecord',
         ]);
 
+        $filingDate = Carbon::parse($leave->filingdate);
+        $balance = $this->leaveCreditBalanceService->calculate(
+            $leave->employee,
+            $filingDate->year,
+            $filingDate,
+            (int) $leave->id,
+        );
+        $fundingSummary = $this->leaveFundingProposalService->summary((int) $leave->id);
+        $fundingDisplay = $this->leaveFundingProposalService->displaySummary($leave, $fundingSummary);
+        $scheduleReview = $this->leaveScheduleReviewService->review($leave);
+        $finalFunding = $fundingDisplay['final'];
+
         return response()->json([
             'status' => true,
             'data'   => [
@@ -134,7 +153,15 @@ class LeaveController extends Controller
                 'apply_sil'            => (float) ($leave->silnoday ?? 0),
                 'leave_credit_bucket'  => $leave->leave_credit_bucket,
                 'apply_total'          => (float) $leave->leavenoday,
-                'commutation'          => $this->decodeCommutation($leave->commu),
+                'requested_funding'    => $fundingSummary,
+                'funding_display'      => $fundingDisplay,
+                'funding_version'      => $fundingSummary['requested_version'],
+                'available_vl'         => (float) ($balance['display_available_vl'] ?? 0),
+                'available_sl'         => (float) ($balance['display_available_sl'] ?? 0),
+                'available_sil'        => (float) ($balance['display_available_sil'] ?? 0),
+                'reserved_vl'          => (float) ($balance['reserved_vl'] ?? 0),
+                'reserved_sl'          => (float) ($balance['reserved_sl'] ?? 0),
+                'reserved_sil'         => (float) ($balance['reserved_sil'] ?? 0),
                 'spentname'            => $leave->spentname ?? '',
                 'status'               => $this->resolveFinalStatus($leave),
                 'recommended_by'       => $leave->headApprover?->full_name ?? '',
@@ -144,6 +171,12 @@ class LeaveController extends Controller
                 'approved_others'      => (float) ($leave->appother ?? 0),
                 'approved_others_text' => $leave->appdayname ?? '',
                 'hr_remark'            => $leave->apprecname ?? '',
+                'schedule_review'      => $scheduleReview,
+                'dtr_effect'           => $scheduleReview['dtr_effect'],
+                'final_funding'        => $finalFunding,
+                'funding_reason'       => $fundingDisplay['funding_reason'],
+                'approval_actor'       => $leave->hrApprover?->full_name ?? '',
+                'approval_date'        => $leave->hrApprovalRecord?->created_at ?? null,
             ],
         ]);
     }
@@ -203,13 +236,20 @@ class LeaveController extends Controller
 
     public function approve(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transaction leave'), 403);
+        abort_unless(auth()->user()?->can('approve transaction leave'), 403);
 
         $validated = $request->validate([
             'id' => ['required', 'integer', 'exists:leavefile,id'],
             'approved_with_pay'    => ['nullable', 'numeric', 'min:0'],
             'approved_without_pay' => ['nullable', 'numeric', 'min:0'],
             'approved_others'      => ['nullable', 'numeric', 'min:0'],
+            'approved_vl'          => ['nullable', 'numeric', 'min:0'],
+            'approved_sl'          => ['nullable', 'numeric', 'min:0'],
+            'approved_sil'         => ['nullable', 'numeric', 'min:0'],
+            'approved_unpaid'      => ['nullable', 'numeric', 'min:0'],
+            'approved_other'       => ['nullable', 'numeric', 'min:0'],
+            'funding_version'      => ['nullable', 'integer', 'min:0'],
+            'funding_reason'       => ['nullable', 'string', 'max:2000'],
             'approved_others_text' => ['nullable', 'string', 'max:255'],
             'hr_remark'            => ['nullable', 'string', 'max:1000'],
         ]);
@@ -223,33 +263,74 @@ class LeaveController extends Controller
         $approvedWithoutPay = (float) ($validated['approved_without_pay'] ?? 0);
         $approvedOthers = (float) ($validated['approved_others'] ?? 0);
 
-        DB::transaction(function () use ($leave, $validated, $approvedWithPay, $approvedWithoutPay, $approvedOthers) {
-            $employee = $leave->employee;
-            abort_if(! $employee, 422, 'The leave request employee record is unavailable.');
-
-            $filingDate = Carbon::parse($leave->filingdate);
-            $balance = $this->leaveCreditBalanceService->calculate(
-                $employee,
-                $filingDate->year,
-                $filingDate,
-                (int) $leave->id,
-                true,
-                true
-            );
+        try {
+            DB::transaction(function () use ($leave, $validated, $approvedWithPay, $approvedWithoutPay, $approvedOthers) {
+                $employee = $leave->employee;
+                abort_if(! $employee, 422, 'The leave request employee record is unavailable.');
 
             $lockedLeave = LeaveFile::query()->whereKey($leave->id)->lockForUpdate()->firstOrFail();
             abort_if((int) ($lockedLeave->apprec ?? 0) !== 1, 422, 'Only recommended leave applications can be finally approved.');
             abort_if((int) ($lockedLeave->hrrev ?? 0) !== 0, 422, 'Only pending final leave applications can be approved.');
-            $this->assertFinalLeaveCreditAvailability($lockedLeave, $balance);
+
+            if (array_key_exists('funding_version', $validated)
+                && $this->leaveFundingProposalService->hasSchema()) {
+                $actualVersion = $this->leaveFundingProposalService->summary((int) $lockedLeave->id)['requested_version'];
+                abort_if((int) $validated['funding_version'] !== $actualVersion, 409, 'The leave funding changed while this review was open. Reload before approving.');
+            }
+
+            $filingDate = Carbon::parse($lockedLeave->filingdate);
+            $balance = $this->leaveCreditBalanceService->calculate(
+                $employee,
+                $filingDate->year,
+                $filingDate,
+                (int) $lockedLeave->id,
+                true,
+                true
+            );
+
+            $fundingSummary = $this->leaveFundingProposalService->summary((int) $lockedLeave->id);
+            $hasNormalizedFunding = $this->leaveFundingProposalService->hasSchema()
+                && $fundingSummary['requested'] !== [];
+            $finalFunding = null;
+            if ($hasNormalizedFunding) {
+                $finalFunding = $this->finalFundingFromRequest($lockedLeave, $validated, $fundingSummary);
+                $this->assertFinalFundingReason($fundingSummary, $finalFunding, $validated['funding_reason'] ?? $validated['hr_remark'] ?? null);
+            }
+
+            if ($hasNormalizedFunding) {
+                $this->assertFinalFundingAvailable($lockedLeave, $finalFunding, $balance);
+            } else {
+                $this->assertFinalLeaveCreditAvailability($lockedLeave, $balance);
+            }
 
             $lockedLeave->update([
-                'appday'     => $approvedWithPay,
-                'appwpay'    => $approvedWithoutPay,
-                'appother'   => $approvedOthers,
+                'appday'     => $hasNormalizedFunding ? $finalFunding['paid_total'] : $approvedWithPay,
+                'appwpay'    => $hasNormalizedFunding ? $finalFunding['unpaid'] : $approvedWithoutPay,
+                'appother'   => $hasNormalizedFunding ? $finalFunding['other'] : $approvedOthers,
                 'appdayname' => $validated['approved_others_text'] ?? '',
                 'apprecname' => $validated['hr_remark'] ?? '',
                 'hrrev'      => 1,
             ]);
+
+            if ($hasNormalizedFunding) {
+                $lockedLeave->slnoday = $finalFunding['sl'];
+                $lockedLeave->vlnoday = $finalFunding['vl'];
+                if (Schema::hasColumn('leavefile', 'silnoday')) {
+                    $lockedLeave->silnoday = $finalFunding['sil'];
+                }
+                $lockedLeave->leavenoday = $finalFunding['total'];
+                if (Schema::hasColumn('leavefile', 'leave_credit_bucket')) {
+                    $lockedLeave->leave_credit_bucket = $finalFunding['bucket'];
+                }
+                $lockedLeave->save();
+                $this->leaveFundingProposalService->finalize(
+                    $lockedLeave,
+                    $finalFunding,
+                    auth()->id() ? (int) auth()->id() : null,
+                    (int) $employee->id,
+                    $validated['funding_reason'] ?? $validated['hr_remark'] ?? null,
+                );
+            }
 
             $approval = Leavehrapp::updateOrCreate(
                 ['leavefile' => $lockedLeave->id],
@@ -280,7 +361,21 @@ class LeaveController extends Controller
                 $consumption->sil = (float) ($lockedLeave->silnoday ?? 0);
                 $consumption->save();
             }
-        });
+
+                if ($hasNormalizedFunding) {
+                    $this->leaveDtrEffectService->apply($lockedLeave);
+                }
+            });
+        } catch (ValidationException|HttpExceptionInterface $exception) {
+            throw $exception;
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'status' => false,
+                'message' => 'Unable to approve the leave request. Please refresh and try again.',
+            ], 500);
+        }
 
         $this->logActivity(
             actionKey: 'approve',
@@ -306,9 +401,92 @@ class LeaveController extends Controller
         ]);
     }
 
+    /** @return array<string, mixed> */
+    private function finalFundingFromRequest(LeaveFile $leave, array $validated, array $summary): array
+    {
+        $requested = collect($summary['requested_active'] ?? $summary['requested'] ?? []);
+        $requestedValues = ['vl' => 0.0, 'sl' => 0.0, 'sil' => 0.0, 'unpaid' => 0.0, 'other' => 0.0];
+        foreach ($requested as $row) {
+            $key = $row->funding_kind === 'leave_credit' ? (string) $row->bucket : (string) $row->funding_kind;
+            if (array_key_exists($key, $requestedValues)) {
+                $requestedValues[$key] += (float) $row->days;
+            }
+        }
+
+        $hasExplicitFinal = collect(['approved_vl', 'approved_sl', 'approved_sil', 'approved_unpaid', 'approved_other'])
+            ->contains(fn (string $key): bool => array_key_exists($key, $validated));
+        $input = $hasExplicitFinal ? [
+            'requested_vl' => $validated['approved_vl'] ?? 0,
+            'requested_sl' => $validated['approved_sl'] ?? 0,
+            'requested_sil' => $validated['approved_sil'] ?? 0,
+            'requested_unpaid' => $validated['approved_unpaid'] ?? 0,
+            'requested_other' => $validated['approved_other'] ?? 0,
+        ] : [
+            'requested_vl' => $requestedValues['vl'],
+            'requested_sl' => $requestedValues['sl'],
+            'requested_sil' => $requestedValues['sil'],
+            'requested_unpaid' => $requestedValues['unpaid'],
+            'requested_other' => $requestedValues['other'],
+        ];
+
+        $filingDate = Carbon::parse($leave->filingdate);
+        $balance = $this->leaveCreditBalanceService->calculate(
+            $leave->employee,
+            $filingDate->year,
+            $filingDate,
+            (int) $leave->id,
+            true,
+            true
+        );
+
+        return $this->leaveFundingProposalService->validateRequestedFunding(
+            $this->leaveTypeName($leave),
+            (float) $leave->noworkday,
+            $input,
+            $balance,
+        ) + ['requested_values' => $requestedValues];
+    }
+
+    private function assertFinalFundingReason(array $summary, array $finalFunding, ?string $reason): void
+    {
+        $requested = $finalFunding['requested_values'] ?? [];
+        $changed = false;
+        foreach (['vl', 'sl', 'sil', 'unpaid', 'other'] as $key) {
+            if (abs((float) ($requested[$key] ?? 0) - (float) ($finalFunding[$key] ?? 0)) > 0.0005) {
+                $changed = true;
+                break;
+            }
+        }
+
+        if ($changed && mb_strlen(trim((string) $reason)) < 5) {
+            throw ValidationException::withMessages([
+                'funding_reason' => 'A meaningful reason of at least five characters is required when final funding differs from the employee request.',
+            ]);
+        }
+    }
+
+    private function assertFinalFundingAvailable(LeaveFile $leave, array $funding, array $balance): void
+    {
+        if (abs((float) ($funding['total'] ?? 0) - (float) $leave->noworkday) > 0.0005) {
+            throw ValidationException::withMessages(['id' => 'Final funding must equal the authoritative Number of Working Days.']);
+        }
+    }
+
+    private function leaveTypeName(LeaveFile $leave): string
+    {
+        return match ((int) $leave->modleave) {
+            1 => 'Vacation Leave',
+            2 => 'Sick Leave',
+            3 => 'Maternity/Paternity',
+            4 => 'Forced Leave',
+            6 => 'Service Incentive Leave',
+            default => 'Others',
+        };
+    }
+
     public function disapprove(Request $request): JsonResponse
     {
-        abort_unless(auth()->user()?->can('transaction leave'), 403);
+        abort_unless(auth()->user()?->can('disapprove transaction leave'), 403);
 
         $validated = $request->validate([
             'id'        => ['required', 'integer', 'exists:leavefile,id'],
@@ -343,6 +521,13 @@ class LeaveController extends Controller
             }
 
             Leaveconsume::where('leavefile', $leave->id)->delete();
+
+            if (Schema::hasTable('leave_request_funding_allocations')) {
+                DB::table('leave_request_funding_allocations')
+                    ->where('leavefile_id', $leave->id)
+                    ->whereIn('status', ['active', 'superseded'])
+                    ->update(['status' => 'voided', 'reversed_at' => now(), 'updated_at' => now()]);
+            }
         });
 
         $this->logActivity(
@@ -456,6 +641,7 @@ class LeaveController extends Controller
                     'nwd'            => (float) ($row->noworkday ?? 0),
                     'leave_day'      => (float) ($row->leavenoday ?? 0),
                     'status'         => $this->resolveFinalStatus($row),
+                    'dtr_effect_status' => $this->leaveScheduleReviewService->effectStatus($row),
                 ];
             })
             ->values()

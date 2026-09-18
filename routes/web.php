@@ -262,6 +262,10 @@ Route::prefix('employee_page')
                             ->name('balance')
                             ->middleware('permission:view employee leave');
 
+                        Route::get('/proposal', 'proposal')
+                            ->name('proposal')
+                            ->middleware('permission:view employee leave');
+
                         Route::get('/employees', 'employees')
                             ->name('employees')
                             ->middleware('permission:create employee leave|edit employee leave');
@@ -281,6 +285,10 @@ Route::prefix('employee_page')
                         Route::get('/{leave}/print', 'print')
                             ->name('print')
                             ->middleware('permission:employee leave print');
+
+                        Route::get('/{leave}/details', 'details')
+                            ->name('details')
+                            ->middleware('permission:view employee leave');
 
                         Route::get('/{leave}', 'show')
                             ->name('show')

@@ -120,6 +120,11 @@ class LeaveFile extends Model
         return $this->hasOne(Leavehrapp::class, 'leavefile', 'id');
     }
 
+    public function fundingAllocations()
+    {
+        return $this->hasMany(LeaveRequestFundingAllocation::class, 'leavefile_id', 'id');
+    }
+
     public function supervisorApprovalRecord()
     {
         return $this->hasOne(Leavesuperapp::class, 'leavefile', 'id');

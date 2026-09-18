@@ -114,7 +114,7 @@
                                             <th class="col-date">Filing Date</th>
                                             <th class="col-inclusive">Inclusive Date</th>
                                             <th class="col-name">Name</th>
-                                            <th class="col-nwd">NWD</th>
+                                            <th class="col-nwd">Number of Working Days</th>
                                             <th class="col-leave-day">Leave Day</th>
                                             <th class="col-status">Status</th>
                                             <th class="col-action text-end">Action</th>
@@ -139,7 +139,7 @@
                                             <th class="col-date">Filing Date</th>
                                             <th class="col-inclusive">Inclusive Date</th>
                                             <th class="col-name">Name</th>
-                                            <th class="col-nwd">NWD</th>
+                                            <th class="col-nwd">Number of Working Days</th>
                                             <th class="col-leave-day">Leave Day</th>
                                             <th class="col-status">Status</th>
                                             <th class="col-action text-end">Action</th>
@@ -164,7 +164,7 @@
                                             <th class="col-date">Filing Date</th>
                                             <th class="col-inclusive">Inclusive Date</th>
                                             <th class="col-name">Name</th>
-                                            <th class="col-nwd">NWD</th>
+                                            <th class="col-nwd">Number of Working Days</th>
                                             <th class="col-leave-day">Leave Day</th>
                                             <th class="col-status">Status</th>
                                             <th class="col-action text-end">Action</th>
@@ -188,6 +188,7 @@
         <form id="leaveActionForm" class="modal-content">
             @csrf
             <input type="hidden" id="leave_action_id">
+            <input type="hidden" id="funding_version" value="0">
 
             <div class="modal-header">
                 <div class="lf-modal-title">
@@ -270,14 +271,10 @@
                                 </div>
 
                                 <div class="lf-info-item">
-                                    <span class="lf-info-label">NWD</span>
+                                    <span class="lf-info-label">Number of Working Days</span>
                                     <div class="lf-info-value" id="view_nwd"></div>
                                 </div>
 
-                                <div class="lf-info-item">
-                                    <span class="lf-info-label">Commutation</span>
-                                    <div class="lf-info-value" id="view_commutation"></div>
-                                </div>
                             </div>
                         </div>
                     </div>
@@ -337,46 +334,79 @@
                                         <label class="form-label">Immediate Superior Remark</label>
                                         <div id="view_superior_remark" class="leave-view-box"></div>
                                     </div>
+
+                                    <div>
+                                        <div class="lf-section-title">Employee Requested Funding</div>
+                                        <div class="lf-info-grid lf-info-grid-3">
+                                            <div class="lf-info-item"><span class="lf-info-label">Requested VL</span><div class="lf-info-value" id="view_requested_vl"></div></div>
+                                            <div class="lf-info-item"><span class="lf-info-label">Requested SL</span><div class="lf-info-value" id="view_requested_sl"></div></div>
+                                            <div class="lf-info-item"><span class="lf-info-label">Requested SIL</span><div class="lf-info-value" id="view_requested_sil"></div></div>
+                                            <div class="lf-info-item"><span class="lf-info-label">Requested Paid</span><div class="lf-info-value" id="view_requested_paid"></div></div>
+                                            <div class="lf-info-item"><span class="lf-info-label">Requested Unpaid</span><div class="lf-info-value" id="view_requested_unpaid"></div></div>
+                                            <div class="lf-info-item"><span class="lf-info-label">Requested Other</span><div class="lf-info-value" id="view_requested_other"></div></div>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div class="lf-stack">
+                                    <div class="lf-section-title">Current Credit Context</div>
+                                    <div class="lf-info-grid lf-info-grid-3 mb-3">
+                                        <div class="lf-info-item"><span class="lf-info-label">Available VL</span><div class="lf-info-value" id="view_available_vl"></div></div>
+                                        <div class="lf-info-item"><span class="lf-info-label">Available SL</span><div class="lf-info-value" id="view_available_sl"></div></div>
+                                        <div class="lf-info-item"><span class="lf-info-label">Available SIL</span><div class="lf-info-value" id="view_available_sil"></div></div>
+                                        <div class="lf-info-item"><span class="lf-info-label">Reserved VL</span><div class="lf-info-value" id="view_reserved_vl"></div></div>
+                                        <div class="lf-info-item"><span class="lf-info-label">Reserved SL</span><div class="lf-info-value" id="view_reserved_sl"></div></div>
+                                        <div class="lf-info-item"><span class="lf-info-label">Reserved SIL</span><div class="lf-info-value" id="view_reserved_sil"></div></div>
+                                    </div>
+
                                     <div class="lf-section-title">Final HR / Admin Action</div>
 
-                                    <div class="row g-3">
+                                    <div class="hr-final-edit-fields">
+                                        <div class="row g-3">
                                         <div class="col-md-4">
-                                            <label class="form-label" for="approved_with_pay">Approved With Pay</label>
+                                            <label class="form-label" for="approved_vl">Final VL</label>
                                             <input
                                                 type="number"
-                                                step="0.01"
+                                                step="0.001"
                                                 min="0"
                                                 class="form-control"
-                                                id="approved_with_pay"
-                                                name="approved_with_pay"
+                                                id="approved_vl"
+                                                name="approved_vl"
                                             >
                                         </div>
 
                                         <div class="col-md-4">
-                                            <label class="form-label" for="approved_without_pay">Approved Without Pay</label>
+                                            <label class="form-label" for="approved_sl">Final SL</label>
                                             <input
                                                 type="number"
-                                                step="0.01"
+                                                step="0.001"
                                                 min="0"
                                                 class="form-control"
-                                                id="approved_without_pay"
-                                                name="approved_without_pay"
+                                                id="approved_sl"
+                                                name="approved_sl"
                                             >
                                         </div>
 
                                         <div class="col-md-4">
-                                            <label class="form-label" for="approved_others">Approved Others</label>
+                                            <label class="form-label" for="approved_sil">Final SIL</label>
                                             <input
                                                 type="number"
-                                                step="0.01"
+                                                step="0.001"
                                                 min="0"
                                                 class="form-control"
-                                                id="approved_others"
-                                                name="approved_others"
+                                                id="approved_sil"
+                                                name="approved_sil"
                                             >
+                                        </div>
+
+                                        <div class="col-md-6">
+                                            <label class="form-label" for="approved_unpaid">Final Unpaid</label>
+                                            <input type="number" step="0.001" min="0" class="form-control" id="approved_unpaid" name="approved_unpaid">
+                                        </div>
+
+                                        <div class="col-md-6">
+                                            <label class="form-label" for="approved_other">Final Other</label>
+                                            <input type="number" step="0.001" min="0" class="form-control" id="approved_other" name="approved_other">
                                         </div>
 
                                         <div class="col-12">
@@ -390,6 +420,11 @@
                                         </div>
 
                                         <div class="col-12">
+                                            <label class="form-label" for="funding_reason">Funding Change Reason</label>
+                                            <textarea class="form-control" rows="3" id="funding_reason" name="funding_reason"></textarea>
+                                        </div>
+
+                                        <div class="col-12">
                                             <label class="form-label" for="hr_remark">HR Remark</label>
                                             <textarea
                                                 class="form-control"
@@ -398,8 +433,66 @@
                                                 name="hr_remark"
                                             ></textarea>
                                         </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="hr-final-readonly">
+                                        <div class="lf-section-title">Final Approval Result</div>
+                                        <div class="lf-info-grid lf-info-grid-3">
+                                            <div class="lf-info-item"><span class="lf-info-label">Approved VL</span><div class="lf-info-value" id="view_approved_vl">—</div></div>
+                                            <div class="lf-info-item"><span class="lf-info-label">Approved SL</span><div class="lf-info-value" id="view_approved_sl">—</div></div>
+                                            <div class="lf-info-item"><span class="lf-info-label">Approved SIL</span><div class="lf-info-value" id="view_approved_sil">—</div></div>
+                                            <div class="lf-info-item"><span class="lf-info-label">Final Paid</span><div class="lf-info-value" id="view_final_paid">—</div></div>
+                                            <div class="lf-info-item"><span class="lf-info-label">Final Unpaid</span><div class="lf-info-value" id="view_final_unpaid">—</div></div>
+                                            <div class="lf-info-item"><span class="lf-info-label">Final Other</span><div class="lf-info-value" id="view_final_other">—</div></div>
+                                            <div class="lf-info-item"><span class="lf-info-label">Others Text</span><div class="lf-info-value" id="view_approved_others_text">—</div></div>
+                                            <div class="lf-info-item"><span class="lf-info-label">Funding Change Reason</span><div class="lf-info-value" id="view_funding_reason">—</div></div>
+                                            <div class="lf-info-item"><span class="lf-info-label">Approval Actor</span><div class="lf-info-value" id="view_approval_actor">—</div></div>
+                                            <div class="lf-info-item"><span class="lf-info-label">DTR Effect</span><div class="lf-info-value" id="view_dtr_effect_status">Pending HR Approval</div></div>
+                                        </div>
+                                        <div class="mt-3">
+                                            <label class="form-label">HR Remark</label>
+                                            <div id="view_hr_remark" class="leave-view-box">—</div>
+                                        </div>
                                     </div>
                                 </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="lf-card lf-card-full">
+                        <div class="lf-card-head">
+                            <div class="lf-card-head-icon">
+                                <i class="bi bi-clock-history"></i>
+                            </div>
+                            <div>
+                                <h6>DTR / Schedule Review</h6>
+                                <small>Authoritative schedule and attendance preview. No DTR is created by viewing this section.</small>
+                            </div>
+                        </div>
+                        <div class="lf-card-body">
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle mb-0" id="view_schedule_review_table">
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Day</th>
+                                            <th>Schedule</th>
+                                            <th>Day Type</th>
+                                            <th>Actual Time In</th>
+                                            <th>Actual Time Out</th>
+                                            <th>Current DTR Status</th>
+                                            <th>Proposed Leave Effect</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="view_schedule_review_rows">
+                                        <tr><td colspan="8" class="text-muted">No schedule review available.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="d-flex flex-wrap gap-3 small text-muted mt-3">
+                                <span>DTR Effect: <strong id="view_dtr_effect_summary">Pending HR Approval</strong></span>
+                                <span>Covered Work Dates: <strong id="view_dtr_effect_dates">—</strong></span>
                             </div>
                         </div>
                     </div>
@@ -408,15 +501,15 @@
             </div>
 
             <div class="modal-footer">
-                <button type="button" class="btn btn-danger modal-btn" id="btnDisapproveLeave">
+                <button type="button" class="btn btn-danger modal-btn" id="btnDisapproveLeave" title="Disapprove Leave" aria-label="Disapprove Leave">
                     <i class="bi bi-x-circle"></i> Disapprove
                 </button>
 
-                <button type="button" class="btn btn-success modal-btn" id="btnApproveLeave">
+                <button type="button" class="btn btn-success modal-btn" id="btnApproveLeave" title="Approve Leave" aria-label="Approve Leave">
                     <i class="bi bi-check-circle"></i> Approve
                 </button>
 
-                <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal">
+                <button type="button" class="btn btn-outline-secondary modal-btn" data-bs-dismiss="modal" title="Close Leave Details" aria-label="Close Leave Details">
                     <i class="bi bi-x-lg"></i> Close
                 </button>
             </div>

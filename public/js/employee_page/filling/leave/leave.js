@@ -196,9 +196,17 @@ $(function () {
     function renderAction(row) {
         let html = '<div class="d-flex justify-content-end gap-1">';
 
+        if (PERMISSIONS.view && row.viewable) {
+            html += `
+                <button type="button" class="btn btn-outline-secondary btn-sm btn-view-leave" data-id="${row.id}" title="View Details" aria-label="View Leave Details">
+                    <i class="bi bi-eye"></i>
+                </button>
+            `;
+        }
+
         if (PERMISSIONS.edit && row.editable) {
             html += `
-                <button type="button" class="btn btn-success btn-sm btn-edit-leave" data-id="${row.id}" title="Edit">
+                <button type="button" class="btn btn-success btn-sm btn-edit-leave" data-id="${row.id}" title="Edit Leave">
                     <i class="fas fa-edit"></i>
                 </button>
             `;
@@ -206,7 +214,7 @@ $(function () {
 
         if (PERMISSIONS.setDtr && row.can_set_dtr) {
             html += `
-                <button type="button" class="btn btn-warning btn-sm btn-dtr-leave" data-id="${row.id}" title="Set DTR Schedule">
+                <button type="button" class="btn btn-warning btn-sm btn-dtr-leave" data-id="${row.id}" title="Set Leave DTR (legacy recovery only)" aria-label="Set Leave DTR legacy recovery">
                     <i class="bi bi-clock-history"></i>
                 </button>
             `;
@@ -214,7 +222,7 @@ $(function () {
 
         if (PERMISSIONS.delete && row.deletable) {
             html += `
-                <button type="button" class="btn btn-danger btn-sm btn-delete-leave" data-id="${row.id}" title="Delete">
+                <button type="button" class="btn btn-danger btn-sm btn-delete-leave" data-id="${row.id}" title="Delete Leave" aria-label="Delete Leave">
                     <i class="fas fa-trash"></i>
                 </button>
             `;
@@ -222,7 +230,7 @@ $(function () {
 
         if (PERMISSIONS.print) {
             html += `
-                <button type="button" class="btn btn-outline-primary btn-sm btn-print-leave" data-id="${row.id}" title="Print Leave Request Form">
+                <button type="button" class="btn btn-outline-primary btn-sm btn-print-leave" data-id="${row.id}" title="Print Leave Request Form" aria-label="Print Leave Request Form">
                     <i class="bi bi-printer"></i>
                 </button>
             `;
@@ -306,15 +314,12 @@ $(function () {
         const sl = parseFloat($('#apply_sl').val()) || 0;
         const vl = parseFloat($('#apply_vl').val()) || 0;
         const sil = parseFloat($('#apply_sil').val()) || 0;
+        const unpaid = parseFloat($('#requested_unpaid').val()) || 0;
+        const other = parseFloat($('#requested_other').val()) || 0;
         const type = $('input[name="leave_type"]:checked').val() || '';
         const nwd = parseFloat($('#nwd').val()) || 0;
-        let total = 0;
-
-        if (['Vacation Leave', 'Sick Leave', 'Forced Leave', 'Service Incentive Leave'].includes(type)) {
-            total = sl + vl + sil;
-        } else if (type !== '') {
-            total = nwd;
-        }
+        let total = sl + vl + sil;
+        total += unpaid + other;
 
         $('#apply_total').val(total > 0 ? total.toFixed(3) : '');
     }
@@ -478,6 +483,40 @@ $(function () {
             });
     }
 
+    function fetchProposal() {
+        const type = $('input[name="leave_type"]:checked').val();
+        const from = $('#inclusive_from').val();
+        const to = $('#inclusive_to').val();
+        if (!type || !from || !to || !$('#filing_date').val()) {
+            return;
+        }
+
+        ajaxRequest({
+            url: ROUTES.proposal,
+            method: 'GET',
+            data: {
+                filing_date: $('#filing_date').val(),
+                leave_type: type,
+                inclusive_from: from,
+                inclusive_to: to,
+                leave_id: $('#leave_id').val()
+            }
+        }).done(function (res) {
+            const data = res?.data || {};
+            $('#nwd').val(Number(data.number_of_working_days || 0).toFixed(3));
+            $('#funding_version').val(data.funding_version || 0);
+            const funding = data.funding || {};
+            $('#apply_sl').val(Number(funding.sl || 0).toFixed(3));
+            $('#apply_vl').val(Number(funding.vl || 0).toFixed(3));
+            $('#apply_sil').val(Number(funding.sil || 0).toFixed(3));
+            $('#requested_unpaid').val(Number(funding.unpaid || 0).toFixed(3));
+            $('#requested_other').val(Number(funding.other || 0).toFixed(3));
+            $('#apply_total').val(Number(funding.total || data.number_of_working_days || 0).toFixed(3));
+            updateBalanceView(data.balance || {});
+            computeApplyTotal();
+        });
+    }
+
     function loadLeave() {
         ajaxRequest({
             url: ROUTES.list,
@@ -547,7 +586,10 @@ $(function () {
         $('#apply_sl').val('');
         $('#apply_vl').val('');
         $('#apply_sil').val('');
+        $('#requested_unpaid').val('');
+        $('#requested_other').val('');
         $('#apply_total').val('');
+        $('#funding_version').val('0');
         $('#approved_with_pay').val('');
         $('#approved_without_pay').val('');
         $('#approved_others').val('');
@@ -564,7 +606,6 @@ $(function () {
         $('input[name="leave_spent_vacation"]').prop('checked', false);
         $('input[name="leave_spent_sick"]').prop('checked', false);
         $('input[name="leave_type"]').prop('checked', false);
-        $('input[name="commutation"]').prop('checked', false);
 
         updateBalanceView({
             remaining_sl: 0,
@@ -603,7 +644,7 @@ $(function () {
                 $('#leaveModalLabel').text('Edit Leave Record');
                 $('#leave_id').val(row.id || '');
                 $('#filing_date').val(row.filing_date || '');
-                $('#nwd').val(row.nwd || '');
+                $('#nwd').val(Number(row.nwd || 0).toFixed(3));
                 $('#inclusive_from').val(row.inclusive_from || '');
                 $('#inclusive_to').val(row.inclusive_to || '');
                 $('#purpose').val(row.purpose || '');
@@ -613,18 +654,15 @@ $(function () {
                 $('#apply_sl').val(row.apply_sl || '');
                 $('#apply_vl').val(row.apply_vl || '');
                 $('#apply_sil').val(row.apply_sil || '');
+                $('#requested_unpaid').val(row.requested_unpaid || '0.000');
+                $('#requested_other').val(row.requested_other || '0.000');
+                $('#funding_version').val(row.funding_version || 0);
                 $('#approved_with_pay').val(row.approved_with_pay || '');
                 $('#approved_without_pay').val(row.approved_without_pay || '');
                 $('#approved_others').val(row.approved_others || '');
                 $('#approved_others_text').val(row.approved_others_text || '');
                 $('#final_disapproved_reason').val(row.final_disapproved_reason || '');
                 $('#disapproved_reason').val(row.disapproved_reason || '');
-
-                if (row.commutation === 'Requested') {
-                    $('#comm_requested').prop('checked', true);
-                } else if (row.commutation === 'Not Requested') {
-                    $('#comm_not_requested').prop('checked', true);
-                }
 
                 if (row.leave_type) {
                     $(`input[name="leave_type"][value="${row.leave_type}"]`).prop('checked', true);
@@ -647,6 +685,7 @@ $(function () {
                 });
 
                 leaveModalInstance.show();
+                fetchProposal();
             })
             .fail(function (xhr) {
                 showError(getErrorMessage(xhr, 'Failed to load leave record.'));
@@ -810,6 +849,51 @@ $(function () {
         });
     }
 
+    function renderEmployeeReviewRows(review) {
+        const rows = Array.isArray(review?.rows) ? review.rows : [];
+        if (!rows.length) {
+            return '<div class="text-muted">No authoritative schedule review available.</div>';
+        }
+
+        return `<div class="table-responsive"><table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Date</th><th>Day</th><th>Schedule</th><th>Day Type</th><th>Actual DTR</th><th>Proposed Effect</th></tr></thead>
+            <tbody>${rows.map(function (day) {
+                const actual = day.current_dtr_status === 'Actual DTR Exists'
+                    ? `${escapeHtml(day.actual_time_in || '—')} – ${escapeHtml(day.actual_time_out || '—')}`
+                    : escapeHtml(day.current_dtr_status || 'No Actual DTR Yet');
+                return `<tr><td>${escapeHtml(day.date || '')}</td><td>${escapeHtml(day.day || '')}</td><td>${escapeHtml(day.schedule || '')}</td><td>${escapeHtml(day.day_type || '')}</td><td>${actual}</td><td>${escapeHtml(day.proposed_leave_effect || '')}</td></tr>`;
+            }).join('')}</tbody>
+        </table></div>`;
+    }
+
+    function viewLeaveDetails(id) {
+        ajaxRequest({ url: apiUrl(ROUTES.details, id), method: 'GET' })
+            .done(function (res) {
+                const data = res?.data || {};
+                const requested = data.funding_display?.requested || {};
+                const final = data.funding_display?.final;
+                const funding = `Requested: VL ${Number(requested.vl || 0).toFixed(3)} · SL ${Number(requested.sl || 0).toFixed(3)} · SIL ${Number(requested.sil || 0).toFixed(3)} · Paid ${Number(requested.paid_total || 0).toFixed(3)} · Unpaid ${Number(requested.unpaid || 0).toFixed(3)}<br>${final ? `Final Approved: VL ${Number(final.vl || 0).toFixed(3)} · SL ${Number(final.sl || 0).toFixed(3)} · SIL ${Number(final.sil || 0).toFixed(3)} · Paid ${Number(final.paid_total || 0).toFixed(3)} · Unpaid ${Number(final.unpaid || 0).toFixed(3)}` : 'Final Approved: Pending HR approval'}`;
+                const effect = data.dtr_effect || {};
+                Swal.fire({
+                    title: 'Leave Details',
+                    width: 1100,
+                    html: `<div class="text-start">
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-4"><b>Leave Type:</b> ${escapeHtml(data.leave_type || '')}</div>
+                            <div class="col-md-4"><b>Dates:</b> ${escapeHtml(data.inclusive_from || '')} – ${escapeHtml(data.inclusive_to || '')}</div>
+                            <div class="col-md-4"><b>Number of Working Days:</b> ${escapeHtml(data.number_of_working_days)}</div>
+                        </div>
+                        <b>Status:</b> ${escapeHtml(data.status || '')}<br>
+                        <b>DTR Effect:</b> ${escapeHtml(effect.status || 'Pending HR Approval')}
+                        <hr><b>Funding</b><div class="small mb-3">${funding}</div>
+                        <b>Schedule / DTR Review</b>${renderEmployeeReviewRows(data.schedule_review || {})}
+                    </div>`,
+                    confirmButtonText: 'Close'
+                });
+            })
+            .fail(function (xhr) { showError(getErrorMessage(xhr, 'Failed to load leave details.')); });
+    }
+
     function bindEvents() {
         $('#leaveSearch').on('keyup', function () {
             leaveTable.search($(this).val()).draw();
@@ -849,14 +933,17 @@ $(function () {
         $(document).on('change', '.leave-type', function () {
             renderLeaveSpendPanel($(this).val());
             autoFillApplyByLeaveType();
+            fetchProposal();
         });
 
-        $('#apply_sl, #apply_vl, #apply_sil').on('input', function () {
+        $('#apply_sl, #apply_vl, #apply_sil, #requested_unpaid, #requested_other').on('input', function () {
             computeApplyTotal();
         });
 
-        $('#nwd').on('input', function () {
-            autoFillApplyByLeaveType();
+        $('#inclusive_from, #inclusive_to, #filing_date').on('change', fetchProposal);
+
+        $('#leaveTable tbody').on('click', '.btn-view-leave', function () {
+            viewLeaveDetails($(this).data('id'));
         });
 
         $('#filing_date').on('change', function () {

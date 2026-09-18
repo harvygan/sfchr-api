@@ -8,6 +8,10 @@ use App\Http\Controllers\Controller;
 use App\Models\EmployeeModel;
 use App\Models\LeaveFile;
 use App\Models\Leavesuperapp;
+use App\Services\Leave\LeaveFundingProposalService;
+use App\Services\Leave\LeaveWorkdayCalculator;
+use App\Services\Leave\LeaveScheduleReviewService;
+use App\Services\Leave\LeaveCreditBalanceService;
 use App\Services\System\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -20,7 +24,13 @@ class EmployeeLeaveApprovalController extends Controller
 {
     private const MODULE_KEY = 'leave_approval';
 
-    public function __construct(private readonly ActivityLogger $activityLogger)
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly LeaveFundingProposalService $leaveFundingProposalService,
+        private readonly LeaveWorkdayCalculator $leaveWorkdayCalculator,
+        private readonly LeaveScheduleReviewService $leaveScheduleReviewService,
+        private readonly LeaveCreditBalanceService $leaveCreditBalanceService,
+    )
     {
         $this->middleware('permission:employee approval leave')->only([
             'index',
@@ -90,6 +100,7 @@ class EmployeeLeaveApprovalController extends Controller
                 'leave_type'     => $leave->modname ?? '',
                 'nwd'            => (float) $leave->noworkday,
                 'leave_day'      => (float) $leave->leavenoday,
+                'requested_funding' => $this->leaveFundingProposalService->summary((int) $leave->id),
                 'status'         => $status,
                 'can_approve'    => $this->isPending($leave),
                 'can_disapprove' => $this->isPending($leave),
@@ -115,6 +126,18 @@ class EmployeeLeaveApprovalController extends Controller
             'supervisorApprovalRecord',
         ]);
 
+        $filingDate = Carbon::parse($leave->filingdate);
+        $balance = $this->leaveCreditBalanceService->calculate(
+            $leave->employee,
+            $filingDate->year,
+            $filingDate,
+            (int) $leave->id,
+        );
+        $fundingSummary = $this->leaveFundingProposalService->summary((int) $leave->id);
+        $fundingDisplay = $this->leaveFundingProposalService->displaySummary($leave, $fundingSummary);
+        $scheduleReview = $this->leaveScheduleReviewService->review($leave);
+        $finalFunding = $fundingDisplay['final'];
+
         return response()->json([
             'success' => true,
             'data'    => [
@@ -130,10 +153,18 @@ class EmployeeLeaveApprovalController extends Controller
                 'leave_type'            => $leave->modname ?? '',
                 'purpose'               => $leave->purpose ?? '',
                 'nwd'                   => (float) $leave->noworkday,
+                'number_of_working_days' => (float) $leave->noworkday,
+                'requested_funding'     => $fundingSummary,
+                'funding_display'       => $fundingDisplay,
+                'final_funding'         => $finalFunding,
+                'workday_breakdown'     => $scheduleReview['rows'],
+                'schedule_review'       => $scheduleReview,
+                'dtr_effect'            => $scheduleReview['dtr_effect'],
                 'apply_sl'              => (float) $leave->slnoday,
                 'apply_vl'              => (float) $leave->vlnoday,
+                'apply_sil'             => (float) ($leave->silnoday ?? 0),
+                'requested_unpaid'      => (float) collect($this->leaveFundingProposalService->summary((int) $leave->id)['requested_active'] ?? [])->where('funding_kind', 'unpaid')->sum('days'),
                 'apply_total'           => (float) $leave->leavenoday,
-                'commutation'           => $this->decodeCommutation($leave->commu),
                 'spentname'             => $leave->spentname ?? '',
                 'status'                => $this->resolveStatus($leave),
                 'can_approve'           => $this->isPending($leave),
@@ -143,6 +174,14 @@ class EmployeeLeaveApprovalController extends Controller
                     2 => 'Disapproved',
                     default => 'Pending',
                 },
+                'recommended_by'        => $leave->headApprover ? $this->employeeFullName($leave->headApprover) : '',
+                'superior_remark'       => $leave->apprecname ?? '',
+                'available_vl'           => (float) ($balance['display_available_vl'] ?? 0),
+                'available_sl'           => (float) ($balance['display_available_sl'] ?? 0),
+                'available_sil'          => (float) ($balance['display_available_sil'] ?? 0),
+                'reserved_vl'            => (float) ($balance['reserved_vl'] ?? 0),
+                'reserved_sl'            => (float) ($balance['reserved_sl'] ?? 0),
+                'reserved_sil'           => (float) ($balance['reserved_sil'] ?? 0),
             ],
         ]);
     }
@@ -151,6 +190,7 @@ class EmployeeLeaveApprovalController extends Controller
     {
         $validated = $request->validate([
             'recommendation_remark' => ['nullable', 'string', 'max:1000'],
+            'funding_version' => ['nullable', 'integer', 'min:0'],
         ]);
 
         $approver = $this->currentEmployee();
@@ -164,6 +204,12 @@ class EmployeeLeaveApprovalController extends Controller
 
             abort_if((int) $lockedLeave->headapp !== (int) $approver->id, 403, 'You are not allowed to approve this leave.');
             abort_if(!$this->isPending($lockedLeave), 422, 'Only pending leave applications can be approved.');
+
+            $expectedVersion = array_key_exists('funding_version', $validated) ? (int) $validated['funding_version'] : null;
+            if ($expectedVersion !== null && $this->leaveFundingProposalService->hasSchema()) {
+                $actualVersion = $this->leaveFundingProposalService->summary((int) $lockedLeave->id)['requested_version'];
+                abort_if($expectedVersion !== $actualVersion, 409, 'The leave funding changed while this review was open. Reload before approving.');
+            }
 
             $lockedLeave->update([
                 'apprec'     => 1,

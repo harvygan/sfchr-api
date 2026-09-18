@@ -395,7 +395,8 @@ function populateTable(table, list) {
                         type="button"
                         class="btn btn-sm btn-outline-primary btn-view-leave"
                         data-id="${escapeAttr(row.id ?? '')}"
-                        title="View"
+                        title="View Details"
+                        aria-label="View Leave Details"
                     >
                         <i class="bi bi-eye"></i>
                     </button>
@@ -407,6 +408,7 @@ function populateTable(table, list) {
                                     class="btn btn-sm btn-outline-primary btn-print-leave-request"
                                     data-id="${escapeAttr(row.id ?? '')}"
                                     title="Print Leave Request Form"
+                                    aria-label="Print Leave Request Form"
                                 >
                                     <i class="bi bi-printer"></i>
                                 </button>
@@ -422,6 +424,38 @@ function populateTable(table, list) {
     table.columns.adjust().draw(false);
     applyTableSearch();
     renderFooter(`#${table.table().node().id}`);
+}
+
+function renderScheduleReview(review) {
+    const rows = Array.isArray(review?.rows) ? review.rows : [];
+    if (!rows.length) {
+        return '<tr><td colspan="8" class="text-muted">No authoritative schedule review available.</td></tr>';
+    }
+
+    return rows.map(function (day) {
+        const evaluation = Number(day.late_undertime_minutes || 0) > 0
+            ? `<div class="small text-warning">Late/undertime: ${escapeHtml(day.late_undertime_minutes)} min</div>`
+            : '';
+
+        return `<tr>
+            <td>${escapeHtml(day.date || '')}</td>
+            <td>${escapeHtml(day.day || '')}</td>
+            <td>${escapeHtml(day.schedule || '')}</td>
+            <td>${escapeHtml(day.day_type || '')}</td>
+            <td>${escapeHtml(day.actual_time_in || '—')}</td>
+            <td>${escapeHtml(day.actual_time_out || '—')}</td>
+            <td>${escapeHtml(day.current_dtr_status || '')}${evaluation}</td>
+            <td>${escapeHtml(day.proposed_leave_effect || '')}</td>
+        </tr>`;
+    }).join('');
+}
+
+function fillScheduleReview(review) {
+    const effect = review?.dtr_effect || {};
+    $('#view_schedule_review_rows').html(renderScheduleReview(review));
+    $('#view_dtr_effect_summary').text(effect.status || 'Pending HR Approval');
+    $('#view_dtr_effect_status').text(effect.status || 'Pending HR Approval');
+    $('#view_dtr_effect_dates').text((effect.covered_dates || []).join(', ') || '—');
 }
 
 function viewLeave(id) {
@@ -452,18 +486,67 @@ function viewLeave(id) {
             $('#view_apply_vl').text(row.apply_vl || '');
             $('#view_apply_sil').text(row.apply_sil || '');
             $('#view_apply_total').text(row.apply_total || '');
-            $('#view_commutation').text(row.commutation || '');
+            const requestedDisplay = row.funding_display?.requested;
+            const requestedRows = row.requested_funding?.requested_active || row.requested_funding?.requested || [];
+            const requested = requestedDisplay
+                ? {
+                    vl: Number(requestedDisplay.vl || 0),
+                    sl: Number(requestedDisplay.sl || 0),
+                    sil: Number(requestedDisplay.sil || 0),
+                    unpaid: Number(requestedDisplay.unpaid || 0),
+                    other: Number(requestedDisplay.other || 0)
+                }
+                : { vl: 0, sl: 0, sil: 0, unpaid: 0, other: 0 };
+            if (!requestedDisplay) {
+                requestedRows.forEach(function (item) {
+                    const key = item.funding_kind === 'leave_credit' ? String(item.bucket || '').toLowerCase() : item.funding_kind;
+                    if (Object.prototype.hasOwnProperty.call(requested, key)) {
+                        requested[key] += Number(item.days || 0);
+                    }
+                });
+            }
+            const requestedPaid = Number(requestedDisplay?.paid_total ?? (requested.vl + requested.sl + requested.sil));
+            $('#view_requested_vl').text(requested.vl.toFixed(3));
+            $('#view_requested_sl').text(requested.sl.toFixed(3));
+            $('#view_requested_sil').text(requested.sil.toFixed(3));
+            $('#view_requested_paid').text(requestedPaid.toFixed(3));
+            $('#view_requested_unpaid').text(requested.unpaid.toFixed(3));
+            $('#view_requested_other').text(requested.other.toFixed(3));
+            $('#view_available_vl').text(Number(row.available_vl || 0).toFixed(3));
+            $('#view_available_sl').text(Number(row.available_sl || 0).toFixed(3));
+            $('#view_available_sil').text(Number(row.available_sil || 0).toFixed(3));
+            $('#view_reserved_vl').text(Number(row.reserved_vl || 0).toFixed(3));
+            $('#view_reserved_sl').text(Number(row.reserved_sl || 0).toFixed(3));
+            $('#view_reserved_sil').text(Number(row.reserved_sil || 0).toFixed(3));
             $('#view_spentname').text(row.spentname || '');
             $('#view_purpose').text(row.purpose || '');
             $('#view_recommended_by').text(row.recommended_by || '');
             $('#view_superior_remark').text(row.superior_remark || '');
             $('#view_status').html(renderStatusBadge(row.status || ''));
 
-            $('#approved_with_pay').val(Number(row.approved_with_pay || 0).toFixed(2));
-            $('#approved_without_pay').val(Number(row.approved_without_pay || 0).toFixed(2));
-            $('#approved_others').val(Number(row.approved_others || 0).toFixed(2));
+            const display = row.funding_display || {};
+            const final = display.final || null;
+            const finalValues = final || requested;
+            $('#approved_vl').val(Number(finalValues.vl || 0).toFixed(3));
+            $('#approved_sl').val(Number(finalValues.sl || 0).toFixed(3));
+            $('#approved_sil').val(Number(finalValues.sil || 0).toFixed(3));
+            $('#approved_unpaid').val(Number(finalValues.unpaid || 0).toFixed(3));
+            $('#approved_other').val(Number(finalValues.other || 0).toFixed(3));
+            $('#funding_version').val(row.funding_version || row.requested_funding?.requested_version || 0);
+            $('#funding_reason').val(display.funding_reason || '');
             $('#approved_others_text').val(row.approved_others_text || '');
             $('#hr_remark').val(row.hr_remark || '');
+            $('#view_final_paid').text(Number(final?.paid_total || 0).toFixed(3));
+            $('#view_final_unpaid').text(Number(final?.unpaid || 0).toFixed(3));
+            $('#view_final_other').text(Number(final?.other || 0).toFixed(3));
+            $('#view_approved_vl').text(final ? Number(final.vl || 0).toFixed(3) : '—');
+            $('#view_approved_sl').text(final ? Number(final.sl || 0).toFixed(3) : '—');
+            $('#view_approved_sil').text(final ? Number(final.sil || 0).toFixed(3) : '—');
+            $('#view_approved_others_text').text(row.approved_others_text || '—');
+            $('#view_funding_reason').text(display.funding_reason || '—');
+            $('#view_approval_actor').text(row.approval_actor || '—');
+            $('#view_hr_remark').text(row.hr_remark || '—');
+            fillScheduleReview(row.schedule_review || {});
 
             toggleModalActionState(pending);
             leaveActionModalInstance.show();
@@ -477,13 +560,22 @@ function viewLeave(id) {
 function toggleModalActionState(isPending) {
     const canApprove = isPending && PERMISSIONS.approve;
     const canDisapprove = isPending && PERMISSIONS.disapprove;
-    const allowEdit = canApprove || canDisapprove;
+    const allowEdit = canApprove;
 
-    $('#approved_with_pay').prop('readonly', !allowEdit);
-    $('#approved_without_pay').prop('readonly', !allowEdit);
-    $('#approved_others').prop('readonly', !allowEdit);
+    ['vl', 'sl', 'sil', 'unpaid', 'other'].forEach(function (key) {
+        $(`label[for="approved_${key}"]`).text(`${allowEdit ? 'Final' : 'Approved'} ${key.toUpperCase()}`);
+    });
+
+    $('#approved_vl').prop('readonly', !allowEdit);
+    $('#approved_sl').prop('readonly', !allowEdit);
+    $('#approved_sil').prop('readonly', !allowEdit);
+    $('#approved_unpaid').prop('readonly', !allowEdit);
+    $('#approved_other').prop('readonly', !allowEdit);
     $('#approved_others_text').prop('readonly', !allowEdit);
+    $('#funding_reason').prop('readonly', !allowEdit);
     $('#hr_remark').prop('readonly', !allowEdit);
+    $('.hr-final-edit-fields').toggle(allowEdit);
+    $('.hr-final-readonly').toggle(!isPending);
 
     $('#btnApproveLeave').toggle(canApprove);
     $('#btnDisapproveLeave').toggle(canDisapprove);
@@ -502,9 +594,13 @@ function approveLeave() {
         data: {
             _token: CSRF,
             id: id,
-            approved_with_pay: $('#approved_with_pay').val(),
-            approved_without_pay: $('#approved_without_pay').val(),
-            approved_others: $('#approved_others').val(),
+            funding_version: $('#funding_version').val(),
+            approved_vl: $('#approved_vl').val(),
+            approved_sl: $('#approved_sl').val(),
+            approved_sil: $('#approved_sil').val(),
+            approved_unpaid: $('#approved_unpaid').val(),
+            approved_other: $('#approved_other').val(),
+            funding_reason: $('#funding_reason').val(),
             approved_others_text: $('#approved_others_text').val(),
             hr_remark: $('#hr_remark').val()
         },
@@ -514,12 +610,23 @@ function approveLeave() {
             loadActiveLeaveTab();
         },
         errorCallback: function (xhr) {
-            const message = xhr?.responseJSON?.message
-                || xhr?.responseJSON?.errors?.approved_with_pay?.[0]
-                || xhr?.responseJSON?.errors?.approved_without_pay?.[0]
-                || xhr?.responseJSON?.errors?.approved_others?.[0]
-                || xhr?.responseJSON?.errors?.approved_others_text?.[0]
-                || 'Approve failed.';
+            const response = xhr?.responseJSON || {};
+            const status = Number(xhr?.status || 0);
+            let message = 'Unable to approve the leave request. Please refresh and try again.';
+
+            if (status === 422) {
+                message = response.errors?.approved_vl?.[0]
+                    || response.errors?.approved_sl?.[0]
+                    || response.errors?.approved_sil?.[0]
+                    || response.errors?.funding_reason?.[0]
+                    || response.errors?.approved_others_text?.[0]
+                    || response.message
+                    || 'Please review the leave approval values.';
+            } else if (status === 409) {
+                message = response.message || 'The leave funding changed while this review was open. Reload before approving.';
+            } else if (status === 403) {
+                message = 'You are not authorized to approve this leave request.';
+            }
 
             Swal.fire('Error', message, 'error');
         }

@@ -61,7 +61,7 @@
                             <th width="70">No.</th>
                             <th width="140">Filing Date</th>
                             <th width="180">Inclusive Date</th>
-                            <th width="90" class="text-center">NWD</th>
+                            <th width="160" class="text-center">Number of Working Days</th>
                             <th width="110" class="text-center">Leave Day</th>
                             <th width="120">Status</th>
                             <th width="150" class="text-end">Action</th>
@@ -291,8 +291,8 @@
 
                                 <div class="leave-grid-3">
                                     <div>
-                                        <label class="form-label" for="nwd">No. of Working Days Applied For</label>
-                                        <input type="number" step="0.001" min="0" class="form-control" name="nwd" id="nwd" placeholder="0.000">
+                                        <label class="form-label" for="nwd">Number of Working Days</label>
+                                        <input type="number" step="0.001" min="0" class="form-control" name="nwd" id="nwd" placeholder="0.000" readonly>
                                     </div>
 
                                     <div>
@@ -374,21 +374,35 @@
 
                                         <div class="alert alert-warning py-2 px-3 mt-2 mb-3 d-none" id="leaveCreditWarning" role="alert"></div>
 
-                                        <label class="form-label" for="apply_sl">No. Apply Leave</label>
+                                        <label class="form-label" for="apply_sl">Requested Funding</label>
                                         <div class="row g-2 mb-3">
                                             <div class="col-4">
-                                                <input type="number" step="0.001" min="0" class="form-control" name="apply_sl" id="apply_sl" placeholder="SL" readonly>
+                                                <label class="small text-muted" for="apply_sl">SL</label>
+                                                <input type="number" step="0.001" min="0" class="form-control" name="requested_sl" id="apply_sl" placeholder="SL">
                                             </div>
                                             <div class="col-4">
-                                                <input type="number" step="0.001" min="0" class="form-control" name="apply_vl" id="apply_vl" placeholder="VL" readonly>
+                                                <label class="small text-muted" for="apply_vl">VL</label>
+                                                <input type="number" step="0.001" min="0" class="form-control" name="requested_vl" id="apply_vl" placeholder="VL">
                                             </div>
                                             <div class="col-4 leave-sil-column d-none">
-                                                <input type="number" step="0.001" min="0" class="form-control" name="apply_sil" id="apply_sil" placeholder="SIL" readonly>
+                                                <label class="small text-muted" for="apply_sil">SIL</label>
+                                                <input type="number" step="0.001" min="0" class="form-control" name="requested_sil" id="apply_sil" placeholder="SIL">
                                             </div>
                                             <div class="col-4">
+                                                <label class="small text-muted" for="requested_unpaid">Unpaid</label>
+                                                <input type="number" step="0.001" min="0" class="form-control" name="requested_unpaid" id="requested_unpaid" placeholder="Unpaid">
+                                            </div>
+                                            <div class="col-4">
+                                                <label class="small text-muted" for="requested_other">Other</label>
+                                                <input type="number" step="0.001" min="0" class="form-control" name="requested_other" id="requested_other" placeholder="Other">
+                                            </div>
+                                            <div class="col-4">
+                                                <label class="small text-muted" for="apply_total">Total</label>
                                                 <input type="number" step="0.001" min="0" class="form-control" name="apply_total" id="apply_total" placeholder="Total" readonly>
                                             </div>
                                         </div>
+                                        <input type="hidden" name="funding_version" id="funding_version" value="0">
+                                        <div class="small text-muted">The server recalculates working days from the effective schedule and holidays.</div>
                                     </div>
 
                                     <div class="leave-subpanel">
@@ -672,8 +686,10 @@ window.pageConfig = {
         list: @json(route('employee_page.filling.leave.list')),
         store: @json(route('employee_page.filling.leave.store')),
         balance: @json(route('employee_page.filling.leave.balance')),
+        proposal: @json(route('employee_page.filling.leave.proposal')),
         employees: @json(route('employee_page.filling.leave.employees')),
         show: @json(route('employee_page.filling.leave.show', ['leave' => '__ID__'])),
+        details: @json(route('employee_page.filling.leave.details', ['leave' => '__ID__'])),
         update: @json(route('employee_page.filling.leave.update', ['leave' => '__ID__'])),
         destroy: @json(route('employee_page.filling.leave.destroy', ['leave' => '__ID__'])),
         dtrForm: @json(route('employee_page.filling.leave.dtr-form', ['leave' => '__ID__'])),

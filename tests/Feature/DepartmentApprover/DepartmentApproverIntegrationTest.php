@@ -2934,6 +2934,17 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $this->filer->update(['dept' => $this->department->id, 'branch' => $branchId]);
         $this->head->update(['dept' => $this->department->id, 'branch' => $branchId]);
         $this->substitute->update(['dept' => $this->department->id, 'branch' => $branchId]);
+        foreach (range(1, 7) as $day) {
+            DB::table('emsched')->insert([
+                'emid' => $this->filer->id,
+                'sday' => $day,
+                'sinam' => '08:00',
+                'soutam' => '12:00',
+                'sinpm' => '13:00',
+                'soutpm' => '17:00',
+                'effective_date' => '2020-01-01',
+            ]);
+        }
         DB::table('emleaverec')->insert([
             'emid' => $this->filer->dtrid,
             'yrleave' => now()->year,
