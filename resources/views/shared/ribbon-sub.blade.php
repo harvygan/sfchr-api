@@ -403,10 +403,10 @@
           </a>
           @endcan
           @can('view overtime request transaction')
-          <a class="rb-tile" href="{{ url('/transaction/dtr_filling/overtime_request') }}">
+          <a class="rb-tile" data-live-notification-category="overtime_request" href="{{ url('/transaction/dtr_filling/overtime_request') }}">
             <i class="fi-rr-badge-check" data-rb-icon="/images/transaction-icons/overtime.png"></i><span>Overtime Request</span>
             @if($backOfficeNotificationState['categories']['overtime_request']['has_unread'] ?? false)
-              <span class="rb-tile-dot" aria-label="Pending HR overtime request approvals"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="overtime_request" aria-label="Pending HR overtime request approvals"></span>
             @endif
           </a>
           @endcan
@@ -676,10 +676,10 @@
         <div class="rb-group-title">Overtime</div>
         <div class="rb-group-items">
           @can('employee approval overtime request')
-          <a class="rb-tile" href="{{ route('employee_page.approval.overtime_request.index') }}">
+          <a class="rb-tile" data-live-notification-category="employee_overtime_request" href="{{ route('employee_page.approval.overtime_request.index') }}">
             <i class="fi-rr-time-past" data-rb-icon="/images/transaction-icons/overtime.png"></i><span>Overtime Request</span>
             @if(($employeeApprovalCounts['overtime_request'] ?? 0) > 0)
-              <span class="rb-tile-dot" aria-label="Pending overtime request approvals"></span>
+              <span class="rb-tile-dot" data-notification-dot-category="employee_overtime_request" aria-label="Pending overtime request approvals"></span>
             @endif
           </a>
           @endcan

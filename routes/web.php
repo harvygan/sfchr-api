@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\LoginController;
 use Illuminate\Support\Facades\Auth;
 
 use App\Http\Controllers\Auth\ChangePasswordController;
+use App\Http\Controllers\BackOfficeNotificationStatusController;
 
 //setup
 use App\Http\Controllers\Pages\Setup\DepartmentController;
@@ -175,6 +176,10 @@ Route::middleware(['auth', 'backoffice.notifications.read'])->group(function () 
 
     Route::post('change-password', [ChangePasswordController::class, 'update'])
         ->name('change-password.update');
+
+    Route::get('notification-status/overtime-request', [BackOfficeNotificationStatusController::class, 'overtimeRequest'])
+        ->middleware('backoffice.context')
+        ->name('backoffice.notifications.overtime-request');
 
 Route::prefix('employee_page')
     ->name('employee_page.')
@@ -730,6 +735,10 @@ Route::prefix('employee_page')
                     ->group(function () {
                         Route::get('index', 'index')
                             ->name('index')
+                            ->middleware('permission:employee approval overtime request');
+
+                        Route::get('notification-status', [BackOfficeNotificationStatusController::class, 'employeeOvertimeRequest'])
+                            ->name('notification-status')
                             ->middleware('permission:employee approval overtime request');
 
                         Route::get('list', 'list')

@@ -187,7 +187,7 @@
               <span class="rb-tab-label rb-tab-label--full">Approval</span>
               <span class="rb-tab-label rb-tab-label--short">Approval</span>
               @if($employeeApprovalHasPending)
-                  <span class="rb-tab-dot" aria-label="Pending approvals"></span>
+                  <span class="rb-tab-dot" aria-label="Pending approvals" data-notification-tab-dot="employee_overtime_request"></span>
               @endif
             </button>
             @endcan
@@ -292,6 +292,16 @@
     </script>
     <script src="{{ asset('js/shared/change-password.js') }}"></script>
     <script src="{{ asset('js/shared/employee-profile.js') }}"></script>
+    @if($isBackOfficeContext || $isEmployeeContext)
+        <script>
+            window.backOfficeNotificationPilotConfig = {
+                backOfficeOvertimeRequestUrl: @json($isBackOfficeContext ? route('backoffice.notifications.overtime-request') : null),
+                employeeOvertimeRequestUrl: @json($isEmployeeContext ? route('employee_page.approval.overtime_request.notification-status') : null),
+                pollIntervalMs: 5000
+            };
+        </script>
+        <script src="{{ asset('js/shared/backoffice-notification-pilot.js') }}"></script>
+    @endif
 @endpush
 
 @if($employeeProfile)
