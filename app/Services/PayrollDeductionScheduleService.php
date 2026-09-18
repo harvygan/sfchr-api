@@ -262,7 +262,11 @@ final class PayrollDeductionScheduleService
         if (Schema::hasColumn('payrelease', 'payroll_coverage_type')) {
             if ($coverageType === 'cutoff') {
                 $query->where(function ($scope) {
-                    $scope->whereNull('payroll_coverage_type')->orWhere('payroll_coverage_type', 'cutoff');
+                    // Regular payroll ownership is still year + month + cutoff.
+                    // Legacy rows are NULL, and custom coverage rows may use the
+                    // same payroll cutoff as their ownership period.
+                    $scope->whereNull('payroll_coverage_type')
+                        ->orWhereIn('payroll_coverage_type', ['cutoff', 'custom']);
                 });
             } else {
                 $query->where('payroll_coverage_type', $coverageType);

@@ -18,7 +18,8 @@ function escapeHtml(value) {
 
 function badge(status) {
     const colors = { pending: 'warning', approved: 'info', ongoing: 'primary', fully_paid: 'success', rejected: 'danger', cancelled: 'secondary' };
-    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(String(status || '').replaceAll('_', ' '))}</span>`;
+    const label = status === 'rejected' ? 'Disapproved' : String(status || '').replaceAll('_', ' ');
+    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(label)}</span>`;
 }
 
 function initSelect2() {
@@ -158,7 +159,7 @@ function actionButtons(row) {
                 type="button"
                 class="btn btn-sm btn-outline-danger btn-reject-ca"
                 data-id="${row.id}"
-                title="Reject"
+                title="Disapprove"
             >
                 <i class="fas fa-trash"></i>
             </button>
@@ -212,7 +213,7 @@ function loadAdditionalRequests() {
         const status = $('#additionalRequestStatus').val() || 'pending';
         additionalRequestTable.settings()[0].oLanguage.sEmptyTable = status === 'pending' ? 'No pending additional deduction requests.' : 'No additional deduction requests found.';
         additionalRequestTable.clear();
-        rows.forEach((row, index) => additionalRequestTable.row.add([index + 1, `#${row.id}`, escapeHtml(row.employee_name || `Employee #${row.employee_id}`), `#${row.cash_advance_id || '-'}`, `#${row.charge_id || '-'}`, money(row.approved_cash_advance_amount), money(row.remaining_balance), money(row.base_deduction), money(row.current_additional_recurring_deduction), money(row.requested_amount), escapeHtml(row.requested_effective_date || ''), badge(row.status), escapeHtml(row.requested_at || ''), row.status === 'pending' ? `<button type="button" class="btn btn-sm btn-outline-primary btn-review-additional" data-id="${row.id}" data-amount="${row.requested_amount}" data-date="${row.requested_effective_date || ''}" data-name="${escapeHtml(row.employee_name || '')}">Review</button>` : '']));
+        rows.forEach((row, index) => additionalRequestTable.row.add([index + 1, `#${row.id}`, escapeHtml(row.employee_name || `Employee #${row.employee_id}`), `#${row.cash_advance_id || '-'}`, `#${row.charge_id || '-'}`, money(row.approved_cash_advance_amount), money(row.remaining_balance), money(row.base_deduction), money(row.current_additional_recurring_deduction), money(row.requested_amount), escapeHtml(row.requested_effective_cutoff_label || row.requested_effective_date || ''), badge(row.status), escapeHtml(row.requested_at || ''), row.status === 'pending' ? `<button type="button" class="btn btn-sm btn-outline-primary btn-review-additional" data-id="${row.id}" data-amount="${row.requested_amount}" data-cutoff-label="${escapeHtml(row.requested_effective_cutoff_label || row.requested_effective_date || '')}" data-name="${escapeHtml(row.employee_name || '')}">Review</button>` : '']));
         additionalRequestTable.draw();
         const pendingCount = Number(response.pending_count ?? (status === 'pending' ? rows.length : 0));
         $('#additionalRequestCount').text(`${pendingCount} pending`);
@@ -221,7 +222,22 @@ function loadAdditionalRequests() {
 }
 
 function openAdditionalReview(button) {
-    selectedAdditional = $(button).data(); $('#reviewAdditionalId').val(selectedAdditional.id); $('#reviewAdditionalAmount').val(selectedAdditional.amount); $('#reviewAdditionalDate').val(selectedAdditional.date); $('#reviewAdditionalRemarks').val(''); $('#reviewAdditionalInfo').text(`${selectedAdditional.name || 'Employee'} requested ${money(selectedAdditional.amount)} effective ${selectedAdditional.date || 'date not provided'}.`); $('#reviewAdditionalDeductionModal').modal('show');
+    selectedAdditional = $(button).data();
+    $.get(ROUTES.additionalCutoffs.replace('__ID__', selectedAdditional.id)).done(function (response) {
+        const cutoffs = response.data || [];
+        if (!cutoffs.length) {
+            Swal.fire('Cutoff No Longer Available', 'No unposted, unreleased scheduled cutoff remains. The request cannot be approved retroactively.', 'warning');
+            return;
+        }
+        $('#reviewAdditionalId').val(selectedAdditional.id);
+        $('#reviewAdditionalAmount').val(selectedAdditional.amount);
+        $('#reviewAdditionalCutoff').html('<option value="">Select an available cutoff</option>' + cutoffs.map(cutoff => `<option value="${escapeHtml(cutoff.key)}">${escapeHtml(cutoff.label)}</option>`).join(''));
+        const requestedIsAvailable = cutoffs.some(cutoff => cutoff.key === response.requested_cutoff);
+        $('#reviewAdditionalCutoff').val(requestedIsAvailable ? response.requested_cutoff : '');
+        $('#reviewAdditionalRemarks').val('');
+        $('#reviewAdditionalInfo').text(`${selectedAdditional.name || 'Employee'} requested ${money(selectedAdditional.amount)} effective ${response.requested_cutoff_label || selectedAdditional.cutoffLabel || 'cutoff not provided'}.${requestedIsAvailable ? '' : ' That cutoff is no longer available; explicitly select a later valid cutoff or disapprove the request.'}`);
+        $('#reviewAdditionalDeductionModal').modal('show');
+    }).fail(xhr => validationError(xhr, 'Failed to load available Cash Advance cutoffs.'));
 }
 
 function amortizationPreview() {
@@ -318,6 +334,7 @@ function showDetails(id) {
                 <div class="col-md-4"><small class="text-muted">Requested</small><div class="fw-semibold">${money(row.requested_amount)}</div></div>
                 <div class="col-md-4"><small class="text-muted">Status</small><div>${badge(row.status)}</div></div>
                 <div class="col-md-4"><small class="text-muted">Effective Recurring Deduction</small><div class="fw-semibold">${money(row.effective_recurring_deduction)}</div></div>
+                <div class="col-md-4"><small class="text-muted">Additional Effective Cutoff</small><div class="fw-semibold">${escapeHtml(row.additional_deduction_effective_cutoff_label || '')}</div></div>
                 <div class="col-md-4"><small class="text-muted">Projected Remaining Payments</small><div class="fw-semibold">${escapeHtml(row.projected_remaining_payment_count || 0)}</div></div>
                 <div class="col-md-4"><small class="text-muted">Projected Completion</small><div class="fw-semibold">${escapeHtml(row.projected_completion_date || '')}</div></div>
                 <div class="col-md-12"><small class="text-muted">Purpose</small><div>${escapeHtml(row.purpose)}</div></div>
@@ -374,7 +391,7 @@ $(function () {
     $(document).on('click', '.btn-review-additional', function () { openAdditionalReview(this); });
     $('#reviewAdditionalDeductionForm').on('submit', function (event) { event.preventDefault(); if (!PERMISSIONS.additionalApprove) return; const id = $('#reviewAdditionalId').val(); $.ajax({ type: 'POST', url: ROUTES.additionalApprove.replace('__ID__', id), data: $(this).serialize(), headers: { 'X-CSRF-TOKEN': CSRF }, success: function (response) { $('#reviewAdditionalDeductionModal').modal('hide'); Swal.fire('Approved', response.message || 'Additional deduction approved.', 'success'); loadAdditionalRequests(); loadRows(); }, error: xhr => validationError(xhr, 'Failed to approve additional deduction.') }); });
     $('#btnRejectAdditional').on('click', function () { $('#rejectAdditionalId').val($('#reviewAdditionalId').val()); $('#reviewAdditionalDeductionModal').modal('hide'); $('#rejectAdditionalDeductionModal').modal('show'); });
-    $('#rejectAdditionalDeductionForm').on('submit', function (event) { event.preventDefault(); if (!PERMISSIONS.additionalReject) return; const id = $('#rejectAdditionalId').val(); $.ajax({ type: 'POST', url: ROUTES.additionalReject.replace('__ID__', id), data: $(this).serialize(), headers: { 'X-CSRF-TOKEN': CSRF }, success: function (response) { $('#rejectAdditionalDeductionModal').modal('hide'); Swal.fire('Rejected', response.message || 'Additional deduction rejected.', 'success'); loadAdditionalRequests(); }, error: xhr => validationError(xhr, 'Failed to reject additional deduction.') }); });
+    $('#rejectAdditionalDeductionForm').on('submit', function (event) { event.preventDefault(); if (!PERMISSIONS.additionalReject) return; const id = $('#rejectAdditionalId').val(); $.ajax({ type: 'POST', url: ROUTES.additionalReject.replace('__ID__', id), data: $(this).serialize(), headers: { 'X-CSRF-TOKEN': CSRF }, success: function (response) { $('#rejectAdditionalDeductionModal').modal('hide'); Swal.fire('Disapproved', response.message || 'Additional deduction disapproved.', 'success'); loadAdditionalRequests(); }, error: xhr => validationError(xhr, 'Failed to disapprove additional deduction.') }); });
 
     $('#approveCashAdvanceForm').on('submit', function (event) {
         event.preventDefault();

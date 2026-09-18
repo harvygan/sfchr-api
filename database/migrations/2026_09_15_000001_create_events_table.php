@@ -53,11 +53,9 @@ return new class extends Migration
 
     public function down(): void
     {
-        if (Schema::hasTable('role_has_permissions') && Schema::hasTable('permissions')) {
-            $ids = DB::table('permissions')->whereIn('name', ['view events', 'create events', 'update events', 'delete events'])->pluck('id');
-            DB::table('role_has_permissions')->whereIn('permission_id', $ids)->delete();
-            DB::table('permissions')->whereIn('id', $ids)->delete();
-        }
+        // Permission rows are shared application data and may have been
+        // assigned or edited after this migration ran. Never delete them as a
+        // side effect of rolling back the Events table.
         Schema::dropIfExists('events');
     }
 };

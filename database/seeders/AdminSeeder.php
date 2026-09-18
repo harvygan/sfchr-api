@@ -44,7 +44,9 @@ class AdminSeeder extends Seeder
 
         // 3️⃣ Assign all permissions to Admin Role
         $adminRole->syncPermissions(
-            Permission::whereIn('permission_context', [Permission::CONTEXT_ADMIN, Permission::CONTEXT_SHARED])->get()
+            Permission::whereIn('permission_context', [Permission::CONTEXT_ADMIN, Permission::CONTEXT_SHARED])
+                ->whereNotIn('name', PermissionContextSeeder::LEAVE_CREDIT_POLICY_PERMISSIONS)
+                ->get()
         );
     }
 }

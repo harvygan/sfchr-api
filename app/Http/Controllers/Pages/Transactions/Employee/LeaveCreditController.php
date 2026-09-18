@@ -8,20 +8,22 @@ use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
-use App\Models\EmployeeSalaryModel;
-use App\Models\Emleaverec;
+use App\Services\Leave\LeaveCreditBalanceService;
 use App\Services\System\ActivityLogger;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class LeaveCreditController extends Controller
 {
     private const MODULE_KEY = 'employee_leave_credit';
 
     public function __construct(
-        private readonly ActivityLogger $activityLogger
+        private readonly ActivityLogger $activityLogger,
+        private readonly LeaveCreditBalanceService $leaveCreditBalanceService
     )
     {
         $this->middleware('permission:view leave credit')->only([
@@ -77,10 +79,16 @@ class LeaveCreditController extends Controller
             'department_id' => ['nullable', 'integer'],
             'year'          => ['required', 'integer', 'min:2000', 'max:2100'],
             'mode'          => ['nullable', 'in:annually,monthly'],
+            'as_of_date'    => ['nullable', 'date'],
         ]);
 
         $year = (int) $validated['year'];
-        $mode = $validated['mode'] ?? 'annually';
+        $today = CarbonImmutable::today();
+        $asOf = ! empty($validated['as_of_date'])
+            ? CarbonImmutable::parse($validated['as_of_date'])
+            : ($year < $today->year
+                ? CarbonImmutable::create($year, 12, 31)
+                : ($year > $today->year ? CarbonImmutable::create($year, 1, 1) : $today));
 
         $employees = EmployeeModel::query()
             ->select([
@@ -103,60 +111,90 @@ class LeaveCreditController extends Controller
             ->orderBy('mname')
             ->get();
 
-        $dtrIds = $employees->pluck('dtrid')->filter()->unique()->values();
-        $employeeIds = $employees->pluck('id')->filter()->unique()->values();
-
-        $leaveMap = Emleaverec::query()
-            ->where('yrleave', $year)
-            ->whereIn('emid', $dtrIds)
-            ->get()
-            ->keyBy('emid');
-
-        $salaryMap = EmployeeSalaryModel::query()
-            ->from('emsalary as es')
-            ->leftJoin('salarygrade as sg', 'sg.id', '=', 'es.salid')
-            ->whereIn('es.emid', $employeeIds)
-            ->get([
-                'es.emid',
-                DB::raw('COALESCE(sg.dayamt, 0) as dayamt'),
-            ])
-            ->keyBy('emid');
-
-        $rows = $employees->map(function ($employee, $index) use ($leaveMap, $salaryMap, $mode) {
-            $leave = $leaveMap->get($employee->dtrid);
-            $salary = $salaryMap->get($employee->id);
-
-            $remVl = (float) ($leave->remvleave ?? 0);
-            $remSl = (float) ($leave->remsleave ?? 0);
-            $monthlyVl = (float) ($leave->vacleave ?? 0);
-            $monthlySl = (float) ($leave->sickleave ?? 0);
-            $monthEffect = isset($leave->montheffect) ? (int) $leave->montheffect : null;
-
-            $monthsCovered = $monthEffect ? max(13 - max($monthEffect, 1), 0) : 0;
-
-            $annually = $mode === 'monthly'
-                ? ($monthlyVl + $monthlySl)
-                : (($monthlyVl + $monthlySl) * $monthsCovered);
-
-            $total = $remVl + $remSl + $annually;
-            $salaryDay = (float) ($salary->dayamt ?? 0);
-            $pesoEquivalent = $total * $salaryDay;
+        $rows = $employees->map(function ($employee, $index) use ($year, $asOf) {
+            $balance = $this->leaveCreditBalanceService->calculate($employee, $year, $asOf);
 
             return [
                 'no'            => $index + 1,
                 'employee_id'   => (int) $employee->id,
                 'employee_name' => $this->employeeName($employee),
-                'rem_vl'        => $remVl,
-                'rem_sl'        => $remSl,
-                'monthly_vl'    => $monthlyVl,
-                'monthly_sl'    => $monthlySl,
-                'annually'      => $annually,
-                'total'         => $total,
-                'salary_day'    => $salaryDay,
-                'peso_equivalent' => $pesoEquivalent,
-                'effectivity'   => $this->monthName($monthEffect),
-                'montheffect'   => $monthEffect,
+                'configured'    => $balance['configured'],
+                'integrity_error' => $balance['integrity_error'],
+                'rem_vl'        => $balance['opening_vl'],
+                'rem_sl'        => $balance['opening_sl'],
+                'rem_sil'       => $balance['opening_sil'],
+                'monthly_vl'    => $balance['monthly_accrual_vl'],
+                'monthly_sl'    => $balance['monthly_accrual_sl'],
+                'monthly_sil'   => $balance['monthly_accrual_sil'],
+                'annually'      => $balance['projected_year_total'],
+                'total'         => $balance['projected_year_entitlement'],
+                'total_all_buckets' => $balance['projected_year_entitlement_all_buckets'],
+                'remaining_vl'  => $balance['display_remaining_vl'],
+                'remaining_sl'  => $balance['display_remaining_sl'],
+                'remaining_sil' => $balance['display_remaining_sil'],
+                'available_vl'  => $balance['display_available_vl'],
+                'available_sl'  => $balance['display_available_sl'],
+                'available_sil' => $balance['display_available_sil'],
+                'salary_day'    => $balance['daily_salary'],
+                'peso_equivalent' => $balance['remaining_leave_value'],
+                'effectivity'   => $this->monthName($balance['stored_effectivity_month']),
+                'montheffect'   => $balance['effectivity_month'],
+                'as_of_date'    => $balance['as_of_date'],
+                'warnings'      => $balance['integrity_warnings'],
+                'snapshot_id'   => $balance['snapshot_id'],
+                'snapshot_source' => $balance['snapshot_source'],
+                'accrual_method' => $balance['accrual_method'],
+                'domain_version' => $balance['domain_version'],
+                'is_sil_aware' => $balance['is_sil_aware'],
+                'earned_vl'     => $balance['earned_vl'],
+                'earned_sl'     => $balance['earned_sl'],
+                'earned_sil'    => $balance['earned_sil'],
+                'consumed_vl'   => $balance['consumed_vl'],
+                'consumed_sl'   => $balance['consumed_sl'],
+                'consumed_sil'  => $balance['consumed_sil'],
+                'adjustment_vl' => $balance['adjustment_vl'],
+                'adjustment_sl' => $balance['adjustment_sl'],
+                'adjustment_sil' => $balance['adjustment_sil'],
+                'reserved_vl'   => $balance['reserved_vl'],
+                'reserved_sl'   => $balance['reserved_sl'],
+                'reserved_sil'  => $balance['reserved_sil'],
+                'remaining_value' => $balance['remaining_leave_value'],
             ];
+        });
+
+        $employeeIds = $rows->pluck('employee_id')->filter()->unique()->values();
+        $snapshots = $employeeIds->isEmpty()
+            ? collect()
+            : DB::table('leave_credit_year_snapshots')
+                ->whereIn('employee_id', $employeeIds->all())
+                ->where('credit_year', $year)
+                ->get([
+                    'id', 'employee_id', 'source', 'policy_id', 'policy_name_snapshot', 'accrual_method',
+                    'effectivity_basis', 'resolved_effectivity_month',
+                ]);
+        $snapshotsById = $snapshots->keyBy('id');
+        $snapshotsByEmployee = $snapshots->keyBy('employee_id');
+
+        $rows = $rows->map(function (array $row) use ($snapshotsById, $snapshotsByEmployee): array {
+            $snapshot = $row['snapshot_id'] === null
+                ? $snapshotsByEmployee->get((int) $row['employee_id'])
+                : ($snapshotsById->get((int) $row['snapshot_id']) ?? $snapshotsByEmployee->get((int) $row['employee_id']));
+            $source = $snapshot?->source ?? $row['snapshot_source'];
+
+            return array_merge($row, [
+                'source' => $source,
+                'source_label' => $source === 'policy'
+                    ? 'Policy Snapshot'
+                    : ($source === 'legacy' ? 'Legacy Monthly' : 'Not configured'),
+                'policy_id' => $snapshot?->policy_id,
+                'policy_name' => $snapshot?->policy_name_snapshot,
+                'accrual_method' => $snapshot?->accrual_method ?? ($row['accrual_method'] ?? null),
+                'accrual_method_label' => $this->accrualMethodLabel($snapshot?->accrual_method ?? ($row['accrual_method'] ?? null)),
+                'effectivity_basis' => $snapshot?->effectivity_basis,
+                'effectivity_label' => $this->effectivityLabel($snapshot?->effectivity_basis),
+                'effectivity_month' => $snapshot?->resolved_effectivity_month ?? $row['montheffect'],
+                'editable' => $source !== 'policy',
+            ]);
         });
 
         return response()->json([
@@ -170,11 +208,11 @@ class LeaveCreditController extends Controller
             'year'                     => ['required', 'integer', 'min:2000', 'max:2100'],
             'items'                    => ['required', 'array'],
             'items.*.employee_id'      => ['nullable', 'integer'],
-            'items.*.rem_vl'           => ['nullable', 'numeric', 'min:0'],
-            'items.*.rem_sl'           => ['nullable', 'numeric', 'min:0'],
-            'items.*.monthly_vl'       => ['nullable', 'numeric', 'min:0'],
-            'items.*.monthly_sl'       => ['nullable', 'numeric', 'min:0'],
-            'items.*.effectivity'      => ['nullable', 'string'],
+            'items.*.rem_vl'           => ['nullable', 'numeric', 'decimal:0,3', 'min:0'],
+            'items.*.rem_sl'           => ['nullable', 'numeric', 'decimal:0,3', 'min:0'],
+            'items.*.monthly_vl'       => ['nullable', 'numeric', 'decimal:0,3', 'min:0'],
+            'items.*.monthly_sl'       => ['nullable', 'numeric', 'decimal:0,3', 'min:0'],
+            'items.*.effectivity'      => ['nullable', 'string', 'in:January,February,March,April,May,June,July,August,September,October,November,December'],
         ]);
 
         $year = (int) $validated['year'];
@@ -220,6 +258,35 @@ class LeaveCreditController extends Controller
                 ->get()
                 ->keyBy('id');
 
+            $protectedEmployeeIds = ! Schema::hasTable('leave_credit_year_snapshots')
+                ? collect()
+                : $employeeMap
+                ->filter(fn (EmployeeModel $employee): bool => ! empty($employee->dtrid))
+                ->filter(function (EmployeeModel $employee) use ($year): bool {
+                    return DB::table('emleaverec as er')
+                        ->join('leave_credit_year_snapshots as snapshot', 'snapshot.emleaverec_id', '=', 'er.id')
+                        ->where('er.emid', $employee->dtrid)
+                        ->where('er.yrleave', $year)
+                        ->where('snapshot.employee_id', $employee->id)
+                        ->where('snapshot.credit_year', $year)
+                        ->where('snapshot.source', 'policy')
+                        ->exists();
+                })
+                ->keys()
+                ->values();
+
+            if ($protectedEmployeeIds->isNotEmpty()) {
+                DB::rollBack();
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Policy-initialized leave-credit years cannot be changed in the legacy Leave Credit editor.',
+                    'errors' => [
+                        'items' => ['Use the policy snapshot and later adjustment workflow for policy-initialized years.'],
+                    ],
+                ], 422);
+            }
+
             $savedCount = 0;
             $createdCount = 0;
             $updatedCount = 0;
@@ -255,16 +322,28 @@ class LeaveCreditController extends Controller
                     'montheffect' => $monthEffect,
                 ];
 
-                $existing = DB::table('emleaverec')
+                $existingRows = DB::table('emleaverec')
                     ->where('emid', $employee->dtrid)
                     ->where('yrleave', $year)
-                    ->first();
+                    ->orderBy('id')
+                    ->limit(2)
+                    ->get();
+
+                if ($existingRows->count() > 1) {
+                    $skipped[] = [
+                        'employee_id' => $employeeId,
+                        'reason' => 'duplicate_employee_year_leave_credit',
+                    ];
+                    continue;
+                }
+
+                $existing = $existingRows->first();
 
                 $oldValues = [
-                    'rem_vl' => round((float) ($existing->remvleave ?? 0), 2),
-                    'rem_sl' => round((float) ($existing->remsleave ?? 0), 2),
-                    'monthly_vl' => round((float) ($existing->vacleave ?? 0), 2),
-                    'monthly_sl' => round((float) ($existing->sickleave ?? 0), 2),
+                    'rem_vl' => round((float) ($existing->remvleave ?? 0), 3),
+                    'rem_sl' => round((float) ($existing->remsleave ?? 0), 3),
+                    'monthly_vl' => round((float) ($existing->vacleave ?? 0), 3),
+                    'monthly_sl' => round((float) ($existing->sickleave ?? 0), 3),
                     'montheffect' => isset($existing->montheffect) ? (int) $existing->montheffect : null,
                 ];
 
@@ -296,10 +375,10 @@ class LeaveCreditController extends Controller
                     'employee' => $employee,
                     'old' => $oldValues,
                     'new' => [
-                        'rem_vl' => round((float) $item['rem_vl'], 2),
-                        'rem_sl' => round((float) $item['rem_sl'], 2),
-                        'monthly_vl' => round((float) $item['monthly_vl'], 2),
-                        'monthly_sl' => round((float) $item['monthly_sl'], 2),
+                        'rem_vl' => round((float) $item['rem_vl'], 3),
+                        'rem_sl' => round((float) $item['rem_sl'], 3),
+                        'monthly_vl' => round((float) $item['monthly_vl'], 3),
+                        'monthly_sl' => round((float) $item['monthly_sl'], 3),
                         'montheffect' => $monthEffect,
                     ],
                 ];
@@ -424,6 +503,25 @@ class LeaveCreditController extends Controller
         return $map[$monthName] ?? null;
     }
 
+    private function accrualMethodLabel(?string $method): string
+    {
+        return match ($method) {
+            'monthly' => 'Monthly',
+            'annual_upfront' => 'Annual Upfront',
+            default => 'Not configured',
+        };
+    }
+
+    private function effectivityLabel(?string $basis): ?string
+    {
+        return match ($basis) {
+            'calendar_year' => 'Calendar Year',
+            'hire_month' => 'Hire Month',
+            'configured_month' => 'Configured Month',
+            default => null,
+        };
+    }
+
     private function resolveSaveActionKey(int $createdCount, int $updatedCount): string
     {
         if ($createdCount > 0 && $updatedCount === 0) {
@@ -511,7 +609,7 @@ class LeaveCreditController extends Controller
 
     private function formatAmount(float $value): string
     {
-        return number_format($value, 2, '.', '');
+        return number_format($value, 3, '.', '');
     }
 
     private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void

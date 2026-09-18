@@ -112,7 +112,7 @@ class RetentionApprovalService
         $reason = trim($reason);
 
         if ($reason === '') {
-            throw ValidationException::withMessages(['rejection_reason' => 'Rejection reason is required.']);
+            throw ValidationException::withMessages(['rejection_reason' => 'Disapproval reason is required.']);
         }
 
         return DB::transaction(function () use ($request, $employee, $reason, $actorUserId, $ipAddress, $userAgent) {
@@ -139,7 +139,7 @@ class RetentionApprovalService
             $this->requestService->writeHistory(
                 request: $fresh,
                 action: 'rejected',
-                description: sprintf('Employee rejected retention request: reference_no=%s, reason=%s.', $fresh->reference_no, $reason),
+                description: sprintf('Employee disapproved retention request: reference_no=%s, reason=%s.', $fresh->reference_no, $reason),
                 oldValues: $old,
                 newValues: $fresh->toArray(),
                 actorUserId: $actorUserId,
@@ -155,7 +155,7 @@ class RetentionApprovalService
     {
         if ((int) $request->employee_id !== (int) $employee->id) {
             throw ValidationException::withMessages([
-                'authorization' => 'You are not allowed to approve or reject this retention request.',
+                'authorization' => 'You are not allowed to approve or disapprove this retention request.',
             ]);
         }
     }

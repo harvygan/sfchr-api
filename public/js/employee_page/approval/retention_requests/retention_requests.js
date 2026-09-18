@@ -6,7 +6,7 @@
     const route = (url, id) => url.replace('__ID__', id);
     const money = value => Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const escapeHtml = value => $('<div>').text(value ?? '').html();
-    const badge = status => `<span class="badge bg-${{ pending: 'warning', approved: 'success', rejected: 'danger' }[status] || 'secondary'}">${escapeHtml(status)}</span>`;
+    const badge = status => `<span class="badge bg-${{ pending: 'warning', approved: 'success', rejected: 'danger' }[status] || 'secondary'}">${escapeHtml(status === 'rejected' ? 'Disapproved' : status)}</span>`;
 
     function actions(row, inModal) {
         const buttons = [`<button class="btn btn-sm btn-outline-primary btn-view-retention-manager" data-id="${row.id}">View</button>`];
@@ -29,7 +29,7 @@
         });
     }
 
-    function loadStopRows() { $.get(config.routes.stopList).done(response => { stopTable.clear(); (response.data||[]).forEach(row => stopTable.row.add([escapeHtml(row.reference_no),escapeHtml(row.employee),escapeHtml(row.retention_reference),money(row.deduction_amount),escapeHtml(row.stop_reason),escapeHtml(row.requested_at),badge(row.status),`<button class="btn btn-sm btn-outline-success btn-approve-stop" data-id="${row.id}">Approve</button> <button class="btn btn-sm btn-outline-danger btn-reject-stop" data-id="${row.id}">Reject</button>`])); stopTable.draw(); $('#retentionManagerStopCount').text((response.data||[]).length); }); }
+    function loadStopRows() { $.get(config.routes.stopList).done(response => { stopTable.clear(); (response.data||[]).forEach(row => stopTable.row.add([escapeHtml(row.reference_no),escapeHtml(row.employee),escapeHtml(row.retention_reference),money(row.deduction_amount),escapeHtml(row.stop_reason),escapeHtml(row.requested_at),badge(row.status),`<button class="btn btn-sm btn-outline-success btn-approve-stop" data-id="${row.id}">Approve</button> <button class="btn btn-sm btn-outline-danger btn-reject-stop" data-id="${row.id}">Disapprove</button>`])); stopTable.draw(); $('#retentionManagerStopCount').text((response.data||[]).length); }); }
 
     function approve(id) {
         Swal.fire({ title: 'Approve retention request?', text: 'This will activate the employee payroll retention deduction.', icon: 'warning', showCancelButton: true, confirmButtonText: 'Approve' })
@@ -64,12 +64,12 @@
     $('#retentionManagerRejectForm').on('submit', function (event) {
         event.preventDefault();
         $.post(route(config.routes.reject, $('#retentionManagerRejectId').val()), { _token: config.csrfToken, rejection_reason: $('#retentionManagerRejectReason').val() })
-            .done(response => { $('#retentionManagerRejectModal').modal('hide'); $('#retentionManagerDetailsModal').modal('hide'); Swal.fire('Rejected', response.message, 'success'); loadRows(); })
-            .fail(xhr => Swal.fire('Unable to reject', xhr.responseJSON?.message || 'Rejection failed.', 'error'));
+            .done(response => { $('#retentionManagerRejectModal').modal('hide'); $('#retentionManagerDetailsModal').modal('hide'); Swal.fire('Disapproved', response.message, 'success'); loadRows(); })
+            .fail(xhr => Swal.fire('Unable to disapprove', xhr.responseJSON?.message || 'Disapproval failed.', 'error'));
     });
     $('#retentionManagerStatus').on('change', loadRows);
     $('#retentionManagerStopToggle').on('click', function(){const stop=$('#retentionManagerStopView').hasClass('d-none');$('#retentionManagerStopView').toggleClass('d-none',!stop);$('#retentionManagerTable').closest('.table-responsive').toggleClass('d-none',stop);$('#retentionManagerTitle').text(stop?'Stop Retention Requests':'Retention Authorization Requests');if(stop){loadStopRows();stopTable.columns.adjust();}else{table.columns.adjust();}});
     $(document).on('click','.btn-approve-stop',function(){ $.post(route(config.routes.stopApprove,$(this).data('id')),{_token:config.csrfToken}).done(()=>{Swal.fire('Approved','Stop request sent to HR.','success');loadStopRows();}).fail(xhr=>Swal.fire('Unable',xhr.responseJSON?.message||'Approval failed.','error')); });
-    $(document).on('click','.btn-reject-stop',function(){const id=$(this).data('id');Swal.fire({title:'Reject stop request',input:'textarea',inputLabel:'Reason',showCancelButton:true}).then(result=>{if(!result.isConfirmed||!result.value)return;$.post(route(config.routes.stopReject,id),{_token:config.csrfToken,rejection_reason:result.value}).done(()=>{Swal.fire('Rejected','Stop request rejected.','success');loadStopRows();});});});
+    $(document).on('click','.btn-reject-stop',function(){const id=$(this).data('id');Swal.fire({title:'Disapprove stop request',input:'textarea',inputLabel:'Disapproval Reason',showCancelButton:true,confirmButtonText:'Disapprove'}).then(result=>{if(!result.isConfirmed||!result.value)return;$.post(route(config.routes.stopReject,id),{_token:config.csrfToken,rejection_reason:result.value}).done(()=>{Swal.fire('Disapproved','Stop request disapproved.','success');loadStopRows();});});});
     loadRows();
 })(jQuery);

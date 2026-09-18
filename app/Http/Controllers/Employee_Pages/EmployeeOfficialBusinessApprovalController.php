@@ -64,7 +64,9 @@ class EmployeeOfficialBusinessApprovalController extends Controller
         $query = OBTime::query()
             ->officialBusiness()
             ->with([
-                'employee',
+                'employee.position',
+                'employee.department',
+                'employee.branchDetail',
                 'notedEmployee',
             ])
             ->where('noteid', $approver->id)
@@ -150,7 +152,7 @@ class EmployeeOfficialBusinessApprovalController extends Controller
                 'id'            => $row->id,
                 'employee_name' => $row->employee?->full_name ?? '',
                 'employee_code' => $row->employee?->ecode ?? '',
-                'designation'   => $row->employee?->designation ?? '',
+                'designation'   => $row->employee?->displayPositionTitle() ?? '—',
                 'department'    => $row->employee?->department?->name ?? '',
                 'branch'        => $row->employee?->branchDetail?->name ?? '',
                 'filing_date'   => $row->filingdate ? Carbon::parse($row->filingdate)->format('Y-m-d') : '',

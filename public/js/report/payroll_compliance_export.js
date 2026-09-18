@@ -51,8 +51,8 @@ const DETAILED_COLUMNS = [
     { key: 'undertime_deduction', label: 'Undertime (-)', type: 'money' },
     { key: 'paid_leave_days', label: 'Paid Leaves Used in Days', type: 'number' },
     { key: 'paid_leave_amount', label: 'Paid Leaves (+)', type: 'money' },
-    { key: 'total_paid_leaves', label: 'Total Paid Leaves', type: 'number' },
-    { key: 'remaining_leaves', label: 'Remaining Leaves', type: 'number' },
+    { key: 'total_paid_leaves', label: 'Earned Leave Credits', type: 'number' },
+    { key: 'remaining_leaves', label: 'Remaining Leave Credits', type: 'number' },
     { key: 'days_worked_adjustment', label: 'Days Worked Adjustment', type: 'number' },
     { key: 'days_worked_adjustment_amount', label: 'Days Worked Adjustment (+)', type: 'money' },
     { key: 'semi_net_monthly_basic_pay', label: 'Semi Net Monthly Basic Pay', type: 'money' },
@@ -851,17 +851,21 @@ function complianceCoverageIsValid(showError) {
 function renderComplianceRows(rows) {
     complianceTable.clear();
 
-    rows.forEach(function (row) {
-        complianceTable.row.add(DETAILED_COLUMNS.map(function (column) {
-            const value = row[column.key];
+        rows.forEach(function (row) {
+            complianceTable.row.add(DETAILED_COLUMNS.map(function (column) {
+                const value = row[column.key];
 
             if (column.type === 'money') {
                 return formatComplianceMoney(value);
             }
 
-            if (column.type === 'number') {
-                return formatComplianceNumber(value);
-            }
+                if (column.type === 'number') {
+                    if (column.key === 'remaining_leaves') {
+                        return formatComplianceLeaveBalance(value, row);
+                    }
+
+                    return formatComplianceNumber(value);
+                }
 
             return escapeComplianceHtml(value || '');
         }));
@@ -887,6 +891,10 @@ function formatComplianceMoney(value) {
 }
 
 function formatComplianceNumber(value) {
+    if (value === null || value === undefined || value === '') {
+        return 'Not Initialized';
+    }
+
     const numeric = Number(value || 0);
     if (numeric === 0) {
         return '-';
@@ -896,6 +904,15 @@ function formatComplianceNumber(value) {
         minimumFractionDigits: 0,
         maximumFractionDigits: 3
     });
+}
+
+function formatComplianceLeaveBalance(value, row) {
+    const formatted = formatComplianceNumber(value);
+    if (!row?.leave_balance_deficit || value === null || value === undefined || value === '') {
+        return formatted;
+    }
+
+    return `<span class="text-danger" title="Leave-credit deficit">${escapeComplianceHtml(formatted)} &#9888;</span>`;
 }
 
 function escapeComplianceHtml(value) {

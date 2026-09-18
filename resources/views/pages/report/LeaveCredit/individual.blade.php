@@ -17,6 +17,7 @@
   #summaryTable,
   #sickTable,
   #vacationTable,
+  #silTable,
   #employeeTable{
     width:100% !important;
     margin:0 !important;
@@ -25,6 +26,7 @@
   #summaryTable th, #summaryTable td,
   #sickTable th, #sickTable td,
   #vacationTable th, #vacationTable td,
+  #silTable th, #silTable td,
   #employeeTable th, #employeeTable td{
     white-space:nowrap;
     vertical-align:middle;
@@ -65,7 +67,7 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div>
         <h5 class="mb-0 fw-semibold">Leave Credit Individual</h5>
-        <small class="text-muted">Pick employee then view leave credits by tab (Summary / SL / VL)</small>
+        <small class="text-muted">Pick employee then view leave credits by tab (Summary / SL / VL / SIL)</small>
       </div>
 
       <div class="d-flex align-items-center gap-2">
@@ -150,6 +152,11 @@
             Vacation Leave
           </button>
         </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="tab-sil" data-bs-toggle="tab" data-bs-target="#pane-sil" type="button" role="tab">
+            Service Incentive Leave
+          </button>
+        </li>
       </ul>
 
       <div class="tab-content pt-3" id="lciTabContent">
@@ -161,16 +168,18 @@
                 <thead class="table-light text-uppercase small">
                   <tr>
                     <th width="90">No.</th>
-                    <th width="320">Name</th>
-                    <th width="180" class="text-end" id="hdrPrevVl">Prev. Rem. VL</th>
-                    <th width="180" class="text-end" id="hdrPrevSl">Prev. Rem. SL</th>
-                    <th width="160" class="text-end">Monthly VL</th>
-                    <th width="160" class="text-end">Monthly SL</th>
-                    <th width="160" class="text-end">Annually</th>
-                    <th width="160" class="text-end">Total</th>
-                    <th width="160" class="text-end">Used VL</th>
-                    <th width="160" class="text-end">Used SL</th>
-                    <th width="160" class="text-end">Rem. Leave</th>
+                    <th width="260">Employee</th>
+                    <th width="190">Status / Source</th>
+                    <th width="150" class="text-end">Opening<br>VL / SL / SIL</th>
+                    <th width="150" class="text-end">Accrued<br>VL / SL / SIL</th>
+                    <th width="150" class="text-end">Adjustments<br>VL / SL / SIL</th>
+                    <th width="150" class="text-end">Earned<br>VL / SL / SIL</th>
+                    <th width="150" class="text-end">Consumed<br>VL / SL / SIL</th>
+                    <th width="150" class="text-end">Monetized<br>VL / SL / SIL</th>
+                    <th width="150" class="text-end">Remaining<br>VL / SL / SIL</th>
+                    <th width="150" class="text-end">Available<br>VL / SL / SIL</th>
+                    <th width="150" class="text-end">Remaining Leave Value</th>
+                    <th width="120">As Of</th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -205,6 +214,23 @@
                     <th width="90">No.</th>
                     <th width="420">Name</th>
                     <th width="220" class="text-end">Vacation Leave</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-pane fade" id="pane-sil" role="tabpanel" aria-labelledby="tab-sil">
+          <div class="table-responsive">
+            <div class="table-scroll">
+              <table class="table table-hover align-middle mb-0 w-100" id="silTable">
+                <thead class="table-light text-uppercase small">
+                  <tr>
+                    <th width="90">No.</th>
+                    <th width="420">Name</th>
+                    <th width="220" class="text-end">Service Incentive Leave</th>
                   </tr>
                 </thead>
                 <tbody></tbody>
@@ -287,6 +313,7 @@
       summary: @json(route('report.LeaveCredit.individual.summary')),
       sick: @json(route('report.LeaveCredit.individual.sick')),
       vacation: @json(route('report.LeaveCredit.individual.vacation')),
+      sil: @json(route('report.LeaveCredit.individual.sil')),
       download: @json(route('report.LeaveCredit.individual.download')),
       employeeList: @json(route('report.employee.list'))
     },

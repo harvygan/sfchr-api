@@ -121,7 +121,7 @@ final class GovernmentLoanController extends Controller
     public function reject(Request $request, int $id): JsonResponse
     {
         $reason = $request->validate(['rejection_reason' => ['required', 'string', 'max:2000']])['rejection_reason'];
-        return response()->json(['status' => true, 'message' => 'Government Loan rejected.', 'data' => $this->query->payload($this->processing->reject($id, $reason))]);
+        return response()->json(['status' => true, 'message' => 'Government Loan disapproved.', 'data' => $this->query->payload($this->processing->reject($id, $reason))]);
     }
 
     public function attachment(int $loanId, int $attachmentId)

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use Carbon\Carbon;
 
@@ -28,7 +29,10 @@ class EmployeeRetentionFilingPrintService
             'employee' => [
                 'name' => $request->employee_name_snapshot ?: $request->employee?->full_name,
                 'company' => $request->employee?->branchDetail?->name ?: $request->company_name_snapshot,
-                'position' => $request->position_snapshot ?: ($request->employee?->position?->title ?? $request->employee?->designation),
+                'position' => EmployeeModel::displayPositionValue(
+                    $request->position_snapshot,
+                    $request->employee?->displayPositionTitle()
+                ),
             ],
             'retention' => [
                 'amount' => (float) $request->deduction_amount,

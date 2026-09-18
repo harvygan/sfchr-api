@@ -13,8 +13,7 @@ final class FcmTest extends Command
 {
     protected $signature = 'fcm:test
         {--device-id= : Test the latest token registered to this device ID}
-        {--emid= : Test the latest token registered to this employee ID}
-        {--token= : Test this exact token without printing it}';
+        {--emid= : Test the latest token registered to this employee ID}';
 
     protected $description = 'Send a development-only FCM diagnostic message to one registered device';
 
@@ -25,7 +24,7 @@ final class FcmTest extends Command
             return self::FAILURE;
         }
 
-        $token = trim((string) $this->option('token'));
+        $token = '';
         $device = null;
 
         if ($token === '') {

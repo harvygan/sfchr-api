@@ -27,7 +27,7 @@
   const attachmentEndpoint = (loanId, attachmentId) => cfg.routes.attachment.replace('__LOAN__', loanId).replace('__ATTACHMENT__', attachmentId);
   const money = value => Number(value || 0).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
   const escapeHtml = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
-  const label = value => escapeHtml(String(value || '—').replaceAll('_',' ').replace(/\b\w/g, char => char.toUpperCase()));
+  const label = value => escapeHtml(String(value === 'rejected' ? 'Disapproved' : value || '—').replaceAll('_',' ').replace(/\b\w/g, char => char.toUpperCase()));
   const message = data => data?.message || Object.values(data?.errors || {}).flat().join(' ') || 'Action failed.';
   const formData = () => Object.fromEntries(new FormData(form).entries());
   const period = value => value ? `${new Date(2000, Number(value.month)-1, 1).toLocaleString(undefined,{month:'long'})} ${value.year} — ${Number(value.cutoff) === 1 ? '15th' : '30th'} Cutoff` : '—';
@@ -78,7 +78,7 @@
 
   async function load() {
     const data = await (await fetch(`${cfg.routes.list}?status=${encodeURIComponent(status.value)}`, {headers:{Accept:'application/json'}})).json();
-    body.innerHTML = (data.data || []).map(row => `<tr><td>${escapeHtml(row.employee || '')}</td><td>${escapeHtml(row.agency || '')}</td><td>${escapeHtml(row.loan_type || '')}</td><td>₱${money(row.requested_principal)}</td><td>${label(row.status)}</td><td>${label(row.agency_status)}</td><td><button class="btn btn-outline-primary btn-sm" data-view="${row.id}">View Details</button> ${row.status === 'pending_admin' ? `<button class="btn btn-primary btn-sm" data-terms="${row.id}">Process</button>` : ''}</td></tr>`).join('');
+    body.innerHTML = (data.data || []).map(row => `<tr><td>${escapeHtml(row.employee || '')}</td><td>${escapeHtml(row.agency || '')}</td><td>${escapeHtml(row.loan_type || '')}</td><td>₱${money(row.requested_principal)}</td><td>${label(row.status)}</td><td>${label(row.agency_status)}</td><td><button class="btn btn-outline-primary btn-sm" data-view="${row.id}">View Details</button> ${row.status === 'pending_admin' ? `<button class="btn btn-primary btn-sm" data-terms="${row.id}">Process</button> <button class="btn btn-outline-danger btn-sm" data-disapprove="${row.id}">Disapprove</button>` : ''}</td></tr>`).join('');
   }
 
   async function fetchDetail(id) {
@@ -173,10 +173,19 @@
 
   status?.addEventListener('change', load);
   body?.addEventListener('click', async event => {
-    const viewId=event.target.dataset.view; const termsId=event.target.dataset.terms;
+    const viewId=event.target.dataset.view; const termsId=event.target.dataset.terms; const disapproveId=event.target.dataset.disapprove;
     try {
       if(viewId){detailBody.innerHTML='<div class="text-center py-5 text-muted">Loading…</div>';new bootstrap.Modal(document.querySelector('#governmentLoanAdminDetailModal')).show();detailBody.innerHTML=detailMarkup(await fetchDetail(viewId));}
       if(termsId){await fillForm(await fetchDetail(termsId));new bootstrap.Modal(document.querySelector('#governmentLoanTermsModal')).show();}
+      if(disapproveId){
+        const confirmation=window.Swal?await Swal.fire({title:'Disapprove Government Loan?',input:'textarea',inputLabel:'Disapproval Reason',inputValidator:value=>!String(value||'').trim()?'A disapproval reason is required.':undefined,showCancelButton:true,confirmButtonText:'Disapprove',confirmButtonColor:'#dc3545'}):null;
+        if(!confirmation?.isConfirmed)return;
+        const response=await fetch(endpoint(cfg.routes.reject,disapproveId),{method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':cfg.csrf},body:JSON.stringify({rejection_reason:confirmation.value})});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok)throw data;
+        await Swal.fire({icon:'success',title:data.message||'Government Loan disapproved.',timer:1800,showConfirmButton:false});
+        await load();
+      }
     } catch (data) { pageError.textContent=message(data);pageError.classList.remove('d-none'); }
   });
   mode.addEventListener('change',()=>{syncCalculatorMode();queuePreview();});

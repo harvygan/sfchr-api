@@ -62,7 +62,7 @@ class RetentionWithdrawalPrintService
             'employee' => [
                 'name' => $withdrawal->employee?->full_name ?? '',
                 'company' => $withdrawal->employee?->branchDetail?->name ?? '',
-                'position' => $withdrawal->employee?->position?->title ?? $withdrawal->employee?->designation ?? '',
+                'position' => $withdrawal->employee?->displayPositionTitle() ?? '—',
             ],
             'dates' => [
                 'requested' => $this->dateText($withdrawal->created_at),

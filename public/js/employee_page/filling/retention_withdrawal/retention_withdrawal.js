@@ -6,7 +6,7 @@ $(function () {
     const badge = status => {
         const value = String(status || '-');
         const color = value === 'approved' || value === 'released' ? 'success' : value === 'rejected' ? 'danger' : 'warning';
-        return `<span class="badge bg-${color}">${escapeHtml(value)}</span>`;
+        return `<span class="badge bg-${color}">${escapeHtml(value === 'rejected' ? 'Disapproved' : value)}</span>`;
     };
 
     const table = $('#retentionWithdrawalFilingTable').DataTable({

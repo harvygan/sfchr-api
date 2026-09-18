@@ -23,7 +23,7 @@ function statusBadge(status) {
         completed: 'success'
     };
 
-    const label = String(status || '').replaceAll('_', ' ');
+    const label = status === 'rejected' ? 'Disapproved' : String(status || '').replaceAll('_', ' ');
     return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(label ? label.charAt(0).toUpperCase() + label.slice(1) : '')}</span>`;
 }
 
@@ -148,7 +148,7 @@ function loadRows() {
 function loadStopRows() {
     request({ method:'GET', url: ROUTES.stopList, successCallback: function(response) {
         retentionStopTable.clear();
-        (response.data||[]).forEach(row => retentionStopTable.row.add([escapeHtml(row.reference_no),escapeHtml(row.employee),escapeHtml(row.retention_reference),money(row.authorized_amount),money(row.deduction_amount),escapeHtml(row.stop_reason),escapeHtml(row.requested_at),`<button type="button" class="btn btn-sm btn-outline-success btn-hr-stop-approve" data-id="${row.id}">Approve</button> <button type="button" class="btn btn-sm btn-outline-danger btn-hr-stop-reject" data-id="${row.id}">Reject</button>`]));
+        (response.data||[]).forEach(row => retentionStopTable.row.add([escapeHtml(row.reference_no),escapeHtml(row.employee),escapeHtml(row.retention_reference),money(row.authorized_amount),money(row.deduction_amount),escapeHtml(row.stop_reason),escapeHtml(row.requested_at),`<button type="button" class="btn btn-sm btn-outline-success btn-hr-stop-approve" data-id="${row.id}">Approve</button> <button type="button" class="btn btn-sm btn-outline-danger btn-hr-stop-reject" data-id="${row.id}">Disapprove</button>`]));
         retentionStopTable.draw(); $('#retentionStopCount').text((response.data||[]).length);
     }});
 }
@@ -349,14 +349,14 @@ function showDetails(id) {
                     { label: 'Employee Approved At', value: approval.approved_at },
                     { label: 'Employee Approved By', value: approval.approved_by },
                     { label: 'Approval IP', value: approval.approval_ip },
-                    { label: 'Employee Rejected At', value: approval.rejected_at },
-                    { label: 'Rejection Reason', value: approval.rejection_reason },
+                    { label: 'Employee Disapproved At', value: approval.rejected_at },
+                    { label: 'Disapproval Reason', value: approval.rejection_reason },
                     { label: 'Operations Manager', value: approval.operations_manager },
                     { label: 'Operations Manager Approved At', value: approval.operations_manager_approved_at },
-                    { label: 'Operations Manager Rejected At', value: approval.operations_manager_rejected_at },
+                    { label: 'Operations Manager Disapproved At', value: approval.operations_manager_rejected_at },
                     { label: 'Operations Manager Action By', value: approval.operations_manager_action_by },
                     { label: 'Operations Manager Action IP', value: approval.operations_manager_action_ip },
-                    { label: 'Operations Manager Rejection Reason', value: approval.operations_manager_rejection_reason },
+                    { label: 'Operations Manager Disapproval Reason', value: approval.operations_manager_rejection_reason },
                     { label: 'Cancelled At', value: approval.cancelled_at },
                     { label: 'Cancelled By', value: approval.cancelled_by },
                     { label: 'Cancelled Reason', value: approval.cancelled_reason, w: 8 },
@@ -414,7 +414,7 @@ $(function () {
     loadRows();
     $('#retentionStopToggle').on('click',function(){const stop=$('#retentionStopView').hasClass('d-none');$('#retentionStopView').toggleClass('d-none',!stop);$('#retentionRequestsTable').closest('.table-responsive').toggleClass('d-none',stop);if(stop){loadStopRows();retentionStopTable.columns.adjust();}});
     $(document).on('click','.btn-hr-stop-approve',function(){request({method:'POST',url:ROUTES.stopApprove.replace('__ID__',$(this).data('id')),successCallback:function(){Swal.fire('Approved','Retention stopped.','success');loadStopRows();},errorCallback:function(xhr){validationError(xhr,'Unable to approve stop request.');}});});
-    $(document).on('click','.btn-hr-stop-reject',function(){const id=$(this).data('id');Swal.fire({title:'Reject stop request',input:'textarea',inputLabel:'Reason',showCancelButton:true}).then(result=>{if(!result.isConfirmed||!result.value)return;request({method:'POST',url:ROUTES.stopReject.replace('__ID__',id),data:{rejection_reason:result.value},successCallback:function(){Swal.fire('Rejected','Stop request rejected.','success');loadStopRows();},errorCallback:function(xhr){validationError(xhr,'Unable to reject stop request.');}});});});
+    $(document).on('click','.btn-hr-stop-reject',function(){const id=$(this).data('id');Swal.fire({title:'Disapprove stop request',input:'textarea',inputLabel:'Disapproval Reason',showCancelButton:true,confirmButtonText:'Disapprove'}).then(result=>{if(!result.isConfirmed||!result.value)return;request({method:'POST',url:ROUTES.stopReject.replace('__ID__',id),data:{rejection_reason:result.value},successCallback:function(){Swal.fire('Disapproved','Stop request disapproved.','success');loadStopRows();},errorCallback:function(xhr){validationError(xhr,'Unable to disapprove stop request.');}});});});
 
     $('#retentionRequestStatus, #retentionRequestDateFrom, #retentionRequestDateTo').on('change', loadRows);
     $('#retentionRequestSearch').on('keyup', function () {

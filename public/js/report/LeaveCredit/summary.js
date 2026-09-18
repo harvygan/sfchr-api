@@ -33,11 +33,8 @@ function initializeTable() {
             "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
         columnDefs: [
             {
-                targets: [2, 3, 4, 5, 6, 7, 8, 9, 10],
-                className: 'text-end lcs-num',
-                render: function (data) {
-                    return numFmt(data);
-                }
+                targets: [3, 4, 5, 6, 7, 8, 9, 10],
+                className: 'text-end lcs-num'
             },
             {
                 targets: [0],
@@ -48,31 +45,6 @@ function initializeTable() {
                 className: 'text-start'
             }
         ],
-        drawCallback: function () {
-            $('#leaveCreditSummaryTable tbody tr.total-row').remove();
-
-            const api = this.api();
-            const sumTotal = api.column(7, { page: 'current' }).data()
-                .reduce(function (a, b) {
-                    return toNum(a) + toNum(b);
-                }, 0);
-
-            $(api.table().body()).append(`
-                <tr class="total-row">
-                    <td></td>
-                    <td class="text-center fw-semibold">TOTAL</td>
-                    <td></td>
-                    <td></td>
-                    <td></td>
-                    <td></td>
-                    <td></td>
-                    <td class="text-end fw-semibold">${numFmt(sumTotal)}</td>
-                    <td></td>
-                    <td></td>
-                    <td></td>
-                </tr>
-            `);
-        }
     });
 }
 
@@ -207,16 +179,7 @@ function numFmt(value) {
     });
 }
 
-function updateYearHeaders() {
-    const year = Number($('#filterYear').val());
-
-    $('#thPrevRemVl').html((year - 1) + '<br>Rem.<br>VL');
-    $('#thPrevRemSl').html((year - 1) + '<br>Rem.<br>SL');
-}
-
 function loadSummary() {
-    updateYearHeaders();
-
     ajaxRequestSafe({
         method: 'GET',
         url: ROUTES.list,
@@ -236,18 +199,43 @@ function render(rows) {
     rows.forEach(function (row, index) {
         leaveCreditSummaryTable.row.add([
             index + 1,
-            row.employee_name ?? '',
-            toNum(row.prev_rem_vl ?? 0),
-            toNum(row.prev_rem_sl ?? 0),
-            toNum(row.monthly_vl ?? 0),
-            toNum(row.monthly_sl ?? 0),
-            toNum(row.annually ?? 0),
-            toNum(row.total ?? 0),
-            toNum(row.used_vl ?? 0),
-            toNum(row.used_sl ?? 0),
-            toNum(row.rem_leave ?? 0)
+            escapeHtml(row.employee_name ?? ''),
+            `<div class="fw-semibold">${escapeHtml(row.status ?? 'Not Initialized')}</div>
+             <small class="text-muted">${escapeHtml(row.source_display ?? row.source_label ?? row.policy_name_snapshot ?? '—')}</small>`,
+            bucketCell(row.opening_vl, row.opening_sl, row.opening_sil, row.is_sil_aware),
+            bucketCell(row.accrued_vl, row.accrued_sl, row.accrued_sil, row.is_sil_aware),
+            bucketCell(row.adjustment_vl, row.adjustment_sl, row.adjustment_sil, row.is_sil_aware),
+            bucketCell(row.earned_vl, row.earned_sl, row.earned_sil, row.is_sil_aware),
+            bucketCell(row.consumed_vl, row.consumed_sl, row.consumed_sil, row.is_sil_aware),
+            bucketCell(row.monetized_vl, row.monetized_sl, row.monetized_sil, row.is_sil_aware),
+            bucketCell(row.remaining_vl, row.remaining_sl, row.remaining_sil, row.is_sil_aware),
+            bucketCell(row.available_vl, row.available_sl, row.available_sil, row.is_sil_aware),
+            `PHP ${toNum(row.remaining_leave_value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+            escapeHtml(row.as_of_date ?? '—')
         ]);
     });
 
     leaveCreditSummaryTable.draw(false);
+}
+
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+}
+
+function displayNum(value) {
+    return value === null || value === undefined || value === '' ? '—' : numFmt(value);
+}
+
+function pairCell(vl, sl) {
+    return `<div>VL: ${displayNum(vl)}</div><div>SL: ${displayNum(sl)}</div>`;
+}
+
+function bucketCell(vl, sl, sil, isSilAware) {
+    const legacy = pairCell(vl, sl);
+    return isSilAware ? `${legacy}<div>SIL: ${displayNum(sil)}</div>` : legacy;
 }

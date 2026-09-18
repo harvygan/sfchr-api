@@ -7,6 +7,7 @@ use App\Models\EmployeeAccountCharge;
 use App\Models\EvalTime;
 use App\Models\Holiday;
 use App\Models\LeaveFile;
+use App\Services\Leave\LeaveCreditMonetizationService;
 use App\Services\DTR\EmployeeScheduleResolver;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -30,6 +31,7 @@ class PayrollSalaryGenerationService
         private readonly NightDifferentialCalculator $nightDifferentialCalculator,
         private readonly PayrollProtectedDeductionOrchestrator $protectedDeductionOrchestrator,
         private readonly EmployeeScheduleResolver $scheduleResolver,
+        private readonly LeaveCreditMonetizationService $leaveCreditMonetizationService,
     ) {
     }
 
@@ -310,6 +312,9 @@ class PayrollSalaryGenerationService
         if (Schema::hasColumn('payrelease', 'government_loan_id')) {
             $releaseColumns[] = 'government_loan_id';
         }
+        if (Schema::hasColumn('payrelease', 'leave_credit_monetization_id')) {
+            $releaseColumns[] = 'leave_credit_monetization_id';
+        }
         $releaseRows = $releaseRowsQuery->get($releaseColumns);
 
         $columns = $this->buildDisplayColumns($releaseRows);
@@ -321,6 +326,7 @@ class PayrollSalaryGenerationService
                 (int) $row->paytype,
                 (int) $row->payid,
                 (int) ($row->government_loan_id ?? 0),
+                (int) ($row->leave_credit_monetization_id ?? 0),
             );
 
             if (!isset($releaseMap[$employeeKey])) {
@@ -763,6 +769,8 @@ class PayrollSalaryGenerationService
         $obligatoryDeductionExempt = (int) ($employee->obligatory_deduction_exempt ?? 0) === 1;
         $contributionExemptions = $this->employeeContributionExemptions($employee);
         $previousSecondQuincena = $this->previousSecondQuincenaNet($employeeId, $month, $year);
+        $payrollRunKey = sprintf('%04d-%02d-%d-%s-%s-%s', $year, $month, $cutoff, $coverageType, $dateFrom, $dateTo);
+        $monetizationContributionBase = 0.0;
 
         $releaseRows = [];
         $breakdownRows = [];
@@ -862,6 +870,37 @@ class PayrollSalaryGenerationService
                     travelOrderId: (int) ($row->id ?? 0),
                     travelOrderSourceType: (string) ($row->source_type ?? 'travel_order_allowance')
                 );
+            }
+        }
+
+        $balanceEmployee = new EmployeeModel;
+        $balanceEmployee->forceFill((array) $employee);
+        $balanceEmployee->exists = true;
+        $balanceEmployee->setAttribute('id', $employeeId);
+        foreach ($this->leaveCreditMonetizationService->forPayroll(
+            employee: $balanceEmployee,
+            month: $month,
+            year: $year,
+            cutoff: $cutoff,
+            coverageType: $coverageType,
+            dateFrom: $dateFrom,
+            dateTo: $dateTo,
+            actorId: auth()->id() ? (int) auth()->id() : null,
+            payrollRunKey: $payrollRunKey,
+        ) as $event) {
+            $amount = round((float) $event->monetized_value, 2);
+            $payType = (bool) $event->is_taxable ? 2 : 3;
+            $this->addReleaseRow(
+                rows: $releaseRows,
+                payType: $payType,
+                payId: 0,
+                eeAmount: $amount,
+                erAmount: 0,
+                leaveCreditMonetizationId: (int) $event->id,
+            );
+            if ($amount > 0 && (bool) $event->is_contribution_bearing) {
+                $this->addBreakdownRow($breakdownRows, $payType, 0, $amount);
+                $monetizationContributionBase += $amount;
             }
         }
 
@@ -977,6 +1016,7 @@ class PayrollSalaryGenerationService
                 // is empty. A cutoff or custom coverage amount is not the
                 // monthly SSS compensation base.
                 $sssBase = $this->sssMonthlyBase($employeeId, $salaryGrade, $sssId);
+                $sssBase = round($sssBase + $monetizationContributionBase, 2);
                 [$sssTableEe, $sssTableEr] = $this->sssContributionFromBase($sssId, $sssBase);
                 [$sssEe, $sssEr] = $this->contributionScheduleShareCalculator->allocate(
                     $sssTableEe,
@@ -998,7 +1038,6 @@ class PayrollSalaryGenerationService
         $grossEarnings = round(collect($releaseRows)
             ->filter(fn (array $row) => in_array((int) $row['paytype'], [1, 2, 3], true))
             ->sum(fn (array $row) => (float) $row['eeamt']), 2);
-        $payrollRunKey = sprintf('%04d-%02d-%d-%s-%s-%s', $year, $month, $cutoff, $coverageType, $dateFrom, $dateTo);
         $accountChargeRows = $this->accountChargeDeductionService()->dueRowsForEmployee(
             employeeId: $employeeId,
             month: $month,
@@ -1167,6 +1206,10 @@ class PayrollSalaryGenerationService
 
             if (Schema::hasColumn('payrelease', 'travel_order_source_type')) {
                 $payload['travel_order_source_type'] = ($row['travel_order_source_type'] ?? '') !== '' ? (string) $row['travel_order_source_type'] : null;
+            }
+
+            if (Schema::hasColumn('payrelease', 'leave_credit_monetization_id')) {
+                $payload['leave_credit_monetization_id'] = (int) ($row['leave_credit_monetization_id'] ?? 0) ?: null;
             }
 
             DB::table('payrelease')->insert($payload);
@@ -2960,7 +3003,8 @@ class PayrollSalaryGenerationService
             }
 
             $governmentLoanId = (int) ($row->government_loan_id ?? 0);
-            $key = $this->columnKey($payType, $payId, $governmentLoanId);
+            $monetizationId = (int) ($row->leave_credit_monetization_id ?? 0);
+            $key = $this->columnKey($payType, $payId, $governmentLoanId, $monetizationId);
             if (isset($seen[$key])) {
                 continue;
             }
@@ -2981,9 +3025,11 @@ class PayrollSalaryGenerationService
             if (in_array($payType, [2, 3], true)) {
                 $columns[] = [
                     'key' => $key,
-                    'label' => $payType === 3 && $holidayPayBenefitId === $payId
+                    'label' => $monetizationId > 0
+                        ? 'Leave Monetization'
+                        : ($payType === 3 && $holidayPayBenefitId === $payId
                         ? 'Holiday Pay'
-                        : ($this->benefitName($payId) ?: ('Benefit #' . $payId)),
+                        : ($this->benefitName($payId) ?: ('Benefit #' . $payId))),
                     'paytype' => $payType,
                     'payid' => $payId,
                     'sign' => 1,
@@ -3084,6 +3130,7 @@ class PayrollSalaryGenerationService
         int $governmentLoanScheduleId = 0,
         int $governmentLoanTransactionId = 0,
         bool $protectedPosted = false,
+        ?int $leaveCreditMonetizationId = null,
     ): void
     {
         $eeAmount = round($eeAmount, 2);
@@ -3093,7 +3140,7 @@ class PayrollSalaryGenerationService
             return;
         }
 
-        $key = $payType . ':' . $payId . ':' . $lnid . ':' . $employeeAccountChargeId . ':' . $employeeAccountChargeScheduleId . ':' . $employeeDeductionId . ':' . $serviceChargeFilingId . ':' . $travelOrderId . ':' . $retentionSettingId . ':' . $retentionScheduleId . ':' . $governmentLoanId . ':' . $governmentLoanScheduleId . ':' . $governmentLoanTransactionId . ':' . $travelOrderSourceType . ':' . ($payrollRunKey ?? '');
+        $key = $payType . ':' . $payId . ':' . $lnid . ':' . $employeeAccountChargeId . ':' . $employeeAccountChargeScheduleId . ':' . $employeeDeductionId . ':' . $serviceChargeFilingId . ':' . $travelOrderId . ':' . $retentionSettingId . ':' . $retentionScheduleId . ':' . $governmentLoanId . ':' . $governmentLoanScheduleId . ':' . $governmentLoanTransactionId . ':' . $travelOrderSourceType . ':' . ($payrollRunKey ?? '') . ':' . ($leaveCreditMonetizationId ?? '');
         if (!isset($rows[$key])) {
             $rows[$key] = [
                 'paytype' => $payType,
@@ -3119,6 +3166,7 @@ class PayrollSalaryGenerationService
                 'service_charge_source_type' => $serviceChargeSourceType,
                 'travel_order_id' => $travelOrderId,
                 'travel_order_source_type' => $travelOrderSourceType,
+                'leave_credit_monetization_id' => $leaveCreditMonetizationId,
             ];
         }
 
@@ -3608,7 +3656,7 @@ class PayrollSalaryGenerationService
         return $this->deductionName($payId) ?: ('Deduction #' . $payId);
     }
 
-    private function columnKey(int $payType, int $payId, int $governmentLoanId = 0): string
+    private function columnKey(int $payType, int $payId, int $governmentLoanId = 0, int $leaveCreditMonetizationId = 0): string
     {
         if ($payType === 1) {
             return 'salary';
@@ -3616,6 +3664,10 @@ class PayrollSalaryGenerationService
 
         if ($governmentLoanId > 0) {
             return 'government_loan';
+        }
+
+        if ($leaveCreditMonetizationId > 0) {
+            return 'leave_monetization_' . $leaveCreditMonetizationId;
         }
 
         return 'pt' . $payType . '_id' . $payId;
@@ -3636,6 +3688,10 @@ class PayrollSalaryGenerationService
 
     private function columnLabelFromKey(string $key): string
     {
+        if (str_starts_with($key, 'leave_monetization_')) {
+            return 'Leave Monetization';
+        }
+
         [$payType, $payId] = $this->parseColumnKey($key);
         if ($payType === 1) {
             return 'Salary';

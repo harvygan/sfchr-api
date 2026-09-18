@@ -25,7 +25,7 @@ function badge(status) {
         approved: 'Approved',
         ongoing: 'Ongoing Deduction',
         fully_paid: 'Fully Paid',
-        rejected: 'Rejected',
+        rejected: 'Disapproved',
         cancelled: 'Cancelled'
     };
     const colors = {
@@ -128,7 +128,7 @@ function detailTable(title, rows, columns) {
             <table class="table table-sm table-bordered align-middle">
                 <thead><tr>${columns.map(col => `<th>${col.label}</th>`).join('')}</tr></thead>
                 <tbody>
-                    ${rows.map(row => `<tr>${columns.map(col => `<td>${escapeHtml(row[col.key] ?? '')}</td>`).join('')}</tr>`).join('')}
+                    ${rows.map(row => `<tr>${columns.map(col => `<td>${escapeHtml(col.key === 'status' && row[col.key] === 'rejected' ? 'Disapproved' : row[col.key] ?? '')}</td>`).join('')}</tr>`).join('')}
                 </tbody>
             </table>
         </div>
@@ -172,7 +172,7 @@ function showDetails(id) {
                     { key: 'posted_at', label: 'Posted At' }
                 ])}
                 ${detailTable('Additional Deduction Request History', row.additional_deduction_requests, [
-                    { key: 'requested_effective_date', label: 'Effective Date' }, { key: 'requested_amount', label: 'Requested' }, { key: 'approved_amount', label: 'Approved' }, { key: 'status', label: 'Status' }, { key: 'rejection_reason', label: 'Review Notes' }
+                    { key: 'requested_effective_cutoff_label', label: 'Effective Cutoff' }, { key: 'requested_amount', label: 'Requested' }, { key: 'approved_amount', label: 'Approved' }, { key: 'status', label: 'Status' }, { key: 'rejection_reason', label: 'Review Notes' }
                 ])}
             `);
             $('#cashAdvanceDetailsModal').modal('show');
@@ -187,12 +187,24 @@ function openAdditional(id) {
     additionalRequestRow = null;
     request({ method: 'GET', url: ROUTES.show.replace('__ID__', id), successCallback: function (response) {
         additionalRequestRow = response.data || {};
-        $('#additionalChargeId').val(additionalRequestRow.id);
-        $('#additionalBalance').text(money(additionalRequestRow.remaining_balance));
-        $('#additionalRequestedAmount').val('');
-        $('#additionalEffectiveDate').val(additionalRequestRow.start_deduction_date || new Date().toISOString().slice(0, 10));
-        $('#additionalEmployeeReason').val(''); $('#additionalAuthorization').prop('checked', false);
-        $('#additionalDeductionModal').modal('show');
+        const chargeId = additionalRequestRow.employee_account_charge_id;
+        if (!chargeId) {
+            Swal.fire('Not Available', 'This Cash Advance does not have an active account-charge schedule.', 'warning');
+            return;
+        }
+        request({ method: 'GET', url: ROUTES.additionalDeductionCutoffs.replace('__ID__', chargeId), successCallback: function (cutoffResponse) {
+            const cutoffs = cutoffResponse.data || [];
+            if (!cutoffs.length) {
+                Swal.fire('No Available Cutoff', 'This Cash Advance has no unposted, unreleased scheduled cutoff available.', 'warning');
+                return;
+            }
+            $('#additionalChargeId').val(chargeId);
+            $('#additionalBalance').text(money(additionalRequestRow.remaining_balance));
+            $('#additionalRequestedAmount').val('');
+            $('#additionalEffectiveCutoff').html('<option value="">Select an available cutoff</option>' + cutoffs.map(cutoff => `<option value="${escapeHtml(cutoff.key)}">${escapeHtml(cutoff.label)}</option>`).join(''));
+            $('#additionalEmployeeReason').val(''); $('#additionalAuthorization').prop('checked', false);
+            $('#additionalDeductionModal').modal('show');
+        }, errorCallback: xhr => validationError(xhr, 'Failed to load available Cash Advance cutoffs.') });
     }, errorCallback: xhr => validationError(xhr, 'Failed to load cash advance details.') });
 }
 

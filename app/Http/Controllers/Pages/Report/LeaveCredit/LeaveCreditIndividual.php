@@ -6,8 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
-use App\Models\Emleaverec;
-use App\Models\LeaveCreditRecord;
+use App\Services\Report\LeaveCreditReportDataService;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,7 +17,8 @@ class LeaveCreditIndividual extends Controller
     private const MODULE_KEY = 'leave_credit_individual_report';
 
     public function __construct(
-        private readonly ActivityLogger $activityLogger
+        private readonly ActivityLogger $activityLogger,
+        private readonly LeaveCreditReportDataService $creditReportData
     )
     {
         $this->middleware('auth');
@@ -55,96 +55,63 @@ class LeaveCreditIndividual extends Controller
         );
     }
 
-    private function getLeaveSetup(int $employeeDtrId, int $year): object
-    {
-        $row = Emleaverec::query()
-            ->select([
-                'emid',
-                'yrleave',
-                'vacleave',
-                'sickleave',
-                'remvleave',
-                'remsleave',
-                'montheffect',
-            ])
-            ->where('emid', $employeeDtrId)
-            ->where('yrleave', $year)
-            ->first();
-
-        return (object) [
-            'vacleave'    => (float) ($row->vacleave ?? 0),
-            'sickleave'   => (float) ($row->sickleave ?? 0),
-            'remvleave'   => (float) ($row->remvleave ?? 0),
-            'remsleave'   => (float) ($row->remsleave ?? 0),
-            'montheffect' => (int) ($row->montheffect ?? 0),
-        ];
-    }
-
-    private function getUsedLeave(int $employeeDtrId, int $year): object
-    {
-        $row = LeaveCreditRecord::query()
-            ->selectRaw('COALESCE(SUM(vacrec), 0) as used_vl, COALESCE(SUM(sickrec), 0) as used_sl')
-            ->where('emdtrid', $employeeDtrId)
-            ->where('yrlv', $year)
-            ->first();
-
-        return (object) [
-            'used_vl' => (float) ($row->used_vl ?? 0),
-            'used_sl' => (float) ($row->used_sl ?? 0),
-        ];
-    }
-
-
     private function buildLegacySummary(int $employeeId, int $year): array
     {
         $employee = $this->employeeOrFail($employeeId);
-        $employeeDtrId = (int) $employee->dtrid;
+        $asOf = $this->creditReportData->asOfForYear($year);
 
-        $setup = $this->getLeaveSetup($employeeDtrId, $year);
-        $used  = $this->getUsedLeave($employeeDtrId, $year);
+        if ($asOf === null) {
+            throw new \InvalidArgumentException('Future leave-credit years are not available for balance reporting.');
+        }
 
-        $prevRemVl = (float) $setup->remvleave;
-        $prevRemSl = (float) $setup->remsleave;
-
-        $monthlyVl = (float) $setup->vacleave;
-        $monthlySl = (float) $setup->sickleave;
-
-        $annualMultiplier = 12;
-
-        $annually = ($monthlyVl + $monthlySl) * $annualMultiplier;
-        $total = $prevRemVl + $prevRemSl + $annually;
-
-        $usedVl = (float) $used->used_vl;
-        $usedSl = (float) $used->used_sl;
-
-        $remainingVl = ($prevRemVl + ($monthlyVl * $annualMultiplier)) - $usedVl;
-        $remainingSl = ($prevRemSl + ($monthlySl * $annualMultiplier)) - $usedSl;
-        $remLeave = $total - ($usedVl + $usedSl);
+        $row = $this->creditReportData->row($employee, $year, $asOf);
+        $configured = (bool) ($row['configured'] ?? false);
 
         return [
-            'employee_id'   => $employee->id,
+            'employee_id' => $employee->id,
             'employee_name' => $this->employeeName($employee),
-            'year'          => $year,
-
-            'prev_rem_vl'   => round($prevRemVl, 2),
-            'prev_rem_sl'   => round($prevRemSl, 2),
-
-            'monthly_vl'    => round($monthlyVl, 2),
-            'monthly_sl'    => round($monthlySl, 2),
-
-            'annually'      => round($annually, 2),
-            'total'         => round($total, 2),
-
-            'used_vl'       => round($usedVl, 2),
-            'used_sl'       => round($usedSl, 2),
-
-            'remaining_vl'  => round($remainingVl, 2),
-            'remaining_sl'  => round($remainingSl, 2),
-            'rem_leave'     => round($remLeave, 2),
-
-            // kept for compatibility with the current frontend
-            'montheffect'   => (int) $setup->montheffect,
-            'earned_months' => $annualMultiplier,
+            'year' => $year,
+            'status' => $row['status'],
+            'configured' => $configured,
+            'source_label' => $row['source_label'],
+            'source_display' => $row['source_display'],
+            'policy_name_snapshot' => $row['policy_name_snapshot'],
+            'accrual_method' => $row['accrual_method'],
+            'domain_version' => $row['domain_version'],
+            'is_sil_aware' => $row['is_sil_aware'],
+            'effectivity_basis' => $row['effectivity_basis'],
+            'effectivity_month' => $row['effectivity_month'],
+            'as_of_date' => $row['as_of_date'],
+            'opening_vl' => $configured ? $row['opening_vl'] : null,
+            'opening_sl' => $configured ? $row['opening_sl'] : null,
+            'opening_sil' => $configured ? $row['opening_sil'] : null,
+            'accrued_vl' => $configured ? $row['accrued_vl'] : null,
+            'accrued_sl' => $configured ? $row['accrued_sl'] : null,
+            'accrued_sil' => $configured ? $row['accrued_sil'] : null,
+            'adjustment_vl' => $configured ? $row['adjustment_vl'] : null,
+            'adjustment_sl' => $configured ? $row['adjustment_sl'] : null,
+            'adjustment_sil' => $configured ? $row['adjustment_sil'] : null,
+            'earned_vl' => $configured ? $row['earned_vl'] : null,
+            'earned_sl' => $configured ? $row['earned_sl'] : null,
+            'earned_sil' => $configured ? $row['earned_sil'] : null,
+            'consumed_vl' => $configured ? $row['consumed_vl'] : null,
+            'consumed_sl' => $configured ? $row['consumed_sl'] : null,
+            'consumed_sil' => $configured ? $row['consumed_sil'] : null,
+            'monetized_vl' => $configured ? $row['monetized_vl'] : null,
+            'monetized_sl' => $configured ? $row['monetized_sl'] : null,
+            'monetized_sil' => $configured ? $row['monetized_sil'] : null,
+            'remaining_vl' => $configured ? $row['remaining_vl'] : null,
+            'remaining_sl' => $configured ? $row['remaining_sl'] : null,
+            'remaining_sil' => $configured ? $row['remaining_sil'] : null,
+            'reserved_vl' => $configured ? $row['reserved_vl'] : null,
+            'reserved_sl' => $configured ? $row['reserved_sl'] : null,
+            'reserved_sil' => $configured ? $row['reserved_sil'] : null,
+            'available_vl' => $configured ? $row['available_vl'] : null,
+            'available_sl' => $configured ? $row['available_sl'] : null,
+            'available_sil' => $configured ? $row['available_sil'] : null,
+            'remaining_leave_value' => $configured ? $row['remaining_leave_value'] : null,
+            'integrity_error' => $row['integrity_error'],
+            'integrity_warnings' => $row['integrity_warnings'],
         ];
     }
 
@@ -167,7 +134,7 @@ class LeaveCreditIndividual extends Controller
         } catch (\Throwable $e) {
             return response()->json([
                 'status'  => false,
-                'message' => $e->getMessage(),
+                'message' => 'Unable to load the leave-credit report for the selected employee and year.',
                 'data'    => [],
             ], 500);
         }
@@ -196,7 +163,7 @@ class LeaveCreditIndividual extends Controller
         } catch (\Throwable $e) {
             return response()->json([
                 'status'  => false,
-                'message' => $e->getMessage(),
+                'message' => 'Unable to load the sick-leave report for the selected employee and year.',
                 'data'    => [],
             ], 500);
         }
@@ -225,7 +192,36 @@ class LeaveCreditIndividual extends Controller
         } catch (\Throwable $e) {
             return response()->json([
                 'status'  => false,
-                'message' => $e->getMessage(),
+                'message' => 'Unable to load the vacation-leave report for the selected employee and year.',
+                'data'    => [],
+            ], 500);
+        }
+    }
+
+    public function sil(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('report leave credit individual'), 403);
+
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer', 'exists:employee,id'],
+            'year'        => ['required', 'integer', 'digits:4'],
+        ]);
+
+        try {
+            $summary = $this->buildLegacySummary((int) $validated['employee_id'], (int) $validated['year']);
+
+            return response()->json([
+                'status' => true,
+                'data'   => [[
+                    'employee_id'   => $summary['employee_id'],
+                    'employee_name' => $summary['employee_name'],
+                    'sil_leave'     => $summary['remaining_sil'],
+                ]],
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status'  => false,
+                'message' => 'Unable to load the Service Incentive Leave report for the selected employee and year.',
                 'data'    => [],
             ], 500);
         }
@@ -238,7 +234,7 @@ class LeaveCreditIndividual extends Controller
         $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
             'year'        => ['required', 'integer', 'digits:4'],
-            'tab'         => ['nullable', 'string', 'in:summary,sl,vl'],
+            'tab'         => ['nullable', 'string', 'in:summary,sl,vl,sil'],
         ]);
 
         $tab = $validated['tab'] ?? 'summary';
@@ -268,33 +264,54 @@ class LeaveCreditIndividual extends Controller
             } elseif ($tab === 'vl') {
                 fputcsv($file, ['No.', 'Name', 'Vacation Leave']);
                 fputcsv($file, [1, $summary['employee_name'], $summary['remaining_vl']]);
+            } elseif ($tab === 'sil') {
+                fputcsv($file, ['No.', 'Name', 'Service Incentive Leave']);
+                fputcsv($file, [1, $summary['employee_name'], $summary['remaining_sil']]);
             } else {
                 fputcsv($file, [
-                    'No.',
-                    'Name',
-                    ($summary['year'] - 1) . ' Rem. VL',
-                    ($summary['year'] - 1) . ' Rem. SL',
-                    'Monthly VL',
-                    'Monthly SL',
-                    'Annually',
-                    'Total',
-                    'Used VL',
-                    'Used SL',
-                    'Rem. Leave',
+                    'No.', 'Name', 'Status', 'Source / Frozen Policy',
+                    'Domain', 'Opening VL', 'Opening SL', 'Opening SIL', 'Accrued VL', 'Accrued SL', 'Accrued SIL',
+                    'Adjustments VL', 'Adjustments SL', 'Adjustments SIL', 'Earned VL', 'Earned SL', 'Earned SIL',
+                    'Consumed VL', 'Consumed SL', 'Consumed SIL', 'Monetized VL', 'Monetized SL', 'Monetized SIL', 'Remaining VL', 'Remaining SL', 'Remaining SIL',
+                    'Reserved VL', 'Reserved SL', 'Reserved SIL', 'Available VL', 'Available SL', 'Available SIL',
+                    'Remaining Leave Value', 'As Of',
                 ]);
 
                 fputcsv($file, [
                     1,
                     $summary['employee_name'],
-                    $summary['prev_rem_vl'],
-                    $summary['prev_rem_sl'],
-                    $summary['monthly_vl'],
-                    $summary['monthly_sl'],
-                    $summary['annually'],
-                    $summary['total'],
-                    $summary['used_vl'],
-                    $summary['used_sl'],
-                    $summary['rem_leave'],
+                    $summary['status'],
+                    $summary['source_display'] ?? ($summary['source_label'] ?? ($summary['policy_name_snapshot'] ?? '')),
+                    $summary['is_sil_aware'] ? 'SIL-aware' : 'Legacy',
+                    $this->exportNumber($summary['opening_vl']),
+                    $this->exportNumber($summary['opening_sl']),
+                    $this->exportNumber($summary['opening_sil']),
+                    $this->exportNumber($summary['accrued_vl']),
+                    $this->exportNumber($summary['accrued_sl']),
+                    $this->exportNumber($summary['accrued_sil']),
+                    $this->exportNumber($summary['adjustment_vl']),
+                    $this->exportNumber($summary['adjustment_sl']),
+                    $this->exportNumber($summary['adjustment_sil']),
+                    $this->exportNumber($summary['earned_vl']),
+                    $this->exportNumber($summary['earned_sl']),
+                    $this->exportNumber($summary['earned_sil']),
+                    $this->exportNumber($summary['consumed_vl']),
+                    $this->exportNumber($summary['consumed_sl']),
+                    $this->exportNumber($summary['consumed_sil']),
+                    $this->exportNumber($summary['monetized_vl']),
+                    $this->exportNumber($summary['monetized_sl']),
+                    $this->exportNumber($summary['monetized_sil']),
+                    $this->exportNumber($summary['remaining_vl']),
+                    $this->exportNumber($summary['remaining_sl']),
+                    $this->exportNumber($summary['remaining_sil']),
+                    $this->exportNumber($summary['reserved_vl']),
+                    $this->exportNumber($summary['reserved_sl']),
+                    $this->exportNumber($summary['reserved_sil']),
+                    $this->exportNumber($summary['available_vl']),
+                    $this->exportNumber($summary['available_sl']),
+                    $this->exportNumber($summary['available_sil']),
+                    $summary['remaining_leave_value'] === null ? 'Not Initialized' : number_format((float) $summary['remaining_leave_value'], 2, '.', ''),
+                    $summary['as_of_date'],
                 ]);
             }
 
@@ -312,6 +329,11 @@ class LeaveCreditIndividual extends Controller
             $this->formatAuditValue($employee->ecode ?? null),
             $this->formatAuditValue($this->employeeName($employee))
         );
+    }
+
+    private function exportNumber(mixed $value): string
+    {
+        return $value === null ? 'Not Initialized' : number_format((float) $value, 3, '.', '');
     }
 
     private function logActivity(string $actionKey, string $activity, ?int $employeeId = null): void

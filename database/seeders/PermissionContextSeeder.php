@@ -10,6 +10,14 @@ use Spatie\Permission\PermissionRegistrar;
 
 class PermissionContextSeeder extends Seeder
 {
+    public const LEAVE_CREDIT_POLICY_PERMISSIONS = [
+        'view leave credit policies',
+        'manage leave credit policies',
+        'assign leave credit policy',
+        'initialize leave credits',
+        'adjust leave credits',
+    ];
+
     /** Exact reviewed Back Office permission keys for this release. */
     public const ADMIN_PERMISSIONS = [
         'add exemption',

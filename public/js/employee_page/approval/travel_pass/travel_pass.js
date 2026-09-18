@@ -23,7 +23,8 @@
     function badge(status) {
         var value = String(status || 'pending').toLowerCase();
         var color = value === 'approved' ? 'success' : (value === 'rejected' ? 'danger' : 'warning text-dark');
-        return '<span class="badge bg-' + color + '">' + escapeHtml(value) + '</span>';
+        var label = value === 'rejected' ? 'Disapproved' : value;
+        return '<span class="badge bg-' + color + '">' + escapeHtml(label) + '</span>';
     }
 
     function moneyDate(value) {
@@ -172,16 +173,16 @@
         $('#tpApprovalReviewModal').on('click', '.btn-reject', function () {
             var btn = $(this);
             if (typeof Swal === 'undefined') {
-                var reason = window.prompt('Enter rejection reason:');
+                var reason = window.prompt('Enter disapproval reason:');
                 if (reason) submitAction(btn, C.reject, { _token: C.csrf, reason: reason });
                 return;
             }
             Swal.fire({
                 icon: 'warning',
-                title: 'Reject Travel Pass?',
+                title: 'Disapprove Travel Pass?',
                 input: 'textarea',
-                inputLabel: 'Rejection reason',
-                inputValidator: function (value) { return value ? undefined : 'A rejection reason is required.'; },
+                inputLabel: 'Disapproval Reason',
+                inputValidator: function (value) { return value ? undefined : 'A disapproval reason is required.'; },
                 showCancelButton: true,
                 confirmButtonText: 'Disapprove',
                 confirmButtonColor: '#dc3545'

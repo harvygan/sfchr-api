@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\RetentionPrintSetting;
 use Illuminate\Support\Facades\Auth;
@@ -77,7 +78,10 @@ class RetentionPrintService
                 'name' => $request->employee_name_snapshot ?: $request->employee?->full_name,
                 'code' => $request->employee_code_snapshot ?: $request->employee?->ecode,
                 'department' => $request->department_snapshot ?: $request->employee?->department?->name,
-                'position' => $request->position_snapshot ?: ($request->employee?->position?->title ?? $request->employee?->designation),
+                'position' => EmployeeModel::displayPositionValue(
+                    $request->position_snapshot,
+                    $request->employee?->displayPositionTitle()
+                ),
                 'date_hired' => optional($request->date_hired_snapshot)->format('F d, Y'),
             ],
             'retention' => [

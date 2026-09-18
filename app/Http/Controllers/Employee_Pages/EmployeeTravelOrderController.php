@@ -144,7 +144,7 @@ class EmployeeTravelOrderController extends Controller
                     'id'              => $employee->id,
                     'code'            => $employee->ecode,
                     'employee_name'   => $employee->full_name,
-                    'designation'     => $employee->position?->title ?? $employee->designation ?? '',
+                    'designation'     => $employee->displayPositionTitle(),
                     'department_name' => $employee->department?->name ?? '',
                     'branch_name'     => $employee->branchDetail?->name ?? '',
                 ];

@@ -477,6 +477,11 @@ class EnhancementPermissionSeeder extends Seeder
     private function permissions(): array
     {
         return [
+            ['name' => 'view leave credit policies', 'fname' => 'View Leave Credit Policies', 'sub_name' => 'Leave Credit Policy', 'group' => 'leave', 'sub_group' => 'Permission'],
+            ['name' => 'manage leave credit policies', 'fname' => 'Manage Leave Credit Policies', 'sub_name' => 'Leave Credit Policy', 'group' => 'leave', 'sub_group' => 'Permission'],
+            ['name' => 'assign leave credit policy', 'fname' => 'Assign Leave Credit Policy', 'sub_name' => 'Leave Credit Policy', 'group' => 'leave', 'sub_group' => 'Permission'],
+            ['name' => 'initialize leave credits', 'fname' => 'Initialize Leave Credits', 'sub_name' => 'Leave Credit Policy', 'group' => 'leave', 'sub_group' => 'Permission'],
+            ['name' => 'adjust leave credits', 'fname' => 'Adjust Leave Credits', 'sub_name' => 'Leave Credit Policy', 'group' => 'leave', 'sub_group' => 'Permission'],
             ['name' => 'report payroll compliance view', 'fname' => 'Payroll Compliance Export', 'sub_name' => 'Payroll Compliance Export', 'group' => 'report', 'sub_group' => 'Page'],
             ['name' => 'report payroll compliance export', 'fname' => 'Export Payroll Compliance', 'sub_name' => 'Payroll Compliance Export', 'group' => 'report', 'sub_group' => 'Permission'],
             ['name' => 'report payroll compliance settings manage', 'fname' => 'Manage Payroll Compliance Settings', 'sub_name' => 'Payroll Compliance Export', 'group' => 'report', 'sub_group' => 'Permission'],

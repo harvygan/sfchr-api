@@ -11,6 +11,10 @@ use Illuminate\Support\Facades\Auth;
 
 class CashAdvancePrintService
 {
+    public function __construct(private readonly CashAdvanceAdditionalDeductionResolver $additionalDeductions)
+    {
+    }
+
     public function settings(): CashAdvancePrintSetting
     {
         return CashAdvancePrintSetting::query()->orderBy('id')->first()
@@ -75,11 +79,14 @@ class CashAdvancePrintService
             'employee' => [
                 'name' => $employee?->full_name ?? '',
                 'company' => $employee?->branchDetail?->name ?? '',
-                'position' => $employee?->position?->title ?? $employee?->designation ?? '',
+                'position' => $employee?->displayPositionTitle() ?? '—',
                 'hired_date' => $this->formatDate($employee?->entrydate),
             ],
             'existing_balance' => (float) $existingBalance,
             'charge' => $cashAdvance->employeeAccountCharge,
+            'additionalEffectiveCutoffLabel' => $this->additionalDeductions->displayForDate(
+                $cashAdvance->employeeAccountCharge?->additional_deduction_effective_date
+            ),
             'verified_by' => $cashAdvance->approvedBy?->fullname ?? '',
             'operations_manager' => $cashAdvance->operationsManager?->full_name ?? '',
             'checked_by' => $cashAdvance->operationsManager?->full_name ?? '',

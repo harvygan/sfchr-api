@@ -102,16 +102,18 @@
             <thead class="table-light text-uppercase small">
               <tr>
                 <th width="70">No.</th>
-                <th width="320">Name</th>
-                <th width="130" class="text-end" id="thPrevRemVl">{{ now()->year - 1 }}<br>Rem.<br>VL</th>
-                <th width="130" class="text-end" id="thPrevRemSl">{{ now()->year - 1 }}<br>Rem.<br>SL</th>
-                <th width="140" class="text-end">Monthly<br>VL</th>
-                <th width="140" class="text-end">Monthly<br>SL</th>
-                <th width="150" class="text-end">Annually</th>
-                <th width="130" class="text-end">Total</th>
-                <th width="130" class="text-end">Used<br>VL</th>
-                <th width="130" class="text-end">Used<br>SL</th>
-                <th width="140" class="text-end">Rem.<br>Leave</th>
+                <th width="260">Employee</th>
+                <th width="190">Status / Source</th>
+                <th width="150" class="text-end">Opening<br>VL / SL / SIL</th>
+                <th width="150" class="text-end">Accrued<br>VL / SL / SIL</th>
+                <th width="150" class="text-end">Adjustments<br>VL / SL / SIL</th>
+                <th width="150" class="text-end">Earned<br>VL / SL / SIL</th>
+                <th width="150" class="text-end">Consumed<br>VL / SL / SIL</th>
+                <th width="150" class="text-end">Monetized<br>VL / SL / SIL</th>
+                <th width="150" class="text-end">Remaining<br>VL / SL / SIL</th>
+                <th width="150" class="text-end">Available<br>VL / SL / SIL</th>
+                <th width="150" class="text-end">Remaining Leave Value</th>
+                <th width="120">As Of</th>
               </tr>
             </thead>
             <tbody></tbody>

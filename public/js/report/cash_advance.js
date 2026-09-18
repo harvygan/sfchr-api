@@ -17,7 +17,7 @@ $(function () {
             pending: 'warning'
         };
 
-        return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(status || '-')}</span>`;
+        return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(status === 'rejected' ? 'Disapproved' : status || '-')}</span>`;
     };
 
     const table = $('#valeReportTable').DataTable({

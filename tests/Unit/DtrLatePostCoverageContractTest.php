@@ -24,9 +24,10 @@ class DtrLatePostCoverageContractTest extends TestCase
 
         self::assertStringContainsString('base_from: f.base_from', $script);
         self::assertStringContainsString('base_to: f.base_to', $script);
-        self::assertStringContainsString('function deleteLatePosted(dtrid, recmon, recyr, rtype, crtype, baseFrom, baseTo)', $script);
+        self::assertStringContainsString('function deleteLatePosted(dtrid, recmon, recyr, rtype, crtype, baseFrom, baseTo, batchFingerprint)', $script);
         self::assertStringContainsString('base_from: baseFrom', $script);
         self::assertStringContainsString('base_to: baseTo', $script);
+        self::assertStringContainsString('batch_fingerprint: batchFingerprint ||', $script);
     }
 
     public function test_migration_preserves_existing_salary_posts_and_backfills_their_coverage(): void
@@ -37,6 +38,238 @@ class DtrLatePostCoverageContractTest extends TestCase
         self::assertStringContainsString("\$table->date('basedateto')->nullable()", $migration);
         self::assertStringContainsString("DB::table('emlatededuc')", $migration);
         self::assertStringContainsString("DB::table('laterecordpost')->where('id', \$post->id)->update", $migration);
+    }
+
+    public function test_live_leave_post_paths_keep_the_legacy_leave_balance_boundary(): void
+    {
+        foreach ([
+            'app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrRecordController.php' => 'resolveLegacyLeaveBalancesForDtrRecord',
+            'app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrLateRecordController.php' => 'resolveLegacyLeaveBalances',
+        ] as $path => $legacyResolver) {
+            $controller = $this->source($path);
+            self::assertStringContainsString($legacyResolver, $controller);
+            self::assertStringContainsString("'sl_remaining'", $controller);
+            self::assertStringContainsString("'vl_remaining'", $controller);
+            self::assertStringContainsString('postLeaveCreditMode', $controller);
+            self::assertStringContainsString('DtrLeaveCreditConversionService', $controller);
+        }
+    }
+
+    public function test_dtr_record_leave_post_transaction_uses_variables_captured_by_its_closure(): void
+    {
+        $controller = $this->source('app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrRecordController.php');
+
+        self::assertStringContainsString("'emid' => (string) \$employee->dtrid", $controller);
+        self::assertStringContainsString("'emdtrid' => (string) \$employee->dtrid", $controller);
+        self::assertStringContainsString("'postdate' => \$validated['post_date']", $controller);
+        self::assertStringNotContainsString("'emid' => (string) \$lockedEmployee->dtrid", $controller);
+        self::assertStringNotContainsString("'postdate' => \$postDate->toDateString()", $controller);
+    }
+
+    public function test_leave_credit_late_post_modal_presents_sil_only_for_sil_aware_years(): void
+    {
+        $controller = $this->source('app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrLateRecordController.php');
+        $view = $this->source('resources/views/pages/transaction/daily_time_record/late_record.blade.php');
+        $script = $this->source('public/js/transaction/daily_time_record/late_record.js');
+
+        foreach (["'remaining_vl'", "'remaining_sl'", "'remaining_sil'", "'available_vl'", "'available_sl'", "'available_sil'"] as $field) {
+            self::assertStringContainsString($field, $controller);
+        }
+        foreach (['lateLeaveCreditBalances', 'lateLeaveCreditVlRemaining', 'lateLeaveCreditVlAvailable', 'lateLeaveCreditSlRemaining', 'lateLeaveCreditSlAvailable', 'lateLeaveCreditSilBalance', 'lateLeaveCreditSilRemaining', 'lateLeaveCreditSilAvailable'] as $id) {
+            self::assertStringContainsString('id="'.$id.'"', $view);
+            self::assertStringContainsString("#{$id}", $script);
+        }
+        self::assertStringContainsString("optionBucket === 'sil'", $script);
+        self::assertStringContainsString('eligibleBuckets.includes(optionBucket)', $script);
+        self::assertStringContainsString("toggleClass('d-none', !silAware)", $script);
+    }
+
+    public function test_leave_credit_modal_uses_schedule_and_frozen_snapshot_policy_context(): void
+    {
+        $controller = $this->source('app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrLateRecordController.php');
+        $view = $this->source('resources/views/pages/transaction/daily_time_record/late_record.blade.php');
+        $script = $this->source('public/js/transaction/daily_time_record/late_record.js');
+
+        foreach ([
+            "'scheduled_workday_minutes'",
+            "'preview_leave_units'",
+            "'dtr_leave_credit_conversion_bucket'",
+            "'dtr_leave_credit_conversion_enabled'",
+        ] as $field) {
+            self::assertStringContainsString($field, $controller);
+        }
+        foreach ([
+            'Posting Method',
+            'Leave Credit',
+            'Allowed bucket',
+            'Scheduled workday minutes',
+            'Leave Credit units',
+            'Available Before',
+            'lateLeavePolicySummary',
+        ] as $label) {
+            self::assertStringContainsString($label, $view);
+        }
+        self::assertStringContainsString('updateLateLeaveCreditPreview', $script);
+        self::assertStringContainsString('eligibleBuckets', $controller);
+        self::assertStringContainsString('eligibleBuckets', $script);
+        self::assertStringContainsString("$('#lateLeaveCreditBalances').toggleClass('d-none', !leaveCredit?.configured || !leaveCredit?.dtr_leave_credit_conversion_enabled)", $script);
+        self::assertStringNotContainsString('lateLeaveLegacyConversionTable', $view);
+        self::assertStringNotContainsString('SL Post', $view);
+        self::assertStringNotContainsString('VL Post', $view);
+        self::assertStringNotContainsString('lateLeaveLegacyConversionTable', $script);
+        self::assertStringContainsString('$this->leaveCreditConversions->scheduledWorkdayMinutes', $controller);
+        self::assertStringContainsString('minutesToUnits(max(0, $leaveSourceMinutes), $scheduledWorkdayMinutes)', $controller);
+        self::assertStringContainsString('DtrLeaveCreditSourceService', $controller);
+        self::assertStringContainsString("'dtr_record_id'", $controller);
+        self::assertStringNotContainsString("Carbon::today()->toDateString()", $controller);
+    }
+
+    public function test_dtr_record_view_contract_supplies_period_values_used_by_the_leave_credit_footer(): void
+    {
+        $controller = $this->source('app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrRecordController.php');
+        $view = $this->source('resources/views/pages/transaction/daily_time_record/dtr_record.blade.php');
+
+        self::assertStringContainsString("'months'", $controller);
+        self::assertStringContainsString("'curM'", $controller);
+        self::assertStringContainsString("'curY'", $controller);
+        self::assertStringContainsString("compact('months', 'curM', 'curY')", $controller);
+        self::assertStringContainsString('@foreach($months as $k => $v)', $view);
+        self::assertStringContainsString('@for($y = $curY; $y >= 2015; $y--)', $view);
+        self::assertStringContainsString('id="lateLeavePostMonth"', $view);
+        self::assertStringContainsString('id="lateLeavePostYear"', $view);
+        self::assertStringContainsString('id="lateLeavePostCutoff"', $view);
+    }
+
+    public function test_leave_credit_source_date_is_display_only_and_exact_source_identity_drives_posting(): void
+    {
+        $dtrView = $this->source('resources/views/pages/transaction/daily_time_record/dtr_record.blade.php');
+        $lateView = $this->source('resources/views/pages/transaction/daily_time_record/late_record.blade.php');
+        $dtrScript = $this->source('public/js/transaction/daily_time_record/dtr_record.js');
+        $lateScript = $this->source('public/js/transaction/daily_time_record/late_record.js');
+
+        foreach ([$dtrView, $lateView] as $view) {
+            self::assertStringContainsString('id="lateLeaveSourceDate"', $view);
+            self::assertStringContainsString('aria-readonly="true"', $view);
+            self::assertStringNotContainsString('name="source_date"', $view);
+        }
+
+        foreach ([$dtrScript, $lateScript] as $script) {
+            self::assertStringContainsString('dtr_record_id', $script);
+            self::assertTrue(
+                str_contains($script, 'openLateSourcePicker') || str_contains($script, 'openDtrSourcePicker')
+            );
+            self::assertStringNotContainsString('source_date:', $script);
+        }
+    }
+
+    public function test_no_schedule_state_is_explained_and_cannot_be_posted_from_the_ui(): void
+    {
+        $dtrScript = $this->source('public/js/transaction/daily_time_record/dtr_record.js');
+        $lateScript = $this->source('public/js/transaction/daily_time_record/late_record.js');
+
+        foreach ([$dtrScript, $lateScript] as $script) {
+            self::assertStringContainsString('no authoritative scheduled workday exists for this DTR source date', $script);
+            self::assertStringContainsString('scheduled <= 0 || units <= 0', $script);
+        }
+    }
+
+    public function test_minute_allocation_status_and_grouped_history_contract_are_shared_by_both_pages(): void
+    {
+        $service = $this->source('app/Services/DTR/DtrMinuteAllocationService.php');
+        $dtrController = $this->source('app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrRecordController.php');
+        $lateController = $this->source('app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrLateRecordController.php');
+        $dtrScript = $this->source('public/js/transaction/daily_time_record/dtr_record.js');
+        $lateScript = $this->source('public/js/transaction/daily_time_record/late_record.js');
+
+        foreach ([$service, $dtrController, $lateController] as $source) {
+            self::assertStringContainsString('allocation_status', $source);
+            self::assertStringContainsString('remaining_unallocated_minutes', $source);
+        }
+
+        self::assertStringContainsString("'fully_allocated'", $service);
+        self::assertStringContainsString("'partially_posted'", $service);
+        self::assertStringContainsString('allocationHistory', $service);
+        self::assertStringContainsString('whereNotIn', $dtrController);
+        self::assertStringContainsString('whereNotIn', $lateController);
+        self::assertStringContainsString("'latePostHistory',", $dtrController);
+        self::assertStringContainsString("if (\$dtrid === '')", $dtrController);
+        self::assertStringContainsString('Allocated Minutes', $dtrScript);
+        self::assertStringContainsString('allocated_minutes', $lateScript);
+        self::assertStringContainsString('source_breakdown', $dtrScript);
+        self::assertStringContainsString('source_breakdown', $lateScript);
+        self::assertStringContainsString('batch_fingerprint', $dtrScript);
+        self::assertStringContainsString('batch_fingerprint', $lateScript);
+        self::assertStringContainsString('leave_allocation_breakdown', $dtrController);
+        self::assertStringContainsString('allocation_status', $dtrScript);
+        self::assertStringNotContainsString('Post this DTR incident to Leave Credit', $dtrScript);
+        self::assertStringContainsString('function openLatePostedList(dtrid, name)', $dtrScript);
+        self::assertStringContainsString('if (!PERMISSIONS.view)', $dtrScript);
+        self::assertStringContainsString('selected base-date frame', $dtrScript);
+    }
+
+    public function test_main_rows_preserve_evaluated_late_and_distinguish_partial_and_full_allocation(): void
+    {
+        $script = $this->source('public/js/transaction/daily_time_record/dtr_record.js');
+        $view = $this->source('resources/views/pages/transaction/daily_time_record/dtr_record.blade.php');
+        $lateScript = $this->source('public/js/transaction/daily_time_record/late_record.js');
+
+        self::assertStringContainsString('evaluated_late', $script);
+        self::assertStringContainsString('Posted:', $script);
+        self::assertStringContainsString('Remaining:', $script);
+        self::assertStringContainsString('fully_allocated', $script);
+        self::assertStringContainsString('partially-posted', $view);
+        self::assertStringContainsString('allocation-posted-partial', $lateScript);
+        self::assertStringContainsString('remaining_unallocated_minutes', $lateScript);
+    }
+
+    public function test_dtr_leave_credit_report_keeps_legacy_sil_zero_and_renders_normalized_sil(): void
+    {
+        $controller = $this->source('app/Http/Controllers/Pages/Report/DtrPost/DtrPostLeaveCreditController.php');
+        $view = $this->source('resources/views/pages/report/DTRPost/LeaveCredit.blade.php');
+        $script = $this->source('public/js/report/DTRPost/LeaveCredit.js');
+
+        self::assertStringContainsString("'sil_leave'      => 0.0", $controller);
+        self::assertStringContainsString("conversion.bucket = 'sil'", $controller);
+        self::assertStringContainsString("fputcsv(\$file, ['Employee Name', 'Sick Leave', 'Vacation Leave', 'SIL'])", $controller);
+        self::assertStringContainsString('Service Incentive Leave', $view);
+        self::assertStringContainsString('targets: [2, 3, 4]', $script);
+        self::assertStringContainsString('row.sil_leave', $script);
+        self::assertStringContainsString('const sumSIL = sumCol(4);', $script);
+    }
+
+    public function test_salary_history_exposes_mode_and_does_not_render_null_bucket_as_mixed(): void
+    {
+        $service = $this->source('app/Services/DTR/DtrMinuteAllocationService.php');
+        $dtrController = $this->source('app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrRecordController.php');
+        $lateController = $this->source('app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrLateRecordController.php');
+        $dtrScript = $this->source('public/js/transaction/daily_time_record/dtr_record.js');
+        $lateScript = $this->source('public/js/transaction/daily_time_record/late_record.js');
+        $lateView = $this->source('resources/views/pages/transaction/daily_time_record/late_record.blade.php');
+
+        self::assertStringContainsString("\$allocationMode === 'salary'", $service);
+        self::assertStringContainsString("'allocation_mode' => \$row['allocation_mode']", $dtrController);
+        self::assertStringContainsString("'allocation_mode' => \$row['allocation_mode']", $lateController);
+        foreach ([$dtrScript, $lateScript] as $script) {
+            self::assertStringContainsString('const allocationMode', $script);
+            self::assertStringContainsString("allocationMode === 'Salary'", $script);
+            self::assertStringContainsString("const bucket = r.bucket ? String(r.bucket).toUpperCase() : '—'", $script);
+            self::assertStringContainsString("const leaveUnits = allocationMode === 'Salary'", $script);
+            self::assertStringContainsString('Mode', $script);
+        }
+        self::assertStringContainsString('<th width="120">Mode</th>', $lateView);
+    }
+
+    public function test_aggregate_salary_passes_the_posting_period_to_the_minute_ledger(): void
+    {
+        foreach ([
+            'app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrRecordController.php',
+            'app/Http/Controllers/Pages/Transactions/DailyTimeRecord/DtrLateRecordController.php',
+        ] as $path) {
+            $source = $this->source($path);
+            self::assertStringContainsString('creditYear: (int) $postYear', $source);
+            self::assertStringContainsString('creditMonth: (int) $postMonth', $source);
+            self::assertStringContainsString('creditCutoff: $postCutoff', $source);
+        }
     }
 
     public function test_legacy_dtr_posting_accepts_weekly_post_periods(): void

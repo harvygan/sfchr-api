@@ -23,6 +23,7 @@ class Leavehrapp extends Model
         'leavefile' => 'integer',
         'slapp' => 'float',
         'vlapp' => 'float',
+        'silapp' => 'float',
     ];
 
     public function leaveFile()

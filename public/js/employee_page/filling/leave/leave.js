@@ -9,6 +9,15 @@ let employeeTable = null;
 let employeeModalInstance = null;
 let leaveModalInstance = null;
 let leaveDtrModalInstance = null;
+let currentLeaveBalance = {
+    configured: false,
+    integrity_error: false,
+    domain_version: null,
+    is_sil_aware: false,
+    available_vl: 0,
+    available_sl: 0,
+    available_sil: 0
+};
 
 $(function () {
     const $leaveForm = $('#leaveForm');
@@ -296,8 +305,18 @@ $(function () {
     function computeApplyTotal() {
         const sl = parseFloat($('#apply_sl').val()) || 0;
         const vl = parseFloat($('#apply_vl').val()) || 0;
+        const sil = parseFloat($('#apply_sil').val()) || 0;
+        const type = $('input[name="leave_type"]:checked').val() || '';
+        const nwd = parseFloat($('#nwd').val()) || 0;
+        let total = 0;
 
-        $('#apply_total').val((sl + vl).toFixed(2));
+        if (['Vacation Leave', 'Sick Leave', 'Forced Leave', 'Service Incentive Leave'].includes(type)) {
+            total = sl + vl + sil;
+        } else if (type !== '') {
+            total = nwd;
+        }
+
+        $('#apply_total').val(total > 0 ? total.toFixed(3) : '');
     }
 
     function autoFillApplyByLeaveType() {
@@ -305,14 +324,16 @@ $(function () {
         const nwd = parseFloat($('#nwd').val()) || 0;
 
         if (type === 'Sick Leave') {
-            $('#apply_sl').val(nwd ? nwd.toFixed(2) : '');
-            $('#apply_vl').val('');
-        } else if (type === 'Vacation Leave' || type === 'Forced Leave') {
-            $('#apply_vl').val(nwd ? nwd.toFixed(2) : '');
-            $('#apply_sl').val('');
+            $('#apply_sl').val(nwd ? nwd.toFixed(3) : '');
+            $('#apply_vl, #apply_sil').val('');
+        } else if (type === 'Vacation Leave' || (type === 'Forced Leave' && !currentLeaveBalance.is_sil_aware)) {
+            $('#apply_vl').val(nwd ? nwd.toFixed(3) : '');
+            $('#apply_sl, #apply_sil').val('');
+        } else if (type === 'Forced Leave' || type === 'Service Incentive Leave') {
+            $('#apply_sil').val(nwd ? nwd.toFixed(3) : '');
+            $('#apply_sl, #apply_vl').val('');
         } else {
-            $('#apply_sl').val('');
-            $('#apply_vl').val('');
+            $('#apply_sl, #apply_vl, #apply_sil').val('');
         }
 
         computeApplyTotal();
@@ -372,10 +393,58 @@ $(function () {
     }
 
     function updateBalanceView(data) {
-        $('#remaining_sl').text(parseFloat(data?.remaining_sl || 0).toFixed(2));
-        $('#remaining_vl').text(parseFloat(data?.remaining_vl || 0).toFixed(2));
-        $('#remaining_total').text(parseFloat(data?.remaining_total || 0).toFixed(2));
+        currentLeaveBalance = {
+            configured: Boolean(data?.configured),
+            integrity_error: Boolean(data?.integrity_error),
+            domain_version: data?.domain_version ?? null,
+            is_sil_aware: Boolean(data?.is_sil_aware),
+            available_vl: parseFloat(data?.available_vl || 0),
+            available_sl: parseFloat(data?.available_sl || 0),
+            available_sil: parseFloat(data?.available_sil || 0)
+        };
+
+        $('#remaining_sl').text(parseFloat(data?.remaining_sl || 0).toFixed(3));
+        $('#remaining_vl').text(parseFloat(data?.remaining_vl || 0).toFixed(3));
+        $('#remaining_sil').text(parseFloat(data?.remaining_sil || 0).toFixed(3));
+        $('#remaining_total').text(parseFloat(data?.remaining_total || 0).toFixed(3));
+        $('#available_sl').text(currentLeaveBalance.available_sl.toFixed(3));
+        $('#available_vl').text(currentLeaveBalance.available_vl.toFixed(3));
+        $('#available_sil').text(currentLeaveBalance.available_sil.toFixed(3));
+        $('#available_total').text(parseFloat(data?.available_total || 0).toFixed(3));
+        $('#remaining_leave_value').text(`PHP ${parseFloat(data?.remaining_leave_value || 0).toFixed(2)}`);
         $('#balance_as_of').text(data?.balance_as_of || DEFAULTS.balanceMonth || '');
+
+        $('.leave-sil-column').toggleClass('d-none', !currentLeaveBalance.is_sil_aware);
+        $('#leaveServiceIncentiveChoice').toggleClass('leave-hidden', !currentLeaveBalance.is_sil_aware);
+
+        const warning = String(data?.warning || '').trim();
+        $('#leaveCreditWarning').toggleClass('d-none', warning === '').text(warning);
+        applyLeaveTypeAvailability();
+    }
+
+    function applyLeaveTypeAvailability() {
+        const vlUnavailable = !currentLeaveBalance.configured
+            || currentLeaveBalance.integrity_error
+            || currentLeaveBalance.available_vl <= 0;
+        const slUnavailable = !currentLeaveBalance.configured
+            || currentLeaveBalance.integrity_error
+            || currentLeaveBalance.available_sl <= 0;
+        const silUnavailable = !currentLeaveBalance.configured
+            || currentLeaveBalance.integrity_error
+            || !currentLeaveBalance.is_sil_aware
+            || currentLeaveBalance.available_sil <= 0;
+
+        $('#leave_vacation').prop('disabled', vlUnavailable);
+        $('#leave_forced').prop('disabled', currentLeaveBalance.is_sil_aware ? silUnavailable : vlUnavailable);
+        $('#leave_sick').prop('disabled', slUnavailable);
+        $('#leave_service_incentive').prop('disabled', silUnavailable);
+
+        const $selected = $('input[name="leave_type"]:checked');
+        if ($selected.length && $selected.prop('disabled')) {
+            $selected.prop('checked', false);
+            renderLeaveSpendPanel('');
+            $('#apply_sl, #apply_vl, #apply_sil, #apply_total').val('');
+        }
     }
 
     function fetchBalance() {
@@ -397,6 +466,13 @@ $(function () {
                     remaining_sl: 0,
                     remaining_vl: 0,
                     remaining_total: 0,
+                    available_sl: 0,
+                    available_vl: 0,
+                    available_sil: 0,
+                    available_total: 0,
+                    configured: false,
+                    is_sil_aware: false,
+                    warning: 'Unable to load authoritative leave credits.',
                     balance_as_of: DEFAULTS.balanceMonth || ''
                 });
             });
@@ -470,6 +546,7 @@ $(function () {
 
         $('#apply_sl').val('');
         $('#apply_vl').val('');
+        $('#apply_sil').val('');
         $('#apply_total').val('');
         $('#approved_with_pay').val('');
         $('#approved_without_pay').val('');
@@ -493,6 +570,11 @@ $(function () {
             remaining_sl: 0,
             remaining_vl: 0,
             remaining_total: 0,
+            available_sl: 0,
+            available_vl: 0,
+            available_total: 0,
+            configured: false,
+            warning: '',
             balance_as_of: DEFAULTS.balanceMonth || ''
         });
 
@@ -530,6 +612,7 @@ $(function () {
                 $('#leave_type_other').val(row.leave_type_other || '');
                 $('#apply_sl').val(row.apply_sl || '');
                 $('#apply_vl').val(row.apply_vl || '');
+                $('#apply_sil').val(row.apply_sil || '');
                 $('#approved_with_pay').val(row.approved_with_pay || '');
                 $('#approved_without_pay').val(row.approved_without_pay || '');
                 $('#approved_others').val(row.approved_others || '');
@@ -554,6 +637,12 @@ $(function () {
                     remaining_sl: row.remaining_sl,
                     remaining_vl: row.remaining_vl,
                     remaining_total: row.remaining_total,
+                    available_sl: row.available_sl,
+                    available_vl: row.available_vl,
+                    available_total: row.available_total,
+                    configured: row.configured,
+                    integrity_error: row.integrity_error,
+                    warning: row.warning,
                     balance_as_of: row.balance_as_of
                 });
 
@@ -762,7 +851,7 @@ $(function () {
             autoFillApplyByLeaveType();
         });
 
-        $('#apply_sl, #apply_vl').on('input', function () {
+        $('#apply_sl, #apply_vl, #apply_sil').on('input', function () {
             computeApplyTotal();
         });
 

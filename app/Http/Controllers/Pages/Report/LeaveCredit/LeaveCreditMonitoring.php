@@ -9,6 +9,7 @@ use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
 use App\Services\Report\LeaveReportDataService;
+use App\Services\Report\LeaveCreditReportDataService;
 use App\Services\Report\LeaveTemplateWorkbookService;
 use App\Services\Report\ReportExportSettingsService;
 use App\Services\System\ActivityLogger;
@@ -18,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Barryvdh\DomPDF\Facade\Pdf;
 
@@ -28,6 +30,7 @@ class LeaveCreditMonitoring extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly LeaveReportDataService $leaveReportData,
+        private readonly LeaveCreditReportDataService $creditReportData,
         private readonly LeaveTemplateWorkbookService $leaveWorkbook,
         private readonly ReportExportSettingsService $reportSettings
     )
@@ -53,10 +56,10 @@ class LeaveCreditMonitoring extends Controller
     {
         return $request->validate([
             'branch_id'     => ['nullable', 'integer', 'exists:combranch,id'],
-            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'department_id' => ['nullable', 'integer', 'exists:comoffice,id'],
             'month'         => ['required', 'numeric', 'between:1,12'],
             'year'          => ['required', 'integer', 'digits:4'],
-            'tab'           => ['nullable', 'string', 'in:summary,sl,vl'],
+            'tab'           => ['nullable', 'string', 'in:summary,sl,vl,sil'],
         ]);
     }
 
@@ -103,18 +106,6 @@ class LeaveCreditMonitoring extends Controller
         );
     }
 
-    private function emptySetup(): array
-    {
-        return [
-            'remvleave'   => 0,
-            'remsleave'   => 0,
-            'vacleave'    => 0,
-            'sickleave'   => 0,
-            'montheffect' => 1,
-        ];
-    }
-
-  
     private function trunc(float|int|string|null $value, int $precision = 3): float
     {
         $num = (float) ($value ?? 0);
@@ -127,32 +118,6 @@ class LeaveCreditMonitoring extends Controller
         return ceil($num * $factor) / $factor;
     }
 
-    private function loadLeaveSetupMap(Collection $employees, int $year): array
-    {
-        if (!Schema::hasTable('emleaverec') || $employees->isEmpty()) {
-            return [];
-        }
-
-        $dtrids = $employees->pluck('dtrid')->filter()->unique()->values();
-
-        return DB::table('emleaverec')
-            ->select('emid', 'remvleave', 'remsleave', 'vacleave', 'sickleave', 'montheffect')
-            ->whereIn('emid', $dtrids)
-            ->where('yrleave', $year)
-            ->get()
-            ->keyBy('emid')
-            ->map(function ($row) {
-                return [
-                    'remvleave'   => (float) ($row->remvleave ?? 0),
-                    'remsleave'   => (float) ($row->remsleave ?? 0),
-                    'vacleave'    => (float) ($row->vacleave ?? 0),
-                    'sickleave'   => (float) ($row->sickleave ?? 0),
-                    'montheffect' => (int) ($row->montheffect ?? 1),
-                ];
-            })
-            ->toArray();
-    }
-
     private function loadLeaveConsumeMap(Collection $employees, Carbon $from, Carbon $to, bool $daily = false): array
     {
         if (!Schema::hasTable('leaveconsume') || $employees->isEmpty()) {
@@ -160,128 +125,51 @@ class LeaveCreditMonitoring extends Controller
         }
 
         $ids = $employees->pluck('id')->filter()->unique()->values();
-
-        $query = DB::table('leaveconsume')
-            ->whereIn('emid', $ids)
-            ->whereBetween('dateeffect', [$from->toDateString(), $to->toDateString()]);
-
-        if ($daily) {
-            $rows = $query
-                ->selectRaw("emid, DATE(dateeffect) as d, COALESCE(SUM(sl),0) as sl, COALESCE(SUM(vl),0) as vl")
-                ->groupBy('emid', DB::raw('DATE(dateeffect)'))
-                ->get();
-
-            $map = [];
-            foreach ($rows as $r) {
-                $map[$r->emid][$r->d] = [
-                    'sl' => (float) ($r->sl ?? 0),
-                    'vl' => (float) ($r->vl ?? 0),
-                ];
-            }
-
-            return $map;
+        $hasBucket = Schema::hasColumn('leavefile', 'leave_credit_bucket');
+        $hasSil = Schema::hasColumn('leaveconsume', 'sil');
+        $columns = ['lc.emid', 'lc.dateeffect', 'lc.sl', 'lc.vl'];
+        if ($hasSil) {
+            $columns[] = 'lc.sil';
         }
-
-        $rows = $query
-            ->selectRaw("emid, COALESCE(SUM(sl),0) as sl, COALESCE(SUM(vl),0) as vl")
-            ->groupBy('emid')
-            ->get();
+        if ($hasBucket) {
+            $columns[] = 'lf.leave_credit_bucket';
+        }
 
         $map = [];
-        foreach ($rows as $r) {
-            $map[$r->emid] = [
-                'sl' => (float) ($r->sl ?? 0),
-                'vl' => (float) ($r->vl ?? 0),
-            ];
-        }
+        $rows = DB::table('leaveconsume as lc')
+            ->leftJoin('leavefile as lf', 'lf.id', '=', 'lc.leavefile')
+            ->whereIn('lc.emid', $ids)
+            ->whereBetween('lc.dateeffect', [$from->toDateString(), $to->toDateString()])
+            ->get($columns);
 
-        return $map;
-    }
+        foreach ($rows as $row) {
+            $buckets = $this->canonicalConsumedBuckets($row, $hasBucket);
+            $employeeKey = (string) $row->emid;
+            $dateKey = Carbon::parse($row->dateeffect)->toDateString();
+            $key = $daily ? $employeeKey . '|' . $dateKey : $employeeKey;
 
-    private function loadObTimeMap(Collection $employees, Carbon $from, Carbon $to, bool $daily = false): array
-    {
-        if (!Schema::hasTable('obtime') || !Schema::hasTable('leavecreditrec') || $employees->isEmpty()) {
-            return [];
-        }
-
-        $dtrids = $employees->pluck('dtrid')->filter()->unique()->values();
-        if ($dtrids->isEmpty()) {
-            return [];
-        }
-
-        $rows = DB::table('obtime as o')
-            ->leftJoin('leavecreditrec as lcr', function ($join) {
-                $join->on('lcr.recid', '=', 'o.id')
-                    ->where('lcr.typerec', '=', '1');
-            })
-            ->whereIn('o.dtremid', $dtrids)
-            ->whereBetween('o.dtdate', [$from->toDateString(), $to->toDateString()])
-            ->where('o.typerec', '2')
-            ->where('o.obtype', '1')
-            ->where('o.leavefileapp', '1')
-            ->select(
-                'o.dtremid',
-                DB::raw('DATE(o.dtdate) as d'),
-                'o.aplv',
-                'lcr.sickrec',
-                'lcr.vacrec',
-                'lcr.sickrecnot',
-                'lcr.vacrecnot'
-            )
-            ->get();
-
-        $map = [];
-
-        foreach ($rows as $r) {
-            $sl = 0;
-            $vl = 0;
-
-            if ((int) $r->aplv <= 1) {
-                $sl = (float) ($r->sickrec ?? 0);
-                $vl = (float) ($r->vacrec ?? 0);
-            } elseif ((int) $r->aplv === 2) {
-                $sl = (float) ($r->sickrecnot ?? 0);
-                $vl = (float) ($r->vacrecnot ?? 0);
+            if (! isset($map[$key])) {
+                $map[$key] = $this->emptyBuckets();
             }
 
-            if ($daily) {
-                $date = $r->d;
-
-                if (!isset($map[$r->dtremid][$date])) {
-                    $map[$r->dtremid][$date] = ['sl' => 0, 'vl' => 0];
-                }
-
-                $map[$r->dtremid][$date]['sl'] += $sl;
-                $map[$r->dtremid][$date]['vl'] += $vl;
-            } else {
-                if (!isset($map[$r->dtremid])) {
-                    $map[$r->dtremid] = ['sl' => 0, 'vl' => 0];
-                }
-
-                $map[$r->dtremid]['sl'] += $sl;
-                $map[$r->dtremid]['vl'] += $vl;
+            foreach (array_keys($map[$key]) as $bucket) {
+                $map[$key][$bucket] += $buckets[$bucket];
             }
         }
 
-        if ($daily) {
-            foreach ($map as $empId => $dates) {
-                foreach ($dates as $date => $pair) {
-                    $map[$empId][$date] = [
-                        'sl' => $this->trunc((float) $pair['sl'], 3),
-                        'vl' => $this->trunc((float) $pair['vl'], 3),
-                    ];
-                }
-            }
-        } else {
-            foreach ($map as $empId => $pair) {
-                $map[$empId] = [
-                    'sl' => $this->trunc((float) $pair['sl'], 3),
-                    'vl' => $this->trunc((float) $pair['vl'], 3),
-                ];
-            }
+        if (! $daily) {
+            return collect($map)->mapWithKeys(function (array $values, string $employeeId): array {
+                return [$employeeId => $values];
+            })->all();
         }
 
-        return $map;
+        $nested = [];
+        foreach ($map as $key => $values) {
+            [$employeeId, $date] = explode('|', $key, 2);
+            $nested[$employeeId][$date] = $values;
+        }
+
+        return $nested;
     }
 
     private function loadLatePostMap(Collection $employees, Carbon $from, Carbon $to, bool $daily = false): array
@@ -295,46 +183,127 @@ class LeaveCreditMonitoring extends Controller
             return [];
         }
 
-        $query = DB::table('laterecordpost as lp')
+        $rows = DB::table('laterecordpost as lp')
             ->join('leavecreditrec as lcr', function ($join) {
                 $join->on('lcr.recid', '=', 'lp.id')
                     ->where('lcr.typerec', '=', '5');
             })
             ->whereIn('lp.emid', $dtrids)
             ->whereBetween('lp.postdate', [$from->toDateString(), $to->toDateString()])
-            ->where('lp.crtype', '2');
+            ->where('lp.crtype', '2')
+            ->get(['lp.emid', 'lp.id as source_id', 'lp.postdate', 'lcr.sickrec', 'lcr.vacrec'])
+            ->unique(fn ($row): string => (string) $row->emid . '|' . (string) $row->source_id);
 
-        if ($daily) {
-            $rows = $query
-                ->selectRaw("lp.emid, DATE(lp.postdate) as d, COALESCE(SUM(lcr.sickrec),0) as sl, COALESCE(SUM(lcr.vacrec),0) as vl")
-                ->groupBy('lp.emid', DB::raw('DATE(lp.postdate)'))
-                ->get();
+        $map = [];
+        foreach ($rows as $r) {
+            $sl = (float) ($r->sickrec ?? 0);
+            $vl = (float) ($r->vacrec ?? 0);
+            if ($daily) {
+                $date = Carbon::parse($r->postdate)->toDateString();
+                $map[$r->emid][$date] ??= $this->emptyBuckets();
+                $map[$r->emid][$date]['sl'] += $sl;
+                $map[$r->emid][$date]['vl'] += $vl;
+            } else {
+                $map[$r->emid] ??= $this->emptyBuckets();
+                $map[$r->emid]['sl'] += $sl;
+                $map[$r->emid]['vl'] += $vl;
+            }
+        }
 
-            $map = [];
-            foreach ($rows as $r) {
-                $map[$r->emid][$r->d] = [
-                    'sl' => (float) ($r->sl ?? 0),
-                    'vl' => (float) ($r->vl ?? 0),
+        foreach ($map as $employeeId => $values) {
+            if ($daily) {
+                foreach ($values as $date => $pair) {
+                    $map[$employeeId][$date] = [
+                        'sl' => $this->trunc($pair['sl'], 3),
+                        'vl' => $this->trunc($pair['vl'], 3),
+                        'sil' => 0.0,
+                    ];
+                }
+            } else {
+                $map[$employeeId] = [
+                    'sl' => $this->trunc($values['sl'], 3),
+                    'vl' => $this->trunc($values['vl'], 3),
+                    'sil' => 0.0,
                 ];
+            }
+        }
+
+        return $map;
+    }
+
+    private function loadNormalizedConversionMap(Collection $employees, Carbon $from, Carbon $to, bool $daily = false): array
+    {
+        if (! Schema::hasTable('dtr_leave_credit_conversions') || $employees->isEmpty()) {
+            return [];
+        }
+
+        $rows = DB::table('dtr_leave_credit_conversions')
+            ->whereIn('employee_id', $employees->pluck('id')->filter()->unique()->values())
+            ->whereBetween('source_date', [$from->toDateString(), $to->toDateString()])
+            ->where('status', 'active')
+            ->where('posting_mode', 'leave_credit')
+            ->get(['employee_id', 'source_date', 'bucket', 'leave_units']);
+
+        $map = [];
+        foreach ($rows as $row) {
+            $bucket = strtolower((string) ($row->bucket ?? ''));
+            if (! in_array($bucket, ['vl', 'sl', 'sil'], true)) {
+                continue;
+            }
+
+            $employeeKey = (string) $row->employee_id;
+            $dateKey = Carbon::parse($row->source_date)->toDateString();
+            $key = $daily ? $employeeKey . '|' . $dateKey : $employeeKey;
+            $map[$key] ??= $this->emptyBuckets();
+            $map[$key][$bucket] += (float) ($row->leave_units ?? 0);
+        }
+
+        if (! $daily) {
+            foreach ($map as $employeeId => $values) {
+                $map[$employeeId] = array_map(
+                    fn (float|int $value): float => $this->trunc($value, 3),
+                    $values
+                );
             }
 
             return $map;
         }
 
-        $rows = $query
-            ->selectRaw("lp.emid, COALESCE(SUM(lcr.sickrec),0) as sl, COALESCE(SUM(lcr.vacrec),0) as vl")
-            ->groupBy('lp.emid')
-            ->get();
-
-        $map = [];
-        foreach ($rows as $r) {
-            $map[$r->emid] = [
-                'sl' => (float) ($r->sl ?? 0),
-                'vl' => (float) ($r->vl ?? 0),
-            ];
+        $nested = [];
+        foreach ($map as $key => $values) {
+            [$employeeId, $date] = explode('|', $key, 2);
+            $nested[$employeeId][$date] = array_map(
+                fn (float|int $value): float => $this->trunc($value, 3),
+                $values
+            );
         }
 
-        return $map;
+        return $nested;
+    }
+
+    /** @return array{sl: float, vl: float, sil: float} */
+    private function emptyBuckets(): array
+    {
+        return ['sl' => 0.0, 'vl' => 0.0, 'sil' => 0.0];
+    }
+
+    /** @return array{sl: float, vl: float, sil: float} */
+    private function canonicalConsumedBuckets(object $row, bool $hasBucket): array
+    {
+        $sl = (float) ($row->sl ?? 0);
+        $vl = (float) ($row->vl ?? 0);
+        $sil = (float) ($row->sil ?? 0);
+
+        if (! $hasBucket || ! property_exists($row, 'leave_credit_bucket')) {
+            return ['sl' => $sl, 'vl' => $vl, 'sil' => $sil];
+        }
+
+        return match (strtolower((string) ($row->leave_credit_bucket ?? ''))) {
+            'vl' => ['sl' => 0.0, 'vl' => $vl, 'sil' => 0.0],
+            'sl' => ['sl' => $sl, 'vl' => 0.0, 'sil' => 0.0],
+            'sil' => ['sl' => 0.0, 'vl' => 0.0, 'sil' => $sil],
+            default => ['sl' => $sl, 'vl' => $vl, 'sil' => 0.0],
+        };
     }
 
     private function addPair(array $a, array $b): array
@@ -342,93 +311,77 @@ class LeaveCreditMonitoring extends Controller
         return [
             'sl' => ($a['sl'] ?? 0) + ($b['sl'] ?? 0),
             'vl' => ($a['vl'] ?? 0) + ($b['vl'] ?? 0),
+            'sil' => ($a['sil'] ?? 0) + ($b['sil'] ?? 0),
         ];
     }
 
     private function getFromFlat(array $map, $key): array
     {
-        return $map[$key] ?? ['sl' => 0, 'vl' => 0];
+        return $map[$key] ?? $this->emptyBuckets();
     }
 
     private function getFromNested(array $map, $k1, $k2): array
     {
-        return $map[$k1][$k2] ?? ['sl' => 0, 'vl' => 0];
+        return $map[$k1][$k2] ?? $this->emptyBuckets();
     }
 
     private function summaryRows(Request $request): Collection
     {
         [$month, $year] = $this->resolveMonthYear($request);
-        [$yearStart, $monthStart, $monthEnd, $prevEnd] = $this->monthBounds($month, $year);
-
         $employees = $this->employees($request);
 
         if ($employees->isEmpty()) {
             return collect();
         }
 
-        $setupMap = $this->loadLeaveSetupMap($employees, $year);
+        $asOf = $this->creditReportData->asOfForMonth($year, (int) $month);
+        if ($asOf === null) {
+            throw ValidationException::withMessages([
+                'month' => 'Future leave-credit months are not available for monitoring.',
+            ]);
+        }
 
-        $prevLeaveConsume = ((int) $month === 1) ? [] : $this->loadLeaveConsumeMap($employees, $yearStart, $prevEnd, false);
-        $prevObTime       = ((int) $month === 1) ? [] : $this->loadObTimeMap($employees, $yearStart, $prevEnd, false);
-        $prevLate         = ((int) $month === 1) ? [] : $this->loadLatePostMap($employees, $yearStart, $prevEnd, false);
+        return collect($this->creditReportData->rows($employees, $year, $asOf))
+            ->values()
+            ->map(function (array $row): array {
+                $configured = (bool) ($row['configured'] ?? false);
 
-        $monthLeaveConsume = $this->loadLeaveConsumeMap($employees, $monthStart, $monthEnd, false);
-        $monthObTime       = $this->loadObTimeMap($employees, $monthStart, $monthEnd, false);
-        $monthLate         = $this->loadLatePostMap($employees, $monthStart, $monthEnd, false);
-
-        return $employees->map(function ($emp) use (
-            $month,
-            $setupMap,
-            $prevLeaveConsume,
-            $prevObTime,
-            $prevLate,
-            $monthLeaveConsume,
-            $monthObTime,
-            $monthLate
-        ) {
-            $setup = $setupMap[$emp->dtrid] ?? $this->emptySetup();
-
-            $monthNum = (int) $month;
-            $effect = max(1, (int) ($setup['montheffect'] ?? 1));
-            $earnedMonths = max($monthNum - $effect, 0);
-
-            $monthlySl = $earnedMonths > 0 ? (float) $setup['sickleave'] : 0;
-            $monthlyVl = $earnedMonths > 0 ? (float) $setup['vacleave'] : 0;
-
-            $earnedSl = (float) $setup['remsleave'] + ((float) $setup['sickleave'] * $earnedMonths);
-            $earnedVl = (float) $setup['remvleave'] + ((float) $setup['vacleave'] * $earnedMonths);
-
-            $prev = ['sl' => 0, 'vl' => 0];
-            if ($monthNum !== 1) {
-                $prev = $this->addPair($prev, $this->getFromFlat($prevLeaveConsume, $emp->id));
-                $prev = $this->addPair($prev, $this->getFromFlat($prevObTime, $emp->dtrid));
-                $prev = $this->addPair($prev, $this->getFromFlat($prevLate, $emp->dtrid));
-            }
-
-            $monthUsed = ['sl' => 0, 'vl' => 0];
-            $monthUsed = $this->addPair($monthUsed, $this->getFromFlat($monthLeaveConsume, $emp->id));
-            $monthUsed = $this->addPair($monthUsed, $this->getFromFlat($monthObTime, $emp->dtrid));
-            $monthUsed = $this->addPair($monthUsed, $this->getFromFlat($monthLate, $emp->dtrid));
-
-            $incurredSl = ($prev['sl'] ?? 0) + ($monthUsed['sl'] ?? 0);
-            $incurredVl = ($prev['vl'] ?? 0) + ($monthUsed['vl'] ?? 0);
-
-            $accumSl = max($earnedSl - $incurredSl, 0);
-            $accumVl = max($earnedVl - $incurredVl, 0);
-
-            return [
-                'employee_name' => $this->employeeName($emp),
-                'sl_monthly'    => $this->trunc($monthlySl, 3),
-                'sl_earned'     => $this->trunc($earnedSl, 3),
-                'sl_incurred'   => $this->trunc($incurredSl, 3),
-                'sl_accum'      => $this->trunc($accumSl, 3),
-                'vl_monthly'    => $this->trunc($monthlyVl, 3),
-                'vl_earned'     => $this->trunc($earnedVl, 3),
-                'vl_incurred'   => $this->trunc($incurredVl, 3),
-                'vl_accum'      => $this->trunc($accumVl, 3),
-                'total_accum'   => $this->trunc($accumSl + $accumVl, 3),
-            ];
-        })->values();
+                return [
+                    'employee_name' => $row['employee_name'],
+                    'status' => $row['status'],
+                    'source_label' => $row['source_label'],
+                    'source_display' => $row['source_display'],
+                    'domain_version' => $row['domain_version'],
+                    'is_sil_aware' => $row['is_sil_aware'],
+                    'policy_name_snapshot' => $row['policy_name_snapshot'],
+                    'as_of_date' => $row['as_of_date'],
+                    'sl_monthly' => $configured ? $row['monthly_accrual_sl'] : null,
+                    'sl_earned' => $configured ? $row['earned_sl'] : null,
+                    'sl_incurred' => $configured ? $row['consumed_sl'] : null,
+                    'sl_accum' => $configured ? $row['remaining_sl'] : null,
+                    'sl_available' => $configured ? $row['available_sl'] : null,
+                    'vl_monthly' => $configured ? $row['monthly_accrual_vl'] : null,
+                    'vl_earned' => $configured ? $row['earned_vl'] : null,
+                    'vl_incurred' => $configured ? $row['consumed_vl'] : null,
+                    'vl_accum' => $configured ? $row['remaining_vl'] : null,
+                    'vl_available' => $configured ? $row['available_vl'] : null,
+                    'sil_monthly' => $configured ? $row['monthly_accrual_sil'] : null,
+                    'sil_earned' => $configured ? $row['earned_sil'] : null,
+                    'sil_incurred' => $configured ? $row['consumed_sil'] : null,
+                    'sil_monetized' => $configured ? $row['monetized_sil'] : null,
+                    'sil_accum' => $configured ? $row['remaining_sil'] : null,
+                    'sil_available' => $configured ? $row['available_sil'] : null,
+                    'total_accum' => $configured
+                        ? round((float) $row['remaining_vl'] + (float) $row['remaining_sl'] + (float) $row['remaining_sil'], 3)
+                        : null,
+                    'total_available' => $configured
+                        ? round((float) $row['available_vl'] + (float) $row['available_sl'] + (float) $row['available_sil'], 3)
+                        : null,
+                    'remaining_leave_value' => $configured ? ($row['remaining_leave_value'] ?? 0) : null,
+                    'integrity_error' => $row['integrity_error'],
+                    'integrity_warnings' => $row['integrity_warnings'],
+                ];
+            });
     }
 
     private function dailyRows(Request $request, string $type): Collection
@@ -443,15 +396,23 @@ class LeaveCreditMonitoring extends Controller
         }
 
         $daysInMonth = $monthEnd->day;
-        $key = $type === 'SL' ? 'sl' : 'vl';
+        $key = strtolower($type);
+
+        $asOf = $this->creditReportData->asOfForMonth($year, (int) $month);
+        if ($asOf === null) {
+            throw ValidationException::withMessages([
+                'month' => 'Future leave-credit months are not available for monitoring.',
+            ]);
+        }
 
         $prevLeaveConsume = ((int) $month === 1) ? [] : $this->loadLeaveConsumeMap($employees, $yearStart, $prevEnd, false);
-        $prevObTime       = ((int) $month === 1) ? [] : $this->loadObTimeMap($employees, $yearStart, $prevEnd, false);
         $prevLate         = ((int) $month === 1) ? [] : $this->loadLatePostMap($employees, $yearStart, $prevEnd, false);
+        $prevNormalized   = ((int) $month === 1) ? [] : $this->loadNormalizedConversionMap($employees, $yearStart, $prevEnd, false);
 
-        $dailyLeaveConsume = $this->loadLeaveConsumeMap($employees, $monthStart, $monthEnd, true);
-        $dailyObTime       = $this->loadObTimeMap($employees, $monthStart, $monthEnd, true);
-        $dailyLate         = $this->loadLatePostMap($employees, $monthStart, $monthEnd, true);
+        $usageEnd = $asOf->lessThan($monthEnd) ? Carbon::instance($asOf) : $monthEnd;
+        $dailyLeaveConsume = $this->loadLeaveConsumeMap($employees, $monthStart, $usageEnd, true);
+        $dailyLate         = $this->loadLatePostMap($employees, $monthStart, $usageEnd, true);
+        $dailyNormalized   = $this->loadNormalizedConversionMap($employees, $monthStart, $usageEnd, true);
 
         return $employees->map(function ($emp) use (
             $monthStart,
@@ -459,18 +420,18 @@ class LeaveCreditMonitoring extends Controller
             $key,
             $month,
             $prevLeaveConsume,
-            $prevObTime,
             $prevLate,
+            $prevNormalized,
             $dailyLeaveConsume,
-            $dailyObTime,
-            $dailyLate
+            $dailyLate,
+            $dailyNormalized
         ) {
-            $before = ['sl' => 0, 'vl' => 0];
+            $before = $this->emptyBuckets();
 
             if ((int) $month !== 1) {
                 $before = $this->addPair($before, $this->getFromFlat($prevLeaveConsume, $emp->id));
-                $before = $this->addPair($before, $this->getFromFlat($prevObTime, $emp->dtrid));
                 $before = $this->addPair($before, $this->getFromFlat($prevLate, $emp->dtrid));
+                $before = $this->addPair($before, $this->getFromFlat($prevNormalized, $emp->id));
             }
 
             $row = [
@@ -483,10 +444,10 @@ class LeaveCreditMonitoring extends Controller
             for ($d = 1; $d <= $daysInMonth; $d++) {
                 $date = Carbon::createFromDate($monthStart->year, $monthStart->month, $d)->toDateString();
 
-                $pair = ['sl' => 0, 'vl' => 0];
+                $pair = $this->emptyBuckets();
                 $pair = $this->addPair($pair, $this->getFromNested($dailyLeaveConsume, $emp->id, $date));
-                $pair = $this->addPair($pair, $this->getFromNested($dailyObTime, $emp->dtrid, $date));
                 $pair = $this->addPair($pair, $this->getFromNested($dailyLate, $emp->dtrid, $date));
+                $pair = $this->addPair($pair, $this->getFromNested($dailyNormalized, $emp->id, $date));
 
                 $val = $this->trunc($pair[$key], 3);
 
@@ -534,6 +495,17 @@ class LeaveCreditMonitoring extends Controller
         ]);
     }
 
+    public function silLeave(Request $request): JsonResponse
+    {
+        abort_unless(auth()->user()?->can('report leave credit monitoring'), 403);
+
+        $this->validateFilters($request);
+
+        return response()->json([
+            'data' => $this->dailyRows($request, 'SIL'),
+        ]);
+    }
+
     public function reportExcel(Request $request)
     {
         $payload = $this->exportPayload($request);
@@ -559,8 +531,8 @@ class LeaveCreditMonitoring extends Controller
         }));
         $headers = ['ID-NO.', 'Name', 'YEARS OF SERVICE'];
         for ($i = 1; $i <= $maxPaid; $i++) $headers[] = 'PAID LEAVE ' . $i;
-        $headers[] = 'LEAVE';
-        $headers[] = 'LEAVE WITH PAY LEFT';
+        $headers[] = 'EARNED LEAVE CREDITS';
+        $headers[] = 'REMAINING LEAVE CREDITS';
         $tableRows = $rows->map(function (array $row) use ($maxPaid): array {
             $dates = $this->leaveReportData->normalizePaidLeave($row['paid_leave'] ?? null);
             $dates = array_pad($dates, $maxPaid, '');
@@ -569,9 +541,9 @@ class LeaveCreditMonitoring extends Controller
         return ['company_name' => (string) ($this->reportSettings->resolve(ReportExportSettingsService::LEAVE, !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null)['company_name'] ?? 'A&D GROUP INCORPORATED - CORPORATE HEAD OFFICE'), 'headers' => $headers, 'rows' => $tableRows, 'date_from' => $validated['date_from'], 'date_to' => $validated['date_to'], 'settings' => $this->reportSettings->resolve(ReportExportSettingsService::LEAVE, !empty($validated['branch_id']) ? (int) $validated['branch_id'] : null)];
     }
 
-    private function formatLeaveAmount(float $amount): string
+    private function formatLeaveAmount(?float $amount): string
     {
-        return rtrim(rtrim(number_format($amount, 2, '.', ''), '0'), '.');
+        return $amount === null ? 'Not Initialized' : number_format($amount, 3, '.', '');
     }
 
     public function download(Request $request)
@@ -587,6 +559,7 @@ class LeaveCreditMonitoring extends Controller
         $rows = match ($tab) {
             'sl' => $this->dailyRows($request, 'SL'),
             'vl' => $this->dailyRows($request, 'VL'),
+            'sil' => $this->dailyRows($request, 'SIL'),
             default => $this->summaryRows($request),
         };
 
@@ -615,27 +588,37 @@ class LeaveCreditMonitoring extends Controller
                     'Monthly SL',
                     'Earned SL',
                     'Incurred SL',
-                    'Accum SLC',
+                    'Remaining SL',
                     'Monthly VL',
                     'Earned VL',
                     'Incurred VL',
-                    'Accum VLC',
-                    'Total Accum Leave Credit',
+                    'Remaining VL',
+                    'Monthly SIL',
+                    'Earned SIL',
+                    'Incurred SIL',
+                    'Remaining SIL',
+                    'Total Remaining Leave Credit',
+                    'Remaining Leave Value',
                 ]);
 
                 foreach ($rows as $i => $r) {
                     fputcsv($file, [
                         $i + 1,
                         $r['employee_name'] ?? '',
-                        $r['sl_monthly'] ?? 0,
-                        $r['sl_earned'] ?? 0,
-                        $r['sl_incurred'] ?? 0,
-                        $r['sl_accum'] ?? 0,
-                        $r['vl_monthly'] ?? 0,
-                        $r['vl_earned'] ?? 0,
-                        $r['vl_incurred'] ?? 0,
-                        $r['vl_accum'] ?? 0,
-                        $r['total_accum'] ?? 0,
+                        $this->formatLeaveAmount($r['sl_monthly'] ?? null),
+                        $this->formatLeaveAmount($r['sl_earned'] ?? null),
+                        $this->formatLeaveAmount($r['sl_incurred'] ?? null),
+                        $this->formatLeaveAmount($r['sl_accum'] ?? null),
+                        $this->formatLeaveAmount($r['vl_monthly'] ?? null),
+                        $this->formatLeaveAmount($r['vl_earned'] ?? null),
+                        $this->formatLeaveAmount($r['vl_incurred'] ?? null),
+                        $this->formatLeaveAmount($r['vl_accum'] ?? null),
+                        $this->formatLeaveAmount($r['sil_monthly'] ?? null),
+                        $this->formatLeaveAmount($r['sil_earned'] ?? null),
+                        $this->formatLeaveAmount($r['sil_incurred'] ?? null),
+                        $this->formatLeaveAmount($r['sil_accum'] ?? null),
+                        $this->formatLeaveAmount($r['total_accum'] ?? null),
+                        $r['remaining_leave_value'] ?? null,
                     ]);
                 }
             } else {
@@ -721,6 +704,7 @@ class LeaveCreditMonitoring extends Controller
         return match ($tab) {
             'sl' => 'Sick Leave',
             'vl' => 'Vacation Leave',
+            'sil' => 'Service Incentive Leave',
             default => 'Summary',
         };
     }

@@ -85,7 +85,7 @@ class OperationsManagerRetentionApprovalController extends Controller
             userAgent: (string) $request->userAgent()
         );
 
-        return response()->json(['status' => true, 'message' => 'Employee retention request rejected.', 'data' => $this->payload($rejected)]);
+        return response()->json(['status' => true, 'message' => 'Employee retention request disapproved.', 'data' => $this->payload($rejected)]);
     }
 
     public function stopList(): JsonResponse
@@ -110,7 +110,7 @@ class OperationsManagerRetentionApprovalController extends Controller
     public function stopReject(Request $request, int $id): JsonResponse
     {
         $manager=$this->currentEmployee(); $validated=$request->validate(['rejection_reason'=>['required','string','max:2000']]); $row=EmployeeRetentionStopRequest::query()->where('operations_manager_employee_id',$manager->id)->whereKey($id)->firstOrFail();
-        return response()->json(['status'=>true,'message'=>'Stop request rejected.','data'=>$this->stopPayload($this->stopService->managerReject($row,(int)$manager->id,$validated['rejection_reason'],Auth::id()))]);
+        return response()->json(['status'=>true,'message'=>'Stop request disapproved.','data'=>$this->stopPayload($this->stopService->managerReject($row,(int)$manager->id,$validated['rejection_reason'],Auth::id()))]);
     }
 
     private function stopPayload(EmployeeRetentionStopRequest $row): array
@@ -153,7 +153,7 @@ class OperationsManagerRetentionApprovalController extends Controller
         ];
 
         if ($withDetails) {
-            $payload['position'] = $request->position_snapshot;
+            $payload['position'] = EmployeeModel::displayPositionValue($request->position_snapshot);
             $payload['department'] = $request->department_snapshot;
             $payload['purpose'] = $request->purpose;
             $payload['rejection_reason'] = $request->operations_manager_rejection_reason;

@@ -160,7 +160,7 @@ class EmployeeRetentionService
 
             if ($locked->status !== EmployeeRetentionWithdrawalRequest::STATUS_PENDING) {
                 throw ValidationException::withMessages([
-                    'request' => 'Only pending retention withdrawal requests can be rejected.',
+                    'request' => 'Only pending retention withdrawal requests can be disapproved.',
                 ]);
             }
 

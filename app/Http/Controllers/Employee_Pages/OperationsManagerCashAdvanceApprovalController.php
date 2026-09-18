@@ -83,7 +83,7 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
             userAgent: (string) $request->userAgent()
         );
 
-        return response()->json(['status' => true, 'message' => 'Vale request rejected.', 'data' => $this->payload($rejected)]);
+        return response()->json(['status' => true, 'message' => 'Vale request disapproved.', 'data' => $this->payload($rejected)]);
     }
 
     private function assignedRequest(int $id): CashAdvance

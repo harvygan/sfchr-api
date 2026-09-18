@@ -308,6 +308,11 @@
                                         </div>
 
                                         <div class="lf-info-item">
+                                            <span class="lf-info-label">SIL</span>
+                                            <div class="lf-info-value" id="view_apply_sil"></div>
+                                        </div>
+
+                                        <div class="lf-info-item">
                                             <span class="lf-info-label">Total</span>
                                             <div class="lf-info-value" id="view_apply_total"></div>
                                         </div>

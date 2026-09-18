@@ -203,13 +203,23 @@ class EmployeeCashAdvanceController extends Controller
         $employee = $this->currentEmployee();
         $validated = $request->validate([
             'requested_amount' => ['required', 'numeric', 'min:0.01'],
-            'requested_effective_date' => ['required', 'date'],
+            'requested_effective_cutoff' => ['required', 'regex:/^\d{4}-\d{2}-[12]$/'],
             'authorization_confirmed' => ['accepted'],
             'employee_reason' => ['required', 'string', 'max:4000'],
         ]);
         $charge = EmployeeAccountCharge::query()->whereKey($id)->firstOrFail();
         $created = $this->additionalDeductionService->request($charge, (int) $employee->id, $validated);
         return response()->json(['status' => true, 'message' => 'Additional deduction request submitted.', 'data' => $created]);
+    }
+
+    public function additionalDeductionCutoffs(int $id): JsonResponse
+    {
+        $charge = EmployeeAccountCharge::query()
+            ->where('employee_id', $this->currentEmployee()->id)
+            ->where('source_type', EmployeeAccountCharge::SOURCE_CASH_ADVANCE)
+            ->findOrFail($id);
+
+        return response()->json(['status' => true, 'data' => $this->additionalDeductionService->eligibleCutoffs($charge)]);
     }
 
     public function print(int $id): View
@@ -286,6 +296,7 @@ class EmployeeCashAdvanceController extends Controller
 
         $payload = [
             'id' => (int) $cashAdvance->id,
+            'employee_account_charge_id' => $charge ? (int) $charge->id : null,
             'requested_amount' => (float) $cashAdvance->requested_amount,
             'approved_amount' => (float) ($cashAdvance->approved_amount ?? 0),
             'purpose' => $cashAdvance->purpose,
@@ -314,6 +325,7 @@ class EmployeeCashAdvanceController extends Controller
             'deduction_frequency_label' => $charge?->deductionFrequencyLabel() ?? 'Legacy',
             'effective_recurring_deduction' => round((float) ($charge?->deduction_per_payroll ?? 0) + (float) ($charge?->additional_recurring_deduction ?? 0), 2),
             'additional_deduction_effective_date' => optional($charge?->additional_deduction_effective_date)->format('Y-m-d'),
+            'additional_deduction_effective_cutoff_label' => $this->additionalDeductionService->cutoffLabelForDate($charge?->additional_deduction_effective_date),
             'projected_remaining_payment_count' => $charge?->schedules?->whereNull('payroll_run_key')->whereIn('status', ['pending', 'partial'])->count() ?? 0,
             'projected_completion_date' => $charge?->endCutoffLabel() ?? '',
             'pending_additional_deduction_request' => (bool) $charge?->additionalDeductionRequests?->contains('status', 'pending'),
@@ -360,6 +372,8 @@ class EmployeeCashAdvanceController extends Controller
         $payload['additional_deduction_requests'] = $charge?->additionalDeductionRequests?->map(fn ($item) => [
             'id' => (int) $item->id, 'requested_amount' => (float) $item->requested_amount, 'approved_amount' => $item->approved_amount === null ? null : (float) $item->approved_amount,
             'requested_effective_date' => optional($item->requested_effective_date)->format('Y-m-d'), 'approved_effective_date' => optional($item->approved_effective_date)->format('Y-m-d'),
+            'requested_effective_cutoff_label' => $this->additionalDeductionService->cutoffLabelForDate($item->requested_effective_date),
+            'approved_effective_cutoff_label' => $this->additionalDeductionService->cutoffLabelForDate($item->approved_effective_date),
             'status' => $item->status, 'employee_reason' => $item->employee_reason, 'rejection_reason' => $item->rejection_reason, 'reviewer_remarks' => $item->reviewer_remarks,
             'reviewed_at' => optional($item->reviewed_at)->format('Y-m-d H:i:s'),
         ])->values()->all() ?? [];

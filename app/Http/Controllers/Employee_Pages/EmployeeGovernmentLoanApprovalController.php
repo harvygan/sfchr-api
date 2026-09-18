@@ -39,7 +39,7 @@ final class EmployeeGovernmentLoanApprovalController extends Controller
     public function reject(Request $request, int $id): JsonResponse
     {
         $reason = $request->validate(['rejection_reason' => ['required', 'string', 'max:2000']])['rejection_reason'];
-        return response()->json(['status' => true, 'message' => 'Government Loan request rejected.', 'data' => $this->query->payload($this->approval->reject($id, $this->currentEmployee(), $reason))]);
+        return response()->json(['status' => true, 'message' => 'Government Loan request disapproved.', 'data' => $this->query->payload($this->approval->reject($id, $this->currentEmployee(), $reason))]);
     }
     private function owned(int $id): GovernmentLoan { return GovernmentLoan::query()->where('department_approver_employee_id', $this->currentEmployee()->id)->findOrFail($id); }
     private function currentEmployee(): EmployeeModel

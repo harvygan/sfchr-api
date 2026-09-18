@@ -63,7 +63,7 @@
                                 <option value="all">All</option>
                                 <option value="pending">Pending</option>
                                 <option value="approved">Approved</option>
-                                <option value="rejected">Rejected</option>
+                                <option value="rejected">Disapproved</option>
                                 <option value="cancelled">Cancelled</option>
                                 <option value="completed">Completed</option>
                             </select>

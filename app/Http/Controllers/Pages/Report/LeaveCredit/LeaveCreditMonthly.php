@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -51,7 +52,7 @@ class LeaveCreditMonthly extends Controller
     private function validateFilters(Request $request): array
     {
         return $request->validate([
-            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'department_id' => ['nullable', 'integer', 'exists:comoffice,id'],
             'month'         => ['nullable', 'integer', 'between:1,12'],
             'year'          => ['nullable', 'integer', 'digits:4'],
         ]);
@@ -66,74 +67,43 @@ class LeaveCreditMonthly extends Controller
         $year = isset($validated['year']) && $validated['year'] !== '' ? (int) $validated['year'] : null;
 
     
-        $leaveConsume = DB::table('leaveconsume as lc')
-            ->join('leavefile as lf', 'lf.id', '=', 'lc.leavefile')
-            ->join('employee as e', 'e.id', '=', 'lf.emid')
-            ->when($departmentId, function ($q) use ($departmentId) {
-                $q->where('e.dept', $departmentId);
-            })
-            ->when($year, function ($q) use ($year) {
-                $q->whereYear('lc.datefile', $year);
-            })
-            ->when($month, function ($q) use ($month) {
-                $q->whereMonth('lc.datefile', $month);
-            })
-            ->selectRaw('
-                e.id as employee_id,
-                COALESCE(SUM(lc.vl), 0) as vl,
-                COALESCE(SUM(lc.sl), 0) as sl
-            ')
-            ->groupBy('e.id')
-            ->get()
-            ->keyBy('employee_id');
-
-
-        $obtimeRows = DB::table('obtime as o')
-            ->leftJoin('leavecreditrec as lcr', function ($join) {
-                $join->on('lcr.recid', '=', 'o.id')
-                    ->where('lcr.typerec', '=', '1');
-            })
-            ->join('employee as e', 'e.dtrid', '=', 'o.dtremid')
-            ->when($departmentId, function ($q) use ($departmentId) {
-                $q->where('e.dept', $departmentId);
-            })
-            ->when($year, function ($q) use ($year) {
-                $q->whereYear('o.dtdate', $year);
-            })
-            ->when($month, function ($q) use ($month) {
-                $q->whereMonth('o.dtdate', $month);
-            })
-            ->where('o.typerec', '2')
-            ->where('o.obtype', '1')
-            ->where('o.leavefileapp', '1')
-            ->select([
-                'e.id as employee_id',
-                'o.aplv',
-                'lcr.vacrec',
-                'lcr.sickrec',
-                'lcr.vacrecnot',
-                'lcr.sickrecnot',
-            ])
-            ->get();
-
-        $obtime = [];
-        foreach ($obtimeRows as $row) {
-            $employeeId = (int) $row->employee_id;
-
-            if (! isset($obtime[$employeeId])) {
-                $obtime[$employeeId] = ['vl' => 0, 'sl' => 0];
-            }
-
-            if ((int) $row->aplv <= 1) {
-                $obtime[$employeeId]['vl'] += (float) ($row->vacrec ?? 0);
-                $obtime[$employeeId]['sl'] += (float) ($row->sickrec ?? 0);
-            } elseif ((int) $row->aplv === 2) {
-                $obtime[$employeeId]['vl'] += (float) ($row->vacrecnot ?? 0);
-                $obtime[$employeeId]['sl'] += (float) ($row->sickrecnot ?? 0);
-            }
+        $hasBucket = Schema::hasColumn('leavefile', 'leave_credit_bucket');
+        $hasSil = Schema::hasColumn('leaveconsume', 'sil');
+        $leaveColumns = ['lc.emid', 'lc.dateeffect', 'lc.sl', 'lc.vl'];
+        if ($hasSil) {
+            $leaveColumns[] = 'lc.sil';
+        }
+        if ($hasBucket) {
+            $leaveColumns[] = 'lf.leave_credit_bucket';
         }
 
-      
+        $leaveConsume = DB::table('leaveconsume as lc')
+            ->leftJoin('leavefile as lf', 'lf.id', '=', 'lc.leavefile')
+            ->join('employee as e', 'e.id', '=', 'lc.emid')
+            ->when($departmentId, function ($q) use ($departmentId) {
+                $q->where('e.dept', $departmentId);
+            })
+            ->when($year, function ($q) use ($year) {
+                $q->whereYear('lc.dateeffect', $year);
+            })
+            ->when($month, function ($q) use ($month) {
+                $q->whereMonth('lc.dateeffect', $month);
+            })
+            ->get($leaveColumns)
+            ->groupBy('emid')
+            ->map(function (Collection $rows) use ($hasBucket): object {
+                $totals = ['vl' => 0.0, 'sl' => 0.0, 'sil' => 0.0];
+                foreach ($rows as $row) {
+                    $buckets = $this->canonicalConsumedBuckets($row, $hasBucket);
+                    foreach (array_keys($totals) as $bucket) {
+                        $totals[$bucket] += $buckets[$bucket];
+                    }
+                }
+
+                return (object) $totals;
+            })
+            ->all();
+
         $latepost = DB::table('laterecordpost as lp')
             ->join('leavecreditrec as lcr', function ($join) {
                 $join->on('lcr.recid', '=', 'lp.id')
@@ -150,16 +120,19 @@ class LeaveCreditMonthly extends Controller
                 $q->whereMonth('lp.postdate', $month);
             })
             ->where('lp.crtype', '2')
-            ->selectRaw('
-                e.id as employee_id,
-                COALESCE(SUM(lcr.vacrec), 0) as vl,
-                COALESCE(SUM(lcr.sickrec), 0) as sl
-            ')
-            ->groupBy('e.id')
+            ->select('e.id as employee_id', 'lp.id as source_id', 'lcr.vacrec as vl', 'lcr.sickrec as sl')
             ->get()
-            ->keyBy('employee_id');
+            ->unique(fn ($row): string => (string) $row->employee_id . '|' . (string) $row->source_id)
+            ->groupBy('employee_id')
+            ->map(fn (Collection $rows): object => (object) [
+                'vl' => $rows->sum(fn ($row): float => (float) ($row->vl ?? 0)),
+                'sl' => $rows->sum(fn ($row): float => (float) ($row->sl ?? 0)),
+                'sil' => 0.0,
+            ]);
 
        
+        $normalized = $this->normalizedConversionMap($departmentId, $year, $month);
+
         $employees = DB::table('employee as e')
             ->when($departmentId, function ($q) use ($departmentId) {
                 $q->where('e.dept', $departmentId);
@@ -169,18 +142,20 @@ class LeaveCreditMonthly extends Controller
             ->select('e.id', 'e.lname', 'e.fname', 'e.mname')
             ->get();
 
-        return $employees->map(function ($emp) use ($leaveConsume, $obtime, $latepost) {
+        return $employees->map(function ($emp) use ($leaveConsume, $latepost, $normalized) {
             $lc = $leaveConsume[$emp->id] ?? null;
-            $ob = $obtime[$emp->id] ?? ['vl' => 0, 'sl' => 0];
             $lp = $latepost[$emp->id] ?? null;
 
             $vl = (float) ($lc->vl ?? 0)
-                + (float) ($ob['vl'] ?? 0)
-                + (float) ($lp->vl ?? 0);
+                + (float) ($lp->vl ?? 0)
+                + (float) ($normalized[$emp->id]['vl'] ?? 0);
 
             $sl = (float) ($lc->sl ?? 0)
-                + (float) ($ob['sl'] ?? 0)
-                + (float) ($lp->sl ?? 0);
+                + (float) ($lp->sl ?? 0)
+                + (float) ($normalized[$emp->id]['sl'] ?? 0);
+            $sil = (float) ($lc->sil ?? 0)
+                + (float) ($lp->sil ?? 0)
+                + (float) ($normalized[$emp->id]['sil'] ?? 0);
 
             $middle = $emp->mname ? ' ' . $emp->mname : '';
 
@@ -189,6 +164,7 @@ class LeaveCreditMonthly extends Controller
                 'employee_name'  => trim($emp->lname . ', ' . $emp->fname . $middle),
                 'vacation_leave' => $this->truncate($vl, 3),
                 'sick_leave'     => $this->truncate($sl, 3),
+                'sil_leave'      => $this->truncate($sil, 3),
             ];
         })->values();
     }
@@ -234,6 +210,7 @@ class LeaveCreditMonthly extends Controller
                 'Employee Name',
                 'Vacation Leave',
                 'Sick Leave',
+                'Service Incentive Leave',
             ]);
 
             foreach ($data as $index => $row) {
@@ -242,6 +219,7 @@ class LeaveCreditMonthly extends Controller
                     $row['employee_name'],
                     number_format((float) $row['vacation_leave'], 3, '.', ''),
                     number_format((float) $row['sick_leave'], 3, '.', ''),
+                    number_format((float) $row['sil_leave'], 3, '.', ''),
                 ]);
             }
 
@@ -262,6 +240,56 @@ class LeaveCreditMonthly extends Controller
             ->find($departmentId);
 
         return 'id=' . $departmentId . ', name=' . ($department?->name ?? 'Unknown');
+    }
+
+    /** @return array<int|string, array{vl: float, sl: float, sil: float}> */
+    private function normalizedConversionMap(?int $departmentId, ?int $year, ?int $month): array
+    {
+        if (! Schema::hasTable('dtr_leave_credit_conversions')) {
+            return [];
+        }
+
+        return DB::table('dtr_leave_credit_conversions as conversion')
+            ->join('employee as e', 'e.id', '=', 'conversion.employee_id')
+            ->where('conversion.status', 'active')
+            ->where('conversion.posting_mode', 'leave_credit')
+            ->when($departmentId, fn ($q) => $q->where('e.dept', $departmentId))
+            ->when($year, fn ($q) => $q->where('conversion.credit_year', $year))
+            ->when($month, fn ($q) => $q->where('conversion.credit_month', $month))
+            ->select('conversion.employee_id', 'conversion.bucket', 'conversion.leave_units')
+            ->get()
+            ->groupBy('employee_id')
+            ->map(function (Collection $rows): array {
+                $totals = ['vl' => 0.0, 'sl' => 0.0, 'sil' => 0.0];
+                foreach ($rows as $row) {
+                    $bucket = strtolower((string) ($row->bucket ?? ''));
+                    if (array_key_exists($bucket, $totals)) {
+                        $totals[$bucket] += (float) ($row->leave_units ?? 0);
+                    }
+                }
+
+                return $totals;
+            })
+            ->all();
+    }
+
+    /** @return array{vl: float, sl: float, sil: float} */
+    private function canonicalConsumedBuckets(object $row, bool $hasBucket): array
+    {
+        $sl = (float) ($row->sl ?? 0);
+        $vl = (float) ($row->vl ?? 0);
+        $sil = (float) ($row->sil ?? 0);
+
+        if (! $hasBucket || ! property_exists($row, 'leave_credit_bucket')) {
+            return ['sl' => $sl, 'vl' => $vl, 'sil' => $sil];
+        }
+
+        return match (strtolower((string) ($row->leave_credit_bucket ?? ''))) {
+            'vl' => ['sl' => 0.0, 'vl' => $vl, 'sil' => 0.0],
+            'sl' => ['sl' => $sl, 'vl' => 0.0, 'sil' => 0.0],
+            'sil' => ['sl' => 0.0, 'vl' => 0.0, 'sil' => $sil],
+            default => ['sl' => $sl, 'vl' => $vl, 'sil' => 0.0],
+        };
     }
 
     private function formatMonthReference(?int $month): string

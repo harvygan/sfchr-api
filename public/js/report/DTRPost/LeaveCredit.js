@@ -69,7 +69,7 @@ $(document).ready(function () {
                 "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>",
             columnDefs: [
                 {
-                    targets: [2, 3],
+                    targets: [2, 3, 4],
                     className: 'text-end',
                     render: function (data) {
                         return fmt(data);
@@ -89,6 +89,7 @@ $(document).ready(function () {
 
                 const sumSL = sumCol(2);
                 const sumVL = sumCol(3);
+                const sumSIL = sumCol(4);
 
                 $(api.table().body()).append(`
                     <tr class="total-row">
@@ -96,6 +97,7 @@ $(document).ready(function () {
                         <td class="text-center fw-semibold">TOTAL</td>
                         <td class="text-end fw-semibold">${fmt(sumSL)}</td>
                         <td class="text-end fw-semibold">${fmt(sumVL)}</td>
+                        <td class="text-end fw-semibold">${fmt(sumSIL)}</td>
                     </tr>
                 `);
             }
@@ -117,7 +119,8 @@ $(document).ready(function () {
                 index + 1,
                 row.employee_name ?? '',
                 toNum(row.sick_leave ?? 0),
-                toNum(row.vacation_leave ?? 0)
+                toNum(row.vacation_leave ?? 0),
+                toNum(row.sil_leave ?? 0)
             ]);
         });
 
@@ -141,7 +144,6 @@ $(document).ready(function () {
                 renderTable(res.data || []);
             },
             error: function (xhr) {
-                console.log('LEAVE LIST ERROR:', xhr.status, xhr.responseText);
                 renderTable([]);
             }
         });

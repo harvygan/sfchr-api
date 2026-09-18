@@ -450,6 +450,7 @@ function viewLeave(id) {
             $('#view_nwd').text(row.nwd || '');
             $('#view_apply_sl').text(row.apply_sl || '');
             $('#view_apply_vl').text(row.apply_vl || '');
+            $('#view_apply_sil').text(row.apply_sil || '');
             $('#view_apply_total').text(row.apply_total || '');
             $('#view_commutation').text(row.commutation || '');
             $('#view_spentname').text(row.spentname || '');

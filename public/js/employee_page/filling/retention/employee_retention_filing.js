@@ -27,7 +27,7 @@
 
     function badge(status) {
         const colors = { pending: 'warning', approved: 'success', rejected: 'danger', cancelled: 'secondary', completed: 'info' };
-        return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(status || '')}</span>`;
+        return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(status === 'rejected' ? 'Disapproved' : status || '')}</span>`;
     }
 
     function route(url, id) {

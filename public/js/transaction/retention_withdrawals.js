@@ -13,7 +13,8 @@ function escapeHtml(value) {
 
 function badge(status) {
     const colors = { pending: 'warning', approved: 'info', rejected: 'danger', released: 'success' };
-    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(String(status || '').replaceAll('_', ' '))}</span>`;
+    const label = status === 'rejected' ? 'Disapproved' : String(status || '').replaceAll('_', ' ');
+    return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(label)}</span>`;
 }
 
 function request(options) {
@@ -80,7 +81,7 @@ function actionButtons(row, inModal = false) {
 
     if (row.status === 'pending') {
         buttons.push(`<button type="button" class="btn btn-outline-success btn-approve-retention" data-id="${row.id}">Approve</button>`);
-        buttons.push(`<button type="button" class="btn btn-outline-danger btn-reject-retention" data-id="${row.id}">Reject</button>`);
+        buttons.push(`<button type="button" class="btn btn-outline-danger btn-reject-retention" data-id="${row.id}">Disapprove</button>`);
     }
 
     if (row.status === 'approved') {
@@ -164,7 +165,7 @@ function showDetails(id) {
                     <div class="col-md-3"><small class="text-muted">Approved By</small><div>${escapeHtml(row.approved_by || '')}</div></div>
                     <div class="col-md-3"><small class="text-muted">Released By</small><div>${escapeHtml(row.released_by || '')}</div></div>
                     <div class="col-md-12"><small class="text-muted">Request Reason</small><div>${escapeHtml(row.request_reason || '')}</div></div>
-                    <div class="col-md-12"><small class="text-muted">Rejection Reason</small><div>${escapeHtml(row.rejection_reason || '')}</div></div>
+                    <div class="col-md-12"><small class="text-muted">Disapproval Reason</small><div>${escapeHtml(row.rejection_reason || '')}</div></div>
                 </div>
                 ${detailTable('Recent Retention Transactions', row.transactions)}
             `);
@@ -238,11 +239,11 @@ $(function () {
             data: $(this).serialize(),
             successCallback: function (response) {
                 $('#retentionRejectModal').modal('hide');
-                Swal.fire('Rejected', response.message || 'Request rejected.', 'success');
+                Swal.fire('Disapproved', response.message || 'Request disapproved.', 'success');
                 loadRows();
             },
             errorCallback: function (xhr) {
-                validationError(xhr, 'Unable to reject request.');
+                validationError(xhr, 'Unable to disapprove request.');
             }
         });
     });

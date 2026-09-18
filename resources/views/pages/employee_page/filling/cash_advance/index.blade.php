@@ -45,7 +45,7 @@
                         <option value="approved">Approved</option>
                         <option value="ongoing">Ongoing Deduction</option>
                         <option value="fully_paid">Fully Paid</option>
-                        <option value="rejected">Rejected</option>
+                        <option value="rejected">Disapproved</option>
                         <option value="cancelled">Cancelled</option>
                     </select>
                     </div>
@@ -163,7 +163,7 @@
                     <div class="filing-section-title">Adjustment Details</div>
                 <div class="row g-3">
                     <div class="col-md-4"><label class="form-label fw-semibold">Requested Amount</label><input type="number" min="0.01" step="0.01" class="form-control" name="requested_amount" id="additionalRequestedAmount" required></div>
-                    <div class="col-md-4"><label class="form-label fw-semibold">Effective Date</label><input type="date" class="form-control" name="requested_effective_date" id="additionalEffectiveDate" required></div>
+                    <div class="col-md-4"><label class="form-label fw-semibold">Effective Cutoff</label><select class="form-select" name="requested_effective_cutoff" id="additionalEffectiveCutoff" required><option value="">Select an available cutoff</option></select></div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Current Balance</label><div class="form-control-plaintext fw-semibold" id="additionalBalance"></div></div>
                     <div class="col-12"><label class="form-label fw-semibold">Reason</label><textarea class="form-control" name="employee_reason" id="additionalEmployeeReason" rows="3" required></textarea></div>
                     <div class="col-12 form-check ms-2"><input class="form-check-input" type="checkbox" name="authorization_confirmed" value="1" id="additionalAuthorization" required><label class="form-check-label" for="additionalAuthorization">I authorize this additional recurring salary deduction.</label></div>
@@ -186,6 +186,7 @@ window.pageConfig = {
         ,employees: @json(route('employee_page.filling.cash_advance.employees'))
         ,print: @json(route('employee_page.filling.cash_advance.print', ['id' => '__ID__']))
         ,additionalDeduction: @json(route('employee_page.filling.cash_advance.additional_deduction', ['id' => '__ID__']))
+        ,additionalDeductionCutoffs: @json(route('employee_page.filling.cash_advance.additional_deduction_cutoffs', ['id' => '__ID__']))
     },
     csrfToken: @json(csrf_token()),
     canFileCashAdvance: @json($canFileCashAdvance),

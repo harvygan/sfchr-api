@@ -181,6 +181,13 @@
                                                 </div>
                                             </div>
 
+                                            <div class="leave-choice leave-hidden" id="leaveServiceIncentiveChoice">
+                                                <div class="form-check">
+                                                    <input class="form-check-input leave-type" type="radio" name="leave_type" id="leave_service_incentive" value="Service Incentive Leave" disabled>
+                                                    <label class="form-check-label" for="leave_service_incentive">Service Incentive Leave</label>
+                                                </div>
+                                            </div>
+
                                             <div class="leave-choice">
                                                 <div class="form-check">
                                                     <input class="form-check-input leave-type" type="radio" name="leave_type" id="leave_others" value="Others">
@@ -285,7 +292,7 @@
                                 <div class="leave-grid-3">
                                     <div>
                                         <label class="form-label" for="nwd">No. of Working Days Applied For</label>
-                                        <input type="number" step="0.01" min="0" class="form-control" name="nwd" id="nwd" placeholder="0.00">
+                                        <input type="number" step="0.001" min="0" class="form-control" name="nwd" id="nwd" placeholder="0.000">
                                     </div>
 
                                     <div>
@@ -311,26 +318,6 @@
                                         ></textarea>
                                     </div>
 
-                                    <div>
-                                        <label class="form-label d-block">Commutation</label>
-                                        <div class="leave-subpanel soft commutation-box">
-                                            <div class="d-grid gap-2">
-                                                <label class="leave-choice mb-0">
-                                                    <div class="form-check m-0">
-                                                        <input class="form-check-input" type="radio" name="commutation" value="Requested" id="comm_requested">
-                                                        <span class="form-check-label">Requested</span>
-                                                    </div>
-                                                </label>
-
-                                                <label class="leave-choice mb-0">
-                                                    <div class="form-check m-0">
-                                                        <input class="form-check-input" type="radio" name="commutation" value="Not Requested" id="comm_not_requested">
-                                                        <span class="form-check-label">Not Requested</span>
-                                                    </div>
-                                                </label>
-                                            </div>
-                                        </div>
-                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -362,29 +349,44 @@
                                                     <th></th>
                                                     <th>SL</th>
                                                     <th>VL</th>
+                                                    <th class="leave-sil-column d-none">SIL</th>
                                                     <th>Total</th>
                                                 </tr>
                                             </thead>
                                             <tbody>
                                                 <tr>
-                                                    <td class="fw-semibold">Remaining Leave</td>
+                                                    <td class="fw-semibold">Remaining</td>
                                                     <td id="remaining_sl">0.00</td>
                                                     <td id="remaining_vl">0.00</td>
+                                                    <td id="remaining_sil" class="leave-sil-column d-none">0.00</td>
                                                     <td id="remaining_total">0.00</td>
+                                                </tr>
+                                                <tr>
+                                                    <td class="fw-semibold">Available to File</td>
+                                                    <td id="available_sl">0.00</td>
+                                                    <td id="available_vl">0.00</td>
+                                                    <td id="available_sil" class="leave-sil-column d-none">0.00</td>
+                                                    <td id="available_total">0.00</td>
                                                 </tr>
                                             </tbody>
                                         </table>
+                                        <div class="small text-muted mt-2">Remaining Leave Value: <span id="remaining_leave_value">PHP 0.00</span></div>
+
+                                        <div class="alert alert-warning py-2 px-3 mt-2 mb-3 d-none" id="leaveCreditWarning" role="alert"></div>
 
                                         <label class="form-label" for="apply_sl">No. Apply Leave</label>
                                         <div class="row g-2 mb-3">
                                             <div class="col-4">
-                                                <input type="number" step="0.01" min="0" class="form-control" name="apply_sl" id="apply_sl" placeholder="SL">
+                                                <input type="number" step="0.001" min="0" class="form-control" name="apply_sl" id="apply_sl" placeholder="SL" readonly>
                                             </div>
                                             <div class="col-4">
-                                                <input type="number" step="0.01" min="0" class="form-control" name="apply_vl" id="apply_vl" placeholder="VL">
+                                                <input type="number" step="0.001" min="0" class="form-control" name="apply_vl" id="apply_vl" placeholder="VL" readonly>
+                                            </div>
+                                            <div class="col-4 leave-sil-column d-none">
+                                                <input type="number" step="0.001" min="0" class="form-control" name="apply_sil" id="apply_sil" placeholder="SIL" readonly>
                                             </div>
                                             <div class="col-4">
-                                                <input type="number" step="0.01" min="0" class="form-control" name="apply_total" id="apply_total" placeholder="Total" readonly>
+                                                <input type="number" step="0.001" min="0" class="form-control" name="apply_total" id="apply_total" placeholder="Total" readonly>
                                             </div>
                                         </div>
                                     </div>

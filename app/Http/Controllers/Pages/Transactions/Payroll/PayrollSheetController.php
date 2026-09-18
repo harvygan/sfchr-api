@@ -492,6 +492,8 @@ class PayrollSheetController extends Controller
                 's.ohs',
             ]);
 
+        $hasMonetizationLink = Schema::hasColumn('payrelease', 'leave_credit_monetization_id')
+            && Schema::hasTable('leave_credit_monetizations');
         $releaseRowsQuery = DB::table('payrelease as pr')
             ->join('employee as e', 'e.id', '=', 'pr.emid')
             ->where('pr.lmnth', $filters['month'])
@@ -507,12 +509,23 @@ class PayrollSheetController extends Controller
             ->orderBy('pr.emid');
 
         $this->applyCoverageScope($releaseRowsQuery, $filters, 'pr');
+        if ($hasMonetizationLink) {
+            $releaseRowsQuery->leftJoin('leave_credit_monetizations as lcm', 'lcm.id', '=', 'pr.leave_credit_monetization_id')
+                ->groupBy('lcm.is_contribution_bearing');
+        }
         $releaseColumns = [
                 'pr.emid',
                 'pr.paytype',
                 'pr.payid',
                 DB::raw('SUM(COALESCE(pr.eeamt,0)) as amount'),
             ];
+        if (Schema::hasColumn('payrelease', 'leave_credit_monetization_id')) {
+            $releaseRowsQuery->groupBy('pr.leave_credit_monetization_id');
+            $releaseColumns[] = 'pr.leave_credit_monetization_id';
+        }
+        if ($hasMonetizationLink) {
+            $releaseColumns[] = 'lcm.is_contribution_bearing as monetization_contribution_bearing';
+        }
         if (Schema::hasColumn('payrelease', 'government_loan_id')) {
             $releaseRowsQuery->groupBy('pr.government_loan_id');
             $releaseColumns[] = 'pr.government_loan_id';
@@ -588,9 +601,7 @@ class PayrollSheetController extends Controller
                 $payType = (int) $releaseRow->paytype;
                 $payId = (int) $releaseRow->payid;
                 $amount = round((float) $releaseRow->amount, 2);
-                $key = $payType === 1
-                    ? 'salary'
-                    : ((int) ($releaseRow->government_loan_id ?? 0) > 0 ? 'government_loan' : 'p' . $payType . '_' . $payId);
+                $key = $this->payrollColumnKey($payType, $payId, (int) ($releaseRow->government_loan_id ?? 0), (int) ($releaseRow->leave_credit_monetization_id ?? 0));
 
                 $cells[$key] = round(($cells[$key] ?? 0) + $amount, 2);
 
@@ -598,7 +609,9 @@ class PayrollSheetController extends Controller
                     $salaryTotal += $amount;
                 } elseif (in_array($payType, [2, 3], true)) {
                     $benefitTotal += $amount;
-                    if (($benefitMeta[$payId]['ssscon'] ?? 0) === 1) {
+                    if ((int) ($releaseRow->leave_credit_monetization_id ?? 0) > 0
+                        ? (int) ($releaseRow->monetization_contribution_bearing ?? 0) === 1
+                        : (($benefitMeta[$payId]['ssscon'] ?? 0) === 1)) {
                         $benefitSssTotal += $amount;
                     }
                 } elseif (in_array($payType, [4, 5, 6, 7], true)) {
@@ -706,12 +719,14 @@ class PayrollSheetController extends Controller
 
             if (in_array($payType, [2, 3], true)) {
                 $meta = $benefitMeta[$payId] ?? ['name' => 'Benefit ' . $payId];
-                $key = 'p' . $payType . '_' . $payId;
+                $monetizationId = (int) ($row->leave_credit_monetization_id ?? 0);
+                $key = $this->payrollColumnKey($payType, $payId, 0, $monetizationId);
                 $columnMap[$key] = [
                     'key' => $key,
-                    'label' => $meta['name'],
+                    'label' => $monetizationId > 0 ? 'Leave Monetization' : $meta['name'],
                     'paytype' => $payType,
                     'payid' => $payId,
+                    'leave_credit_monetization_id' => $monetizationId,
                 ];
             }
 
@@ -738,10 +753,26 @@ class PayrollSheetController extends Controller
 
         $columns = array_values($columnMap);
         usort($columns, function (array $a, array $b) {
-            return [$a['paytype'], $a['payid']] <=> [$b['paytype'], $b['payid']];
+            return [$a['paytype'], $a['payid'], $a['leave_credit_monetization_id'] ?? 0]
+                <=> [$b['paytype'], $b['payid'], $b['leave_credit_monetization_id'] ?? 0];
         });
 
         return $columns;
+    }
+
+    private function payrollColumnKey(int $payType, int $payId, int $governmentLoanId = 0, int $monetizationId = 0): string
+    {
+        if ($payType === 1) {
+            return 'salary';
+        }
+        if ($governmentLoanId > 0) {
+            return 'government_loan';
+        }
+        if ($monetizationId > 0) {
+            return 'leave_monetization_'.$monetizationId;
+        }
+
+        return 'p'.$payType.'_'.$payId;
     }
 
     private function benefitMeta(): array

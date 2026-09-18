@@ -5,16 +5,24 @@ declare(strict_types=1);
 namespace App\Http\Mobile\Controllers;
 
 use App\Http\Mobile\Services\MobileApiService;
+use App\Models\UserManagement\UserModel;
+use App\Services\Authorization\AccountContextService;
+use App\Services\MobileAttendanceIngestionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Throwable;
 
 final class MobileApiController
 {
-    public function __construct(private readonly MobileApiService $mobile) {}
+    public function __construct(
+        private readonly MobileApiService $mobile,
+        private readonly MobileAttendanceIngestionService $attendance,
+        private readonly AccountContextService $accountContext,
+    ) {}
 
     private function ok(array $data = [], int $status = 200): JsonResponse { return response()->json(['ok' => true, ...$data], $status); }
     private function fail(string $message, int $status = 400, array $extra = []): JsonResponse { return response()->json(['ok' => false, 'message' => $message, ...$extra], $status); }
@@ -29,11 +37,58 @@ final class MobileApiController
 
     public function login(Request $request): JsonResponse
     {
-        $request->validate(['username' => ['required', 'string'], 'pin' => ['required', 'string']]);
-        $user = DB::table('muser')->where('username', trim((string) $request->username))->first();
-        $valid = $user && ((Hash::check((string) $request->pin, (string) $user->spassword)) || (strlen((string) $user->spassword) === 32 && hash_equals((string) $user->spassword, md5((string) $request->pin))));
-        if (!$valid) return $this->fail('Invalid credentials', 401);
-        return $this->ok(['token' => Str::random(60), 'user' => ['id' => $user->id, 'username' => $user->username]], 200);
+        if (! Schema::hasTable('mobile_api_tokens')) {
+            return $this->fail('Mobile authentication is not configured.', 503);
+        }
+        $validated = $request->validate([
+            'username' => ['required', 'string', 'max:191'],
+            'pin' => ['required', 'string', 'max:255'],
+            'device_id' => ['nullable', 'string', 'max:191'],
+        ]);
+        $user = UserModel::query()->where('username', trim((string) $validated['username']))->first();
+        if (! $user || ! Hash::check((string) $validated['pin'], (string) $user->spassword)) {
+            return $this->fail('Invalid credentials', 401);
+        }
+
+        try {
+            $context = $this->accountContext->validate($user);
+        } catch (Throwable) {
+            return $this->fail('Mobile account is not authorized.', 403);
+        }
+        $employee = $user->employee;
+        if (! $employee && $context !== AccountContextService::BACK_OFFICE) {
+            return $this->fail('Mobile access requires an employee-linked account.', 403);
+        }
+
+        $plainToken = Str::random(80);
+        DB::table('mobile_api_tokens')->insert([
+            'user_id' => (int) $user->id,
+            'employee_id' => $employee?->id === null ? null : (int) $employee->id,
+            'token_hash' => hash('sha256', $plainToken),
+            'device_id' => $validated['device_id'] ?? null,
+            'expires_at' => now()->addDays(30),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return $this->ok([
+            'token' => $plainToken,
+            'expires_at' => now()->addDays(30)->toISOString(),
+            'user' => ['id' => (int) $user->id, 'username' => $user->username],
+            'employee' => $employee === null
+                ? null
+                : ['id' => (int) $employee->id, 'ecode' => $employee->ecode],
+        ]);
+    }
+
+    public function logout(Request $request): JsonResponse
+    {
+        $tokenId = (int) $request->attributes->get('mobile_token_id', 0);
+        if ($tokenId > 0) {
+            DB::table('mobile_api_tokens')->where('id', $tokenId)->whereNull('revoked_at')->update(['revoked_at' => now(), 'updated_at' => now()]);
+        }
+
+        return $this->ok(['revoked' => $tokenId > 0]);
     }
 
     public function profile(Request $request): JsonResponse
@@ -68,7 +123,10 @@ final class MobileApiController
     {
         if (!$request->filled('device_id') && !$request->filled('emid')) return $this->fail('device_id or emid required');
         $q = DB::table('empdev as d')->join('employee as e', 'e.id', '=', 'd.emid');
-        $row = $request->filled('device_id') ? $q->where('d.device_id', trim((string) $request->device_id))->first(['d.*', 'e.fname', 'e.mname', 'e.lname']) : $q->where('d.emid', (int) $request->emid)->orderBy('d.id')->first(['d.*', 'e.fname', 'e.mname', 'e.lname']);
+        $row = $q->where('d.emid', (int) $request->emid)
+            ->when($request->filled('device_id'), fn ($query) => $query->where('d.device_id', trim((string) $request->device_id)))
+            ->orderBy('d.id')
+            ->first(['d.*', 'e.fname', 'e.mname', 'e.lname']);
         if (!$row) return $this->ok(['registered' => false]);
         DB::table('empdev')->where('emid', $row->emid)->where('device_id', $row->device_id)->update(['last_seen_at' => now()]);
         $type = strtolower((string) ($row->biometric_type ?? 'unknown'));
@@ -111,7 +169,7 @@ final class MobileApiController
         return $updated ? $this->ok(['removed' => true]) : $this->ok(['removed' => false]);
     }
 
-    public function unregisterDevice(Request $request): JsonResponse { if ($error = $this->input($request, ['device_id'])) return $error; return $this->ok(['deleted' => DB::table('empdev')->where('device_id', trim((string) $request->device_id))->delete()]); }
+    public function unregisterDevice(Request $request): JsonResponse { if ($error = $this->input($request, ['device_id'])) return $error; return $this->ok(['deleted' => DB::table('empdev')->where('emid', (int) $request->emid)->where('device_id', trim((string) $request->device_id))->delete()]); }
     public function registerLocation(): JsonResponse { return $this->ok(['registered' => true, 'message' => 'Location registration is no longer required.']); }
 
     private function resolvedDtr(Request $request): array { return $this->mobile->resolve($request->all()); }
@@ -120,20 +178,29 @@ final class MobileApiController
 
     public function attendanceRecord(Request $request): JsonResponse
     {
-        if ($error = $this->input($request, ['device_id', 'field'])) return $error;
-        if (!in_array((string) $request->field, ['amin', 'amout', 'pmin', 'pmout', 'otin', 'otout'], true)) return $this->fail('Invalid field');
-        $r = $this->resolvedDtr($request); if (!$r['dtrid']) return $this->fail('Employee not found', 404);
-        $lat = is_numeric($request->lat) ? (float) $request->lat : null; $lng = is_numeric($request->lng) ? (float) $request->lng : null;
-        if ($lat === null || $lng === null) return $this->fail('Latitude and longitude are required');
-        $branches = DB::table('combranch')->whereNotNull('emplat')->whereNotNull('emplng')->get(['code', 'emplat', 'emplng']);
-        if ($branches->isEmpty()) return $this->fail('No branch locations configured.', 400);
-        $nearest = $branches->sortBy(fn ($b) => $this->mobile->distance($lat, $lng, (float) $b->emplat, (float) $b->emplng))->first();
-        $distance = $this->mobile->distance($lat, $lng, (float) $nearest->emplat, (float) $nearest->emplng); $radius = (float) env('LOCATION_RADIUS_METERS', env('MOBILE_LOCATION_RADIUS_METERS', 100));
-        if ($distance > $radius) return $this->fail('Not within any branch location.', 403, ['nearest_branch' => $nearest->code, 'distance_meters' => (int) round($distance), 'allowed_radius_meters' => $radius]);
-        [$date, $serverTime] = $this->mobile->now(); $existing = DB::table('dtrrec')->where('emid', $r['dtrid'])->whereDate('dtrdate', $date)->first();
-        $values = [(string) $request->field => $serverTime, 'device_id' => (string) $request->device_id, 'auth_method' => strtolower((string) ($request->auth_method ?? 'unknown')), 'biometric_type' => strtolower((string) ($request->biometric_type ?? 'unknown')), 'location' => trim((string) $nearest->code), 'onsite' => 1];
-        if ($existing) DB::table('dtrrec')->where('id', $existing->id)->update($values); else DB::table('dtrrec')->insert(['emid' => $r['dtrid'], 'dtrdate' => $date, ...$values]);
-        return $this->ok(['row' => $this->mobile->dtrRow($r['dtrid'], $date), 'server_time' => $serverTime, 'server_date' => $date, 'distance_meters' => (int) round($distance), 'allowed_radius_meters' => $radius]);
+        $validated = $request->validate([
+            'device_id' => ['required', 'string', 'max:191'],
+            'field' => ['required', 'string', 'in:amin,amout,pmin,pmout,otin,otout'],
+            'lat' => ['required', 'numeric', 'between:-90,90'],
+            'lng' => ['required', 'numeric', 'between:-180,180'],
+            'accuracy' => ['nullable', 'numeric', 'between:0,10000'],
+            'idempotency_key' => ['nullable', 'string', 'max:128'],
+            'request_id' => ['nullable', 'string', 'max:128'],
+        ]);
+        $employee = $request->attributes->get('mobile_employee');
+        if (! $employee instanceof \App\Models\EmployeeModel) {
+            return $this->fail('Mobile employee context is unavailable.', 401);
+        }
+        $request->merge($validated);
+
+        try {
+            $result = $this->attendance->record($employee, $request);
+        } catch (Throwable $exception) {
+            report($exception);
+            return $this->fail($exception->getMessage(), 422);
+        }
+
+        return $this->ok($result);
     }
 
     public function history(Request $request, bool $mine = true): JsonResponse
@@ -152,16 +219,10 @@ final class MobileApiController
         $r = $this->mobile->resolve($request->all());
         if (!$r['emid'] && !$r['ecode']) return $this->fail('emid or ecode required');
 
-        // Return ALL events so every employee can see them, with their own
-        // attendance data (time_in / time_out) when an assignment row exists.
+        // Only explicitly assigned events are visible to the authenticated employee.
         $rows = DB::table('events as e')
-            ->leftJoin('event_assignments as a', function ($join) use ($r) {
-                $join->on('a.event_id', '=', 'e.id')
-                    ->where(function ($q) use ($r) {
-                        $q->where('a.employee_id', $r['emid'])
-                          ->orWhere('a.employee_code', $r['ecode']);
-                    });
-            })
+            ->join('event_assignments as a', 'a.event_id', '=', 'e.id')
+            ->where('a.employee_id', (int) $r['emid'])
             ->orderBy('e.event_date')->orderBy('e.event_time')
             ->get($this->mobileEventColumns());
 
@@ -183,14 +244,11 @@ final class MobileApiController
         if (!in_array((string) $request->field, ['time_in', 'time_out'], true)) return $this->fail('field must be time_in or time_out');
         $r = $this->mobile->resolve($request->all()); if (!$r['emid']) return $this->fail('emid or ecode is required');
 
-        // Fetch the event (no assignment row required yet)
+        // An existing assignment is required; mobile cannot self-assign.
         $event = DB::table('events as e')
-            ->leftJoin('event_assignments as a', function ($join) use ($r) {
+            ->join('event_assignments as a', function ($join) use ($r) {
                 $join->on('a.event_id', '=', 'e.id')
-                    ->where(function ($q) use ($r) {
-                        $q->where('a.employee_id', $r['emid'])
-                          ->orWhere('a.employee_code', $r['ecode']);
-                    });
+                    ->where('a.employee_id', (int) $r['emid']);
             })
             ->where('e.id', (int) $request->event_id)
             ->first(['a.id as assignment_id','a.time_in','a.time_out','e.title','e.description','e.address','e.latitude','e.longitude','e.geofence_radius','e.geofence_unit','e.geofence_shape','e.geofence_polygon','e.event_date','e.event_time']);
@@ -201,6 +259,7 @@ final class MobileApiController
         if ((string) $event->event_date !== $today) return $this->fail('This event is not available today.', 403, ['event_date' => $event->event_date, 'server_date' => $today]);
         $lat = is_numeric($request->lat) ? (float) $request->lat : null; $lng = is_numeric($request->lng) ? (float) $request->lng : null;
         if ($lat === null || $lng === null) return $this->fail('Latitude and longitude are required');
+        if ($lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) return $this->fail('Latitude or longitude is outside the valid range.', 422);
         if ($event->latitude === null || $event->longitude === null) return $this->fail('This event has no location configured.', 422);
         $distance = $this->mobile->distance($lat, $lng, (float) $event->latitude, (float) $event->longitude);
         $configuredRadius = is_numeric($event->geofence_radius) ? (float) $event->geofence_radius : (float) env('EVENT_LOCATION_RADIUS_METERS', 100);
@@ -221,33 +280,38 @@ final class MobileApiController
         if ($request->field === 'time_out' && $event->time_out) return $this->fail('Time out already recorded.');
         $prefix = $request->field === 'time_in' ? 'time_in' : 'time_out';
 
-        // Auto-create the assignment row if the employee has none yet, then record attendance
-        $employeeInfo = DB::table('employee')->where('id', $r['emid'])->first(['ecode', 'fname', 'mname', 'lname']);
-        DB::table('event_assignments')->updateOrInsert(
-            ['event_id' => (int) $request->event_id, 'employee_id' => $r['emid']],
-            array_filter([
-                'employee_code' => $r['ecode'] ?? ($employeeInfo->ecode ?? null),
-                'employee_name' => $employeeInfo ? trim(implode(' ', array_filter([$employeeInfo->fname, $employeeInfo->mname, $employeeInfo->lname]))) : null,
-                $request->field => $serverTime,
-                "{$prefix}_latitude" => $lat,
-                "{$prefix}_longitude" => $lng,
-                "distance_at_{$prefix}" => (int) round($distance),
-                'updated_at' => now(),
-                'created_at' => now(),
-            ], fn ($v) => $v !== null)
-        );
+        try {
+            DB::transaction(function () use ($event, $request, $serverTime, $lat, $lng, $distance, $prefix): void {
+                $assignment = DB::table('event_assignments')->where('id', (int) $event->assignment_id)->lockForUpdate()->first(['time_in', 'time_out']);
+                if (! $assignment) {
+                    throw new \RuntimeException('Event assignment no longer exists.');
+                }
+                if ($request->field === 'time_in' && $assignment->time_in) {
+                    throw new \RuntimeException('Time in already recorded.');
+                }
+                if ($request->field === 'time_out' && (! $assignment->time_in || $assignment->time_out)) {
+                    throw new \RuntimeException($assignment->time_out ? 'Time out already recorded.' : 'Record time in first.');
+                }
+                DB::table('event_assignments')->where('id', (int) $event->assignment_id)->update([
+                    $request->field => $serverTime,
+                    "{$prefix}_latitude" => $lat,
+                    "{$prefix}_longitude" => $lng,
+                    "distance_at_{$prefix}" => (int) round($distance),
+                    'updated_at' => now(),
+                ]);
+            });
+        } catch (\RuntimeException $exception) {
+            return $this->fail($exception->getMessage(), 409);
+        }
         return $this->eventDetails($request);
     }
 
     private function eventQuery(array $identity, int $eventId)
     {
         return DB::table('events as e')
-            ->leftJoin('event_assignments as a', function ($join) use ($identity) {
+            ->join('event_assignments as a', function ($join) use ($identity) {
                 $join->on('a.event_id', '=', 'e.id')
-                    ->where(function ($q) use ($identity) {
-                        $q->where('a.employee_id', $identity['emid'])
-                          ->orWhere('a.employee_code', $identity['ecode']);
-                    });
+                    ->where('a.employee_id', (int) $identity['emid']);
             })
             ->where('e.id', $eventId);
     }
@@ -270,7 +334,6 @@ final class MobileApiController
             DB::raw('1 as is_open'),
         ];
     }
-
     /**
      * Test a latitude/longitude point against a saved polygon using the
      * standard ray-casting algorithm. Polygon points are stored as [lat, lng].
@@ -300,5 +363,5 @@ final class MobileApiController
         return $inside;
     }
     public function notifications(Request $request): JsonResponse { $r = $this->mobile->resolve($request->query()); if (!$r['emid']) return $this->fail('emid or ecode is required'); $q = DB::table('emp_notification as n')->leftJoin('events as e','e.id','=','n.event_id')->where('n.emid',$r['emid']); if ($request->boolean('unreadOnly')) $q->where('n.is_read',0); return $this->ok(['rows' => $q->orderByDesc('n.created_at')->limit(min((int) ($request->limit ?? 20),100))->get(['n.*','e.title as event_name','e.address as event_location','e.event_date','e.event_time as time_start']), 'resolved_identity' => ['emid' => $r['emid'], 'ecode' => $r['ecode']]]); }
-    public function notificationRead(Request $request): JsonResponse { if ($request->boolean('mark_all')) { $r=$this->mobile->resolve($request->all()); $updated=DB::table('emp_notification')->where('emid',$r['emid'])->where('is_read',0)->update(['is_read'=>1,'read_at'=>now()]); } else { if ($error=$this->input($request,['id'])) return $error; $updated=DB::table('emp_notification')->where('id',(int)$request->id)->update(['is_read'=>1,'read_at'=>now()]); } return $this->ok(['updated'=>$updated]); }
+    public function notificationRead(Request $request): JsonResponse { if ($request->boolean('mark_all')) { $r=$this->mobile->resolve($request->all()); $updated=DB::table('emp_notification')->where('emid',$r['emid'])->where('is_read',0)->update(['is_read'=>1,'read_at'=>now()]); } else { if ($error=$this->input($request,['id'])) return $error; $updated=DB::table('emp_notification')->where('id',(int)$request->id)->where('emid',(int)$request->emid)->update(['is_read'=>1,'read_at'=>now()]); } return $this->ok(['updated'=>$updated]); }
 }

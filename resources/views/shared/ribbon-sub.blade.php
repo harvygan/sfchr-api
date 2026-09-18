@@ -118,6 +118,11 @@
             <i class="fi-rr-clipboard-list"></i><span>Summary</span>
           </a>
           @endcan
+          @can('report leave credit individual')
+          <a class="rb-tile" href="{{ url('/report/LeaveCredit/monetization-history') }}">
+            <i class="fi-rr-money"></i><span>Monetization</span>
+          </a>
+          @endcan
         </div>
       </div>
 
@@ -493,6 +498,17 @@
             <i class="fi-rr-comment-alt" data-rb-icon="/images/setup-icon/announcement.png"></i><span>Announcements</span>
           </a>
           @endcan
+          @canany(['view leave credit policies', 'assign leave credit policy', 'initialize leave credits', 'adjust leave credits'])
+          <a class="rb-tile" href="{{ auth()->user()?->can('view leave credit policies')
+            ? route('setup.leave-credit-policies.index')
+            : (auth()->user()?->can('assign leave credit policy')
+              ? route('setup.leave-credit-policy-overrides.index')
+              : (auth()->user()?->can('initialize leave credits')
+                ? route('setup.leave-credit-year-initialization.index')
+                : route('setup.leave-credit-adjustments.index'))) }}">
+            <i class="fi-rr-calendar-day"></i><span>Leave Credit</span>
+          </a>
+          @endcanany
           @can('view events')
           <a class="rb-tile" href="{{ route('setup.events.index') }}">
             <i class="fi-rr-calendar" data-rb-icon="/images/setup-icon/events.png"></i><span>Events</span>
