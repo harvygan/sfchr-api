@@ -56,6 +56,40 @@ let bulkPostState = {
     payload: null
 };
 
+const DTR_POST_PERIOD_OPTIONS = {
+    regular: [
+        { value: '1', label: '15th of the Month' },
+        { value: '2', label: '30th of the Month' },
+        { value: '3', label: '15th & 30th of the Month' }
+    ],
+    weekly: [
+        { value: '4', label: '1st Week' },
+        { value: '5', label: '2nd Week' },
+        { value: '6', label: '3rd Week' },
+        { value: '7', label: '4th Week' },
+        { value: '8', label: '5th Week' }
+    ]
+};
+
+function syncDtrPostPeriodOptions(scheduleSelector, periodSelector, selectedValue = null) {
+    const scheduleType = $(scheduleSelector).val() === 'weekly' ? 'weekly' : 'regular';
+    const options = DTR_POST_PERIOD_OPTIONS[scheduleType];
+    const currentValue = String(selectedValue ?? $(periodSelector).val() ?? '');
+    const fallbackValue = options.some((option) => option.value === currentValue)
+        ? currentValue
+        : options[0].value;
+
+    $(periodSelector).empty().append(options.map(function (option) {
+        const selected = option.value === fallbackValue ? ' selected' : '';
+        return `<option value="${option.value}"${selected}>${option.label}</option>`;
+    }).join(''));
+    $(periodSelector).val(fallbackValue).trigger('change.select2');
+}
+
+function dtrPostScheduleTypeForPeriod(period) {
+    return ['4', '5', '6', '7', '8'].includes(String(period)) ? 'weekly' : 'regular';
+}
+
 const DT_DOM =
     "<'dt-scroll'tr>" +
     "<'dt-bottom d-flex justify-content-between align-items-center mt-2'lip>";
@@ -333,6 +367,18 @@ function bindEvents() {
         submitBulkPost();
     });
 
+    $('#lateSalaryPostSchedule').on('change', function () {
+        syncDtrPostPeriodOptions('#lateSalaryPostSchedule', '#lateSalaryPostCutoff');
+    });
+
+    $('#otPostSchedule').on('change', function () {
+        syncDtrPostPeriodOptions('#otPostSchedule', '#otPostCutoff');
+    });
+
+    $('#bulkPostSchedule').on('change', function () {
+        syncDtrPostPeriodOptions('#bulkPostSchedule', '#bulkPostCutoff');
+    });
+
     $('#btnCancelOtPost').on('click', function () {
         cancelOtPost();
     });
@@ -425,17 +471,17 @@ function initSelect2() {
         minimumResultsForSearch: Infinity
     });
 
-    $('#lateSalaryPostMonth, #lateSalaryPostYear, #lateSalaryPostCutoff, #lateSalaryDeductionType').select2({
+    $('#lateSalaryPostMonth, #lateSalaryPostYear, #lateSalaryPostSchedule, #lateSalaryPostCutoff, #lateSalaryDeductionType').select2({
         ...s2Base,
         dropdownParent: $('#latePostModal')
     });
 
-    $('#otPostMonth, #otPostYear, #otPostCutoff').select2({
+    $('#otPostMonth, #otPostYear, #otPostSchedule, #otPostCutoff').select2({
         ...s2Base,
         dropdownParent: $('#otPostModal')
     });
 
-    $('#bulkPostMonth, #bulkPostYear, #bulkPostCutoff, #bulkLateDeductionType, #bulkOtBenefitType').select2({
+    $('#bulkPostMonth, #bulkPostYear, #bulkPostSchedule, #bulkPostCutoff, #bulkLateDeductionType, #bulkOtBenefitType').select2({
         ...s2Base,
         dropdownParent: $('#bulkPostModal')
     });
@@ -717,11 +763,13 @@ function initPeriodDropdowns() {
         const defaultPostCutoff = ['1', '2', '3'].includes(String($('#periodCutoff').val() || '1'))
             ? String($('#periodCutoff').val() || '1')
             : '1';
+        const defaultPostSchedule = dtrPostScheduleTypeForPeriod(defaultPostCutoff);
 
-        $('#lateSalaryPostCutoff').val(defaultPostCutoff);
+        $('#lateSalaryPostSchedule, #otPostSchedule, #bulkPostSchedule').val(defaultPostSchedule);
+        syncDtrPostPeriodOptions('#lateSalaryPostSchedule', '#lateSalaryPostCutoff', defaultPostCutoff);
+        syncDtrPostPeriodOptions('#otPostSchedule', '#otPostCutoff', defaultPostCutoff);
+        syncDtrPostPeriodOptions('#bulkPostSchedule', '#bulkPostCutoff', defaultPostCutoff);
         $('#lateLeavePostCutoff').val(defaultPostCutoff);
-        $('#otPostCutoff').val(defaultPostCutoff);
-        $('#bulkPostCutoff').val(defaultPostCutoff);
 
         resolve();
     });
@@ -1087,6 +1135,7 @@ function openBulkPost(mode) {
 
     const f = getFilters();
     const defaultPostCutoff = ['1', '2', '3'].includes(String(f.cutoff || '1')) ? String(f.cutoff || '1') : '1';
+    const defaultPostSchedule = dtrPostScheduleTypeForPeriod(defaultPostCutoff);
 
     bulkPostState = {
         mode: mode,
@@ -1100,7 +1149,8 @@ function openBulkPost(mode) {
     $('#bulkPostSubtitle').text(`${selectedRows.length} selected unposted ${isLate ? 'late' : 'OT'} employee(s)`);
     $('#bulkPostMonth').val(f.month).trigger('change.select2');
     $('#bulkPostYear').val(f.year).trigger('change.select2');
-    $('#bulkPostCutoff').val(defaultPostCutoff).trigger('change.select2');
+    $('#bulkPostSchedule').val(defaultPostSchedule).trigger('change.select2');
+    syncDtrPostPeriodOptions('#bulkPostSchedule', '#bulkPostCutoff', defaultPostCutoff);
     $('#bulkLateDeductionWrap').toggleClass('d-none', !isLate);
     $('#bulkOtBenefitWrap').toggleClass('d-none', isLate);
     $('#bulkPostGrandTotal').text('0.00');
@@ -1569,6 +1619,9 @@ function openLatePostModal(dtrid, name, dtrRecordId) {
     $('#latePostEmployeeName').text(name);
     $('#lateSalaryPostMonth').val(f.month);
     $('#lateSalaryPostYear').val(f.year);
+    const defaultPostCutoff = ['1', '2', '3'].includes(String(f.cutoff)) ? String(f.cutoff) : '1';
+    $('#lateSalaryPostSchedule').val(dtrPostScheduleTypeForPeriod(defaultPostCutoff)).trigger('change.select2');
+    syncDtrPostPeriodOptions('#lateSalaryPostSchedule', '#lateSalaryPostCutoff', defaultPostCutoff);
     $('#lateSalaryPostCutoff').val(['1', '2', '3'].includes(String(f.cutoff)) ? String(f.cutoff) : '1');
     $('#lateLeavePostMonth').val(f.month);
     $('#lateLeavePostYear').val(f.year);
@@ -1899,7 +1952,9 @@ function openOtPostModal(dtrid, name) {
     $('#otPostedTableBody').html('<tr><td colspan="6" class="text-center text-muted py-4">Select the Posted tab to load records.</td></tr>');
     $('#otPostMonth').val(f.month);
     $('#otPostYear').val(f.year);
-    $('#otPostCutoff').val(['1', '2', '3'].includes(String(f.cutoff)) ? String(f.cutoff) : '1');
+    const defaultPostCutoff = ['1', '2', '3'].includes(String(f.cutoff)) ? String(f.cutoff) : '1';
+    $('#otPostSchedule').val(dtrPostScheduleTypeForPeriod(defaultPostCutoff)).trigger('change.select2');
+    syncDtrPostPeriodOptions('#otPostSchedule', '#otPostCutoff', defaultPostCutoff);
 
     otPostModal.show();
 

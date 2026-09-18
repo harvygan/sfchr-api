@@ -57,7 +57,7 @@ class PayrollComplianceExportController extends Controller
             ->orderBy('name')
             ->get();
 
-        $periods = $this->payPeriodOptions();
+        $periods = $this->regularCutoffOptions();
 
         $this->logActivity(
             actionKey: 'view',
@@ -100,7 +100,10 @@ class PayrollComplianceExportController extends Controller
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'period_id' => ['required', 'integer'],
+            'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly,custom'],
         ]);
+
+        $requestedCoverageType = $validated['payroll_coverage_type'] ?? 'cutoff';
 
         $hasCoverageColumns = Schema::hasColumn('payrelease', 'payroll_coverage_type')
             && Schema::hasColumn('payrelease', 'payroll_coverage_from')
@@ -113,7 +116,7 @@ class PayrollComplianceExportController extends Controller
                     'type' => 'cutoff',
                     'from' => null,
                     'to' => null,
-                    'label' => 'Regular Cutoff',
+                    'label' => 'Regular Cut-Off',
                     'employee_count' => 0,
                 ]],
             ]);
@@ -123,6 +126,15 @@ class PayrollComplianceExportController extends Controller
             ->where('lmnth', (int) $validated['month'])
             ->where('lyr', (int) $validated['year'])
             ->where('payprd', (int) $validated['period_id'])
+            ->when($requestedCoverageType === 'weekly', function ($query) {
+                $query->whereRaw("LOWER(TRIM(COALESCE(payroll_coverage_type, ''))) = 'weekly'");
+            })
+            ->when($requestedCoverageType !== 'weekly', function ($query) {
+                $query->where(function ($scope) {
+                    $scope->whereNull('payroll_coverage_type')
+                        ->orWhereRaw("LOWER(TRIM(COALESCE(payroll_coverage_type, ''))) IN ('cutoff', 'custom', '')");
+                });
+            })
             ->groupBy('payroll_coverage_type', 'payroll_coverage_from', 'payroll_coverage_to')
             ->get([
                 'payroll_coverage_type',
@@ -132,24 +144,34 @@ class PayrollComplianceExportController extends Controller
             ])
             ->map(function ($row) {
                 $type = strtolower(trim((string) ($row->payroll_coverage_type ?: 'cutoff')));
-                $type = in_array($type, ['cutoff', 'weekly', 'custom'], true) ? $type : 'cutoff';
-                $from = $type === 'cutoff' ? null : (string) $row->payroll_coverage_from;
-                $to = $type === 'cutoff' ? null : (string) $row->payroll_coverage_to;
+                // Custom is a legacy storage value. Present it as Regular
+                // Cut-Off while retaining its exact date basis.
+                $type = $type === 'custom' ? 'cutoff' : $type;
+                $type = in_array($type, ['cutoff', 'weekly'], true) ? $type : 'cutoff';
+                $from = $row->payroll_coverage_from !== null ? (string) $row->payroll_coverage_from : null;
+                $to = $row->payroll_coverage_to !== null ? (string) $row->payroll_coverage_to : null;
                 $count = (int) $row->employee_count;
 
                 return [
                     'type' => $type,
                     'from' => $from,
                     'to' => $to,
-                    'label' => $type === 'cutoff'
-                        ? 'Regular Cutoff'
-                        : sprintf(
+                    'label' => $type === 'cutoff' && $from && $to
+                        ? sprintf(
+                            'Regular Cut-Off: %s - %s (%d employees)',
+                            Carbon::parse($from)->format('M j, Y'),
+                            Carbon::parse($to)->format('M j, Y'),
+                            $count
+                        )
+                        : ($type === 'cutoff'
+                            ? 'Regular Cut-Off'
+                            : sprintf(
                             '%s: %s - %s (%d employees)',
                             $this->coverageTypeLabel($type),
                             Carbon::parse($from)->format('M j, Y'),
                             Carbon::parse($to)->format('M j, Y'),
                             $count
-                        ),
+                            )),
                     'employee_count' => $count,
                 ];
             })
@@ -944,9 +966,25 @@ class PayrollComplianceExportController extends Controller
 
         $coverageType = $filters['payroll_coverage_type'] ?? 'cutoff';
         if ($coverageType === 'cutoff') {
-            $query->where(function ($scope) use ($alias) {
-                $scope->whereNull("{$alias}.payroll_coverage_type")
-                    ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
+            $query->where(function ($scope) use ($alias, $filters) {
+                $scope->where(function ($regular) use ($alias) {
+                    $regular->whereNull("{$alias}.payroll_coverage_type")
+                        ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
+                });
+
+                if (
+                    !empty($filters['base_date_from'])
+                    && !empty($filters['base_date_to'])
+                    && Schema::hasColumn('payrelease', 'payroll_coverage_from')
+                    && Schema::hasColumn('payrelease', 'payroll_coverage_to')
+                ) {
+                    $scope->orWhere(function ($legacy) use ($alias, $filters) {
+                        $legacy
+                            ->where("{$alias}.payroll_coverage_type", 'custom')
+                            ->whereDate("{$alias}.payroll_coverage_from", $filters['base_date_from'])
+                            ->whereDate("{$alias}.payroll_coverage_to", $filters['base_date_to']);
+                    });
+                }
             });
 
             return;
@@ -976,13 +1014,33 @@ class PayrollComplianceExportController extends Controller
             : [1 => '15th of the Month', 2 => '30th of the Month', 3 => '15th & 30th of the Month'];
     }
 
+    private function regularCutoffOptions(): array
+    {
+        return [
+            1 => '15th of the Month',
+            2 => '30th of the Month',
+            3 => '15th & 30th of the Month',
+        ];
+    }
+
     private function periodLabel(array $filters): string
     {
+        $periodTitle = ($filters['payroll_coverage_type'] ?? 'cutoff') === 'weekly'
+            ? match ((int) $filters['period_id']) {
+                1 => '1st Week',
+                2 => '2nd Week',
+                3 => '3rd Week',
+                4 => '4th Week',
+                5 => '5th Week',
+                default => 'Unknown Week',
+            }
+            : ($this->regularCutoffOptions()[(int) $filters['period_id']] ?? ('Period ' . $filters['period_id']));
+
         return sprintf(
             '%s %d - %s',
             date('F', strtotime(sprintf('%04d-%02d-01', $filters['year'], $filters['month']))),
             $filters['year'],
-            $this->payPeriodOptions()[(int) $filters['period_id']] ?? ('Period ' . $filters['period_id'])
+            $periodTitle
         );
     }
 
@@ -1045,7 +1103,7 @@ class PayrollComplianceExportController extends Controller
         return match ($coverageType) {
             'weekly' => 'Weekly',
             'custom' => 'Custom Date Range',
-            default => 'Regular Cutoff',
+            default => 'Regular Cut-Off',
         };
     }
 

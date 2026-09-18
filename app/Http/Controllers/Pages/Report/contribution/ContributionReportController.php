@@ -11,6 +11,8 @@ use App\Services\System\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Response;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 
 class ContributionReportController extends Controller
 {
@@ -70,8 +72,10 @@ class ContributionReportController extends Controller
             'contribution_id' => ['required', 'integer', 'exists:deduction,id'],
             'month'           => ['required', 'integer', 'between:1,12'],
             'year'            => ['required', 'integer', 'between:2000,2100'],
-            'cutoff'          => ['required', 'integer', 'in:1,2,3'],
+            'schedule_type'   => ['nullable', Rule::in(['regular', 'weekly'])],
+            'cutoff'          => ['required', 'integer', Rule::in($this->periodOptions((string) $request->input('schedule_type', 'regular')))],
         ]);
+        $validated['schedule_type'] = $validated['schedule_type'] ?? 'regular';
 
         $dataset = $this->buildDataset($validated);
 
@@ -89,18 +93,21 @@ class ContributionReportController extends Controller
             'contribution_id' => ['required', 'integer', 'exists:deduction,id'],
             'month'           => ['required', 'integer', 'between:1,12'],
             'year'            => ['required', 'integer', 'between:2000,2100'],
-            'cutoff'          => ['required', 'integer', 'in:1,2,3'],
+            'schedule_type'   => ['nullable', Rule::in(['regular', 'weekly'])],
+            'cutoff'          => ['required', 'integer', Rule::in($this->periodOptions((string) $request->input('schedule_type', 'regular')))],
         ]);
+        $validated['schedule_type'] = $validated['schedule_type'] ?? 'regular';
 
         $dataset = $this->buildDataset($validated);
 
         $month  = str_pad((string) $validated['month'], 2, '0', STR_PAD_LEFT);
         $year   = (int) $validated['year'];
         $cutoff = (int) $validated['cutoff'];
+        $scheduleType = (string) $validated['schedule_type'];
         $slug   = strtolower(preg_replace('/[^a-z0-9]+/i', '_', (string) ($dataset['meta']['contribution_name'] ?? 'contribution')));
         $slug   = trim($slug, '_') ?: 'contribution';
 
-        $filename = "{$slug}_{$year}_{$month}_cutoff{$cutoff}.csv";
+        $filename = "{$slug}_{$year}_{$month}_{$scheduleType}_period{$cutoff}.csv";
 
         $this->logActivity(
             'download',
@@ -111,7 +118,7 @@ class ContributionReportController extends Controller
                 $this->formatContributionReference((int) $validated['contribution_id']),
                 $this->formatAuditValue($this->monthLabel((int) $validated['month'])),
                 $this->formatAuditValue($year),
-                $this->formatAuditValue($this->cutoffLabel($cutoff)),
+                $this->formatAuditValue($this->cutoffLabel($cutoff, $scheduleType)),
                 $this->formatAuditValue($dataset['meta']['mode'] ?? 'contribution'),
                 $this->formatAuditValue($filename)
             )
@@ -183,6 +190,7 @@ class ContributionReportController extends Controller
         $month    = (int) $validated['month'];
         $year     = (int) $validated['year'];
         $cutoff   = (int) $validated['cutoff'];
+        $scheduleType = (string) ($validated['schedule_type'] ?? 'regular');
 
         $contribution = DeductionModel::query()
             ->select(['id', 'code', 'name', 'deductype', 'contritype', 'groupto'])
@@ -210,6 +218,7 @@ class ContributionReportController extends Controller
             ->where('pr.lyr', $year)
             ->where('pr.payprd', $cutoff)
             ->where('pr.paytype', $payType)
+            ->tap(fn ($query) => $this->scopeCoverageType($query, $scheduleType))
             ->when($branchId, fn ($query) => $query->where('e.branch', $branchId))
             ->when($deptId, fn ($query) => $query->where('e.dept', $deptId))
             ->groupBy(
@@ -252,6 +261,7 @@ class ContributionReportController extends Controller
             $month,
             $year,
             $cutoff,
+            $scheduleType,
             $branchId,
             $deptId
         );
@@ -327,6 +337,9 @@ class ContributionReportController extends Controller
                 'contribution_name' => $contribution->name,
                 'deduct_type'       => (int) $contribution->deductype,
                 'contri_type'       => (int) $contribution->contritype,
+                'schedule_type'     => $scheduleType,
+                'period'            => $cutoff,
+                'period_label'      => $this->cutoffLabel($cutoff, $scheduleType),
             ],
             'columns' => $columns,
             'rows'    => $rows,
@@ -363,7 +376,7 @@ class ContributionReportController extends Controller
         return $columns;
     }
 
-    private function buildChildAmountsMap(array $childIds, array $employeeIds, int $month, int $year, int $cutoff, ?int $branchId, ?int $deptId): array
+    private function buildChildAmountsMap(array $childIds, array $employeeIds, int $month, int $year, int $cutoff, string $scheduleType, ?int $branchId, ?int $deptId): array
     {
         if (empty($childIds) || empty($employeeIds)) {
             return [];
@@ -377,6 +390,7 @@ class ContributionReportController extends Controller
             ->where('pr.lyr', $year)
             ->where('pr.payprd', $cutoff)
             ->where('pr.paytype', 5)
+            ->tap(fn ($query) => $this->scopeCoverageType($query, $scheduleType))
             ->when($branchId, fn ($query) => $query->where('e.branch', $branchId))
             ->when($deptId, fn ($query) => $query->where('e.dept', $deptId))
             ->groupBy('pr.emid', 'pr.payid')
@@ -499,14 +513,47 @@ class ContributionReportController extends Controller
         };
     }
 
-    private function cutoffLabel(int $cutoff): string
+    private function periodOptions(string $scheduleType): array
     {
+        return strtolower(trim($scheduleType)) === 'weekly' ? [1, 2, 3, 4, 5] : [1, 2, 3];
+    }
+
+    private function cutoffLabel(int $cutoff, string $scheduleType = 'regular'): string
+    {
+        if (strtolower(trim($scheduleType)) === 'weekly') {
+            return match ($cutoff) {
+                1 => '1st Week',
+                2 => '2nd Week',
+                3 => '3rd Week',
+                4 => '4th Week',
+                5 => '5th Week',
+                default => 'Unknown Week',
+            };
+        }
+
         return match ($cutoff) {
             1 => '15th of the month',
             2 => '30th of the month',
-            3 => 'One month',
+            3 => '15th and 30th of the month',
             default => 'Unknown Cutoff',
         };
+    }
+
+    private function scopeCoverageType($query, string $scheduleType): void
+    {
+        if (!Schema::hasColumn('payrelease', 'payroll_coverage_type')) {
+            return;
+        }
+
+        if (strtolower(trim($scheduleType)) === 'weekly') {
+            $query->whereRaw("LOWER(TRIM(COALESCE(pr.payroll_coverage_type, ''))) = 'weekly'");
+            return;
+        }
+
+        $query->where(function ($scope) {
+            $scope->whereNull('pr.payroll_coverage_type')
+                ->orWhereRaw("LOWER(TRIM(COALESCE(pr.payroll_coverage_type, ''))) IN ('cutoff', 'custom', '')");
+        });
     }
 
     private function formatBranchReference(?int $branchId): string

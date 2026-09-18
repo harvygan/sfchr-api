@@ -29,6 +29,8 @@ class ComBranch extends Model
         'address',
         'telno',
         'headid',
+        'emplat',
+        'emplng',
     ];
 
     protected $casts = [

@@ -17,11 +17,6 @@
       </div>
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <input type="text" id="scSearch" class="form-control form-control-sm table-search" placeholder="Search service charge...">
-        @can('transaction service charge filing create')
-        <button type="button" class="btn btn-primary btn-sm px-3" id="btnAddServiceCharge">
-          <i class="bi bi-plus-lg"></i> Add Service Charge
-        </button>
-        @endcan
       </div>
     </div>
 
@@ -45,13 +40,15 @@
             </select>
           </div>
           <div class="col-lg-2 col-md-6">
-            <label class="form-label fw-semibold mb-1">Period</label>
-            <select id="filterPeriod" class="form-select">
-              <option value="">All Periods</option>
-              @foreach($payrollPeriods as $payrollPeriod)
-                <option value="{{ $payrollPeriod->id }}">{{ trim($payrollPeriod->title ?? '') }}</option>
-              @endforeach
+            <label class="form-label fw-semibold mb-1">Schedule Type</label>
+            <select id="filterScheduleType" class="form-select">
+              <option value="regular" selected>Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
             </select>
+          </div>
+          <div class="col-lg-2 col-md-6">
+            <label class="form-label fw-semibold mb-1">Post Period</label>
+            <select id="filterPeriod" class="form-select"></select>
           </div>
           <div class="col-lg-2 col-md-6">
             <label class="form-label fw-semibold mb-1">Status</label>
@@ -72,10 +69,6 @@
                 <option value="{{ $department->id }}">{{ $department->name }}</option>
               @endforeach
             </select>
-          </div>
-          <div class="col-lg-2 col-md-6">
-            <label class="form-label fw-semibold mb-1">Date From</label>
-            <input type="date" class="form-control" id="filterFrom">
           </div>
         </div>
       </div>
@@ -129,7 +122,7 @@
             <label class="form-label fw-semibold">Amount</label>
             <input type="number" min="0.01" step="0.01" id="scAmount" class="form-control">
           </div>
-          <div class="col-md-4">
+          <div class="col-md-3">
             <label class="form-label fw-semibold">Payroll Month</label>
             <select id="scMonth" class="form-select">
               @foreach([1=>'January',2=>'February',3=>'March',4=>'April',5=>'May',6=>'June',7=>'July',8=>'August',9=>'September',10=>'October',11=>'November',12=>'December'] as $id => $name)
@@ -137,7 +130,7 @@
               @endforeach
             </select>
           </div>
-          <div class="col-md-4">
+          <div class="col-md-3">
             <label class="form-label fw-semibold">Payroll Year</label>
             <select id="scYear" class="form-select">
               @for($year = (int) date('Y'); $year >= (int) date('Y') - 10; $year--)
@@ -145,13 +138,16 @@
               @endfor
             </select>
           </div>
-          <div class="col-md-4">
-            <label class="form-label fw-semibold">Payroll Period</label>
-            <select id="scPeriod" class="form-select">
-              @foreach($payrollPeriods as $payrollPeriod)
-                <option value="{{ $payrollPeriod->id }}">{{ trim($payrollPeriod->title ?? '') }}</option>
-              @endforeach
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Schedule Type</label>
+            <select id="scScheduleType" class="form-select">
+              <option value="regular" selected>Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
             </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Post Period</label>
+            <select id="scPeriod" class="form-select"></select>
           </div>
           <div class="col-md-12">
             <label class="form-label fw-semibold">Reason</label>
@@ -160,7 +156,12 @@
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-primary" id="btnSaveServiceCharge"><i class="bi bi-save"></i> Save</button>
+        @can('transaction service charge filing approve')
+        <button type="button" class="btn btn-success d-none" id="btnApproveServiceChargeFromEdit"><i class="bi bi-check-circle"></i> Approve</button>
+        @endcan
+        @can('transaction service charge filing disapprove')
+        <button type="button" class="btn btn-danger d-none" id="btnDisapproveServiceChargeFromEdit"><i class="bi bi-x-circle"></i> Disapprove</button>
+        @endcan
         <button type="button" class="btn btn-danger" data-bs-dismiss="modal">Close</button>
       </div>
     </div>

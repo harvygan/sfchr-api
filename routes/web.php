@@ -22,6 +22,7 @@ use App\Http\Controllers\Pages\Setup\MemoController;
 use App\Http\Controllers\Pages\Setup\MemoOffenseCategoryController;
 use App\Http\Controllers\Pages\Setup\MemoSeverityLevelController;
 use App\Http\Controllers\Pages\Setup\AnnouncementController;
+use App\Http\Controllers\Pages\Setup\EventController;
 use App\Http\Controllers\Pages\Setup\SalaryGradeController;
 use App\Http\Controllers\Pages\Setup\UsernameController;
 use App\Http\Controllers\Pages\Setup\UserLevelController;
@@ -3449,6 +3450,23 @@ Route::prefix('setup')
 
     Route::get('announcements', [AnnouncementController::class, 'index'])
         ->name('announcements.index');
+
+    // Events
+    Route::get('events', [EventController::class, 'index'])
+        ->name('events.index')
+        ->middleware('permission:view events');
+    Route::get('load-events', [EventController::class, 'load'])
+        ->name('events.load')
+        ->middleware('permission:view events');
+    Route::post('create-event', [EventController::class, 'store'])
+        ->name('events.store')
+        ->middleware('permission:create events');
+    Route::put('update-event', [EventController::class, 'update'])
+        ->name('events.update')
+        ->middleware('permission:update events');
+    Route::post('delete-event', [EventController::class, 'destroy'])
+        ->name('events.destroy')
+        ->middleware('permission:delete events');
 
     Route::get('load-announcements', [AnnouncementController::class, 'load'])
         ->name('announcements.load');

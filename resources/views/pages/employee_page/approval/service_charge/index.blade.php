@@ -15,18 +15,25 @@
         <small class="text-muted">Review service charge filings before approving or disapproving.</small>
       </div>
       <div class="d-flex align-items-center gap-2 flex-wrap">
-        <select id="scaStatus" class="form-select form-select-sm" style="width:170px">
-          <option value="pending">Pending</option>
-          <option value="department_approved">Department Approved</option>
-          <option value="approved">Approved</option>
-          <option value="disapproved">Disapproved</option>
-          <option value="cancelled">Cancelled</option>
-          <option value="all">All Status</option>
-        </select>
         <input type="text" id="scaSearch" class="form-control form-control-sm table-search" placeholder="Search...">
       </div>
     </div>
     <div class="card-body p-3">
+      <div class="page-filters">
+        <div class="row g-3 align-items-end">
+          <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1" for="scaStatus">Status</label>
+            <select id="scaStatus" class="form-select">
+              <option value="pending" selected>Pending</option>
+              <option value="department_approved">Department Approved</option>
+              <option value="approved">Approved</option>
+              <option value="disapproved">Disapproved</option>
+              <option value="cancelled">Cancelled</option>
+              <option value="all">All Status</option>
+            </select>
+          </div>
+        </div>
+      </div>
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 w-100" id="scaTable">
           <thead class="table-light text-uppercase small">

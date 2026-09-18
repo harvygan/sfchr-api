@@ -208,7 +208,7 @@ function bindPayslipEvents() {
         }
         syncPayslipCoverageDates();
         savePayslipFilterState();
-        loadPayslips();
+        loadPayslipPeriods();
     });
 
     $(document).on('click', '.btn-print-payslip', function () {
@@ -365,7 +365,18 @@ function computePayslipCoverageDates() {
     const daysInMonth = new Date(year, month, 0).getDate();
 
     if (coverageType === 'weekly') {
-        return { fromDate: `${year}-${monthPadded}-01`, toDate: `${year}-${monthPadded}-07` };
+        const week = Math.min(Math.max(parseInt(period, 10) || 1, 1), 5);
+        const startDay = ((week - 1) * 7) + 1;
+        const endDay = Math.min(startDay + 6, daysInMonth);
+
+        if (startDay > daysInMonth) {
+            return { fromDate: '', toDate: '' };
+        }
+
+        return {
+            fromDate: `${year}-${monthPadded}-${String(startDay).padStart(2, '0')}`,
+            toDate: `${year}-${monthPadded}-${String(endDay).padStart(2, '0')}`
+        };
     }
 
     if (period === '1') {
@@ -380,16 +391,15 @@ function computePayslipCoverageDates() {
 }
 
 function syncPayslipCoverageDates() {
-    const coverageType = String($('#filterCoverageType').val() || 'cutoff');
     const dates = computePayslipCoverageDates();
 
-    $('.payslip-coverage-range').toggle(coverageType !== 'cutoff');
+    $('.payslip-coverage-range').show();
 
-    if (coverageType !== 'custom' || !$('#filterCoverageFrom').val()) {
+    if (!$('#filterCoverageFrom').val()) {
         $('#filterCoverageFrom').val(dates.fromDate);
     }
 
-    if (coverageType !== 'custom' || !$('#filterCoverageTo').val()) {
+    if (!$('#filterCoverageTo').val()) {
         $('#filterCoverageTo').val(dates.toDate);
     }
 }
@@ -400,7 +410,8 @@ function loadPayslipPeriods() {
         url: ROUTES.periods,
         data: {
             month: $('#filterMonth').val(),
-            year: $('#filterYear').val()
+            year: $('#filterYear').val(),
+            payroll_coverage_type: $('#filterCoverageType').val() || 'cutoff'
         },
         successCallback: function (response) {
             renderPayslipPeriods(response?.data || []);

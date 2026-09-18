@@ -14,6 +14,7 @@ use App\Models\EmployeeModel;
 use App\Services\System\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class BenefitsController extends Controller
 {
@@ -81,16 +82,20 @@ class BenefitsController extends Controller
         $validated = $request->validate([
             'branch_id'     => 'nullable|integer',
             'department_id' => 'nullable|integer',
-            'period'        => 'required|integer|in:1,2,3',
+            'schedule_type' => 'required|string|in:regular,weekly',
+            'period'        => 'required|integer',
         ]);
 
-        $period       = (int) $validated['period'];
+        [$scheduleType, $period, $storagePeriod] = $this->validatedPeriod(
+            (string) $validated['schedule_type'],
+            (int) $validated['period']
+        );
         $branchId     = (int) ($validated['branch_id'] ?? 0);
         $departmentId = (int) ($validated['department_id'] ?? 0);
 
         $scheduledBenefits = BenefitScheduleModel::query()
             ->with('benefit:id,code,name')
-            ->where('schedtype', $period)
+            ->where('schedtype', $storagePeriod)
             ->orderBy('id')
             ->get(['id', 'beneid', 'schedtype', 'benshare']);
 
@@ -123,10 +128,12 @@ class BenefitsController extends Controller
 
         $employees = $employeeQuery->get();
 
+        $hasSchedulePeriod = Schema::hasColumn('embenefit', 'schedtype');
         $benefitRows = EmployeeBenefitModel::query()
             ->when(!empty($benefitIds), fn ($q) => $q->whereIn('benefitid', $benefitIds))
             ->when($employees->isNotEmpty(), fn ($q) => $q->whereIn('emid', $employees->pluck('id')->all()))
-            ->get(['emid', 'benefitid', 'amt'])
+            ->when($hasSchedulePeriod, fn ($q) => $q->where('schedtype', $storagePeriod))
+            ->get($hasSchedulePeriod ? ['emid', 'benefitid', 'schedtype', 'amt'] : ['emid', 'benefitid', 'amt'])
             ->groupBy('emid');
 
         $rows = $employees->map(function ($emp) use ($headers, $benefitRows) {
@@ -157,6 +164,8 @@ class BenefitsController extends Controller
             'data'   => [
                 'headers' => $headers,
                 'rows'    => $rows,
+                'schedule_type' => $scheduleType,
+                'period' => $period,
             ],
         ]);
     }
@@ -167,13 +176,18 @@ class BenefitsController extends Controller
             'employee_id' => 'required|integer|exists:employee,id',
             'benefit_id'  => 'required|integer|exists:benefit,id',
             'amount'      => 'required|numeric|min:0',
-            'period'      => 'required|integer|in:1,2,3',
+            'schedule_type' => 'required|string|in:regular,weekly',
+            'period'      => 'required|integer',
         ]);
 
         $employeeId = (int) $validated['employee_id'];
         $benefitId  = (int) $validated['benefit_id'];
         $amount     = round((float) $validated['amount'], 2);
-        $period     = (int) $validated['period'];
+        [$scheduleType, $period, $storagePeriod] = $this->validatedPeriod(
+            (string) $validated['schedule_type'],
+            (int) $validated['period']
+        );
+        $hasSchedulePeriod = Schema::hasColumn('embenefit', 'schedtype');
         $employee   = EmployeeModel::query()
             ->select('id', 'ecode', 'lname', 'fname', 'mname')
             ->findOrFail($employeeId);
@@ -183,11 +197,12 @@ class BenefitsController extends Controller
         $existingBenefit = EmployeeBenefitModel::query()
             ->where('emid', $employeeId)
             ->where('benefitid', $benefitId)
-            ->first(['id', 'amt']);
+            ->when($hasSchedulePeriod, fn ($q) => $q->where('schedtype', $storagePeriod))
+            ->first($hasSchedulePeriod ? ['id', 'schedtype', 'amt'] : ['id', 'amt']);
         $oldAmount = $existingBenefit ? round((float) $existingBenefit->amt, 2) : 0.0;
 
         $isScheduled = BenefitScheduleModel::query()
-            ->where('schedtype', $period)
+            ->where('schedtype', $storagePeriod)
             ->where('beneid', $benefitId)
             ->exists();
 
@@ -199,16 +214,27 @@ class BenefitsController extends Controller
         }
 
         if ($amount <= 0) {
-            EmployeeBenefitModel::query()
+            $deleteQuery = EmployeeBenefitModel::query()
                 ->where('emid', $employeeId)
-                ->where('benefitid', $benefitId)
-                ->delete();
+                ->where('benefitid', $benefitId);
+
+            if ($hasSchedulePeriod) {
+                $deleteQuery->where('schedtype', $storagePeriod);
+            }
+
+            $deleteQuery->delete();
         } else {
+            $identity = [
+                'emid'      => $employeeId,
+                'benefitid' => $benefitId,
+            ];
+
+            if ($hasSchedulePeriod) {
+                $identity['schedtype'] = $storagePeriod;
+            }
+
             EmployeeBenefitModel::updateOrCreate(
-                [
-                    'emid'      => $employeeId,
-                    'benefitid' => $benefitId,
-                ],
+                $identity,
                 [
                     'amt' => $amount,
                 ]
@@ -216,13 +242,18 @@ class BenefitsController extends Controller
         }
 
         $scheduledBenefitIds = BenefitScheduleModel::query()
-            ->where('schedtype', $period)
+            ->where('schedtype', $storagePeriod)
             ->pluck('beneid');
 
-        $rowTotal = EmployeeBenefitModel::query()
+        $rowTotalQuery = EmployeeBenefitModel::query()
             ->where('emid', $employeeId)
-            ->whereIn('benefitid', $scheduledBenefitIds)
-            ->sum('amt');
+            ->whereIn('benefitid', $scheduledBenefitIds);
+
+        if ($hasSchedulePeriod) {
+            $rowTotalQuery->where('schedtype', $storagePeriod);
+        }
+
+        $rowTotal = $rowTotalQuery->sum('amt');
 
         $actionKey = $this->resolveActionKey($oldAmount, $amount);
 
@@ -233,7 +264,7 @@ class BenefitsController extends Controller
                 $this->actionVerb($actionKey),
                 $this->formatEmployeeReference($employee),
                 $this->formatBenefitReference($benefit),
-                $this->periodLabel($period),
+                $this->periodLabel($scheduleType, $period),
                 $this->formatAmountForAudit($oldAmount),
                 $this->formatAmountForAudit($amount > 0 ? $amount : null),
                 $this->formatAmountForAudit(round((float) $rowTotal, 2))
@@ -291,8 +322,32 @@ class BenefitsController extends Controller
         };
     }
 
-    private function periodLabel(int $period): string
+    private function validatedPeriod(string $scheduleType, int $period): array
     {
+        if ($scheduleType === 'regular' && in_array($period, [1, 2, 3], true)) {
+            return [$scheduleType, $period, $period];
+        }
+
+        if ($scheduleType === 'weekly' && in_array($period, [1, 2, 3, 4, 5], true)) {
+            return [$scheduleType, $period, $period + 3];
+        }
+
+        abort(422, 'Invalid payroll period for the selected payroll type.');
+    }
+
+    private function periodLabel(string $scheduleType, int $period): string
+    {
+        if ($scheduleType === 'weekly') {
+            return match ($period) {
+                1 => '1st Week',
+                2 => '2nd Week',
+                3 => '3rd Week',
+                4 => '4th Week',
+                5 => '5th Week',
+                default => 'Unknown Period',
+            };
+        }
+
         return match ($period) {
             1 => '15th of the Month',
             2 => '30th of the Month',

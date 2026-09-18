@@ -24,6 +24,15 @@
   width: 100% !important;
 }
 
+#escModal .modal-dialog,
+#escViewModal .modal-dialog{
+  max-width: 560px;
+}
+
+#escModal textarea.form-control{
+  min-height: 80px;
+}
+
 @media (max-width: 575.98px){
   #employeeServiceChargePage .card-header > .d-flex:last-child,
   #serviceChargePage .card-header > .d-flex:last-child{

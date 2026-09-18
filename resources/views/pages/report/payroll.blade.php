@@ -524,9 +524,8 @@
           <div class="col-lg-2 col-md-6">
             <label class="form-label fw-semibold mb-1">Coverage Type</label>
             <select class="form-select" id="filterCoverageType">
-              <option value="cutoff">Regular Cutoff</option>
+              <option value="cutoff">Regular Cut-Off</option>
               <option value="weekly">Weekly</option>
-              <option value="custom">Custom Date Range</option>
             </select>
           </div>
 

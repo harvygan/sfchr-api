@@ -22,6 +22,21 @@ const monthNames = {
     12: 'December'
 };
 
+const periodOptions = {
+    regular: [
+        { value: '1', label: '15th of the Month' },
+        { value: '2', label: '30th of the Month' },
+        { value: '3', label: '15th & 30th of the Month' }
+    ],
+    weekly: [
+        { value: '1', label: '1st Week' },
+        { value: '2', label: '2nd Week' },
+        { value: '3', label: '3rd Week' },
+        { value: '4', label: '4th Week' },
+        { value: '5', label: '5th Week' }
+    ]
+};
+
 let activeEmployeeTarget = 'add';
 let employeeRowsCache = [];
 let benefitTable = null;
@@ -65,10 +80,37 @@ function monthLabel(month) {
     return monthNames[parsed] ?? month ?? '';
 }
 
-function periodLabel(period) {
-    if (String(period) === '1') return '15th of the Month';
-    if (String(period) === '2') return '30th of the Month';
-    return 'All';
+function periodLabel(row) {
+    const scheduleType = row.schedule_type || (Number(row.period) >= 4 ? 'weekly' : 'regular');
+    const period = Number(row.post_period ?? row.period ?? 0);
+    const option = (periodOptions[scheduleType] || []).find((item) => Number(item.value) === period);
+
+    return option?.label || 'All';
+}
+
+function refreshPeriodOptions(scheduleSelector, periodSelector, preferredPeriod = '', includeAll = false) {
+    const scheduleType = $(scheduleSelector).val() || 'regular';
+    const options = periodOptions[scheduleType] || periodOptions.regular;
+    const current = String(preferredPeriod || $(periodSelector).val() || '');
+    const selected = options.some((option) => option.value === current) ? current : '';
+    const $period = $(periodSelector);
+
+    $period.empty();
+
+    if (includeAll) {
+        $period.append('<option value="">All</option>');
+    } else {
+        $period.append('<option value="">Select period</option>');
+    }
+
+    options.forEach(function (option) {
+        $period.append(new Option(option.label, option.value, false, option.value === selected));
+    });
+
+    $period.val(selected);
+    if ($.fn.select2 && $period.hasClass('select2-hidden-accessible')) {
+        $period.trigger('change.select2');
+    }
 }
 
 function toastSuccess(message) {
@@ -204,6 +246,11 @@ function initSelect2() {
         minimumResultsForSearch: Infinity
     });
 
+    $('#filterPayrollType').select2({
+        ...s2Base,
+        minimumResultsForSearch: Infinity
+    });
+
     $('#filterPeriod').select2({
         ...s2Base,
         placeholder: 'All',
@@ -211,12 +258,12 @@ function initSelect2() {
         minimumResultsForSearch: Infinity
     });
 
-    $('#abBenefit, #abMonth, #abYear, #abPeriod').select2({
+    $('#abBenefit, #abMonth, #abYear, #abScheduleType, #abPeriod').select2({
         ...s2Base,
         dropdownParent: $('#addBenefitModal')
     });
 
-    $('#ebBenefit, #ebMonth, #ebYear, #ebPeriod').select2({
+    $('#ebBenefit, #ebMonth, #ebYear, #ebScheduleType, #ebPeriod').select2({
         ...s2Base,
         dropdownParent: $('#editBenefitModal')
     });
@@ -283,7 +330,7 @@ function renderBenefits(rows = []) {
             row.benefit_name ?? '',
             monthLabel(row.mnth),
             row.yr ?? '',
-            `<span class="period-badge">${periodLabel(row.period)}</span>`,
+            `<span class="period-badge">${periodLabel(row)}</span>`,
             renderActionButtons(row)
         ]);
     });
@@ -304,6 +351,7 @@ function loadBenefits() {
         data: {
             month: $('#filterMonth').val(),
             year: $('#filterYear').val(),
+            schedule_type: $('#filterPayrollType').val(),
             period: $('#filterPeriod').val()
         },
         successCallback: function (res) {
@@ -438,6 +486,8 @@ function resetAddForm() {
     $('#abEmployeeId').val('');
     $('#abEmployeeName').val('');
     $('#abAmount').val('');
+    $('#abScheduleType').val('regular');
+    refreshPeriodOptions('#abScheduleType', '#abPeriod', '', false);
 
     if ($.fn.select2) {
         $('#abBenefit').val('').trigger('change');
@@ -473,8 +523,21 @@ function bindEvents() {
         employeeTable.search(this.value).draw();
     });
 
+    $('#filterPayrollType').on('change', function () {
+        refreshPeriodOptions('#filterPayrollType', '#filterPeriod', '', true);
+        loadBenefits();
+    });
+
     $('#filterMonth, #filterYear, #filterPeriod').on('change', function () {
         loadBenefits();
+    });
+
+    $('#abScheduleType').on('change', function () {
+        refreshPeriodOptions('#abScheduleType', '#abPeriod');
+    });
+
+    $('#ebScheduleType').on('change', function () {
+        refreshPeriodOptions('#ebScheduleType', '#ebPeriod');
     });
 
     $('#btnAddNew').on('click', function () {
@@ -524,6 +587,7 @@ function bindEvents() {
             amt: $('#abAmount').val().replace(/,/g, ''),
             mnth: $('#abMonth').val(),
             yr: $('#abYear').val(),
+            schedule_type: $('#abScheduleType').val(),
             period: $('#abPeriod').val(),
             _token: CSRF
         };
@@ -560,17 +624,19 @@ function bindEvents() {
                 $('#ebEmployeeId').val(row.emid ?? '');
                 $('#ebEmployeeName').val(row.employee_name ?? '');
                 $('#ebAmount').val(money(row.amt ?? 0));
+                $('#ebScheduleType').val(row.schedule_type || (Number(row.period) >= 4 ? 'weekly' : 'regular')).trigger('change');
+                refreshPeriodOptions('#ebScheduleType', '#ebPeriod', String(row.post_period ?? (Number(row.period) >= 4 ? Number(row.period) - 3 : row.period)), false);
 
                 if ($.fn.select2) {
                     $('#ebBenefit').val(String(row.benefitid ?? '')).trigger('change');
                     $('#ebMonth').val(String(row.mnth ?? '')).trigger('change');
                     $('#ebYear').val(String(row.yr ?? '')).trigger('change');
-                    $('#ebPeriod').val(String(row.period ?? '')).trigger('change');
+                    $('#ebPeriod').val(String(row.post_period ?? row.period ?? '')).trigger('change');
                 } else {
                     $('#ebBenefit').val(row.benefitid ?? '');
                     $('#ebMonth').val(row.mnth ?? '');
                     $('#ebYear').val(row.yr ?? '');
-                    $('#ebPeriod').val(row.period ?? '');
+                    $('#ebPeriod').val(row.post_period ?? row.period ?? '');
                 }
 
                 editBenefitModal.show();
@@ -594,6 +660,7 @@ function bindEvents() {
             amt: $('#ebAmount').val().replace(/,/g, ''),
             mnth: $('#ebMonth').val(),
             yr: $('#ebYear').val(),
+            schedule_type: $('#ebScheduleType').val(),
             period: $('#ebPeriod').val(),
             _token: CSRF,
             _method: 'PUT'
@@ -655,6 +722,9 @@ $(document).ready(function () {
     restrictMoneyInput('#abAmount');
     restrictMoneyInput('#ebAmount');
     initDataTables();
+    refreshPeriodOptions('#filterPayrollType', '#filterPeriod', '', true);
+    refreshPeriodOptions('#abScheduleType', '#abPeriod');
+    refreshPeriodOptions('#ebScheduleType', '#ebPeriod');
     initSelect2();
 
     addBenefitModal = new bootstrap.Modal(document.getElementById('addBenefitModal'));

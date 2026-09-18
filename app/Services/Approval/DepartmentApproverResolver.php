@@ -17,6 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 final class DepartmentApproverResolver
 {
+    public const MENU_PERMISSION = 'approval';
     public const MODE_PRIMARY_SELECTED = 'PRIMARY_APPROVER_SELECTED';
     public const MODE_BACKUP_SELECTED = 'BACKUP_APPROVER_SELECTED';
     public const MODE_NO_ASSIGNMENT = 'NO_ELIGIBLE_APPROVER';
@@ -29,7 +30,7 @@ final class DepartmentApproverResolver
     {
         return EmployeeModel::query()->with(['position', 'userAccounts.roles.permissions', 'userAccounts.permissions'])->where('emrem', 1)
             ->orderBy('lname')->orderBy('fname')->get()
-            ->filter(fn (EmployeeModel $employee) => $this->hasAllWorkflowPermissions($employee))->values();
+            ->filter(fn (EmployeeModel $employee) => $this->hasApprovalMenuPermission($employee))->values();
     }
 
     public function resolve(EmployeeModel $filingEmployee, string $filingType, CarbonInterface|string $from, CarbonInterface|string|null $to = null, array $excludedEmployeeIds = []): DepartmentApproverResolution
@@ -82,7 +83,16 @@ final class DepartmentApproverResolver
     {
         if (! $employee || (int) $employee->emrem !== 1 || $employee->inactive_date !== null) return false;
         foreach ($this->employeeAccounts($employee) as $account) {
-            if ($this->accountHasCompleteWorkflowPermissions($account)) return true;
+            if (! $this->hasUsableApplicationRole($account) || ! $this->accountHasPermission($account, self::MENU_PERMISSION)) {
+                continue;
+            }
+
+            if ($_filingType === null) return true;
+
+            $workflowPermissions = self::PERMISSIONS[$_filingType] ?? [];
+            if (collect($workflowPermissions)->every(fn (string $permission) => $this->accountHasPermission($account, $permission))) {
+                return true;
+            }
         }
         return false;
     }
@@ -103,6 +113,15 @@ final class DepartmentApproverResolver
     }
 
     public function hasAllWorkflowPermissions(EmployeeModel $employee): bool { return $this->missingWorkflowPermissions($employee) === []; }
+
+    public function hasApprovalMenuPermission(EmployeeModel $employee): bool
+    {
+        if ((int) $employee->emrem !== 1 || $employee->inactive_date !== null) return false;
+
+        return $this->employeeAccounts($employee)
+            ->contains(fn (UserModel $account) => $this->hasUsableApplicationRole($account)
+                && $this->accountHasPermission($account, self::MENU_PERMISSION));
+    }
 
     public function missingWorkflowPermissions(EmployeeModel $employee): array
     {

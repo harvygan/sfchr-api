@@ -78,27 +78,35 @@ class PayrollController extends Controller
         $validated = $request->validate([
             'month' => ['required', 'integer', 'between:1,12'],
             'year'  => ['required', 'integer', 'between:2000,2100'],
+            'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly,custom'],
         ]);
 
         $month = (int) $validated['month'];
         $year  = (int) $validated['year'];
+        $coverageType = $validated['payroll_coverage_type'] ?? 'cutoff';
+        $isWeekly = $coverageType === 'weekly';
+        $periodOptions = $isWeekly
+            ? [
+                1 => '1st Week',
+                2 => '2nd Week',
+                3 => '3rd Week',
+                4 => '4th Week',
+                5 => '5th Week',
+            ]
+            : [
+                1 => '15th of the Month',
+                2 => '30th of the Month',
+                3 => '15th & 30th of the Month',
+            ];
 
-        $rows = DB::table('payrelease as pr')
-            ->join('payperiordrec as pp', 'pp.id', '=', 'pr.payprd')
-            ->where('pr.lmnth', $month)
-            ->where('pr.lyr', $year)
-            ->groupBy('pr.payprd', 'pp.title')
-            ->orderBy('pr.payprd', 'asc')
-            ->get([
-                'pr.payprd as id',
-                'pp.title',
+        // Period choices are payroll configuration, not proof that a
+        // released run exists. The available-run selector below handles
+        // whether the selected month/period has released data.
+        $rows = collect($periodOptions)
+            ->map(static fn (string $title, int $id): array => [
+                'id' => $id,
+                'title' => $title,
             ])
-            ->map(static function ($row) {
-                return [
-                    'id'    => (int) $row->id,
-                    'title' => $row->title ?? '',
-                ];
-            })
             ->values();
 
         return response()->json([
@@ -123,8 +131,11 @@ class PayrollController extends Controller
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'period_id' => ['required', 'integer'],
+            'payroll_coverage_type' => ['nullable', 'string', 'in:cutoff,weekly,custom'],
             'on_hold' => ['nullable', 'integer', 'in:0,1'],
         ]);
+
+        $requestedCoverageType = $validated['payroll_coverage_type'] ?? 'cutoff';
 
         $hasCoverageColumns = Schema::hasColumn('payrelease', 'payroll_coverage_type')
             && Schema::hasColumn('payrelease', 'payroll_coverage_from')
@@ -138,7 +149,7 @@ class PayrollController extends Controller
                     'from' => null,
                     'to' => null,
                     'employee_count' => 0,
-                    'label' => 'Regular Cutoff',
+                    'label' => 'Regular Cut-Off',
                 ]],
             ]);
         }
@@ -169,6 +180,15 @@ class PayrollController extends Controller
                 DB::raw($normalizedCoverageTo . ' as coverage_to'),
             ]);
 
+        if ($requestedCoverageType === 'weekly') {
+            $normalizedRuns->whereRaw("LOWER(TRIM(COALESCE(payroll_coverage_type, ''))) = 'weekly'");
+        } else {
+            $normalizedRuns->where(function ($scope) {
+                $scope->whereNull('payroll_coverage_type')
+                    ->orWhereRaw("LOWER(TRIM(COALESCE(payroll_coverage_type, ''))) IN ('cutoff', 'custom', '')");
+            });
+        }
+
         $runs = DB::query()
             ->fromSub($normalizedRuns, 'normalized_payroll_runs')
             ->groupBy('coverage_type', 'coverage_from', 'coverage_to')
@@ -180,19 +200,22 @@ class PayrollController extends Controller
             ])
             ->map(function ($row): array {
                 $type = strtolower(trim((string) ($row->payroll_coverage_type ?: 'cutoff')));
-                $type = in_array($type, ['cutoff', 'weekly', 'custom'], true) ? $type : 'cutoff';
+                // Custom is a legacy storage value. Present it as Regular
+                // Cut-Off while retaining its exact date basis.
+                $type = $type === 'custom' ? 'cutoff' : $type;
+                $type = in_array($type, ['cutoff', 'weekly'], true) ? $type : 'cutoff';
                 $from = $row->payroll_coverage_from !== null ? (string) $row->payroll_coverage_from : null;
                 $to = $row->payroll_coverage_to !== null ? (string) $row->payroll_coverage_to : null;
                 $employeeCount = (int) $row->employee_count;
                 $label = $type === 'cutoff' && $from !== null && $to !== null
                     ? sprintf(
-                        'Regular Cutoff: %s - %s (%d employees)',
+                        'Regular Cut-Off: %s - %s (%d employees)',
                         Carbon::parse($from)->format('M j, Y'),
                         Carbon::parse($to)->format('M j, Y'),
                         $employeeCount
                     )
                     : ($type === 'cutoff'
-                        ? 'Regular Cutoff (' . $employeeCount . ' employees)'
+                        ? 'Regular Cut-Off (' . $employeeCount . ' employees)'
                         : sprintf(
                             '%s: %s - %s (%d employees)',
                             $this->coverageLabel($type),
@@ -930,18 +953,26 @@ class PayrollController extends Controller
         $coverageType = $filters['payroll_coverage_type'] ?? 'cutoff';
 
         if ($coverageType === 'cutoff') {
-            $query->where(function ($scope) use ($alias) {
-                $scope->whereNull("{$alias}.payroll_coverage_type")
-                    ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
+            $query->where(function ($scope) use ($alias, $filters) {
+                $scope->where(function ($regular) use ($alias) {
+                    $regular->whereNull("{$alias}.payroll_coverage_type")
+                        ->orWhere("{$alias}.payroll_coverage_type", 'cutoff');
+                });
+
+                if (
+                    !empty($filters['base_date_from'])
+                    && !empty($filters['base_date_to'])
+                    && Schema::hasColumn('payrelease', 'payroll_coverage_from')
+                    && Schema::hasColumn('payrelease', 'payroll_coverage_to')
+                ) {
+                    $scope->orWhere(function ($legacy) use ($alias, $filters) {
+                        $legacy
+                            ->where("{$alias}.payroll_coverage_type", 'custom')
+                            ->where("{$alias}.payroll_coverage_from", $filters['base_date_from'])
+                            ->where("{$alias}.payroll_coverage_to", $filters['base_date_to']);
+                    });
+                }
             });
-
-            if (! empty($filters['base_date_from']) && Schema::hasColumn('payrelease', 'payroll_coverage_from')) {
-                $query->where("{$alias}.payroll_coverage_from", $filters['base_date_from']);
-            }
-
-            if (! empty($filters['base_date_to']) && Schema::hasColumn('payrelease', 'payroll_coverage_to')) {
-                $query->where("{$alias}.payroll_coverage_to", $filters['base_date_to']);
-            }
 
             return;
         }
@@ -962,7 +993,7 @@ class PayrollController extends Controller
         return match ($coverageType) {
             'weekly' => 'Weekly',
             'custom' => 'Custom Date Range',
-            default => 'Regular Cutoff',
+            default => 'Regular Cut-Off',
         };
     }
 

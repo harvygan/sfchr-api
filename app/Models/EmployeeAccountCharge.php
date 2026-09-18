@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Models\UserManagement\UserModel;
 use App\ValueObjects\PayrollCutoff;
+use App\ValueObjects\WeeklyPayrollPeriod;
 use Illuminate\Database\Eloquent\Model;
 
 class EmployeeAccountCharge extends Model
@@ -13,6 +14,7 @@ class EmployeeAccountCharge extends Model
     public const FREQUENCY_SEMI_MONTHLY = 'semi_monthly';
     public const FREQUENCY_MONTHLY_FIRST_CUTOFF = 'monthly_first_cutoff';
     public const FREQUENCY_MONTHLY_MONTH_END = 'monthly_month_end';
+    public const FREQUENCY_WEEKLY = 'weekly';
     public const SOURCE_CASH_ADVANCE = 'cash_advance';
     public const SOURCE_LOAN = 'loan';
     public const SOURCE_OTHER = 'other';
@@ -116,7 +118,7 @@ class EmployeeAccountCharge extends Model
 
     public function resolvedDeductionFrequency(): ?string
     {
-        if (in_array($this->deduction_frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_FIRST_CUTOFF, self::FREQUENCY_MONTHLY_MONTH_END], true)) {
+        if (in_array($this->deduction_frequency, [self::FREQUENCY_SEMI_MONTHLY, self::FREQUENCY_MONTHLY_FIRST_CUTOFF, self::FREQUENCY_MONTHLY_MONTH_END, self::FREQUENCY_WEEKLY], true)) {
             return $this->deduction_frequency;
         }
 
@@ -133,26 +135,33 @@ class EmployeeAccountCharge extends Model
             self::FREQUENCY_SEMI_MONTHLY => 'Every Payroll — 15th and Month-End',
             self::FREQUENCY_MONTHLY_FIRST_CUTOFF => 'Monthly — 15th Cutoff Only',
             self::FREQUENCY_MONTHLY_MONTH_END => 'Monthly — Month-End Only',
+            self::FREQUENCY_WEEKLY => 'Weekly — Every Payroll Period',
             default => 'Legacy',
         };
     }
 
     public function startCutoffLabel(): string
     {
-        return $this->cutoffLabel($this->start_year, $this->start_month, $this->start_pay_period)
+        return $this->periodLabel($this->start_year, $this->start_month, $this->start_pay_period)
             ?: (optional($this->start_deduction_date)->format('Y-m-d') ?? '');
     }
 
     public function endCutoffLabel(): string
     {
-        return $this->cutoffLabel($this->end_year, $this->end_month, $this->end_pay_period);
+        return $this->periodLabel($this->end_year, $this->end_month, $this->end_pay_period);
     }
 
-    private function cutoffLabel(mixed $year, mixed $month, mixed $period): string
+    private function periodLabel(mixed $year, mixed $month, mixed $period): string
     {
-        if (!$year || !$month || !in_array((int) $period, [1, 2], true)) {
+        if (!$year || !$month) {
             return '';
         }
+
+        if ($this->resolvedDeductionFrequency() === self::FREQUENCY_WEEKLY && in_array((int) $period, [1, 2, 3, 4, 5], true)) {
+            return (new WeeklyPayrollPeriod((int) $year, (int) $month, (int) $period))->label();
+        }
+
+        if (!in_array((int) $period, [1, 2], true)) return '';
 
         return (new PayrollCutoff((int) $year, (int) $month, (int) $period))->label();
     }

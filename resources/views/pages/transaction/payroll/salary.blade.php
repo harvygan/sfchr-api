@@ -112,9 +112,8 @@
           <div class="col-xl-2 col-lg-3 col-md-4 col-sm-6 payroll-filter-col">
             <label class="form-label fw-semibold mb-1">Coverage Type</label>
             <select id="payCoverageType" class="form-select">
-              <option value="cutoff">Regular Cutoff</option>
+              <option value="cutoff">Regular Cut-Off</option>
               <option value="weekly">Weekly</option>
-              <option value="custom">Custom Date Range</option>
             </select>
           </div>
 
@@ -228,9 +227,8 @@
           <div class="col-md-4">
             <label class="form-label fw-semibold mb-1">Coverage Type</label>
             <select id="genPayCoverageType" class="form-select">
-              <option value="cutoff">Regular Cutoff</option>
+              <option value="cutoff">Regular Cut-Off</option>
               <option value="weekly">Weekly</option>
-              <option value="custom">Custom Date Range</option>
             </select>
           </div>
 

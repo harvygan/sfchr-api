@@ -27,8 +27,28 @@ function payPeriodLabel(period) {
     return String(period || '') === '1' ? '15th Payroll' : '30th Payroll';
 }
 
+const retentionSummaryPeriodOptions = {
+    regular: [
+        { value: '1', label: '15th of the Month' },
+        { value: '2', label: '30th of the Month' },
+        { value: '3', label: '15th and 30th of the Month' }
+    ],
+    weekly: [1, 2, 3, 4, 5].map(period => ({ value: String(period), label: `${period}${period === 1 ? 'st' : period === 2 ? 'nd' : period === 3 ? 'rd' : 'th'} Week` }))
+};
+
 function retentionSummaryParams() {
-    return new URLSearchParams({month: $('#retentionSummaryMonth').val() || '', year: $('#retentionSummaryYear').val() || '', period_id: $('#retentionSummaryPeriod').val() || '', branch_id: $('#retentionSummaryBranch').val() || '', department_id: $('#retentionSummaryDepartment').val() || ''}).toString();
+    return new URLSearchParams({month: $('#retentionSummaryMonth').val() || '', year: $('#retentionSummaryYear').val() || '', schedule_type: $('#retentionSummaryScheduleType').val() || 'regular', period_id: $('#retentionSummaryPeriod').val() || '', branch_id: $('#retentionSummaryBranch').val() || '', department_id: $('#retentionSummaryDepartment').val() || ''}).toString();
+}
+
+function syncRetentionSummaryPeriods() {
+    const scheduleType = $('#retentionSummaryScheduleType').val() || 'regular';
+    const select = $('#retentionSummaryPeriod');
+    const selected = select.val();
+    select.empty();
+    (retentionSummaryPeriodOptions[scheduleType] || retentionSummaryPeriodOptions.regular).forEach(option => {
+        select.append(new Option(option.label, option.value));
+    });
+    select.val((retentionSummaryPeriodOptions[scheduleType] || []).some(option => option.value === selected) ? selected : '1');
 }
 
 function authorizationParams() { return new URLSearchParams(filters()).toString(); }
@@ -384,7 +404,12 @@ $(function () {
         window.location.href = route + '?' + activeExportParams();
     });
     $('#btnRetentionSummaryExcel, #btnRetentionSummaryPdf').on('click', function () { const route = this.id.endsWith('Excel') ? ROUTES.payrollSummaryExcel : ROUTES.payrollSummaryPdf; window.location.href = route + '?' + retentionSummaryParams(); });
+    $('#retentionSummaryScheduleType').on('change', function () {
+        syncRetentionSummaryPeriods();
+        if (!$('#retentionPayrollSummaryPanel').hasClass('d-none')) loadRetentionPayrollSummary();
+    });
     $('#retentionSummaryMonth, #retentionSummaryYear, #retentionSummaryPeriod').on('change', function () { if (!$('#retentionPayrollSummaryPanel').hasClass('d-none')) loadRetentionPayrollSummary(); });
+    syncRetentionSummaryPeriods();
 
     $('#retentionReportStatus, #retentionReportDateFrom, #retentionReportDateTo').on('change', loadRows);
 

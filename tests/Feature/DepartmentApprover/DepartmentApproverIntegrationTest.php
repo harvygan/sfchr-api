@@ -761,7 +761,10 @@ final class DepartmentApproverIntegrationTest extends TestCase
         $dedicated = $this->employee('DedicatedApprover', 1);
         $dedicated->update(['dept' => $this->department->id, 'branch' => $this->filer->branch]);
         $role = Role::create(['name' => 'dedicated-approver', 'guard_name' => 'web', 'is_employee_role' => true]);
-        $required = array_values(array_unique(array_merge(...array_values(DepartmentApproverResolver::PERMISSIONS))));
+        $required = array_values(array_unique(array_merge(
+            [DepartmentApproverResolver::MENU_PERMISSION],
+            ...array_values(DepartmentApproverResolver::PERMISSIONS)
+        )));
         $role->givePermissionTo(Permission::query()->whereIn('name', $required)->get());
         $account = UserModel::create([
             'employee_id' => $dedicated->id,
@@ -2991,6 +2994,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
     {
         $role = Role::create(['name' => 'employee', 'guard_name' => 'web', 'is_employee_role' => true]);
         foreach ([
+            'approval',
             'operations manager cash advance approvals approve',
             'operations manager cash advance approvals view',
             'employee government loan filing',

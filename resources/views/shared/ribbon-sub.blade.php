@@ -509,6 +509,11 @@
             <i class="fi-rr-calendar-day"></i><span>Leave Credit</span>
           </a>
           @endcanany
+          @can('view events')
+          <a class="rb-tile" href="{{ route('setup.events.index') }}">
+            <i class="fi-rr-calendar" data-rb-icon="/images/setup-icon/events.png"></i><span>Events</span>
+          </a>
+          @endcan
         </div>
       </div>
 

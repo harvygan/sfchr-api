@@ -21,6 +21,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 class RetentionReportController extends Controller
@@ -296,7 +297,18 @@ class RetentionReportController extends Controller
 
     private function summaryPayload(Request $request): array
     {
-        $filters = $request->validate(['month' => ['required', 'integer', 'between:1,12'], 'year' => ['required', 'integer', 'between:2000,2100'], 'period_id' => ['nullable', 'integer', 'in:1,2'], 'run_key' => ['nullable', 'string', 'max:150'], 'branch_id' => ['nullable', 'integer'], 'department_id' => ['nullable', 'integer']]);
+        $scheduleType = $request->input('schedule_type', 'regular');
+        $periodOptions = $scheduleType === 'weekly' ? range(1, 5) : [1, 2, 3];
+        $filters = $request->validate([
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'schedule_type' => ['nullable', Rule::in(['regular', 'weekly'])],
+            'period_id' => ['nullable', 'integer', Rule::in($periodOptions)],
+            'run_key' => ['nullable', 'string', 'max:150'],
+            'branch_id' => ['nullable', 'integer'],
+            'department_id' => ['nullable', 'integer'],
+        ]);
+        $filters['schedule_type'] = $filters['schedule_type'] ?? 'regular';
         return $this->summaryData->build($filters);
     }
 

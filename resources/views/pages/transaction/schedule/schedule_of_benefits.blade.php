@@ -165,8 +165,16 @@
                 <div class="sob-filters">
                     <div class="row g-3 align-items-end">
 
+                        <div class="col-lg-3 col-md-6">
+                            <label class="form-label fw-semibold mb-1">Payroll Type</label>
+                            <select class="form-select" id="sobScheduleType">
+                                <option value="regular" selected>Regular Cut-Off</option>
+                                <option value="weekly">Weekly</option>
+                            </select>
+                        </div>
+
                         <div class="col-lg-4 col-md-6">
-                            <label class="form-label fw-semibold mb-1">View Schedule Type</label>
+                            <label class="form-label fw-semibold mb-1">View Schedule Period</label>
                             <select class="form-select" id="monthlyPeriod">
                                 <option value="1">15th of the Month</option>
                                 <option value="2">30th of the Month</option>
@@ -174,10 +182,10 @@
                             </select>
                         </div>
 
-                        <div class="col-lg-8 col-md-6">
+                        <div class="col-lg-5 col-md-6">
                             <label class="form-label fw-semibold mb-1 d-none d-lg-block">&nbsp;</label>
                             <div class="text-muted small">
-                                Tip: Changing schedule type automatically refreshes the scheduled benefits list.
+                                Employee benefit share can be maintained independently for each schedule period.
                             </div>
                         </div>
 
@@ -221,7 +229,15 @@
 
                     <div class="row g-3 align-items-end mb-3">
                         <div class="col-lg-4 col-md-6">
-                            <label class="form-label fw-semibold">Schedule Type</label>
+                            <label class="form-label fw-semibold">Payroll Type</label>
+                            <select class="form-select" id="sob_modal_schedule_type">
+                                    <option value="regular" selected>Regular Cut-Off</option>
+                                <option value="weekly">Weekly</option>
+                            </select>
+                        </div>
+
+                        <div class="col-lg-4 col-md-6">
+                            <label class="form-label fw-semibold">Schedule Period</label>
                             <select class="form-select" id="sob_modal_period">
                                 <option value="1">15th of the Month</option>
                                 <option value="2">30th of the Month</option>
@@ -229,10 +245,10 @@
                             </select>
                         </div>
 
-                        <div class="col-lg-8 col-md-6">
+                        <div class="col-lg-4 col-md-6">
                             <label class="form-label fw-semibold d-none d-lg-block">&nbsp;</label>
                             <div class="text-muted small">
-                                Only benefits not yet assigned to the selected schedule type will appear below.
+                                Only benefits not yet assigned to the selected schedule will appear below.
                             </div>
                         </div>
                     </div>

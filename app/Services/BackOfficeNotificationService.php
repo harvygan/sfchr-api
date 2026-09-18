@@ -122,7 +122,12 @@ final class BackOfficeNotificationService
 
             $itemKeys = $this->itemKeys($key);
             $readKeys = $this->readKeys($user, $key);
-            $unreadCount = count(array_diff($itemKeys, $readKeys));
+            // Department-approved service charges still require an HR action.
+            // Keep the dot visible until the filing moves to an HR-completed
+            // status; opening the page must not hide work that is still queued.
+            $unreadCount = $key === self::CATEGORY_SERVICE_CHARGE
+                ? count($itemKeys)
+                : count(array_diff($itemKeys, $readKeys));
 
             $categories[$key] = [
                 'label' => $definition['label'],

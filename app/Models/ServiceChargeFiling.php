@@ -25,7 +25,6 @@ class ServiceChargeFiling extends Model
         'filing_date',
         'service_charge_amount',
         'reason',
-        'remarks',
         'status',
         'filed_by',
         'department_approver_employee_id',

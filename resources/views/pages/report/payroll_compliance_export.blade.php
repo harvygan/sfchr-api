@@ -70,23 +70,22 @@
           <div class="col-xl-2 col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Coverage Type</label>
             <select id="pcCoverageType" class="form-select">
-              <option value="cutoff">Regular Cutoff</option>
+              <option value="cutoff">Regular Cut-Off</option>
               <option value="weekly">Weekly</option>
-              <option value="custom">Custom Date Range</option>
             </select>
           </div>
 
-          <div class="col-xl-2 col-lg-3 col-md-6 pc-coverage-range d-none">
+          <div class="col-xl-2 col-lg-3 col-md-6 pc-coverage-range">
             <label class="form-label fw-semibold mb-1" for="pcCoverageRun">Available Payroll Run</label>
             <select id="pcCoverageRun" class="form-select"></select>
           </div>
 
-          <div class="col-xl-2 col-lg-3 col-md-6 pc-coverage-range d-none">
+          <div class="col-xl-2 col-lg-3 col-md-6 pc-coverage-range">
             <label class="form-label fw-semibold mb-1" for="pcCoverageFrom">Coverage From</label>
             <input type="date" id="pcCoverageFrom" class="form-control">
           </div>
 
-          <div class="col-xl-2 col-lg-3 col-md-6 pc-coverage-range d-none">
+          <div class="col-xl-2 col-lg-3 col-md-6 pc-coverage-range">
             <label class="form-label fw-semibold mb-1" for="pcCoverageTo">Coverage To</label>
             <input type="date" id="pcCoverageTo" class="form-control">
           </div>
@@ -114,7 +113,7 @@
         </div>
         <div class="pc-filter-note mt-2">
           <i class="bi bi-info-circle"></i>
-          <span id="pcCoverageHelp">Coverage dates are determined automatically by the selected payroll month and period.</span>
+          <span id="pcCoverageHelp">Coverage dates are based on the selected Regular Cut-Off and may be adjusted to match the payroll run.</span>
         </div>
       </div>
 

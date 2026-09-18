@@ -929,15 +929,18 @@
                 <label class="form-label">&nbsp;</label>
                 <select class="form-select" id="lateSalaryPostYear"></select>
               </div>
-              <div class="col-md-3">
-                <label class="form-label">&nbsp;</label>
-                <select class="form-select" id="lateSalaryPostCutoff">
-                  <option value="1">15th of the Month</option>
-                  <option value="2">30th of the Month</option>
-                  <option value="3">15th and 30th of the Month</option>
+              <div class="col-md-2">
+                <label class="form-label">Schedule Type</label>
+                <select class="form-select" id="lateSalaryPostSchedule">
+                  <option value="regular" selected>Regular Cut-Off</option>
+                  <option value="weekly">Weekly</option>
                 </select>
               </div>
-              <div class="col-md-3">
+              <div class="col-md-2">
+                <label class="form-label">Post Period</label>
+                <select class="form-select" id="lateSalaryPostCutoff"></select>
+              </div>
+              <div class="col-md-2">
                 <label class="form-label">Deduction</label>
                 <select class="form-select" id="lateSalaryDeductionType"></select>
               </div>
@@ -1119,13 +1122,16 @@
             <label class="form-label">&nbsp;</label>
             <select class="form-select" id="otPostYear"></select>
           </div>
-          <div class="col-md-3">
-            <label class="form-label">&nbsp;</label>
-            <select class="form-select" id="otPostCutoff">
-              <option value="1">15th of the Month</option>
-              <option value="2">30th of the Month</option>
-              <option value="3">15th and 30th of the Month</option>
+          <div class="col-md-2">
+            <label class="form-label">Schedule Type</label>
+            <select class="form-select" id="otPostSchedule">
+              <option value="regular" selected>Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
             </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Post Period</label>
+            <select class="form-select" id="otPostCutoff"></select>
           </div>
           <div class="col-md-2">
             <div class="text-muted small mb-1">Total</div>
@@ -1171,13 +1177,16 @@
             <label class="form-label">&nbsp;</label>
             <select class="form-select" id="bulkPostYear"></select>
           </div>
-          <div class="col-md-3">
-            <label class="form-label">&nbsp;</label>
-            <select class="form-select" id="bulkPostCutoff">
-              <option value="1">15th of the Month</option>
-              <option value="2">30th of the Month</option>
-              <option value="3">15th and 30th of the Month</option>
+          <div class="col-md-2">
+            <label class="form-label">Schedule Type</label>
+            <select class="form-select" id="bulkPostSchedule">
+              <option value="regular" selected>Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
             </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">Post Period</label>
+            <select class="form-select" id="bulkPostCutoff"></select>
           </div>
           <div class="col-md-3" id="bulkLateDeductionWrap">
             <label class="form-label">Deduction</label>

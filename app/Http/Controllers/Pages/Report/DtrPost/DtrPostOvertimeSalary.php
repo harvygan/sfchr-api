@@ -34,7 +34,7 @@ class DtrPostOvertimeSalary extends Controller
             '15'      => 1,
             '30'      => 2,
             '1530'    => 3,
-            '1', '2', '3' => (int) $cutoff,
+            '1', '2', '3', '4', '5', '6', '7', '8' => (int) $cutoff,
             default   => null,
         };
     }
@@ -45,6 +45,7 @@ class DtrPostOvertimeSalary extends Controller
             1       => '15',
             2       => '30',
             3       => '1530',
+            4, 5, 6, 7, 8 => (string) $paytype,
             default => null,
         };
     }
@@ -90,7 +91,7 @@ class DtrPostOvertimeSalary extends Controller
         $validated = $request->validate([
             'month'  => ['nullable', 'numeric', 'between:1,12'],
             'year'   => ['nullable', 'numeric', 'between:2000,2100'],
-            'cutoff' => ['nullable', 'string', 'in:15,30,1530,1,2,3'],
+            'cutoff' => ['nullable', 'string', 'in:15,30,1530,1,2,3,4,5,6,7,8'],
         ]);
 
         $month   = $request->filled('month')
@@ -147,7 +148,7 @@ class DtrPostOvertimeSalary extends Controller
         $validated = $request->validate([
             'month'  => ['nullable', 'numeric', 'between:1,12'],
             'year'   => ['nullable', 'numeric', 'between:2000,2100'],
-            'cutoff' => ['nullable', 'string', 'in:15,30,1530,1,2,3'],
+            'cutoff' => ['nullable', 'string', 'in:15,30,1530,1,2,3,4,5,6,7,8'],
         ]);
 
         $month   = $request->filled('month')
@@ -220,7 +221,7 @@ class DtrPostOvertimeSalary extends Controller
             'amount' => ['required', 'numeric'],
             'month'  => ['nullable', 'numeric', 'between:1,12'],
             'year'   => ['nullable', 'numeric', 'between:2000,2100'],
-            'cutoff' => ['nullable', 'string', 'in:15,30,1530,1,2,3'],
+            'cutoff' => ['nullable', 'string', 'in:15,30,1530,1,2,3,4,5,6,7,8'],
         ]);
 
         if ($v->fails()) {
@@ -403,6 +404,11 @@ class DtrPostOvertimeSalary extends Controller
             1 => '15th of the month',
             2 => '30th of the month',
             3 => '15th and 30th of the month',
+            4 => '1st Week',
+            5 => '2nd Week',
+            6 => '3rd Week',
+            7 => '4th Week',
+            8 => '5th Week',
             default => 'All Cutoff',
         };
     }

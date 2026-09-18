@@ -81,7 +81,9 @@ class AuthorizationDestructiveDatabaseGuardTest extends TestCase
 
         $this->assertStringContainsString("'DB_URL' => ''", $source);
         $this->assertStringContainsString("'DB_CONNECTION' => 'mariadb'", $source);
+        $this->assertStringContainsString("'APP_KEY' => getenv('APP_KEY') ?: 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='", $source);
         $this->assertStringContainsString("'AUTH_CTX_MARIADB_TEST' => '1'", $source);
+        $this->assertStringContainsString("'AUTH_CTX_MARIADB_CLIENT' => getenv('AUTH_CTX_MARIADB_CLIENT') ?: 'mariadb'", $source);
         $this->assertStringContainsString('DestructiveDatabaseGuard::assertDisposableDatabaseName($database)', $source);
         $this->assertStringNotContainsString("file_get_contents('.env')", $source);
     }

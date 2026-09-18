@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\ValueObjects\PayrollCutoff;
+use App\ValueObjects\WeeklyPayrollPeriod;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,7 @@ final class PayrollDeductionScheduleService
     public const FREQUENCY_SEMI_MONTHLY = 'semi_monthly';
     public const FREQUENCY_MONTHLY_FIRST_CUTOFF = 'monthly_first_cutoff';
     public const FREQUENCY_MONTHLY_MONTH_END = 'monthly_month_end';
+    public const FREQUENCY_WEEKLY = 'weekly';
 
     public function normalizeFrequency(?string $frequency): string
     {
@@ -135,6 +137,57 @@ final class PayrollDeductionScheduleService
         return $candidate;
     }
 
+    public function weeklyFilingWindowCandidate(CarbonInterface|string|null $filingDate = null): WeeklyPayrollPeriod
+    {
+        if ($filingDate instanceof CarbonInterface) {
+            $date = CarbonImmutable::instance($filingDate)->setTimezone(self::FILING_TIMEZONE);
+        } elseif (is_string($filingDate) && trim($filingDate) !== '') {
+            $date = CarbonImmutable::parse($filingDate, self::FILING_TIMEZONE)->setTimezone(self::FILING_TIMEZONE);
+        } else {
+            $date = CarbonImmutable::now(self::FILING_TIMEZONE);
+        }
+
+        if ($date->day > 28) {
+            $nextMonth = $date->addMonthNoOverflow()->startOfMonth();
+
+            return new WeeklyPayrollPeriod($nextMonth->year, $nextMonth->month, 1);
+        }
+
+        return new WeeklyPayrollPeriod($date->year, $date->month, (int) ceil($date->day / 7));
+    }
+
+    public function resolveNextAvailableWeeklyForEmployee(
+        int $employeeId,
+        CarbonInterface|string|null $asOf = null,
+        ?WeeklyPayrollPeriod $notBefore = null
+    ): WeeklyPayrollPeriod {
+        $candidate = $this->weeklyFilingWindowCandidate($asOf);
+        if ($notBefore && $notBefore->compare($candidate) > 0) {
+            $candidate = $notBefore;
+        }
+
+        while ($this->isReleasedForEmployee($employeeId, $candidate->period, 'weekly', $candidate->year, $candidate->month)) {
+            $candidate = $candidate->next();
+        }
+
+        return $candidate;
+    }
+
+    /** @return list<WeeklyPayrollPeriod> */
+    public function enumerateWeekly(WeeklyPayrollPeriod $start, WeeklyPayrollPeriod $end): array
+    {
+        if ($start->compare($end) > 0) {
+            throw ValidationException::withMessages(['end_pay_period' => 'The End Month/Week must include at least one available weekly period.']);
+        }
+
+        $rows = [];
+        for ($cursor = $start; $cursor->compare($end) <= 0; $cursor = $cursor->next()) {
+            $rows[] = $cursor;
+        }
+
+        return $rows;
+    }
+
     public function matchesPayroll(PayrollCutoff $scheduled, int $year, int $month, int $cutoff, string $coverageType = 'cutoff'): bool
     {
         // Coverage type describes the DTR/payroll preparation window. The
@@ -183,18 +236,42 @@ final class PayrollDeductionScheduleService
         ]);
     }
 
-    public function isReleasedForEmployee(int $employeeId, PayrollCutoff $cutoff): bool
+    public function isReleasedForEmployee(
+        int $employeeId,
+        PayrollCutoff|int $cutoff,
+        string $coverageType = 'cutoff',
+        ?int $year = null,
+        ?int $month = null
+    ): bool
     {
         if (!Schema::hasTable('payrelease')) {
             return false;
         }
 
+        $period = $cutoff instanceof PayrollCutoff ? $cutoff->cutoff : $cutoff;
+        $year ??= $cutoff instanceof PayrollCutoff ? $cutoff->year : 0;
+        $month ??= $cutoff instanceof PayrollCutoff ? $cutoff->month : 0;
+
         $query = DB::table('payrelease')
             ->where('emid', $employeeId)
-            ->where('lyr', $cutoff->year)
-            ->where('lmnth', $cutoff->month)
-            ->where('payprd', $cutoff->cutoff)
+            ->where('lyr', $year)
+            ->where('lmnth', $month)
+            ->where('payprd', $period)
             ->where('payrel', 1);
+
+        if (Schema::hasColumn('payrelease', 'payroll_coverage_type')) {
+            if ($coverageType === 'cutoff') {
+                $query->where(function ($scope) {
+                    // Regular payroll ownership is still year + month + cutoff.
+                    // Legacy rows are NULL, and custom coverage rows may use the
+                    // same payroll cutoff as their ownership period.
+                    $scope->whereNull('payroll_coverage_type')
+                        ->orWhereIn('payroll_coverage_type', ['cutoff', 'custom']);
+                });
+            } else {
+                $query->where('payroll_coverage_type', $coverageType);
+            }
+        }
 
         return $query->exists();
     }

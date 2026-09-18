@@ -207,9 +207,18 @@
               <div class="col-md-3">
                 <label class="form-label">&nbsp;</label>
                 <select class="form-select" id="lateSalaryPostCutoff">
-                  <option value="1">15th of the Month</option>
-                  <option value="2">30th of the Month</option>
-                  <option value="3">15th and 30th of the Month</option>
+                  <optgroup label="Regular Cut-Off">
+                    <option value="1">15th of the Month</option>
+                    <option value="2">30th of the Month</option>
+                    <option value="3">15th and 30th of the Month</option>
+                  </optgroup>
+                  <optgroup label="Weekly">
+                    <option value="4">1st Week</option>
+                    <option value="5">2nd Week</option>
+                    <option value="6">3rd Week</option>
+                    <option value="7">4th Week</option>
+                    <option value="8">5th Week</option>
+                  </optgroup>
                 </select>
               </div>
               <div class="col-md-2">

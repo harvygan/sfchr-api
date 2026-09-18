@@ -113,15 +113,22 @@ class CashAdvanceController extends Controller
     {
         $cashAdvance = CashAdvance::query()->with('employee')->findOrFail($id);
 
+        $request->merge([
+            'payroll_type' => $request->input('payroll_type', 'regular_cutoff'),
+        ]);
+
         $validated = $request->validate([
             'approved_amount' => ['required', 'numeric', 'min:0.01'],
-            'deduction_frequency' => ['required', 'string', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end'],
+            'payroll_type' => ['required', 'string', 'in:regular_cutoff,weekly'],
+            'deduction_frequency' => ['required', 'string', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end,weekly'],
             'end_month' => ['required', 'integer', 'between:1,12'],
             'end_year' => ['required', 'integer', 'between:2000,2100'],
-            'end_pay_period' => ['required', 'integer', 'in:1,2'],
+            'end_pay_period' => ['required', 'integer', 'between:1,5'],
             'deduction_id' => ['nullable', 'integer', 'exists:deduction,id'],
             'remarks' => ['nullable', 'string', 'max:4000'],
         ]);
+
+        $this->assertPayrollTypeMatchesFrequency($validated['payroll_type'], $validated['deduction_frequency'], $validated['end_pay_period']);
 
         $charge = $this->accountChargeService->approveCashAdvance($cashAdvance, $validated, Auth::id());
 
@@ -138,19 +145,30 @@ class CashAdvanceController extends Controller
     public function preview(Request $request, int $id): JsonResponse
     {
         $cashAdvance = CashAdvance::query()->findOrFail($id);
+        $request->merge([
+            'payroll_type' => $request->input('payroll_type', 'regular_cutoff'),
+        ]);
         $validated = $request->validate([
             'approved_amount' => ['required', 'numeric', 'gt:0'],
-            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end'],
+            'payroll_type' => ['required', 'string', 'in:regular_cutoff,weekly'],
+            'deduction_frequency' => ['required', 'in:semi_monthly,monthly_first_cutoff,monthly_month_end,weekly'],
             'end_month' => ['required', 'integer', 'between:1,12'],
             'end_year' => ['required', 'integer', 'between:2000,2100'],
-            'end_pay_period' => ['required', 'integer', 'in:1,2'],
+            'end_pay_period' => ['required', 'integer', 'between:1,5'],
         ]);
+        $this->assertPayrollTypeMatchesFrequency($validated['payroll_type'], $validated['deduction_frequency'], $validated['end_pay_period']);
         if ((float) $validated['approved_amount'] > (float) $cashAdvance->requested_amount) {
             return response()->json(['message' => 'Approved amount cannot exceed the requested amount.'], 422);
         }
-        $start = $this->cutoffSchedule->resolveNextAvailableForEmployee((int) $cashAdvance->employee_id, $validated['deduction_frequency']);
-        $end = new PayrollCutoff((int) $validated['end_year'], (int) $validated['end_month'], (int) $validated['end_pay_period']);
-        $rows = $this->cutoffSchedule->enumerate($start, $end, $validated['deduction_frequency']);
+        if ($validated['payroll_type'] === 'weekly') {
+            $start = $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee((int) $cashAdvance->employee_id);
+            $end = new \App\ValueObjects\WeeklyPayrollPeriod((int) $validated['end_year'], (int) $validated['end_month'], (int) $validated['end_pay_period']);
+            $rows = $this->cutoffSchedule->enumerateWeekly($start, $end);
+        } else {
+            $start = $this->cutoffSchedule->resolveNextAvailableForEmployee((int) $cashAdvance->employee_id, $validated['deduction_frequency']);
+            $end = new PayrollCutoff((int) $validated['end_year'], (int) $validated['end_month'], (int) $validated['end_pay_period']);
+            $rows = $this->cutoffSchedule->enumerate($start, $end, $validated['deduction_frequency']);
+        }
         $principal = round((float) $validated['approved_amount'], 2);
         $regular = round($principal / count($rows), 2);
         $final = round($principal - ($regular * (count($rows) - 1)), 2);
@@ -159,6 +177,27 @@ class CashAdvanceController extends Controller
             'start' => $start->toArray(), 'end' => $end->toArray(), 'installment_count' => count($rows),
             'regular_amortization' => $regular, 'final_amortization' => $final,
         ]]);
+    }
+
+    private function assertPayrollTypeMatchesFrequency(string $payrollType, string $frequency, int $endPeriod): void
+    {
+        if ($payrollType === 'weekly' && $frequency !== 'weekly') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'deduction_frequency' => 'Weekly payroll requires the weekly deduction frequency.',
+            ]);
+        }
+
+        if ($payrollType === 'regular_cutoff' && $frequency === 'weekly') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'payroll_type' => 'Select Weekly when using the weekly deduction frequency.',
+            ]);
+        }
+
+        if ($payrollType === 'regular_cutoff' && !in_array($endPeriod, [1, 2], true)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'end_pay_period' => 'Regular Cut-Off schedules can end only on the 15th or 30th Cut-Off.',
+            ]);
+        }
     }
 
     public function reject(Request $request, int $id): JsonResponse
@@ -359,8 +398,8 @@ class CashAdvanceController extends Controller
             'successful_deduction_count' => (int) ($charge?->successful_deduction_count ?? 0),
             'skipped_payroll_count' => (int) ($charge?->skipped_payroll_count ?? 0),
             'start_deduction_date' => optional($charge?->start_deduction_date)->format('Y-m-d'),
-            'start_cutoff_label' => $this->cutoffLabel($charge?->start_year, $charge?->start_month, $charge?->start_pay_period),
-            'end_cutoff_label' => $this->cutoffLabel($charge?->end_year, $charge?->end_month, $charge?->end_pay_period),
+            'start_cutoff_label' => $charge?->startCutoffLabel() ?? '',
+            'end_cutoff_label' => $charge?->endCutoffLabel() ?? '',
             'deduction_interval_days' => (int) ($charge?->deduction_interval_days ?? 0),
             'deduction_frequency' => $charge?->resolvedDeductionFrequency(),
             'deduction_frequency_label' => $charge?->deductionFrequencyLabel() ?? 'Legacy',

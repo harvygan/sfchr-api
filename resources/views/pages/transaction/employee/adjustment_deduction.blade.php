@@ -95,6 +95,24 @@
   #editDeductionModal #edAmount{
     text-align:right;
   }
+
+  #addDeductionModal .modal-dialog,
+  #editDeductionModal .modal-dialog{
+    width:calc(100% - 2rem);
+    max-width:1000px;
+  }
+
+  #addDeductionModal .modal-body,
+  #editDeductionModal .modal-body{
+    min-height:280px;
+  }
+
+  @media (max-width: 767.98px){
+    #addDeductionModal .modal-dialog,
+    #editDeductionModal .modal-dialog{
+      width:calc(100% - 1rem);
+    }
+  }
 </style>
 @endpush
 
@@ -150,17 +168,26 @@
           </div>
 
           <div class="col-lg-3 col-md-6">
+            <label class="form-label fw-semibold mb-1">Payroll Type</label>
+            <select class="form-select" id="filterPayrollType">
+              <option value="regular">Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
+            </select>
+          </div>
+
+          <div class="col-lg-3 col-md-6">
             <label class="form-label fw-semibold mb-1">Payroll Period</label>
             <select class="form-select" id="filterPeriod">
               <option value="">All Period</option>
               <option value="1">15th of the Month</option>
               <option value="2">30th of the Month</option>
+              <option value="3">15th &amp; 30th of the Month</option>
             </select>
           </div>
 
-          <div class="col-lg-4 col-md-6">
+          <div class="col-12">
             <div class="text-muted small">
-              Records auto-load when you change the filters.
+              Records auto-load when you change the filters. Existing adjustment records remain under their original regular period.
             </div>
           </div>
         </div>
@@ -254,7 +281,7 @@
                 <label class="col-md-2 col-form-label fw-semibold">Post Period</label>
                 <div class="col-md-10">
                   <div class="row g-2">
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                       <select class="form-select" id="adMonth" name="mnth">
                         <option value="">Month</option>
                         @for($m = 1; $m <= 12; $m++)
@@ -265,7 +292,7 @@
                       </select>
                     </div>
 
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                       <select class="form-select" id="adYear" name="yr">
                         <option value="">Year</option>
                         @for($y = date('Y') + 2; $y >= date('Y') - 10; $y--)
@@ -274,11 +301,19 @@
                       </select>
                     </div>
 
-                    <div class="col-md-5">
+                    <div class="col-md-3">
+                      <select class="form-select" id="adScheduleType" name="schedule_type">
+                        <option value="regular">Regular Cut-Off</option>
+                        <option value="weekly">Weekly</option>
+                      </select>
+                    </div>
+
+                    <div class="col-md-4">
                       <select class="form-select" id="adPeriod" name="period">
                         <option value="">Select period</option>
                         <option value="1">15th of the Month</option>
                         <option value="2">30th of the Month</option>
+                        <option value="3">15th &amp; 30th of the Month</option>
                       </select>
                     </div>
                   </div>
@@ -367,7 +402,7 @@
                 <label class="col-md-2 col-form-label fw-semibold">Post Period</label>
                 <div class="col-md-10">
                   <div class="row g-2">
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                       <select class="form-select" id="edMonth" name="mnth">
                         <option value="">Month</option>
                         @for($m = 1; $m <= 12; $m++)
@@ -378,7 +413,7 @@
                       </select>
                     </div>
 
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                       <select class="form-select" id="edYear" name="yr">
                         <option value="">Year</option>
                         @for($y = date('Y') + 2; $y >= date('Y') - 10; $y--)
@@ -387,11 +422,19 @@
                       </select>
                     </div>
 
-                    <div class="col-md-5">
+                    <div class="col-md-3">
+                      <select class="form-select" id="edScheduleType" name="schedule_type">
+                        <option value="regular">Regular Cut-Off</option>
+                        <option value="weekly">Weekly</option>
+                      </select>
+                    </div>
+
+                    <div class="col-md-4">
                       <select class="form-select" id="edPeriod" name="period">
                         <option value="">Select period</option>
                         <option value="1">15th of the Month</option>
                         <option value="2">30th of the Month</option>
+                        <option value="3">15th &amp; 30th of the Month</option>
                       </select>
                     </div>
                   </div>

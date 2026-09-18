@@ -2,12 +2,28 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
+const PAYROLL_COMPLIANCE_FILTER_STATE_KEY = 'hrmis.payroll-compliance.filter-state.v1';
 
 let complianceTable = null;
 let compliancePreviewRequest = null;
 let complianceCoverageRequest = null;
 let complianceDepartments = [];
 let complianceCoverageRuns = [];
+let complianceRestoredFilterState = null;
+
+const REGULAR_COMPLIANCE_PERIOD_OPTIONS = [
+    { value: '1', label: '15th of the Month' },
+    { value: '2', label: '30th of the Month' },
+    { value: '3', label: '15th & 30th of the Month' }
+];
+
+const WEEKLY_COMPLIANCE_PERIOD_OPTIONS = [
+    { value: '1', label: '1st Week' },
+    { value: '2', label: '2nd Week' },
+    { value: '3', label: '3rd Week' },
+    { value: '4', label: '4th Week' },
+    { value: '5', label: '5th Week' }
+];
 
 const DETAILED_COLUMN_GROUPS = [
     { label: 'Employee Information', count: 4, key: 'employee' },
@@ -86,8 +102,12 @@ const DETAILED_COLUMNS = [
 $(document).ready(function () {
     cacheComplianceFilterOptions();
     initComplianceSelect2();
+    restoreComplianceFilterState();
+    syncCompliancePeriodOptions();
     initComplianceTable();
+    syncComplianceCoverageDates();
     toggleComplianceCoverageRange();
+    saveComplianceFilterState();
     bindComplianceEvents();
     applyCompliancePermissions();
     bindComplianceResize();
@@ -281,11 +301,13 @@ function bindComplianceEvents() {
     });
 
     $('#pcCoverageType').on('change', function () {
+        syncCompliancePeriodOptions();
+        syncComplianceCoverageDates();
         toggleComplianceCoverageRange();
-        populateComplianceCoverageRuns();
+        saveComplianceFilterState();
 
         if (PERMISSIONS.view) {
-            loadCompliancePreview();
+            loadComplianceCoverageRuns();
         }
     });
 
@@ -296,6 +318,8 @@ function bindComplianceEvents() {
             $('#pcCoverageTo').val(run.to || '');
         }
 
+        saveComplianceFilterState();
+
         if (PERMISSIONS.view) {
             loadCompliancePreview();
         }
@@ -303,6 +327,7 @@ function bindComplianceEvents() {
 
     $('#pcCoverageFrom, #pcCoverageTo').on('change', function () {
         syncSelectedComplianceCoverageRun();
+        saveComplianceFilterState();
 
         if (PERMISSIONS.view) {
             loadCompliancePreview();
@@ -311,6 +336,7 @@ function bindComplianceEvents() {
 
     $('#pcBranch').on('change', function () {
         syncComplianceDepartments();
+        saveComplianceFilterState();
 
         if (!PERMISSIONS.view) {
             return;
@@ -320,12 +346,15 @@ function bindComplianceEvents() {
     });
 
     $('#pcDepartment').on('change', function () {
+        saveComplianceFilterState();
         if (PERMISSIONS.view) {
             loadCompliancePreview();
         }
     });
 
     $('#pcMonth, #pcYear, #pcPeriod').on('change', function () {
+        syncComplianceCoverageDates();
+        saveComplianceFilterState();
         if (PERMISSIONS.view) {
             loadComplianceCoverageRuns();
         }
@@ -485,6 +514,160 @@ function getComplianceFilters() {
     };
 }
 
+function restoreComplianceFilterState() {
+    let saved;
+
+    try {
+        saved = JSON.parse(window.localStorage.getItem(PAYROLL_COMPLIANCE_FILTER_STATE_KEY) || 'null');
+    } catch (error) {
+        return false;
+    }
+
+    if (!saved || typeof saved !== 'object') {
+        return false;
+    }
+
+    complianceRestoredFilterState = saved;
+
+    const selectValues = {
+        '#pcMonth': saved.month,
+        '#pcYear': saved.year,
+        '#pcPeriod': saved.period,
+        '#pcCoverageType': saved.coverageType,
+        '#pcBranch': saved.branch,
+        '#pcDepartment': saved.department
+    };
+
+    Object.entries(selectValues).forEach(function ([selector, value]) {
+        const $select = $(selector);
+        if (value === undefined || value === null) {
+            return;
+        }
+
+        const hasOption = $select.find('option').filter(function () {
+            return String(this.value) === String(value);
+        }).length > 0;
+
+        if (hasOption) {
+            $select.val(value).trigger('change.select2');
+        }
+    });
+
+    if (typeof saved.coverageFrom === 'string') {
+        $('#pcCoverageFrom').val(saved.coverageFrom);
+    }
+
+    if (typeof saved.coverageTo === 'string') {
+        $('#pcCoverageTo').val(saved.coverageTo);
+    }
+
+    return true;
+}
+
+function saveComplianceFilterState() {
+    const state = {
+        month: String($('#pcMonth').val() || ''),
+        year: String($('#pcYear').val() || ''),
+        period: String($('#pcPeriod').val() || ''),
+        coverageType: String($('#pcCoverageType').val() || 'cutoff'),
+        coverageFrom: String($('#pcCoverageFrom').val() || ''),
+        coverageTo: String($('#pcCoverageTo').val() || ''),
+        branch: String($('#pcBranch').val() || ''),
+        department: String($('#pcDepartment').val() || '')
+    };
+
+    complianceRestoredFilterState = state;
+
+    try {
+        window.localStorage.setItem(PAYROLL_COMPLIANCE_FILTER_STATE_KEY, JSON.stringify(state));
+    } catch (error) {
+        // Compliance export remains usable when browser storage is unavailable.
+    }
+}
+
+function syncCompliancePeriodOptions() {
+    const $period = $('#pcPeriod');
+    if (!$period.length) {
+        return;
+    }
+
+    const options = String($('#pcCoverageType').val() || 'cutoff') === 'weekly'
+        ? WEEKLY_COMPLIANCE_PERIOD_OPTIONS
+        : REGULAR_COMPLIANCE_PERIOD_OPTIONS;
+    const currentValue = String($period.val() || complianceRestoredFilterState?.period || '1');
+    const selectedValue = options.some(option => option.value === currentValue) ? currentValue : '1';
+
+    if ($period.hasClass('select2-hidden-accessible')) {
+        $period.select2('destroy');
+    }
+
+    $period.empty();
+    options.forEach(function (option) {
+        $period.append($('<option>', {
+            value: option.value,
+            text: option.label,
+            selected: option.value === selectedValue
+        }));
+    });
+
+    $period.select2({
+        width: '100%',
+        dropdownAutoWidth: true,
+        minimumResultsForSearch: Infinity
+    });
+}
+
+function computeComplianceCoverageDates() {
+    const month = parseInt($('#pcMonth').val(), 10);
+    const year = parseInt($('#pcYear').val(), 10);
+    const period = String($('#pcPeriod').val() || '1');
+    const coverageType = String($('#pcCoverageType').val() || 'cutoff');
+
+    if (!month || !year) {
+        return { fromDate: '', toDate: '' };
+    }
+
+    const monthPadded = String(month).padStart(2, '0');
+    const daysInMonth = new Date(year, month, 0).getDate();
+
+    if (coverageType === 'weekly') {
+        const week = Math.min(Math.max(parseInt(period, 10) || 1, 1), 5);
+        const startDay = ((week - 1) * 7) + 1;
+        const endDay = Math.min(startDay + 6, daysInMonth);
+
+        if (startDay > daysInMonth) {
+            return { fromDate: '', toDate: '' };
+        }
+
+        return {
+            fromDate: `${year}-${monthPadded}-${String(startDay).padStart(2, '0')}`,
+            toDate: `${year}-${monthPadded}-${String(endDay).padStart(2, '0')}`
+        };
+    }
+
+    if (period === '1') {
+        return { fromDate: `${year}-${monthPadded}-01`, toDate: `${year}-${monthPadded}-15` };
+    }
+
+    if (period === '2') {
+        return { fromDate: `${year}-${monthPadded}-16`, toDate: `${year}-${monthPadded}-${String(daysInMonth).padStart(2, '0')}` };
+    }
+
+    return { fromDate: `${year}-${monthPadded}-01`, toDate: `${year}-${monthPadded}-${String(daysInMonth).padStart(2, '0')}` };
+}
+
+function syncComplianceCoverageDates() {
+    const dates = computeComplianceCoverageDates();
+
+    if (!$('#pcCoverageFrom').val()) {
+        $('#pcCoverageFrom').val(dates.fromDate);
+    }
+
+    if (!$('#pcCoverageTo').val()) {
+        $('#pcCoverageTo').val(dates.toDate);
+    }
+}
+
 function loadCompliancePreview() {
     if (!PERMISSIONS.view) {
         renderComplianceRows([]);
@@ -539,7 +722,8 @@ function loadComplianceCoverageRuns() {
         data: {
             month: $('#pcMonth').val(),
             year: $('#pcYear').val(),
-            period_id: $('#pcPeriod').val()
+            period_id: $('#pcPeriod').val(),
+            payroll_coverage_type: $('#pcCoverageType').val() || 'cutoff'
         },
         headers: { Accept: 'application/json' },
         success: function (response) {
@@ -629,30 +813,24 @@ function coverageTypeText(type) {
     }
 
     if (type === 'custom') {
-        return 'Custom Date Range';
+        return 'Regular Cut-Off';
     }
 
-    return 'Regular Cutoff';
+    return 'Regular Cut-Off';
 }
 
 function toggleComplianceCoverageRange() {
     const coverageType = String($('#pcCoverageType').val() || 'cutoff');
-    const needsDates = coverageType === 'weekly' || coverageType === 'custom';
 
-    $('.pc-coverage-range').toggleClass('d-none', !needsDates);
-    $('#pcCoverageFrom, #pcCoverageTo').prop('required', needsDates);
+    $('.pc-coverage-range').removeClass('d-none');
+    $('#pcCoverageFrom, #pcCoverageTo').prop('required', true);
 
-    $('#pcCoverageHelp').text(needsDates
-        ? `Select the exact ${coverageType === 'weekly' ? 'weekly' : 'custom'} coverage dates saved with this payroll run.`
-        : 'Coverage dates are determined automatically by the selected payroll month and period.');
+    $('#pcCoverageHelp').text(coverageType === 'weekly'
+        ? 'Coverage dates are based on the selected weekly period and may be adjusted to match the payroll run.'
+        : 'Coverage dates are based on the selected Regular Cut-Off and may be adjusted to match the payroll run.');
 }
 
 function complianceCoverageIsValid(showError) {
-    const coverageType = String($('#pcCoverageType').val() || 'cutoff');
-    if (coverageType === 'cutoff') {
-        return true;
-    }
-
     const from = String($('#pcCoverageFrom').val() || '');
     const to = String($('#pcCoverageTo').val() || '');
     let message = '';

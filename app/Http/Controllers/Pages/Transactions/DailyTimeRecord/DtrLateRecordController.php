@@ -761,7 +761,7 @@ class DtrLateRecordController extends Controller
             'cutoff' => ['required', 'string', 'in:1,2,3,15,30,1530'],
             'post_month' => ['required', 'integer', 'between:1,12'],
             'post_year' => ['required', 'integer', 'between:2000,2100'],
-            'post_cutoff' => ['required', 'string', 'in:1,2,3,15,30,1530'],
+            'post_cutoff' => ['required', 'string', 'in:1,2,3,4,5,6,7,8,15,30,1530'],
             'allocation_mode' => ['nullable', 'string', 'in:aggregate,legacy'],
             'posting_token' => ['nullable', 'string', 'max:128'],
             'post_days' => ['nullable', 'numeric'],
@@ -1537,6 +1537,13 @@ class DtrLateRecordController extends Controller
             '1', '15' => [sprintf('%04d-%02d-01', $year, $month), sprintf('%04d-%02d-15', $year, $month), 1],
             '2', '30' => [sprintf('%04d-%02d-16', $year, $month), sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth), 2],
             '3', '1530' => [sprintf('%04d-%02d-01', $year, $month), sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth), 3],
+            '4' => [sprintf('%04d-%02d-01', $year, $month), sprintf('%04d-%02d-07', $year, $month), 4],
+            '5' => [sprintf('%04d-%02d-08', $year, $month), sprintf('%04d-%02d-14', $year, $month), 5],
+            '6' => [sprintf('%04d-%02d-15', $year, $month), sprintf('%04d-%02d-21', $year, $month), 6],
+            '7' => [sprintf('%04d-%02d-22', $year, $month), sprintf('%04d-%02d-28', $year, $month), 7],
+            '8' => $daysInMonth >= 29
+                ? [sprintf('%04d-%02d-29', $year, $month), sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth), 8]
+                : ['', '', 8],
             default => [sprintf('%04d-%02d-01', $year, $month), sprintf('%04d-%02d-15', $year, $month), 1],
         };
     }
@@ -1646,6 +1653,11 @@ class DtrLateRecordController extends Controller
             '1' => '15th of the Month',
             '2' => '30th of the Month',
             '3' => '15th and 30th of the Month',
+            '4' => '1st Week',
+            '5' => '2nd Week',
+            '6' => '3rd Week',
+            '7' => '4th Week',
+            '8' => '5th Week',
             default => '',
         };
 

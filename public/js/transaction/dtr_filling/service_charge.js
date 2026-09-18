@@ -7,7 +7,21 @@ let scTable;
 let scModal;
 let scViewModal;
 let selectedId = null;
-let employeeOptionsLoaded = false;
+
+const SERVICE_CHARGE_PERIOD_OPTIONS = {
+    regular: [
+        { value: '1', label: '15th of the Month' },
+        { value: '2', label: '30th of the Month' },
+        { value: '3', label: '15th and 30th of the Month' }
+    ],
+    weekly: [
+        { value: '1', label: '1st Week' },
+        { value: '2', label: '2nd Week' },
+        { value: '3', label: '3rd Week' },
+        { value: '4', label: '4th Week' },
+        { value: '5', label: '5th Week' }
+    ]
+};
 
 $(function () {
     scModal = new bootstrap.Modal(document.getElementById('serviceChargeModal'));
@@ -20,9 +34,27 @@ $(function () {
 });
 
 function initSelects() {
+    syncPeriodOptions('#filterPeriod', $('#filterScheduleType').val() || 'regular', '', true);
+    syncPeriodOptions('#scPeriod', $('#scScheduleType').val() || 'regular', '1', false);
     if (!$.fn.select2) return;
-    $('#filterMonth, #filterYear, #filterPeriod, #filterStatus, #filterDepartment').select2({ width: '100%' });
-    $('#scEmployee, #scMonth, #scYear, #scPeriod').select2({ width: '100%', dropdownParent: $('#serviceChargeModal') });
+
+    $('#filterMonth, #filterYear, #filterScheduleType, #filterPeriod, #filterStatus, #filterDepartment').select2({ width: '100%' });
+    $('#scEmployee, #scMonth, #scYear, #scScheduleType, #scPeriod').select2({ width: '100%', dropdownParent: $('#serviceChargeModal') });
+}
+
+function syncPeriodOptions(selector, scheduleType, selectedValue, includeAll) {
+    const $select = $(selector);
+    if (!$select.length) return;
+
+    const options = SERVICE_CHARGE_PERIOD_OPTIONS[scheduleType === 'weekly' ? 'weekly' : 'regular'];
+    const current = String(selectedValue ?? $select.val() ?? '');
+    const valid = options.some(option => option.value === current);
+    let html = includeAll ? '<option value="">All Periods</option>' : '';
+    html += options.map(function (option) {
+        const selected = valid && option.value === current ? ' selected' : (!valid && !includeAll && option === options[0] ? ' selected' : '');
+        return `<option value="${option.value}"${selected}>${escapeHtml(option.label)}</option>`;
+    }).join('');
+    $select.html(html).trigger('change.select2');
 }
 
 function initTable() {
@@ -47,14 +79,18 @@ function bindEvents() {
         scTable.search(this.value).draw();
     });
 
-    $('#filterMonth, #filterYear, #filterPeriod, #filterStatus, #filterDepartment, #filterFrom').on('change', loadRows);
-
-    $('#btnAddServiceCharge').on('click', function () {
-        resetForm();
-        scModal.show();
+    $('#filterMonth, #filterYear, #filterPeriod, #filterStatus, #filterDepartment').on('change', loadRows);
+    $('#filterScheduleType').on('change', function () {
+        syncPeriodOptions('#filterPeriod', $(this).val(), '', true);
+        loadRows();
     });
 
-    $('#btnSaveServiceCharge').on('click', saveRow);
+    $('#btnApproveServiceChargeFromEdit').on('click', function () { saveRow(true); });
+    $('#btnDisapproveServiceChargeFromEdit').on('click', function () { disapproveRow(selectedId); });
+
+    $('#scScheduleType').on('change', function () {
+        syncPeriodOptions('#scPeriod', $(this).val(), null, false);
+    });
 
     $('#serviceChargeTable tbody').on('click', '.btn-view-sc', function () {
         showDetails($(this).data('id'));
@@ -118,7 +154,6 @@ function loadEmployees() {
             (res.data || []).forEach(function (row) {
                 $select.append(`<option value="${row.id}">${escapeHtml(row.name)} ${row.code ? '(' + escapeHtml(row.code) + ')' : ''}</option>`);
             });
-            employeeOptionsLoaded = true;
             if ($.fn.select2) $select.trigger('change.select2');
         });
 }
@@ -130,9 +165,9 @@ function loadRows() {
             month: $('#filterMonth').val(),
             year: $('#filterYear').val(),
             period: $('#filterPeriod').val(),
+            schedule_type: $('#filterScheduleType').val(),
             status: $('#filterStatus').val(),
-            department_id: $('#filterDepartment').val(),
-            from: $('#filterFrom').val()
+            department_id: $('#filterDepartment').val()
         }
     }).done(function (res) {
         scTable.clear();
@@ -170,18 +205,6 @@ function renderActions(row) {
     return html + '</div>';
 }
 
-function resetForm() {
-    selectedId = null;
-    $('#scId').val('');
-    $('#scEmployee').val('').trigger('change');
-    $('#scFilingDate').val(new Date().toISOString().slice(0, 10));
-    $('#scAmount').val('');
-    $('#scMonth').val($('#filterMonth').val()).trigger('change');
-    $('#scYear').val($('#filterYear').val()).trigger('change');
-    $('#scPeriod').val($('#scPeriod option:first').val()).trigger('change');
-    $('#scReason').val('');
-}
-
 function payload() {
     return {
         employee_id: $('#scEmployee').val(),
@@ -189,19 +212,27 @@ function payload() {
         service_charge_amount: $('#scAmount').val(),
         payroll_month: $('#scMonth').val(),
         payroll_year: $('#scYear').val(),
-        payroll_period_id: $('#scPeriod').val(),
+        schedule_type: $('#scScheduleType').val(),
+        period: $('#scPeriod').val(),
         reason: $('#scReason').val(),
         _token: CSRF
     };
 }
 
-function saveRow() {
+function saveRow(approveAfterSave = false) {
     const id = $('#scId').val();
+    if (approveAfterSave && !id) return;
+
     ajax({
         method: 'POST',
         url: id ? route(ROUTES.update, id) : ROUTES.store,
         data: payload()
     }).done(function (res) {
+        if (approveAfterSave) {
+            approveRow(id);
+            return;
+        }
+
         Swal.fire('Saved', res.message || 'Service charge saved.', 'success');
         scModal.hide();
         loadRows();
@@ -213,15 +244,21 @@ function saveRow() {
 function editRow(id) {
     ajax({ url: route(ROUTES.show, id) }).done(function (res) {
         const row = res.data || {};
+        const filingDate = row.filing_date ? new Date(`${row.filing_date}T00:00:00`) : new Date();
+        const payrollMonth = row.payroll_month || filingDate.getMonth() + 1;
+        const payrollYear = row.payroll_year || filingDate.getFullYear();
         selectedId = row.id;
         $('#scId').val(row.id);
         $('#scEmployee').val(row.employee_id).trigger('change');
         $('#scFilingDate').val(row.filing_date);
         $('#scAmount').val(row.service_charge_amount);
-        $('#scMonth').val(row.payroll_month).trigger('change');
-        $('#scYear').val(row.payroll_year).trigger('change');
-        $('#scPeriod').val(row.payroll_period_id).trigger('change');
+        $('#scMonth').val(payrollMonth).trigger('change');
+        $('#scYear').val(payrollYear).trigger('change');
+        $('#scScheduleType').val(row.schedule_type || 'regular').trigger('change');
+        syncPeriodOptions('#scPeriod', row.schedule_type || 'regular', String(row.period || '1'), false);
         $('#scReason').val(row.reason || '');
+        $('#btnApproveServiceChargeFromEdit').toggleClass('d-none', !(PERMISSIONS.approve && row.can_approve));
+        $('#btnDisapproveServiceChargeFromEdit').toggleClass('d-none', !(PERMISSIONS.disapprove && row.can_disapprove));
         scModal.show();
     });
 }
@@ -256,7 +293,11 @@ function approveRow(id) {
         .done(function (res) {
             Swal.fire('Approved', res.message || 'Service charge approved.', 'success');
             scViewModal.hide();
+            scModal.hide();
             loadRows();
+        })
+        .fail(function (xhr) {
+            Swal.fire('Failed', xhr.responseJSON?.message || 'Unable to approve service charge.', 'error');
         });
 }
 
@@ -289,6 +330,13 @@ function disapproveRow(id) {
     if (detailsModal?.classList.contains('show')) {
         $('#serviceChargeViewModal').one('hidden.bs.modal', openReasonDialog);
         scViewModal.hide();
+        return;
+    }
+
+    const editModal = document.getElementById('serviceChargeModal');
+    if (editModal?.classList.contains('show')) {
+        $('#serviceChargeModal').one('hidden.bs.modal', openReasonDialog);
+        scModal.hide();
         return;
     }
 

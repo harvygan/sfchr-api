@@ -9,7 +9,6 @@ use App\Models\BenefitModel;
 use App\Models\ComBranch;
 use App\Models\DepartmentModel;
 use App\Models\EmployeeModel;
-use App\Models\Payperiodrec;
 use App\Models\ServiceChargeFiling;
 use App\Services\Approval\DepartmentApproverResolver;
 use App\Services\System\ActivityLogger;
@@ -17,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ServiceChargeFilingController extends Controller
 {
@@ -45,7 +45,6 @@ class ServiceChargeFilingController extends Controller
         return view('pages.transaction.dtr_filling.service_charge', [
             'branches' => ComBranch::query()->orderBy('name')->get(['id', 'name']),
             'departments' => DepartmentModel::query()->orderBy('name')->get(['id', 'name']),
-            'payrollPeriods' => Payperiodrec::query()->orderBy('id')->get(['id', 'title']),
         ]);
     }
 
@@ -87,8 +86,20 @@ class ServiceChargeFilingController extends Controller
             'to' => ['nullable', 'date', 'after_or_equal:from'],
             'month' => ['nullable', 'integer', 'between:1,12'],
             'year' => ['nullable', 'integer', 'between:2000,2100'],
-            'period' => ['nullable', 'integer', 'exists:payperiordrec,id'],
+            'schedule_type' => ['nullable', Rule::in(['regular', 'weekly'])],
+            'period' => ['nullable', 'string'],
         ]);
+
+        $period = $this->filterStoragePeriod(
+            $validated['period'] ?? null,
+            $validated['schedule_type'] ?? null
+        );
+        $includeUnassignedQueue = in_array($validated['status'] ?? 'all', ['all', 'pending', 'department_approved', 'approved'], true);
+        $unassignedStatuses = [
+            ServiceChargeFiling::STATUS_PENDING,
+            ServiceChargeFiling::STATUS_DEPARTMENT_APPROVED,
+            ServiceChargeFiling::STATUS_APPROVED,
+        ];
 
         $rows = ServiceChargeFiling::query()
             ->with([
@@ -108,9 +119,27 @@ class ServiceChargeFilingController extends Controller
             ->when(($validated['status'] ?? 'all') !== 'all', fn ($query) => $query->where('status', $validated['status']))
             ->when(!empty($validated['from']), fn ($query) => $query->whereDate('filing_date', '>=', $validated['from']))
             ->when(!empty($validated['to']), fn ($query) => $query->whereDate('filing_date', '<=', $validated['to']))
-            ->when(!empty($validated['month']), fn ($query) => $query->where('payroll_month', (int) $validated['month']))
-            ->when(!empty($validated['year']), fn ($query) => $query->where('payroll_year', (int) $validated['year']))
-            ->when(!empty($validated['period']), fn ($query) => $query->where('payroll_period', (int) $validated['period']))
+            ->when(!empty($validated['month']), function ($query) use ($validated, $includeUnassignedQueue, $unassignedStatuses) {
+                $query->where(function ($periodQuery) use ($validated, $includeUnassignedQueue, $unassignedStatuses) {
+                    $periodQuery->where('payroll_month', (int) $validated['month']);
+                    if ($includeUnassignedQueue) {
+                        $periodQuery->orWhere(function ($unassignedQuery) use ($unassignedStatuses) {
+                            $unassignedQuery->whereNull('payroll_month')->whereIn('status', $unassignedStatuses);
+                        });
+                    }
+                });
+            })
+            ->when(!empty($validated['year']), function ($query) use ($validated, $includeUnassignedQueue, $unassignedStatuses) {
+                $query->where(function ($periodQuery) use ($validated, $includeUnassignedQueue, $unassignedStatuses) {
+                    $periodQuery->where('payroll_year', (int) $validated['year']);
+                    if ($includeUnassignedQueue) {
+                        $periodQuery->orWhere(function ($unassignedQuery) use ($unassignedStatuses) {
+                            $unassignedQuery->whereNull('payroll_year')->whereIn('status', $unassignedStatuses);
+                        });
+                    }
+                });
+            })
+            ->when($period !== null, fn ($query) => $query->where('payroll_period', $period))
             ->orderByDesc('id')
             ->get()
             ->map(fn (ServiceChargeFiling $filing) => $this->payload($filing))
@@ -157,7 +186,7 @@ class ServiceChargeFilingController extends Controller
 
     public function update(Request $request, ServiceChargeFiling $serviceCharge): JsonResponse
     {
-        if (!$this->canModify($serviceCharge)) {
+        if (!$this->canEdit($serviceCharge)) {
             return response()->json(['status' => false, 'message' => 'This service charge filing can no longer be edited.'], 422);
         }
 
@@ -219,7 +248,7 @@ class ServiceChargeFilingController extends Controller
 
     public function cancel(ServiceChargeFiling $serviceCharge): JsonResponse
     {
-        if (!$this->canModify($serviceCharge)) {
+        if (!$this->canCancel($serviceCharge)) {
             return response()->json(['status' => false, 'message' => 'This service charge filing can no longer be cancelled.'], 422);
         }
 
@@ -238,21 +267,38 @@ class ServiceChargeFilingController extends Controller
     {
         $validated = $request->validate([
             'employee_id' => ['required', 'integer', 'exists:employee,id'],
-            'payroll_period_id' => ['required', 'integer', 'exists:payperiordrec,id'],
+            'payroll_period_id' => ['nullable', 'integer', 'exists:payperiordrec,id'],
+            'schedule_type' => ['nullable', Rule::in(['regular', 'weekly'])],
+            'period' => ['nullable', 'string'],
             'payroll_month' => ['required', 'integer', 'between:1,12'],
             'payroll_year' => ['required', 'integer', 'between:2000,2100'],
             'filing_date' => ['required', 'date'],
             'service_charge_amount' => ['required', 'numeric', 'min:0.01'],
             'reason' => ['nullable', 'string', 'max:1000'],
-            'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $validated['payroll_period'] = (int) $validated['payroll_period_id'];
+        $period = $this->resolvePeriodPayload($validated);
+        unset($validated['schedule_type'], $validated['period']);
+        $validated = array_merge($validated, $period);
 
         return $validated;
     }
 
-    private function canModify(ServiceChargeFiling $filing): bool
+    private function canEdit(ServiceChargeFiling $filing): bool
+    {
+        return (
+            in_array($filing->status, [
+                ServiceChargeFiling::STATUS_PENDING,
+                ServiceChargeFiling::STATUS_DEPARTMENT_APPROVED,
+            ], true)
+            || $filing->status === ServiceChargeFiling::STATUS_APPROVED
+                && is_null($filing->payroll_month)
+                && is_null($filing->payroll_year)
+                && is_null($filing->payroll_period)
+        ) && !$filing->applied_to_payroll;
+    }
+
+    private function canCancel(ServiceChargeFiling $filing): bool
     {
         return $filing->status === ServiceChargeFiling::STATUS_PENDING && !$filing->applied_to_payroll;
     }
@@ -277,12 +323,16 @@ class ServiceChargeFilingController extends Controller
 
     private function payload(ServiceChargeFiling $filing, bool $details = false): array
     {
-        $periodId = (int) ($filing->payroll_period_id ?: $filing->payroll_period);
-        $periodTitle = trim((string) ($filing->payrollPeriodRecord?->title ?? ''));
-
-        if ($periodTitle === '' && $periodId > 0) {
-            $periodTitle = trim((string) (Payperiodrec::query()->whereKey($periodId)->value('title') ?? ''));
-        }
+        $storagePeriod = (int) ($filing->payroll_period ?: $filing->payroll_period_id);
+        $scheduleType = $this->periodScheduleType($storagePeriod);
+        $displayPeriod = $this->displayPeriod($storagePeriod);
+        $periodId = $scheduleType === 'regular'
+            ? ((int) ($filing->payroll_period_id ?: $storagePeriod) ?: null)
+            : null;
+        $periodTitle = $this->periodLabel($storagePeriod);
+        $payrollPeriodText = $periodTitle !== '' && $filing->payroll_month && $filing->payroll_year
+            ? sprintf('%04d-%02d / %s', (int) $filing->payroll_year, (int) $filing->payroll_month, $periodTitle)
+            : 'Not yet assigned by HR';
 
         $data = [
             'id' => (int) $filing->id,
@@ -292,14 +342,15 @@ class ServiceChargeFilingController extends Controller
             'department' => $filing->employee?->department?->name ?? '',
             'filing_date' => optional($filing->filing_date)->format('Y-m-d'),
             'payroll_period_id' => $periodId,
-            'payroll_period' => $periodId,
+            'payroll_period' => $storagePeriod ?: null,
+            'schedule_type' => $scheduleType,
+            'period' => $displayPeriod,
             'payroll_period_label' => $periodTitle !== '' ? $periodTitle : 'N/A',
             'payroll_month' => (int) ($filing->payroll_month ?? 0),
             'payroll_year' => (int) ($filing->payroll_year ?? 0),
-            'payroll_period_text' => sprintf('%04d-%02d / %s', (int) $filing->payroll_year, (int) $filing->payroll_month, $periodTitle !== '' ? $periodTitle : 'N/A'),
+            'payroll_period_text' => $payrollPeriodText,
             'service_charge_amount' => (float) $filing->service_charge_amount,
             'reason' => $filing->reason ?? '',
-            'remarks' => $filing->remarks ?? '',
             'status' => $filing->status,
             'applied_to_payroll' => (bool) $filing->applied_to_payroll,
             'filed_by' => $filing->filedByEmployee ? $this->employeeName($filing->filedByEmployee) : '',
@@ -315,8 +366,8 @@ class ServiceChargeFilingController extends Controller
             'approved_by' => $filing->status === ServiceChargeFiling::STATUS_APPROVED && $filing->approvedByEmployee
                 ? $this->employeeName($filing->approvedByEmployee)
                 : '',
-            'can_edit' => $this->canModify($filing),
-            'can_cancel' => $this->canModify($filing),
+            'can_edit' => $this->canEdit($filing),
+            'can_cancel' => $this->canCancel($filing),
             'can_approve' => $this->canHrAct($filing),
             'can_disapprove' => $this->canHrAct($filing),
         ];
@@ -330,6 +381,103 @@ class ServiceChargeFilingController extends Controller
         }
 
         return $data;
+    }
+
+    private function resolvePeriodPayload(array $validated): array
+    {
+        $scheduleType = strtolower(trim((string) ($validated['schedule_type'] ?? '')));
+        $period = trim((string) ($validated['period'] ?? ''));
+
+        if ($scheduleType === '' && $period === '') {
+            $scheduleType = 'regular';
+            $period = (string) ($validated['payroll_period_id'] ?? '');
+        }
+
+        if ($scheduleType === 'weekly') {
+            $displayPeriod = (int) $period;
+            if ((string) $displayPeriod !== $period || $displayPeriod < 1 || $displayPeriod > 5) {
+                throw ValidationException::withMessages([
+                    'period' => 'Weekly service charges must use a post period from 1st Week through 5th Week.',
+                ]);
+            }
+
+            return [
+                'payroll_period_id' => null,
+                'payroll_period' => $displayPeriod + 3,
+            ];
+        }
+
+        $displayPeriod = match ($period) {
+            '15' => 1,
+            '30' => 2,
+            '1530' => 3,
+            default => (int) $period,
+        };
+
+        if ((string) $displayPeriod !== $period && !in_array($period, ['15', '30', '1530'], true)) {
+            throw ValidationException::withMessages([
+                'period' => 'Regular service charges must use the 15th, 30th, or 15th & 30th post period.',
+            ]);
+        }
+
+        if ($displayPeriod < 1 || $displayPeriod > 3) {
+            throw ValidationException::withMessages([
+                'period' => 'Regular service charges must use the 15th, 30th, or 15th & 30th post period.',
+            ]);
+        }
+
+        return [
+            'payroll_period_id' => $displayPeriod,
+            'payroll_period' => $displayPeriod,
+        ];
+    }
+
+    private function filterStoragePeriod(?string $period, ?string $scheduleType): ?int
+    {
+        $period = trim((string) ($period ?? ''));
+        if ($period === '') {
+            return null;
+        }
+
+        $type = strtolower(trim((string) ($scheduleType ?? '')));
+        $value = (int) $period;
+
+        if ($type === 'weekly' && (string) $value === $period && $value >= 1 && $value <= 5) {
+            return $value + 3;
+        }
+
+        if ($type !== 'weekly' && (string) $value === $period && $value >= 1 && $value <= 3) {
+            return $value;
+        }
+
+        return null;
+    }
+
+    private function periodScheduleType(int $storagePeriod): string
+    {
+        return $storagePeriod >= 4 && $storagePeriod <= 8 ? 'weekly' : 'regular';
+    }
+
+    private function displayPeriod(int $storagePeriod): int
+    {
+        return $this->periodScheduleType($storagePeriod) === 'weekly'
+            ? $storagePeriod - 3
+            : $storagePeriod;
+    }
+
+    private function periodLabel(int $storagePeriod): string
+    {
+        return match ($storagePeriod) {
+            1 => '15th of the Month',
+            2 => '30th of the Month',
+            3 => '15th and 30th of the Month',
+            4 => '1st Week',
+            5 => '2nd Week',
+            6 => '3rd Week',
+            7 => '4th Week',
+            8 => '5th Week',
+            default => 'N/A',
+        };
     }
 
     private function serviceChargeBenefitId(): ?int

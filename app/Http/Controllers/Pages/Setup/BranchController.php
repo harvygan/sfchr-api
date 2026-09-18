@@ -76,6 +76,8 @@ class BranchController extends Controller
                 'address' => 'required|string',
                 'telno' => 'required|string',
                 'headid' => 'nullable|string',
+                'emplat' => 'nullable|numeric|between:-90,90',
+                'emplng' => 'nullable|numeric|between:-180,180',
             ]);
 
             if (ComBranch::where('code', $validated['code'])->exists()) {
@@ -129,6 +131,8 @@ class BranchController extends Controller
                 'address' => 'required|string',
                 'telno' => 'required|string',
                 'headid' => 'nullable|integer|exists:muser,id',
+                'emplat' => 'nullable|numeric|between:-90,90',
+                'emplng' => 'nullable|numeric|between:-180,180',
             ]);
 
             if (

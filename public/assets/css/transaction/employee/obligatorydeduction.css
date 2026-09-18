@@ -554,6 +554,25 @@
   border-bottom:1px solid rgba(15,23,42,.08);
 }
 
+#exemptionModal .modal-header{
+  display:flex;
+  align-items:center;
+  gap:16px;
+}
+
+#exemptionModal .od-modal-tools{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:12px;
+  margin-left:auto;
+}
+
+#exemptionSearch{
+  width:260px;
+  max-width:100%;
+}
+
 #additionalModal .modal-body{
   background:#fff;
 }
@@ -577,7 +596,15 @@
   }
 
   #exemptionSearch{
-    width:100%;
+    width:220px;
+  }
+
+  #exemptionModal .modal-header{
+    align-items:flex-start;
+  }
+
+  #exemptionModal .od-modal-tools{
+    flex:0 0 auto;
   }
 
   .od-section-head{
@@ -589,6 +616,22 @@
     justify-content:start;
     flex-wrap:wrap;
     width:100%;
+  }
+}
+
+@media (max-width: 575.98px){
+  #exemptionModal .modal-header{
+    align-items:stretch;
+    flex-wrap:wrap;
+  }
+
+  #exemptionModal .od-modal-tools{
+    width:100%;
+    justify-content:space-between;
+  }
+
+  #exemptionModal #exemptionSearch{
+    width:calc(100% - 42px);
   }
 }
 

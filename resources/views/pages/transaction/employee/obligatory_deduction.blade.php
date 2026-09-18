@@ -58,11 +58,19 @@
             </select>
           </div>
 
-           <div class="col-lg-4 col-md-6">
-            <label class="form-label fw-semibold mb-1">Monthly Period</label>
+          <div class="col-lg-2 col-md-6">
+            <label class="form-label fw-semibold mb-1">Schedule Type</label>
+            <select class="form-select" id="filterScheduleType">
+              <option value="regular" selected>Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
+            </select>
+          </div>
+
+          <div class="col-lg-2 col-md-6">
+            <label class="form-label fw-semibold mb-1">Post Period</label>
             <select class="form-select" id="filterPeriod">
-              <option value="15" selected>15th of the Month</option>
-              <option value="30">30th of the Month</option>
+              <option value="1" selected>15th of the Month</option>
+              <option value="2">30th of the Month</option>
               <option value="3">15th &amp; 30th of the Month</option>
             </select>
           </div>
@@ -102,7 +110,15 @@
           <h5 class="modal-title fw-bold mb-0">Exempt Obligatory Deduction</h5>
           <small class="text-muted">Check an employee's contribution to exempt only that automatic deduction.</small>
         </div>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <div class="od-modal-tools">
+          <input
+            type="text"
+            id="exemptionSearch"
+            class="form-control form-control-sm table-search"
+            placeholder="Search employee..."
+          >
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
       </div>
 
       <div class="modal-body">
@@ -123,19 +139,18 @@
           </div>
 
           <div class="col-lg-3 col-md-6">
-            <label class="form-label fw-semibold mb-1">Monthly Period</label>
-            <select class="form-select form-select-sm" id="exemptionPeriod"></select>
+            <label class="form-label fw-semibold mb-1">Schedule Type</label>
+            <select class="form-select form-select-sm" id="exemptionScheduleType">
+              <option value="regular" selected>Regular Cut-Off</option>
+              <option value="weekly">Weekly</option>
+            </select>
           </div>
 
           <div class="col-lg-3 col-md-6">
-            <label class="form-label fw-semibold mb-1">Search</label>
-            <input
-              type="text"
-              id="exemptionSearch"
-              class="form-control form-control-sm table-search"
-              placeholder="Search employee..."
-            >
+            <label class="form-label fw-semibold mb-1">Post Period</label>
+            <select class="form-select form-select-sm" id="exemptionPeriod"></select>
           </div>
+
           </div>
         </div>
 

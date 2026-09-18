@@ -91,9 +91,8 @@ final class DepartmentApproverAssignmentService
         if (! $employee || (int) $employee->emrem !== 1 || $employee->inactive_date !== null) {
             throw ValidationException::withMessages(['approver_employee_id' => 'Select an active employee.']);
         }
-        $missing = $this->resolver->missingWorkflowPermissions($employee);
-        if ($missing !== []) {
-            throw ValidationException::withMessages(['approver_employee_id' => 'The employee lacks Department Approver access for: '.implode(', ', $missing).'. Permissions must be granted separately.']);
+        if (! $this->resolver->hasApprovalMenuPermission($employee)) {
+            throw ValidationException::withMessages(['approver_employee_id' => 'The employee must have the Approval menu permission before being assigned as a Department Approver.']);
         }
     }
 

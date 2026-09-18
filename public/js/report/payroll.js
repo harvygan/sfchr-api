@@ -2,12 +2,16 @@ const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
 const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
+const PAYROLL_REPORT_FILTER_STATE_KEY = 'hrmis.payroll-report.filter-state.v1';
 
 let payrollTable = null;
 let payrollColumns = [];
 let payrollTotals = {};
 let stickySyncFrame = null;
 let payrollCoverageRuns = [];
+let payrollReportPendingPeriod = '';
+let payrollReportRestoredManualCoverage = false;
+let payrollReportManualCoverage = false;
 
 $(document).ready(function () {
     initPayrollPage();
@@ -15,10 +19,12 @@ $(document).ready(function () {
 
 function initPayrollPage() {
     initSelect2();
+    restorePayrollReportFilterState();
     initPayrollTable();
     bindPayrollEvents();
     applyPermissionUI();
     syncPayrollReportCoverageDates();
+    savePayrollReportFilterState();
 
     if (!PERMISSIONS.view) {
         renderPayrollTable([], [], {});
@@ -169,9 +175,11 @@ function bindPayrollEvents() {
             return;
         }
         if (this.id === 'filterCoverageFrom' || this.id === 'filterCoverageTo') {
+            payrollReportManualCoverage = true;
             $('#filterCoverageRun').val('').trigger('change.select2');
             $('#payrollCoverageRunNote').html('<i class="bi bi-info-circle me-1"></i>Using the manually selected payroll coverage.');
         }
+        savePayrollReportFilterState();
         loadPayroll();
     });
 
@@ -180,6 +188,7 @@ function bindPayrollEvents() {
             return;
         }
         syncPayrollReportCoverageDates();
+        savePayrollReportFilterState();
         loadPeriods();
     });
 
@@ -187,6 +196,7 @@ function bindPayrollEvents() {
         if (!PERMISSIONS.view) {
             return;
         }
+        savePayrollReportFilterState();
         loadCoverageRuns();
     });
 
@@ -197,13 +207,16 @@ function bindPayrollEvents() {
 
         const selectedIndex = $(this).val();
         if (selectedIndex === '') {
+            payrollReportManualCoverage = true;
             syncPayrollReportCoverageDates();
+            savePayrollReportFilterState();
             $('#payrollCoverageRunNote').html('<i class="bi bi-info-circle me-1"></i>Using the manually selected payroll coverage.');
             loadPayroll();
             return;
         }
 
         applyCoverageRun(payrollCoverageRuns[Number(selectedIndex)]);
+        savePayrollReportFilterState();
         loadPayroll();
     });
 
@@ -212,9 +225,11 @@ function bindPayrollEvents() {
             return;
         }
         syncPayrollReportCoverageDates();
+        payrollReportManualCoverage = true;
         $('#filterCoverageRun').val('').trigger('change.select2');
+        savePayrollReportFilterState();
         $('#payrollCoverageRunNote').html('<i class="bi bi-info-circle me-1"></i>Using the manually selected payroll coverage.');
-        loadPayroll();
+        loadPeriods();
     });
 
     $(window).on('resize orientationchange', debounce(function () {
@@ -269,6 +284,83 @@ function getPayrollReportFilters() {
     };
 }
 
+function restorePayrollReportFilterState() {
+    let saved;
+
+    try {
+        saved = JSON.parse(window.localStorage.getItem(PAYROLL_REPORT_FILTER_STATE_KEY) || 'null');
+    } catch (error) {
+        return false;
+    }
+
+    if (!saved || typeof saved !== 'object') {
+        return false;
+    }
+
+    const selectValues = {
+        '#filterBranch': saved.branch,
+        '#filterDepartment': saved.department,
+        '#filterMonth': saved.month,
+        '#filterYear': saved.year,
+        '#filterCoverageType': saved.coverageType
+    };
+
+    Object.entries(selectValues).forEach(function ([selector, value]) {
+        const $select = $(selector);
+        if (value === undefined || value === null) {
+            return;
+        }
+
+        const hasOption = $select.find('option').filter(function () {
+            return String(this.value) === String(value);
+        }).length > 0;
+
+        if (hasOption) {
+            $select.val(value).trigger('change.select2');
+        }
+    });
+
+    if (saved.period !== undefined && saved.period !== null) {
+        payrollReportPendingPeriod = String(saved.period);
+    }
+
+    if (typeof saved.coverageFrom === 'string') {
+        $('#filterCoverageFrom').val(saved.coverageFrom);
+    }
+
+    if (typeof saved.coverageTo === 'string') {
+        $('#filterCoverageTo').val(saved.coverageTo);
+    }
+
+    payrollReportManualCoverage = saved.manualCoverage === true;
+    payrollReportRestoredManualCoverage = payrollReportManualCoverage;
+
+    if (saved.onHold !== undefined) {
+        $('#filterOnHold').prop('checked', saved.onHold === true || saved.onHold === 1 || saved.onHold === '1');
+    }
+
+    return true;
+}
+
+function savePayrollReportFilterState() {
+    try {
+        window.localStorage.setItem(PAYROLL_REPORT_FILTER_STATE_KEY, JSON.stringify({
+            branch: String($('#filterBranch').val() || ''),
+            department: String($('#filterDepartment').val() || ''),
+            month: String($('#filterMonth').val() || ''),
+            year: String($('#filterYear').val() || ''),
+            period: String($('#filterPeriod').val() || payrollReportPendingPeriod || ''),
+            coverageType: String($('#filterCoverageType').val() || 'cutoff'),
+            coverageFrom: String($('#filterCoverageFrom').val() || ''),
+            coverageTo: String($('#filterCoverageTo').val() || ''),
+            manualCoverage: payrollReportManualCoverage,
+            onHold: $('#filterOnHold').is(':checked')
+        }));
+    } catch (error) {
+        // Payroll report remains usable when browser storage is unavailable.
+    }
+}
+
 function buildPayrollParams() {
     return $.param(getPayrollReportFilters());
 }
@@ -287,7 +379,18 @@ function computePayrollReportCoverageDates() {
     const daysInMonth = new Date(year, month, 0).getDate();
 
     if (coverageType === 'weekly') {
-        return { fromDate: `${year}-${monthPadded}-01`, toDate: `${year}-${monthPadded}-07` };
+        const week = Math.min(Math.max(parseInt(period, 10) || 1, 1), 5);
+        const startDay = ((week - 1) * 7) + 1;
+        const endDay = Math.min(startDay + 6, daysInMonth);
+
+        if (startDay > daysInMonth) {
+            return { fromDate: '', toDate: '' };
+        }
+
+        return {
+            fromDate: `${year}-${monthPadded}-${String(startDay).padStart(2, '0')}`,
+            toDate: `${year}-${monthPadded}-${String(endDay).padStart(2, '0')}`
+        };
     }
 
     if (period === '1') {
@@ -305,14 +408,13 @@ function syncPayrollReportCoverageDates() {
     const coverageType = String($('#filterCoverageType').val() || 'cutoff');
     const dates = computePayrollReportCoverageDates();
     const manualSelection = $('#filterCoverageRun').val() === '';
+    $('.payroll-coverage-range').show();
 
-    $('.payroll-coverage-range').toggle(manualSelection || coverageType !== 'cutoff');
-
-    if (!manualSelection && !$('#filterCoverageFrom').val()) {
+    if (!$('#filterCoverageFrom').val()) {
         $('#filterCoverageFrom').val(dates.fromDate);
     }
 
-    if (!manualSelection && !$('#filterCoverageTo').val()) {
+    if (!$('#filterCoverageTo').val()) {
         $('#filterCoverageTo').val(dates.toDate);
     }
 }
@@ -594,7 +696,8 @@ function loadPeriods() {
         url: ROUTES.periods,
         data: {
             month: $('#filterMonth').val(),
-            year: $('#filterYear').val()
+            year: $('#filterYear').val(),
+            payroll_coverage_type: $('#filterCoverageType').val() || 'cutoff'
         },
         successCallback: function (response) {
             const rows = Array.isArray(response?.data) ? response.data : [];
@@ -624,8 +727,9 @@ function renderPeriods(rows) {
         $period.append('<option value="">No period</option>');
     } else {
         rows.forEach(function (row, index) {
-            const selected = previousValue
-                ? String(previousValue) === String(row.id)
+            const requestedPeriod = payrollReportPendingPeriod || previousValue;
+            const selected = requestedPeriod
+                ? String(requestedPeriod) === String(row.id)
                 : index === 0;
 
             $period.append(
@@ -638,6 +742,8 @@ function renderPeriods(rows) {
         });
     }
 
+    payrollReportPendingPeriod = '';
+
     if ($.fn.select2) {
         $period.select2({
             width: 'resolve',
@@ -647,6 +753,7 @@ function renderPeriods(rows) {
     }
 
     syncPayrollReportCoverageDates();
+    savePayrollReportFilterState();
 
     $period.on('change.payrollPeriod select2:select.payrollPeriod', function () {
         loadCoverageRuns();
@@ -673,6 +780,7 @@ function loadCoverageRuns() {
             month: $('#filterMonth').val(),
             year: $('#filterYear').val(),
             period_id: periodId,
+            payroll_coverage_type: $('#filterCoverageType').val() || 'cutoff',
             on_hold: $('#filterOnHold').is(':checked') ? 1 : 0
         },
         successCallback: function (response) {
@@ -681,10 +789,19 @@ function loadCoverageRuns() {
             renderCoverageRunOptions(runs);
 
             if (!runs.length) {
-                $('#filterCoverageType').val('cutoff').trigger('change.select2');
-                $('#filterCoverageFrom, #filterCoverageTo').val('');
                 syncPayrollReportCoverageDates();
+                savePayrollReportFilterState();
                 $('#payrollCoverageRunNote').html('<i class="bi bi-exclamation-circle me-1"></i>No released payroll coverage is available for this period.');
+                loadPayroll();
+                return;
+            }
+
+            if (payrollReportRestoredManualCoverage) {
+                $('#filterCoverageRun').val('').trigger('change.select2');
+                payrollReportRestoredManualCoverage = false;
+                payrollReportManualCoverage = true;
+                savePayrollReportFilterState();
+                $('#payrollCoverageRunNote').html('<i class="bi bi-info-circle me-1"></i>Using the saved payroll coverage.');
                 loadPayroll();
                 return;
             }
@@ -729,7 +846,9 @@ function applyCoverageRun(run) {
     $('#filterCoverageType').val(run.type || 'cutoff').trigger('change.select2');
     $('#filterCoverageFrom').val(run.from || '');
     $('#filterCoverageTo').val(run.to || '');
+    payrollReportManualCoverage = false;
     syncPayrollReportCoverageDates();
+    savePayrollReportFilterState();
     $('#payrollCoverageRunNote').html(`<i class="bi bi-check-circle me-1 text-success"></i>Available payroll selected: ${escapeHtml(run.label || 'Released payroll')}.`);
 }
 

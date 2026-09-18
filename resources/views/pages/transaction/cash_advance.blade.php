@@ -179,11 +179,18 @@
                         <input type="number" min="1" step="0.01" class="form-control" id="approvedAmount" name="approved_amount" required>
                     </div>
                     <div class="col-md-4">
+                        <label class="form-label fw-semibold">Payroll Type</label>
+                        <select class="form-select" id="cashAdvancePayrollType" name="payroll_type" required>
+                            <option value="regular_cutoff">Regular Cut-Off</option>
+                            <option value="weekly">Weekly</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
                         <label class="form-label fw-semibold">Deduction Frequency</label>
                         <select class="form-select" id="deductionFrequency" name="deduction_frequency" required>
-                            <option value="semi_monthly">Every 15th and 30th Cutoff</option>
-                            <option value="monthly_first_cutoff">Every 15th Cutoff Only</option>
-                            <option value="monthly_month_end">Every 30th Cutoff Only</option>
+                            <option value="semi_monthly">Every 15th and 30th Cut-Off</option>
+                            <option value="monthly_first_cutoff">Every 15th Cut-Off Only</option>
+                            <option value="monthly_month_end">Every 30th Cut-Off Only</option>
                         </select>
                     </div>
                     <div class="col-md-4">
@@ -191,7 +198,7 @@
                         <input class="form-control" id="cashAdvanceStartCutoff" value="Calculated from employee payroll state" readonly>
                     </div>
                     <div class="col-md-4"><label class="form-label fw-semibold">End Month</label><input type="month" class="form-control" id="cashAdvanceEndMonth" required><input type="hidden" name="end_month" id="cashAdvanceEndMonthValue"><input type="hidden" name="end_year" id="cashAdvanceEndYearValue"></div>
-                    <div class="col-md-4"><label class="form-label fw-semibold">End Cutoff</label><select class="form-select" name="end_pay_period" id="cashAdvanceEndCutoff" required><option value="1">15th Cutoff</option><option value="2">30th Cutoff</option></select></div>
+                    <div class="col-md-4"><label class="form-label fw-semibold" id="cashAdvanceEndPeriodLabel">End Cut-Off</label><select class="form-select" name="end_pay_period" id="cashAdvanceEndCutoff" required><option value="1">15th Cut-Off</option><option value="2">30th Cut-Off</option></select></div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Installments</label><input class="form-control" id="cashAdvanceInstallmentCount" readonly></div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Regular Amortization</label><input class="form-control" id="cashAdvanceRegularAmortization" readonly></div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Final Amortization</label><input class="form-control" id="cashAdvanceFinalAmortization" readonly></div>
