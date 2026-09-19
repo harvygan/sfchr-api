@@ -445,7 +445,15 @@
   document.getElementById('confirmLeaveCreditAdjustmentReversal')?.addEventListener('click', () => void postReversal());
   addForm?.addEventListener('input', invalidateAddPreview);
   addForm?.addEventListener('change', invalidateAddPreview);
-  document.getElementById('adjustmentSnapshot')?.addEventListener('change', syncSilInput);
+  const adjustmentSnapshot = document.getElementById('adjustmentSnapshot');
+  if (adjustmentSnapshot) {
+    if (window.jQuery) {
+      window.jQuery(adjustmentSnapshot).on('change.leaveCreditAdjustment', syncSilInput);
+    } else {
+      adjustmentSnapshot.addEventListener('change', syncSilInput);
+    }
+  }
+  syncSilInput();
   reverseForm?.addEventListener('input', invalidateReversePreview);
   document.getElementById('leaveCreditAdjustmentsBody')?.addEventListener('click', event => {
     const button = event.target instanceof Element ? event.target.closest('.reverse-leave-credit-adjustment') : null;

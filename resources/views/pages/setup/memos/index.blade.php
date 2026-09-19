@@ -191,6 +191,32 @@
   .memo-decision-controls .select2-container--default .select2-selection--single .select2-selection__arrow {
     height: 29px !important;
   }
+  .memo-filter-panel{
+    background:#f8fafc;
+    border:1px solid rgba(15,23,42,.08);
+    border-radius:12px;
+    padding:14px;
+    margin-bottom:14px;
+  }
+  .memo-filter-panel .form-select,
+  .memo-filter-panel .form-control{
+    height:38px;
+  }
+  .memo-filter-panel .select2-container{
+    width:100% !important;
+  }
+  .memo-filter-panel .select2-selection--single{
+    height:38px !important;
+    border-color:var(--bs-border-color) !important;
+    border-radius:.375rem !important;
+  }
+  .memo-filter-panel .select2-selection__rendered{
+    line-height:36px !important;
+    padding-left:12px !important;
+  }
+  .memo-filter-panel .select2-selection__arrow{
+    height:36px !important;
+  }
 </style>
 @endpush
 
@@ -214,30 +240,50 @@
     </div>
 
     <div class="card-body p-3">
-      <div class="row g-2 mb-3">
-        <div class="col-md-4">
-          <label class="form-label small fw-semibold mb-1">Type of Offense</label>
-          <select id="memoCategoryFilter" class="form-select form-select-sm">
-            <option value="">All Types of Offense</option>
-          </select>
-        </div>
-        <div class="col-md-4">
-          <label class="form-label small fw-semibold mb-1">Severity</label>
-          <select id="memoSeverityFilter" class="form-select form-select-sm">
-            <option value="">All Severity</option>
-          </select>
-        </div>
-        <div class="col-md-4">
-          <label class="form-label small fw-semibold mb-1">Status</label>
-          <select id="memoStatusFilter" class="form-select form-select-sm">
-            <option value="">All Status</option>
-            <option value="pending">Pending</option>
-            <option value="responded">Responded</option>
-            <option value="approved">Approved</option>
-            <option value="under_review">Under Review</option>
-            <option value="suspended">Suspended</option>
-            <option value="rejected">Rejected</option>
-          </select>
+      <div class="memo-filter-panel" aria-label="Memo filters">
+        <div class="row g-3 align-items-end">
+          <div class="col-xl col-lg-4">
+            <label class="form-label fw-semibold mb-1" for="memoCategoryFilter">Type of Offense</label>
+            <select id="memoCategoryFilter" class="form-select">
+              <option value="">All Types of Offense</option>
+            </select>
+          </div>
+          <div class="col-xl col-lg-4">
+            <label class="form-label fw-semibold mb-1" for="memoSeverityFilter">Severity</label>
+            <select id="memoSeverityFilter" class="form-select">
+              <option value="">All Severity</option>
+            </select>
+          </div>
+          <div class="col-xl col-lg-4">
+            <label class="form-label fw-semibold mb-1" for="memoStatusFilter">Status</label>
+            <select id="memoStatusFilter" class="form-select">
+              <option value="">All Status</option>
+              <option value="pending">Pending</option>
+              <option value="responded">Responded</option>
+              <option value="approved">Approved</option>
+              <option value="under_review">Under Review</option>
+              <option value="suspended">Suspended</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </div>
+          <div class="col-xl col-lg-4">
+            <label class="form-label fw-semibold mb-1" for="memoMonthFilter">Month</label>
+            <select id="memoMonthFilter" class="form-select">
+              <option value="">All Months</option>
+              @foreach(range(1, 12) as $month)
+                <option value="{{ $month }}">{{ date('F', mktime(0, 0, 0, $month, 1)) }}</option>
+              @endforeach
+            </select>
+          </div>
+          <div class="col-xl col-lg-4">
+            <label class="form-label fw-semibold mb-1" for="memoYearFilter">Year</label>
+            <select id="memoYearFilter" class="form-select">
+              <option value="">All Years</option>
+              @foreach(range(now()->year + 1, now()->year - 10) as $year)
+                <option value="{{ $year }}">{{ $year }}</option>
+              @endforeach
+            </select>
+          </div>
         </div>
       </div>
       <div class="table-responsive">

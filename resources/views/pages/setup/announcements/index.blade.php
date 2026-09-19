@@ -103,6 +103,39 @@
   .announcement-employee-table tbody td:nth-child(3){
     white-space:normal;
   }
+  .announcement-filter-panel{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(220px,300px));
+    gap:16px;
+    padding:14px 16px;
+    margin-bottom:16px;
+    border:1px solid var(--bs-border-color);
+    border-radius:12px;
+    background:#f8fafc;
+  }
+  .announcement-filter-panel .form-label{
+    margin-bottom:6px;
+    font-weight:600;
+    color:#334155;
+  }
+  .announcement-filter-panel .select2-container{
+    width:100% !important;
+  }
+  .announcement-filter-panel .select2-selection--single{
+    height:38px !important;
+    border:1px solid var(--bs-border-color) !important;
+    border-radius:.375rem !important;
+  }
+  .announcement-filter-panel .select2-selection__rendered{
+    line-height:36px !important;
+    padding-left:12px !important;
+  }
+  .announcement-filter-panel .select2-selection__arrow{
+    height:36px !important;
+  }
+  @media (max-width: 768px){
+    .announcement-filter-panel{grid-template-columns:1fr}
+  }
 </style>
 @endpush
 
@@ -122,6 +155,26 @@
       </div>
     </div>
     <div class="card-body p-3">
+      <div class="announcement-filter-panel" aria-label="Announcement filters">
+        <div>
+          <label class="form-label" for="announcementMonthFilter">Month</label>
+          <select id="announcementMonthFilter" class="form-select announcement-filter-select2">
+            <option value="">All Months</option>
+            @foreach(range(1, 12) as $month)
+              <option value="{{ $month }}">{{ date('F', mktime(0, 0, 0, $month, 1)) }}</option>
+            @endforeach
+          </select>
+        </div>
+        <div>
+          <label class="form-label" for="announcementYearFilter">Year</label>
+          <select id="announcementYearFilter" class="form-select announcement-filter-select2">
+            <option value="">All Years</option>
+            @foreach(range(now()->year + 1, now()->year - 10) as $year)
+              <option value="{{ $year }}">{{ $year }}</option>
+            @endforeach
+          </select>
+        </div>
+      </div>
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 w-100" id="announcementTable">
           <thead class="table-light text-uppercase small">

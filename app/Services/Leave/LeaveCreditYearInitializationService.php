@@ -338,7 +338,10 @@ final class LeaveCreditYearInitializationService
         $base = [
             'employee' => [
                 'id' => (int) $employee->id,
-                'name' => $employee->full_name,
+                'name' => trim(
+                    ($employee->lname ? $employee->lname . ', ' : '') .
+                    collect([$employee->fname, $employee->mname])->filter()->implode(' ')
+                ),
                 'code' => $employee->ecode,
                 'dtr_id' => $employee->dtrid === null ? null : (int) $employee->dtrid,
                 'branch_id' => $employee->branch === null ? null : (int) $employee->branch,
