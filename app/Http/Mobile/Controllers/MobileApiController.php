@@ -251,7 +251,11 @@ final class MobileApiController
                     ->where('a.employee_id', (int) $r['emid']);
             })
             ->where('e.id', (int) $request->event_id)
-            ->first(['a.id as assignment_id','a.time_in','a.time_out','e.title','e.description','e.address','e.latitude','e.longitude','e.event_date','e.event_time']);
+            ->first([
+                'a.id as assignment_id', 'a.time_in', 'a.time_out', 'e.title', 'e.description',
+                'e.address', 'e.latitude', 'e.longitude', 'e.event_date', 'e.event_time',
+                ...$this->mobileEventGeofenceColumns(),
+            ]);
 
         if (!$event) return $this->fail('Event not found', 404);
         if ($request->filled('device_id') && !DB::table('empdev')->where('emid', $r['emid'])->where('device_id', (string) $request->device_id)->exists()) return $this->fail('Device is not registered for this employee.', 403);
@@ -261,8 +265,17 @@ final class MobileApiController
         if ($lat === null || $lng === null) return $this->fail('Latitude and longitude are required');
         if ($lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) return $this->fail('Latitude or longitude is outside the valid range.', 422);
         if ($event->latitude === null || $event->longitude === null) return $this->fail('This event has no location configured.', 422);
-        $distance = $this->mobile->distance($lat, $lng, (float) $event->latitude, (float) $event->longitude); $radius = (float) env('EVENT_LOCATION_RADIUS_METERS', 100);
-        if ($distance > $radius) return $this->fail('You are outside the event location.', 403, ['distance_meters' => (int) round($distance), 'allowed_radius_meters' => $radius]);
+        $distance = $this->mobile->distance($lat, $lng, (float) $event->latitude, (float) $event->longitude);
+        $configuredRadius = is_numeric($event->geofence_radius) ? (float) $event->geofence_radius : (float) env('EVENT_LOCATION_RADIUS_METERS', 100);
+        $radiusMeters = ($event->geofence_unit ?? 'meters') === 'kilometers' ? $configuredRadius * 1000 : $configuredRadius;
+        $shape = $event->geofence_shape ?: 'circle';
+        $polygon = is_array($event->geofence_polygon)
+            ? $event->geofence_polygon
+            : json_decode((string) $event->geofence_polygon, true);
+        $insideGeofence = $shape !== 'circle' && is_array($polygon) && count($polygon) >= 3
+            ? $this->pointInPolygon($lat, $lng, $polygon)
+            : $distance <= $radiusMeters;
+        if (! $insideGeofence) return $this->fail('You are outside the event location.', 403, ['distance_meters' => (int) round($distance), 'allowed_radius_meters' => $radiusMeters, 'geofence_shape' => $shape]);
         $start = (string) $event->event_time;
         $limit = $request->field === 'time_in' ? date('H:i:s', strtotime($start) + 600) : '23:59:59';
         if ($serverTime < $start || $serverTime > $limit) return $this->fail($request->field === 'time_in' ? 'Time in is not available yet.' : 'Time out is not available yet.', 403, ['allowed_start' => $start, 'allowed_until' => $limit, 'server_time' => $serverTime]);
@@ -318,13 +331,57 @@ final class MobileApiController
             DB::raw('a.time_in'),
             DB::raw('a.time_out'),
             'e.title as event_name', 'e.description', 'e.address as event_location', 'e.address',
-            'e.latitude', 'e.longitude', 'e.event_date', 'e.event_time as time_start',
+            'e.latitude', 'e.longitude', ...$this->mobileEventGeofenceColumns(), 'e.event_date', 'e.event_time as time_start',
             DB::raw("'23:59:59' as time_end"),
             DB::raw("TIME(DATE_ADD(CONCAT(e.event_date, ' ', e.event_time), INTERVAL 10 MINUTE)) as timein_limit"),
             DB::raw("'23:59:59' as timeout_limit"),
             DB::raw('1 as is_open'),
         ];
     }
+
+    /**
+     * Geofence fields were added after the original events schema. Keep the
+     * mobile event endpoints readable while a 142-schema database is awaiting
+     * that additive migration; the actual geofence rules remain active once
+     * the columns exist.
+     */
+    private function mobileEventGeofenceColumns(): array
+    {
+        return array_map(
+            fn (string $column) => Schema::hasColumn('events', $column)
+                ? "e.{$column}"
+                : DB::raw("NULL as {$column}"),
+            ['geofence_radius', 'geofence_unit', 'geofence_shape', 'geofence_polygon'],
+        );
+    }
+    /**
+     * Test a latitude/longitude point against a saved polygon using the
+     * standard ray-casting algorithm. Polygon points are stored as [lat, lng].
+     */
+    private function pointInPolygon(float $latitude, float $longitude, array $polygon): bool
+    {
+        $inside = false;
+        $pointCount = count($polygon);
+
+        for ($i = 0, $j = $pointCount - 1; $i < $pointCount; $j = $i++) {
+            if (! isset($polygon[$i][0], $polygon[$i][1], $polygon[$j][0], $polygon[$j][1])) {
+                continue;
+            }
+
+            $yi = (float) $polygon[$i][0];
+            $xi = (float) $polygon[$i][1];
+            $yj = (float) $polygon[$j][0];
+            $xj = (float) $polygon[$j][1];
+            $intersects = (($yi > $latitude) !== ($yj > $latitude))
+                && ($longitude < (($xj - $xi) * ($latitude - $yi) / (($yj - $yi) ?: PHP_FLOAT_EPSILON)) + $xi);
+
+            if ($intersects) {
+                $inside = ! $inside;
+            }
+        }
+
+        return $inside;
+    }
     public function notifications(Request $request): JsonResponse { $r = $this->mobile->resolve($request->all()); if (!$r['emid']) return $this->fail('emid or ecode is required'); $q = DB::table('emp_notification as n')->leftJoin('events as e','e.id','=','n.event_id')->where('n.emid',$r['emid']); if ($request->boolean('unreadOnly')) $q->where('n.is_read',0); return $this->ok(['rows' => $q->orderByDesc('n.created_at')->limit(min((int) ($request->limit ?? 20),100))->get(['n.*','e.title as event_name','e.address as event_location','e.event_date','e.event_time as time_start']), 'resolved_identity' => ['emid' => $r['emid'], 'ecode' => $r['ecode']]]); }
-    public function notificationRead(Request $request): JsonResponse { if ($request->boolean('mark_all')) { $r=$this->mobile->resolve($request->all()); $updated=DB::table('emp_notification')->where('emid',$r['emid'])->where('is_read',0)->update(['is_read'=>1,'read_at'=>now()]); } else { if ($error=$this->input($request,['id'])) return $error; $updated=DB::table('emp_notification')->where('id',(int)$request->id)->where('emid',(int)$request->emid)->update(['is_read'=>1,'read_at'=>now()]); } return $this->ok(['updated'=>$updated]); }
+    public function notificationRead(Request $request): JsonResponse { $r=$this->mobile->resolve($request->all()); if (!$r['emid']) return $this->fail('emid or ecode is required'); if ($request->boolean('mark_all')) { $updated=DB::table('emp_notification')->where('emid',$r['emid'])->where('is_read',0)->update(['is_read'=>1,'read_at'=>now()]); } else { if ($error=$this->input($request,['id'])) return $error; $updated=DB::table('emp_notification')->where('id',(int)$request->id)->where('emid',(int)$request->emid)->update(['is_read'=>1,'read_at'=>now()]); } return $this->ok(['updated'=>$updated]); }
 }

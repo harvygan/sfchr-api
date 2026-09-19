@@ -2,6 +2,7 @@
 
 namespace App\Services\Employee;
 
+use App\Models\BackOfficeNotificationRead;
 use App\Models\EmployeeModel;
 use App\Models\LeaveFile;
 use App\Models\OBTime;
@@ -14,9 +15,12 @@ use App\Models\ServiceChargeFiling;
 use App\Models\GovernmentLoan;
 use App\Models\UserManagement\UserModel;
 use App\Services\Authorization\AccountContextService;
+use Illuminate\Support\Facades\Schema;
 
 class ApprovalNotificationService
 {
+    private const OVERTIME_REQUEST_NOTIFICATION_KEY = 'employee_approval_overtime_request';
+
     public function __construct(
         private readonly AccountContextService $accountContext
     ) {
@@ -56,6 +60,33 @@ class ApprovalNotificationService
     public function employeeHasPendingApprovals(?UserModel $user): bool
     {
         return ($this->pendingApprovalCounts($user)['total'] ?? 0) > 0;
+    }
+
+    public function markOvertimeRequestApprovalsRead(?UserModel $user): void
+    {
+        if (! $user
+            || ! $this->accountContext->isEmployee($user)
+            || ! $user->can('employee approval overtime request')
+            || ! Schema::hasTable('backoffice_notification_reads')) {
+            return;
+        }
+
+        $employee = $this->resolveEmployee($user);
+
+        if (! $employee) {
+            return;
+        }
+
+        BackOfficeNotificationRead::query()->updateOrCreate(
+            [
+                'user_id' => (int) $user->id,
+                'notification_key' => self::OVERTIME_REQUEST_NOTIFICATION_KEY,
+            ],
+            [
+                'read_item_keys' => $this->pendingOvertimeRequestItemKeys($employee),
+                'read_at' => now(),
+            ]
+        );
     }
 
     private function resolveEmployee(UserModel $user): ?EmployeeModel
@@ -101,6 +132,24 @@ class ApprovalNotificationService
             return 0;
         }
 
+        $pendingKeys = $this->pendingOvertimeRequestItemKeys($employee);
+
+        if (! Schema::hasTable('backoffice_notification_reads')) {
+            return count($pendingKeys);
+        }
+
+        $read = BackOfficeNotificationRead::query()
+            ->where('user_id', (int) $user->id)
+            ->where('notification_key', self::OVERTIME_REQUEST_NOTIFICATION_KEY)
+            ->first();
+
+        $readKeys = is_array($read?->read_item_keys) ? $read->read_item_keys : [];
+
+        return count(array_diff($pendingKeys, $readKeys));
+    }
+
+    private function pendingOvertimeRequestItemKeys(EmployeeModel $employee): array
+    {
         return Ovtimereq::query()
             ->where(function ($owner) use ($employee) {
                 $owner->where(function ($newWorkflow) use ($employee) {
@@ -117,7 +166,10 @@ class ApprovalNotificationService
             ->where(function ($query) {
                 $query->whereNull('appreq')->orWhere('appreq', '0');
             })
-            ->count();
+            ->pluck('id')
+            ->map(fn ($id): string => self::OVERTIME_REQUEST_NOTIFICATION_KEY . ':' . (string) $id)
+            ->values()
+            ->all();
     }
 
     private function pendingOvertimeClaimApprovalsCount(UserModel $user, EmployeeModel $employee): int
