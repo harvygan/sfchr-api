@@ -727,14 +727,6 @@
       <div class="rb-group rb-group--balanced">
         <div class="rb-group-title">Retention</div>
         <div class="rb-group-items">
-          @can('employee retention approvals view')
-          <a class="rb-tile" data-live-notification-category="atd_authorization" href="{{ route('employee_page.retention_approvals.index') }}">
-            <i class="fi-rr-file-signature" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Authorization to Deduct</span>
-            @if(($employeeApprovalCounts['atd_authorization'] ?? 0) > 0)
-              <span class="rb-tile-dot" data-notification-dot-category="atd_authorization" aria-label="Pending Authorization to Deduct requests"></span>
-            @endif
-          </a>
-          @endcan
           @can('operations manager retention approvals view')
           <a class="rb-tile" data-live-notification-category="employee_retention_requests" href="{{ route('employee_page.approval.retention_requests.index') }}">
             <i class="fi-rr-user-check" data-rb-icon="/images/transaction-icons/employee obligatory deduction.png"></i><span>Employee Retention Requests</span>
@@ -828,6 +820,12 @@
             <i class="fi-rr-piggy-bank" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Retention</span>
           </a>
           @endcan
+          <a class="rb-tile" data-live-notification-category="atd_authorization" href="{{ route('employee_page.retention_approvals.index') }}">
+            <i class="fi-rr-file-signature" data-rb-icon="/images/ribbon-icons/payroll.png"></i><span>Authorization to Deduct</span>
+            @if($employeeOtherNotificationState['categories']['atd_authorization']['has_unread'] ?? false)
+              <span class="rb-tile-dot" data-notification-dot-category="atd_authorization" aria-label="Pending Authorization to Deduct requests"></span>
+            @endif
+          </a>
           @can('employee government loan view')
           <a class="rb-tile" href="{{ route('employee_page.filling.government_loans.index') }}">
             <i class="fi-rr-landmark" data-rb-icon="/images/transaction-icons/loan.png"></i><span>Government Loans</span>

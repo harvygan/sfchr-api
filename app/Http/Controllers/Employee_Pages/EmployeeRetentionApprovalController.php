@@ -22,19 +22,6 @@ class EmployeeRetentionApprovalController extends Controller
     public function __construct(
         private readonly RetentionApprovalService $approvalService
     ) {
-        $this->middleware('permission:employee retention approvals view')->only([
-            'index',
-            'list',
-            'show',
-        ]);
-
-        $this->middleware('permission:employee retention approvals approve')->only([
-            'approve',
-        ]);
-
-        $this->middleware('permission:employee retention approvals reject')->only([
-            'reject',
-        ]);
     }
 
     public function index(): View
@@ -52,8 +39,7 @@ class EmployeeRetentionApprovalController extends Controller
 
         $query = EmployeeRetentionRequest::query()
             ->with('requestedBy:id,fullname,username')
-            ->where('employee_id', (int) $employee->id)
-            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
+            ->employeeOwnedBy((int) $employee->id)
             ->where(fn ($query) => $query->where('status', '!=', EmployeeRetentionRequest::STATUS_PENDING)->orWhere('operations_manager_status', 'approved'))
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
@@ -74,8 +60,7 @@ class EmployeeRetentionApprovalController extends Controller
 
         $request = EmployeeRetentionRequest::query()
             ->with(['requestedBy', 'employeeApprovalUser', 'cancelledBy', 'approvedSetting', 'histories.actorUser'])
-            ->where('employee_id', (int) $employee->id)
-            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
+            ->employeeOwnedBy((int) $employee->id)
             ->whereKey($id)
             ->firstOrFail();
 
@@ -95,8 +80,7 @@ class EmployeeRetentionApprovalController extends Controller
         ]);
 
         $retentionRequest = EmployeeRetentionRequest::query()
-            ->where('employee_id', (int) $employee->id)
-            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
+            ->employeeActionable((int) $employee->id)
             ->whereKey($id)
             ->firstOrFail();
 
@@ -129,8 +113,7 @@ class EmployeeRetentionApprovalController extends Controller
         ]);
 
         $retentionRequest = EmployeeRetentionRequest::query()
-            ->where('employee_id', (int) $employee->id)
-            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
+            ->employeeActionable((int) $employee->id)
             ->whereKey($id)
             ->firstOrFail();
 
@@ -170,8 +153,8 @@ class EmployeeRetentionApprovalController extends Controller
             'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
             'requested_by' => $this->userName($request->requestedBy),
-            'can_approve' => $request->status === EmployeeRetentionRequest::STATUS_PENDING && $request->operations_manager_status === 'approved',
-            'can_reject' => $request->status === EmployeeRetentionRequest::STATUS_PENDING && $request->operations_manager_status === 'approved',
+            'can_approve' => $request->isEmployeeAcknowledgmentActionable(),
+            'can_reject' => $request->isEmployeeAcknowledgmentActionable(),
         ];
 
         if (!$withDetails) {
@@ -248,23 +231,11 @@ class EmployeeRetentionApprovalController extends Controller
     private function currentEmployee(): EmployeeModel
     {
         $user = Auth::user();
-        abort_unless($user, 401);
+        abort_unless($user && !empty($user->employee_id), 401);
 
-        if (!empty($user->employee_id)) {
-            $employee = EmployeeModel::query()->find($user->employee_id);
-            if ($employee) {
-                return $employee;
-            }
-        }
-
-        foreach (array_filter([$user->username ?? null, $user->uname ?? null, $user->fullname ?? null]) as $accountName) {
-            $employee = EmployeeModel::query()->where('accname', $accountName)->first();
-            if ($employee) {
-                return $employee;
-            }
-        }
-
-        abort(403, 'Authenticated user is not linked to an employee record.');
+        return EmployeeModel::query()
+            ->whereKey((int) $user->employee_id)
+            ->firstOrFail();
     }
 
     private function userName($user): string

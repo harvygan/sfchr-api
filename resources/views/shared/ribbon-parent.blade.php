@@ -15,6 +15,7 @@
     $employeeMemoHasUnread = false;
     $employeeFilingHasUnread = false;
     $employeeApprovalHasPending = false;
+    $employeeAtdAuthorizationHasUnread = false;
     $employeeProfile = null;
     $employeeApprovalCounts = [
         'leave' => 0,
@@ -64,6 +65,7 @@
             ->state($authUser);
         $employeeAnnouncementHasUnseen = (bool) ($employeeOtherNotificationState['categories']['announcements']['has_unread'] ?? false);
         $employeeMemoHasUnread = (bool) ($employeeOtherNotificationState['categories']['memos']['has_unread'] ?? false);
+        $employeeAtdAuthorizationHasUnread = (bool) ($employeeOtherNotificationState['categories']['atd_authorization']['has_unread'] ?? false);
     }
 
     if ($isBackOfficeContext) {
@@ -100,7 +102,7 @@
         str_starts_with($path, 'employee_page/memos') => 'employee-others',
         str_starts_with($path, 'employee_page/announcements') => 'employee-others',
         str_starts_with($path, 'employee_page/approval') => 'approval',
-        str_starts_with($path, 'employee_page/retention-approvals') => 'approval',
+        str_starts_with($path, 'employee_page/retention-approvals') => 'employee-others',
         str_starts_with($path, 'employee_page/issued-items') => 'employee-others',
         str_starts_with($path, 'employee_page/employee-pay-slip') => 'employee-others',
         str_starts_with($path, 'employee_page/payables') => 'employee-others',
@@ -197,8 +199,8 @@
             <button class="rb-tab {{ $activeRibbon === 'employee-others' ? 'is-active' : '' }}" type="button" data-ribbon="employee-others" role="tab">
               <span class="rb-tab-label rb-tab-label--full">Others</span>
               <span class="rb-tab-label rb-tab-label--short">Other</span>
-              @if($employeeAnnouncementHasUnseen || $employeeMemoHasUnread)
-                  <span class="rb-tab-dot" data-notification-tab-dot="employee-others" aria-label="New announcements or memos"></span>
+              @if($employeeAnnouncementHasUnseen || $employeeMemoHasUnread || $employeeAtdAuthorizationHasUnread)
+                  <span class="rb-tab-dot" data-notification-tab-dot="employee-others" aria-label="New announcements, memos, or Authorization to Deduct requests"></span>
               @endif
             </button>
             @endif

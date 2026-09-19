@@ -46,16 +46,8 @@ class RetentionApprovalService
                 ->firstOrFail();
 
             $this->assertEmployeeOwnsRequest($locked, $employee);
+            $this->assertEmployeeActionable($locked);
             $this->requestService->assertTransition((string) $locked->status, EmployeeRetentionRequest::STATUS_APPROVED);
-
-            if (
-                $locked->request_origin === EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED
-                && $locked->operations_manager_status !== 'approved'
-            ) {
-                throw ValidationException::withMessages([
-                    'approval' => 'Operations Manager approval is required before employee acknowledgment.',
-                ]);
-            }
 
             $old = $locked->getOriginal();
             $locked->update([
@@ -122,6 +114,7 @@ class RetentionApprovalService
                 ->firstOrFail();
 
             $this->assertEmployeeOwnsRequest($locked, $employee);
+            $this->assertEmployeeActionable($locked);
             $this->requestService->assertTransition((string) $locked->status, EmployeeRetentionRequest::STATUS_REJECTED);
 
             $old = $locked->getOriginal();
@@ -158,5 +151,16 @@ class RetentionApprovalService
                 'authorization' => 'You are not allowed to approve or disapprove this retention request.',
             ]);
         }
+    }
+
+    private function assertEmployeeActionable(EmployeeRetentionRequest $request): void
+    {
+        if ($request->isEmployeeAcknowledgmentActionable()) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'authorization' => 'This Retention authorization is not currently actionable by the employee.',
+        ]);
     }
 }

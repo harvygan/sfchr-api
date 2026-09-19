@@ -87,7 +87,6 @@ final class DepartmentApproverContractTest extends TestCase
             'Official Business' => 'official_business',
             'Overtime Request' => 'overtime_request',
             'Overtime Claim' => 'overtime_claim',
-            'Authorization to Deduct' => 'atd_authorization',
             'Employee Retention Requests' => 'employee_retention_requests',
             'Retention Withdrawals' => 'retention_withdrawal_requests',
             'Employee Vale Requests' => 'cash_advance_requests',
@@ -101,8 +100,15 @@ final class DepartmentApproverContractTest extends TestCase
 
         self::assertStringNotContainsString('<span>Travel Order</span>', $approvalMenu);
         self::assertStringNotContainsString("\$employeeApprovalCounts['travel_order']", $approvalMenu);
+        self::assertStringNotContainsString('<span>Authorization to Deduct</span>', $approvalMenu);
         self::assertStringNotContainsString("'travel_order' =>", $parent);
         self::assertStringContainsString("\$employeeApprovalHasPending = (\$employeeApprovalCounts['total'] ?? 0) > 0", $parent);
         self::assertStringContainsString('class="rb-tab-dot" aria-label="Pending approvals"', $parent);
+
+        $othersMenu = substr($menu, $approvalEnd);
+        self::assertStringContainsString('<span>Authorization to Deduct</span>', $othersMenu);
+        self::assertStringContainsString('data-live-notification-category="atd_authorization"', $othersMenu);
+        self::assertStringContainsString("str_starts_with(\$path, 'employee_page/retention-approvals') => 'employee-others'", $parent);
+        self::assertStringContainsString('$employeeAtdAuthorizationHasUnread', $parent);
     }
 }

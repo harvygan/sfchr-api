@@ -483,6 +483,112 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertNull($row->department_approver_source);
     }
 
+    public function test_atd_is_available_to_an_ordinary_employee_only_after_manager_approval(): void
+    {
+        $this->revokeAtdPermissions();
+
+        Auth::login($this->backOfficeAccount);
+        $response = app(\App\Http\Controllers\Pages\Transactions\RetentionRequestController::class)
+            ->store($this->retentionBackOfficeRequest($this->filer->id, $this->head->id));
+        self::assertSame(200, $response->getStatusCode());
+        $row = \App\Models\EmployeeRetentionRequest::query()->latest('id')->firstOrFail();
+
+        Auth::login($this->filerAccount);
+        $this->withoutMiddleware(\App\Http\Middleware\EnsureEmployeeAccountIsActive::class);
+        self::assertInstanceOf(
+            \Illuminate\Contracts\View\View::class,
+            app(\App\Http\Controllers\Employee_Pages\EmployeeRetentionApprovalController::class)->index()
+        );
+        self::assertCount(0, $this->getJson(route('employee_page.retention_approvals.list'))->assertOk()->json('data'));
+        self::assertSame(0, app(\App\Services\Employee\ApprovalNotificationService::class)->pendingApprovalCounts($this->filerAccount)['atd_authorization']);
+
+        $managerAccount = UserModel::query()->where('employee_id', $this->head->id)->where('account_context', UserModel::CONTEXT_EMPLOYEE)->firstOrFail();
+        Auth::login($managerAccount);
+        app(\App\Services\OperationsManagerRetentionApprovalService::class)->approve($row->fresh(), $this->head, $managerAccount->id);
+
+        Auth::login($this->filerAccount);
+        $counts = app(\App\Services\Employee\ApprovalNotificationService::class)->pendingApprovalCounts($this->filerAccount);
+        self::assertSame(1, $counts['atd_authorization']);
+        self::assertSame(0, $counts['total']);
+        $otherState = app(\App\Services\Employee\OtherNotificationService::class)->state($this->filerAccount);
+        self::assertSame(1, $otherState['categories']['atd_authorization']['unread_count']);
+        self::assertTrue($otherState['tabs']['employee-others']);
+        $notificationStatus = $this->getJson(route('employee_page.notifications.status'))
+            ->assertOk()
+            ->json('data');
+        self::assertSame(1, $notificationStatus['categories']['atd_authorization']['unread_count']);
+        self::assertFalse($notificationStatus['tabs']['approval']);
+        self::assertTrue($notificationStatus['tabs']['employee-others']);
+
+        $list = $this->getJson(route('employee_page.retention_approvals.list'))->assertOk()->json('data');
+        self::assertCount(1, $list);
+        self::assertSame($row->id, $list[0]['id']);
+        self::assertTrue($list[0]['can_approve']);
+        self::assertTrue($list[0]['can_reject']);
+        $this->getJson(route('employee_page.retention_approvals.show', ['id' => $row->id]))
+            ->assertOk()
+            ->assertJsonPath('data.id', $row->id);
+
+        $this->postJson(route('employee_page.retention_approvals.approve', ['id' => $row->id]), [
+            'purpose' => 'Employee authorization contract test',
+            'approval_confirmed' => '1',
+        ])->assertOk();
+
+        $approved = $row->fresh();
+        self::assertSame('approved', $approved->status);
+        self::assertSame('approved', $approved->employee_acknowledgment_status);
+        self::assertNotNull($approved->approved_setting_id);
+        self::assertGreaterThan(0, $approved->schedules()->count());
+    }
+
+    public function test_atd_employee_can_reject_own_actionable_request_without_approval_permissions(): void
+    {
+        $this->revokeAtdPermissions();
+
+        Auth::login($this->backOfficeAccount);
+        app(\App\Http\Controllers\Pages\Transactions\RetentionRequestController::class)
+            ->store($this->retentionBackOfficeRequest($this->filer->id, $this->head->id));
+        $row = \App\Models\EmployeeRetentionRequest::query()->latest('id')->firstOrFail();
+        $managerAccount = UserModel::query()->where('employee_id', $this->head->id)->where('account_context', UserModel::CONTEXT_EMPLOYEE)->firstOrFail();
+        Auth::login($managerAccount);
+        app(\App\Services\OperationsManagerRetentionApprovalService::class)->approve($row->fresh(), $this->head, $managerAccount->id);
+
+        Auth::login($this->filerAccount);
+        $this->withoutMiddleware(\App\Http\Middleware\EnsureEmployeeAccountIsActive::class);
+        $this->postJson(route('employee_page.retention_approvals.reject', ['id' => $row->id]), [
+            'rejection_reason' => 'Employee rejection contract test',
+        ])->assertOk();
+
+        $rejected = $row->fresh();
+        self::assertSame('rejected', $rejected->status);
+        self::assertNull($rejected->approved_setting_id);
+        self::assertSame(0, $rejected->schedules()->count());
+    }
+
+    public function test_atd_is_owner_scoped_for_list_details_and_actions(): void
+    {
+        $this->revokeAtdPermissions();
+
+        Auth::login($this->backOfficeAccount);
+        app(\App\Http\Controllers\Pages\Transactions\RetentionRequestController::class)
+            ->store($this->retentionBackOfficeRequest($this->head->id, $this->fallbackHead->id));
+        $otherEmployeeRequest = \App\Models\EmployeeRetentionRequest::query()->latest('id')->firstOrFail();
+
+        Auth::login($this->filerAccount);
+        $this->withoutMiddleware(\App\Http\Middleware\EnsureEmployeeAccountIsActive::class);
+        $this->getJson(route('employee_page.retention_approvals.list'))
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+        $this->getJson(route('employee_page.retention_approvals.show', ['id' => $otherEmployeeRequest->id]))->assertNotFound();
+        $this->postJson(route('employee_page.retention_approvals.approve', ['id' => $otherEmployeeRequest->id]), [
+            'purpose' => 'Cross-owner attempt',
+            'approval_confirmed' => '1',
+        ])->assertNotFound();
+        $this->postJson(route('employee_page.retention_approvals.reject', ['id' => $otherEmployeeRequest->id]), [
+            'rejection_reason' => 'Cross-owner attempt',
+        ])->assertNotFound();
+    }
+
     public function test_withdrawal_pending_disapproved_and_backup_self_filing_paths(): void
     {
         $this->ensureRetentionBalance($this->filer);
@@ -879,7 +985,7 @@ final class DepartmentApproverIntegrationTest extends TestCase
     public function test_notification_counts_keep_overtime_claim_vale_atd_and_service_charge_on_their_own_pages(): void
     {
         DB::table('ovtimereq')->insert(['emid' => $this->filer->id, 'notedby' => $this->head->id, 'department_approver_source' => DepartmentApproverResolver::SOURCE_ASSIGNMENT, 'appnoted' => 0, 'apphead' => 0, 'appreq' => 0, 'appreqclaim' => 0, 'hrrecclaim' => 0, 'delclaim' => 0]);
-        DB::table('employee_retention_requests')->insert(['employee_id' => $this->head->id, 'request_origin' => 'admin_created', 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('employee_retention_requests')->insert(['employee_id' => $this->head->id, 'request_origin' => 'admin_created', 'status' => 'pending', 'operations_manager_status' => 'approved', 'employee_acknowledgment_status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
         CashAdvance::create(['employee_id' => $this->filer->id, 'requested_amount' => 10, 'workflow_version' => 'department_head_substitute_v1', 'department_approver_employee_id' => $this->head->id, 'operations_manager_status' => 'pending', 'status' => 'pending']);
         DB::table('service_charge_filings')->insert(['employee_id' => $this->filer->id, 'filing_date' => now()->toDateString(), 'service_charge_amount' => 100, 'status' => 'pending', 'approved_by' => $this->head->id, 'applied_to_payroll' => false, 'created_at' => now(), 'updated_at' => now()]);
         $headAccount = UserModel::query()->where('employee_id', $this->head->id)->where('account_context', UserModel::CONTEXT_EMPLOYEE)->firstOrFail();
@@ -2977,6 +3083,23 @@ final class DepartmentApproverIntegrationTest extends TestCase
             ['code' => 'CASH_ADVANCE', 'name' => 'Cash Advance/Bale Deduction'],
             ['code' => 'RETENTION_SAVINGS', 'name' => 'Retention / Employee Savings'],
         ]);
+    }
+
+    private function revokeAtdPermissions(): void
+    {
+        $role = Role::query()->where('name', 'employee')->firstOrFail();
+
+        foreach ([
+            'employee retention approvals view',
+            'employee retention approvals approve',
+            'employee retention approvals reject',
+        ] as $permissionName) {
+            $permission = Permission::query()->where('name', $permissionName)->first();
+
+            if ($permission) {
+                $role->revokePermissionTo($permission);
+            }
+        }
     }
 
     private function employee(string $name, int $active): EmployeeModel

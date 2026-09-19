@@ -43,7 +43,7 @@ class BackOfficeNotificationStatusController extends Controller
         $categories = [];
 
         foreach ($counts as $category => $count) {
-            if ($category === 'total') {
+            if (in_array($category, ['total', 'atd_authorization'], true)) {
                 continue;
             }
 

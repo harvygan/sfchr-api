@@ -54,7 +54,7 @@ class ApprovalNotificationService
             'official_business' => $this->pendingOfficialBusinessApprovalsCount($user, $employee),
             'overtime_request' => $this->pendingOvertimeRequestApprovalsCount($user, $employee),
             'overtime_claim' => $this->pendingOvertimeClaimApprovalsCount($user, $employee),
-            'atd_authorization' => $this->pendingAtdAuthorizationCount($user, $employee),
+            'atd_authorization' => $this->pendingAtdAuthorizationCount($user),
             'employee_retention_requests' => $this->pendingEmployeeRetentionRequestsCount($user, $employee),
             'cash_advance_requests' => $this->pendingCashAdvanceRequestsCount($user, $employee),
             'government_loan_requests' => $this->pendingGovernmentLoanRequestsCount($user, $employee),
@@ -62,7 +62,9 @@ class ApprovalNotificationService
             'service_charge' => $this->pendingServiceChargeApprovalsCount($user, $employee),
         ];
 
-        $counts['total'] = array_sum($counts);
+        $counts['total'] = collect($counts)
+            ->except('atd_authorization')
+            ->sum();
 
         return $counts;
     }
@@ -142,7 +144,7 @@ class ApprovalNotificationService
                 'item_keys' => fn (EmployeeModel $employee): array => $this->pendingOvertimeClaimApprovalItemKeys($employee),
             ],
             'atd_authorization' => [
-                'permission' => 'employee retention approvals view',
+                'permission' => null,
                 'notification_key' => self::ATD_AUTHORIZATION_NOTIFICATION_KEY,
                 'item_keys' => fn (EmployeeModel $employee): array => $this->pendingAtdAuthorizationItemKeys($employee),
             ],
@@ -177,13 +179,13 @@ class ApprovalNotificationService
 
     private function markApprovalItemsRead(
         ?UserModel $user,
-        string $permission,
+        ?string $permission,
         string $notificationKey,
         callable $itemKeyResolver
     ): void {
         if (! $user
             || ! $this->accountContext->isEmployee($user)
-            || ! $user->can($permission)
+            || ($permission !== null && ! $user->can($permission))
             || ! Schema::hasTable('backoffice_notification_reads')) {
             return;
         }
@@ -358,9 +360,15 @@ class ApprovalNotificationService
             ->all();
     }
 
-    private function pendingAtdAuthorizationCount(UserModel $user, EmployeeModel $employee): int
+    public function pendingAtdAuthorizationCount(?UserModel $user): int
     {
-        if (! $user->can('employee retention approvals view')) {
+        if (! $user || ! $this->accountContext->isEmployee($user)) {
+            return 0;
+        }
+
+        $employee = $this->resolveEmployee($user);
+
+        if (! $employee) {
             return 0;
         }
 
@@ -374,9 +382,7 @@ class ApprovalNotificationService
     private function pendingAtdAuthorizationItemKeys(EmployeeModel $employee): array
     {
         return EmployeeRetentionRequest::query()
-            ->where('employee_id', $employee->id)
-            ->where('request_origin', EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED)
-            ->where('status', EmployeeRetentionRequest::STATUS_PENDING)
+            ->employeeActionable((int) $employee->id)
             ->pluck('id')
             ->map(fn ($id): string => self::ATD_AUTHORIZATION_NOTIFICATION_KEY . ':' . (string) $id)
             ->values()

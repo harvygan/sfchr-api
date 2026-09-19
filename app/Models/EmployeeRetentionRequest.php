@@ -174,4 +174,28 @@ class EmployeeRetentionRequest extends Model
         return $this->hasMany(EmployeeRetentionRequestHistory::class, 'employee_retention_request_id', 'id')
             ->latest('created_at');
     }
+
+    public function scopeEmployeeOwnedBy($query, int $employeeId)
+    {
+        return $query
+            ->where('employee_id', $employeeId)
+            ->where('request_origin', self::ORIGIN_ADMIN_CREATED);
+    }
+
+    public function scopeEmployeeActionable($query, int $employeeId)
+    {
+        return $query
+            ->employeeOwnedBy($employeeId)
+            ->where('status', self::STATUS_PENDING)
+            ->where('operations_manager_status', 'approved')
+            ->where('employee_acknowledgment_status', 'pending');
+    }
+
+    public function isEmployeeAcknowledgmentActionable(): bool
+    {
+        return $this->request_origin === self::ORIGIN_ADMIN_CREATED
+            && $this->status === self::STATUS_PENDING
+            && $this->operations_manager_status === 'approved'
+            && $this->employee_acknowledgment_status === 'pending';
+    }
 }

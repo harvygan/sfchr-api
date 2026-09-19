@@ -16,6 +16,11 @@ final class OtherNotificationService
 {
     private const MEMO_NOTIFICATION_KEY = 'employee_memos';
 
+    public function __construct(
+        private readonly ApprovalNotificationService $approvalNotificationService
+    ) {
+    }
+
     /**
      * Return the employee's unread announcements and memos for the ribbon.
      *
@@ -38,6 +43,7 @@ final class OtherNotificationService
             ? $this->unacknowledgedMemoItemKeys($employee)
             : [];
         $memoUnreadCount = count(array_diff($memoItemKeys, $this->readMemoKeys($user)));
+        $atdUnreadCount = $this->approvalNotificationService->pendingAtdAuthorizationCount($user);
 
         $categories = [
             'announcements' => [
@@ -49,6 +55,11 @@ final class OtherNotificationService
                 'label' => 'Memos',
                 'unread_count' => $memoUnreadCount,
                 'has_unread' => $memoUnreadCount > 0,
+            ],
+            'atd_authorization' => [
+                'label' => 'Authorization to Deduct',
+                'unread_count' => $atdUnreadCount,
+                'has_unread' => $atdUnreadCount > 0,
             ],
         ];
 
@@ -197,6 +208,11 @@ final class OtherNotificationService
             ],
             'memos' => [
                 'label' => 'Memos',
+                'unread_count' => 0,
+                'has_unread' => false,
+            ],
+            'atd_authorization' => [
+                'label' => 'Authorization to Deduct',
                 'unread_count' => 0,
                 'has_unread' => false,
             ],

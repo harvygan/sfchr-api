@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Retention Authorization Approvals')
+@section('title', 'Authorization to Deduct')
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('assets/css/report/payslip.css') }}">
@@ -34,8 +34,8 @@
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
-                <h5 class="mb-0 fw-semibold">Retention Authorization Approvals</h5>
-                <small class="text-muted">Review and approve Authorization to Deduct requests assigned to you.</small>
+                <h5 class="mb-0 fw-semibold">Authorization to Deduct</h5>
+                <small class="text-muted">Review and respond to your Authorization to Deduct requests.</small>
             </div>
             <a href="{{ route('employee_page.retention.index') }}" class="btn btn-outline-secondary btn-sm">
                 Retention / Savings
@@ -66,7 +66,7 @@
                         <tr>
                             <th>Reference No.</th>
                             <th>Amount</th>
-                            <th>Status</th>
+                            <th>Acknowledgment Status</th>
                             <th>Created Date</th>
                             <th>Requested By</th>
                             <th class="text-end">Actions</th>
@@ -101,7 +101,7 @@
             @csrf
             <input type="hidden" id="approveRequestId">
             <div class="modal-header">
-                <h5 class="modal-title fw-semibold">Approve Authorization to Deduct</h5>
+                <h5 class="modal-title fw-semibold">Authorize Deduction</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
@@ -113,12 +113,12 @@
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" value="1" id="approvalConfirmed" name="approval_confirmed" required>
                     <label class="form-check-label fw-semibold" for="approvalConfirmed">
-                        I have reviewed the request details and agree to the Authorization to Deduct statement.
+                        I have reviewed the request details and agree to authorize the stated deduction.
                     </label>
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="submit" class="btn btn-success" id="btnSubmitApproval">Approve Request</button>
+                <button type="submit" class="btn btn-success" id="btnSubmitApproval">Authorize Deduction</button>
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </form>
@@ -131,15 +131,15 @@
             @csrf
             <input type="hidden" id="rejectRequestId">
             <div class="modal-header">
-                <h5 class="modal-title fw-semibold">Disapprove Authorization Request</h5>
+                <h5 class="modal-title fw-semibold">Decline / Disagree with Authorization</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <label class="form-label fw-semibold">Disapproval Reason</label>
+                <label class="form-label fw-semibold">Reason for declining / disagreeing</label>
                 <textarea class="form-control" name="rejection_reason" rows="4" required maxlength="2000"></textarea>
             </div>
             <div class="modal-footer">
-                <button type="submit" class="btn btn-danger" id="btnSubmitRejection">Disapprove Request</button>
+                <button type="submit" class="btn btn-danger" id="btnSubmitRejection">Decline / Disagree</button>
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </form>
@@ -155,10 +155,6 @@ window.pageConfig = {
         show: @json(route('employee_page.retention_approvals.show', ['id' => '__ID__'])),
         approve: @json(route('employee_page.retention_approvals.approve', ['id' => '__ID__'])),
         reject: @json(route('employee_page.retention_approvals.reject', ['id' => '__ID__']))
-    },
-    permissions: {
-        approve: @json(auth()->user()?->can('employee retention approvals approve') ?? false),
-        reject: @json(auth()->user()?->can('employee retention approvals reject') ?? false)
     },
     csrfToken: @json(csrf_token())
 };

@@ -576,27 +576,22 @@ Route::prefix('employee_page')
             ->controller(EmployeeRetentionApprovalController::class)
             ->group(function () {
                 Route::get('/', 'index')
-                    ->name('index')
-                    ->middleware('permission:employee retention approvals view');
+                    ->name('index');
 
                 Route::get('/list', 'list')
-                    ->name('list')
-                    ->middleware('permission:employee retention approvals view');
+                    ->name('list');
 
                 Route::get('/{id}', 'show')
                     ->whereNumber('id')
-                    ->name('show')
-                    ->middleware('permission:employee retention approvals view');
+                    ->name('show');
 
                 Route::post('/{id}/approve', 'approve')
                     ->whereNumber('id')
-                    ->name('approve')
-                    ->middleware('permission:employee retention approvals approve');
+                    ->name('approve');
 
                 Route::post('/{id}/reject', 'reject')
                     ->whereNumber('id')
-                    ->name('reject')
-                    ->middleware('permission:employee retention approvals reject');
+                    ->name('reject');
             });
 
         Route::prefix('approval')

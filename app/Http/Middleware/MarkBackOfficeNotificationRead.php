@@ -93,6 +93,10 @@ final class MarkBackOfficeNotificationRead
 
         $employeeCategory = self::EMPLOYEE_APPROVAL_CATEGORIES[$path] ?? null;
 
+        if ($employeeCategory === null && str_starts_with($path, 'employee_page/retention-approvals/')) {
+            $employeeCategory = 'atd_authorization';
+        }
+
         if ($request->isMethod('GET')
             && $employeeCategory
             && $user instanceof UserModel

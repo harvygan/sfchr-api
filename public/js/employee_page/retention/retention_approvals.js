@@ -1,6 +1,5 @@
 const CFG = window.pageConfig || {};
 const ROUTES = CFG.routes || {};
-const PERMISSIONS = CFG.permissions || {};
 const CSRF = CFG.csrfToken || '';
 let retentionApprovalsTable = null;
 let selectedRequest = null;
@@ -74,12 +73,12 @@ function initTable() {
 function actionButtons(row) {
     const buttons = [`<button type="button" class="btn btn-sm btn-outline-primary btn-view-retention-approval" data-id="${row.id}">Review</button>`];
 
-    if (row.can_approve && PERMISSIONS.approve) {
-        buttons.push(`<button type="button" class="btn btn-sm btn-outline-success btn-open-approve-retention" data-id="${row.id}">Approve</button>`);
+    if (row.can_approve) {
+        buttons.push(`<button type="button" class="btn btn-sm btn-outline-success btn-open-approve-retention" data-id="${row.id}">Authorize Deduction</button>`);
     }
 
-    if (row.can_reject && PERMISSIONS.reject) {
-        buttons.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-open-reject-retention" data-id="${row.id}">Disapprove</button>`);
+    if (row.can_reject) {
+        buttons.push(`<button type="button" class="btn btn-sm btn-outline-danger btn-open-reject-retention" data-id="${row.id}">Decline / Disagree</button>`);
     }
 
     return `<div class="d-flex justify-content-end gap-1 flex-wrap">${buttons.join('')}</div>`;
@@ -195,11 +194,11 @@ function renderDetails(row) {
     `);
 
     const footerButtons = ['<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>'];
-    if (row.can_approve && PERMISSIONS.approve) {
-        footerButtons.unshift(`<button type="button" class="btn btn-success btn-open-approve-retention" data-id="${row.id}">Approve</button>`);
+    if (row.can_approve) {
+        footerButtons.unshift(`<button type="button" class="btn btn-success btn-open-approve-retention" data-id="${row.id}">Authorize Deduction</button>`);
     }
-    if (row.can_reject && PERMISSIONS.reject) {
-        footerButtons.unshift(`<button type="button" class="btn btn-outline-danger btn-open-reject-retention" data-id="${row.id}">Disapprove</button>`);
+    if (row.can_reject) {
+        footerButtons.unshift(`<button type="button" class="btn btn-outline-danger btn-open-reject-retention" data-id="${row.id}">Decline / Disagree</button>`);
     }
     $('#retentionApprovalDetailsFooter').html(footerButtons.join(''));
 }
@@ -265,7 +264,7 @@ $(function () {
         event.preventDefault();
         const id = $('#approveRequestId').val();
         const button = $('#btnSubmitApproval');
-        button.prop('disabled', true).text('Approving...');
+        button.prop('disabled', true).text('Authorizing...');
 
         request({
             method: 'POST',
@@ -274,14 +273,14 @@ $(function () {
             successCallback: function (response) {
                 $('#retentionApproveModal').modal('hide');
                 $('#retentionApprovalDetailsModal').modal('hide');
-                Swal.fire('Approved', response.message || 'Retention authorization approved.', 'success');
+                Swal.fire('Authorized', response.message || 'Retention authorization recorded.', 'success');
                 loadRows();
             },
             errorCallback: function (xhr) {
-                validationError(xhr, 'Unable to approve retention authorization.');
+                validationError(xhr, 'Unable to authorize this deduction.');
             },
             complete: function () {
-                button.prop('disabled', false).text('Approve Request');
+                button.prop('disabled', false).text('Authorize Deduction');
             }
         });
     });
@@ -290,7 +289,7 @@ $(function () {
         event.preventDefault();
         const id = $('#rejectRequestId').val();
         const button = $('#btnSubmitRejection');
-        button.prop('disabled', true).text('Disapproving...');
+        button.prop('disabled', true).text('Submitting...');
 
         request({
             method: 'POST',
@@ -299,14 +298,14 @@ $(function () {
             successCallback: function (response) {
                 $('#retentionRejectModal').modal('hide');
                 $('#retentionApprovalDetailsModal').modal('hide');
-                Swal.fire('Disapproved', response.message || 'Retention authorization disapproved.', 'success');
+                Swal.fire('Declined', response.message || 'Retention authorization declined.', 'success');
                 loadRows();
             },
             errorCallback: function (xhr) {
-                validationError(xhr, 'Unable to disapprove retention authorization.');
+                validationError(xhr, 'Unable to decline this authorization.');
             },
             complete: function () {
-                button.prop('disabled', false).text('Disapprove Request');
+                button.prop('disabled', false).text('Decline / Disagree');
             }
         });
     });
