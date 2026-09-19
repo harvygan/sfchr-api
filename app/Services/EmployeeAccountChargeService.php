@@ -9,11 +9,13 @@ use App\Models\DeductionModel;
 use App\Models\EmployeeAccountCharge;
 use App\Models\EmployeeAccountChargeHistory;
 use App\Models\EmployeeAccountChargeSchedule;
+use App\Models\CashAdvancePeriodSelection;
 use Carbon\Carbon;
 use App\ValueObjects\PayrollCutoff;
 use App\ValueObjects\WeeklyPayrollPeriod;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class EmployeeAccountChargeService
@@ -21,7 +23,8 @@ class EmployeeAccountChargeService
     public function __construct(
         private readonly CashAdvanceAmortizationCalculator $amortizationCalculator,
         private readonly CashAdvanceScheduleCalculator $scheduleCalculator,
-        private readonly PayrollDeductionScheduleService $cutoffSchedule
+        private readonly PayrollDeductionScheduleService $cutoffSchedule,
+        private readonly CashAdvanceCanonicalScheduleService $canonicalCashAdvanceSchedule
     )
     {
     }
@@ -29,6 +32,16 @@ class EmployeeAccountChargeService
     public function approveCashAdvance(CashAdvance $cashAdvance, array $data, ?int $actorUserId = null): EmployeeAccountCharge
     {
         $actorUserId ??= Auth::id();
+
+        if (array_key_exists('coverage_type', $data) || array_key_exists('payable_term_months', $data)) {
+            return $this->approveCashAdvanceWithCanonicalTerm($cashAdvance, $data, $actorUserId);
+        }
+
+        if ($cashAdvance->isHeldByFilingGate()) {
+            throw ValidationException::withMessages([
+                'status' => 'This Cash Advance is held until Cash Advance filing reopens.',
+            ]);
+        }
 
         if (!$cashAdvance->authorized_for_deduction) {
             throw ValidationException::withMessages([
@@ -227,9 +240,212 @@ class EmployeeAccountChargeService
         });
     }
 
+    private function approveCashAdvanceWithCanonicalTerm(
+        CashAdvance $cashAdvance,
+        array $data,
+        ?int $actorUserId,
+    ): EmployeeAccountCharge {
+        if (! Schema::hasColumn('employee_account_charges', 'cash_advance_coverage_type')
+            || ! Schema::hasTable('cash_advance_period_selections')) {
+            throw ValidationException::withMessages([
+                'coverage_type' => 'Weekly and calendar-term Cash Advance approval requires migration 145.',
+            ]);
+        }
+
+        if (! $cashAdvance->authorized_for_deduction) {
+            throw ValidationException::withMessages([
+                'authorization' => 'This cash advance cannot be approved because the employee did not authorize salary deduction.',
+            ]);
+        }
+
+        if ($cashAdvance->isHeldByFilingGate()) {
+            throw ValidationException::withMessages([
+                'status' => 'This Cash Advance is held until Cash Advance filing reopens.',
+            ]);
+        }
+
+        if (
+            $cashAdvance->requires_manager_approval
+            && $cashAdvance->operations_manager_status !== CashAdvance::MANAGER_STATUS_APPROVED
+        ) {
+            throw ValidationException::withMessages([
+                'operations_manager_status' => 'This vale request must be approved by the assigned Operations Manager before HR/Payroll processing.',
+            ]);
+        }
+
+        $approvedAmount = round((float) ($data['approved_amount'] ?? 0), 2);
+        if ($approvedAmount <= 0 || $approvedAmount > round((float) $cashAdvance->requested_amount, 2)) {
+            throw ValidationException::withMessages([
+                'approved_amount' => 'Approved amount must be greater than zero and cannot exceed the requested amount.',
+            ]);
+        }
+
+        $coverageType = $this->canonicalCashAdvanceSchedule->normalizeCoverageType((string) ($data['coverage_type'] ?? ''));
+        $selectedPeriods = $this->canonicalCashAdvanceSchedule->normalizeSelections(
+            $coverageType,
+            regularPeriods: isset($data['regular_periods']) ? (array) $data['regular_periods'] : null,
+            weeklyPeriods: isset($data['weekly_periods']) ? (array) $data['weekly_periods'] : null,
+            canonicalPeriods: isset($data['selected_periods']) ? (array) $data['selected_periods'] : null,
+        );
+        $termMonths = $this->canonicalCashAdvanceSchedule->validateTerm($data['payable_term_months'] ?? null);
+        $deductionId = (int) ($data['deduction_id'] ?? $this->cashAdvanceDeductionId());
+        $remarks = $data['remarks'] ?? null;
+
+        return DB::transaction(function () use (
+            $cashAdvance,
+            $approvedAmount,
+            $coverageType,
+            $selectedPeriods,
+            $termMonths,
+            $deductionId,
+            $remarks,
+            $actorUserId,
+        ): EmployeeAccountCharge {
+            $cashAdvance = CashAdvance::query()
+                ->whereKey($cashAdvance->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (
+                ! $cashAdvance->authorized_for_deduction
+                || $cashAdvance->status !== CashAdvance::STATUS_PENDING
+                || $cashAdvance->isHeldByFilingGate()
+                || (
+                    $cashAdvance->requires_manager_approval
+                    && $cashAdvance->operations_manager_status !== CashAdvance::MANAGER_STATUS_APPROVED
+                )
+            ) {
+                throw ValidationException::withMessages([
+                    'status' => 'This Cash Advance request is no longer eligible for HR/Payroll approval.',
+                ]);
+            }
+
+            // Recalculate after the row lock so preview values cannot become
+            // authoritative if payroll state changed before final approval.
+            $plan = $this->canonicalCashAdvanceSchedule->calculate(
+                (int) $cashAdvance->employee_id,
+                $approvedAmount,
+                $coverageType,
+                $selectedPeriods,
+                $termMonths,
+                now(),
+            );
+
+            $existingBalance = EmployeeAccountCharge::query()
+                ->where('employee_id', (int) $cashAdvance->employee_id)
+                ->where('source_type', EmployeeAccountCharge::SOURCE_CASH_ADVANCE)
+                ->where('source_id', '!=', (int) $cashAdvance->id)
+                ->whereIn('status', [
+                    EmployeeAccountCharge::STATUS_APPROVED,
+                    EmployeeAccountCharge::STATUS_ACTIVE,
+                    EmployeeAccountCharge::STATUS_ONGOING,
+                ])
+                ->sum('remaining_balance');
+
+            $cashAdvance->update([
+                'approved_amount' => $approvedAmount,
+                'status' => CashAdvance::STATUS_APPROVED,
+                'approved_by_user_id' => $actorUserId,
+                'approved_at' => now(),
+                'remarks' => $remarks,
+                'existing_balance_amount' => round((float) $existingBalance, 2),
+            ]);
+
+            $start = $plan['start'];
+            $end = $plan['end'];
+            $charge = EmployeeAccountCharge::create([
+                'employee_id' => (int) $cashAdvance->employee_id,
+                'source_type' => EmployeeAccountCharge::SOURCE_CASH_ADVANCE,
+                'source_id' => (int) $cashAdvance->id,
+                'deduction_id' => $deductionId,
+                'original_amount' => (float) $cashAdvance->requested_amount,
+                'approved_amount' => $approvedAmount,
+                'paid_amount' => 0,
+                'remaining_balance' => $approvedAmount,
+                'deduction_per_payroll' => $plan['regular_amortization'],
+                'amortization_basis' => 'calendar_term',
+                'number_of_payments' => $plan['installments'],
+                'successful_deduction_count' => 0,
+                'skipped_payroll_count' => 0,
+                'additional_recurring_deduction' => 0,
+                'carryover_amount' => 0,
+                'start_deduction_date' => $start['canonical_date'],
+                'deduction_interval_days' => $this->scheduleCalculator->intervalFromFrequency($plan['deduction_frequency']),
+                'deduction_frequency' => $plan['deduction_frequency'],
+                'schedule_mode' => 'canonical_term',
+                'retention_amount' => 0,
+                'start_month' => $start['month'],
+                'start_year' => $start['year'],
+                'start_pay_period' => $coverageType === 'weekly' ? $start['display_period'] : $start['payroll_period'],
+                'end_month' => $end['month'],
+                'end_year' => $end['year'],
+                'end_pay_period' => $coverageType === 'weekly' ? $end['display_period'] : $end['payroll_period'],
+                'cash_advance_coverage_type' => $coverageType,
+                'cash_advance_payable_term_months' => $termMonths,
+                'status' => EmployeeAccountCharge::STATUS_APPROVED,
+                'authorized_for_deduction' => true,
+                'authorized_at' => $cashAdvance->authorized_at,
+                'authorized_by_user_id' => $cashAdvance->authorized_by_user_id,
+                'approved_by_user_id' => $actorUserId,
+                'approved_at' => now(),
+                'remarks' => $remarks,
+                'created_by' => $actorUserId,
+                'updated_by' => $actorUserId,
+            ]);
+
+            foreach ($selectedPeriods as $period) {
+                CashAdvancePeriodSelection::create([
+                    'employee_account_charge_id' => $charge->id,
+                    'coverage_type' => $coverageType,
+                    'payroll_period' => $period,
+                ]);
+            }
+
+            $this->generateCanonicalScheduleFromPlan($charge, $plan['occurrences']);
+
+            $this->writeHistory(
+                charge: $charge,
+                cashAdvance: $cashAdvance,
+                action: 'request_approved',
+                description: sprintf(
+                    'Approved cash advance request with %s-month calendar term: cash_advance_id=%d, approved_amount=%s, payments=%d.',
+                    $termMonths,
+                    (int) $cashAdvance->id,
+                    number_format($approvedAmount, 2, '.', ''),
+                    $plan['installments'],
+                ),
+                newValues: $charge->fresh()->toArray(),
+                actorUserId: $actorUserId,
+            );
+
+            $this->writeHistory(
+                charge: $charge,
+                cashAdvance: $cashAdvance,
+                action: 'amortization_schedule_created',
+                description: sprintf(
+                    'Created Cash Advance calendar-term schedule: start=%s, end=%s, coverage=%s, payments=%d.',
+                    $start['label'],
+                    $end['label'],
+                    $coverageType,
+                    $plan['installments'],
+                ),
+                newValues: $charge->schedules()->get()->toArray(),
+                actorUserId: $actorUserId,
+            );
+
+            return $charge->fresh(['schedules', 'cashAdvancePeriodSelections']);
+        });
+    }
+
     public function rejectCashAdvance(CashAdvance $cashAdvance, string $reason, ?int $actorUserId = null): void
     {
         $actorUserId ??= Auth::id();
+
+        if ($cashAdvance->isHeldByFilingGate()) {
+            throw ValidationException::withMessages([
+                'status' => 'This Cash Advance is held until Cash Advance filing reopens.',
+            ]);
+        }
 
         if (
             $cashAdvance->requires_manager_approval
@@ -457,7 +673,7 @@ class EmployeeAccountChargeService
         $charge->schedules()->delete();
         $count = count($cutoffs);
         if ($count < 1) {
-            throw ValidationException::withMessages(['end_pay_period' => 'At least one eligible Cash Advance deduction cutoff is required.']);
+            throw ValidationException::withMessages(['end_pay_period' => 'At least one eligible Cash Advance deduction Cut-off is required.']);
         }
 
         $regular = round($approvedAmount / $count, 2);
@@ -482,6 +698,40 @@ class EmployeeAccountChargeService
                 'remaining_after' => $remaining,
                 'status' => EmployeeAccountChargeSchedule::STATUS_PENDING,
                 'due_date' => $this->scheduleDueDate($cutoff->month, $cutoff->year, $coverageType === 'weekly' ? $cutoff->period + 3 : $cutoff->cutoff, $coverageType),
+            ]);
+        }
+    }
+
+    /** @param list<array<string, mixed>> $occurrences */
+    private function generateCanonicalScheduleFromPlan(EmployeeAccountCharge $charge, array $occurrences): void
+    {
+        $charge->schedules()->delete();
+        $count = count($occurrences);
+        if ($count < 1) {
+            throw ValidationException::withMessages(['payable_term_months' => 'At least one eligible Cash Advance payroll period is required.']);
+        }
+
+        $remaining = round((float) $charge->approved_amount, 2);
+        $regular = round((float) $charge->deduction_per_payroll, 2);
+        $coverageType = (string) $charge->cash_advance_coverage_type;
+
+        foreach ($occurrences as $index => $occurrence) {
+            $amount = $index === $count - 1 ? $remaining : min($regular, $remaining);
+            $remaining = round($remaining - $amount, 2);
+            EmployeeAccountChargeSchedule::create([
+                'employee_account_charge_id' => (int) $charge->id,
+                'installment_sequence' => $index + 1,
+                'scheduled_deduction_date' => $occurrence['canonical_date'],
+                'payroll_month' => $occurrence['month'],
+                'payroll_year' => $occurrence['year'],
+                'payroll_period' => $occurrence['payroll_period'],
+                'payroll_coverage_type' => $coverageType,
+                'scheduled_amount' => round($amount, 2),
+                'normal_amount' => round($amount, 2),
+                'deducted_amount' => 0,
+                'remaining_after' => $remaining,
+                'status' => EmployeeAccountChargeSchedule::STATUS_PENDING,
+                'due_date' => $occurrence['canonical_date'],
             ]);
         }
     }

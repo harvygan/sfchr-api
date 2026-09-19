@@ -80,11 +80,11 @@ class EmployeeAccountChargeSchedule extends Model
         }
 
         if ($this->payroll_year && $this->payroll_month && in_array((int) $this->payroll_period, [1, 2], true)) {
-            return (new PayrollCutoff(
+            return str_replace('Cutoff', 'Cut-off', (new PayrollCutoff(
                 (int) $this->payroll_year,
                 (int) $this->payroll_month,
                 (int) $this->payroll_period
-            ))->label();
+            ))->label());
         }
 
         return optional($this->scheduled_deduction_date)->format('Y-m-d') ?? '';

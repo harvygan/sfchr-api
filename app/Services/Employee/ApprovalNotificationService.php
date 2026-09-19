@@ -448,6 +448,7 @@ class ApprovalNotificationService
     private function pendingCashAdvanceRequestItemKeys(EmployeeModel $employee): array
     {
         return CashAdvance::query()
+            ->actionable()
             ->where(function ($query) use ($employee) {
                 $query->where(function ($new) use ($employee) {
                     $new->whereIn('workflow_version', [CashAdvance::WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1, CashAdvance::WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2])

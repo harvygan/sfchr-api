@@ -45,7 +45,15 @@ class EmployeeAccountChargeDeductionService
             ->whereIn('employee_id', $employeeIds->all())
             ->where('payroll_month', $month)
             ->where('payroll_year', $year)
-            ->where('payroll_period', $period)
+            ->when($period === 3, function ($query): void {
+                $query->where(function ($scope): void {
+                    $scope->where('payroll_period', 3)
+                        ->orWhere(function ($cashAdvance): void {
+                            $cashAdvance->whereIn('payroll_period', [1, 2])
+                                ->whereHas('accountCharge', fn ($charge) => $charge->where('source_type', EmployeeAccountCharge::SOURCE_CASH_ADVANCE));
+                        });
+                });
+            }, fn ($query) => $query->where('payroll_period', $period))
             ->where('status', EmployeeAccountChargeDeduction::STATUS_POSTED)
             ->get();
 
@@ -175,7 +183,7 @@ class EmployeeAccountChargeDeductionService
         if ($coverageType === 'weekly' && !in_array($period, [1, 2, 3, 4, 5], true)) {
             return collect();
         }
-        if ($coverageType !== 'weekly' && !in_array($period, [1, 2], true)) {
+        if ($coverageType !== 'weekly' && !in_array($period, [1, 2, 3], true)) {
             return collect();
         }
 
@@ -206,8 +214,10 @@ class EmployeeAccountChargeDeductionService
                 // Canonical account-charge schedules are owned by payroll
                 // year + month + post period. Coverage type and dates remain
                 // audit metadata and must not suppress a matching schedule.
-                $schedulePeriod = $coverageType === 'weekly' ? $period + 3 : $period;
-                $schedules = $charge->schedules()->where('payroll_month', $month)->where('payroll_year', $year)->where('payroll_period', $schedulePeriod)
+                $schedulePeriods = $coverageType === 'weekly'
+                    ? [$period + 3]
+                    : ($period === 3 && $charge->source_type === EmployeeAccountCharge::SOURCE_CASH_ADVANCE ? [1, 2] : [$period]);
+                $schedules = $charge->schedules()->where('payroll_month', $month)->where('payroll_year', $year)->whereIn('payroll_period', $schedulePeriods)
                     ->when(Schema::hasColumn('employee_account_charge_schedules', 'payroll_coverage_type'), function ($query) use ($coverageType) {
                         if ($coverageType === 'weekly') {
                             $query->where('payroll_coverage_type', 'weekly');
@@ -221,7 +231,10 @@ class EmployeeAccountChargeDeductionService
                             });
                         }
                     })
-                    ->whereIn('status', [EmployeeAccountChargeSchedule::STATUS_PENDING, EmployeeAccountChargeSchedule::STATUS_PARTIAL])->get();
+                    ->whereIn('status', [EmployeeAccountChargeSchedule::STATUS_PENDING, EmployeeAccountChargeSchedule::STATUS_PARTIAL])
+                    ->orderBy('payroll_period')
+                    ->orderBy('installment_sequence')
+                    ->get();
             }
             if ($schedules->isEmpty()) continue;
 
@@ -250,6 +263,9 @@ class EmployeeAccountChargeDeductionService
                     'employee_account_charge_schedule_id' => (int) $dueRow['schedule']->id,
                     'charge_source_type' => (string) $charge->source_type,
                     'payroll_run_key' => $payrollRunKey,
+                    'atomic_payroll_period' => $coverageType === 'cutoff' && $period === 3
+                        ? (int) $dueRow['schedule']->payroll_period
+                        : $period,
                 ]);
             }
         }

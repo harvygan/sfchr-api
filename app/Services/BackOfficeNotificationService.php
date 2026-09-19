@@ -254,6 +254,7 @@ final class BackOfficeNotificationService
 
             self::CATEGORY_CASH_ADVANCE => array_merge(
                 CashAdvance::query()
+                    ->actionable()
                     ->where('status', CashAdvance::STATUS_PENDING)
                     ->where(function ($query) {
                         $query->whereNull('requires_manager_approval')

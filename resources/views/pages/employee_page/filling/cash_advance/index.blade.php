@@ -34,6 +34,11 @@
                 Only regular employees can file a cash advance request. Please coordinate with HR/Admin if your employee status needs updating.
             </div>
         @endunless
+        @if($cashAdvanceFilingStatus === 'closed')
+            <div class="alert alert-info rounded-0 mb-0">
+                Cash Advance filing is currently closed. Priority purposes may proceed; other requests can still be filed but will be held until filing reopens.
+            </div>
+        @endif
         <div class="card-body">
             <div class="employee-filing-filters">
                 <div class="row g-3 align-items-end">
@@ -96,12 +101,26 @@
                     <input type="number" min="1" step="0.01" class="form-control" name="requested_amount" id="requestedAmount" required>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label fw-semibold">Purpose / Reason</label>
-                    <textarea class="form-control" name="purpose" id="purpose" rows="4" required></textarea>
+                    <label class="form-label fw-semibold">Purpose</label>
+                    <select class="form-select" name="purpose_id" id="purposeId" required>
+                        <option value="">Select a purpose</option>
+                        @foreach($cashAdvancePurposes as $purpose)
+                            <option value="{{ $purpose->id }}" data-requires-specify="{{ $purpose->requires_specify ? '1' : '0' }}">{{ $purpose->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="mb-3" id="purposeSpecifyGroup" hidden aria-hidden="true">
+                    <label class="form-label fw-semibold">Specify <span class="text-muted">(required when configured)</span></label>
+                    <textarea class="form-control" name="purpose_specify" id="purposeSpecify" rows="3" maxlength="4000" disabled></textarea>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label fw-semibold">Preferred Terms</label>
-                    <input type="text" class="form-control" name="preferred_terms" id="preferredTerms" placeholder="Example: deduct every payroll for 3 months">
+                    <label class="form-label fw-semibold">Payable Term</label>
+                    <select class="form-select" name="payable_term_months" id="payableTermMonths" required>
+                        <option value="">Select a term</option>
+                        @for($months = 4; $months <= 24; $months++)
+                            <option value="{{ $months }}">{{ $months }} month{{ $months === 1 ? '' : 's' }}</option>
+                        @endfor
+                    </select>
                 </div>
                 <div class="mb-3">
                     <label class="form-label fw-semibold">Approved By</label>
@@ -163,7 +182,7 @@
                     <div class="filing-section-title">Adjustment Details</div>
                 <div class="row g-3">
                     <div class="col-md-4"><label class="form-label fw-semibold">Requested Amount</label><input type="number" min="0.01" step="0.01" class="form-control" name="requested_amount" id="additionalRequestedAmount" required></div>
-                    <div class="col-md-4"><label class="form-label fw-semibold">Effective Cutoff</label><select class="form-select" name="requested_effective_cutoff" id="additionalEffectiveCutoff" required><option value="">Select an available cutoff</option></select></div>
+                    <div class="col-md-4"><label class="form-label fw-semibold">Effective Cut-off</label><select class="form-select" name="requested_effective_cutoff" id="additionalEffectiveCutoff" required><option value="">Select an available Cut-off</option></select></div>
                     <div class="col-md-4"><label class="form-label fw-semibold">Current Balance</label><div class="form-control-plaintext fw-semibold" id="additionalBalance"></div></div>
                     <div class="col-12"><label class="form-label fw-semibold">Reason</label><textarea class="form-control" name="employee_reason" id="additionalEmployeeReason" rows="3" required></textarea></div>
                     <div class="col-12 form-check ms-2"><input class="form-check-input" type="checkbox" name="authorization_confirmed" value="1" id="additionalAuthorization" required><label class="form-check-label" for="additionalAuthorization">I authorize this additional recurring salary deduction.</label></div>
@@ -190,6 +209,7 @@ window.pageConfig = {
     },
     csrfToken: @json(csrf_token()),
     canFileCashAdvance: @json($canFileCashAdvance),
+    cashAdvanceFilingStatus: @json($cashAdvanceFilingStatus),
     canPrint: @json(auth()->user()?->can('employee cash advance print') ?? false)
 };
 </script>

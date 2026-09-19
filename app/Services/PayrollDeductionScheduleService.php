@@ -60,8 +60,8 @@ final class PayrollDeductionScheduleService
     {
         if (!$this->permits($frequency, $end->cutoff)) {
             $message = $this->normalizeFrequency($frequency) === self::FREQUENCY_MONTHLY_FIRST_CUTOFF
-                ? 'The selected frequency requires the End cutoff to be the 15th cutoff.'
-                : 'The selected frequency requires the End cutoff to be the 30th cutoff.';
+                ? 'The selected frequency requires the End Cut-off to be the 15th Cut-off.'
+                : 'The selected frequency requires the End Cut-off to be the 30th Cut-off.';
             throw ValidationException::withMessages(['end_pay_period' => $message]);
         }
     }
@@ -83,7 +83,7 @@ final class PayrollDeductionScheduleService
         $this->assertEndCompatible($frequency, $end);
         $start = $this->nextEligible($start, $frequency);
         if ($start->compare($end) > 0) {
-            throw ValidationException::withMessages(['end_pay_period' => 'The End Month/Cutoff must include at least one available deduction cutoff.']);
+            throw ValidationException::withMessages(['end_pay_period' => 'The End Month/Cut-off must include at least one available deduction Cut-off.']);
         }
 
         $rows = [];
@@ -94,7 +94,7 @@ final class PayrollDeductionScheduleService
         }
 
         if ($rows === []) {
-            throw ValidationException::withMessages(['end_pay_period' => 'No eligible payroll cutoff exists within the selected schedule.']);
+            throw ValidationException::withMessages(['end_pay_period' => 'No eligible payroll Cut-off exists within the selected schedule.']);
         }
 
         return $rows;
@@ -219,7 +219,7 @@ final class PayrollDeductionScheduleService
         $frequency = $this->normalizeFrequency($frequency);
         if (!$this->permits($frequency, $cutoff->cutoff)) {
             throw ValidationException::withMessages([
-                'start_cutoff' => sprintf('The selected %s cutoff is not valid for this deduction frequency.', $cutoff->cutoff === 1 ? '15th' : '30th'),
+                'start_cutoff' => sprintf('The selected %s Cut-off is not valid for this deduction frequency.', $cutoff->cutoff === 1 ? '15th' : '30th'),
             ]);
         }
 
@@ -232,12 +232,12 @@ final class PayrollDeductionScheduleService
             && $this->isReleasedForEmployee($employeeId, new PayrollCutoff($cutoff->year, $cutoff->month, 2));
         if ($bothReleased) {
             throw ValidationException::withMessages([
-                'start_cutoff' => sprintf('Both payroll cutoffs for %s have already been released. Select another month.', $this->monthYearLabel($cutoff)),
+                'start_cutoff' => sprintf('Both payroll Cut-offs for %s have already been released. Select another month.', $this->monthYearLabel($cutoff)),
             ]);
         }
 
         throw ValidationException::withMessages([
-            'start_cutoff' => sprintf('The selected %s cutoff for %s has already been released. Select another available start cutoff.', $cutoff->cutoff === 1 ? '15th' : '30th', $this->monthYearLabel($cutoff)),
+            'start_cutoff' => sprintf('The selected %s Cut-off for %s has already been released. Select another available start Cut-off.', $cutoff->cutoff === 1 ? '15th' : '30th', $this->monthYearLabel($cutoff)),
         ]);
     }
 

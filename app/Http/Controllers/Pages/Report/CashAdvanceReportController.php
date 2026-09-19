@@ -11,6 +11,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 
 class CashAdvanceReportController extends Controller
 {
@@ -35,8 +36,13 @@ class CashAdvanceReportController extends Controller
             'date_to' => ['nullable', 'date'],
         ]);
 
+        $relations = ['employee', 'operationsManager', 'employeeAccountCharge.schedules'];
+        if (Schema::hasTable('cash_advance_period_selections')) {
+            $relations[] = 'employeeAccountCharge.cashAdvancePeriodSelections';
+        }
+
         $rows = CashAdvance::query()
-            ->with(['employee', 'operationsManager', 'employeeAccountCharge.schedules'])
+            ->with($relations)
             ->when(filled($validated['status'] ?? null) && $validated['status'] !== 'all', fn ($query) => $query->where('status', $validated['status']))
             ->when(filled($validated['date_from'] ?? null), fn ($query) => $query->whereDate('requested_at', '>=', $validated['date_from']))
             ->when(filled($validated['date_to'] ?? null), fn ($query) => $query->whereDate('requested_at', '<=', $validated['date_to']))
@@ -52,6 +58,15 @@ class CashAdvanceReportController extends Controller
                 'base_deduction' => (float) ($cashAdvance->employeeAccountCharge?->deduction_per_payroll ?? 0),
                 'additional_recurring_deduction' => (float) ($cashAdvance->employeeAccountCharge?->additional_recurring_deduction ?? 0),
                 'effective_recurring_deduction' => round((float) ($cashAdvance->employeeAccountCharge?->deduction_per_payroll ?? 0) + (float) ($cashAdvance->employeeAccountCharge?->additional_recurring_deduction ?? 0), 2),
+                'purpose' => $cashAdvance->purpose_name_snapshot ?: $cashAdvance->purpose,
+                'purpose_specify' => $cashAdvance->purpose_specify,
+                'filing_gate_status' => $cashAdvance->filing_gate_status ?: CashAdvance::FILING_GATE_ACTIONABLE,
+                'coverage_type' => $cashAdvance->employeeAccountCharge?->cash_advance_coverage_type,
+                'coverage_label' => $cashAdvance->employeeAccountCharge?->cashAdvanceCoverageLabel() ?? 'Legacy',
+                'payable_term_months' => $cashAdvance->payable_term_months ? (int) $cashAdvance->payable_term_months : null,
+                'selected_periods' => Schema::hasTable('cash_advance_period_selections')
+                    ? ($cashAdvance->employeeAccountCharge?->cashAdvancePeriodSelections?->pluck('payroll_period')->map(fn ($period) => (int) $period)->values()->all() ?? [])
+                    : [],
                 'start_deduction_date' => optional($cashAdvance->employeeAccountCharge?->start_deduction_date)->format('Y-m-d'),
                 'start_cutoff_label' => $cashAdvance->employeeAccountCharge?->startCutoffLabel() ?? '',
                 'end_cutoff_label' => $cashAdvance->employeeAccountCharge?->endCutoffLabel() ?? '',

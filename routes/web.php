@@ -2437,6 +2437,18 @@ Route::prefix('transaction')
                 ->name('deductions')
                 ->middleware('permission:transaction cash advance');
 
+            Route::get('/setup', 'setup')
+                ->name('setup')
+                ->middleware('permission:transaction cash advance setup manage');
+
+            Route::post('/setup/filing-status', 'saveFilingSettings')
+                ->name('setup.filing_status.save')
+                ->middleware('permission:transaction cash advance setup manage');
+
+            Route::post('/setup/purposes', 'savePurpose')
+                ->name('setup.purposes.save')
+                ->middleware('permission:transaction cash advance setup manage');
+
             Route::get('/print-settings', 'printSettings')
                 ->name('print_settings')
                 ->middleware('permission:cash advance print settings manage');

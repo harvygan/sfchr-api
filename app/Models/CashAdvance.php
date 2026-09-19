@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\UserManagement\UserModel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 
 class CashAdvance extends Model
 {
@@ -20,6 +22,8 @@ class CashAdvance extends Model
     public const MANAGER_STATUS_REJECTED = 'rejected';
     public const WORKFLOW_DEPARTMENT_HEAD_SUBSTITUTE_V1 = 'department_head_substitute_v1';
     public const WORKFLOW_BRANCH_DEPARTMENT_APPROVER_V2 = 'branch_department_approver_v2';
+    public const FILING_GATE_ACTIONABLE = 'actionable';
+    public const FILING_GATE_HELD = 'held';
 
     protected $table = 'cash_advances';
 
@@ -55,6 +59,16 @@ class CashAdvance extends Model
         'rejected_at',
         'rejected_reason',
         'remarks',
+        'cash_advance_purpose_id',
+        'purpose_name_snapshot',
+        'purpose_is_priority_snapshot',
+        'purpose_specify',
+        'payable_term_months',
+        'filing_gate_status',
+        'held_at',
+        'released_at',
+        'hold_reason',
+        'released_by_user_id',
     ];
 
     protected $casts = [
@@ -77,6 +91,12 @@ class CashAdvance extends Model
         'approved_at' => 'datetime',
         'rejected_by_user_id' => 'integer',
         'rejected_at' => 'datetime',
+        'cash_advance_purpose_id' => 'integer',
+        'purpose_is_priority_snapshot' => 'boolean',
+        'payable_term_months' => 'integer',
+        'held_at' => 'datetime',
+        'released_at' => 'datetime',
+        'released_by_user_id' => 'integer',
     ];
 
     public function usesDepartmentApproverWorkflow(): bool
@@ -90,6 +110,32 @@ class CashAdvance extends Model
     public function employee()
     {
         return $this->belongsTo(EmployeeModel::class, 'employee_id', 'id');
+    }
+
+    public function scopeActionable(Builder $query): Builder
+    {
+        if (Schema::hasColumn($this->getTable(), 'filing_gate_status')) {
+            $query->where($this->getTable() . '.filing_gate_status', self::FILING_GATE_ACTIONABLE);
+        }
+
+        return $query;
+    }
+
+    public function isHeldByFilingGate(): bool
+    {
+        return (string) $this->filing_gate_status === self::FILING_GATE_HELD;
+    }
+
+    public function filingGateLabel(): string
+    {
+        return $this->isHeldByFilingGate()
+            ? 'Held until Cash Advance filing reopens'
+            : 'Actionable';
+    }
+
+    public function configuredPurpose()
+    {
+        return $this->belongsTo(CashAdvancePurpose::class, 'cash_advance_purpose_id');
     }
 
     public function authorizedBy()

@@ -6,18 +6,24 @@ namespace App\Http\Controllers\Pages\Transactions;
 
 use App\Http\Controllers\Controller;
 use App\Models\CashAdvance;
+use App\Models\CashAdvancePurpose;
 use App\Models\DeductionModel;
 use App\Models\EmployeeModel;
 use App\Services\EmployeeAccountChargeService;
 use App\Services\CashAdvancePrintService;
 use App\Models\CashAdvanceAdditionalDeductionRequest;
 use App\Services\CashAdvanceAdditionalDeductionService;
+use App\Services\CashAdvanceCanonicalScheduleService;
+use App\Services\CashAdvanceFilingService;
+use App\Services\CashAdvancePurposeService;
 use App\Services\PayrollDeductionScheduleService;
 use App\ValueObjects\PayrollCutoff;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 
 class CashAdvanceController extends Controller
 {
@@ -26,17 +32,83 @@ class CashAdvanceController extends Controller
         private readonly CashAdvancePrintService $printService
         ,private readonly CashAdvanceAdditionalDeductionService $additionalDeductionService
         ,private readonly PayrollDeductionScheduleService $cutoffSchedule
+        ,private readonly CashAdvanceCanonicalScheduleService $canonicalSchedule
+        ,private readonly CashAdvancePurposeService $purposeService
+        ,private readonly CashAdvanceFilingService $filingService
     ) {
         $this->middleware('permission:transaction cash advance')->only(['index', 'list', 'show', 'schedule', 'history', 'employees', 'deductions']);
         $this->middleware('permission:transaction cash advance approve')->only(['approve']);
         $this->middleware('permission:transaction cash advance reject')->only(['reject']);
         $this->middleware('permission:cash advance print')->only(['print']);
         $this->middleware('permission:cash advance print settings manage')->only(['printSettings', 'savePrintSettings']);
+        $this->middleware('permission:transaction cash advance setup manage')->only(['setup', 'saveFilingSettings', 'savePurpose']);
     }
 
     public function index(): View
     {
-        return view('pages.transaction.cash_advance');
+        return view('pages.transaction.cash_advance', [
+            'cashAdvanceFilingStatus' => $this->filingService->status(),
+        ]);
+    }
+
+    public function setup(): View
+    {
+        return view('pages.transaction.cash_advance_setup', [
+            'cashAdvanceFilingStatus' => $this->filingService->status(),
+            'cashAdvancePurposes' => $this->purposeService->all(),
+        ]);
+    }
+
+    public function saveFilingSettings(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'filing_status' => ['required', 'string', 'in:open,closed'],
+        ]);
+        $released = $this->filingService->updateStatus($validated['filing_status'], Auth::id());
+
+        return response()->json([
+            'status' => true,
+            'message' => $released > 0
+                ? sprintf('Cash Advance filing reopened and %d held request(s) released for approval.', $released)
+                : 'Cash Advance filing setting saved.',
+            'released' => $released,
+        ]);
+    }
+
+    public function savePurpose(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'id' => ['nullable', 'integer', 'exists:cash_advance_purposes,id'],
+            'code' => [
+                'required',
+                'string',
+                'max:80',
+                'regex:/^[a-z0-9_\-]+$/',
+                Rule::unique('cash_advance_purposes', 'code')->ignore($request->input('id')),
+            ],
+            'name' => ['required', 'string', 'max:160', 'not_regex:/^\s*$/'],
+            'is_active' => ['nullable', 'boolean'],
+            'is_priority' => ['nullable', 'boolean'],
+            'requires_specify' => ['nullable', 'boolean'],
+        ]);
+
+        $purpose = isset($validated['id'])
+            ? CashAdvancePurpose::query()->findOrFail($validated['id'])
+            : new CashAdvancePurpose();
+        $purpose->fill([
+            'code' => strtolower(trim($validated['code'])),
+            'name' => trim($validated['name']),
+            'is_active' => (bool) ($validated['is_active'] ?? false),
+            'is_priority' => (bool) ($validated['is_priority'] ?? false),
+            'requires_specify' => (bool) ($validated['requires_specify'] ?? false),
+            'updated_by_user_id' => Auth::id(),
+        ]);
+        if (! $purpose->exists) {
+            $purpose->created_by_user_id = Auth::id();
+        }
+        $purpose->save();
+
+        return response()->json(['status' => true, 'message' => 'Cash Advance purpose saved.', 'data' => $purpose]);
     }
 
     public function list(Request $request): JsonResponse
@@ -51,7 +123,7 @@ class CashAdvanceController extends Controller
         $keyword = trim((string) ($validated['employee'] ?? ''));
 
         $rows = CashAdvance::query()
-            ->with(['employee', 'operationsManager', 'approvedByEmployee', 'employeeAccountCharge.schedules', 'employeeAccountCharge.additionalDeductionRequests'])
+            ->with($this->cashAdvanceRelations())
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
                 $query->where('status', $validated['status']);
             })
@@ -82,7 +154,7 @@ class CashAdvanceController extends Controller
     public function show(int $id): JsonResponse
     {
         $cashAdvance = CashAdvance::query()
-            ->with([
+            ->with($this->cashAdvanceRelations([
                 'employee.branchDetail',
                 'employee.department',
                 'employeeAccountCharge.deduction',
@@ -93,7 +165,7 @@ class CashAdvanceController extends Controller
                 'operationsManager',
                 'approvedByEmployee',
                 'operationsManagerActionUser',
-            ])
+            ]))
             ->find($id);
 
         if (!$cashAdvance) {
@@ -112,6 +184,31 @@ class CashAdvanceController extends Controller
     public function approve(Request $request, int $id): JsonResponse
     {
         $cashAdvance = CashAdvance::query()->with('employee')->findOrFail($id);
+
+        if ($request->has('coverage_type') || $request->has('payable_term_months')) {
+            $validated = $request->validate([
+                'approved_amount' => ['required', 'numeric', 'min:0.01'],
+                'coverage_type' => ['required', 'string', 'in:cutoff,weekly'],
+                'regular_periods' => ['nullable', 'array'],
+                'regular_periods.*' => ['integer', 'in:1,2'],
+                'weekly_periods' => ['nullable', 'array'],
+                'weekly_periods.*' => ['integer', 'between:1,5'],
+                'payable_term_months' => ['required', 'integer', 'between:4,24'],
+                'deduction_id' => ['nullable', 'integer', 'exists:deduction,id'],
+                'remarks' => ['nullable', 'string', 'max:4000'],
+            ]);
+
+            $charge = $this->accountChargeService->approveCashAdvance($cashAdvance, $validated, Auth::id());
+
+            return response()->json([
+                'status' => true,
+                'message' => 'Cash Advance request approved successfully.',
+                'data' => [
+                    'cash_advance_id' => (int) $cashAdvance->id,
+                    'employee_account_charge_id' => (int) $charge->id,
+                ],
+            ]);
+        }
 
         $request->merge([
             'payroll_type' => $request->input('payroll_type', 'regular_cutoff'),
@@ -145,6 +242,49 @@ class CashAdvanceController extends Controller
     public function preview(Request $request, int $id): JsonResponse
     {
         $cashAdvance = CashAdvance::query()->findOrFail($id);
+
+        if ($request->has('coverage_type') || $request->has('payable_term_months')) {
+            $validated = $request->validate([
+                'approved_amount' => ['required', 'numeric', 'gt:0'],
+                'coverage_type' => ['required', 'string', 'in:cutoff,weekly'],
+                'regular_periods' => ['nullable', 'array'],
+                'regular_periods.*' => ['integer', 'in:1,2'],
+                'weekly_periods' => ['nullable', 'array'],
+                'weekly_periods.*' => ['integer', 'between:1,5'],
+                'payable_term_months' => ['required', 'integer', 'between:4,24'],
+            ]);
+
+            if ((float) $validated['approved_amount'] > (float) $cashAdvance->requested_amount) {
+                return response()->json(['message' => 'Approved amount cannot exceed the requested amount.'], 422);
+            }
+
+            $selectedPeriods = $this->canonicalSchedule->normalizeSelections(
+                $validated['coverage_type'],
+                regularPeriods: $validated['regular_periods'] ?? null,
+                weeklyPeriods: $validated['weekly_periods'] ?? null,
+            );
+            $plan = $this->canonicalSchedule->calculate(
+                (int) $cashAdvance->employee_id,
+                round((float) $validated['approved_amount'], 2),
+                $validated['coverage_type'],
+                $selectedPeriods,
+                (int) $validated['payable_term_months'],
+                now(),
+            );
+
+            return response()->json(['status' => true, 'data' => [
+                'start' => $plan['start'],
+                'end' => $plan['end'],
+                'installment_count' => $plan['installments'],
+                'regular_amortization' => $plan['regular_amortization'],
+                'final_amortization' => $plan['final_amortization'],
+                'coverage_type' => $plan['coverage_type'],
+                'selected_periods' => $plan['selected_periods'],
+                'payable_term_months' => $plan['payable_term_months'],
+                'occurrences' => $plan['occurrences'],
+            ]]);
+        }
+
         $request->merge([
             'payroll_type' => $request->input('payroll_type', 'regular_cutoff'),
         ]);
@@ -385,6 +525,14 @@ class CashAdvanceController extends Controller
             'requested_amount' => (float) $cashAdvance->requested_amount,
             'approved_amount' => (float) ($cashAdvance->approved_amount ?? 0),
             'purpose' => $cashAdvance->purpose,
+            'purpose_name_snapshot' => $cashAdvance->purpose_name_snapshot,
+            'purpose_is_priority_snapshot' => $cashAdvance->purpose_is_priority_snapshot === null ? null : (bool) $cashAdvance->purpose_is_priority_snapshot,
+            'purpose_specify' => $cashAdvance->purpose_specify,
+            'payable_term_months' => $cashAdvance->payable_term_months ? (int) $cashAdvance->payable_term_months : null,
+            'filing_gate_status' => $cashAdvance->filing_gate_status ?: CashAdvance::FILING_GATE_ACTIONABLE,
+            'filing_gate_label' => $cashAdvance->filingGateLabel(),
+            'held_at' => optional($cashAdvance->held_at)->format('Y-m-d H:i:s'),
+            'released_at' => optional($cashAdvance->released_at)->format('Y-m-d H:i:s'),
             'preferred_terms' => $cashAdvance->preferred_terms,
             'authorized_for_deduction' => (bool) $cashAdvance->authorized_for_deduction,
             'authorized_at' => optional($cashAdvance->authorized_at)->format('Y-m-d H:i:s'),
@@ -403,6 +551,12 @@ class CashAdvanceController extends Controller
             'deduction_interval_days' => (int) ($charge?->deduction_interval_days ?? 0),
             'deduction_frequency' => $charge?->resolvedDeductionFrequency(),
             'deduction_frequency_label' => $charge?->deductionFrequencyLabel() ?? 'Legacy',
+            'coverage_type' => $charge?->cash_advance_coverage_type,
+            'coverage_label' => $charge?->cashAdvanceCoverageLabel() ?? 'Legacy',
+            'cash_advance_payable_term_months' => $charge?->cash_advance_payable_term_months ? (int) $charge->cash_advance_payable_term_months : null,
+            'selected_periods' => Schema::hasTable('cash_advance_period_selections')
+                ? ($charge?->cashAdvancePeriodSelections?->pluck('payroll_period')->map(fn ($period) => (int) $period)->values()->all() ?? [])
+                : [],
             'effective_recurring_deduction' => round((float) ($charge?->deduction_per_payroll ?? 0) + (float) ($charge?->additional_recurring_deduction ?? 0), 2),
             'additional_deduction_effective_date' => optional($charge?->additional_deduction_effective_date)->format('Y-m-d'),
             'additional_deduction_effective_cutoff_label' => $this->additionalDeductionService->cutoffLabelForDate($charge?->additional_deduction_effective_date),
@@ -475,6 +629,23 @@ class CashAdvanceController extends Controller
         return $payload;
     }
 
+    /** @param list<string> $baseRelations @return list<string> */
+    private function cashAdvanceRelations(array $baseRelations = []): array
+    {
+        $relations = $baseRelations !== []
+            ? $baseRelations
+            : ['employee', 'operationsManager', 'approvedByEmployee', 'employeeAccountCharge.schedules', 'employeeAccountCharge.additionalDeductionRequests'];
+
+        if (Schema::hasTable('cash_advance_period_selections')) {
+            $relations[] = 'employeeAccountCharge.cashAdvancePeriodSelections';
+        }
+        if (Schema::hasTable('cash_advance_purposes')) {
+            $relations[] = 'configuredPurpose';
+        }
+
+        return $relations;
+    }
+
     private function cutoffLabel(mixed $year, mixed $month, mixed $period): string
     {
         if (!is_numeric($year) || !is_numeric($month) || !is_numeric($period)) {
@@ -482,7 +653,7 @@ class CashAdvanceController extends Controller
         }
 
         try {
-            return (new PayrollCutoff((int) $year, (int) $month, (int) $period))->label();
+            return str_replace('Cutoff', 'Cut-off', (new PayrollCutoff((int) $year, (int) $month, (int) $period))->label());
         } catch (\InvalidArgumentException) {
             return '';
         }

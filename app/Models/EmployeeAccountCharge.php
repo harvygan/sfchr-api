@@ -71,6 +71,8 @@ class EmployeeAccountCharge extends Model
         'remarks',
         'created_by',
         'updated_by',
+        'cash_advance_coverage_type',
+        'cash_advance_payable_term_months',
     ];
 
     protected $casts = [
@@ -109,6 +111,7 @@ class EmployeeAccountCharge extends Model
         'rejected_at' => 'datetime',
         'created_by' => 'integer',
         'updated_by' => 'integer',
+        'cash_advance_payable_term_months' => 'integer',
     ];
 
     public function employee()
@@ -133,7 +136,7 @@ class EmployeeAccountCharge extends Model
     {
         return match ($this->resolvedDeductionFrequency()) {
             self::FREQUENCY_SEMI_MONTHLY => 'Every Payroll — 15th and Month-End',
-            self::FREQUENCY_MONTHLY_FIRST_CUTOFF => 'Monthly — 15th Cutoff Only',
+            self::FREQUENCY_MONTHLY_FIRST_CUTOFF => 'Monthly — 15th Cut-off Only',
             self::FREQUENCY_MONTHLY_MONTH_END => 'Monthly — Month-End Only',
             self::FREQUENCY_WEEKLY => 'Weekly — Every Payroll Period',
             default => 'Legacy',
@@ -163,7 +166,7 @@ class EmployeeAccountCharge extends Model
 
         if (!in_array((int) $period, [1, 2], true)) return '';
 
-        return (new PayrollCutoff((int) $year, (int) $month, (int) $period))->label();
+        return str_replace('Cutoff', 'Cut-off', (new PayrollCutoff((int) $year, (int) $month, (int) $period))->label());
     }
 
     public function deduction()
@@ -212,5 +215,15 @@ class EmployeeAccountCharge extends Model
     public function additionalDeductionRequests()
     {
         return $this->hasMany(CashAdvanceAdditionalDeductionRequest::class, 'employee_account_charge_id');
+    }
+
+    public function cashAdvancePeriodSelections()
+    {
+        return $this->hasMany(CashAdvancePeriodSelection::class, 'employee_account_charge_id', 'id');
+    }
+
+    public function cashAdvanceCoverageLabel(): string
+    {
+        return $this->cash_advance_coverage_type === 'weekly' ? 'Weekly' : 'Regular Cut-off';
     }
 }

@@ -32,6 +32,8 @@
                 <div><label>HIRED DATE:</label><strong>{{ $employee['hired_date'] }}</strong></div>
                 <div><label>POSITION:</label><strong>{{ $employee['position'] }}</strong></div>
                 <div><label>VALE AMOUNT:</label><strong>{{ number_format((float) $cashAdvance->requested_amount, 2) }}</strong></div>
+                <div><label>PURPOSE:</label><strong>{{ $cashAdvance->purpose_name_snapshot ?: $cashAdvance->purpose }}</strong></div>
+                @if($cashAdvance->purpose_specify)<div><label>SPECIFY:</label><strong>{{ $cashAdvance->purpose_specify }}</strong></div>@endif
             </section>
             <div class="vale-employee-signature">
                 <label>EMPLOYEE SIGNATURE:</label>
@@ -51,9 +53,11 @@
                         <div class="vale-payroll-value"><label>Planned Payments:</label><span class="line">{{ $charge?->number_of_payments ?: '' }}</span></div>
                         <div class="vale-payroll-value"><label>Additional Deduction:</label><span class="line">{{ $charge && $charge->additional_recurring_deduction > 0 ? number_format((float) $charge->additional_recurring_deduction, 2) : '' }}</span></div>
                         <div class="vale-payroll-value"><label>Effective Recurring Deduction:</label><span class="line">{{ $charge ? number_format((float) $charge->deduction_per_payroll + (float) $charge->additional_recurring_deduction, 2) : '' }}</span></div>
-                        <div class="vale-payroll-value"><label>Additional Effective Cutoff:</label><span class="line">{{ $additionalEffectiveCutoffLabel ?? '' }}</span></div>
-                        <div class="vale-payroll-value"><label>Start Deduction:</label><span class="line">{{ $charge?->start_year && $charge?->start_month && $charge?->start_pay_period ? (new \App\ValueObjects\PayrollCutoff((int) $charge->start_year, (int) $charge->start_month, (int) $charge->start_pay_period))->label() : '' }}</span></div>
-                        <div class="vale-payroll-value"><label>End Deduction:</label><span class="line">{{ $charge?->end_year && $charge?->end_month && $charge?->end_pay_period ? (new \App\ValueObjects\PayrollCutoff((int) $charge->end_year, (int) $charge->end_month, (int) $charge->end_pay_period))->label() : '' }}</span></div>
+                        <div class="vale-payroll-value"><label>Additional Effective Cut-off:</label><span class="line">{{ $additionalEffectiveCutoffLabel ?? '' }}</span></div>
+                        <div class="vale-payroll-value"><label>Coverage:</label><span class="line">{{ $charge?->cashAdvanceCoverageLabel() }}</span></div>
+                        <div class="vale-payroll-value"><label>Payable Term:</label><span class="line">{{ $charge?->cash_advance_payable_term_months ? $charge->cash_advance_payable_term_months . ' months' : '' }}</span></div>
+                        <div class="vale-payroll-value"><label>Start Deduction:</label><span class="line">{{ $charge?->startCutoffLabel() }}</span></div>
+                        <div class="vale-payroll-value"><label>End Deduction:</label><span class="line">{{ $charge?->endCutoffLabel() }}</span></div>
                         <div class="vale-payroll-value"><label>Deduction Frequency:</label><span class="line">{{ $charge?->deductionFrequencyLabel() }}</span></div>
                         <div class="vale-payroll-value"><label>Protected Take-Home:</label><span class="line">₱500.00 minimum; full deduction or skip</span></div>
                     </div>

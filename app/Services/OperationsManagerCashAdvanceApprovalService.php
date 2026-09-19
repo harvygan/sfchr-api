@@ -132,5 +132,11 @@ class OperationsManagerCashAdvanceApprovalService
                     : 'Only pending vale requests can be processed by the assigned Operations Manager.',
             ]);
         }
+
+        if ($cashAdvance->isHeldByFilingGate()) {
+            throw ValidationException::withMessages([
+                'status' => 'This Cash Advance is held until Cash Advance filing reopens.',
+            ]);
+        }
     }
 }

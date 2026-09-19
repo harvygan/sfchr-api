@@ -19,6 +19,14 @@ function escapeHtml(value) {
         .replaceAll("'", '&#039;');
 }
 
+function filingGateBadge(row) {
+    if (row?.filing_gate_status === 'held') {
+        return '<span class="badge bg-secondary">Held until filing reopens</span>';
+    }
+
+    return badge(row?.status);
+}
+
 function badge(status) {
     const labels = {
         pending: 'Pending',
@@ -67,6 +75,24 @@ function validationError(xhr, fallback) {
     Swal.fire('Error', xhr?.responseJSON?.message || fallback, 'error');
 }
 
+function syncPurposeSpecify() {
+    const $purpose = $('#purposeId');
+    const $selected = $purpose.find('option:selected');
+    const requiresSpecify = Boolean($selected.val())
+        && ($selected.data('requires-specify') === 1 || $selected.data('requires-specify') === '1');
+
+    $('#purposeSpecifyGroup')
+        .prop('hidden', !requiresSpecify)
+        .attr('aria-hidden', requiresSpecify ? 'false' : 'true');
+    $('#purposeSpecify')
+        .prop('disabled', !requiresSpecify)
+        .prop('required', requiresSpecify);
+
+    if (!requiresSpecify) {
+        $('#purposeSpecify').val('');
+    }
+}
+
 function initTable() {
     cashAdvanceTable = $('#cashAdvanceTable').DataTable({
         processing: false,
@@ -104,7 +130,7 @@ function loadRows() {
                     money(row.remaining_balance),
                     escapeHtml(row.requested_at || ''),
                     row.authorized_for_deduction ? '<span class="badge bg-success">Yes</span>' : '<span class="badge bg-danger">No</span>',
-                    badge(row.status),
+                    filingGateBadge(row),
                     `<div class="text-end d-flex gap-1 justify-content-end"><button type="button" class="btn btn-sm btn-outline-primary btn-view" data-id="${row.id}"><i class="bi bi-eye me-1"></i> View</button>${(row.status === 'approved' || row.status === 'ongoing') && !row.pending_additional_deduction_request ? `<button type="button" class="btn btn-sm btn-outline-warning btn-additional" data-id="${row.id}" title="Request additional recurring deduction"><i class="bi bi-plus-circle me-1"></i> Additional</button>` : ''}${CAN_PRINT ? `<a target="_blank" class="btn btn-sm btn-outline-secondary" href="${ROUTES.print.replace('__ID__', row.id)}"><i class="bi bi-printer me-1"></i> Print</a>` : ''}</div>`
                 ]);
             });
@@ -149,15 +175,15 @@ function showDetails(id) {
                     <div class="col-md-4"><small class="text-muted">Effective Recurring Deduction</small><div class="fw-semibold">${money(row.effective_recurring_deduction)}</div></div>
                     <div class="col-md-4"><small class="text-muted">Projected Remaining Payments</small><div class="fw-semibold">${escapeHtml(row.projected_remaining_payment_count || 0)}</div></div>
                     <div class="col-md-4"><small class="text-muted">Projected Completion</small><div class="fw-semibold">${escapeHtml(row.projected_completion_date || '')}</div></div>
-                    <div class="col-md-12"><small class="text-muted">Purpose</small><div>${escapeHtml(row.purpose)}</div></div>
-                    <div class="col-md-12"><small class="text-muted">Preferred Terms</small><div>${escapeHtml(row.preferred_terms || '')}</div></div>
-                    <div class="col-md-4"><small class="text-muted">Status</small><div>${badge(row.status)}</div></div>
+                    <div class="col-md-12"><small class="text-muted">Purpose</small><div>${escapeHtml(row.purpose_name_snapshot || row.purpose)}</div>${row.purpose_specify ? `<div class="small text-muted">${escapeHtml(row.purpose_specify)}</div>` : ''}</div>
+                    <div class="col-md-4"><small class="text-muted">Payable Term</small><div>${escapeHtml(row.payable_term_months ? `${row.payable_term_months} months` : row.preferred_terms || '')}</div></div>
+                    <div class="col-md-4"><small class="text-muted">Filing Gate</small><div>${filingGateBadge(row)}</div></div>
                     <div class="col-md-4"><small class="text-muted">Authorized At</small><div>${escapeHtml(row.authorized_at || '')}</div></div>
                 </div>
-                <div class="small text-muted mt-3">Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}. Schedule: ${escapeHtml(row.start_cutoff_label || row.start_deduction_date || '')} through ${escapeHtml(row.end_cutoff_label || '')}.</div>
+                <div class="small text-muted mt-3">Coverage: ${escapeHtml(row.coverage_label || 'Legacy')}. Deduction frequency: ${escapeHtml(row.deduction_frequency_label || 'Legacy')}. Schedule: ${escapeHtml(row.start_cutoff_label || row.start_deduction_date || '')} through ${escapeHtml(row.end_cutoff_label || '')}.</div>
                 ${detailTable('Projected Amortization Plan', row.schedule, [
                     { key: 'installment_sequence', label: 'No.' },
-                    { key: 'payroll_cutoff_label', label: 'Payroll Cutoff' },
+                    { key: 'payroll_cutoff_label', label: 'Payroll Cut-off' },
                     { key: 'base_amount', label: 'Base Amount' },
                     { key: 'additional_amount', label: 'Additional Amount' },
                     { key: 'projected_total', label: 'Projected Total' },
@@ -166,13 +192,13 @@ function showDetails(id) {
                 ])}
                 ${detailTable('Actual Payroll Deduction History', row.deductions, [
                     { key: 'coverage', label: 'Payroll Coverage' },
-                    { key: 'period', label: 'Payroll Cutoff' },
+                    { key: 'period', label: 'Payroll Cut-off' },
                     { key: 'amount', label: 'Deducted Amount' },
                     { key: 'status', label: 'Status' },
                     { key: 'posted_at', label: 'Posted At' }
                 ])}
                 ${detailTable('Additional Deduction Request History', row.additional_deduction_requests, [
-                    { key: 'requested_effective_cutoff_label', label: 'Effective Cutoff' }, { key: 'requested_amount', label: 'Requested' }, { key: 'approved_amount', label: 'Approved' }, { key: 'status', label: 'Status' }, { key: 'rejection_reason', label: 'Review Notes' }
+                    { key: 'requested_effective_cutoff_label', label: 'Effective Cut-off' }, { key: 'requested_amount', label: 'Requested' }, { key: 'approved_amount', label: 'Approved' }, { key: 'status', label: 'Status' }, { key: 'rejection_reason', label: 'Review Notes' }
                 ])}
             `);
             $('#cashAdvanceDetailsModal').modal('show');
@@ -195,16 +221,16 @@ function openAdditional(id) {
         request({ method: 'GET', url: ROUTES.additionalDeductionCutoffs.replace('__ID__', chargeId), successCallback: function (cutoffResponse) {
             const cutoffs = cutoffResponse.data || [];
             if (!cutoffs.length) {
-                Swal.fire('No Available Cutoff', 'This Cash Advance has no unposted, unreleased scheduled cutoff available.', 'warning');
+                Swal.fire('No Available Cut-off', 'This Cash Advance has no unposted, unreleased scheduled Cut-off available.', 'warning');
                 return;
             }
             $('#additionalChargeId').val(chargeId);
             $('#additionalBalance').text(money(additionalRequestRow.remaining_balance));
             $('#additionalRequestedAmount').val('');
-            $('#additionalEffectiveCutoff').html('<option value="">Select an available cutoff</option>' + cutoffs.map(cutoff => `<option value="${escapeHtml(cutoff.key)}">${escapeHtml(cutoff.label)}</option>`).join(''));
+            $('#additionalEffectiveCutoff').html('<option value="">Select an available Cut-off</option>' + cutoffs.map(cutoff => `<option value="${escapeHtml(cutoff.key)}">${escapeHtml(cutoff.label)}</option>`).join(''));
             $('#additionalEmployeeReason').val(''); $('#additionalAuthorization').prop('checked', false);
             $('#additionalDeductionModal').modal('show');
-        }, errorCallback: xhr => validationError(xhr, 'Failed to load available Cash Advance cutoffs.') });
+        }, errorCallback: xhr => validationError(xhr, 'Failed to load available Cash Advance Cut-offs.') });
     }, errorCallback: xhr => validationError(xhr, 'Failed to load cash advance details.') });
 }
 
@@ -217,6 +243,9 @@ $(function () {
     if (!CAN_FILE_CASH_ADVANCE) {
         $('#btnOpenCashAdvanceModal').prop('disabled', true);
     }
+
+    $('#purposeId').on('change', syncPurposeSpecify);
+    syncPurposeSpecify();
 
     if ($.fn.select2) {
         $('#cashAdvanceOperationsManager').select2({
@@ -240,21 +269,33 @@ $(function () {
             return;
         }
 
+        syncPurposeSpecify();
+        const purposeId = String($('#purposeId').val() || '').trim();
+        if (!purposeId) {
+            Swal.fire('Validation Error', 'Please select a Purpose / Reason.', 'error');
+            return;
+        }
+
         const form = this;
         if (!employeeSubmitGuardBegin(form)) {
             return;
         }
 
+        const payload = new FormData(form);
+        // Keep the configured database ID authoritative at the browser/server boundary.
+        payload.set('purpose_id', purposeId);
+
         request({
             method: 'POST',
             url: ROUTES.store,
-            data: new FormData(this),
+            data: payload,
             processData: false,
             contentType: false,
             successCallback: function (response) {
                 employeeSubmitGuardEnd(form);
                 $('#cashAdvanceModal').modal('hide');
                 $('#cashAdvanceForm')[0].reset();
+                syncPurposeSpecify();
                 Swal.fire('Saved', response.message || 'Cash advance request submitted.', 'success');
                 loadRows();
             },

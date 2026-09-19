@@ -50,6 +50,29 @@ final readonly class WeeklyPayrollPeriod
         return sprintf('%04d-%02d-%d', $this->year, $this->month, $this->period);
     }
 
+    public function hasCanonicalOccurrence(): bool
+    {
+        return $this->period < 5 || $this->daysInMonth() >= 29;
+    }
+
+    public function canonicalDate(): ?string
+    {
+        if (! $this->hasCanonicalOccurrence()) {
+            return null;
+        }
+
+        $days = $this->daysInMonth();
+        $day = $this->period === 5 ? $days : min($this->period * 7, $days);
+
+        return sprintf('%04d-%02d-%02d', $this->year, $this->month, $day);
+    }
+
+    private function daysInMonth(): int
+    {
+        return (int) (new \DateTimeImmutable(sprintf('%04d-%02d-01', $this->year, $this->month)))
+            ->format('t');
+    }
+
     public function label(): string
     {
         $month = \DateTimeImmutable::createFromFormat('!m', (string) $this->month)?->format('F') ?? (string) $this->month;

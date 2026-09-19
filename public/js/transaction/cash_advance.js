@@ -7,6 +7,7 @@ let selectedRequest = null;
 let additionalRequestTable = null;
 let selectedAdditional = null;
 let activeCashAdvanceView = 'cash_advances';
+let cashAdvanceScheduleRequestSequence = 0;
 
 function money(value) {
     return Number(value || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -20,6 +21,14 @@ function badge(status) {
     const colors = { pending: 'warning', approved: 'info', ongoing: 'primary', fully_paid: 'success', rejected: 'danger', cancelled: 'secondary' };
     const label = status === 'rejected' ? 'Disapproved' : String(status || '').replaceAll('_', ' ');
     return `<span class="badge bg-${colors[status] || 'secondary'}">${escapeHtml(label)}</span>`;
+}
+
+function filingGateBadge(row) {
+    if (row && row.filing_gate_status === 'held') {
+        return '<span class="badge bg-secondary">Held until filing reopens</span>';
+    }
+
+    return badge(row ? row.status : '');
 }
 
 function initSelect2() {
@@ -141,7 +150,7 @@ function actionButtons(row) {
     if (PERMISSIONS.print) {
         buttons.push(`<a target="_blank" class="btn btn-sm btn-outline-secondary" href="${ROUTES.print.replace('__ID__', row.id)}" title="Print"><i class="fas fa-print"></i></a>`);
     }
-    if (row.status === 'pending' && row.authorized_for_deduction && (!row.operations_manager_status || row.operations_manager_status === 'approved') && PERMISSIONS.approve) {
+    if (row.status === 'pending' && row.filing_gate_status !== 'held' && row.authorized_for_deduction && (!row.operations_manager_status || row.operations_manager_status === 'approved') && PERMISSIONS.approve) {
         buttons.push(`
             <button
                 type="button"
@@ -153,7 +162,7 @@ function actionButtons(row) {
             </button>
         `);
     }
-    if (row.status === 'pending' && (!row.operations_manager_status || row.operations_manager_status === 'approved') && PERMISSIONS.reject) {
+    if (row.status === 'pending' && row.filing_gate_status !== 'held' && (!row.operations_manager_status || row.operations_manager_status === 'approved') && PERMISSIONS.reject) {
         buttons.push(`
             <button
                 type="button"
@@ -188,7 +197,7 @@ function loadRows() {
                 money(row.remaining_balance),
                 row.authorized_for_deduction ? '<span class="badge bg-success">Yes</span>' : '<span class="badge bg-danger">No</span>',
                 escapeHtml(row.requested_at || ''),
-                badge(row.status),
+                filingGateBadge(row),
                 actionButtons(row)
             ]);
         });
@@ -226,18 +235,18 @@ function openAdditionalReview(button) {
     $.get(ROUTES.additionalCutoffs.replace('__ID__', selectedAdditional.id)).done(function (response) {
         const cutoffs = response.data || [];
         if (!cutoffs.length) {
-            Swal.fire('Cutoff No Longer Available', 'No unposted, unreleased scheduled cutoff remains. The request cannot be approved retroactively.', 'warning');
+            Swal.fire('Cut-off No Longer Available', 'No unposted, unreleased scheduled Cut-off remains. The request cannot be approved retroactively.', 'warning');
             return;
         }
         $('#reviewAdditionalId').val(selectedAdditional.id);
         $('#reviewAdditionalAmount').val(selectedAdditional.amount);
-        $('#reviewAdditionalCutoff').html('<option value="">Select an available cutoff</option>' + cutoffs.map(cutoff => `<option value="${escapeHtml(cutoff.key)}">${escapeHtml(cutoff.label)}</option>`).join(''));
+        $('#reviewAdditionalCutoff').html('<option value="">Select an available Cut-off</option>' + cutoffs.map(cutoff => `<option value="${escapeHtml(cutoff.key)}">${escapeHtml(cutoff.label)}</option>`).join(''));
         const requestedIsAvailable = cutoffs.some(cutoff => cutoff.key === response.requested_cutoff);
         $('#reviewAdditionalCutoff').val(requestedIsAvailable ? response.requested_cutoff : '');
         $('#reviewAdditionalRemarks').val('');
-        $('#reviewAdditionalInfo').text(`${selectedAdditional.name || 'Employee'} requested ${money(selectedAdditional.amount)} effective ${response.requested_cutoff_label || selectedAdditional.cutoffLabel || 'cutoff not provided'}.${requestedIsAvailable ? '' : ' That cutoff is no longer available; explicitly select a later valid cutoff or disapprove the request.'}`);
+        $('#reviewAdditionalInfo').text(`${selectedAdditional.name || 'Employee'} requested ${money(selectedAdditional.amount)} effective ${response.requested_cutoff_label || selectedAdditional.cutoffLabel || 'Cut-off not provided'}.${requestedIsAvailable ? '' : ' That Cut-off is no longer available; explicitly select a later valid Cut-off or disapprove the request.'}`);
         $('#reviewAdditionalDeductionModal').modal('show');
-    }).fail(xhr => validationError(xhr, 'Failed to load available Cash Advance cutoffs.'));
+    }).fail(xhr => validationError(xhr, 'Failed to load available Cash Advance Cut-offs.'));
 }
 
 function amortizationPreview() {
@@ -273,7 +282,7 @@ function syncDeductionFrequency() {
     amortizationPreview();
 }
 
-function calculateCashAdvanceSchedule() {
+function calculateLegacyCashAdvanceSchedule() {
     amortizationPreview();
     const id = $('#approveCashAdvanceId').val();
     if (!id || !$('#cashAdvanceEndMonth').val()) return;
@@ -287,21 +296,78 @@ function calculateCashAdvanceSchedule() {
     }, error: xhr => validationError(xhr, 'Unable to calculate the Cash Advance schedule.') });
 }
 
+function syncCashAdvanceCoverageInputs() {
+    const weekly = $('#cashAdvanceCoverageType').val() === 'weekly';
+    $('#regularPeriodSelection').toggleClass('d-none', weekly);
+    $('#weeklyPeriodSelection').toggleClass('d-none', !weekly);
+    $('#cashAdvanceEndPeriodLabel').text(weekly ? 'End Week' : 'End Cut-Off');
+    calculateCashAdvanceSchedule();
+}
+
+function calculateCashAdvanceSchedule() {
+    const id = $('#approveCashAdvanceId').val();
+    if (!id || !$('#cashAdvancePayableTerm').val()) {
+        return;
+    }
+
+    const requestSequence = ++cashAdvanceScheduleRequestSequence;
+
+    $.ajax({
+        type: 'POST',
+        url: ROUTES.preview.replace('__ID__', id),
+        data: $('#approveCashAdvanceForm').serialize(),
+        headers: { 'X-CSRF-TOKEN': CSRF },
+        success: function (response) {
+            if (requestSequence !== cashAdvanceScheduleRequestSequence) {
+                return;
+            }
+            const data = response.data || {};
+            const start = data.start || {};
+            const end = data.end || {};
+            $('#cashAdvanceStartCutoff').val(start.label || '-');
+            $('#cashAdvanceEndMonth').val(end.year && end.month ? String(end.year) + '-' + String(end.month).padStart(2, '0') : '-');
+            $('#cashAdvanceEndCutoff').val(end.label || '-');
+            $('#cashAdvanceEndYearValue').val(end.year || '');
+            $('#cashAdvanceEndMonthValue').val(end.month || '');
+            $('#cashAdvanceEndPayPeriodValue').val(end.display_period || end.payroll_period || '');
+            $('#cashAdvanceInstallmentCount').val(data.installment_count || 0);
+            $('#cashAdvanceRegularAmortization').val(money(data.regular_amortization));
+            $('#cashAdvanceFinalAmortization').val(money(data.final_amortization));
+            $('#amortizationPreview').text((data.installment_count || 0) + ' canonical payroll installment(s). Regular: ' + money(data.regular_amortization) + '. Final: ' + money(data.final_amortization) + '.');
+        },
+        error: xhr => {
+            if (requestSequence === cashAdvanceScheduleRequestSequence) {
+                validationError(xhr, 'Unable to calculate the Cash Advance schedule.');
+            }
+        }
+    });
+}
+
 function openApprove(id) {
     $.get(ROUTES.show.replace('__ID__', id), function (response) {
         selectedRequest = response.data || {};
         $('#approveCashAdvanceId').val(id);
         $('#approvedAmount').val(selectedRequest.requested_amount || '');
+        $('#cashAdvanceCoverageType').val('cutoff');
+        $('#cashAdvancePayableTerm').val(String(selectedRequest.payable_term_months || 4));
+        $('#regularPeriodSelection input[name="regular_periods[]"]').prop('checked', true);
+        $('.cash-advance-week').prop('checked', false);
+        $('#cashAdvanceSelectAllWeeks').prop('checked', false);
+        $('#regularPeriodSelection').removeClass('d-none');
+        $('#weeklyPeriodSelection').addClass('d-none');
         $('#cashAdvancePayrollType').val('regular_cutoff');
         $('#deductionFrequency').val('semi_monthly').trigger('change');
         $('#approvalRemarks').val('');
         $('#approveCashAdvanceInfo').html(`
             <strong>${escapeHtml(selectedRequest.employee_name)}</strong><br>
             Requested: ${money(selectedRequest.requested_amount)}<br>
+            Purpose: ${escapeHtml(selectedRequest.purpose_name_snapshot || selectedRequest.purpose || '')}${selectedRequest.purpose_specify ? ` — ${escapeHtml(selectedRequest.purpose_specify)}` : ''}<br>
+            Purpose Priority: ${selectedRequest.purpose_is_priority_snapshot ? 'Yes' : 'No'}<br>
+            Requested Payable Term: ${escapeHtml(selectedRequest.payable_term_months ? `${selectedRequest.payable_term_months} months` : selectedRequest.preferred_terms || 'Legacy')}<br>
             Authorization: ${selectedRequest.authorized_for_deduction ? 'Confirmed' : 'Not authorized'}
             <br>Existing unpaid Vale balance: ${money(selectedRequest.existing_balance_amount)}
         `);
-        amortizationPreview();
+        calculateCashAdvanceSchedule();
         $('#approveCashAdvanceModal').modal('show');
     });
 }
@@ -334,11 +400,11 @@ function showDetails(id) {
                 <div class="col-md-4"><small class="text-muted">Requested</small><div class="fw-semibold">${money(row.requested_amount)}</div></div>
                 <div class="col-md-4"><small class="text-muted">Status</small><div>${badge(row.status)}</div></div>
                 <div class="col-md-4"><small class="text-muted">Effective Recurring Deduction</small><div class="fw-semibold">${money(row.effective_recurring_deduction)}</div></div>
-                <div class="col-md-4"><small class="text-muted">Additional Effective Cutoff</small><div class="fw-semibold">${escapeHtml(row.additional_deduction_effective_cutoff_label || '')}</div></div>
+                <div class="col-md-4"><small class="text-muted">Additional Effective Cut-off</small><div class="fw-semibold">${escapeHtml(row.additional_deduction_effective_cutoff_label || '')}</div></div>
                 <div class="col-md-4"><small class="text-muted">Projected Remaining Payments</small><div class="fw-semibold">${escapeHtml(row.projected_remaining_payment_count || 0)}</div></div>
                 <div class="col-md-4"><small class="text-muted">Projected Completion</small><div class="fw-semibold">${escapeHtml(row.projected_completion_date || '')}</div></div>
                 <div class="col-md-12"><small class="text-muted">Purpose</small><div>${escapeHtml(row.purpose)}</div></div>
-                <div class="col-md-12"><small class="text-muted">Preferred Terms</small><div>${escapeHtml(row.preferred_terms || '')}</div></div>
+                <div class="col-md-12"><small class="text-muted">Payable Term</small><div>${escapeHtml(row.payable_term_months ? row.payable_term_months + ' months' : row.preferred_terms || '')}</div></div>
                 <div class="col-md-4"><small class="text-muted">Operations Manager</small><div>${escapeHtml(row.operations_manager_name || '')}</div></div>
                 <div class="col-md-4"><small class="text-muted">Manager Status</small><div>${badge(row.operations_manager_status || 'legacy')}</div></div>
             </div>
@@ -384,6 +450,11 @@ $(function () {
     });
     $('#deductionFrequency').on('change', syncDeductionFrequency);
     $('#approvedAmount, #cashAdvanceEndMonth, #cashAdvanceEndCutoff, #deductionFrequency').on('change', calculateCashAdvanceSchedule);
+    $('#cashAdvanceCoverageType').on('change', syncCashAdvanceCoverageInputs);
+    $('#cashAdvancePayableTerm, #approvedAmount, input[name="regular_periods[]"], .cash-advance-week').on('change', calculateCashAdvanceSchedule);
+    $('#cashAdvanceSelectAllWeeks').on('change', function () {
+        $('.cash-advance-week').prop('checked', this.checked).trigger('change');
+    });
 
     $(document).on('click', '.btn-approve-ca', function () { openApprove($(this).data('id')); });
     $(document).on('click', '.btn-reject-ca', function () { openReject($(this).data('id')); });

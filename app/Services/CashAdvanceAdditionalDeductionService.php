@@ -52,7 +52,7 @@ class CashAdvanceAdditionalDeductionService
 
                 return [
                     'key' => $cutoff->key(),
-                    'label' => $cutoff->label(),
+                    'label' => str_replace('Cutoff', 'Cut-off', $cutoff->label()),
                     'date' => $cutoff->canonicalDate(),
                     'schedule_id' => (int) $schedule->id,
                 ];
@@ -112,7 +112,7 @@ class CashAdvanceAdditionalDeductionService
             $approvedCutoff = $approve
                 ? $this->assertEligibleCutoff($charge, $effectiveDate ?: $requestedCutoff->key(), 'approved_effective_cutoff')
                 : null;
-            if ($approve && $approvedCutoff->compare($requestedCutoff) < 0) throw ValidationException::withMessages(['approved_effective_cutoff' => 'The approved effective cutoff cannot precede the requested cutoff.']);
+            if ($approve && $approvedCutoff->compare($requestedCutoff) < 0) throw ValidationException::withMessages(['approved_effective_cutoff' => 'The approved effective Cut-off cannot precede the requested Cut-off.']);
             $effective = $approvedCutoff?->canonicalDate();
             $request->update(['status' => $approve ? CashAdvanceAdditionalDeductionRequest::STATUS_APPROVED : CashAdvanceAdditionalDeductionRequest::STATUS_REJECTED, 'approved_amount' => $approve ? $amount : null, 'approved_effective_date' => $approve ? $effective : null, 'rejection_reason' => $approve ? null : $reason, 'reviewer_remarks' => $remarks, 'reviewed_by_user_id' => Auth::id(), 'reviewed_at' => now()]);
             if ($approve) {
@@ -120,7 +120,7 @@ class CashAdvanceAdditionalDeductionService
                 $this->recalculateProjectedSchedule($charge->fresh(['additionalDeductionRequests']));
             }
             $this->accountChargeService->writeHistory($charge, $charge?->cashAdvance, $approve ? 'additional_deduction_approved' : 'additional_deduction_rejected', $approve
-                ? sprintf('Approved additional recurring deduction: charge_id=%d, amount=%0.2f, effective_cutoff=%s.', (int) ($charge?->id ?? 0), $amount, $approvedCutoff?->label())
+                ? sprintf('Approved additional recurring deduction: charge_id=%d, amount=%0.2f, effective_cutoff=%s.', (int) ($charge?->id ?? 0), $amount, str_replace('Cutoff', 'Cut-off', $approvedCutoff?->label() ?? ''))
                 : sprintf('Disapproved additional recurring deduction: charge_id=%d, reason=%s.', (int) ($charge?->id ?? 0), (string) $reason), null, $request->toArray(), Auth::id());
             return $request->fresh();
         });
@@ -158,7 +158,7 @@ class CashAdvanceAdditionalDeductionService
         $eligible = collect($this->eligibleCutoffs($charge))->firstWhere('key', $cutoff->key());
         if (! $eligible) {
             throw ValidationException::withMessages([
-                $field => 'The selected Cash Advance cutoff is no longer available. Select an unposted, unreleased scheduled cutoff.',
+                $field => 'The selected Cash Advance Cut-off is no longer available. Select an unposted, unreleased scheduled Cut-off.',
             ]);
         }
 

@@ -54,7 +54,7 @@ final class PayrollProtectedDeductionOrchestrator
     ): array {
         $protectedRunKey = self::protectedRunKey($payrollRunKey, $employeeId);
         $groups = $this->governmentLoanDeductions->groupsForEmployee($employeeId, $year, $month, $period);
-        $groups += $this->cashAdvanceGroups($employeeId, $currentCashAdvanceRows);
+        $groups += $this->cashAdvanceGroups($employeeId, $currentCashAdvanceRows, $period, $coverageType);
         $groups += $this->retentionGroups($employeeId, $currentRetentionRows);
 
         $candidates = [];
@@ -137,9 +137,10 @@ final class PayrollProtectedDeductionOrchestrator
     }
 
     /** @param iterable<object> $currentRows @return array<string, array<string, mixed>> */
-    private function cashAdvanceGroups(int $employeeId, iterable $currentRows): array
+    private function cashAdvanceGroups(int $employeeId, iterable $currentRows, int $period, string $coverageType): array
     {
         $groups = [];
+        $combinedRegular = $coverageType === 'cutoff' && $period === 3;
         foreach ($currentRows as $row) {
             if (($row->charge_source_type ?? '') !== EmployeeAccountCharge::SOURCE_CASH_ADVANCE) {
                 continue;
@@ -149,12 +150,18 @@ final class PayrollProtectedDeductionOrchestrator
             if (! $chargeId) {
                 continue;
             }
-            $key = 'cash_advance:'.$chargeId;
+            $atomicPeriod = $combinedRegular ? (int) ($row->atomic_payroll_period ?? 0) : 0;
+            $key = $combinedRegular && in_array($atomicPeriod, [1, 2], true)
+                ? 'cash_advance:'.$chargeId.':atomic:'.$atomicPeriod
+                : 'cash_advance:'.$chargeId;
             $groups[$key] ??= $this->newGroup(
                 type: ProtectedDeductionCandidate::TYPE_CASH_ADVANCE,
                 sourceId: $chargeId,
                 label: 'Cash Advance',
                 scheduleKey: 'employee_account_charge_schedule_id',
+                sequence: $combinedRegular && in_array($atomicPeriod, [1, 2], true)
+                    ? $atomicPeriod
+                    : $chargeId,
             );
             $groups[$key]['current_rows']->push($row);
             $groups[$key]['current_cents'] += MoneyCents::fromDecimal((string) ($row->amount ?? '0'));
@@ -162,15 +169,31 @@ final class PayrollProtectedDeductionOrchestrator
 
         foreach ($this->arrearsService->openCashAdvanceForEmployee($employeeId)->groupBy('employee_account_charge_id') as $chargeId => $arrears) {
             $chargeId = (int) $chargeId;
-            $key = 'cash_advance:'.$chargeId;
-            $groups[$key] ??= $this->newGroup(
-                type: ProtectedDeductionCandidate::TYPE_CASH_ADVANCE,
-                sourceId: $chargeId,
-                label: 'Cash Advance',
-                scheduleKey: 'employee_account_charge_schedule_id',
-            );
-            $groups[$key]['arrears'] = $arrears->values();
-            $groups[$key]['arrears_cents'] = $arrears->sum(fn (PayrollDeductionArrear $arrear): int => MoneyCents::fromDecimal((string) $arrear->remaining_amount));
+            $arrearGroups = $combinedRegular
+                ? $arrears->groupBy(function (PayrollDeductionArrear $arrear): int {
+                    $originalCutoff = (int) $arrear->original_cutoff;
+
+                    return in_array($originalCutoff, [1, 2], true) ? $originalCutoff : 0;
+                })
+                : collect([0 => $arrears]);
+
+            foreach ($arrearGroups as $atomicPeriod => $atomicArrears) {
+                $atomicPeriod = (int) $atomicPeriod;
+                $key = $combinedRegular && in_array($atomicPeriod, [1, 2], true)
+                    ? 'cash_advance:'.$chargeId.':atomic:'.$atomicPeriod
+                    : 'cash_advance:'.$chargeId;
+                $groups[$key] ??= $this->newGroup(
+                    type: ProtectedDeductionCandidate::TYPE_CASH_ADVANCE,
+                    sourceId: $chargeId,
+                    label: 'Cash Advance',
+                    scheduleKey: 'employee_account_charge_schedule_id',
+                    sequence: $combinedRegular && in_array($atomicPeriod, [1, 2], true)
+                        ? $atomicPeriod
+                        : $chargeId,
+                );
+                $groups[$key]['arrears'] = $atomicArrears->values();
+                $groups[$key]['arrears_cents'] = $atomicArrears->sum(fn (PayrollDeductionArrear $arrear): int => MoneyCents::fromDecimal((string) $arrear->remaining_amount));
+            }
         }
 
         return $groups;
@@ -216,13 +239,14 @@ final class PayrollProtectedDeductionOrchestrator
     }
 
     /** @return array<string, mixed> */
-    private function newGroup(string $type, int $sourceId, string $label, string $scheduleKey): array
+    private function newGroup(string $type, int $sourceId, string $label, string $scheduleKey, ?int $sequence = null): array
     {
         return [
             'type' => $type,
             'source_id' => $sourceId,
             'label' => $label,
             'schedule_key' => $scheduleKey,
+            'sequence' => $sequence ?? $sourceId,
             'current_rows' => collect(),
             'current_cents' => 0,
             'arrears' => collect(),
@@ -331,7 +355,9 @@ final class PayrollProtectedDeductionOrchestrator
 
             $originalPeriod = $group['type'] === ProtectedDeductionCandidate::TYPE_RETENTION
                 ? (int) ($row->retention_period ?? $period)
-                : ($coverageType === 'weekly' ? $period + 3 : $period);
+                : ($coverageType === 'weekly'
+                    ? $period + 3
+                    : (int) ($row->atomic_payroll_period ?? $period));
 
             $this->arrearsService->recordDeferred(new PayrollDeductionArrearRequest(
                 employeeId: $employeeId,
@@ -396,8 +422,14 @@ final class PayrollProtectedDeductionOrchestrator
 
         $charge = $arrear->accountCharge;
         $schedule = $arrear->accountChargeSchedule;
+        $atomicPeriod = $coverageType === 'weekly'
+            ? $period
+            : ((int) ($arrear->original_cutoff ?? 0) > 0 && (int) ($arrear->original_cutoff ?? 0) !== 3
+                ? (int) $arrear->original_cutoff
+                : $period);
+
         $this->accountChargeDeductions->postDeduction(
-            employeeId: $employeeId, month: $month, year: $year, period: $period,
+            employeeId: $employeeId, month: $month, year: $year, period: $atomicPeriod,
             deductionId: (int) ($charge?->deduction_id ?? 0), amount: (float) $amount,
             chargeId: (int) ($charge?->id ?? 0), scheduleId: (int) ($schedule?->id ?? 0),
             payrollRunKey: $payrollRunKey, coverageType: $coverageType, coverageFrom: $coverageFrom, coverageTo: $coverageTo,
@@ -411,6 +443,7 @@ final class PayrollProtectedDeductionOrchestrator
             'employee_account_charge_schedule_id' => (int) ($schedule?->id ?? 0),
             'charge_source_type' => EmployeeAccountCharge::SOURCE_CASH_ADVANCE,
             'payroll_run_key' => $payrollRunKey,
+            'atomic_payroll_period' => $atomicPeriod,
         ];
     }
 
@@ -457,8 +490,12 @@ final class PayrollProtectedDeductionOrchestrator
             ];
         }
 
+        $atomicPeriod = $coverageType === 'weekly'
+            ? $period
+            : (int) ($row->atomic_payroll_period ?? $period);
+
         $this->accountChargeDeductions->postDeduction(
-            employeeId: $employeeId, month: $month, year: $year, period: $period,
+            employeeId: $employeeId, month: $month, year: $year, period: $atomicPeriod,
             deductionId: (int) $row->payid, amount: (float) $row->amount,
             chargeId: (int) $row->employee_account_charge_id,
             scheduleId: (int) $row->employee_account_charge_schedule_id,
@@ -473,6 +510,7 @@ final class PayrollProtectedDeductionOrchestrator
             'employee_account_charge_schedule_id' => (int) $row->employee_account_charge_schedule_id,
             'charge_source_type' => (string) $row->charge_source_type,
             'payroll_run_key' => $payrollRunKey,
+            'atomic_payroll_period' => $atomicPeriod,
         ];
     }
 

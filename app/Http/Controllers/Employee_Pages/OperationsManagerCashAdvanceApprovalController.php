@@ -34,6 +34,7 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
         $validated = $request->validate(['status' => ['nullable', 'string', 'max:30']]);
 
         $rows = CashAdvance::query()
+            ->actionable()
             ->with(['employee', 'operationsManager', 'approvedByEmployee', 'departmentApprover'])
             ->where(function ($query) use ($manager) {
                 $query->where(function ($new) use ($manager) {
@@ -89,6 +90,7 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
     private function assignedRequest(int $id): CashAdvance
     {
         return CashAdvance::query()
+            ->actionable()
             ->with(['employee', 'operationsManager', 'approvedByEmployee', 'departmentApprover'])
             ->where(function ($query) {
                 $query->where(function ($new) {
@@ -111,7 +113,14 @@ class OperationsManagerCashAdvanceApprovalController extends Controller
             'employee_name' => $cashAdvance->employee?->full_name ?? '',
             'requested_amount' => (float) $cashAdvance->requested_amount,
             'purpose' => $cashAdvance->purpose,
+            'purpose_name_snapshot' => $cashAdvance->purpose_name_snapshot,
+            'purpose_specify' => $cashAdvance->purpose_specify,
+            'purpose_is_priority_snapshot' => $cashAdvance->purpose_is_priority_snapshot === null ? null : (bool) $cashAdvance->purpose_is_priority_snapshot,
+            'payable_term_months' => $cashAdvance->payable_term_months ? (int) $cashAdvance->payable_term_months : null,
+            'filing_gate_status' => $cashAdvance->filing_gate_status ?: CashAdvance::FILING_GATE_ACTIONABLE,
             'preferred_terms' => $cashAdvance->preferred_terms,
+            'authorized_for_deduction' => (bool) $cashAdvance->authorized_for_deduction,
+            'signature_provided' => filled($cashAdvance->employee_signature_path),
             'requested_at' => optional($cashAdvance->requested_at)->format('Y-m-d H:i:s'),
             'operations_manager_status' => $cashAdvance->operations_manager_status,
             'checked_by_name' => $cashAdvance->operationsManager?->full_name ?? '',

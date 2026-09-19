@@ -21,7 +21,7 @@ final class CashAdvanceAdditionalDeductionResolverTest extends TestCase
 
         self::assertSame('2026-09-15', $resolver->parseKey('2026-09-1')->canonicalDate());
         self::assertSame('2026-09-30', $resolver->parseKey('2026-09-2')->canonicalDate());
-        self::assertSame('September 2026 — 15th Cutoff', $resolver->displayForDate('2026-09-15'));
+        self::assertSame('September 2026 — 15th Cut-off', $resolver->displayForDate('2026-09-15'));
         self::assertSame('2026-09-1', $resolver->cutoffForSchedule(new EmployeeAccountChargeSchedule([
             'payroll_year' => 2026,
             'payroll_month' => 9,

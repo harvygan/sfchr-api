@@ -17,7 +17,7 @@ final class CashAdvanceAdditionalDeductionResolver
     {
         if (! preg_match('/^(\d{4})-(\d{2})-([12])$/', trim($value), $matches)) {
             throw ValidationException::withMessages([
-                $field => 'Select a valid Cash Advance payroll cutoff.',
+                $field => 'Select a valid Cash Advance payroll Cut-off.',
             ]);
         }
 
@@ -99,10 +99,10 @@ final class CashAdvanceAdditionalDeductionResolver
 
         $date = Carbon::parse($value);
         if ($date->day === 15) {
-            return (new PayrollCutoff((int) $date->year, (int) $date->month, 1))->label();
+            return str_replace('Cutoff', 'Cut-off', (new PayrollCutoff((int) $date->year, (int) $date->month, 1))->label());
         }
         if ($date->isSameDay($date->copy()->endOfMonth())) {
-            return (new PayrollCutoff((int) $date->year, (int) $date->month, 2))->label();
+            return str_replace('Cutoff', 'Cut-off', (new PayrollCutoff((int) $date->year, (int) $date->month, 2))->label());
         }
 
         return $date->format('Y-m-d') . ' (legacy effective date)';
