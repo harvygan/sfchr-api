@@ -8,10 +8,12 @@ use App\Models\DocumentSequence;
 use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
+use App\Models\EmployeeRetentionPeriodSelection;
 use Carbon\Carbon;
 use App\ValueObjects\PayrollCutoff;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class RetentionRequestService
@@ -37,7 +39,8 @@ class RetentionRequestService
         private readonly RetentionPrintService $printService,
         private readonly RetentionPayrollSyncService $payrollSyncService,
         private readonly PayrollDeductionScheduleService $cutoffSchedule,
-        private readonly RetentionScheduleCalculator $scheduleCalculator
+        private readonly RetentionScheduleCalculator $scheduleCalculator,
+        private readonly RetentionPercentagePolicyService $percentagePolicy
     ) {
     }
 
@@ -49,7 +52,8 @@ class RetentionRequestService
         ?string $userAgent = null
     ): EmployeeRetentionRequest {
         $actorUserId ??= Auth::id();
-        $payload = $this->validatedRequestPayload($data, (int) $employee->id);
+        $employee->loadMissing(['department', 'position']);
+        $payload = $this->validatedRequestPayload($data, (int) $employee->id, $employee);
 
         return DB::transaction(function () use ($employee, $payload, $actorUserId, $ipAddress, $userAgent) {
             $hasPendingRequest = EmployeeRetentionRequest::query()
@@ -64,21 +68,23 @@ class RetentionRequestService
                 ]);
             }
 
-            $employee->loadMissing(['department', 'position']);
             $referenceNo = $this->nextReferenceNo((int) now()->year);
             $snapshots = array_merge(
                 $this->employeeSnapshots($employee) + $this->printService->snapshotDefaults(),
                 $this->signatorySnapshots($payload)
             );
 
-            $request = EmployeeRetentionRequest::create(array_merge($payload, $snapshots, [
+            $requestAttributes = array_merge($payload, $snapshots, [
                 'reference_no' => $referenceNo,
                 'employee_id' => (int) $employee->id,
                 'requested_by_user_id' => $actorUserId,
                 'status' => EmployeeRetentionRequest::STATUS_PENDING,
                 'operations_manager_status' => !empty($payload['operations_manager_employee_id']) ? 'pending' : null,
                 'employee_acknowledgment_status' => ($payload['request_origin'] ?? null) === EmployeeRetentionRequest::ORIGIN_ADMIN_CREATED ? 'pending' : null,
-            ]));
+            ]);
+            $request = EmployeeRetentionRequest::create($this->filterExistingColumns('employee_retention_requests', $requestAttributes));
+
+            $this->persistWeeklyPeriodSelections($request, $payload['weekly_periods'] ?? []);
 
             $this->writeHistory(
                 request: $request,
@@ -285,7 +291,7 @@ class RetentionRequestService
         return sprintf('%s-%04d-%06d', self::DOCUMENT_TYPE_ATD, $year, (int) $sequence->last_number);
     }
 
-    private function validatedRequestPayload(array $data, int $employeeId): array
+    private function validatedRequestPayload(array $data, int $employeeId, ?EmployeeModel $employee = null): array
     {
         $deductionMethod = (string) ($data['deduction_method'] ?? $data['deduction_type'] ?? EmployeeRetentionRequest::TYPE_FIXED_AMOUNT);
         $deductionAmount = $deductionMethod === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT
@@ -297,9 +303,44 @@ class RetentionRequestService
         $purpose = trim((string) ($data['purpose'] ?? ''));
         $modeOfPayment = (string) ($data['mode_of_payment'] ?? EmployeeRetentionRequest::MODE_PAYROLL_DEDUCTION);
         $frequency = $this->cutoffSchedule->normalizeFrequency((string) ($data['deduction_frequency'] ?? ''));
-        $start = $this->cutoffSchedule->resolveNextAvailableForEmployee($employeeId, $frequency);
-        $end = new PayrollCutoff((int) ($data['end_year'] ?? 0), (int) ($data['end_month'] ?? 0), (int) ($data['end_pay_period'] ?? 0));
-        $schedule = $this->scheduleCalculator->schedule($start, $end, $frequency, $deductionMethod === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? $deductionAmount : null);
+        $coverageType = (string) ($data['payroll_coverage_type'] ?? ($frequency === PayrollDeductionScheduleService::FREQUENCY_WEEKLY ? 'weekly' : 'cutoff'));
+        if (!in_array($coverageType, ['cutoff', 'weekly'], true)) {
+            throw ValidationException::withMessages(['payroll_coverage_type' => 'Invalid Retention payroll coverage type.']);
+        }
+        if ($coverageType === 'weekly' && $frequency !== PayrollDeductionScheduleService::FREQUENCY_WEEKLY) {
+            throw ValidationException::withMessages(['deduction_frequency' => 'Weekly Retention requires the weekly deduction frequency.']);
+        }
+        if ($coverageType === 'cutoff' && $frequency === PayrollDeductionScheduleService::FREQUENCY_WEEKLY) {
+            throw ValidationException::withMessages(['payroll_coverage_type' => 'Regular Retention requires a regular Cut-off frequency.']);
+        }
+
+        $start = null;
+        $end = null;
+        $selectedWeeks = null;
+        if ($coverageType === 'weekly') {
+            if (!Schema::hasTable('employee_retention_period_selections')) {
+                throw ValidationException::withMessages([
+                    'weekly_periods' => 'Weekly Retention scheduling is not available until the pending schedule migration is applied.',
+                ]);
+            }
+
+            $selectedWeeks = $this->normalizeWeeklyPeriods($data['weekly_periods'] ?? null);
+            $endWeek = (int) ($data['end_pay_period'] ?? 0);
+            if (!in_array($endWeek, $selectedWeeks, true)) {
+                $endWeek = max($selectedWeeks);
+            }
+            $start = $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee($employeeId, null, null, $selectedWeeks);
+            $end = new \App\ValueObjects\WeeklyPayrollPeriod((int) ($data['end_year'] ?? 0), (int) ($data['end_month'] ?? 0), $endWeek);
+            $schedule = $this->scheduleCalculator->scheduleWeekly($start, $end, $deductionMethod === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? $deductionAmount : null, $selectedWeeks);
+            $startPeriod = $start->period + 3;
+            $endPeriod = $end->period + 3;
+        } else {
+            $start = $this->cutoffSchedule->resolveNextAvailableForEmployee($employeeId, $frequency);
+            $end = new PayrollCutoff((int) ($data['end_year'] ?? 0), (int) ($data['end_month'] ?? 0), (int) ($data['end_pay_period'] ?? 0));
+            $schedule = $this->scheduleCalculator->schedule($start, $end, $frequency, $deductionMethod === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? $deductionAmount : null);
+            $startPeriod = $start->cutoff;
+            $endPeriod = $end->cutoff;
+        }
         $scheduleCount = count($schedule);
         $totalAmount = $deductionMethod === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT
             ? round($scheduleCount * $deductionAmount, 2)
@@ -311,6 +352,11 @@ class RetentionRequestService
 
         if ($deductionMethod === EmployeeRetentionRequest::TYPE_PERCENTAGE && ($deductionPercentage <= 0 || $deductionPercentage > 100)) {
             throw ValidationException::withMessages(['deduction_percentage' => 'Retention percentage must be greater than zero and not more than 100%.']);
+        }
+
+        $policySnapshot = [];
+        if ($deductionMethod === EmployeeRetentionRequest::TYPE_PERCENTAGE) {
+            $policySnapshot = $this->percentagePolicy->snapshotFor($employee ?: $employeeId, (float) $deductionPercentage);
         }
 
         if ($purpose === '') {
@@ -354,19 +400,28 @@ class RetentionRequestService
             'deduction_type' => $deductionMethod,
             'deduction_method' => $deductionMethod,
             'mode_of_payment' => $modeOfPayment,
-            'payment_schedule' => $this->cutoffSchedule->label($frequency),
+            'payment_schedule' => $coverageType === 'weekly'
+                ? 'Deduction Weeks: ' . $this->weeklyPeriodLabels($selectedWeeks ?? [1, 2, 3, 4, 5])
+                : $this->cutoffSchedule->label($frequency),
             'start_month' => $start->month,
             'start_year' => $start->year,
-            'start_pay_period' => $start->cutoff,
+            'start_pay_period' => $startPeriod,
             'end_month' => $end->month,
             'end_year' => $end->year,
-            'end_pay_period' => $end->cutoff,
+            'end_pay_period' => $endPeriod,
             'scheduled_installment_count' => $scheduleCount,
             'purpose' => $purpose,
             'request_origin' => $requestOrigin,
             'retention_type' => $retentionType,
             'deduction_start_date' => null,
             'deduction_frequency' => $frequency,
+            'payroll_coverage_type' => $coverageType,
+            'weekly_periods' => $selectedWeeks,
+            'policy_branch_id' => $policySnapshot['branch_id'] ?? null,
+            'policy_department_id' => $policySnapshot['department_id'] ?? null,
+            'policy_minimum_percentage' => $policySnapshot['minimum_percentage'] ?? null,
+            'policy_source' => $policySnapshot['policy_source'] ?? null,
+            'policy_id' => $policySnapshot['policy_id'] ?? null,
             'deduction_end_date' => null,
             'operations_manager_employee_id' => filled($data['operations_manager_employee_id'] ?? null)
                 ? (int) $data['operations_manager_employee_id']
@@ -388,6 +443,57 @@ class RetentionRequestService
             'noted_by_snapshot' => $payload['noted_by_snapshot'] ?? null,
             'operations_manager_snapshot' => $payload['operations_manager_snapshot'] ?? null,
         ], fn ($value) => $value !== null && $value !== '');
+    }
+
+    private function filterExistingColumns(string $table, array $attributes): array
+    {
+        return array_filter($attributes, fn ($value, $column): bool => Schema::hasColumn($table, (string) $column), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /** @return list<int> Raw weekly periods 1 through 5. */
+    private function normalizeWeeklyPeriods(?array $periods): array
+    {
+        $normalized = array_values(array_unique(array_map('intval', $periods ?? [])));
+        sort($normalized);
+        $normalized = array_values(array_filter($normalized, fn (int $period): bool => $period >= 1 && $period <= 5));
+
+        if ($normalized === []) {
+            throw ValidationException::withMessages([
+                'weekly_periods' => 'Select at least one weekly deduction period.',
+            ]);
+        }
+
+        return $normalized;
+    }
+
+    private function weeklyPeriodLabels(array $periods): string
+    {
+        return collect($periods)
+            ->map(fn (int $period): string => match ($period) {
+                1 => '1st Week',
+                2 => '2nd Week',
+                3 => '3rd Week',
+                4 => '4th Week',
+                default => '5th Week',
+            })
+            ->implode(', ');
+    }
+
+    private function persistWeeklyPeriodSelections(EmployeeRetentionRequest $request, array $selectedWeeks): void
+    {
+        if ($request->payroll_coverage_type !== PayrollDeductionScheduleService::FREQUENCY_WEEKLY
+            || !Schema::hasTable('employee_retention_period_selections')) {
+            return;
+        }
+
+        foreach ($selectedWeeks as $week) {
+            EmployeeRetentionPeriodSelection::create([
+                'employee_retention_request_id' => (int) $request->id,
+                'employee_retention_setting_id' => null,
+                'payroll_coverage_type' => 'weekly',
+                'payroll_period' => (int) $week + 3,
+            ]);
+        }
     }
 
     private function employeeSnapshots(EmployeeModel $employee): array

@@ -49,6 +49,12 @@ class EmployeeRetentionRequest extends Model
         'deduction_start_date',
         'deduction_end_date',
         'deduction_frequency',
+        'payroll_coverage_type',
+        'policy_branch_id',
+        'policy_department_id',
+        'policy_minimum_percentage',
+        'policy_source',
+        'policy_id',
         'operations_manager_employee_id',
         'department_approver_employee_id',
         'department_approver_source',
@@ -110,6 +116,11 @@ class EmployeeRetentionRequest extends Model
         'deduction_start_date' => 'date',
         'deduction_end_date' => 'date',
         'deduction_frequency' => 'string',
+        'payroll_coverage_type' => 'string',
+        'policy_branch_id' => 'integer',
+        'policy_department_id' => 'integer',
+        'policy_minimum_percentage' => 'float',
+        'policy_id' => 'integer',
         'operations_manager_approved_at' => 'datetime',
         'operations_manager_rejected_at' => 'datetime',
         'employee_approved_at' => 'datetime',
@@ -137,6 +148,11 @@ class EmployeeRetentionRequest extends Model
     public function schedules()
     {
         return $this->hasMany(EmployeeRetentionSchedule::class, 'employee_retention_request_id');
+    }
+
+    public function periodSelections()
+    {
+        return $this->hasMany(EmployeeRetentionPeriodSelection::class, 'employee_retention_request_id');
     }
 
     public function requestedBy()

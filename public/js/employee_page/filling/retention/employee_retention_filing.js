@@ -70,6 +70,51 @@
         $('#retentionSchedulePreview').addClass('d-none').empty();
     }
 
+    function selectedWeeklyPeriods() {
+        return $('.weekly-period-checkbox:checked').map(function () {
+            return Number(this.value);
+        }).get().sort((a, b) => a - b);
+    }
+
+    function rebuildWeeklyEndWeeks(preferHighest = false) {
+        const $period = $('#end_pay_period');
+        const current = preferHighest ? 0 : Number($period.val() || 0);
+        const selected = selectedWeeklyPeriods();
+        const labels = ['', '1st Week', '2nd Week', '3rd Week', '4th Week', '5th Week'];
+        $period.empty();
+        selected.forEach(period => $period.append(new Option(labels[period], period)));
+        $period.prop('disabled', selected.length === 0).prop('required', selected.length > 0);
+        if (selected.includes(current)) {
+            $period.val(String(current));
+        } else if (selected.length) {
+            $period.val(String(selected[selected.length - 1]));
+        }
+        $('#selectAllWeeklyPeriods').prop('checked', selected.length === 5);
+    }
+
+    function syncCoverage(preferHighest = false) {
+        const weekly = $('#payroll_coverage_type').val() === 'weekly';
+        $('#deduction_method option[value="fixed_amount"]').text(weekly ? 'Amount per Selected Week' : 'Amount per Cut-off');
+        $('#deduction_method option[value="percentage"]').text(weekly ? 'Percentage of Gross Income per Selected Week' : 'Percentage of Gross Income per Cut-off');
+        $('#retentionFixedAmountLabel').text(weekly ? 'Amount per Selected Week' : 'Amount per Cut-off');
+        $('#retentionPercentageLabel').text(weekly ? 'Percentage of Gross Income per Selected Week' : 'Percentage of Gross Income per Cut-off');
+        $('#deduction_frequency').prop('disabled', weekly);
+        $('#weekly_deduction_frequency').prop('disabled', !weekly);
+        $('#weeklyDeductionWeeksPanel').toggleClass('d-none', !weekly);
+        const $period = $('#end_pay_period');
+        if (weekly) {
+            rebuildWeeklyEndWeeks(preferHighest);
+            $('#retentionEndPeriodLabel').text('End Week');
+        } else {
+            const current = $period.val();
+            $period.empty();
+            $period.append(new Option('15th of the Month', 1)).append(new Option('30th of the Month', 2));
+            $period.prop('disabled', false).prop('required', true);
+            $('#retentionEndPeriodLabel').text('End Cut-off');
+            if (current === '1' || current === '2') $period.val(current);
+        }
+    }
+
     function calculatePreview() {
         syncEndPeriod();
         const data = $('#retentionFilingForm').serialize() + '&_token=' + encodeURIComponent(config.csrfToken);
@@ -78,8 +123,8 @@
             $('#retentionStartCutoff').val(preview.start?.label || '-');
             const percentage = preview.percentage_preview;
             const summary = percentage
-                ? `<strong>Preview only:</strong> ${money(percentage.reference_gross)} reference gross (${escapeHtml(percentage.source)}), estimated ${money(percentage.estimated_deduction)} per cutoff, ${preview.schedule_count} cutoff(s), estimated total ${money(percentage.estimated_total)}.`
-                : `<strong>${preview.schedule_count} cutoff(s)</strong> — calculated total ${money(preview.calculated_total)}.`;
+                ? `<strong>Preview only:</strong> ${money(percentage.reference_gross)} reference gross (${escapeHtml(percentage.source)}), estimated ${money(percentage.estimated_deduction)} per ${$('#payroll_coverage_type').val() === 'weekly' ? 'selected week' : 'Cut-off'}, ${preview.schedule_count} payroll period(s), estimated total ${money(percentage.estimated_total)}.`
+                : `<strong>${preview.schedule_count} payroll period(s)</strong> — calculated total ${money(preview.calculated_total)}.`;
             $('#retentionSchedulePreview').removeClass('d-none').html(summary);
         }).fail(function (xhr) {
             const errors = xhr.responseJSON?.errors || {};
@@ -88,6 +133,12 @@
     }
 
     $('#deduction_method').on('change', syncMethod);
+    $('#payroll_coverage_type').on('change', function () { syncCoverage(true); });
+    $('#selectAllWeeklyPeriods').on('change', function () {
+        $('.weekly-period-checkbox').prop('checked', this.checked);
+        syncCoverage();
+    });
+    $('.weekly-period-checkbox').on('change', syncCoverage);
     $('#retentionEndMonth').on('change', syncEndPeriod);
     $('#btnCalculateRetention').on('click', calculatePreview);
 
@@ -106,6 +157,11 @@
     $('#retentionFilingForm').on('submit', function (event) {
         event.preventDefault();
         syncEndPeriod();
+        syncCoverage();
+        if ($('#payroll_coverage_type').val() === 'weekly' && selectedWeeklyPeriods().length === 0) {
+            Swal.fire('Weekly periods required', 'Select at least one weekly deduction period.', 'error');
+            return;
+        }
         const form = this;
         if (!employeeSubmitGuardBegin(form)) return;
 
@@ -126,4 +182,5 @@
 
     loadRows();
     syncMethod();
+    syncCoverage();
 })(jQuery);

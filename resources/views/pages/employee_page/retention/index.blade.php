@@ -79,7 +79,7 @@
                                 <tr>
                                     <th>Date</th>
                                     <th>Type</th>
-                                    <th>Payroll Month / Cutoff</th>
+                                    <th>Payroll Month / Cut-off</th>
                                     <th>Amount</th>
                                     <th>Running Balance</th>
                                     <th>Remarks</th>
@@ -110,12 +110,12 @@
                     <div class="small text-muted mb-2" id="retentionProjectionSummary">No active retention setting.</div>
                     <div class="table-responsive retention-table-shell">
                         <table class="table table-hover align-middle w-100" id="retentionProjectedTable">
-                            <thead class="table-light text-uppercase small"><tr><th>No.</th><th>Payroll Date</th><th>Cutoff</th><th>Semi-Monthly</th><th>Monthly</th><th>Total Projected Deduction</th><th>Active Authorizations</th><th>Status</th></tr></thead>
+                            <thead class="table-light text-uppercase small"><tr><th>No.</th><th>Payroll Date</th><th>Cut-off</th><th>Semi-Monthly</th><th>Monthly</th><th>Total Projected Deduction</th><th>Active Authorizations</th><th>Status</th></tr></thead>
                             <tbody></tbody>
                         </table>
                     </div>
                 </div>
-                <div class="tab-pane fade" id="retentionAuthorizationsPane"><div class="table-responsive retention-table-shell"><table class="table table-hover align-middle w-100" id="retentionAuthorizationsTable"><thead class="table-light"><tr><th>Reference</th><th>Source</th><th>Authorized</th><th>Deduction</th><th>Frequency</th><th>Contributed</th><th>Remaining</th><th>Status</th><th>Action</th></tr></thead><tbody></tbody></table></div></div>
+                <div class="tab-pane fade" id="retentionAuthorizationsPane"><div class="table-responsive retention-table-shell"><table class="table table-hover align-middle w-100" id="retentionAuthorizationsTable"><thead class="table-light"><tr><th>Reference</th><th>Source</th><th>Authorized</th><th>Deduction</th><th>Coverage</th><th>Deduction Weeks</th><th>Contributed</th><th>Remaining</th><th>Status</th><th>Action</th></tr></thead><tbody></tbody></table></div></div>
             </div>
         </div>
     </div>

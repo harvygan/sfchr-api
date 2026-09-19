@@ -509,6 +509,11 @@
             <i class="fi-rr-calendar-day" data-rb-icon="/images/setup-icon/leave credit.png"></i><span>Leave Credit</span>
           </a>
           @endcanany
+          @can('transaction retention percentage policies manage')
+          <a class="rb-tile" href="{{ route('setup.retention-percentage-policies.index') }}">
+            <i class="fi-rr-percentage" data-rb-icon="/images/setup-icon/deduction.png"></i><span>Retention Minimum %</span>
+          </a>
+          @endcan
           @can('view events')
           <a class="rb-tile" href="{{ route('setup.events.index') }}">
             <i class="fi-rr-calendar" data-rb-icon="/images/setup-icon/events.png"></i><span>Events</span>

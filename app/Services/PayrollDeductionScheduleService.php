@@ -29,6 +29,7 @@ final class PayrollDeductionScheduleService
             self::FREQUENCY_SEMI_MONTHLY,
             self::FREQUENCY_MONTHLY_FIRST_CUTOFF,
             self::FREQUENCY_MONTHLY_MONTH_END,
+            self::FREQUENCY_WEEKLY,
         ], true)) {
             throw ValidationException::withMessages(['deduction_frequency' => 'Invalid deduction frequency.']);
         }
@@ -39,9 +40,10 @@ final class PayrollDeductionScheduleService
     public function label(string $frequency): string
     {
         return match ($this->normalizeFrequency($frequency)) {
-            self::FREQUENCY_MONTHLY_FIRST_CUTOFF => 'Every 15th Cutoff Only',
-            self::FREQUENCY_MONTHLY_MONTH_END => 'Every 30th Cutoff Only',
-            default => 'Every 15th and 30th Cutoff',
+            self::FREQUENCY_MONTHLY_FIRST_CUTOFF => '15th of the Month',
+            self::FREQUENCY_MONTHLY_MONTH_END => '30th of the Month',
+            self::FREQUENCY_WEEKLY => 'Every Week',
+            default => '15th & 30th of the Month',
         };
     }
 
@@ -159,14 +161,17 @@ final class PayrollDeductionScheduleService
     public function resolveNextAvailableWeeklyForEmployee(
         int $employeeId,
         CarbonInterface|string|null $asOf = null,
-        ?WeeklyPayrollPeriod $notBefore = null
+        ?WeeklyPayrollPeriod $notBefore = null,
+        ?array $eligibleWeeks = null
     ): WeeklyPayrollPeriod {
+        $eligibleWeeks = $this->normalizeWeeklyPeriods($eligibleWeeks);
         $candidate = $this->weeklyFilingWindowCandidate($asOf);
         if ($notBefore && $notBefore->compare($candidate) > 0) {
             $candidate = $notBefore;
         }
 
-        while ($this->isReleasedForEmployee($employeeId, $candidate->period, 'weekly', $candidate->year, $candidate->month)) {
+        while (!in_array($candidate->period, $eligibleWeeks, true)
+            || $this->isReleasedForEmployee($employeeId, $candidate->period, 'weekly', $candidate->year, $candidate->month)) {
             $candidate = $candidate->next();
         }
 
@@ -280,5 +285,25 @@ final class PayrollDeductionScheduleService
     {
         $month = \DateTimeImmutable::createFromFormat('!m', (string) $cutoff->month)?->format('F') ?? (string) $cutoff->month;
         return sprintf('%s %d', $month, $cutoff->year);
+    }
+
+    /** @return list<int> Raw weekly periods 1 through 5. */
+    private function normalizeWeeklyPeriods(?array $periods): array
+    {
+        if ($periods === null) {
+            return [1, 2, 3, 4, 5];
+        }
+
+        $normalized = array_values(array_unique(array_map('intval', $periods)));
+        sort($normalized);
+        $normalized = array_values(array_filter($normalized, fn (int $period): bool => $period >= 1 && $period <= 5));
+
+        if ($normalized === []) {
+            throw ValidationException::withMessages([
+                'weekly_periods' => 'Select at least one weekly deduction period.',
+            ]);
+        }
+
+        return $normalized;
     }
 }

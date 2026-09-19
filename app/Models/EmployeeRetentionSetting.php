@@ -28,6 +28,12 @@ class EmployeeRetentionSetting extends Model
         'deduction_start_date',
         'deduction_type',
         'deduction_method',
+        'payroll_coverage_type',
+        'policy_branch_id',
+        'policy_department_id',
+        'policy_minimum_percentage',
+        'policy_source',
+        'policy_id',
         'start_month',
         'start_year',
         'start_pay_period',
@@ -50,6 +56,11 @@ class EmployeeRetentionSetting extends Model
         'retention_request_id' => 'integer',
         'deduction_amount' => 'float',
         'deduction_percentage' => 'float',
+        'payroll_coverage_type' => 'string',
+        'policy_branch_id' => 'integer',
+        'policy_department_id' => 'integer',
+        'policy_minimum_percentage' => 'float',
+        'policy_id' => 'integer',
         'start_month' => 'integer',
         'start_year' => 'integer',
         'start_pay_period' => 'integer',
@@ -99,5 +110,10 @@ class EmployeeRetentionSetting extends Model
     public function schedules()
     {
         return $this->hasMany(EmployeeRetentionSchedule::class, 'employee_retention_setting_id');
+    }
+
+    public function periodSelections()
+    {
+        return $this->hasMany(EmployeeRetentionPeriodSelection::class, 'employee_retention_setting_id');
     }
 }

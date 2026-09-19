@@ -81,6 +81,44 @@ final class PayrollDeductionArrearsFoundationTest extends TestCase
         app(PayrollDeductionPolicyService::class)->minimumTakeHomeCents();
     }
 
+    public function test_weekly_canonical_periods_are_valid_arrear_ownership_and_period_three_is_rejected(): void
+    {
+        $this->seedRetentionSchedule();
+        $service = app(PayrollDeductionArrearsService::class);
+
+        $weekly = new PayrollDeductionArrearRequest(
+            employeeId: 10,
+            source: new PayrollDeductionArrearSource(
+                sourceType: PayrollDeductionArrear::SOURCE_RETENTION,
+                retentionScheduleId: 100,
+            ),
+            originalYear: 2026,
+            originalMonth: 9,
+            originalCutoff: 6,
+            amountDeferredCents: 20000,
+            reasonCode: 'minimum_take_home',
+            payrollRunKey: 'run-retention-weekly-3',
+        );
+
+        $arrear = $service->recordDeferred($weekly);
+        self::assertSame(6, (int) $arrear->original_cutoff);
+
+        $this->expectException(\InvalidArgumentException::class);
+        new PayrollDeductionArrearRequest(
+            employeeId: 10,
+            source: new PayrollDeductionArrearSource(
+                sourceType: PayrollDeductionArrear::SOURCE_RETENTION,
+                retentionScheduleId: 100,
+            ),
+            originalYear: 2026,
+            originalMonth: 9,
+            originalCutoff: 3,
+            amountDeferredCents: 20000,
+            reasonCode: 'minimum_take_home',
+            payrollRunKey: 'run-retention-invalid-period-3',
+        );
+    }
+
     public function test_fifo_resolution_tracks_lineage_and_can_be_reversed_by_payroll_run(): void
     {
         $this->seedAccountChargeSchedules();

@@ -31,6 +31,7 @@ use App\Http\Controllers\Pages\Setup\LeaveCreditPolicyController;
 use App\Http\Controllers\Pages\Setup\LeaveCreditPolicyOverrideController;
 use App\Http\Controllers\Pages\Setup\LeaveCreditYearInitializationController;
 use App\Http\Controllers\Pages\Setup\LeaveCreditAdjustmentController;
+use App\Http\Controllers\Pages\Setup\RetentionPercentagePolicyController;
 
 
 // transactions
@@ -3037,6 +3038,13 @@ Route::prefix('employee')
 Route::prefix('setup')
 ->name('setup.')
 ->group(function () {
+
+    Route::prefix('retention-percentage-policies')->name('retention-percentage-policies.')->group(function () {
+        Route::get('/', [RetentionPercentagePolicyController::class, 'index'])->name('index')->middleware(['auth', 'backoffice.context', 'permission:transaction retention percentage policies manage']);
+        Route::post('/fallback', [RetentionPercentagePolicyController::class, 'saveFallback'])->name('fallback')->middleware(['auth', 'backoffice.context', 'permission:transaction retention percentage policies manage']);
+        Route::post('/override', [RetentionPercentagePolicyController::class, 'saveOverride'])->name('override')->middleware(['auth', 'backoffice.context', 'permission:transaction retention percentage policies manage']);
+        Route::delete('/overrides/{id}', [RetentionPercentagePolicyController::class, 'destroyOverride'])->whereNumber('id')->name('override.delete')->middleware(['auth', 'backoffice.context', 'permission:transaction retention percentage policies manage']);
+    });
 
     Route::prefix('leave-credit-policies')->name('leave-credit-policies.')->group(function () {
         Route::get('/', [LeaveCreditPolicyController::class, 'index'])->name('index')->middleware(['auth', 'backoffice.context', 'permission:view leave credit policies']);

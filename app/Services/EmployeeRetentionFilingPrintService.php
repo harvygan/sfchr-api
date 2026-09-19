@@ -15,7 +15,16 @@ class EmployeeRetentionFilingPrintService
 
     public function buildPayload(EmployeeRetentionRequest $request): array
     {
-        $request->loadMissing(['employee.branchDetail', 'employee.position', 'operationsManager', 'departmentApprover']);
+        $request->loadMissing(['employee.branchDetail', 'employee.position', 'operationsManager', 'departmentApprover', 'periodSelections', 'approvedSetting.periodSelections']);
+        $coverageType = $request->payroll_coverage_type ?: ($request->deduction_frequency === 'weekly' ? 'weekly' : 'cutoff');
+        $calculator = app(RetentionScheduleCalculator::class);
+        $selections = $request->approvedSetting?->periodSelections?->isNotEmpty()
+            ? $request->approvedSetting->periodSelections
+            : ($request->periodSelections ?? collect());
+        $selectedLabels = $calculator->selectedPeriodLabels($selections, $coverageType, $request->deduction_frequency);
+        $selectedDisplay = $coverageType === 'weekly'
+            ? implode(', ', $selectedLabels)
+            : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? ''));
 
         return [
             'request' => $request,
@@ -39,9 +48,13 @@ class EmployeeRetentionFilingPrintService
                 'percentage' => $request->deduction_percentage,
                 'method' => $request->deduction_method,
                 'type' => $request->retention_type,
-                'start_date' => $this->cutoffText($request->start_year, $request->start_month, $request->start_pay_period),
-                'end_date' => $this->cutoffText($request->end_year, $request->end_month, $request->end_pay_period),
-                'frequency' => app(RetentionScheduleCalculator::class)->label($request->deduction_frequency),
+                'start_date' => $this->cutoffText($request->start_year, $request->start_month, $request->start_pay_period, $coverageType),
+                'end_date' => $this->cutoffText($request->end_year, $request->end_month, $request->end_pay_period, $coverageType),
+                'frequency' => $calculator->label($request->deduction_frequency),
+                'coverage' => $calculator->coverageLabel($coverageType),
+                'selected_period_labels' => $selectedLabels,
+                'deduction_weeks' => $coverageType === 'weekly' ? $selectedDisplay : '',
+                'deduction_period_label' => $coverageType === 'weekly' ? '' : $selectedDisplay,
                 'manager_status' => $request->operations_manager_status,
                 'employee_acknowledgment_status' => $request->employee_acknowledgment_status,
                 'requested_at' => $this->dateText($request->created_at),
@@ -68,9 +81,17 @@ class EmployeeRetentionFilingPrintService
         }
     }
 
-    private function cutoffText($year, $month, $cutoff): string
+    private function cutoffText($year, $month, $cutoff, string $coverageType = 'cutoff'): string
     {
-        if (!$year || !$month || !in_array((int) $cutoff, [1, 2], true)) return '';
-        return (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $cutoff))->label();
+        if (!$year || !$month || !$cutoff) {
+            return '';
+        }
+
+        return app(RetentionScheduleCalculator::class)->periodLabel(
+            (int) $year,
+            (int) $month,
+            (int) $cutoff,
+            $coverageType
+        );
     }
 }

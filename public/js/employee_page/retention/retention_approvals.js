@@ -24,7 +24,12 @@ function monthName(month) {
 }
 
 function payPeriodLabel(period) {
-    return String(period || '') === '1' ? '15th Payroll' : '30th Payroll';
+    const value = Number(period || 0);
+    if (value >= 4 && value <= 8) {
+        return `${value - 3}${value - 3 === 1 ? 'st' : value - 3 === 2 ? 'nd' : value - 3 === 3 ? 'rd' : 'th'} Week`;
+    }
+
+    return value === 1 ? '15th Payroll' : value === 2 ? '30th Payroll' : '-';
 }
 
 function request(options) {
@@ -161,8 +166,10 @@ function renderDetails(row) {
             { label: 'Deduction', value: row.deduction_display },
             { label: 'Total Amount', value: row.total_amount ? money(row.total_amount) : 'Open-ended' },
             { label: 'Payment Schedule', value: row.payment_schedule || 'Every payroll period' },
-            { label: 'Start Cutoff', value: row.deduction_start_label || `${monthName(row.start_month)} ${row.start_year || '-'} / ${payPeriodLabel(row.start_pay_period)}` },
-            { label: 'End Cutoff', value: row.deduction_end_label || '-' }
+            { label: 'Coverage', value: row.coverage_label || '-' },
+            { label: 'Deduction Weeks', value: row.deduction_weeks || row.deduction_period_label || '-' },
+            { label: 'Start Period', value: row.deduction_start_label || `${monthName(row.start_month)} ${row.start_year || '-'} / ${payPeriodLabel(row.start_pay_period)}` },
+            { label: 'End Period', value: row.deduction_end_label || '-' }
         ])}
         ${detailBlock('Employee Information Snapshot', [
             { label: 'Employee Name', value: snapshots.employee_name },

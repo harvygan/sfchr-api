@@ -26,10 +26,14 @@ class RetentionBreakdownService
         $scheduleSettings = EmployeeRetentionSetting::query()
             ->where('employee_id', $employeeId)
             ->whereIn('status', [EmployeeRetentionSetting::STATUS_ACTIVE, EmployeeRetentionSetting::STATUS_COMPLETED])
-            ->with(['retentionRequest', 'stopRequest', 'schedules.arrears', 'transactions'])
+            ->with(['retentionRequest.periodSelections', 'periodSelections', 'stopRequest', 'schedules.arrears', 'transactions'])
             ->orderBy('id')
             ->get();
-        $requests = EmployeeRetentionRequest::query()->with('approvedSetting.stopRequest')->where('employee_id', $employeeId)->orderByDesc('id')->get();
+        $requests = EmployeeRetentionRequest::query()
+            ->with(['periodSelections', 'approvedSetting.stopRequest', 'approvedSetting.periodSelections'])
+            ->where('employee_id', $employeeId)
+            ->orderByDesc('id')
+            ->get();
         return [
             'summary' => $this->summary($employeeId, $settings),
             'authorizations' => $requests->map(fn ($request) => $this->authorizationRow($request))->values(),
@@ -39,7 +43,7 @@ class RetentionBreakdownService
 
     public function forSetting(EmployeeRetentionSetting $setting): array
     {
-        $setting->loadMissing(['retentionRequest', 'employee', 'stopRequest', 'schedules.arrears']);
+        $setting->loadMissing(['retentionRequest.periodSelections', 'periodSelections', 'employee', 'stopRequest', 'schedules.arrears']);
         $request = $setting->retentionRequest;
         if ($request) $request->setRelation('approvedSetting', $setting);
         $transactions = $this->transactionsForSetting($setting);
@@ -108,11 +112,52 @@ class RetentionBreakdownService
         $percentage = $request?->deduction_method === EmployeeRetentionRequest::TYPE_PERCENTAGE;
         $authorized = $percentage ? null : (float) ($request?->total_amount ?? 0);
         $contributed = (float) $transactions->sum('amount');
+        $coverageType = (string) ($request?->payroll_coverage_type ?: ($request?->deduction_frequency === RetentionScheduleCalculator::FREQUENCY_WEEKLY ? 'weekly' : 'cutoff'));
+        $selections = $setting && $setting->relationLoaded('periodSelections') && $setting->periodSelections->isNotEmpty()
+            ? $setting->periodSelections
+            : ($request && $request->relationLoaded('periodSelections') ? $request->periodSelections : collect());
+        $selectedLabels = $this->scheduleCalculator->selectedPeriodLabels(
+            $selections,
+            $coverageType,
+            $request?->deduction_frequency
+        );
+        $selectedDisplay = $coverageType === 'weekly'
+            ? implode(', ', $selectedLabels)
+            : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? ''));
         $start = $request?->start_year && $request?->start_month && $request?->start_pay_period
-            ? (new \App\ValueObjects\PayrollCutoff((int) $request->start_year, (int) $request->start_month, (int) $request->start_pay_period))->label()
+            ? $this->scheduleCalculator->periodLabel(
+                (int) $request->start_year,
+                (int) $request->start_month,
+                (int) $request->start_pay_period,
+                $coverageType
+            )
             : optional($request?->deduction_start_date)->format('Y-m-d');
 
-        return ['id'=>(int)($request?->id ?? 0),'setting_id'=>(int)($setting?->id ?? 0),'reference_no'=>$request?->reference_no,'request_origin'=>$request?->request_origin,'employee_id'=>(int)($request?->employee_id ?? 0),'authorized_amount'=>$authorized,'deduction_amount'=>(float)($request?->deduction_amount ?? 0),'deduction_percentage'=>$request?->deduction_percentage,'deduction_method'=>$request?->deduction_method,'deduction_frequency'=>$request?->deduction_frequency,'deduction_frequency_label'=>$this->scheduleCalculator->label($request?->deduction_frequency),'deduction_start_date'=>$start,'total_contributed'=>round($contributed,2),'remaining_authorized'=>$authorized === null ? null : max(0,round($authorized-$contributed,2)),'status'=>$setting?->status ?? $request?->status,'operations_manager'=>$request?->operations_manager_snapshot,'operations_manager_status'=>$request?->operations_manager_status,'stop_status'=>$setting?->stopRequest?->status];
+        return [
+            'id' => (int) ($request?->id ?? 0),
+            'setting_id' => (int) ($setting?->id ?? 0),
+            'reference_no' => $request?->reference_no,
+            'request_origin' => $request?->request_origin,
+            'employee_id' => (int) ($request?->employee_id ?? 0),
+            'authorized_amount' => $authorized,
+            'deduction_amount' => (float) ($request?->deduction_amount ?? 0),
+            'deduction_percentage' => $request?->deduction_percentage,
+            'deduction_method' => $request?->deduction_method,
+            'deduction_frequency' => $request?->deduction_frequency,
+            'deduction_frequency_label' => $this->scheduleCalculator->label($request?->deduction_frequency),
+            'coverage_type' => $coverageType,
+            'coverage_label' => $this->scheduleCalculator->coverageLabel($coverageType),
+            'selected_period_labels' => $selectedLabels,
+            'deduction_weeks' => $coverageType === 'weekly' ? $selectedDisplay : '',
+            'deduction_period_label' => $coverageType === 'weekly' ? '' : $selectedDisplay,
+            'deduction_start_date' => $start,
+            'total_contributed' => round($contributed, 2),
+            'remaining_authorized' => $authorized === null ? null : max(0, round($authorized - $contributed, 2)),
+            'status' => $setting?->status ?? $request?->status,
+            'operations_manager' => $request?->operations_manager_snapshot,
+            'operations_manager_status' => $request?->operations_manager_status,
+            'stop_status' => $setting?->stopRequest?->status,
+        ];
     }
 
     private function remainingInstallment(EmployeeRetentionSetting $setting): float

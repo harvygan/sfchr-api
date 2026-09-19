@@ -72,13 +72,13 @@
                         <th>Total Amount</th>
                         <th>
                             Schedule of Payment
-                            <small>(Canonical payroll month/cutoff)</small>
+                            <small>(Canonical payroll month/Cut-off)</small>
                         </th>
                         <th>
                             Mode of Payment
                             <small>(Salary Deduction, Cash, etc.)</small>
                         </th>
-                        <th>Deduction per Cutoff</th>
+                        <th>Deduction per Cut-off</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -102,7 +102,7 @@
                     @endfor
                 </tbody>
             </table>
-            <div class="small text-muted">Frequency: {{ $retention['frequency'] }} | Start: {{ $retention['start_date'] }} | End: {{ $retention['end_date'] }}</div>
+            <div class="small text-muted">Coverage: {{ $retention['coverage'] ?? $retention['frequency'] }}@if(!empty($retention['deduction_weeks'])) | Deduction Weeks: {{ $retention['deduction_weeks'] }}@elseif(!empty($retention['deduction_period_label'])) | Deduction Period: {{ $retention['deduction_period_label'] }}@endif | Start Period: {{ $retention['start_date'] }} | End Period: {{ $retention['end_date'] }}</div>
 
             <section class="atd-purpose-box">
                 <div class="atd-purpose-label">Purpose:</div>

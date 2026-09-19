@@ -46,7 +46,7 @@
                             <th>Reference No.</th>
                             <th>Deduction</th>
                             <th>Type</th>
-                            <th>Cutoff Schedule</th>
+                            <th>Cut-off Schedule</th>
                             <th>Department Approver</th>
                             <th>Status</th>
                             <th>Date Requested</th>
@@ -93,20 +93,43 @@
                         <input class="form-control" value="{{ $today }}" readonly>
                     </div>
                     <div class="col-md-6"><label class="form-label">Retention Type</label><input class="form-control" value="Discretionary" readonly><input type="hidden" id="retention_type" name="retention_type" value="discretionary"></div>
-                    <div class="col-md-6"><label class="form-label" for="deduction_method">Deduction Method</label><select class="form-select" id="deduction_method" name="deduction_method" required><option value="fixed_amount">Amount per Cutoff</option><option value="percentage">Percentage of Gross Income per Cutoff</option></select></div>
-                    <div class="col-md-6" id="retentionFixedAmountGroup"><label class="form-label" for="deduction_amount">Amount per Cutoff</label><input type="number" min="0.01" step="0.01" class="form-control" id="deduction_amount" name="deduction_amount"></div>
-                    <div class="col-md-6 d-none" id="retentionPercentageGroup"><label class="form-label" for="deduction_percentage">Percentage of Gross Income</label><div class="input-group"><input type="number" min="0.0001" max="100" step="0.0001" class="form-control" id="deduction_percentage" name="deduction_percentage"><span class="input-group-text">%</span></div></div>
+                    <div class="col-md-6"><label class="form-label" for="deduction_method">Deduction Method</label><select class="form-select" id="deduction_method" name="deduction_method" required><option value="fixed_amount">Amount per Cut-off</option><option value="percentage">Percentage of Gross Income per Cut-off</option></select></div>
+                    <div class="col-md-6" id="retentionFixedAmountGroup"><label class="form-label" for="deduction_amount" id="retentionFixedAmountLabel">Amount per Cut-off</label><input type="number" min="0.01" step="0.01" class="form-control" id="deduction_amount" name="deduction_amount"></div>
+                    <div class="col-md-6 d-none" id="retentionPercentageGroup"><label class="form-label" for="deduction_percentage" id="retentionPercentageLabel">Percentage of Gross Income per Cut-off</label><div class="input-group"><input type="number" min="0.0001" max="100" step="0.0001" class="form-control" id="deduction_percentage" name="deduction_percentage"><span class="input-group-text">%</span></div></div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="payroll_coverage_type">Retention Coverage</label>
+                        <select class="form-select" id="payroll_coverage_type" name="payroll_coverage_type" required>
+                            <option value="cutoff">Regular Cut-off</option>
+                            <option value="weekly">Weekly</option>
+                        </select>
+                    </div>
                     <div class="col-md-6">
                         <label class="form-label" for="deduction_frequency">Deduction Frequency</label>
                         <select class="form-select" id="deduction_frequency" name="deduction_frequency" required>
-                            <option value="semi_monthly">Every 15th and 30th Cutoff</option>
-                            <option value="monthly_first_cutoff">Every 15th Cutoff Only</option>
-                            <option value="monthly_month_end">Every 30th Cutoff Only</option>
+                            <option value="semi_monthly">15th &amp; 30th of the Month</option>
+                            <option value="monthly_first_cutoff">15th of the Month</option>
+                            <option value="monthly_month_end">30th of the Month</option>
                         </select>
+                        <input type="hidden" id="weekly_deduction_frequency" name="deduction_frequency" value="weekly" disabled>
                     </div>
-                    <div class="col-md-6"><label class="form-label">Start of Deduction</label><input class="form-control" id="retentionStartCutoff" value="Calculated from payroll state" readonly></div>
+                    <div class="col-md-6 d-none" id="weeklyDeductionWeeksPanel">
+                        <label class="form-label d-block" for="employeeWeeklyPeriod1">Deduction Weeks</label>
+                        <div class="d-flex flex-wrap gap-3 align-items-center">
+                            @foreach ([1 => '1st Week', 2 => '2nd Week', 3 => '3rd Week', 4 => '4th Week', 5 => '5th Week'] as $week => $label)
+                                <label class="form-check mb-0">
+                                    <input class="form-check-input weekly-period-checkbox" type="checkbox" name="weekly_periods[]" value="{{ $week }}" id="employeeWeeklyPeriod{{ $week }}">
+                                    <span class="form-check-label">{{ $label }}</span>
+                                </label>
+                            @endforeach
+                            <label class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" id="selectAllWeeklyPeriods">
+                                <span class="form-check-label">Select All Weeks</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-md-6"><label class="form-label">Start Period</label><input class="form-control" id="retentionStartCutoff" value="Calculated from payroll state" readonly></div>
                     <div class="col-md-6"><label class="form-label" for="retentionEndMonth">End Month</label><input type="month" class="form-control" id="retentionEndMonth" required></div>
-                    <div class="col-md-6"><label class="form-label" for="end_pay_period">End Cutoff</label><select class="form-select" id="end_pay_period" name="end_pay_period" required><option value="1">15th Cutoff</option><option value="2">30th Cutoff</option></select><input type="hidden" id="end_month" name="end_month"><input type="hidden" id="end_year" name="end_year"></div>
+                    <div class="col-md-6"><label class="form-label" id="retentionEndPeriodLabel" for="end_pay_period">End Cut-off</label><select class="form-select" id="end_pay_period" name="end_pay_period" required><option value="1">15th of the Month</option><option value="2">30th of the Month</option></select><input type="hidden" id="end_month" name="end_month"><input type="hidden" id="end_year" name="end_year"></div>
                     <div class="col-12"><button type="button" class="btn btn-outline-primary btn-sm" id="btnCalculateRetention">Calculate Schedule</button><div class="alert alert-light border mt-2 mb-0 d-none" id="retentionSchedulePreview"></div></div>
                     <div class="col-12">
                         <label class="form-label">Department Approver</label>

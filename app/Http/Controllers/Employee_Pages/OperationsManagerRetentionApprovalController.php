@@ -141,11 +141,11 @@ class OperationsManagerRetentionApprovalController extends Controller
                 : number_format((float) $request->deduction_amount, 2, '.', ''),
             'retention_type' => $request->retention_type,
             'deduction_start_date' => optional($request->deduction_start_date)->format('Y-m-d'),
-            'deduction_start_label' => $this->cutoffLabel($request->start_year, $request->start_month, $request->start_pay_period),
+            'deduction_start_label' => $this->cutoffLabel($request->start_year, $request->start_month, $request->start_pay_period, $request->payroll_coverage_type ?: ($request->deduction_frequency === 'weekly' ? 'weekly' : 'cutoff')),
             'deduction_frequency' => $request->deduction_frequency,
             'operations_manager_status' => $request->operations_manager_status,
             'deduction_end_date' => optional($request->deduction_end_date)->format('Y-m-d'),
-            'deduction_end_label' => $this->cutoffLabel($request->end_year, $request->end_month, $request->end_pay_period),
+            'deduction_end_label' => $this->cutoffLabel($request->end_year, $request->end_month, $request->end_pay_period, $request->payroll_coverage_type ?: ($request->deduction_frequency === 'weekly' ? 'weekly' : 'cutoff')),
             'status' => $request->status,
             'created_at' => optional($request->created_at)->format('Y-m-d H:i:s'),
             'can_approve' => $request->status === EmployeeRetentionRequest::STATUS_PENDING && $request->operations_manager_status === 'pending',
@@ -162,11 +162,17 @@ class OperationsManagerRetentionApprovalController extends Controller
         return $payload;
     }
 
-    private function cutoffLabel(mixed $year, mixed $month, mixed $period): string
+    private function cutoffLabel(mixed $year, mixed $month, mixed $period, string $coverageType = 'cutoff'): string
     {
-        return $year && $month && in_array((int) $period, [1, 2], true)
-            ? (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $period))->label()
-            : '';
+        if (!$year || !$month || !$period) {
+            return '';
+        }
+
+        return $coverageType === 'weekly'
+            ? (new \App\ValueObjects\WeeklyPayrollPeriod((int) $year, (int) $month, max(1, (int) $period - 3)))->label()
+            : (in_array((int) $period, [1, 2], true)
+                ? (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $period))->label()
+                : '');
     }
 
     private function currentEmployee(): EmployeeModel

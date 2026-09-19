@@ -676,8 +676,9 @@ class PayrollSalaryGenerationService
         string $dateTo
     ): void {
         if ($coverageType === 'cutoff' || !Schema::hasColumn('payrelease', 'employee_retention_transaction_id')) {
+            $payrollRunKey = sprintf('%04d-%02d-%d-%s-%s-%s', $year, $month, $cutoff, $coverageType, $dateFrom, $dateTo);
             $this->retentionDeductionService()
-                ->reverseForPayrollScope($employeeIds, $month, $year, $cutoff);
+                ->reverseForPayrollScope($employeeIds, $month, $year, $cutoff, null, $payrollRunKey);
 
             return;
         }
@@ -967,11 +968,14 @@ class PayrollSalaryGenerationService
         $grossForRetention = round(collect($releaseRows)
             ->filter(fn (array $row) => in_array((int) $row['paytype'], [1, 2, 3], true))
             ->sum(fn (array $row) => (float) $row['eeamt']), 2);
+        $grossForRetentionByPeriod = ($coverageType === 'cutoff' && $cutoff === 3)
+            ? $this->atomicRetentionGrosses($employee, $salaryGrade, $month, $year, $grossForRetention, $releaseRows)
+            : [];
         // Current Retention rows are deliberately held out of $releaseRows
         // until the shared protected-capacity decision has considered Cash
         // Advance first. Their percentage is still based on authoritative
         // gross earnings before any deduction.
-        $retentionRows = $this->retentionDeductionService()->dueRowsForEmployee($employeeId, $month, $year, $cutoff, $dateTo, $coverageType, $grossForRetention);
+        $retentionRows = $this->retentionDeductionService()->dueRowsForEmployee($employeeId, $month, $year, $cutoff, $dateTo, $coverageType, $grossForRetention, $grossForRetentionByPeriod);
 
         foreach ($this->lateRows($employeeId, (int) $employee->dtrid, $month, $year, $cutoff, $dateFrom, $dateTo, $coverageType) as $row) {
             $payId = (int) ($row->payid ?? 0);
@@ -1289,6 +1293,73 @@ class PayrollSalaryGenerationService
                 DB::table('paycontribreak')->insert($breakdownPayload);
             }
         }
+    }
+
+    /**
+     * Combined Regular payroll period 3 is a presentation scope, not a
+     * Retention schedule scope. Percentage Retention therefore needs the two
+     * underlying cutoff gross bases independently. The ordinary earnings
+     * components are calculated with their atomic date windows; any combined
+     * gross component that has no independent date source (for example a
+     * monetization row already produced for the combined run) is allocated by
+     * the atomic gross proportions so the two obligations never become one
+     * monthly percentage.
+     *
+     * @param array<int, array<string, mixed>> $releaseRows
+     * @return array<int, float>
+     */
+    private function atomicRetentionGrosses(object $employee, object $salaryGrade, int $month, int $year, float $combinedGross, array $releaseRows): array
+    {
+        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+        $employeeModel = EmployeeModel::query()->find((int) $employee->id);
+        $grosses = [];
+
+        foreach ([
+            1 => [sprintf('%04d-%02d-01', $year, $month), sprintf('%04d-%02d-15', $year, $month)],
+            2 => [sprintf('%04d-%02d-16', $year, $month), sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth)],
+        ] as $period => [$dateFrom, $dateTo]) {
+            $gross = $this->computeBasicSalary($employee, $salaryGrade, $dateFrom, $dateTo, $period, 'cutoff');
+            $gross += $this->holidayPayAmount($employee, $salaryGrade, $dateFrom, $dateTo);
+
+            if ($employeeModel && ($benefitId = $this->nightDifferentialBenefitId())) {
+                $gross += $this->nightDifferentialCalculator->amountForEmployee(
+                    $employeeModel,
+                    (float) ($salaryGrade->dayamt ?? 0),
+                    $dateFrom,
+                    $dateTo
+                );
+            }
+
+            foreach ($this->overtimeRows((int) $employee->dtrid, $month, $year, $period, $dateFrom, $dateTo, 'cutoff') as $row) {
+                $gross += (float) ($row->amount ?? 0);
+            }
+            foreach ($this->scheduledBenefits((int) $employee->id, (int) $employee->dtrid, $period, $dateFrom, $dateTo, 'cutoff') as $row) {
+                $gross += (float) ($row->amount ?? 0);
+            }
+            foreach ($this->adjustedBenefits((int) $employee->id, $month, $year, $period) as $row) {
+                $gross += (float) ($row->amount ?? 0);
+            }
+            foreach ($this->serviceChargeFilings((int) $employee->id, $month, $year, $period, 'cutoff') as $row) {
+                $gross += (float) ($row->service_charge_amount ?? 0);
+            }
+            foreach ($this->travelOrderAllowances((int) $employee->id, (int) $employee->dtrid, $dateFrom, $dateTo) as $row) {
+                $gross += $row->approved_allowance_amount !== null
+                    ? (float) $row->approved_allowance_amount
+                    : (float) ($row->allowance_amount ?? 0);
+            }
+
+            $grosses[$period] = round(max(0, $gross), 2);
+        }
+
+        $knownGross = round(array_sum($grosses), 2);
+        $unscopedGross = round(max(0, $combinedGross - $knownGross), 2);
+        if ($unscopedGross > 0) {
+            $proportionBase = $knownGross > 0 ? $knownGross : 2;
+            $grosses[1] = round($grosses[1] + $unscopedGross * (($grosses[1] ?: 1) / $proportionBase), 2);
+            $grosses[2] = round($grosses[2] + $unscopedGross * (($grosses[2] ?: 1) / $proportionBase), 2);
+        }
+
+        return $grosses;
     }
 
     private function computeBasicSalary(object $employee, object $salaryGrade, string $dateFrom, string $dateTo, int $cutoff, string $coverageType = 'cutoff'): float

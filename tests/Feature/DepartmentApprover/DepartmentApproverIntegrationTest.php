@@ -1955,6 +1955,165 @@ final class DepartmentApproverIntegrationTest extends TestCase
         self::assertSame(0, DB::table('payroll_deduction_arrears')->where('status', 'open')->count());
     }
 
+    public function test_weekly_retention_defers_without_failing_and_regenerates_once_after_capacity_returns(): void
+    {
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('salarygrade')->update(['sgamount' => 1000, 'sghalf' => 500, 'dayamt' => 50]);
+        $retentionDeductionId = (int) DB::table('deduction')->where('code', 'RETENTION_SAVINGS')->value('id');
+
+        $requestId = DB::table('employee_retention_requests')->insertGetId([
+            'reference_no' => 'ATD-WEEKLY-DEFER', 'employee_id' => $this->filer->id,
+            'request_origin' => 'admin_created', 'retention_type' => 'mandatory',
+            'deduction_amount' => 200, 'deduction_method' => 'fixed_amount', 'deduction_frequency' => 'weekly',
+            'payroll_coverage_type' => 'weekly', 'total_amount' => 200,
+            'start_year' => 2026, 'start_month' => 9, 'start_pay_period' => 3,
+            'end_year' => 2026, 'end_month' => 9, 'end_pay_period' => 3,
+            'status' => 'approved', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $settingId = DB::table('employee_retention_settings')->insertGetId([
+            'employee_id' => $this->filer->id, 'retention_request_id' => $requestId,
+            'deduction_amount' => 200, 'deduction_method' => 'fixed_amount', 'deduction_frequency' => 'weekly',
+            'payroll_coverage_type' => 'weekly', 'status' => 'active',
+            'start_year' => 2026, 'start_month' => 9, 'start_pay_period' => 3,
+            'end_year' => 2026, 'end_month' => 9, 'end_pay_period' => 3,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('employee_retention_requests')->where('id', $requestId)->update(['approved_setting_id' => $settingId]);
+        DB::table('employee_retention_period_selections')->insert([
+            'employee_retention_request_id' => $requestId, 'employee_retention_setting_id' => $settingId,
+            'payroll_coverage_type' => 'weekly', 'payroll_period' => 6,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $scheduleId = DB::table('employee_retention_schedules')->insertGetId([
+            'employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => $requestId,
+            'installment_sequence' => 1, 'payroll_year' => 2026, 'payroll_month' => 9, 'payroll_period' => 6,
+            'payroll_coverage_type' => 'weekly', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200,
+            'deducted_amount' => 0, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $service = app(\App\Services\Payroll\PayrollSalaryGenerationService::class);
+        $filters = [
+            'month' => 9, 'year' => 2026, 'cutoff' => 3, 'employee_id' => $this->filer->id,
+            'on_hold' => 0, 'payroll_coverage_type' => 'weekly',
+        ];
+        $service->generate($filters);
+
+        self::assertSame(0.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lmnth', 9)->where('lyr', 2026)->where('payprd', 3)->where('paytype', 6)
+            ->where('payid', $retentionDeductionId)->sum('eeamt'));
+        self::assertSame('pending', DB::table('employee_retention_schedules')->where('id', $scheduleId)->value('status'));
+        self::assertSame(200.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->where('status', 'open')->value('remaining_amount'));
+        self::assertSame(0, DB::table('employee_retention_transactions')->where('employee_retention_schedule_id', $scheduleId)->where('transaction_type', 'payroll_deduction')->count());
+
+        DB::table('salarygrade')->update(['sgamount' => 4400, 'sghalf' => 2200, 'dayamt' => 220]);
+        $service->generate($filters);
+
+        self::assertSame(200.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lmnth', 9)->where('lyr', 2026)->where('payprd', 3)->where('paytype', 6)
+            ->where('payid', $retentionDeductionId)->sum('eeamt'));
+        self::assertSame('deducted', DB::table('employee_retention_schedules')->where('id', $scheduleId)->value('status'));
+        self::assertSame(1, DB::table('employee_retention_transactions')->where('employee_retention_schedule_id', $scheduleId)->where('transaction_type', 'payroll_deduction')->count());
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->where('status', 'open')->count());
+    }
+
+    public function test_weekly_percentage_retention_defers_without_failing_when_protected_capacity_is_insufficient(): void
+    {
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('salarygrade')->update(['sgamount' => 1000, 'sghalf' => 500, 'dayamt' => 50]);
+        $retentionDeductionId = (int) DB::table('deduction')->where('code', 'RETENTION_SAVINGS')->value('id');
+
+        $requestId = DB::table('employee_retention_requests')->insertGetId([
+            'reference_no' => 'ATD-WEEKLY-PERCENTAGE-DEFER', 'employee_id' => $this->filer->id,
+            'request_origin' => 'admin_created', 'retention_type' => 'mandatory',
+            'deduction_method' => 'percentage', 'deduction_percentage' => 5, 'deduction_frequency' => 'weekly',
+            'payroll_coverage_type' => 'weekly',
+            'start_year' => 2026, 'start_month' => 9, 'start_pay_period' => 3,
+            'end_year' => 2026, 'end_month' => 9, 'end_pay_period' => 3,
+            'status' => 'approved', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $settingId = DB::table('employee_retention_settings')->insertGetId([
+            'employee_id' => $this->filer->id, 'retention_request_id' => $requestId,
+            'deduction_method' => 'percentage', 'deduction_percentage' => 5, 'deduction_frequency' => 'weekly',
+            'payroll_coverage_type' => 'weekly', 'status' => 'active',
+            'start_year' => 2026, 'start_month' => 9, 'start_pay_period' => 3,
+            'end_year' => 2026, 'end_month' => 9, 'end_pay_period' => 3,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('employee_retention_requests')->where('id', $requestId)->update(['approved_setting_id' => $settingId]);
+        DB::table('employee_retention_period_selections')->insert([
+            'employee_retention_request_id' => $requestId, 'employee_retention_setting_id' => $settingId,
+            'payroll_coverage_type' => 'weekly', 'payroll_period' => 6,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $scheduleId = DB::table('employee_retention_schedules')->insertGetId([
+            'employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => $requestId,
+            'installment_sequence' => 1, 'payroll_year' => 2026, 'payroll_month' => 9, 'payroll_period' => 6,
+            'payroll_coverage_type' => 'weekly', 'deduction_method' => 'percentage', 'scheduled_amount' => null,
+            'deducted_amount' => 0, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate([
+            'month' => 9, 'year' => 2026, 'cutoff' => 3, 'employee_id' => $this->filer->id,
+            'on_hold' => 0, 'payroll_coverage_type' => 'weekly',
+        ]);
+
+        self::assertSame(0.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lmnth', 9)->where('lyr', 2026)->where('payprd', 3)->where('paytype', 6)
+            ->where('payid', $retentionDeductionId)->sum('eeamt'));
+        self::assertSame('pending', DB::table('employee_retention_schedules')->where('id', $scheduleId)->value('status'));
+        self::assertGreaterThan(0.0, (float) DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->where('status', 'open')->value('remaining_amount'));
+        self::assertSame(0, DB::table('employee_retention_transactions')->where('employee_retention_schedule_id', $scheduleId)->where('transaction_type', 'payroll_deduction')->count());
+    }
+
+    public function test_unselected_week_does_not_create_retention_due_row_or_deferred_artifact(): void
+    {
+        DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
+        DB::table('salarygrade')->update(['sgamount' => 1000, 'sghalf' => 500, 'dayamt' => 50]);
+        $retentionDeductionId = (int) DB::table('deduction')->where('code', 'RETENTION_SAVINGS')->value('id');
+
+        $requestId = DB::table('employee_retention_requests')->insertGetId([
+            'reference_no' => 'ATD-WEEKLY-UNSELECTED', 'employee_id' => $this->filer->id,
+            'request_origin' => 'admin_created', 'retention_type' => 'mandatory',
+            'deduction_amount' => 200, 'deduction_method' => 'fixed_amount', 'deduction_frequency' => 'weekly',
+            'payroll_coverage_type' => 'weekly', 'total_amount' => 200,
+            'start_year' => 2026, 'start_month' => 9, 'start_pay_period' => 4,
+            'end_year' => 2026, 'end_month' => 9, 'end_pay_period' => 4,
+            'status' => 'approved', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $settingId = DB::table('employee_retention_settings')->insertGetId([
+            'employee_id' => $this->filer->id, 'retention_request_id' => $requestId,
+            'deduction_amount' => 200, 'deduction_method' => 'fixed_amount', 'deduction_frequency' => 'weekly',
+            'payroll_coverage_type' => 'weekly', 'status' => 'active',
+            'start_year' => 2026, 'start_month' => 9, 'start_pay_period' => 4,
+            'end_year' => 2026, 'end_month' => 9, 'end_pay_period' => 4,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('employee_retention_requests')->where('id', $requestId)->update(['approved_setting_id' => $settingId]);
+        DB::table('employee_retention_period_selections')->insert([
+            'employee_retention_request_id' => $requestId, 'employee_retention_setting_id' => $settingId,
+            'payroll_coverage_type' => 'weekly', 'payroll_period' => 4,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $scheduleId = DB::table('employee_retention_schedules')->insertGetId([
+            'employee_retention_setting_id' => $settingId, 'employee_retention_request_id' => $requestId,
+            'installment_sequence' => 1, 'payroll_year' => 2026, 'payroll_month' => 9, 'payroll_period' => 4,
+            'payroll_coverage_type' => 'weekly', 'deduction_method' => 'fixed_amount', 'scheduled_amount' => 200,
+            'deducted_amount' => 0, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        app(\App\Services\Payroll\PayrollSalaryGenerationService::class)->generate([
+            'month' => 9, 'year' => 2026, 'cutoff' => 3, 'employee_id' => $this->filer->id,
+            'on_hold' => 0, 'payroll_coverage_type' => 'weekly',
+        ]);
+
+        self::assertSame(0.0, (float) DB::table('payrelease')->where('emid', $this->filer->id)
+            ->where('lmnth', 9)->where('lyr', 2026)->where('payprd', 3)->where('paytype', 6)
+            ->where('payid', $retentionDeductionId)->sum('eeamt'));
+        self::assertSame('pending', DB::table('employee_retention_schedules')->where('id', $scheduleId)->value('status'));
+        self::assertSame(0, DB::table('payroll_deduction_arrears')->where('source_type', 'retention')->count());
+        self::assertSame(0, DB::table('employee_retention_transactions')->where('employee_retention_schedule_id', $scheduleId)->count());
+    }
+
     public function test_protected_draft_regeneration_replaces_custom_low_pay_decisions_before_high_pay_cutoff_run(): void
     {
         DB::table('employee')->where('id', $this->filer->id)->update(['employee_type' => 'key_personnel']);
@@ -3643,9 +3802,39 @@ final class DepartmentApproverIntegrationTest extends TestCase
         Schema::create('employee_retention_stop_requests', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('retention_request_id')->nullable(), $t->unsignedInteger('retention_setting_id')->nullable(), $t->unsignedInteger('employee_id')->nullable(), $t->unsignedInteger('operations_manager_employee_id')->nullable(), $t->string('reference_no')->nullable(), $t->text('stop_reason')->nullable(), $t->string('status')->default('pending_manager'), $t->string('manager_status')->nullable(), $t->unsignedInteger('manager_action_user_id')->nullable(), $t->dateTime('manager_decided_at')->nullable(), $t->text('manager_rejection_reason')->nullable(), $t->string('hr_status')->nullable(), $t->unsignedInteger('hr_action_user_id')->nullable(), $t->dateTime('hr_decided_at')->nullable(), $t->text('hr_rejection_reason')->nullable(), $t->dateTime('approved_at')->nullable(), $t->dateTime('effective_at')->nullable(), $t->text('employee_snapshot')->nullable(), $t->text('operations_manager_snapshot')->nullable(), $t->timestamps()]);
         Schema::create('employee_retention_transactions', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_id'), $t->unsignedInteger('retention_setting_id')->nullable(), $t->unsignedInteger('retention_request_id')->nullable(), $t->unsignedInteger('withdrawal_request_id')->nullable(), $t->decimal('amount',12,2)->default(0), $t->string('transaction_type')->nullable(), $t->decimal('running_balance',12,2)->default(0), $t->string('payroll_month')->nullable(), $t->string('payroll_year')->nullable(), $t->string('payroll_period')->nullable(), $t->string('payroll_run_key')->nullable(), $t->string('payroll_coverage_type')->nullable(), $t->date('payroll_coverage_from')->nullable(), $t->date('payroll_coverage_to')->nullable(), $t->text('remarks')->nullable(), $t->string('source_type')->nullable(), $t->string('reference_no')->nullable(), $t->unsignedInteger('created_by')->nullable(), $t->date('transaction_date')->nullable(), $t->text('description')->nullable(), $t->timestamps()]);
         Schema::create('employee_retention_withdrawal_requests', fn (Blueprint $t) => [$t->increments('id'), $t->unsignedInteger('employee_id'), $t->decimal('requested_amount',12,2), $t->decimal('current_balance_at_request',12,2)->default(0), $t->string('withdrawal_type')->nullable(), $t->date('effective_retention_end_date')->nullable(), $t->unsignedInteger('operations_manager_employee_id')->nullable(), $t->unsignedInteger('department_approver_employee_id')->nullable(), $t->string('department_approver_source')->nullable(), $t->string('operations_manager_status')->nullable(), $t->dateTime('operations_manager_approved_at')->nullable(), $t->dateTime('operations_manager_rejected_at')->nullable(), $t->text('operations_manager_rejection_reason')->nullable(), $t->unsignedInteger('operations_manager_action_user_id')->nullable(), $t->string('operations_manager_action_ip')->nullable(), $t->string('operations_manager_action_user_agent')->nullable(), $t->date('snapshot_deduction_start_date')->nullable(), $t->date('snapshot_deduction_end_date')->nullable(), $t->string('employee_signature_path')->nullable(), $t->string('status')->nullable(), $t->text('request_reason')->nullable(), $t->text('rejection_reason')->nullable(), $t->unsignedInteger('approved_by')->nullable(), $t->dateTime('approved_at')->nullable(), $t->unsignedInteger('released_by')->nullable(), $t->dateTime('released_at')->nullable(), $t->timestamps()]);
-
+        Schema::create('retention_percentage_policies', function (Blueprint $t): void {
+            $t->increments('id');
+            $t->string('scope_type');
+            $t->string('scope_key')->unique();
+            $t->unsignedInteger('branch_id')->nullable();
+            $t->unsignedInteger('department_id')->nullable();
+            $t->decimal('minimum_percentage', 7, 4);
+            $t->boolean('enabled')->default(true);
+            $t->timestamps();
+        });
+        DB::table('retention_percentage_policies')->insert([
+            'scope_type' => 'fallback',
+            'scope_key' => 'fallback',
+            'minimum_percentage' => 1.0000,
+            'enabled' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        Schema::create('employee_retention_period_selections', function (Blueprint $t): void {
+            $t->increments('id');
+            $t->unsignedInteger('employee_retention_request_id');
+            $t->unsignedInteger('employee_retention_setting_id')->nullable();
+            $t->string('payroll_coverage_type', 20)->default('weekly');
+            $t->unsignedTinyInteger('payroll_period');
+            $t->timestamps();
+            $t->unique(['employee_retention_request_id', 'payroll_coverage_type', 'payroll_period'], 'erps_request_coverage_period_unique');
+            $t->unique(['employee_retention_setting_id', 'payroll_coverage_type', 'payroll_period'], 'erps_setting_coverage_period_unique');
+        });
         (require database_path('migrations/2026_08_24_000014_make_travel_pass_operations_manager_nullable.php'))->up();
         (require database_path('migrations/2026_08_25_000003_add_canonical_cutoff_scheduling_to_retention.php'))->up();
+        // Keep this disposable fixture aligned with the applied production
+        // schema so weekly coverage and canonical snapshot columns are tested.
+        (require database_path('migrations/2026_09_19_000001_create_retention_percentage_policies_and_snapshots.php'))->up();
         (require database_path('migrations/2026_08_26_000004_normalize_muser_positions.php'))->up();
         // The feature fixture is intentionally minimal; the production-key
         // compatibility of these two migrations is covered separately by the

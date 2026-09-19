@@ -9,6 +9,7 @@ use App\Models\EmployeeModel;
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
 use App\Services\RetentionApprovalService;
+use App\Services\RetentionScheduleCalculator;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -20,7 +21,8 @@ class EmployeeRetentionApprovalController extends Controller
     private const APPROVAL_STATEMENT = 'I confirm that I reviewed this Authorization to Deduct request and voluntarily authorize the company to deduct the specified retention amount from my salary according to the approved schedule.';
 
     public function __construct(
-        private readonly RetentionApprovalService $approvalService
+        private readonly RetentionApprovalService $approvalService,
+        private readonly RetentionScheduleCalculator $scheduleCalculator
     ) {
     }
 
@@ -38,7 +40,7 @@ class EmployeeRetentionApprovalController extends Controller
         ]);
 
         $query = EmployeeRetentionRequest::query()
-            ->with('requestedBy:id,fullname,username')
+            ->with(['requestedBy:id,fullname,username', 'periodSelections', 'approvedSetting.periodSelections'])
             ->employeeOwnedBy((int) $employee->id)
             ->where(fn ($query) => $query->where('status', '!=', EmployeeRetentionRequest::STATUS_PENDING)->orWhere('operations_manager_status', 'approved'))
             ->when(!empty($validated['status']) && $validated['status'] !== 'all', function ($query) use ($validated) {
@@ -59,7 +61,7 @@ class EmployeeRetentionApprovalController extends Controller
         $employee = $this->currentEmployee();
 
         $request = EmployeeRetentionRequest::query()
-            ->with(['requestedBy', 'employeeApprovalUser', 'cancelledBy', 'approvedSetting', 'histories.actorUser'])
+            ->with(['requestedBy', 'employeeApprovalUser', 'cancelledBy', 'periodSelections', 'approvedSetting.periodSelections', 'approvedSetting', 'histories.actorUser'])
             ->employeeOwnedBy((int) $employee->id)
             ->whereKey($id)
             ->firstOrFail();
@@ -172,8 +174,22 @@ class EmployeeRetentionApprovalController extends Controller
         $payload['end_month'] = $request->end_month;
         $payload['end_year'] = $request->end_year;
         $payload['end_pay_period'] = $request->end_pay_period;
-        $payload['deduction_start_label'] = $this->cutoffLabel($request->start_year, $request->start_month, $request->start_pay_period);
-        $payload['deduction_end_label'] = $this->cutoffLabel($request->end_year, $request->end_month, $request->end_pay_period);
+        $coverageType = $request->payroll_coverage_type ?: ($request->deduction_frequency === 'weekly' ? 'weekly' : 'cutoff');
+        $selections = $request->approvedSetting?->periodSelections?->isNotEmpty()
+            ? $request->approvedSetting->periodSelections
+            : ($request->relationLoaded('periodSelections') ? $request->periodSelections : collect());
+        $selectedLabels = $this->scheduleCalculator->selectedPeriodLabels($selections, $coverageType, $request->deduction_frequency);
+        $selectedDisplay = $coverageType === 'weekly'
+            ? implode(', ', $selectedLabels)
+            : (count($selectedLabels) > 1 ? '15th & 30th of the Month' : ($selectedLabels[0] ?? ''));
+        $payload['coverage_type'] = $coverageType;
+        $payload['coverage_label'] = $this->scheduleCalculator->coverageLabel($coverageType);
+        $payload['deduction_frequency_label'] = $this->scheduleCalculator->label($request->deduction_frequency);
+        $payload['selected_period_labels'] = $selectedLabels;
+        $payload['deduction_weeks'] = $coverageType === 'weekly' ? $selectedDisplay : '';
+        $payload['deduction_period_label'] = $coverageType === 'weekly' ? '' : $selectedDisplay;
+        $payload['deduction_start_label'] = $this->cutoffLabel($request->start_year, $request->start_month, $request->start_pay_period, $coverageType);
+        $payload['deduction_end_label'] = $this->cutoffLabel($request->end_year, $request->end_month, $request->end_pay_period, $coverageType);
         $payload['purpose'] = $request->purpose;
         $payload['approval_statement'] = self::APPROVAL_STATEMENT;
 
@@ -221,11 +237,17 @@ class EmployeeRetentionApprovalController extends Controller
         return $payload;
     }
 
-    private function cutoffLabel(mixed $year, mixed $month, mixed $period): string
+    private function cutoffLabel(mixed $year, mixed $month, mixed $period, string $coverageType = 'cutoff'): string
     {
-        return $year && $month && in_array((int) $period, [1, 2], true)
-            ? (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $period))->label()
-            : '';
+        if (!$year || !$month || !$period) {
+            return '';
+        }
+
+        return $coverageType === 'weekly'
+            ? (new \App\ValueObjects\WeeklyPayrollPeriod((int) $year, (int) $month, max(1, (int) $period - 3)))->label()
+            : (in_array((int) $period, [1, 2], true)
+                ? (new \App\ValueObjects\PayrollCutoff((int) $year, (int) $month, (int) $period))->label()
+                : '');
     }
 
     private function currentEmployee(): EmployeeModel

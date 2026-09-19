@@ -115,6 +115,7 @@ final class PayrollProtectedDeductionOrchestrator
                     month: $month,
                     year: $year,
                     period: $period,
+                    coverageType: $coverageType,
                     protectedRunKey: $protectedRunKey,
                     reasonCode: $decision->reasonCode ?? 'minimum_take_home',
                 );
@@ -294,7 +295,16 @@ final class PayrollProtectedDeductionOrchestrator
     }
 
     /** @param array<string, mixed> $group */
-    private function deferCurrentRows(array $group, int $employeeId, int $month, int $year, int $period, string $protectedRunKey, string $reasonCode): void
+    private function deferCurrentRows(
+        array $group,
+        int $employeeId,
+        int $month,
+        int $year,
+        int $period,
+        string $coverageType,
+        string $protectedRunKey,
+        string $reasonCode
+    ): void
     {
         foreach ($group['current_rows'] as $row) {
             $amountCents = MoneyCents::fromDecimal((string) ($row->amount ?? '0'));
@@ -319,12 +329,16 @@ final class PayrollProtectedDeductionOrchestrator
                 ),
             };
 
+            $originalPeriod = $group['type'] === ProtectedDeductionCandidate::TYPE_RETENTION
+                ? (int) ($row->retention_period ?? $period)
+                : ($coverageType === 'weekly' ? $period + 3 : $period);
+
             $this->arrearsService->recordDeferred(new PayrollDeductionArrearRequest(
                 employeeId: $employeeId,
                 source: $source,
                 originalYear: $year,
                 originalMonth: $month,
-                originalCutoff: $period,
+                originalCutoff: $originalPeriod,
                 amountDeferredCents: $amountCents,
                 reasonCode: $reasonCode,
                 payrollRunKey: $protectedRunKey,
@@ -362,7 +376,7 @@ final class PayrollProtectedDeductionOrchestrator
             $schedule = $arrear->retentionSchedule;
             $setting = $schedule?->setting;
             $transaction = $this->retentionDeductions->postPayrollDeduction(
-                employeeId: $employeeId, month: $month, year: $year, period: $period, amount: (float) $amount,
+                employeeId: $employeeId, month: $month, year: $year, period: (int) ($schedule?->payroll_period ?? $period), amount: (float) $amount,
                 reverseExisting: false, coverageType: $coverageType, coverageFrom: $coverageFrom, coverageTo: $coverageTo,
                 payrollRunKey: $payrollRunKey, retentionSettingId: (int) ($setting?->id ?? 0) ?: null,
                 retentionScheduleId: (int) ($schedule?->id ?? 0) ?: null,
@@ -425,7 +439,7 @@ final class PayrollProtectedDeductionOrchestrator
 
         if ($groupType === ProtectedDeductionCandidate::TYPE_RETENTION) {
             $transaction = $this->retentionDeductions->postPayrollDeduction(
-                employeeId: $employeeId, month: $month, year: $year, period: $period, amount: (float) $row->amount,
+                employeeId: $employeeId, month: $month, year: $year, period: (int) ($row->retention_period ?? $period), amount: (float) $row->amount,
                 reverseExisting: false, coverageType: $coverageType, coverageFrom: $coverageFrom, coverageTo: $coverageTo,
                 payrollRunKey: $payrollRunKey, retentionSettingId: (int) $row->setting_id,
                 retentionScheduleId: (int) $row->schedule_id,

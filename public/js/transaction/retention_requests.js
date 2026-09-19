@@ -164,6 +164,10 @@ function updateEmployeePreview(employee) {
 }
 
 function updatePreview() {
+    const weekly = $('#retentionCoverageType').val() === 'weekly';
+    const frequency = weekly
+        ? `Deduction Weeks: ${selectedWeeklyWeekLabels('#retentionRequestForm') || 'None selected'}`
+        : ($('#deductionFrequency option:selected').text() || '-');
     const lines = [
         ['Employee', selectedEmployee?.employee_name || '-'],
         ['Employee Code', selectedEmployee?.employee_code || '-'],
@@ -171,8 +175,8 @@ function updatePreview() {
         ['Amount / Percentage', $('#deductionMethod').val() === 'percentage' ? `${$('#deductionPercentage').val() || 0}%` : money($('#deductionAmount').val())],
         ['Retention Type', retentionTypeLabel($('#retentionType').val())],
         ['Mode', 'Payroll Deduction'],
-        ['Start', $('#adminRetentionStartCutoff').val() || '-'],
-        ['Frequency', $('#deductionFrequency option:selected').text() || '-']
+        ['Start Period', $('#adminRetentionStartCutoff').val() || '-'],
+        [weekly ? 'Coverage' : 'Deduction Period', frequency]
     ];
 
     $('#retentionRequestPreview').html(lines.map(item => `
@@ -183,7 +187,53 @@ function updatePreview() {
     `).join(''));
 }
 
-function syncRetentionControls() {
+function selectedWeeklyPeriods(selector) {
+    return $(`${selector} .weekly-period-checkbox:checked`).map(function () {
+        return Number(this.value);
+    }).get().sort((a, b) => a - b);
+}
+
+function selectedWeeklyWeekLabels(selector) {
+    const labels = ['', '1st Week', '2nd Week', '3rd Week', '4th Week', '5th Week'];
+    return selectedWeeklyPeriods(selector).map(period => labels[period]).join(', ');
+}
+
+function rebuildAdminEndWeeks(preferHighest = false) {
+    const $period = $('#adminRetentionEndCutoff');
+    const current = preferHighest ? 0 : Number($period.val() || 0);
+    const selected = selectedWeeklyPeriods('#retentionRequestForm');
+    $period.empty();
+    selected.forEach(period => $period.append(new Option(['', '1st Week', '2nd Week', '3rd Week', '4th Week', '5th Week'][period], period)));
+    $period.prop('disabled', selected.length === 0).prop('required', selected.length > 0);
+    if (selected.includes(current)) {
+        $period.val(String(current));
+    } else if (selected.length) {
+        $period.val(String(selected[selected.length - 1]));
+    }
+}
+
+function syncRetentionControls(preferHighest = false) {
+    const weekly = $('#retentionCoverageType').val() === 'weekly';
+    $('#deductionMethod option[value="fixed_amount"]').text(weekly ? 'Amount per Selected Week' : 'Amount per Cut-off');
+    $('#deductionMethod option[value="percentage"]').text(weekly ? 'Percentage of Gross Income per Selected Week' : 'Percentage of Gross Income per Cut-off');
+    $('#adminRetentionFixedLabel').text(weekly ? 'Amount per Selected Week' : 'Amount per Cut-off');
+    $('#adminRetentionPercentageLabel').text(weekly ? 'Percentage of Gross Income per Selected Week' : 'Percentage of Gross Income per Cut-off');
+    $('#deductionFrequency').prop('disabled', weekly);
+    $('#weeklyDeductionFrequency').prop('disabled', !weekly);
+    $('#weeklyDeductionWeeksPanel').toggleClass('d-none', !weekly);
+    const $period = $('#adminRetentionEndCutoff');
+    if (weekly) {
+        rebuildAdminEndWeeks(preferHighest);
+        $('#adminRetentionEndPeriodLabel').text('End Week');
+    } else {
+        const current = $period.val();
+        $period.empty();
+        $period.append(new Option('15th of the Month', 1)).append(new Option('30th of the Month', 2));
+        $period.prop('disabled', false).prop('required', true);
+        $('#adminRetentionEndPeriodLabel').text('End Cut-off');
+        if (current === '1' || current === '2') $period.val(current);
+    }
+    $('#adminSelectAllWeeklyPeriods').prop('checked', weekly && selectedWeeklyPeriods('#retentionRequestForm').length === 5);
     const percentage = $('#deductionMethod').val() === 'percentage';
     const mandatory = $('#retentionType').val() === 'mandatory';
     const $approverHidden = $('#departmentApproverEmployeeId');
@@ -215,13 +265,20 @@ function calculateRetentionSchedule() {
         const data = response.data || {}; const pct = data.percentage_preview;
         $('#adminRetentionStartCutoff').val(data.start?.label || '-');
         $('#adminRetentionSchedulePreview').removeClass('d-none').html(pct
-            ? `<strong>Preview only:</strong> ${money(pct.reference_gross)} reference gross (${escapeHtml(pct.source)}), estimated ${money(pct.estimated_deduction)} per cutoff, ${data.schedule_count} cutoff(s), estimated total ${money(pct.estimated_total)}.`
-            : `<strong>${data.schedule_count} cutoff(s)</strong> — calculated total ${money(data.calculated_total)}.`);
+            ? `<strong>Preview only:</strong> ${money(pct.reference_gross)} reference gross (${escapeHtml(pct.source)}), estimated ${money(pct.estimated_deduction)} per selected payroll period, ${data.schedule_count} payroll period(s), estimated total ${money(pct.estimated_total)}.`
+            : `<strong>${data.schedule_count} payroll period(s)</strong> — calculated total ${money(data.calculated_total)}.`);
         updatePreview();
     }, errorCallback: xhr => validationError(xhr, 'Unable to calculate the Retention schedule.') });
 }
 
 function initSelects() {
+    $('#retentionCoverageType').on('change', function () { syncRetentionControls(true); });
+    $('#adminSelectAllWeeklyPeriods').on('change', function () {
+        $('#weeklyDeductionWeeksPanel .weekly-period-checkbox').prop('checked', this.checked);
+        syncRetentionControls();
+    });
+    $('#weeklyDeductionWeeksPanel .weekly-period-checkbox').on('change', syncRetentionControls);
+
     if (!$.fn.select2) {
         return;
     }
@@ -262,6 +319,9 @@ function resetForm() {
     $('#retentionType').val('');
     updateEmployeePreview(null);
     $('#deductionFrequency').val('semi_monthly').trigger('change');
+    $('#weeklyDeductionFrequency').prop('disabled', true);
+    $('#adminSelectAllWeeklyPeriods').prop('checked', false);
+    $('#weeklyDeductionWeeksPanel .weekly-period-checkbox').prop('checked', false);
     $('#deductionMethod').val('fixed_amount');
     $('#adminRetentionSchedulePreview').addClass('d-none').empty();
     syncRetentionControls();
@@ -431,6 +491,10 @@ $(function () {
     $('#retentionRequestForm').on('submit', function (event) {
         event.preventDefault();
         syncRetentionControls();
+        if ($('#retentionCoverageType').val() === 'weekly' && selectedWeeklyPeriods('#retentionRequestForm').length === 0) {
+            Swal.fire('Weekly periods required', 'Select at least one weekly deduction period.', 'error');
+            return;
+        }
         const button = $('#saveRetentionRequestBtn');
         const resetButton = function () {
             button.prop('disabled', false);

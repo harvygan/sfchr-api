@@ -6,11 +6,14 @@ namespace App\Services;
 
 use App\Models\EmployeeRetentionRequest;
 use App\Models\EmployeeRetentionRequestHistory;
+use App\Models\EmployeeRetentionPeriodSelection;
 use App\Models\EmployeeRetentionSetting;
 use App\Models\EmployeeRetentionSchedule;
 use App\ValueObjects\PayrollCutoff;
+use App\ValueObjects\WeeklyPayrollPeriod;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class RetentionPayrollSyncService
@@ -56,24 +59,44 @@ class RetentionPayrollSyncService
                 ]);
             }
 
-            $frequency = $this->cutoffSchedule->normalizeFrequency((string) $lockedRequest->deduction_frequency);
-            $filingStart = $lockedRequest->start_year && $lockedRequest->start_month && $lockedRequest->start_pay_period
-                ? new PayrollCutoff((int) $lockedRequest->start_year, (int) $lockedRequest->start_month, (int) $lockedRequest->start_pay_period)
-                : null;
-            $start = $this->cutoffSchedule->resolveNextAvailableForEmployee(
-                (int) $lockedRequest->employee_id,
-                $frequency,
-                null,
-                $filingStart
-            );
-            $end = new PayrollCutoff((int) $lockedRequest->end_year, (int) $lockedRequest->end_month, (int) $lockedRequest->end_pay_period);
             $method = (string) ($lockedRequest->deduction_method ?: $lockedRequest->deduction_type);
-            $scheduleRows = $this->scheduleCalculator->schedule(
-                $start,
-                $end,
-                $frequency,
-                $method === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? (float) $lockedRequest->deduction_amount : null
-            );
+            $frequency = $this->cutoffSchedule->normalizeFrequency((string) $lockedRequest->deduction_frequency);
+            $coverageType = (string) ($lockedRequest->payroll_coverage_type ?: ($frequency === PayrollDeductionScheduleService::FREQUENCY_WEEKLY ? 'weekly' : 'cutoff'));
+            $selectedWeeks = $coverageType === 'weekly' ? $this->selectedWeeklyPeriods($lockedRequest) : null;
+            $filingStart = null;
+            if ($lockedRequest->start_year && $lockedRequest->start_month && $lockedRequest->start_pay_period) {
+                $filingStart = $coverageType === 'weekly'
+                    ? new WeeklyPayrollPeriod((int) $lockedRequest->start_year, (int) $lockedRequest->start_month, max(1, (int) $lockedRequest->start_pay_period - 3))
+                    : new PayrollCutoff((int) $lockedRequest->start_year, (int) $lockedRequest->start_month, (int) $lockedRequest->start_pay_period);
+            }
+            if ($coverageType === 'weekly') {
+                $start = $this->cutoffSchedule->resolveNextAvailableWeeklyForEmployee((int) $lockedRequest->employee_id, null, $filingStart, $selectedWeeks);
+                $end = new WeeklyPayrollPeriod((int) $lockedRequest->end_year, (int) $lockedRequest->end_month, max(1, (int) $lockedRequest->end_pay_period - 3));
+                $scheduleRows = $this->scheduleCalculator->scheduleWeekly(
+                    $start,
+                    $end,
+                    $method === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? (float) $lockedRequest->deduction_amount : null,
+                    $selectedWeeks
+                );
+                $startPeriod = $start->period + 3;
+                $endPeriod = $end->period + 3;
+            } else {
+                $start = $this->cutoffSchedule->resolveNextAvailableForEmployee(
+                    (int) $lockedRequest->employee_id,
+                    $frequency,
+                    null,
+                    $filingStart
+                );
+                $end = new PayrollCutoff((int) $lockedRequest->end_year, (int) $lockedRequest->end_month, (int) $lockedRequest->end_pay_period);
+                $scheduleRows = $this->scheduleCalculator->schedule(
+                    $start,
+                    $end,
+                    $frequency,
+                    $method === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT ? (float) $lockedRequest->deduction_amount : null
+                );
+                $startPeriod = $start->cutoff;
+                $endPeriod = $end->cutoff;
+            }
             $total = $method === EmployeeRetentionRequest::TYPE_FIXED_AMOUNT
                 ? round(count($scheduleRows) * (float) $lockedRequest->deduction_amount, 2)
                 : null;
@@ -81,12 +104,12 @@ class RetentionPayrollSyncService
             $lockedRequest->update([
                 'start_year' => $start->year,
                 'start_month' => $start->month,
-                'start_pay_period' => $start->cutoff,
+                'start_pay_period' => $startPeriod,
                 'scheduled_installment_count' => count($scheduleRows),
                 'total_amount' => $total,
             ]);
 
-            $setting = EmployeeRetentionSetting::create([
+            $setting = EmployeeRetentionSetting::create($this->filterExistingColumns('employee_retention_settings', [
                 'employee_id' => (int) $lockedRequest->employee_id,
                 'retention_request_id' => (int) $lockedRequest->id,
                 'deduction_amount' => round((float) $lockedRequest->deduction_amount, 2),
@@ -95,32 +118,41 @@ class RetentionPayrollSyncService
                 'deduction_start_date' => null,
                 'deduction_type' => $lockedRequest->deduction_type,
                 'deduction_method' => $method,
+                'payroll_coverage_type' => $coverageType,
+                'policy_branch_id' => $lockedRequest->policy_branch_id,
+                'policy_department_id' => $lockedRequest->policy_department_id,
+                'policy_minimum_percentage' => $lockedRequest->policy_minimum_percentage,
+                'policy_source' => $lockedRequest->policy_source,
+                'policy_id' => $lockedRequest->policy_id,
                 'start_year' => $start->year,
                 'start_month' => $start->month,
-                'start_pay_period' => $start->cutoff,
+                'start_pay_period' => $startPeriod,
                 'end_year' => $end->year,
                 'end_month' => $end->month,
-                'end_pay_period' => $end->cutoff,
+                'end_pay_period' => $endPeriod,
                 'status' => EmployeeRetentionSetting::STATUS_ACTIVE,
                 'started_at' => now(),
                 'ended_at' => null,
                 'created_by' => $actorUserId,
                 'updated_by' => $actorUserId,
-            ]);
+            ]));
+
+            $this->linkWeeklyPeriodSelections($lockedRequest, $setting, $selectedWeeks);
 
             foreach ($scheduleRows as $row) {
-                EmployeeRetentionSchedule::create([
+                EmployeeRetentionSchedule::create($this->filterExistingColumns('employee_retention_schedules', [
                     'employee_retention_setting_id' => (int) $setting->id,
                     'employee_retention_request_id' => (int) $lockedRequest->id,
                     'installment_sequence' => (int) $row['installment'],
                     'payroll_year' => (int) $row['year'],
                     'payroll_month' => (int) $row['month'],
                     'payroll_period' => (int) $row['cutoff'],
+                    'payroll_coverage_type' => $coverageType,
                     'deduction_method' => $method,
                     'scheduled_amount' => $row['amount'],
                     'deducted_amount' => 0,
                     'status' => EmployeeRetentionSchedule::STATUS_PENDING,
-                ]);
+                ]));
             }
 
             $old = $lockedRequest->getOriginal();
@@ -311,5 +343,58 @@ class RetentionPayrollSyncService
             'user_agent' => $userAgent,
             'created_at' => now(),
         ]);
+    }
+
+    private function filterExistingColumns(string $table, array $attributes): array
+    {
+        return array_filter($attributes, fn ($value, $column): bool => Schema::hasColumn($table, (string) $column), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /** @return list<int> Raw weekly periods 1 through 5. */
+    private function selectedWeeklyPeriods(EmployeeRetentionRequest $request): array
+    {
+        if (!Schema::hasTable('employee_retention_period_selections')) {
+            return [1, 2, 3, 4, 5];
+        }
+
+        $periods = EmployeeRetentionPeriodSelection::query()
+            ->where('employee_retention_request_id', (int) $request->id)
+            ->where('payroll_coverage_type', 'weekly')
+            ->orderBy('payroll_period')
+            ->pluck('payroll_period')
+            ->map(fn ($period): int => (int) $period - 3)
+            ->filter(fn (int $period): bool => $period >= 1 && $period <= 5)
+            ->values()
+            ->all();
+
+        return $periods !== [] ? $periods : [1, 2, 3, 4, 5];
+    }
+
+    private function linkWeeklyPeriodSelections(
+        EmployeeRetentionRequest $request,
+        EmployeeRetentionSetting $setting,
+        ?array $selectedWeeks
+    ): void {
+        if ($selectedWeeks === null || !Schema::hasTable('employee_retention_period_selections')) {
+            return;
+        }
+
+        $query = EmployeeRetentionPeriodSelection::query()
+            ->where('employee_retention_request_id', (int) $request->id)
+            ->where('payroll_coverage_type', 'weekly');
+
+        if (!$query->exists()) {
+            foreach ($selectedWeeks as $week) {
+                EmployeeRetentionPeriodSelection::create([
+                    'employee_retention_request_id' => (int) $request->id,
+                    'employee_retention_setting_id' => (int) $setting->id,
+                    'payroll_coverage_type' => 'weekly',
+                    'payroll_period' => (int) $week + 3,
+                ]);
+            }
+            return;
+        }
+
+        $query->update(['employee_retention_setting_id' => (int) $setting->id]);
     }
 }

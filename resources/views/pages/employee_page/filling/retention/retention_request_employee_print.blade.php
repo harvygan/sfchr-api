@@ -31,7 +31,7 @@
                 <div class="rrf-column">
                     <div><span>EMPLOYEE NAME:</span><strong>{{ $employee['name'] }}</strong></div>
                     <div><span>COMPANY NAME:</span><strong>{{ $employee['company'] }}</strong></div>
-                    <div><span>{{ $retention['method'] === 'percentage' ? 'RETENTION PERCENTAGE:' : 'AMOUNT PER CUTOFF:' }}</span><strong>{{ $retention['method'] === 'percentage' ? number_format((float) $retention['percentage'], 4).'%' : number_format($retention['amount'], 2) }}</strong></div>
+                    <div><span>{{ $retention['method'] === 'percentage' ? 'RETENTION PERCENTAGE:' : 'AMOUNT PER CUT-OFF:' }}</span><strong>{{ $retention['method'] === 'percentage' ? number_format((float) $retention['percentage'], 4).'%' : number_format($retention['amount'], 2) }}</strong></div>
                 </div>
                 <div class="rrf-column">
                     <div><span>DATE REQUESTED:</span><strong>{{ $retention['requested_at'] }}</strong></div>
@@ -48,7 +48,12 @@
                     <h2>DURATION</h2>
                     <div><span>DEDUCTION START:</span><strong>{{ $retention['start_date'] }}</strong></div>
                     <div><span>DEDUCTION END:</span><strong>{{ $retention['end_date'] }}</strong></div>
-                    <div><span>FREQUENCY:</span><strong>{{ $retention['frequency'] }}</strong></div>
+                    <div><span>COVERAGE:</span><strong>{{ $retention['coverage'] ?? $retention['frequency'] }}</strong></div>
+                    @if(!empty($retention['deduction_weeks']))
+                        <div><span>DEDUCTION WEEKS:</span><strong>{{ $retention['deduction_weeks'] }}</strong></div>
+                    @elseif(!empty($retention['deduction_period_label']))
+                        <div><span>DEDUCTION PERIOD:</span><strong>{{ $retention['deduction_period_label'] }}</strong></div>
+                    @endif
                 </div>
             </section>
 
